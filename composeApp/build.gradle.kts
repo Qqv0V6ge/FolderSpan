@@ -3,11 +3,11 @@ import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    alias(libs.plugins.kotlinMultiplatform)
-    alias(libs.plugins.androidApplication)
-    alias(libs.plugins.composeMultiplatform)
-    alias(libs.plugins.composeCompiler)
-    alias(libs.plugins.composeHotReload)
+    alias(libs.plugins.multiplatform)
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.compose)
+    alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.compose.hot.reload)
 }
 
 kotlin {
@@ -43,7 +43,26 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(compose.preview)
-            implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.activityCompose)
+            implementation(libs.androidx.appcompat)
+            implementation(libs.androidx.core.ktx)
+            implementation(libs.androidx.datastore.preferences)
+            implementation(libs.androidx.material3)
+            implementation(libs.androidx.security.crypto)
+            implementation(libs.tink.android)
+            implementation(libs.shizuku.api)
+            implementation(libs.shizuku.provider)
+            implementation(libs.koin.android)
+            implementation(libs.koin.compose)
+            implementation(libs.koin.core)
+            implementation(libs.kotlinx.coroutines.android)
+            implementation(libs.composeImageLoader)
+            implementation(libs.composeSettings.ui)
+            implementation(libs.composeSettings.ui.extended)
+            implementation(libs.libres)
+            implementation(libs.material.kolor)
+            implementation(libs.reorderable)
+            implementation(libs.voyager.navigator)
         }
         commonMain.dependencies {
             implementation(compose.runtime)
@@ -94,7 +113,9 @@ android {
 }
 
 dependencies {
-    debugImplementation(compose.uiTooling)
+    debugImplementation(libs.compose.uitooling)
+    androidTestImplementation(libs.androidx.testExt.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
 }
 
 compose.desktop {
