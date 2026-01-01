@@ -1,0 +1,100 @@
+package app.filemanager.utils
+
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.file.PathInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.cinterop.ObjCObjectVar
+import kotlinx.cinterop.ObjCBooleanVar
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.memScoped
+import platform.Foundation.NSCachesDirectory
+import platform.Foundation.NSDocumentDirectory
+import platform.Foundation.NSError
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileSystemFreeSize
+import platform.Foundation.NSFileSystemSize
+import platform.Foundation.NSHomeDirectory
+import platform.Foundation.NSSearchPathForDirectoriesInDomains
+import platform.Foundation.NSUserDomainMask
+
+actual object PathUtils {
+    private val fileManager = NSFileManager.defaultManager
+
+    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
+        return runCatching {
+            memScoped {
+                val isDir = alloc<ObjCBooleanVar>()
+                val exists = fileManager.fileExistsAtPath(path, isDir.ptr)
+                if (!exists || !isDir.value) {
+                    throw Exception("Directory not found")
+                }
+                val contents = fileManager.contentsOfDirectoryAtPath(path, error = null) ?: emptyList<Any?>()
+                contents.mapNotNull { name ->
+                    val fileName = name?.toString()?.trim().orEmpty()
+                    if (fileName.isEmpty()) return@mapNotNull null
+                    val fullPath = if (path.endsWith("/")) "$path$fileName" else "$path/$fileName"
+                    FileUtils.getFile(fullPath).getOrNull()
+                }
+            }
+        }
+    }
+
+    actual fun getAppPath(): String = NSHomeDirectory()
+
+    actual fun getHomePath(): String = directoryPath(NSDocumentDirectory) ?: NSHomeDirectory()
+
+    actual fun getCachePath(): String = directoryPath(NSCachesDirectory) ?: NSHomeDirectory()
+
+    actual fun getPathSeparator(): String = "/"
+
+    actual fun getRootPaths(): Result<List<PathInfo>> {
+        val home = getHomePath()
+        val total = getFileSystemAttribute(home, NSFileSystemSize)
+        val free = getFileSystemAttribute(home, NSFileSystemFreeSize)
+        return Result.success(listOf(PathInfo(home, total, free)))
+    }
+
+    actual fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> = flow {
+        suspend fun walk(current: String) {
+            val result = getFileAndFolder(current)
+            emit(result)
+            val children = result.getOrNull().orEmpty().filter { it.isDirectory }
+            for (child in children) {
+                walk(child.path)
+            }
+        }
+        walk(path)
+    }.flowOn(Dispatchers.Default)
+
+    actual fun exists(path: String): Boolean = fileManager.fileExistsAtPath(path)
+
+    actual fun createDirectoryIfNotExists(path: String) {
+        if (fileManager.fileExistsAtPath(path)) return
+        memScoped {
+            val error = alloc<ObjCObjectVar<NSError?>>()
+            fileManager.createDirectoryAtPath(path, true, attributes = null, error = error.ptr)
+        }
+    }
+
+    actual fun deleteDirectory(path: String) {
+        if (!fileManager.fileExistsAtPath(path)) return
+        memScoped {
+            val error = alloc<ObjCObjectVar<NSError?>>()
+            fileManager.removeItemAtPath(path, error.ptr)
+        }
+    }
+
+    private fun directoryPath(directory: platform.Foundation.NSSearchPathDirectory): String? {
+        val paths = NSSearchPathForDirectoriesInDomains(directory, NSUserDomainMask, true)
+        return paths.firstOrNull()?.toString()
+    }
+
+    private fun getFileSystemAttribute(path: String, key: String): Long {
+        val attributes = fileManager.attributesOfFileSystemForPath(path, error = null) ?: return 0L
+        val value = attributes[key] as? platform.Foundation.NSNumber
+        return value?.longLongValue ?: 0L
+    }
+}

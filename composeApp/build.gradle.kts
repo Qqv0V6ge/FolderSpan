@@ -113,6 +113,9 @@ kotlin {
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("crypto-js", "4.2.0"))
         }
+        iosMain.dependencies {
+            implementation(libs.sqlDelight.driver.native)
+        }
         wasmJsMain.dependencies {
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("crypto-js", "4.2.0"))
