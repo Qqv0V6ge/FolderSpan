@@ -7,6 +7,7 @@ import app.filemanager.service.data.SocketDevice
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.executeAsOneOrNullAwait
 import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import io.ktor.server.sse.*
@@ -48,7 +49,7 @@ fun Application.configureShareSse(): KoinComponent {
                         }
 
                         val deviceReceiveShare =
-                            database.deviceReceiveShareQueries.selectById(socketDevice.id).executeAsOneOrNull()
+                            database.deviceReceiveShareQueries.selectById(socketDevice.id).executeAsOneOrNullAwait()
                         when (deviceReceiveShare?.connectionType ?: WAITING) {
                             AUTO_CONNECT -> {
                                 LogKit.i("共享 SSE 自动通过，建立连接: id=${socketDevice.id}")

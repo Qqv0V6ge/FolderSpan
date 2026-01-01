@@ -28,6 +28,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.core.*
+import app.filemanager.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -155,7 +156,7 @@ class DeviceState : KoinComponent {
         socketDevice?.let { device ->
             device.host = ip
 
-            val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNull()
+            val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
             if (deviceData == null) {
                 database.deviceQueries.insert(
                     id = device.id,
@@ -163,17 +164,18 @@ class DeviceState : KoinComponent {
                     host = device.host,
                     port = device.port.toLong(),
                     type = device.type
-                )
+                ).await()
             } else {
                 if ((deviceData.name != device.name && deviceData.hasRemarks == false) || deviceData.type != device.type) {
-                    database.deviceQueries.updateNameAndTypeById(device.name, device.type, device.id)
+                    database.deviceQueries.updateNameAndTypeById(device.name, device.type, device.id).await()
                 } else {
                     device.name = deviceData.name
                 }
             }
 
             // 自动连接
-            database.deviceConnectQueries.queryByIdAndCategory(device.id, DeviceCategory.CLIENT).executeAsOneOrNull()
+            database.deviceConnectQueries.queryByIdAndCategory(device.id, DeviceCategory.CLIENT)
+                .executeAsOneOrNullAwait()
                 .let {
                     if (it == null) {
                         device.connectType = ConnectType.New
@@ -299,7 +301,7 @@ class DeviceState : KoinComponent {
                                         status = fileShareStatus,
                                         errorMessage = "",
                                         savePath = ""
-                                    )
+                                    ).await()
                                 }
                             }
                         }

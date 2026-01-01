@@ -36,7 +36,9 @@ class FavoriteScreen : Screen {
 
         val mainState = koinInject<MainState>()
         val fileFavoriteState = koinInject<FileFavoriteState>()
-        fileFavoriteState.sync()
+        LaunchedEffect(Unit) {
+            fileFavoriteState.sync()
+        }
 
         val fileState = koinInject<FileState>()
         val deskType by fileState.deskType.collectAsState()
@@ -248,7 +250,7 @@ class FavoriteScreen : Screen {
                                 navigator.pop()
                             }
                         },
-                        onFixed = { fileFavoriteState.updateFixed(favorite) },
+                        onFixed = { scope.launch { fileFavoriteState.updateFixed(favorite) } },
                         onRemove = { confirmDelete(favorite) },
                         isSelectionMode = isSelectionMode,
                         isSelected = isSelected,

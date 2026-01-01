@@ -122,6 +122,7 @@ class FileFilterScreen : Screen {
     fun DialogContent() {
         val fileFilterState = koinInject<FileFilterState>()
         val isCreateDialog by fileFilterState.isCreateDialog.collectAsState()
+        val scope = rememberCoroutineScope()
 
         if (isCreateDialog) {
             TextFieldDialog(
@@ -131,7 +132,9 @@ class FileFilterScreen : Screen {
             ) {
                 fileFilterState.updateCreateDialog(false)
                 if (it.isEmpty()) return@TextFieldDialog
-                fileFilterState.createFilter(it)
+                scope.launch {
+                    fileFilterState.createFilter(it)
+                }
             }
         }
     }

@@ -14,6 +14,7 @@ import app.filemanager.extensions.DeviceIcon
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.utils.executeAsOneOrNullAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -58,7 +59,7 @@ class ConnectedDeviceScreen : Screen {
                 if (connectedDeviceIds.isNotEmpty()) {
                     // 通过数据库查询获取设备信息，避免依赖内存中的socketDevices
                     val devices = connectedDeviceIds.mapNotNull { deviceId ->
-                        database.deviceQueries.queryById(deviceId).executeAsOneOrNull()
+                        database.deviceQueries.queryById(deviceId).executeAsOneOrNullAwait()
                     }
                     connectedDevices = devices
                 } else {

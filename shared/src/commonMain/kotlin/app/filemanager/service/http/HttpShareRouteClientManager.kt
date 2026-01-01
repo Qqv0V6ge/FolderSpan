@@ -21,6 +21,7 @@ import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.SymmetricCrypto
+import app.filemanager.utils.executeAsOneOrNullAwait
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.*
@@ -135,7 +136,7 @@ class HttpShareRouteClientManager : KoinComponent {
             LogKit.i("共享连接建立成功，已加入桌面: shareId=${share.id}")
 
             val deviceReceiveShare =
-                database.deviceReceiveShareQueries.selectById(share.id).executeAsOneOrNull()
+                database.deviceReceiveShareQueries.selectById(share.id).executeAsOneOrNullAwait()
             if (deviceReceiveShare?.connectionType == DeviceConnectType.AUTO_CONNECT) {
                 FileUtils.getFile(deviceReceiveShare.path)
                     .onSuccess { destFileSimpleInfo ->
@@ -362,7 +363,7 @@ class HttpShareRouteClientManager : KoinComponent {
             }
         }
 
-        fun recordHistory(success: Boolean, message: String = "") {
+        suspend fun recordHistory(success: Boolean, message: String = "") {
             database.shareHistoryQueries.insert(
                 fileName = srcFileSimpleInfo.name,
                 filePath = srcFileSimpleInfo.path,
@@ -374,7 +375,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 status = if (success) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
                 errorMessage = message,
                 savePath = destFileSimpleInfo.path
-            )
+            ).await()
         }
 
         // 单文件场景

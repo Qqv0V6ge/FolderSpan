@@ -5,6 +5,8 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.db.FileFavorite
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.executeAsListAwait
+import app.filemanager.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +38,7 @@ class FileFavoriteState : KoinComponent {
         withContext(Dispatchers.Default) {
             val favoritePaths = database.fileFavoriteQueries
                 .queryPathsInList(FileProtocol.Local, paths)
-                .executeAsList()
+                .executeAsListAwait()
             _currentFavorites.value = favoritePaths.toSet()
         }
     }
@@ -57,7 +59,7 @@ class FileFavoriteState : KoinComponent {
                 updatedDate = file.updatedDate,
                 protocol = FileProtocol.Local,
                 protocolId = ""
-            )
+            ).await()
         }
         // 更新缓存
         _currentFavorites.value += file.path
@@ -70,10 +72,10 @@ class FileFavoriteState : KoinComponent {
         withContext(Dispatchers.Default) {
             val favorite = database.fileFavoriteQueries
                 .queryByPathProtocol(path, FileProtocol.Local)
-                .executeAsOneOrNull()
+                .executeAsOneOrNullAwait()
 
             favorite?.let {
-                database.fileFavoriteQueries.deleteById(it)
+                database.fileFavoriteQueries.deleteById(it).await()
             }
         }
         // 更新缓存
@@ -91,23 +93,25 @@ class FileFavoriteState : KoinComponent {
         }
     }
 
-    fun sync() {
+    suspend fun sync() {
         startLimit = 0L
         endLimit = 100L
         favorites.clear()
-        favorites.addAll(database.fileFavoriteQueries.queryAllByLimit(startLimit, endLimit).executeAsList())
+        favorites.addAll(
+            database.fileFavoriteQueries.queryAllByLimit(startLimit, endLimit).executeAsListAwait()
+        )
     }
 
-    fun updateFixed(favorite: FileFavorite) {
+    suspend fun updateFixed(favorite: FileFavorite) {
         val index = favorites.indexOf(favorite)
         if (index < 0) return
-        database.fileFavoriteQueries.updateIsFixedById(!favorite.isFixed, favorite.id)
+        database.fileFavoriteQueries.updateIsFixedById(!favorite.isFixed, favorite.id).await()
         favorites[index] = favorite.copy(isFixed = !favorite.isFixed)
         favorites.sortByDescending { it.isFixed }
     }
 
-    fun delete(favorite: FileFavorite) {
-        database.fileFavoriteQueries.deleteById(favorite.id)
+    suspend fun delete(favorite: FileFavorite) {
+        database.fileFavoriteQueries.deleteById(favorite.id).await()
         favorites.remove(favorite)
     }
 }

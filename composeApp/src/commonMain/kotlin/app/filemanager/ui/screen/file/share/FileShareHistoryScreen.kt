@@ -18,6 +18,7 @@ import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.fileshare.FileShareHistoryDetailDialog
 import app.filemanager.ui.components.fileshare.FileShareHistoryListItem
 import app.filemanager.ui.state.file.FileShareStatus
+import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -57,26 +58,26 @@ class FileShareHistoryScreen : Screen {
                     database.shareHistoryQueries.selectOutgoingByStatus(
                         status = statusFilter!!,
                         FileShareHistory::mapper
-                    ).executeAsList()
+                    ).executeAsListAwait()
 
                 showIncomingOnly && statusFilter != null ->
                     database.shareHistoryQueries.selectIncomingByStatus(
                         status = statusFilter!!,
                         FileShareHistory::mapper
-                    ).executeAsList()
+                    ).executeAsListAwait()
 
                 showOutgoingOnly ->
-                    database.shareHistoryQueries.selectOutgoing(FileShareHistory::mapper).executeAsList()
+                    database.shareHistoryQueries.selectOutgoing(FileShareHistory::mapper).executeAsListAwait()
 
                 showIncomingOnly ->
-                    database.shareHistoryQueries.selectIncoming(FileShareHistory::mapper).executeAsList()
+                    database.shareHistoryQueries.selectIncoming(FileShareHistory::mapper).executeAsListAwait()
 
                 statusFilter != null ->
                     database.shareHistoryQueries.selectByStatus(status = statusFilter!!, FileShareHistory::mapper)
-                        .executeAsList()
+                        .executeAsListAwait()
 
                 else ->
-                    database.shareHistoryQueries.selectAll(FileShareHistory::mapper).executeAsList()
+                    database.shareHistoryQueries.selectAll(FileShareHistory::mapper).executeAsListAwait()
             }
         }
 
@@ -98,7 +99,7 @@ class FileShareHistoryScreen : Screen {
                                 )) {
                                     SnackbarResult.Dismissed -> {}
                                     SnackbarResult.ActionPerformed -> {
-                                        database.shareHistoryQueries.deleteAll()
+                                        database.shareHistoryQueries.deleteAll().await()
                                         histories = emptyList()
                                     }
                                 }
@@ -183,39 +184,39 @@ class FileShareHistoryScreen : Screen {
                                         message = "确认删除此记录吗？",
                                         actionLabel = "删除"
                                     )) {
-                                        SnackbarResult.Dismissed -> {}
-                                        SnackbarResult.ActionPerformed -> {
-                                            database.shareHistoryQueries.deleteById(history.id)
+                                    SnackbarResult.Dismissed -> {}
+                                    SnackbarResult.ActionPerformed -> {
+                                            database.shareHistoryQueries.deleteById(history.id).await()
                                             histories = when {
                                                 showOutgoingOnly && statusFilter != null ->
                                                     database.shareHistoryQueries.selectOutgoingByStatus(
                                                         status = statusFilter!!,
                                                         FileShareHistory::mapper
-                                                    ).executeAsList()
+                                                    ).executeAsListAwait()
 
                                                 showIncomingOnly && statusFilter != null ->
                                                     database.shareHistoryQueries.selectIncomingByStatus(
                                                         status = statusFilter!!,
                                                         FileShareHistory::mapper
-                                                    ).executeAsList()
+                                                    ).executeAsListAwait()
 
                                                 showOutgoingOnly ->
                                                     database.shareHistoryQueries.selectOutgoing(FileShareHistory::mapper)
-                                                        .executeAsList()
+                                                        .executeAsListAwait()
 
                                                 showIncomingOnly ->
                                                     database.shareHistoryQueries.selectIncoming(FileShareHistory::mapper)
-                                                        .executeAsList()
+                                                        .executeAsListAwait()
 
                                                 statusFilter != null ->
                                                     database.shareHistoryQueries.selectByStatus(
                                                         status = statusFilter!!,
                                                         FileShareHistory::mapper
-                                                    ).executeAsList()
+                                                    ).executeAsListAwait()
 
                                                 else ->
                                                     database.shareHistoryQueries.selectAll(FileShareHistory::mapper)
-                                                        .executeAsList()
+                                                        .executeAsListAwait()
                                             }
                                         }
                                     }

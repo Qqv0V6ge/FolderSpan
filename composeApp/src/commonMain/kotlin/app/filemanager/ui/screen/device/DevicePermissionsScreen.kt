@@ -98,7 +98,11 @@ class DevicePermissionScreen : Screen {
                 itemsIndexed(filteredPermissions, key = { _, permission -> permission.id }) { index, permission ->
                     PermissionItem(
                         permission = permission,
-                        onToggleStatus = { state.update(it, index) },
+                        onToggleStatus = {
+                            scope.launch {
+                                state.update(it, index)
+                            }
+                        },
                         onEdit = {
                             devicePermission = permission
                             openDialog = true
@@ -131,15 +135,19 @@ class DevicePermissionScreen : Screen {
                     },
                     onSave = { path, comment ->
                         if (devicePermission != null) {
-                            state.update(
-                                devicePermission!!.copy(
-                                    path = path,
-                                    comment = comment
-                                ),
-                                state.permissions.indexOf(devicePermission!!)
-                            )
+                            scope.launch {
+                                state.update(
+                                    devicePermission!!.copy(
+                                        path = path,
+                                        comment = comment
+                                    ),
+                                    state.permissions.indexOf(devicePermission!!)
+                                )
+                            }
                         } else {
-                            state.create(path, comment)
+                            scope.launch {
+                                state.create(path, comment)
+                            }
                         }
                     }
                 )

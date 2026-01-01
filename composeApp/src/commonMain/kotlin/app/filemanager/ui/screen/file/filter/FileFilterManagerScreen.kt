@@ -24,6 +24,7 @@ import app.filemanager.utils.VerificationUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 class FileFilterManagerScreen(private val filterId: Long) : Screen {
@@ -33,19 +34,24 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
         val navigator = LocalNavigator.currentOrThrow
 
         val fileFilterState = koinInject<FileFilterState>()
-        var fileFilter by remember {
-            mutableStateOf(fileFilterState.getFileFilter(filterId))
+        var fileFilter by remember { mutableStateOf<FileFilter?>(null) }
+        val scope = rememberCoroutineScope()
+
+        LaunchedEffect(filterId) {
+            fileFilter = fileFilterState.getFileFilter(filterId)
         }
 
         val snackbarHostState = remember { SnackbarHostState() }
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("${fileFilter.name} - 过滤类型") },
+                    title = { Text("${fileFilter?.name.orEmpty()} - 过滤类型") },
                     navigationIcon = {
                         IconButton({
                             // TODO 这里应该是HomeNavigator文件处理
-                            fileFilterState.syncFilterFileTypes()
+                            scope.launch {
+                                fileFilterState.syncFilterFileTypes()
+                            }
                             navigator.pop()
                         }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, null)
@@ -63,7 +69,8 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
                 )
             }
         ) {
-            val extensions = fileFilter.extensions
+            val currentFilter = fileFilter ?: return@Scaffold
+            val extensions = currentFilter.extensions
             GridList(
                 modifier = Modifier.padding(it),
                 floatingActionButtonPadding = GridListFabPadding
@@ -78,14 +85,16 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(25.dp))
                                     .clickable {
-                                        fileFilterState.updateFileFilter(
-                                            extensions
-                                                .toMutableList().apply {
-                                                    removeAt(index)
-                                                },
-                                            fileFilter.id
-                                        )
-                                        fileFilter = fileFilterState.getFileFilter(filterId)
+                                        scope.launch {
+                                            fileFilterState.updateFileFilter(
+                                                extensions
+                                                    .toMutableList().apply {
+                                                        removeAt(index)
+                                                    },
+                                                currentFilter.id
+                                            )
+                                            fileFilter = fileFilterState.getFileFilter(filterId)
+                                        }
                                     })
                         },
                         modifier = Modifier
@@ -96,8 +105,10 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
         }
 
 
-        DialogContent(fileFilter) {
-            fileFilter = it
+        fileFilter?.let { current ->
+            DialogContent(current) { updated ->
+                fileFilter = updated
+            }
         }
     }
 
@@ -106,6 +117,7 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
     fun DialogContent(fileFilter: FileFilter, onUpdateFilter: (FileFilter) -> Unit) {
         val fileFilterState = koinInject<FileFilterState>()
         val isCreateDialog by fileFilterState.isCreateDialog.collectAsState()
+        val scope = rememberCoroutineScope()
 
         if (isCreateDialog) {
             TextFieldDialog(
@@ -116,14 +128,16 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
                 fileFilterState.updateCreateDialog(false)
                 if (it.isEmpty()) return@TextFieldDialog
                 val extension = if (it.indexOf(".") == 0) it else ".$it"
-                fileFilterState.updateFileFilter(
-                    fileFilter.extensions
-                        .toMutableList().apply {
-                            add(extension)
-                        },
-                    fileFilter.id
-                )
-                onUpdateFilter(fileFilterState.getFileFilter(filterId))
+                scope.launch {
+                    fileFilterState.updateFileFilter(
+                        fileFilter.extensions
+                            .toMutableList().apply {
+                                add(extension)
+                            },
+                        fileFilter.id
+                    )
+                    onUpdateFilter(fileFilterState.getFileFilter(filterId))
+                }
             }
         }
     }

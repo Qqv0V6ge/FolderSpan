@@ -1,6 +1,7 @@
 package app.filemanager.ui.state.device
 
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.executeAsListAwait
 
 class DeviceCertificateState(private val database: FileManagerDatabase) {
     // Map<连接的token, 角色id>
@@ -110,14 +111,14 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
         return matched
     }
 
-    fun checkPermission(token: String, path: String, permission: String): Boolean {
+    suspend fun checkPermission(token: String, path: String, permission: String): Boolean {
         if (!permissions.contains(token)) {
             return true
         }
 
         val permissions = database.deviceRoleDevicePermissionQueries
             .queryByRoleId(permissions[token] ?: 0L)
-            .executeAsList()
+            .executeAsListAwait()
 
         if (permissions.isEmpty()) {
             return true

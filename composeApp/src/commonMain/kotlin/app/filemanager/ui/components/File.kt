@@ -316,6 +316,7 @@ fun FileBottomAppMenu(
     val navigator = LocalNavigator.currentOrThrow
 
     val fileState = koinInject<FileState>()
+    val scope = rememberCoroutineScope()
     val isPasteCopyFile by fileState.isPasteCopyFile.collectAsState()
     val isPasteMoveFile by fileState.isPasteMoveFile.collectAsState()
     val fileFavoriteState = koinInject<FileFavoriteState>()
@@ -346,15 +347,17 @@ fun FileBottomAppMenu(
                 return@FileMenu
             }
 
-            val favorites = fileFavoriteState.currentFavorites.value
-            val shouldRemove = selectedFilesSnapshot.all { favorites.contains(it.path) }
+            scope.launch {
+                val favorites = fileFavoriteState.currentFavorites.value
+                val shouldRemove = selectedFilesSnapshot.all { favorites.contains(it.path) }
 
-            if (shouldRemove) {
-                selectedFilesSnapshot.forEach { fileFavoriteState.removeFavorite(it.path) }
-            } else {
-                selectedFilesSnapshot.forEach { file ->
-                    if (!favorites.contains(file.path)) {
-                        fileFavoriteState.addFavorite(file)
+                if (shouldRemove) {
+                    selectedFilesSnapshot.forEach { fileFavoriteState.removeFavorite(it.path) }
+                } else {
+                    selectedFilesSnapshot.forEach { file ->
+                        if (!favorites.contains(file.path)) {
+                            fileFavoriteState.addFavorite(file)
+                        }
                     }
                 }
             }

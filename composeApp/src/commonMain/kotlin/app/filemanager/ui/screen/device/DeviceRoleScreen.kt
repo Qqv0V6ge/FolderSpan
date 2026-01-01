@@ -30,6 +30,9 @@ import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.WindowSizeClass
 import app.filemanager.utils.calculateWindowSizeClass
+import app.filemanager.utils.executeAsListAwait
+import app.filemanager.utils.executeAsOneAwait
+import app.filemanager.utils.executeAsOneOrNullAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -200,7 +203,7 @@ class EditRoleScreen(
             database
                 .deviceRoleDevicePermissionQueries
                 .queryDevicePermissionIdByRoleId(role?.id ?: 0L)
-                .executeAsList()
+                .executeAsListAwait()
                 .apply {
                     permissionIds.addAll(this)
                     oldPermissionIds.addAll(this)
@@ -240,47 +243,52 @@ class EditRoleScreen(
             floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = {
-                        var id = role?.id ?: 0L
-                        if (isEdit) {
-                            database.deviceRoleQueries.updateRoleById(
-                                name = name,
-                                comment = comment,
-                                id = role?.id ?: 0L
-                            )
-                        } else {
-                            database.deviceRoleQueries.insert(
-                                name,
-                                comment,
-                                role?.sortOrder ?: 0L
-                            )
-                            id = database.deviceRoleQueries.lastInsertRowId().executeAsOne()
-                        }
-
-                        if (permissionIds != oldPermissionIds) {
-                            val addedPermissions = permissionIds.filterNot { oldPermissionIds.contains(it) }
-                            val removedPermissions = oldPermissionIds.filterNot { permissionIds.contains(it) }
-                            for (permissionId in addedPermissions) {
-                                database.deviceRoleDevicePermissionQueries.insert(id, permissionId)
+                        scope.launch {
+                            var id = role?.id ?: 0L
+                            if (isEdit) {
+                                database.deviceRoleQueries.updateRoleById(
+                                    name = name,
+                                    comment = comment,
+                                    id = role?.id ?: 0L
+                                ).await()
+                            } else {
+                                database.deviceRoleQueries.insert(
+                                    name,
+                                    comment,
+                                    role?.sortOrder ?: 0L
+                                ).await()
+                                id = database.deviceRoleQueries.lastInsertRowId().executeAsOneAwait()
                             }
-                            if (removedPermissions.isNotEmpty()) {
-                                database.deviceRoleDevicePermissionQueries.deleteByDevicePermissionIds(removedPermissions)
-                            }
-                        }
 
-                        database.deviceRoleQueries.selectById(id).executeAsOneOrNull()?.let {
-                            onSave(
-                                DeviceRole(
-                                    id = it.id,
-                                    name = it.name,
-                                    comment = it.comment,
-                                    sortOrder = it.sortOrder,
-                                    permissionCount = database.deviceRoleDevicePermissionQueries.queryCountByDeviceRoleId(id)
-                                        .executeAsOne()
+                            if (permissionIds != oldPermissionIds) {
+                                val addedPermissions = permissionIds.filterNot { oldPermissionIds.contains(it) }
+                                val removedPermissions = oldPermissionIds.filterNot { permissionIds.contains(it) }
+                                for (permissionId in addedPermissions) {
+                                    database.deviceRoleDevicePermissionQueries.insert(id, permissionId).await()
+                                }
+                                if (removedPermissions.isNotEmpty()) {
+                                    database.deviceRoleDevicePermissionQueries
+                                        .deleteByDevicePermissionIds(removedPermissions)
+                                        .await()
+                                }
+                            }
+
+                            database.deviceRoleQueries.selectById(id).executeAsOneOrNullAwait()?.let {
+                                onSave(
+                                    DeviceRole(
+                                        id = it.id,
+                                        name = it.name,
+                                        comment = it.comment,
+                                        sortOrder = it.sortOrder,
+                                        permissionCount = database.deviceRoleDevicePermissionQueries
+                                            .queryCountByDeviceRoleId(id)
+                                            .executeAsOneAwait()
+                                    )
                                 )
-                            )
-                        }
+                            }
 
-                        navigator.pop()
+                            navigator.pop()
+                        }
                     },
                     icon = { Icon(Icons.Default.Done, contentDescription = null) },
                     text = { Text("保存") }
@@ -364,7 +372,11 @@ class EditRoleScreen(
                         PermissionItem(
                             isChecked = permissionIds.contains(permission.id),
                             permission = permission,
-                            onToggleStatus = { new -> permissionState.update(new, index) },
+                            onToggleStatus = { new ->
+                                scope.launch {
+                                    permissionState.update(new, index)
+                                }
+                            },
                             onClick = {
                                 if (permissionIds.contains(permission.id)) {
                                     permissionIds.remove(permission.id)

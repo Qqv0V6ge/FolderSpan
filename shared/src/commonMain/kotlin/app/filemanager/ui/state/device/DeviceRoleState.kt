@@ -3,25 +3,31 @@ package app.filemanager.ui.state.device
 import androidx.compose.runtime.mutableStateListOf
 import app.filemanager.data.device.DeviceRole
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.executeAsListAwait
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
 class DeviceRoleState(private val database: FileManagerDatabase) {
     val roles = mutableStateListOf<DeviceRole>()
+    private val scope = MainScope()
 
     init {
-        val map = database.deviceRoleQueries.selectAll().executeAsList().map {
-            DeviceRole(
-                id = it.id,
-                name = it.name,
-                comment = it.comment,
-                sortOrder = it.sortOrder,
-                permissionCount = it.roleCount
-            )
+        scope.launch {
+            val map = database.deviceRoleQueries.selectAll().executeAsListAwait().map {
+                DeviceRole(
+                    id = it.id,
+                    name = it.name,
+                    comment = it.comment,
+                    sortOrder = it.sortOrder,
+                    permissionCount = it.roleCount
+                )
+            }
+            roles.addAll(map)
         }
-        roles.addAll(map)
     }
 
-    fun delete(deviceRole: DeviceRole, index: Int) {
-        database.devicePermissionQueries.deleteById(deviceRole.id)
+    suspend fun delete(deviceRole: DeviceRole, index: Int) {
+        database.devicePermissionQueries.deleteById(deviceRole.id).await()
         roles.removeAt(index)
     }
 }

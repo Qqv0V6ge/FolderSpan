@@ -36,6 +36,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.time.Instant
 
@@ -68,7 +69,7 @@ class DeviceSettingsScreen() : Screen {
         val state = rememberPullToRefreshState()
 
         LaunchedEffect(category, deviceName) {
-            deviceSettingsState.onRefresh()
+            deviceSettingsState.refresh()
         }
 
         Scaffold(
@@ -120,7 +121,11 @@ class DeviceSettingsScreen() : Screen {
                 PullToRefreshBox(
                     state = state,
                     isRefreshing = isRefreshing.value,
-                    onRefresh = deviceSettingsState.onRefresh
+                    onRefresh = {
+                        scope.launch {
+                            deviceSettingsState.refresh()
+                        }
+                    }
                 ) {
                     GridList(
                         exception = if (deviceSettingsState.devices.isEmpty()) EmptyDataException() else null,
@@ -131,22 +136,26 @@ class DeviceSettingsScreen() : Screen {
                                 DeviceListServerItem(
                                     device = device,
                                     updateConnectionType = { connectionType, deviceId ->
-                                        deviceSettingsState.updateDeviceCategory(
-                                            connectionType,
-                                            deviceId,
-                                            category
-                                        )
+                                        scope.launch {
+                                            deviceSettingsState.updateDeviceCategory(
+                                                connectionType,
+                                                deviceId,
+                                                category
+                                            )
+                                        }
                                     }
                                 ) { updateDevice = Pair(index, device) }
                             } else {
                                 DeviceListClientItem(
                                     device = device,
                                     updateConnectionType = { connectionType, deviceId ->
-                                        deviceSettingsState.updateDeviceCategory(
-                                            connectionType,
-                                            deviceId,
-                                            category
-                                        )
+                                        scope.launch {
+                                            deviceSettingsState.updateDeviceCategory(
+                                                connectionType,
+                                                deviceId,
+                                                category
+                                            )
+                                        }
                                     }
                                 ) {
                                     updateDevice = Pair(index, device)
@@ -183,7 +192,9 @@ class DeviceSettingsScreen() : Screen {
                         // 获取原来的roleId用于比较
                         val oldRoleId = deviceSettingsState.devices[updateDevice!!.first].roleId
                         val roleIdChanged = oldRoleId != it.roleId
-                        deviceSettingsState.updateDevice(updateDevice!!.first, it)
+                        scope.launch {
+                            deviceSettingsState.updateDevice(updateDevice!!.first, it)
+                        }
                         if (roleIdChanged) {
                             deviceCertificateState.setDevicePermission(it.id, it.roleId)
                         }

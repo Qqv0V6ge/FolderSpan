@@ -21,6 +21,7 @@ import app.filemanager.ui.components.FileSelector
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.FileUtils
+import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -52,7 +53,7 @@ class FileShareSettingsScreen() : Screen {
 
         // 加载所有设备数据
         LaunchedEffect(Unit) {
-            devices = database.deviceReceiveShareQueries.selectAll().executeAsList()
+            devices = database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
         }
 
         Scaffold(
@@ -86,8 +87,8 @@ class FileShareSettingsScreen() : Screen {
                             )) {
                                 SnackbarResult.Dismissed -> {}
                                 SnackbarResult.ActionPerformed -> {
-                                    database.deviceReceiveShareQueries.deleteById(device.id)
-                                    devices = database.deviceReceiveShareQueries.selectAll().executeAsList()
+                                    database.deviceReceiveShareQueries.deleteById(device.id).await()
+                                    devices = database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
                                 }
                             }
                         }
@@ -104,8 +105,10 @@ class FileShareSettingsScreen() : Screen {
                     device = selectedDevice!!,
                     onDismiss = { showEditDialog = false }, // 关闭对话框
                     onConfirm = { updatedDevice ->
-                        devices = database.deviceReceiveShareQueries.selectAll().executeAsList() // 更新设备列表
-                        showEditDialog = false
+                        scope.launch {
+                            devices = database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
+                            showEditDialog = false
+                        }
                     },
                     database = database
                 )
@@ -165,6 +168,7 @@ class FileShareSettingsScreen() : Screen {
     ) {
         // 记录编辑后的设备信息
         var editedDevice by remember { mutableStateOf(device) }
+        val scope = rememberCoroutineScope()
 
         var fileSimpleInfo by remember { mutableStateOf(FileUtils.getFile(device.path).getOrNull()) }
 
@@ -231,13 +235,15 @@ class FileShareSettingsScreen() : Screen {
                 }
                 TextButton(
                     onClick = {
-                        // 更新设备的连接类型和路径信息
-                        database.deviceReceiveShareQueries.updateConnectionTypeAndPathById(
-                            connectionType = editedDevice.connectionType,
-                            path = editedDevice.path,
-                            id = editedDevice.id
-                        )
-                        onConfirm(editedDevice) // 确认操作
+                        scope.launch {
+                            // 更新设备的连接类型和路径信息
+                            database.deviceReceiveShareQueries.updateConnectionTypeAndPathById(
+                                connectionType = editedDevice.connectionType,
+                                path = editedDevice.path,
+                                id = editedDevice.id
+                            ).await()
+                            onConfirm(editedDevice) // 确认操作
+                        }
                     },
                     enabled = isEnabled
                 ) {

@@ -24,6 +24,7 @@ import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
+import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -103,7 +104,7 @@ class DeviceScreen : Screen {
          * 刷新设备列表
          * 根据当前选择的设备类型和搜索查询条件从数据库查询设备列表
          */
-        fun refreshDevices() {
+        suspend fun refreshDevices() {
             val typesToQuery = if (deviceType == null) {
                 listOf(DeviceType.JVM, DeviceType.IOS, DeviceType.Android, DeviceType.JS)
             } else {
@@ -115,7 +116,7 @@ class DeviceScreen : Screen {
                 typesToQuery,
                 100L,
                 0L
-            ).executeAsList()
+            ).executeAsListAwait()
         }
 
         /**
@@ -123,13 +124,13 @@ class DeviceScreen : Screen {
          * 从数据库、内存列表和远程连接中完全移除设备
          * 如果当前桌面显示的是该设备，则切换到本地桌面
          */
-        fun deleteDevice() {
+        suspend fun deleteDevice() {
             selectedDevice?.let { device ->
                 val deviceId = device.id
 
                 // 从数据库删除设备
-                database.deviceQueries.deleteById(deviceId)
-                database.deviceConnectQueries.deleteById(deviceId)
+                database.deviceQueries.deleteById(deviceId).await()
+                database.deviceConnectQueries.deleteById(deviceId).await()
 
                 // 从socketDevices列表移除
                 val deviceToRemove = deviceState.socketDevices.find { it.id == deviceId }
@@ -169,7 +170,7 @@ class DeviceScreen : Screen {
         if (showDeleteDialog && selectedDevice != null) {
             DeleteDeviceDialog(
                 selectedDevice = selectedDevice!!,
-                onConfirm = { deleteDevice() },
+                onConfirm = { scope.launch { deleteDevice() } },
                 onDismiss = { showDeleteDialog = false }
             )
         }
@@ -182,56 +183,58 @@ class DeviceScreen : Screen {
                 onEditedNameChange = { editedName = it },
                 onDismiss = { showEditDialog = false },
                 onConfirm = { device ->
-                    // 更新数据库中设备的名称和备注启用状态
-                    database.deviceQueries.updateNameAndEnableRemarksById(
-                        name = editedName,
-                        id = device.id
-                    )
+                    scope.launch {
+                        // 更新数据库中设备的名称和备注启用状态
+                        database.deviceQueries.updateNameAndEnableRemarksById(
+                            name = editedName,
+                            id = device.id
+                        ).await()
 
-                    // 更新socketDevices列表中对应设备的名称（如果存在）
-                    val indexSocket = deviceState.socketDevices.indexOfFirst { it.id == device.id }
-                    if (indexSocket != -1) {
-                        // 使用copy方法创建新实例以保持不可变性，同时更新名称
-                        deviceState.socketDevices[indexSocket] =
-                            deviceState.socketDevices[indexSocket].copy(name = editedName)
-                    }
-
-                    // 更新devices列表中对应设备的名称（如果存在）
-                    val indexDevice = deviceState.devices.indexOfFirst { it.id == device.id }
-                    if (indexDevice != -1) {
-                        deviceState.devices[indexDevice] = deviceState.devices[indexDevice].copy(name = editedName)
-                    }
-
-                    // 检查当前桌面类型是否为Device类型，如果是且ID匹配，则更新桌面显示
-                    if (deskType is Device) {
-                        val currentDevice = deskType as Device
-                        if (currentDevice.id == device.id) {
-                            // 通过FileState更新桌面显示，传递新的设备实例（带有更新后的名称）
-                            fileState.updateDesk(
-                                FileProtocol.Device, currentDevice.copy(name = editedName)
-                            )
+                        // 更新socketDevices列表中对应设备的名称（如果存在）
+                        val indexSocket = deviceState.socketDevices.indexOfFirst { it.id == device.id }
+                        if (indexSocket != -1) {
+                            // 使用copy方法创建新实例以保持不可变性，同时更新名称
+                            deviceState.socketDevices[indexSocket] =
+                                deviceState.socketDevices[indexSocket].copy(name = editedName)
                         }
-                    }
 
-                    // 更新shares列表中对应设备的名称（如果存在）
-                    val indexShare = deviceState.shares.indexOfFirst { it.id == device.id }
-                    if (indexShare != -1) {
-                        deviceState.shares[indexShare] = deviceState.shares[indexShare].copy(name = editedName)
-                    }
-
-                    // 检查当前桌面类型是否为Share类型，如果是且ID匹配，则更新桌面显示
-                    if (deskType is Share) {
-                        val currentShare = deskType as Share
-                        if (currentShare.id == device.id) {
-                            // 通过FileState更新桌面显示，传递新的共享实例（带有更新后的名称）
-                            fileState.updateDesk(
-                                FileProtocol.Share, currentShare.copy(name = editedName)
-                            )
+                        // 更新devices列表中对应设备的名称（如果存在）
+                        val indexDevice = deviceState.devices.indexOfFirst { it.id == device.id }
+                        if (indexDevice != -1) {
+                            deviceState.devices[indexDevice] = deviceState.devices[indexDevice].copy(name = editedName)
                         }
-                    }
 
-                    refreshDevices()
-                    showEditDialog = false
+                        // 检查当前桌面类型是否为Device类型，如果是且ID匹配，则更新桌面显示
+                        if (deskType is Device) {
+                            val currentDevice = deskType as Device
+                            if (currentDevice.id == device.id) {
+                                // 通过FileState更新桌面显示，传递新的设备实例（带有更新后的名称）
+                                fileState.updateDesk(
+                                    FileProtocol.Device, currentDevice.copy(name = editedName)
+                                )
+                            }
+                        }
+
+                        // 更新shares列表中对应设备的名称（如果存在）
+                        val indexShare = deviceState.shares.indexOfFirst { it.id == device.id }
+                        if (indexShare != -1) {
+                            deviceState.shares[indexShare] = deviceState.shares[indexShare].copy(name = editedName)
+                        }
+
+                        // 检查当前桌面类型是否为Share类型，如果是且ID匹配，则更新桌面显示
+                        if (deskType is Share) {
+                            val currentShare = deskType as Share
+                            if (currentShare.id == device.id) {
+                                // 通过FileState更新桌面显示，传递新的共享实例（带有更新后的名称）
+                                fileState.updateDesk(
+                                    FileProtocol.Share, currentShare.copy(name = editedName)
+                                )
+                            }
+                        }
+
+                        refreshDevices()
+                        showEditDialog = false
+                    }
                 }
             )
         }
@@ -243,7 +246,7 @@ class DeviceScreen : Screen {
                 query = searchQuery,
                 onQueryChange = { searchQuery = it },
                 onConfirm = {
-                    refreshDevices()
+                    scope.launch { refreshDevices() }
                     showSearchDialog = false
                 },
                 onDismissRequest = { showSearchDialog = false },
@@ -292,7 +295,7 @@ class DeviceScreen : Screen {
                             selected = deviceType == type,
                             onClick = {
                                 deviceType = type
-                                refreshDevices()
+                                scope.launch { refreshDevices() }
                             },
                             shape = SegmentedButtonDefaults.itemShape(index = index, count = deviceTypes.size),
                         ) { Text(label) }

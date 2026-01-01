@@ -15,6 +15,7 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.theme.getDefaultColorScheme
 import app.filemanager.ui.theme.toSerializable
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.executeAsOneOrNullAwait
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.*
@@ -159,7 +160,7 @@ fun Route.deviceRoutes(): KoinComponent {
 
                         val queriedDevice = database.deviceConnectQueries
                             .queryByIdAndCategory(device.id, DeviceCategory.SERVER)
-                            .executeAsOneOrNull()
+                            .executeAsOneOrNullAwait()
 
                         val randomString = 32.randomString()
 
@@ -233,12 +234,12 @@ fun Route.deviceRoutes(): KoinComponent {
                             database.deviceConnectQueries.updateLastConnectionByCategoryAndId(
                                 device.id,
                                 DeviceCategory.SERVER
-                            )
+                            ).await()
                         } else {
                             deviceState.connectionRequest[device.id] = Pair(WAITING, Clock.System.now().toEpochMilliseconds())
                             // 通过ID去重复
                             if (deviceState.socketDevices.none { it.id == device.id }) {
-                                val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNull()
+                                val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
                                 if (deviceData == null) {
                                     database.deviceQueries.insert(
                                         id = device.id,
@@ -246,7 +247,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                         host = device.host,
                                         port = device.port.toLong(),
                                         type = device.type
-                                    )
+                                    ).await()
                                 }
 
                                 deviceState.socketDevices.add(
@@ -267,7 +268,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                             database.deviceConnectQueries.queryRoleIdByIdAndCategory(
                                                 device.id,
                                                 DeviceCategory.SERVER,
-                                            ).executeAsOneOrNull() ?: -1L
+                                            ).executeAsOneOrNullAwait() ?: -1L
                                         }
 
                                         else -> throw Exception("Connection rejected")

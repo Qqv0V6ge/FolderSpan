@@ -3,20 +3,27 @@ package app.filemanager.ui.state.device
 import androidx.compose.runtime.mutableStateListOf
 import app.filemanager.db.DevicePermission
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.executeAsListAwait
+import app.filemanager.utils.executeAsOneOrNullAwait
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
 class DevicePermissionState(private val database: FileManagerDatabase) {
     val permissions = mutableStateListOf<DevicePermission>()
+    private val scope = MainScope()
 
     init {
-        permissions.addAll(database.devicePermissionQueries.select().executeAsList())
+        scope.launch {
+            permissions.addAll(database.devicePermissionQueries.select().executeAsListAwait())
+        }
     }
 
-    fun delete(permission: DevicePermission, index: Int) {
-        database.devicePermissionQueries.deleteById(permission.id)
+    suspend fun delete(permission: DevicePermission, index: Int) {
+        database.devicePermissionQueries.deleteById(permission.id).await()
         permissions.removeAt(index)
     }
 
-    fun update(permission: DevicePermission, index: Int) {
+    suspend fun update(permission: DevicePermission, index: Int) {
         database.devicePermissionQueries.updateById(
             path = permission.path,
             useAll = permission.useAll,
@@ -27,14 +34,14 @@ class DevicePermissionState(private val database: FileManagerDatabase) {
             sortOrder = permission.sortOrder,
             comment = permission.comment,
             id = permission.id
-        )
+        ).await()
         permissions[index] = permission
     }
 
-    fun create(path: String, comment: String?) {
-        database.devicePermissionQueries.insert(path, comment)
-        database.devicePermissionQueries.lastInsertRowId().executeAsOneOrNull()?.let {id->
-            database.devicePermissionQueries.selectById(id).executeAsOneOrNull()?.let {permission->
+    suspend fun create(path: String, comment: String?) {
+        database.devicePermissionQueries.insert(path, comment).await()
+        database.devicePermissionQueries.lastInsertRowId().executeAsOneOrNullAwait()?.let { id ->
+            database.devicePermissionQueries.selectById(id).executeAsOneOrNullAwait()?.let { permission ->
                 permissions.add(permission)
             }
         }

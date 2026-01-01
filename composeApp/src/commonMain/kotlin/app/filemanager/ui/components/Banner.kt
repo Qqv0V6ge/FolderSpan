@@ -24,6 +24,7 @@ import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -36,6 +37,7 @@ import kotlin.time.ExperimentalTime
 fun MaterialBannerDeviceShare(socketDevice: SocketDevice) {
     val database = koinInject<FileManagerDatabase>()
     val deviceState = koinInject<DeviceState>()
+    val scope = rememberCoroutineScope()
 
     var expanded by remember { mutableStateOf(false) }
 
@@ -69,32 +71,34 @@ fun MaterialBannerDeviceShare(socketDevice: SocketDevice) {
     var isSelectPathDialog by remember { mutableStateOf(false) }
 
     fun updateShareRequest(deviceType: DeviceConnectType, path: String? = null) {
-        when (deviceType) {
-            AUTO_CONNECT, APPROVED -> {
-                deviceState.connectShare(socketDevice)
-                deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.COMPLETED
-                if (deviceType == AUTO_CONNECT) {
-                    database.deviceReceiveShareQueries.insert(
-                        socketDevice.id,
-                        AUTO_CONNECT,
-                        path ?: PathUtils.getHomePath()
-                    )
+        scope.launch {
+            when (deviceType) {
+                AUTO_CONNECT, APPROVED -> {
+                    deviceState.connectShare(socketDevice)
+                    deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.COMPLETED
+                    if (deviceType == AUTO_CONNECT) {
+                        database.deviceReceiveShareQueries.insert(
+                            socketDevice.id,
+                            AUTO_CONNECT,
+                            path ?: PathUtils.getHomePath()
+                        ).await()
+                    }
                 }
-            }
 
-            else -> {
-                if (deviceType == PERMANENTLY_BANNED) {
-                    database.deviceReceiveShareQueries.insert(
-                        socketDevice.id,
-                        PERMANENTLY_BANNED,
-                        ""
-                    )
+                else -> {
+                    if (deviceType == PERMANENTLY_BANNED) {
+                        database.deviceReceiveShareQueries.insert(
+                            socketDevice.id,
+                            PERMANENTLY_BANNED,
+                            ""
+                        ).await()
+                    }
+                    deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.REJECTED
                 }
-                deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.REJECTED
             }
+            deviceState.shareRequest.remove(socketDevice.id)
+            expanded = false
         }
-        deviceState.shareRequest.remove(socketDevice.id)
-        expanded = false
     }
 
     MaterialBanner(
@@ -223,7 +227,7 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
             val deviceConnect = database.deviceConnectQueries.queryByIdAndCategory(
                 socketDevice.id,
                 DeviceCategory.SERVER
-            ).executeAsOneOrNull()
+            ).executeAsOneOrNullAwait()
 
             if (deviceConnect == null || deviceConnect.roleId == -1L) {
                 if (connectionType == PERMANENTLY_BANNED) {
@@ -232,7 +236,7 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
                         connectionType,
                         DeviceCategory.SERVER,
                         -1L
-                    )
+                    ).await()
                     deviceState.connectionRequest[socketDevice.id] = Pair(
                         connectionType,
                         deviceState.connectionRequest[socketDevice.id]!!.second
@@ -254,7 +258,7 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
                         deviceConnect.roleId,
                         socketDevice.id,
                         DeviceCategory.SERVER
-                    )
+                    ).await()
                     expanded = false
                 }
             }
@@ -346,7 +350,7 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
                                 pendingConnectionType,
                                 DeviceCategory.SERVER,
                                 selectedRoleId
-                            )
+                            ).await()
 
                             // 执行相应的连接操作
                             deviceState.connectionRequest[socketDevice.id] =

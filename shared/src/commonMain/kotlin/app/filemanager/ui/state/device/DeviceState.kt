@@ -6,6 +6,8 @@ import app.filemanager.data.main.DeviceCategory
 import app.filemanager.data.main.DeviceConnectType
 import app.filemanager.data.main.DeviceType
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.executeAsListAwait
+import app.filemanager.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -63,14 +65,14 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
      * 刷新设备列表的回调函数
      * 根据当前设备名称和分类从数据库重新加载设备列表
      */
-    val onRefresh: () -> Unit = {
+    suspend fun refresh() {
         devices.apply {
             clear()
             addAll(
                 database.deviceConnectQueries.queryByNameLikeAndCategory(
                     "%${_deviceName.value}%",
                     _category.value
-                ).executeAsList().map {
+                ).executeAsListAwait().map {
                     DeviceJoinDeviceRole(
                         id = it.id,
                         name = it.deviceName ?: "",
@@ -93,14 +95,14 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
      * @param deviceId 要更新的设备ID
      * @param category 设备分类
      */
-    fun updateDeviceCategory(connectionType: DeviceConnectType, deviceId: String, category: DeviceCategory) {
+    suspend fun updateDeviceCategory(connectionType: DeviceConnectType, deviceId: String, category: DeviceCategory) {
         database.deviceConnectQueries.updateConnectionTypeByIdAndCategory(
             connectionType,
             deviceId,
             category
-        )
+        ).await()
         // TODO 更新设备
-        onRefresh()
+        refresh()
     }
 
     /**
@@ -108,15 +110,15 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
      * @param index 设备在列表中的索引
      * @param device 包含更新后信息的设备对象
      */
-    fun updateDevice(index: Int, device: DeviceJoinDeviceRole) {
+    suspend fun updateDevice(index: Int, device: DeviceJoinDeviceRole) {
         database.deviceConnectQueries.updateNameConnectTypeRoleIdByIdAndCategory(
             device.connectionType,
             device.roleId,
             device.id,
             device.category
-        )
+        ).await()
 
-        database.deviceConnectQueries.queryById(device.id, device.category).executeAsOneOrNull()?.let {
+        database.deviceConnectQueries.queryById(device.id, device.category).executeAsOneOrNullAwait()?.let {
             devices[index] = DeviceJoinDeviceRole(
                 id = it.id,
                 name = it.deviceName ?: "",
@@ -126,7 +128,7 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
                 lastConnection = it.lastConnection,
                 category = it.category,
                 roleId = it.roleId,
-                roleName = database.deviceRoleQueries.selectNameById(it.roleId).executeAsOneOrNull() ?: ""
+                roleName = database.deviceRoleQueries.selectNameById(it.roleId).executeAsOneOrNullAwait() ?: ""
             )
         }
     }

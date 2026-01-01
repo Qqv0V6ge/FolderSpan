@@ -7,18 +7,25 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.db.FileFilter
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.filter
+import app.filemanager.utils.executeAsListAwait
+import app.filemanager.utils.executeAsOneAwait
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.MainScope
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 class FileFilterState : KoinComponent {
     private val database by inject<FileManagerDatabase>()
+    private val scope = MainScope()
 
     val filterFileTypes = mutableStateListOf<FileFilter>()
 
     init {
-        syncFilterFileTypes()
+        scope.launch {
+            syncFilterFileTypes()
+        }
     }
 
     private val _updateKey: MutableStateFlow<Int> = MutableStateFlow(0)
@@ -74,29 +81,33 @@ class FileFilterState : KoinComponent {
         _isCreateDialog.value = value
     }
 
-    fun getFileFilter(filterId: Long) = database.fileFilterQueries.queryById(filterId).executeAsOne()
-    fun updateFileFilter(extensions: List<String>, id: Long) {
-        database.fileFilterQueries.updateExtensionsById(extensions, id)
+    suspend fun getFileFilter(filterId: Long) =
+        database.fileFilterQueries.queryById(filterId).executeAsOneAwait()
+
+    suspend fun updateFileFilter(extensions: List<String>, id: Long) {
+        database.fileFilterQueries.updateExtensionsById(extensions, id).await()
     }
 
-    fun deleteFilter(fileFilter: FileFilter) {
-        database.fileFilterQueries.deleteById(fileFilter.id)
+    suspend fun deleteFilter(fileFilter: FileFilter) {
+        database.fileFilterQueries.deleteById(fileFilter.id).await()
         syncFilterFileTypes()
     }
 
-    fun createFilter(name: String) {
+    suspend fun createFilter(name: String) {
         database.fileFilterQueries.insert(
             name = name,
             type = FileFilterType.Custom,
             extensions = listOf(),
             icon = null,
             sort = 0
-        )
+        ).await()
         syncFilterFileTypes()
     }
 
-    fun syncFilterFileTypes() {
+    suspend fun syncFilterFileTypes() {
         filterFileTypes.clear()
-        filterFileTypes.addAll(database.fileFilterQueries.queryAllByLimit(0, 100).executeAsList())
+        filterFileTypes.addAll(
+            database.fileFilterQueries.queryAllByLimit(0, 100).executeAsListAwait()
+        )
     }
 }

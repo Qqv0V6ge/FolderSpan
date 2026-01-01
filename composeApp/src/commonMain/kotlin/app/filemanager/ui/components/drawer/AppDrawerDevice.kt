@@ -241,15 +241,17 @@ fun DeviceConnectNewDialog(
     val scope = rememberCoroutineScope()
 
     val onConnect: (Boolean) -> Unit = { isAuto ->
-        database.deviceConnectQueries.insert(
-            id = socketDevice.id,
-            connectionType = if (isAuto) app.filemanager.data.main.DeviceConnectType.AUTO_CONNECT else app.filemanager.data.main.DeviceConnectType.WAITING,
-            category = app.filemanager.data.main.DeviceCategory.CLIENT,
-            -1
-        )
-        // 连接设备并更新状态
-        updateDeviceStateAndConnect(fileState, deviceState, scope, socketDevice, Loading, shouldConnect = true)
-        onCancel()
+        scope.launch {
+            database.deviceConnectQueries.insert(
+                id = socketDevice.id,
+                connectionType = if (isAuto) app.filemanager.data.main.DeviceConnectType.AUTO_CONNECT else app.filemanager.data.main.DeviceConnectType.WAITING,
+                category = app.filemanager.data.main.DeviceCategory.CLIENT,
+                -1
+            ).await()
+            // 连接设备并更新状态
+            updateDeviceStateAndConnect(fileState, deviceState, scope, socketDevice, Loading, shouldConnect = true)
+            onCancel()
+        }
     }
 
     AlertDialog(
