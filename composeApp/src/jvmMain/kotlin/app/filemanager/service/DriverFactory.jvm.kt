@@ -4,6 +4,7 @@ import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.DatabaseReady
 import java.io.File
 import java.util.Locale
 
@@ -15,6 +16,7 @@ actual class DriverFactory {
         if (!dbFile.exists()) {
             FileManagerDatabase.Schema.create(driver)
         }
+        DatabaseReady.markReady()
         return driver
     }
 

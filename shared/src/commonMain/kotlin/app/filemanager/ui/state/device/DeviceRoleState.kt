@@ -3,6 +3,7 @@ package app.filemanager.ui.state.device
 import androidx.compose.runtime.mutableStateListOf
 import app.filemanager.data.device.DeviceRole
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -27,7 +28,7 @@ class DeviceRoleState(private val database: FileManagerDatabase) {
     }
 
     suspend fun delete(deviceRole: DeviceRole, index: Int) {
-        database.devicePermissionQueries.deleteById(deviceRole.id).await()
+        database.devicePermissionQueries.deleteById(deviceRole.id).awaitDatabaseReady()
         roles.removeAt(index)
     }
 }

@@ -3,7 +3,7 @@ package app.filemanager.utils
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
 
-internal actual object BookmarkManager {
+actual object BookmarkManager {
     private var nextId = 1L
     private val bookmarks = mutableListOf<DrawerBookmark>()
 

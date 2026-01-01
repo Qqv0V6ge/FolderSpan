@@ -6,6 +6,7 @@ import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.db.FileFilter
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.extensions.filter
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneAwait
@@ -85,11 +86,11 @@ class FileFilterState : KoinComponent {
         database.fileFilterQueries.queryById(filterId).executeAsOneAwait()
 
     suspend fun updateFileFilter(extensions: List<String>, id: Long) {
-        database.fileFilterQueries.updateExtensionsById(extensions, id).await()
+        database.fileFilterQueries.updateExtensionsById(extensions, id).awaitDatabaseReady()
     }
 
     suspend fun deleteFilter(fileFilter: FileFilter) {
-        database.fileFilterQueries.deleteById(fileFilter.id).await()
+        database.fileFilterQueries.deleteById(fileFilter.id).awaitDatabaseReady()
         syncFilterFileTypes()
     }
 
@@ -100,7 +101,7 @@ class FileFilterState : KoinComponent {
             extensions = listOf(),
             icon = null,
             sort = 0
-        ).await()
+        ).awaitDatabaseReady()
         syncFilterFileTypes()
     }
 

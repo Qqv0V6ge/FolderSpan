@@ -28,6 +28,7 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.DrawerState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.SettingsUtils
+import app.filemanager.utils.awaitDatabaseReady
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -247,7 +248,7 @@ fun DeviceConnectNewDialog(
                 connectionType = if (isAuto) app.filemanager.data.main.DeviceConnectType.AUTO_CONNECT else app.filemanager.data.main.DeviceConnectType.WAITING,
                 category = app.filemanager.data.main.DeviceCategory.CLIENT,
                 -1
-            ).await()
+            ).awaitDatabaseReady()
             // 连接设备并更新状态
             updateDeviceStateAndConnect(fileState, deviceState, scope, socketDevice, Loading, shouldConnect = true)
             onCancel()

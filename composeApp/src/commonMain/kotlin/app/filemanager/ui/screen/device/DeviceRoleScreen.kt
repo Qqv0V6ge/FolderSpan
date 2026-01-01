@@ -29,6 +29,7 @@ import app.filemanager.ui.state.device.DevicePermissionState
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.WindowSizeClass
+import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.calculateWindowSizeClass
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneAwait
@@ -250,13 +251,13 @@ class EditRoleScreen(
                                     name = name,
                                     comment = comment,
                                     id = role?.id ?: 0L
-                                ).await()
+                                ).awaitDatabaseReady()
                             } else {
                                 database.deviceRoleQueries.insert(
                                     name,
                                     comment,
                                     role?.sortOrder ?: 0L
-                                ).await()
+                                ).awaitDatabaseReady()
                                 id = database.deviceRoleQueries.lastInsertRowId().executeAsOneAwait()
                             }
 
@@ -264,12 +265,13 @@ class EditRoleScreen(
                                 val addedPermissions = permissionIds.filterNot { oldPermissionIds.contains(it) }
                                 val removedPermissions = oldPermissionIds.filterNot { permissionIds.contains(it) }
                                 for (permissionId in addedPermissions) {
-                                    database.deviceRoleDevicePermissionQueries.insert(id, permissionId).await()
+                                    database.deviceRoleDevicePermissionQueries.insert(id, permissionId)
+                                        .awaitDatabaseReady()
                                 }
                                 if (removedPermissions.isNotEmpty()) {
                                     database.deviceRoleDevicePermissionQueries
                                         .deleteByDevicePermissionIds(removedPermissions)
-                                        .await()
+                                        .awaitDatabaseReady()
                                 }
                             }
 

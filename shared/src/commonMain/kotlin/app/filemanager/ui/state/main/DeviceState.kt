@@ -21,6 +21,7 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.awaitDatabaseReady
 import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.sse.*
@@ -164,10 +165,11 @@ class DeviceState : KoinComponent {
                     host = device.host,
                     port = device.port.toLong(),
                     type = device.type
-                ).await()
+                ).awaitDatabaseReady()
             } else {
                 if ((deviceData.name != device.name && deviceData.hasRemarks == false) || deviceData.type != device.type) {
-                    database.deviceQueries.updateNameAndTypeById(device.name, device.type, device.id).await()
+                    database.deviceQueries.updateNameAndTypeById(device.name, device.type, device.id)
+                        .awaitDatabaseReady()
                 } else {
                     device.name = deviceData.name
                 }
@@ -301,7 +303,7 @@ class DeviceState : KoinComponent {
                                         status = fileShareStatus,
                                         errorMessage = "",
                                         savePath = ""
-                                    ).await()
+                                    ).awaitDatabaseReady()
                                 }
                             }
                         }

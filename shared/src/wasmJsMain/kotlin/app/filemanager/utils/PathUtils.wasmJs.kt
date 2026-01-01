@@ -5,7 +5,7 @@ import app.filemanager.data.file.PathInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
-internal actual object PathUtils {
+actual object PathUtils {
     private fun unsupportedList(): Result<List<FileSimpleInfo>> =
         Result.failure(UnsupportedOperationException("Web 平台不支持文件系统访问"))
 

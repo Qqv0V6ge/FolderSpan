@@ -6,6 +6,7 @@ import app.filemanager.data.main.DeviceCategory
 import app.filemanager.data.main.DeviceConnectType
 import app.filemanager.data.main.DeviceType
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -100,7 +101,7 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
             connectionType,
             deviceId,
             category
-        ).await()
+        ).awaitDatabaseReady()
         // TODO 更新设备
         refresh()
     }
@@ -116,7 +117,7 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
             device.roleId,
             device.id,
             device.category
-        ).await()
+        ).awaitDatabaseReady()
 
         database.deviceConnectQueries.queryById(device.id, device.category).executeAsOneOrNullAwait()?.let {
             devices[index] = DeviceJoinDeviceRole(

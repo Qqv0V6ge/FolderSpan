@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 @Suppress("UNUSED_PARAMETER")
-internal actual object FileUtils {
+actual object FileUtils {
     private fun failureBoolean(): Result<Boolean> =
         Result.failure(UnsupportedOperationException("Web 平台不支持文件操作"))
 

@@ -21,6 +21,7 @@ import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.SymmetricCrypto
+import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsOneOrNullAwait
 import io.ktor.client.*
 import io.ktor.client.call.*
@@ -375,7 +376,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 status = if (success) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
                 errorMessage = message,
                 savePath = destFileSimpleInfo.path
-            ).await()
+            ).awaitDatabaseReady()
         }
 
         // 单文件场景

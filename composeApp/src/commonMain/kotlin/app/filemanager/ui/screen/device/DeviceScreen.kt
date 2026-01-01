@@ -24,6 +24,7 @@ import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
+import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -129,8 +130,8 @@ class DeviceScreen : Screen {
                 val deviceId = device.id
 
                 // 从数据库删除设备
-                database.deviceQueries.deleteById(deviceId).await()
-                database.deviceConnectQueries.deleteById(deviceId).await()
+                database.deviceQueries.deleteById(deviceId).awaitDatabaseReady()
+                database.deviceConnectQueries.deleteById(deviceId).awaitDatabaseReady()
 
                 // 从socketDevices列表移除
                 val deviceToRemove = deviceState.socketDevices.find { it.id == deviceId }
@@ -188,7 +189,7 @@ class DeviceScreen : Screen {
                         database.deviceQueries.updateNameAndEnableRemarksById(
                             name = editedName,
                             id = device.id
-                        ).await()
+                        ).awaitDatabaseReady()
 
                         // 更新socketDevices列表中对应设备的名称（如果存在）
                         val indexSocket = deviceState.socketDevices.indexOfFirst { it.id == device.id }

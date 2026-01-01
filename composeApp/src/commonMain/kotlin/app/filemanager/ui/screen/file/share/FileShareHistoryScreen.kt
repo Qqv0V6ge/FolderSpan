@@ -18,6 +18,7 @@ import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.fileshare.FileShareHistoryDetailDialog
 import app.filemanager.ui.components.fileshare.FileShareHistoryListItem
 import app.filemanager.ui.state.file.FileShareStatus
+import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -99,7 +100,7 @@ class FileShareHistoryScreen : Screen {
                                 )) {
                                     SnackbarResult.Dismissed -> {}
                                     SnackbarResult.ActionPerformed -> {
-                                        database.shareHistoryQueries.deleteAll().await()
+                                        database.shareHistoryQueries.deleteAll().awaitDatabaseReady()
                                         histories = emptyList()
                                     }
                                 }
@@ -186,7 +187,8 @@ class FileShareHistoryScreen : Screen {
                                     )) {
                                     SnackbarResult.Dismissed -> {}
                                     SnackbarResult.ActionPerformed -> {
-                                            database.shareHistoryQueries.deleteById(history.id).await()
+                                            database.shareHistoryQueries.deleteById(history.id)
+                                                .awaitDatabaseReady()
                                             histories = when {
                                                 showOutgoingOnly && statusFilter != null ->
                                                     database.shareHistoryQueries.selectOutgoingByStatus(

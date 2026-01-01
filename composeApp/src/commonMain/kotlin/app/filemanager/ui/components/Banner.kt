@@ -24,6 +24,7 @@ import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,7 +82,7 @@ fun MaterialBannerDeviceShare(socketDevice: SocketDevice) {
                             socketDevice.id,
                             AUTO_CONNECT,
                             path ?: PathUtils.getHomePath()
-                        ).await()
+                        ).awaitDatabaseReady()
                     }
                 }
 
@@ -91,7 +92,7 @@ fun MaterialBannerDeviceShare(socketDevice: SocketDevice) {
                             socketDevice.id,
                             PERMANENTLY_BANNED,
                             ""
-                        ).await()
+                        ).awaitDatabaseReady()
                     }
                     deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.REJECTED
                 }
@@ -236,7 +237,7 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
                         connectionType,
                         DeviceCategory.SERVER,
                         -1L
-                    ).await()
+                    ).awaitDatabaseReady()
                     deviceState.connectionRequest[socketDevice.id] = Pair(
                         connectionType,
                         deviceState.connectionRequest[socketDevice.id]!!.second
@@ -258,7 +259,7 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
                         deviceConnect.roleId,
                         socketDevice.id,
                         DeviceCategory.SERVER
-                    ).await()
+                    ).awaitDatabaseReady()
                     expanded = false
                 }
             }
@@ -350,7 +351,7 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
                                 pendingConnectionType,
                                 DeviceCategory.SERVER,
                                 selectedRoleId
-                            ).await()
+                            ).awaitDatabaseReady()
 
                             // 执行相应的连接操作
                             deviceState.connectionRequest[socketDevice.id] =

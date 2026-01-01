@@ -5,6 +5,7 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.db.FileFavorite
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +60,7 @@ class FileFavoriteState : KoinComponent {
                 updatedDate = file.updatedDate,
                 protocol = FileProtocol.Local,
                 protocolId = ""
-            ).await()
+            ).awaitDatabaseReady()
         }
         // 更新缓存
         _currentFavorites.value += file.path
@@ -75,7 +76,7 @@ class FileFavoriteState : KoinComponent {
                 .executeAsOneOrNullAwait()
 
             favorite?.let {
-                database.fileFavoriteQueries.deleteById(it).await()
+                database.fileFavoriteQueries.deleteById(it).awaitDatabaseReady()
             }
         }
         // 更新缓存
@@ -105,13 +106,14 @@ class FileFavoriteState : KoinComponent {
     suspend fun updateFixed(favorite: FileFavorite) {
         val index = favorites.indexOf(favorite)
         if (index < 0) return
-        database.fileFavoriteQueries.updateIsFixedById(!favorite.isFixed, favorite.id).await()
+        database.fileFavoriteQueries.updateIsFixedById(!favorite.isFixed, favorite.id)
+            .awaitDatabaseReady()
         favorites[index] = favorite.copy(isFixed = !favorite.isFixed)
         favorites.sortByDescending { it.isFixed }
     }
 
     suspend fun delete(favorite: FileFavorite) {
-        database.fileFavoriteQueries.deleteById(favorite.id).await()
+        database.fileFavoriteQueries.deleteById(favorite.id).awaitDatabaseReady()
         favorites.remove(favorite)
     }
 }

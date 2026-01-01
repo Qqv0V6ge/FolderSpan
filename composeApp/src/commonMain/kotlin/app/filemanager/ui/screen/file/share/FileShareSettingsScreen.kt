@@ -21,6 +21,7 @@ import app.filemanager.ui.components.FileSelector
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.FileUtils
+import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -87,7 +88,8 @@ class FileShareSettingsScreen() : Screen {
                             )) {
                                 SnackbarResult.Dismissed -> {}
                                 SnackbarResult.ActionPerformed -> {
-                                    database.deviceReceiveShareQueries.deleteById(device.id).await()
+                                    database.deviceReceiveShareQueries.deleteById(device.id)
+                                        .awaitDatabaseReady()
                                     devices = database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
                                 }
                             }
@@ -241,7 +243,7 @@ class FileShareSettingsScreen() : Screen {
                                 connectionType = editedDevice.connectionType,
                                 path = editedDevice.path,
                                 id = editedDevice.id
-                            ).await()
+                            ).awaitDatabaseReady()
                             onConfirm(editedDevice) // 确认操作
                         }
                     },
