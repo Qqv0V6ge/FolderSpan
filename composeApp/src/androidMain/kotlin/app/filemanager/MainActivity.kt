@@ -1,22 +1,118 @@
 package app.filemanager
 
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import app.filemanager.di.initKoin
+import app.filemanager.permission.PermissionController
+import app.filemanager.service.BackgroundService
+import app.filemanager.share.ShareIntentHandler
+import app.filemanager.shizuku.ShizukuManager
+import app.filemanager.ui.screen.main.HomeScreen
+import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.MainState
+import app.filemanager.utils.PathUtils
+import io.github.aakira.napier.DebugAntilog
+import io.github.aakira.napier.Napier
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.launch
+import org.koin.java.KoinJavaComponent.inject
+import kotlin.jvm.java
+
+
+class AndroidApp : Application() {
+    @OptIn(DelicateCoroutinesApi::class)
+    override fun onCreate() {
+        super.onCreate()
+        AndroidContextHolder.initialize(this)
+        initKoin()
+        ShizukuManager.initialize(this)
+    }
+}
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
-        super.onCreate(savedInstanceState)
+    private val mainState: MainState by inject(MainState::class.java)
+    private val fileState: FileState by inject(FileState::class.java)
+    private lateinit var permissionController: PermissionController
+    private lateinit var shareIntentHandler: ShareIntentHandler
+    private val backPressedCallback = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            val navigator = mainState.navigator
+            // 若还未建立导航，或已经在首页，则将应用移至后台；否则交由通用导航返回上一页
+            when {
+                navigator == null -> moveTaskToBack(true)
+                navigator.lastItem != HomeScreen -> navigator.pop()
+                else -> {
+                    val currentPath = fileState.path.value
+                    val root = when (fileState.deskType.value) {
+                        is app.filemanager.data.main.Share -> "/"
+                        else -> fileState.rootPath.value.path
+                    }
+                    if (currentPath == root) {
+                        // 在首页且已是根目录，退至后台
+                        moveTaskToBack(true)
+                    } else {
+                        // 在首页但非根目录，返回到上一级目录
+                        val sep = PathUtils.getPathSeparator()
+                        val trimmed = if (currentPath.endsWith(sep)) currentPath.removeSuffix(sep) else currentPath
+                        val lastIndex = trimmed.lastIndexOf(sep)
+                        val parent = if (lastIndex <= 0) root else trimmed.take(lastIndex)
+                        fileState.mainScope.launch {
+                            fileState.updatePath(if (parent.length < root.length) root else parent)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        Napier.base(DebugAntilog())
+
+        super.onCreate(savedInstanceState)
+        permissionController = PermissionController(this, ::startBackgroundService)
+        shareIntentHandler = ShareIntentHandler(this, fileState)
+        permissionController.ensureStoragePermission()
+
+        permissionController.checkAndRequestNotificationPermission()
+
+        onBackPressedDispatcher.addCallback(this, backPressedCallback)
+        enableEdgeToEdge()
         setContent {
             App()
         }
+
+        // 处理分享的文件或文本
+        shareIntentHandler.handle(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        shareIntentHandler.handle(intent)
+    }
+
+    private fun startBackgroundService() {
+        BackgroundService.start(this)
     }
 }
+
+actual fun openUrl(url: String?) {
+    val uri = url?.let { Uri.parse(it) } ?: return
+    val intent = Intent().apply {
+        action = Intent.ACTION_VIEW
+        data = uri
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    androidContext().startActivity(intent)
+}
+
 
 @Preview
 @Composable

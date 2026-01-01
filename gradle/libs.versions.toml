@@ -37,7 +37,7 @@ securityCrypto = "1.1.0"
 shizuku = "13.1.5"
 sqlDelight = "2.2.1"
 tink = "1.20.0"
-voyager = "1.0.1"
+voyager = "1.1.0-beta03"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }

@@ -1,0 +1,235 @@
+@file:OptIn(ExperimentalTime::class)
+
+package app.filemanager.utils
+
+import android.annotation.SuppressLint
+import android.os.Build
+import android.os.Environment
+import android.os.StatFs
+import android.os.storage.StorageManager
+import android.os.storage.StorageVolume
+import app.filemanager.androidContext
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.file.PathInfo
+import app.filemanager.exception.AuthorityException
+import app.filemanager.exception.EmptyDataException
+import app.filemanager.extensions.toFileSimpleInfo
+import app.filemanager.shizuku.ShizukuFileServiceClient
+import io.github.aakira.napier.Napier
+import kotlinx.coroutines.flow.FlowCollector
+import java.io.File
+import java.util.ArrayDeque
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+fun String?.normalizeRootPath(): String {
+    if (this.isNullOrBlank()) return ""
+    val trimmed = trimEnd('/')
+    return trimmed.ifEmpty { "/" }
+}
+
+fun File.extractVolumeRoot(): String {
+    val abs = absolutePath
+    val idx = abs.indexOf("/Android/")
+    return if (idx > 0) abs.take(idx) else abs.normalizeRootPath()
+}
+
+fun StorageVolume.isMounted(): Boolean {
+    val currentState = state
+    return currentState == Environment.MEDIA_MOUNTED || currentState == Environment.MEDIA_MOUNTED_READ_ONLY
+}
+
+@SuppressLint("DiscouragedPrivateApi", "SoonBlockedPrivateApi")
+fun StorageVolume.resolveDirectoryPath(): String? {
+    return when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> directory?.absolutePath
+        else -> runCatching {
+            javaClass.getMethod("getPath").invoke(this) as? String
+        }.getOrNull() ?: runCatching {
+            javaClass.getDeclaredField("mPath").apply { isAccessible = true }.get(this) as? String
+        }.getOrNull()
+    }?.normalizeRootPath()
+}
+
+fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
+    if (path == "share://") {
+        return Result.success(SharedUriFileRegistry.entries().map { (uri, files) ->
+            FileSimpleInfo(
+                name = uri.path?.split(PathUtils.getPathSeparator())?.last().orEmpty(),
+                description = uri.host.orEmpty(),
+                isDirectory = files.isNotEmpty(),
+                isHidden = false,
+                path = uri.toString(),
+                mineType = "file",
+                size = files.size.toLong(),
+                createdDate = Clock.System.now().toEpochMilliseconds(),
+                updatedDate = Clock.System.now().toEpochMilliseconds(),
+                protocol = FileProtocol.Share,
+                protocolId = uri.host.orEmpty(),
+            )
+        })
+    }
+    SharedUriFileRegistry.findByPath(path)?.let { return Result.success(it) }
+    if (path.isEmpty()) return Result.failure(AuthorityException("目录错误"))
+
+    val file = File(path)
+    if (!file.exists()) return Result.failure(AuthorityException("该目录并不存在"))
+    if (!file.canRead()) return Result.failure(AuthorityException("没有权限"))
+
+    val listFiles = file.listFiles() ?: return Result.failure(EmptyDataException())
+    if (listFiles.isEmpty()) return Result.failure(EmptyDataException())
+
+    return Result.success(listFiles.mapNotNull { child ->
+        runCatching { child.toFileSimpleInfo().getOrNull() }.getOrNull()
+    })
+}
+
+fun localGetRootPaths(): Result<List<PathInfo>> = try {
+    val ctx = androidContext()
+    val discovered = linkedMapOf<String, PathInfo>()
+
+    fun tryAddRoot(path: String?, statSource: String? = path) {
+        val normalized = path.normalizeRootPath()
+        if (normalized.isEmpty() || discovered.containsKey(normalized)) return
+        val statTarget = statSource
+            ?.takeIf { it.isNotBlank() }
+            ?: path?.takeIf { it.isNotBlank() }
+            ?: return
+        runCatching {
+            val stat = StatFs(statTarget)
+            discovered[normalized] = PathInfo(
+                path = normalized,
+                totalSpace = stat.totalBytes,
+                freeSpace = stat.availableBytes
+            )
+        }
+    }
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+        val storageManager = ctx.getSystemService(StorageManager::class.java)
+        storageManager?.storageVolumes
+            ?.filter { it.isMounted() }
+            ?.forEach { volume ->
+                val rootPath = volume.resolveDirectoryPath()
+                if (!rootPath.isNullOrEmpty()) {
+                    @Suppress("DEPRECATION")
+                    val statSource = if (volume.isPrimary) {
+                        Environment.getExternalStorageDirectory().absolutePath
+                    } else {
+                        rootPath
+                    }
+                    tryAddRoot(rootPath, statSource)
+                }
+            }
+    }
+
+    ctx.getExternalFilesDirs(null)?.forEach { dir ->
+        dir?.let {
+            val rootPath = it.extractVolumeRoot()
+            tryAddRoot(rootPath, it.absolutePath)
+        }
+    }
+
+    if (discovered.isEmpty()) {
+        @Suppress("DEPRECATION")
+        val primary = Environment.getExternalStorageDirectory()
+        tryAddRoot(primary.absolutePath, primary.absolutePath)
+        if (discovered.isEmpty()) {
+            val filesDir = ctx.filesDir
+            tryAddRoot(filesDir.absolutePath, filesDir.absolutePath)
+        }
+    }
+
+    val shareRoots = mutableListOf<PathInfo>()
+    SharedUriFileRegistry.entries().apply {
+        if (isNotEmpty()) {
+            shareRoots.add(PathInfo("share://", 0, 0))
+        }
+    }
+
+    Result.success(discovered.values.toList() + shareRoots)
+} catch (e: SecurityException) {
+    Result.failure(AuthorityException("没有权限访问目录"))
+} catch (e: Exception) {
+    Result.failure(Exception(e.message))
+}
+
+suspend fun traverseLocally(
+    path: String,
+    collector: FlowCollector<Result<List<FileSimpleInfo>>>
+) {
+    if (path.isEmpty()) {
+        collector.emit(Result.failure(AuthorityException("路径错误")))
+        return
+    }
+
+    val directory = File(path)
+    if (!directory.exists()) {
+        collector.emit(Result.failure(AuthorityException("该目录并不存在")))
+        return
+    }
+    if (!directory.canRead()) {
+        collector.emit(Result.failure(AuthorityException("没有权限读取该目录")))
+        return
+    }
+
+    if (directory.isDirectory) {
+        val files = directory.listFiles() ?: throw AuthorityException("没有权限访问目录")
+        if (files.isEmpty()) {
+            collector.emit(Result.failure(EmptyDataException()))
+            return
+        }
+
+        val fileList = mutableListOf<FileSimpleInfo>()
+        for (file in files) {
+            runCatching { file.toFileSimpleInfo().getOrNull() }
+                .onFailure { Napier.e(it) { "文件处理失败：${it.message}" } }
+                .getOrNull()?.let { fileList.add(it) }
+        }
+
+        collector.emit(Result.success(fileList))
+
+        for (file in files) {
+            if (file.isDirectory) {
+                traverseLocally(file.path, collector)
+            }
+        }
+    } else {
+        val info = directory.toFileSimpleInfo().getOrElse { throw it }
+        collector.emit(Result.success(listOf(info)))
+    }
+}
+
+suspend fun traverseWithShizuku(
+    rootPath: String,
+    client: ShizukuFileServiceClient,
+    collector: FlowCollector<Result<List<FileSimpleInfo>>>
+) {
+    val queue = ArrayDeque<String>()
+    val visited = mutableSetOf<String>()
+    queue.add(rootPath)
+
+    while (queue.isNotEmpty()) {
+        val current = queue.removeFirst()
+        if (!visited.add(current)) continue
+
+        val entriesResult = client.list(current)
+        if (entriesResult.isFailure) {
+            val singleResult = client.getFile(current)
+            if (singleResult.isSuccess) {
+                collector.emit(Result.success(listOf(singleResult.getOrNull()!!)))
+            } else {
+                collector.emit(entriesResult)
+            }
+            continue
+        }
+        val entries = entriesResult.getOrNull().orEmpty()
+        if (entries.isEmpty()) {
+            collector.emit(Result.failure(EmptyDataException()))
+            continue
+        }
+        collector.emit(Result.success(entries))
+        entries.filter { it.isDirectory }.forEach { queue.add(it.path) }
+    }
+}

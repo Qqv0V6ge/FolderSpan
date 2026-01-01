@@ -1,0 +1,65 @@
+package app.filemanager.ui.components
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.filemanager.exception.AuthorityException
+import app.filemanager.exception.EmptyDataException
+import app.filemanager.extensions.isConnectionException
+import app.filemanager.utils.WindowSizeClass
+import app.filemanager.utils.calculateWindowSizeClass
+import kotlinx.coroutines.CancellationException
+
+// 默认的浮动按钮占位高度（56dp 按钮高度 + 32dp 上下间距）
+val GridListFabPadding = 88.dp
+
+@Composable
+fun GridList(
+    isLoading: Boolean = false,
+    exception: Throwable? = null,
+    modifier: Modifier = Modifier,
+    state: LazyGridState = rememberLazyGridState(),
+    floatingActionButtonPadding: Dp = 0.dp,
+    content: LazyGridScope.() -> Unit
+) {
+    if (isLoading) {
+        LoadingBase()
+        return
+    }
+    if (!isLoading && exception != null) {
+        when {
+            exception is EmptyDataException -> ErrorEmptyData()
+            exception is AuthorityException -> ErrorBlock(exception.message)
+            exception is CancellationException -> ErrorBlock("连接断开")
+            exception.isConnectionException() -> ErrorConnection("连接被拒绝，请重新连接。")
+            else -> ErrorBase("出现异常：\n${exception.message}")
+        }
+        return
+    }
+
+    BoxWithConstraints(modifier) {
+        val columnCount = when (calculateWindowSizeClass(maxWidth, maxHeight)) {
+            WindowSizeClass.Compact -> 1
+            WindowSizeClass.Medium -> 2
+            WindowSizeClass.Expanded -> 3
+        }
+        LazyVerticalGrid(columns = GridCells.Fixed(columnCount), state = state) {
+            content()
+            if (floatingActionButtonPadding > 0.dp) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Spacer(Modifier.height(floatingActionButtonPadding))
+                }
+            }
+        }
+    }
+}

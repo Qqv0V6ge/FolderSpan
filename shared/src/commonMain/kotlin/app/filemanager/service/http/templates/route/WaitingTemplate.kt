@@ -1,0 +1,66 @@
+package app.filemanager.service.http.templates.route
+
+import app.filemanager.service.http.templates.BaseTemplate
+import app.filemanager.service.http.templates.PageAssets
+import app.filemanager.service.http.templates.SvgIcon
+import app.filemanager.service.http.templates.svgIcon
+import kotlinx.html.*
+
+/**
+ * 等待页面模板
+ */
+class WaitingTemplate : BaseTemplate() {
+    /**
+     * 生成等待页面
+     */
+    fun render(assets: PageAssets = PageAssets()): HTML.() -> Unit = {
+        lang = "zh"
+        head {
+            applyCommonHead("文件准备中", assets)
+            meta { httpEquiv = "refresh"; content = "5" }
+        }
+        body {
+            applyBodyClasses()
+            renderSkipLink()
+
+            main {
+                id = "mainContent"
+                classes = setOf("page-container", "page-container--centered")
+                attributes["tabindex"] = "-1"
+
+                div {
+                    classes = setOf("surface-card", "surface-card--narrow", "text-center")
+
+                    div {
+                        classes = setOf("waiting-illustration")
+                        div {
+                            classes = setOf("waiting-illustration__icon")
+                            attributes["aria-hidden"] = "true"
+                            svgIcon(SvgIcon.Clock, "icon--xl")
+                        }
+                    }
+
+                    h1 {
+                        classes = setOf("form-title")
+                        +"文件准备中"
+                    }
+
+                    p {
+                        classes = setOf("form-subtitle")
+                        attributes["role"] = "status"
+                        attributes["aria-live"] = "polite"
+                        +"对方正在准备文件，请稍候片刻..."
+                    }
+
+                    div {
+                        classes = setOf("waiting-illustration")
+                        div {
+                            classes = setOf("spinner")
+                            attributes["role"] = "presentation"
+                        }
+                    }
+                }
+            }
+        }
+    }
+} 

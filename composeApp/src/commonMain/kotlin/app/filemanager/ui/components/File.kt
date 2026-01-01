@@ -1,0 +1,590 @@
+package app.filemanager.ui.components
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Note
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme.colorScheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.file.getFileFilterType
+import app.filemanager.data.file.toIcon
+import app.filemanager.db.FileFavorite
+import app.filemanager.extensions.formatFileSize
+import app.filemanager.extensions.getFilterByExtension
+import app.filemanager.extensions.timestampToSyncDate
+import app.filemanager.ui.screen.file.share.FileShareScreen
+import app.filemanager.ui.state.file.FileFavoriteState
+import app.filemanager.ui.state.file.FileFilterState
+import app.filemanager.ui.state.file.FileOperationState
+import app.filemanager.ui.state.file.FileShareState
+import app.filemanager.ui.state.file.FileState
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+
+
+@Composable
+fun FileCard(
+    file: FileSimpleInfo,
+    isSelected: Boolean,
+    isSelectionMode: Boolean = false,
+    isFavorite: Boolean = false,
+    onToggleSelect: () -> Unit,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    trailingContent: @Composable (() -> Unit)? = null,
+) {
+    val containerColor = if (isSelected) colorScheme.secondaryContainer else Color.Transparent
+    val headlineColor = if (isSelected) colorScheme.onSecondaryContainer else colorScheme.onSurface
+    val supportingColor =
+        if (isSelected) colorScheme.onSecondaryContainer.copy(alpha = 0.8f) else colorScheme.outline
+
+    ListItem(
+        colors = ListItemDefaults.colors(
+            containerColor = containerColor,
+            headlineColor = headlineColor,
+            supportingColor = supportingColor
+        ),
+        overlineContent = if (file.description.isNotEmpty()) {
+            { Text(file.description) }
+        } else {
+//            if (file.isDirectory && bookmark != null) {
+//                { Text(bookmark.name) }
+//            } else {
+            null
+//            }
+        },
+        headlineContent = { if (file.name.isNotEmpty()) Text(file.name) },
+        supportingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                file.protocol.toIcon()
+
+                if (isFavorite) {
+                    Icon(
+                        Icons.Default.FavoriteBorder,
+                        null,
+                        Modifier.size(12.dp),
+                        tint = colorScheme.primary
+                    )
+                    Spacer(Modifier.width(12.dp))
+                }
+
+                if (file.isDirectory) {
+                    Text("${file.size}项", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text(file.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    file.createdDate.timestampToSyncDate(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = supportingColor
+                )
+            }
+        },
+        leadingContent = {
+            IconButton(onClick = onToggleSelect) {
+                when {
+                    isSelectionMode -> {
+                        Icon(
+                            imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                            contentDescription = if (isSelected) "取消选择" else "选择文件"
+                        )
+                    }
+
+                    else -> FileIcon(file)
+                }
+            }
+        },
+        trailingContent = trailingContent ?: {
+            if (!isSelectionMode) {
+                if (file.protocol == FileProtocol.Share) {
+                    FileShareMenu(file)
+                } else {
+                    FileCardMenu(file, onRemove)
+                }
+            }
+        },
+        modifier = Modifier.clickable(onClick = onClick)
+    )
+}
+
+@Composable
+fun FileFavoriteCard(
+    favorite: FileFavorite,
+    onClick: () -> Unit,
+    onFixed: () -> Unit,
+    onRemove: () -> Unit,
+    isSelectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onToggleSelect: () -> Unit = {}
+) {
+    val isSelectedHighlight = isSelectionMode && isSelected
+    val (containerColor, headlineColor, supportingColor) = when {
+        isSelectedHighlight -> Triple(
+            colorScheme.secondaryContainer,
+            colorScheme.onSecondaryContainer,
+            colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+        )
+
+        favorite.isFixed -> Triple(
+            colorScheme.secondaryContainer,
+            colorScheme.onSecondaryContainer,
+            colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+        )
+
+        else -> Triple(
+            Color.Transparent,
+            colorScheme.onSurface,
+            colorScheme.outline
+        )
+    }
+
+    ListItem(
+        headlineContent = { if (favorite.name.isNotEmpty()) Text(favorite.name) },
+        supportingContent = {
+            Row {
+//                Text(favorite.user, style = MaterialTheme.typography.bodySmall)
+//                Spacer(Modifier.width(8.dp))
+//                Text(favorite.userGroup, style = MaterialTheme.typography.bodySmall)
+//                Spacer(Modifier.width(8.dp))
+                if (favorite.isDirectory) {
+                    Text("${favorite.size}项", style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Text(favorite.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(favorite.createdDate.timestampToSyncDate(), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        colors = ListItemDefaults.colors(
+            containerColor = containerColor,
+            headlineColor = headlineColor,
+            supportingColor = supportingColor
+        ),
+        leadingContent = {
+            IconButton(onClick = onToggleSelect) {
+                if (isSelectionMode) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                        contentDescription = if (isSelected) "取消选择" else "选择收藏"
+                    )
+                } else {
+                    FileIcon(
+                        FileSimpleInfo(
+                            name = "",
+                            description = "",
+                            isDirectory = favorite.isDirectory,
+                            isHidden = false,
+                            path = "",
+                            mineType = favorite.mineType,
+                            size = 0,
+                            createdDate = 0,
+                            updatedDate = 0
+                        )
+                    )
+                }
+            }
+        },
+        trailingContent = { FileFavoriteCardMenu(favorite = favorite, onFixed = onFixed, onRemove = onRemove) },
+        modifier = Modifier.clickable(onClick = onClick)
+    )
+}
+
+@Composable
+fun FileIcon(file: FileSimpleInfo) {
+    val fileFilterState = koinInject<FileFilterState>()
+    val fileFilter = fileFilterState.filterFileTypes.getFilterByExtension(file.mineType)
+
+    when {
+        file.isDirectory -> Icon(
+            imageVector = Icons.Default.Folder,
+            contentDescription = file.name,
+        )
+
+        fileFilter == null -> Icon(
+            Icons.AutoMirrored.Default.Note,
+            contentDescription = file.name,
+        )
+
+        else -> getFileFilterType(fileFilter.type)
+    }
+}
+
+@Composable
+fun FileCardMenu(
+    file: FileSimpleInfo,
+    onRemove: () -> Unit
+) {
+    val navigator = LocalNavigator.currentOrThrow
+    val scope = rememberCoroutineScope()
+
+    val fileState = koinInject<FileState>()
+    val isPasteCopyFile by fileState.isPasteCopyFile.collectAsState()
+    val isPasteMoveFile by fileState.isPasteMoveFile.collectAsState()
+
+    val fileOperationState = koinInject<FileOperationState>()
+    val fileFavoriteState = koinInject<FileFavoriteState>()
+    val fileShareState = koinInject<FileShareState>()
+
+    val isFileChecked = fileState.checkedFileSimpleInfo.contains(file)
+
+    // 从缓存中获取收藏状态,避免每次渲染都查询数据库
+    val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
+    val isFavorite = currentFavorites.contains(file.path)
+
+    FileMenu(
+        paste = (isPasteCopyFile || isPasteMoveFile) && !isFileChecked,
+        onPaste = {
+            if (isPasteCopyFile) {
+                fileState.pasteCopyFile(
+                    file,
+                    fileOperationState,
+                )
+            }
+            if (isPasteMoveFile) {
+                fileState.pasteMoveFile(file.path, fileOperationState)
+            }
+        },
+        copy = (!isPasteCopyFile && !isPasteMoveFile) && !isFileChecked,
+        onCopy = {
+            fileState.checkedFileSimpleInfo.add(file)
+            fileState.copyFile()
+        },
+        move = (!isPasteCopyFile && !isPasteMoveFile) && !isFileChecked,
+        onMove = {
+            fileState.checkedFileSimpleInfo.add(file)
+            fileState.moveFile()
+        },
+        onDelete = { onRemove() },
+        onRename = {
+            fileState.updateFileInfo(file)
+            fileState.updateRenameFile(true)
+        },
+        onSetting = {
+            println("需要设置的文件 ${fileState.checkedFileSimpleInfo.toList()}")
+        },
+        favoriteStatus = isFavorite,
+        onFavorite = {
+            scope.launch {
+                fileFavoriteState.toggleFavorite(file)
+            }
+        },
+        onShare = {
+            fileShareState.updateIncomingFiles(listOf(file))
+            navigator.push(FileShareScreen)
+        },
+        onInfo = {
+            fileState.updateFileInfo(file)
+            fileState.updateViewFile(true)
+        },
+    )
+}
+
+@Composable
+fun FileShareMenu(
+    file: FileSimpleInfo,
+) {
+    val fileState = koinInject<FileState>()
+    IconButton({
+        // 已经选择后不能再选择。
+        if (fileState.checkedFileSimpleInfo.contains(file)) return@IconButton
+        fileState.checkedFileSimpleInfo.add(file)
+        fileState.copyFile()
+    }) {
+        Icon(Icons.Outlined.FileCopy, null)
+    }
+}
+
+@Composable
+fun FileBottomAppMenu(
+    onRemove: (List<FileSimpleInfo>) -> Unit,
+) {
+    val navigator = LocalNavigator.currentOrThrow
+
+    val fileState = koinInject<FileState>()
+    val isPasteCopyFile by fileState.isPasteCopyFile.collectAsState()
+    val isPasteMoveFile by fileState.isPasteMoveFile.collectAsState()
+    val fileFavoriteState = koinInject<FileFavoriteState>()
+    val fileShareState = koinInject<FileShareState>()
+    val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
+    val selectedFiles = fileState.checkedFileSimpleInfo
+    val isAllFavorite = selectedFiles.isNotEmpty() && selectedFiles.all { currentFavorites.contains(it.path) }
+
+    FileMenu(
+        paste = false,
+        onPaste = {},
+        copy = !isPasteCopyFile && !isPasteMoveFile,
+        onCopy = { fileState.copyFile() },
+        move = !isPasteCopyFile && !isPasteMoveFile,
+        onMove = { fileState.moveFile() },
+        delete = true,
+        onDelete = { onRemove(fileState.checkedFileSimpleInfo) },
+        rename = false,
+        setting = true,
+        onSetting = {
+            println("需要设置的文件 ${fileState.checkedFileSimpleInfo.toList()}")
+        },
+        favoriteStatus = isAllFavorite,
+        favorite = true,
+        onFavorite = {
+            val selectedFilesSnapshot = selectedFiles.toList()
+            if (selectedFilesSnapshot.isEmpty()) {
+                return@FileMenu
+            }
+
+            val favorites = fileFavoriteState.currentFavorites.value
+            val shouldRemove = selectedFilesSnapshot.all { favorites.contains(it.path) }
+
+            if (shouldRemove) {
+                selectedFilesSnapshot.forEach { fileFavoriteState.removeFavorite(it.path) }
+            } else {
+                selectedFilesSnapshot.forEach { file ->
+                    if (!favorites.contains(file.path)) {
+                        fileFavoriteState.addFavorite(file)
+                    }
+                }
+            }
+        },
+        share = true,
+        onShare = {
+            fileShareState.updateIncomingFiles(fileState.checkedFileSimpleInfo.toList())
+            navigator.push(FileShareScreen)
+        },
+        info = false,
+    )
+}
+
+@Composable
+fun FileMenu(
+    paste: Boolean = true,
+    onPaste: suspend () -> Unit = {},
+    copy: Boolean = true,
+    onCopy: suspend () -> Unit = {},
+    move: Boolean = true,
+    onMove: suspend () -> Unit = {},
+    delete: Boolean = true,
+    onDelete: suspend () -> Unit = {},
+    rename: Boolean = true,
+    onRename: suspend () -> Unit = {},
+    setting: Boolean = true,
+    onSetting: suspend () -> Unit = {},
+    favoriteStatus: Boolean = false,
+    favorite: Boolean = true,
+    onFavorite: suspend () -> Unit = {},
+    share: Boolean = true,
+    onShare: suspend () -> Unit = {},
+    info: Boolean = true,
+    onInfo: suspend () -> Unit = {},
+) {
+    val scope = rememberCoroutineScope()
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(Modifier.wrapContentSize(Alignment.TopStart)) {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                Icons.Filled.MoreVert,
+                null,
+            )
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            if (paste) {
+                DropdownMenuItem(
+                    text = { Text("粘贴") },
+                    onClick = {
+                        expanded = false
+                        scope.launch(Dispatchers.Default) { onPaste() }
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.ContentPaste, null)
+                    })
+                HorizontalDivider()
+            }
+
+            if (copy) {
+                DropdownMenuItem(
+                    text = { Text("复制") },
+                    onClick = {
+                        expanded = false
+                        scope.launch(Dispatchers.Default) { onCopy() }
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.FileCopy, null)
+                    })
+            }
+
+            if (move) {
+                DropdownMenuItem(
+                    text = { Text("移动") },
+                    onClick = {
+                        expanded = false
+                        scope.launch(Dispatchers.Default) { onMove() }
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.ContentCut, null)
+                    })
+            }
+
+            if (delete) {
+                DropdownMenuItem(
+                    text = { Text("删除") },
+                    onClick = {
+                        expanded = false
+                        scope.launch(Dispatchers.Default) { onDelete() }
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Delete, null)
+                    })
+            }
+
+            if (rename || setting) {
+                HorizontalDivider()
+            }
+
+            if (rename) {
+                DropdownMenuItem(
+                    text = { Text("重命名") },
+                    onClick = {
+                        expanded = false
+                        scope.launch(Dispatchers.Default) { onRename() }
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Edit, null)
+                    })
+            }
+
+            if (setting) {
+                DropdownMenuItem(
+                    text = { Text("设置") },
+                    onClick = {
+                        expanded = false
+                        scope.launch(Dispatchers.Default) { onSetting() }
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Settings, null)
+                    })
+            }
+
+            if (favorite || share) {
+                HorizontalDivider()
+            }
+
+            if (favorite) {
+                DropdownMenuItem(
+                    text = { Text("收藏") },
+                    onClick = {
+                        expanded = false
+                        scope.launch(Dispatchers.Default) { onFavorite() }
+                    },
+                    leadingIcon = {
+                        Icon(
+                            if (favoriteStatus)
+                                Icons.Outlined.Favorite
+                            else
+                                Icons.Outlined.FavoriteBorder,
+                            contentDescription = null
+                        )
+                    })
+            }
+
+            if (share) {
+                DropdownMenuItem(
+                    text = { Text("分享") },
+                    onClick = {
+                        expanded = false
+                        scope.launch(Dispatchers.Default) { onShare() }
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Share, null)
+                    })
+            }
+
+            if (info) {
+                HorizontalDivider()
+            }
+
+            if (info) {
+                DropdownMenuItem(
+                    text = { Text("属性") },
+                    onClick = {
+                        expanded = false
+                        scope.launch(Dispatchers.Default) { onInfo() }
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Info, null)
+                    })
+            }
+        }
+    }
+}
+
+@Composable
+fun FileFavoriteCardMenu(
+    favorite: FileFavorite,
+    onFixed: () -> Unit,
+    onRemove: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(Modifier.wrapContentSize(Alignment.TopStart)) {
+        Icon(
+            Icons.Filled.MoreVert,
+            null,
+            modifier = Modifier
+                .clip(RoundedCornerShape(25.dp))
+                .clickable { expanded = true }
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            DropdownMenuItem(
+                text = {
+                    if (favorite.isFixed) {
+                        Text("取消")
+                    } else {
+                        Text("固定")
+                    }
+                },
+                onClick = {
+                    onFixed()
+                    expanded = false
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.VerticalAlignTop,
+                        contentDescription = null
+                    )
+                })
+            DropdownMenuItem(
+                text = { Text("删除") },
+                onClick = {
+                    onRemove()
+                    expanded = false
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = null
+                    )
+                })
+        }
+    }
+}

@@ -1,0 +1,321 @@
+package app.filemanager.utils
+
+import app.filemanager.service.http.HttpShareServerMode
+import com.russhwolf.settings.Settings
+import kotlinx.serialization.json.Json
+
+/**
+ * 设置工具类，用于快速读取设置值
+ */
+object SettingsUtils {
+    const val KEY_DEVICE_NAME = "deviceName"
+    const val KEY_DEVICE_ID = "deviceId"
+    const val KEY_FILE_SHARE_ENABLED = "fileShare.enabled"
+    const val KEY_FILE_SHARE_PORT = "fileShare.port"
+    const val KEY_EASY_FILE_SHARE_PORT = "easyFileShare.port"
+    const val KEY_EASY_FILE_SHARE_SERVER_MODE = "easyFileShare.serverMode"
+    const val KEY_EASY_FILE_SHARE_AUTO_START = "easyFileShare.autoStart"
+    const val KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN = "easyFileShare.autoStartOnOpen"
+    const val KEY_EASY_FILE_SHARE_SHARE_PATHS = "easyFileShare.sharePaths"
+    const val KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT = "easyFileShare.autoStopOnExit"
+    const val KEY_EASY_FILE_SHARE_AUTO_APPROVE = "easyFileShare.autoApprove"
+    const val KEY_EASY_FILE_SHARE_PASSWORD_ACCESS = "easyFileShare.passwordAccess"
+    const val KEY_EASY_FILE_SHARE_ENCRYPTION = "easyFileShare.encryption"
+    const val KEY_EASY_FILE_SHARE_HIDE_FILE = "easyFileShare.hideFile"
+    const val KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SAME_DEVICE = "easyFileShare.autoAuthorizeSameDevice"
+    const val KEY_EASY_FILE_SHARE_TAP_TO_SEND = "easyFileShare.tapToSendOnDevice"
+    const val KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE = "easyFileShare.deviceHideFile"
+    const val KEY_APPEARANCE_THEME_MODE = "appearance.themeMode"
+    const val KEY_APPEARANCE_DYNAMIC_COLOR = "appearance.dynamicColor"
+    const val KEY_APPEARANCE_CUSTOM_COLOR_ENABLED = "appearance.customColor.enabled"
+    const val KEY_APPEARANCE_CUSTOM_PRIMARY = "appearance.customColor.seed"
+    const val KEY_CRYPTO_KEY = "crypto.key"
+    const val KEY_CRYPTO_ALGORITHM = "crypto.algorithm"
+    const val KEY_CRYPTO_KEY_ALGORITHM = "crypto.keyAlgorithm"
+    const val KEY_CRYPTO_KEY_DIGEST_ALGORITHM = "crypto.keyDigestAlgorithm"
+    const val KEY_CRYPTO_IV_SIZE = "crypto.ivSize"
+
+    private lateinit var settings: Settings
+
+    /**
+     * 文件共享设置
+     */
+    val fileShare = FileShareSettings
+
+    /**
+     * EasyFileShare 设置
+     */
+    val easyFileShare = EasyFileShareSettings
+
+    /**
+     * 加密设置
+     */
+    val crypto = CryptoSettings
+
+    /**
+     * 初始化设置
+     */
+    fun init(settings: Settings) {
+        this.settings = settings
+        fileShare.init(settings)
+        easyFileShare.init(settings)
+        crypto.init(settings)
+    }
+
+    /**
+     * 获取设备名称
+     */
+    fun getDeviceName(): String? {
+        return settings.getStringOrNull("deviceName")
+    }
+
+    /**
+     * 获取设备ID
+     */
+    fun getDeviceId(): String? {
+        return settings.getStringOrNull("deviceId")
+    }
+
+    /**
+     * 获取字符串设置
+     */
+    fun getString(key: String, defaultValue: String? = null): String? {
+        return settings.getStringOrNull(key) ?: defaultValue
+    }
+
+    /**
+     * 获取布尔设置
+     */
+    fun getBoolean(key: String, defaultValue: Boolean = false): Boolean {
+        return settings.getBoolean(key, defaultValue)
+    }
+
+    /**
+     * 获取整数设置
+     */
+    fun getInt(key: String, defaultValue: Int = 0): Int {
+        return settings.getInt(key, defaultValue)
+    }
+
+    /**
+     * 获取长整数设置
+     */
+    fun getLong(key: String, defaultValue: Long = 0L): Long {
+        return settings.getLong(key, defaultValue)
+    }
+
+    /**
+     * 获取浮点数设置
+     */
+    fun getFloat(key: String, defaultValue: Float = 0f): Float {
+        return settings.getFloat(key, defaultValue)
+    }
+
+    /**
+     * 获取双精度浮点数设置
+     */
+    fun getDouble(key: String, defaultValue: Double = 0.0): Double {
+        return settings.getDouble(key, defaultValue)
+    }
+}
+
+/**
+ * 文件共享设置
+ */
+object FileShareSettings {
+
+    private lateinit var settings: Settings
+
+    /**
+     * 初始化设置
+     */
+    fun init(settings: Settings) {
+        this.settings = settings
+    }
+
+    /**
+     * 检查文件共享是否启用
+     */
+    fun isEnabled(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, true)
+    }
+
+    /**
+     * 获取文件共享端口
+     */
+    fun getPort(): Int {
+        return settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040)
+    }
+}
+
+/**
+ * EasyFileShare 设置
+ */
+object EasyFileShareSettings {
+
+    private lateinit var settings: Settings
+    private val json by lazy { Json { ignoreUnknownKeys = true } }
+
+    /**
+     * 初始化设置
+     */
+    fun init(settings: Settings) {
+        this.settings = settings
+    }
+
+    /**
+     * 获取 EasyFileShare 端口
+     */
+    fun getPort(): Int {
+        return settings.getInt(SettingsUtils.KEY_EASY_FILE_SHARE_PORT, 1204)
+    }
+
+    /**
+     * 获取启动模式
+     */
+    fun getServerMode(): HttpShareServerMode {
+        val raw = settings.getString(SettingsUtils.KEY_EASY_FILE_SHARE_SERVER_MODE, HttpShareServerMode.Route.name)
+        return when (raw) {
+            "Route" -> HttpShareServerMode.Route
+            "WebSocket" -> HttpShareServerMode.WebSocket
+            else -> runCatching { HttpShareServerMode.valueOf(raw) }.getOrDefault(HttpShareServerMode.Route)
+        }
+    }
+
+    /**
+     * 检查是否自动启动
+     */
+    fun isAutoStart(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START, false)
+    }
+
+    /**
+     * 检查打开页面时是否自动启动
+     */
+    fun isAutoStartOnOpen(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, false)
+    }
+
+    /**
+     * 获取默认分享路径列表
+     */
+    fun getSharePaths(): List<String> {
+        val raw = settings.getString(SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS, "[]")
+        return runCatching {
+            if (raw.isBlank()) emptyList() else json.decodeFromString<List<String>>(raw)
+        }.getOrElse { emptyList() }
+    }
+
+    /**
+     * 获取自动允许设置
+     */
+    fun getAutoApprove(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE, false)
+    }
+
+    /**
+     * 获取离开页面时是否自动关闭服务
+     */
+    fun getAutoStopOnExit(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT, false)
+    }
+
+    /**
+     * 获取密码访问设置
+     */
+    fun getPasswordAccess(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_PASSWORD_ACCESS, false)
+    }
+
+    /**
+     * 获取加密设置
+     */
+    fun getEncryption(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_ENCRYPTION, false)
+    }
+
+    /**
+     * 获取隐藏文件设置
+     */
+    fun getHideFile(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_HIDE_FILE, false)
+    }
+
+    /**
+     * 获取同设备自动授权设置
+     */
+    fun getAutoAuthorizeSameDevice(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SAME_DEVICE, false)
+    }
+
+    /**
+     * 获取点击设备立即发送的设置
+     */
+    fun getTapToSendOnDevice(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_TAP_TO_SEND, true)
+    }
+
+    /**
+     * 获取分享到设备时是否默认隐藏文件
+     */
+    fun getDeviceHideFile(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE, false)
+    }
+}
+
+/**
+ * 加密设置
+ */
+object CryptoSettings {
+
+    private lateinit var settings: Settings
+
+    // 默认值，使用AES-256
+    private const val DEFAULT_KEY = "J83YldwkAf924SMxRbqhqBq3jaqwsO9x" // 32位密钥 (AES-256)
+    private const val DEFAULT_ALGORITHM = "AES/CBC/PKCS5Padding"
+    private const val DEFAULT_KEY_ALGORITHM = "AES"
+    private const val DEFAULT_KEY_DIGEST_ALGORITHM = "SHA-256"
+    private const val DEFAULT_IV_SIZE = 16
+
+    /**
+     * 初始化设置
+     */
+    fun init(settings: Settings) {
+        this.settings = settings
+    }
+
+    /**
+     * 获取加密密钥
+     */
+    fun getKey(): String {
+        return settings.getString(SettingsUtils.KEY_CRYPTO_KEY, DEFAULT_KEY)
+    }
+
+    /**
+     * 获取加密算法
+     */
+    fun getAlgorithm(): String {
+        return settings.getString(SettingsUtils.KEY_CRYPTO_ALGORITHM, DEFAULT_ALGORITHM)
+    }
+
+    /**
+     * 获取密钥算法
+     */
+    fun getKeyAlgorithm(): String {
+        return settings.getString(SettingsUtils.KEY_CRYPTO_KEY_ALGORITHM, DEFAULT_KEY_ALGORITHM)
+    }
+
+    /**
+     * 获取密钥摘要算法
+     */
+    fun getKeyDigestAlgorithm(): String {
+        return settings.getString(SettingsUtils.KEY_CRYPTO_KEY_DIGEST_ALGORITHM, DEFAULT_KEY_DIGEST_ALGORITHM)
+    }
+
+    /**
+     * 获取初始化向量大小
+     */
+    fun getIvSize(): Int {
+        return settings.getInt(SettingsUtils.KEY_CRYPTO_IV_SIZE, DEFAULT_IV_SIZE)
+    }
+}

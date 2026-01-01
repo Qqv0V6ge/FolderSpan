@@ -1,0 +1,355 @@
+package app.filemanager.ui.screen.file
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.main.DiskBase
+import app.filemanager.db.FileFavorite
+import app.filemanager.exception.EmptyDataException
+import app.filemanager.ui.components.*
+import app.filemanager.ui.state.file.FileFavoriteState
+import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.MainState
+import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+
+class FavoriteScreen : Screen {
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
+
+        val scope = rememberCoroutineScope()
+
+        val mainState = koinInject<MainState>()
+        val fileFavoriteState = koinInject<FileFavoriteState>()
+        fileFavoriteState.sync()
+
+        val fileState = koinInject<FileState>()
+        val deskType by fileState.deskType.collectAsState()
+        val currentPath by fileState.path.collectAsState()
+
+        var searchText by rememberSaveable { mutableStateOf("") }
+        var showSearchDialog by remember { mutableStateOf(false) }
+        var showAddDialog by remember { mutableStateOf(false) }
+        var isSelectionMode by remember { mutableStateOf(false) }
+        val selectedIds = remember { mutableStateListOf<Long>() }
+
+        val snackbarHostState = remember { SnackbarHostState() }
+
+        fun clearSelection() {
+            selectedIds.clear()
+            isSelectionMode = false
+        }
+
+        fun toggleSelection(favorite: FileFavorite) {
+            if (favorite.id in selectedIds) {
+                selectedIds.remove(favorite.id)
+                if (selectedIds.isEmpty()) {
+                    isSelectionMode = false
+                }
+            } else {
+                selectedIds.add(favorite.id)
+                if (!isSelectionMode) {
+                    isSelectionMode = true
+                }
+            }
+        }
+
+        fun performBatchPin() {
+            val selectedSet = selectedIds.toSet()
+            val selectedFavorites = fileFavoriteState.favorites.filter { it.id in selectedSet }
+            if (selectedFavorites.isEmpty()) {
+                clearSelection()
+                return
+            }
+
+            scope.launch {
+                var updated = 0
+                var skipped = 0
+                selectedFavorites.forEach { favorite ->
+                    if (!favorite.isFixed) {
+                        fileFavoriteState.updateFixed(favorite)
+                        updated++
+                    } else {
+                        skipped++
+                    }
+                }
+
+                clearSelection()
+
+                val message = when {
+                    updated > 0 && skipped > 0 -> "已置顶 $updated 项，$skipped 项已固定"
+                    updated > 0 -> "已置顶 $updated 项"
+                    else -> "所选项目已固定"
+                }
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+
+        fun confirmDelete(favorite: FileFavorite) {
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "删除收藏\"${favorite.name}\"?",
+                    actionLabel = "删除",
+                    withDismissAction = true
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    fileFavoriteState.delete(favorite)
+                }
+            }
+        }
+
+        fun performBatchDelete() {
+            val selectedSet = selectedIds.toSet()
+            val selectedFavorites = fileFavoriteState.favorites.filter { it.id in selectedSet }
+            if (selectedFavorites.isEmpty()) {
+                clearSelection()
+                return
+            }
+
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "删除选中的 ${selectedFavorites.size} 项?",
+                    actionLabel = "删除",
+                    withDismissAction = true
+                )
+
+                if (result != SnackbarResult.ActionPerformed) {
+                    return@launch
+                }
+
+                selectedFavorites.forEach { favorite ->
+                    fileFavoriteState.delete(favorite)
+                }
+                clearSelection()
+            }
+        }
+
+        LaunchedEffect(fileFavoriteState.favorites) {
+            val availableIds = fileFavoriteState.favorites.map { it.id }.toSet()
+            val removed = selectedIds.removeAll { it !in availableIds }
+            if (removed && selectedIds.isEmpty()) {
+                clearSelection()
+            }
+        }
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        if (isSelectionMode) {
+                            Text("已选择 ${selectedIds.size} 项")
+                        } else {
+                            Text("收藏")
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton({
+                            if (isSelectionMode) {
+                                clearSelection()
+                            } else {
+                                navigator.pop()
+                            }
+                        }) {
+                            Icon(
+                                if (isSelectionMode) Icons.Default.Close else Icons.AutoMirrored.Default.ArrowBack,
+                                null
+                            )
+                        }
+                    },
+                    actions = {
+                        if (isSelectionMode) {
+                            IconButton(onClick = { performBatchPin() }, enabled = selectedIds.isNotEmpty()) {
+                                Icon(Icons.Default.PushPin, contentDescription = "批量置顶")
+                            }
+                            IconButton(onClick = { performBatchDelete() }, enabled = selectedIds.isNotEmpty()) {
+                                Icon(Icons.Default.Delete, contentDescription = "批量删除")
+                            }
+                        } else {
+                            IconToggleButton(
+                                checked = searchText.isNotBlank(),
+                                onCheckedChange = { showSearchDialog = true },
+                                colors = IconButtonDefaults.iconToggleButtonColors(
+                                    containerColor = Color.Transparent,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                )
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = "搜索收藏")
+                            }
+                        }
+                    }
+                )
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            floatingActionButton = {
+                if (!isSelectionMode) {
+                    ExtendedFloatingActionButton(
+                        onClick = { showAddDialog = true },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        text = { Text("新增") }
+                    )
+                }
+            }
+        ) {
+            val favorites = fileFavoriteState.favorites
+            val query = searchText.trim()
+            val filteredFavorites = favorites
+                .asSequence()
+                .filter { favorite ->
+                    if (query.isEmpty()) {
+                        true
+                    } else {
+                        favorite.name.contains(query, ignoreCase = true) ||
+                                favorite.path.contains(query, ignoreCase = true)
+                    }
+                }
+                .sortedWith(
+                    compareByDescending<FileFavorite> { it.isFixed }
+                        .thenByDescending { it.isDirectory }
+                        .thenBy { it.name.lowercase() }
+                )
+                .toList()
+
+            GridList(
+                modifier = Modifier.padding(it),
+                exception = if (filteredFavorites.isEmpty()) EmptyDataException() else null,
+                floatingActionButtonPadding = if (isSelectionMode) 0.dp else GridListFabPadding
+            ) {
+                items(filteredFavorites) { favorite ->
+                    val isSelected = favorite.id in selectedIds
+                    FileFavoriteCard(
+                        favorite = favorite,
+                        onClick = {
+                            if (isSelectionMode) {
+                                toggleSelection(favorite)
+                            } else {
+                                scope.launch(Dispatchers.Default) {
+                                    var path = favorite.path
+                                    if (!favorite.isDirectory) {
+                                        path = path.replace(favorite.name, "")
+                                    }
+                                    fileState.updatePath(path)
+                                }
+                                navigator.pop()
+                            }
+                        },
+                        onFixed = { fileFavoriteState.updateFixed(favorite) },
+                        onRemove = { confirmDelete(favorite) },
+                        isSelectionMode = isSelectionMode,
+                        isSelected = isSelected,
+                        onToggleSelect = { toggleSelection(favorite) }
+                    )
+                }
+            }
+
+            if (showSearchDialog) {
+                SearchDialog(
+                    title = "搜索收藏",
+                    query = searchText,
+                    onQueryChange = { searchText = it },
+                    onConfirm = {
+                        searchText = searchText.trim()
+                        showSearchDialog = false
+                    },
+                    onDismissRequest = { showSearchDialog = false },
+                    confirmText = "搜索",
+                    dismissText = "重置",
+                    onDismissButtonClick = {
+                        searchText = ""
+                        showSearchDialog = false
+                    },
+                    label = "名称或路径",
+                    leadingIcon = null,
+                    onClear = { searchText = "" },
+                    syncQueryOnShow = true
+                )
+            }
+
+            if (showAddDialog) {
+                FavoritePickerDialog(
+                    deskType = deskType,
+                    openPath = currentPath,
+                    onDismiss = { showAddDialog = false },
+                    onConfirm = { selectedFiles ->
+                        showAddDialog = false
+                        if (selectedFiles.isEmpty()) return@FavoritePickerDialog
+                        scope.launch {
+                            val existingPaths = fileFavoriteState.favorites.map { it.path }.toSet()
+                            val newFiles = selectedFiles.filter { it.path !in existingPaths }
+                            val skippedCount = selectedFiles.size - newFiles.size
+
+                            if (newFiles.isEmpty()) {
+                                snackbarHostState.showSnackbar("所选项目已存在收藏中")
+                                return@launch
+                            }
+
+                            newFiles.forEach { fileFavoriteState.addFavorite(it) }
+                            fileFavoriteState.sync()
+
+                            val message = if (skippedCount > 0) {
+                                "已添加 ${newFiles.size} 项，${skippedCount} 项已存在"
+                            } else {
+                                "已添加至收藏"
+                            }
+                            snackbarHostState.showSnackbar(message)
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun FavoritePickerDialog(
+        deskType: DiskBase,
+        openPath: String,
+        onDismiss: () -> Unit,
+        onConfirm: (List<FileSimpleInfo>) -> Unit
+    ) {
+        val selectedFiles = remember { mutableStateListOf<FileSimpleInfo>() }
+
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("选择收藏项") },
+            text = {
+                FileSelector(
+                    deskType = deskType,
+                    openPath = openPath,
+                    defaultCheckedFiles = selectedFiles,
+                    onFilesSelected = { files ->
+                        selectedFiles.clear()
+                        selectedFiles.addAll(files)
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { onConfirm(selectedFiles.toList()) },
+                    enabled = selectedFiles.isNotEmpty()
+                ) {
+                    Text("添加")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text("取消")
+                }
+            }
+        )
+    }
+}

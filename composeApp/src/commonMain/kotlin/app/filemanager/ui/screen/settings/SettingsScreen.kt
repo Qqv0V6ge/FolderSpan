@@ -1,0 +1,88 @@
+package app.filemanager.ui.screen.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import app.filemanager.ui.components.GridList
+import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
+
+/**
+ * 设置页面
+ */
+class SettingsScreen : Screen {
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun Content() {
+        val navigator = LocalNavigator.currentOrThrow
+        val settingsItems = listOf(
+            SettingItem(
+                title = "外观",
+                subtitle = "切换主题模式、动态取色与自定义主题色",
+                onClick = { navigator.push(AppearanceSettingsScreen()) }
+            ),
+            SettingItem(
+                title = "文件共享",
+                subtitle = "配置文件共享服务设置",
+                onClick = { navigator.push(FileShareSettingsScreen()) }
+            ),
+            SettingItem(
+                title = "快捷分享",
+                subtitle = "配置快捷分享服务设置",
+                onClick = { navigator.push(EasyFileShareSettingsScreen()) }
+            ),
+            SettingItem(
+                title = "设备信息",
+                subtitle = "查看与编辑当前设备信息",
+                onClick = { navigator.push(DeviceInfoScreen()) }
+            )
+        )
+
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text("设置") },
+                    navigationIcon = {
+                        IconButton({ navigator.pop() }) {
+                            Icon(Icons.AutoMirrored.Default.ArrowBack, null)
+                        }
+                    }
+                )
+            }
+        ) { padding ->
+            GridList(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) {
+                items(
+                    items = settingsItems,
+                ) { item ->
+                    ListItem(
+                        headlineContent = { Text(item.title) },
+                        supportingContent = { Text(item.subtitle) },
+                        trailingContent = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = item.onClick)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class SettingItem(
+    val title: String,
+    val subtitle: String,
+    val onClick: () -> Unit
+)

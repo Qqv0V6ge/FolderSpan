@@ -3,6 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.multiplatform)
+    alias(libs.plugins.compose)
+    alias(libs.plugins.compose.compiler)
     alias(libs.plugins.androidLibrary)
     alias(libs.plugins.sqlDelight)
 }
@@ -16,7 +18,7 @@ kotlin {
     
     iosArm64()
     iosSimulatorArm64()
-    
+
     jvm()
     
     js {
@@ -29,30 +31,94 @@ kotlin {
     }
     
     sourceSets {
+        val commonMain = getByName("commonMain")
+        val androidMain = getByName("androidMain")
+        val jvmMain = getByName("jvmMain")
+        val iosMain = maybeCreate("iosMain")
+//        val iosX64Main = getByName("iosX64Main")
+        val iosArm64Main = getByName("iosArm64Main")
+        val iosSimulatorArm64Main = getByName("iosSimulatorArm64Main")
+
+        val serverRouteMain = maybeCreate("serverRouteMain").apply {
+            dependsOn(commonMain)
+        }
+
+        androidMain.dependsOn(serverRouteMain)
+        jvmMain.dependsOn(serverRouteMain)
+        iosMain.dependsOn(serverRouteMain)
+//        iosX64Main.dependsOn(iosMain)
+        iosArm64Main.dependsOn(iosMain)
+        iosSimulatorArm64Main.dependsOn(iosMain)
+
         commonMain.dependencies {
             // put your Multiplatform dependencies here
+            implementation(compose.runtime)
+            implementation(compose.material3)
+            implementation(compose.materialIconsExtended)
+            implementation(compose.components.resources)
+
+
+            implementation(libs.voyager.navigator)
+            implementation(libs.composeImageLoader)
+            implementation(libs.napier)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.serialization.protobuf)
             implementation(libs.kotlinx.datetime)
+            implementation(libs.multiplatformSettings)
+            implementation(libs.koin.core)
+            implementation(libs.koin.test)
+            implementation(libs.koin.compose)
+            implementation(libs.sqlDelight.driver.adapters)
+
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.serialization.kotlinx.protobuf)
+            implementation(libs.ktor.server.core)
+            implementation(libs.ktor.server.cors)
+            implementation(libs.ktor.server.sse)
+            implementation(libs.ktor.server.html.builder)
+            implementation(libs.ktor.server.websockets)
+//            IOS不支持
+//            implementation(libs.ktor.server.compression)
+//            implementation(libs.ktor.server.call.logging)
+            implementation(libs.ktor.server.host.common)
+            implementation(libs.ktor.http)
+
+            implementation(libs.qrcoder)
+
+
+            implementation(libs.composeSettings.ui)
+            implementation(libs.composeSettings.ui.extended)
+            implementation(libs.reorderable)
+            implementation(libs.material.kolor)
+
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
         androidMain.dependencies {
+            implementation(libs.androidx.appcompat)
+            implementation(libs.androidx.material3)
+            implementation(libs.androidx.activityCompose)
+            implementation(libs.compose.uitooling)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.okhttp)
-            implementation(libs.multiplatformSettings)
+            implementation(libs.tink.android)
+            implementation(libs.ktor.server.cio)
+//            implementation(libs.ktor.server.netty)
+            implementation(libs.androidx.datastore.preferences)
             implementation(libs.napier)
             implementation(libs.sqlDelight.driver.adapters)
             implementation(libs.sqlDelight.driver.android)
+            implementation(libs.shizuku.api)
+            implementation(libs.shizuku.provider)
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.darwin)
-            implementation(libs.multiplatformSettings)
             implementation(libs.napier)
             implementation(libs.sqlDelight.driver.adapters)
             implementation(libs.sqlDelight.driver.native)
@@ -61,7 +127,6 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.js)
-            implementation(libs.multiplatformSettings)
             implementation(libs.napier)
             implementation(libs.sqlDelight.driver.adapters)
             implementation(libs.sqlDelight.driver.js)
@@ -70,7 +135,6 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.cio)
-            implementation(libs.multiplatformSettings)
             implementation(libs.napier)
             implementation(libs.sqlDelight.driver.adapters)
             implementation(libs.sqlDelight.driver.sqlite)

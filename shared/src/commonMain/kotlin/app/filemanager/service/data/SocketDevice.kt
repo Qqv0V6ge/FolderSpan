@@ -1,0 +1,78 @@
+package app.filemanager.service.data
+
+import app.filemanager.data.main.Device
+import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.Share
+import app.filemanager.service.http.HttpRouteClientManager
+import app.filemanager.service.http.HttpRouteClientManager.Companion.PORT
+import app.filemanager.service.http.HttpShareRouteClientManager
+import app.filemanager.utils.serializer.SocketDeviceSerializer
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import kotlinx.serialization.protobuf.ProtoNumber
+
+
+@Serializable
+enum class ConnectType(type: String) {
+    New("New"),
+    Connect("Connect"),
+    Fail("Fail"),
+    UnConnect("UnConnect"),
+    Loading("Loading"),
+    Rejected("Rejected"),
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable(with = SocketDeviceSerializer::class)
+data class SocketDevice(
+    @ProtoNumber(1) val id: String,
+    @ProtoNumber(2) var name: String,
+    @ProtoNumber(3) var pathSeparator: String,
+    @ProtoNumber(4) var host: String = "",
+    @ProtoNumber(5) var port: Int = PORT,
+    @ProtoNumber(6) val type: DeviceType,
+    @ProtoNumber(7) var connectType: ConnectType = ConnectType.New,
+    @Transient
+    var token: String = ""
+) {
+    @Transient
+    var httpClient: HttpRouteClientManager? = null
+
+    fun toDevice(includeHost: Boolean = true): Device {
+        return Device(
+            id = id,
+            name = name,
+            pathSeparator = pathSeparator,
+            host = if (includeHost && httpClient != null) mutableMapOf(host to httpClient!!) else mutableMapOf(),
+            type = type,
+            token = token
+        )
+    }
+
+    fun toShare(client: HttpShareRouteClientManager): Share {
+        return Share(
+            id = id,
+            name = name,
+            pathSeparator = pathSeparator,
+            type = type,
+            clientManager = client,
+        )
+    }
+
+    fun withCopy(
+        id: String = this.id,
+        name: String = this.name,
+        pathSeparator: String = this.pathSeparator,
+        host: String = this.host,
+        port: Int = this.port,
+        type: DeviceType = this.type,
+        connectType: ConnectType = this.connectType,
+        token: String = this.token,
+        httpClient: HttpRouteClientManager? = this.httpClient
+    ): SocketDevice {
+        return SocketDevice(id, name, pathSeparator, host, port, type, connectType, token).apply {
+            this.httpClient = httpClient
+        }
+    }
+}

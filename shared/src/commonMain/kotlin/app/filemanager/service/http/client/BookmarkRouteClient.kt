@@ -1,0 +1,142 @@
+package app.filemanager.service.http.client
+
+import app.filemanager.service.data.CreateBookmarkRequest
+import app.filemanager.service.data.SerializableResult
+import app.filemanager.service.data.UpdateBookmarkRequest
+import app.filemanager.service.data.toResult
+import app.filemanager.service.http.HttpRouteClientManager
+import app.filemanager.ui.state.file.DrawerBookmark
+import app.filemanager.ui.state.file.DrawerBookmarkType
+import app.filemanager.utils.CryptoProtoBuf
+import app.filemanager.utils.LogKit
+import io.ktor.client.*
+import io.ktor.client.call.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+
+class BookmarkRouteClient(
+    private val httpClient: HttpClient,
+    private val manager: HttpRouteClientManager
+) {
+
+    suspend fun getBookmarks(): Result<List<DrawerBookmark>> {
+        return try {
+            LogKit.i("请求获取书签")
+            val response = httpClient.get("/api/bookmarks")
+
+            if (!response.status.isSuccess()) {
+                val text = response.bodyAsText()
+                LogKit.w("获取书签失败: HTTP ${response.status.value} $text")
+                throw Exception(text)
+            }
+
+            val bytes = response.body<ByteArray>()
+            val list = CryptoProtoBuf.decode<List<DrawerBookmark>>(bytes)
+            LogKit.d("获取书签成功: count=${list.size}")
+            Result.success(list)
+        } catch (e: Exception) {
+            LogKit.e("获取书签异常: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createBookmark(
+        name: String,
+        path: String,
+        iconType: DrawerBookmarkType,
+        iconPath: String = ""
+    ): Result<Boolean> {
+        return try {
+            LogKit.i("请求创建书签: name=$name, path=$path")
+            val request = CreateBookmarkRequest(name, path, iconType, iconPath)
+            val response = httpClient.post("/api/bookmarks") {
+                setBody(CryptoProtoBuf.encode(request))
+            }
+
+            if (!response.status.isSuccess()) {
+                val text = response.bodyAsText()
+                LogKit.w("创建书签失败: HTTP ${response.status.value} $text")
+                throw Exception(text)
+            }
+
+            val bytes = response.body<ByteArray>()
+            val result = CryptoProtoBuf.decode<SerializableResult<Boolean>>(bytes).toResult()
+
+            if (result.isSuccess) {
+                LogKit.d("创建书签成功")
+                Result.success(true)
+            } else {
+                LogKit.w("创建书签失败: ${result.exceptionOrNull()?.message}")
+                Result.failure(result.exceptionOrNull()!!)
+            }
+        } catch (e: Exception) {
+            LogKit.e("创建书签异常: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateBookmark(
+        id: Long,
+        name: String,
+        path: String,
+        iconType: DrawerBookmarkType,
+        iconPath: String = ""
+    ): Result<Boolean> {
+        return try {
+            LogKit.i("请求更新书签: id=$id, name=$name, path=$path")
+            val request = UpdateBookmarkRequest(id, name, path, iconType, iconPath)
+            val response = httpClient.put("/api/bookmarks/$id") {
+                setBody(CryptoProtoBuf.encode(request))
+            }
+
+            if (!response.status.isSuccess()) {
+                val text = response.bodyAsText()
+                LogKit.w("更新书签失败: HTTP ${response.status.value} $text")
+                throw Exception(text)
+            }
+
+            val bytes = response.body<ByteArray>()
+            val result = CryptoProtoBuf.decode<SerializableResult<Boolean>>(bytes).toResult()
+
+            if (result.isSuccess) {
+                LogKit.d("更新书签成功: id=$id")
+                Result.success(result.getOrThrow())
+            } else {
+                LogKit.w("更新书签失败: ${result.exceptionOrNull()?.message}")
+                Result.failure(result.exceptionOrNull()!!)
+            }
+        } catch (e: Exception) {
+            LogKit.e("更新书签异常: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteBookmark(id: Long): Result<Boolean> {
+        return try {
+            LogKit.i("请求删除书签: id=$id")
+            val response = httpClient.delete("/api/bookmarks/$id")
+
+            if (!response.status.isSuccess()) {
+                val text = response.bodyAsText()
+                LogKit.w("删除书签失败: HTTP ${response.status.value} $text")
+                throw Exception(text)
+            }
+
+            val bytes = response.body<ByteArray>()
+            val result = CryptoProtoBuf.decode<SerializableResult<Boolean>>(bytes).toResult()
+
+            if (result.isSuccess) {
+                LogKit.d("删除书签成功: id=$id")
+                Result.success(result.getOrThrow())
+            } else {
+                LogKit.w("删除书签失败: ${result.exceptionOrNull()?.message}")
+                Result.failure(result.exceptionOrNull()!!)
+            }
+        } catch (e: Exception) {
+            LogKit.e("删除书签异常: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+}

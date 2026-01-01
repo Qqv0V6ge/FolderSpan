@@ -1,0 +1,469 @@
+package app.filemanager.ui.state.main
+
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FileCopy
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import app.filemanager.data.StatusEnum
+import app.filemanager.data.file.FileProtocol
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.random.Random
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+private const val MAX_TASK_VALUE_ENTRIES = 100
+private const val MAX_TASK_RESULT_ENTRIES = 1000
+
+
+enum class TaskType {
+    Copy,
+    Move,
+    Delete
+}
+
+
+@OptIn(ExperimentalTime::class, ExperimentalSerializationApi::class)
+@Serializable
+data class Task(
+    @ProtoNumber(1) val taskType: TaskType,
+    @ProtoNumber(2) val key: Long = Clock.System.now().toEpochMilliseconds() + Random.nextInt(),
+    @ProtoNumber(3) val status: StatusEnum,
+    // 任务参数
+    @ProtoNumber(4) val values: Map<String, String> = emptyMap(),
+    // 任务结果
+    @ProtoNumber(5) val result: Map<String, String> = emptyMap(),
+    @ProtoNumber(6) val protocol: FileProtocol = FileProtocol.Local,
+    @ProtoNumber(7) val protocolId: String = "",
+) {
+    @Composable
+    fun ToTitle(style: TextStyle = TextStyle.Default) {
+        if (status == StatusEnum.SUCCESS) {
+            return when (taskType) {
+                TaskType.Copy -> Text("复制成功", style = style)
+                TaskType.Move -> Text("移动成功", style = style)
+                TaskType.Delete -> Text("删除成功", style = style)
+            }
+        }
+        if (status == StatusEnum.PAUSE) {
+            return when (taskType) {
+                TaskType.Copy -> Text("复制暂停中", style = style)
+                TaskType.Move -> Text("移动暂停中", style = style)
+                TaskType.Delete -> Text("删除暂停中", style = style)
+            }
+        }
+        if (status == StatusEnum.FAILURE) {
+            return when (taskType) {
+                TaskType.Copy -> Text("复制失败", style = style)
+                TaskType.Move -> Text("移动失败", style = style)
+                TaskType.Delete -> Text("删除失败", style = style)
+            }
+        }
+
+        return when (taskType) {
+            TaskType.Copy -> Text("复制中", style = style)
+            TaskType.Move -> Text("移动中", style = style)
+            TaskType.Delete -> Text("删除中", style = style)
+        }
+    }
+
+    @Composable
+    fun ToIcon() {
+        when (taskType) {
+            TaskType.Copy -> Icon(Icons.Outlined.FileCopy, null)
+            TaskType.Move -> Icon(Icons.Default.ContentCut, null)
+            TaskType.Delete -> Icon(Icons.Default.Delete, null)
+        }
+    }
+
+    @Composable
+    fun ToStatusIcon() {
+        when (status) {
+            StatusEnum.SUCCESS -> Icon(
+                Icons.Default.CheckCircle,
+                null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+
+            StatusEnum.FAILURE -> Icon(
+                Icons.Outlined.ErrorOutline,
+                null,
+                tint = MaterialTheme.colorScheme.error
+            )
+
+            StatusEnum.PAUSE -> Icon(
+                Icons.Default.PauseCircle,
+                null,
+                tint = MaterialTheme.colorScheme.secondary
+            )
+
+            StatusEnum.LOADING -> CircularProgressIndicator(
+                modifier = Modifier.size(24.dp),
+                strokeWidth = 3.dp
+            )
+        }
+    }
+
+    fun withStatus(newStatus: StatusEnum): Task =
+        if (status == newStatus) this else copy(status = newStatus)
+
+    fun withProtocol(newProtocol: FileProtocol): Task =
+        if (protocol == newProtocol) this else copy(protocol = newProtocol)
+
+    fun withProtocolId(newProtocolId: String): Task =
+        if (protocolId == newProtocolId) this else copy(protocolId = newProtocolId)
+
+    /**
+     * 写入单个临时 value；若超过 `MAX_TASK_VALUE_ENTRIES` 会移除最早插入的条目。
+     *
+     * @param key 临时值键
+     * @param value 临时值内容
+     * @return 更新后的任务实体
+     */
+    fun withValue(key: String, value: String): Task {
+        val current = values[key]
+        if (current == value) return this
+        val newValues = LinkedHashMap(values).apply { remove(key) }
+        if (newValues.size >= MAX_TASK_VALUE_ENTRIES) {
+            val iterator = newValues.entries.iterator()
+            if (iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+        newValues[key] = value
+        return copy(values = newValues)
+    }
+
+    fun withoutValue(key: String): Task {
+        if (!values.containsKey(key)) return this
+        val newValues = values.toMutableMap().apply { remove(key) }
+        return copy(values = newValues)
+    }
+
+    /**
+     * 写入单个结果条目；若超过 `MAX_TASK_RESULT_ENTRIES` 会移除最早插入的条目。
+     *
+     * @param key 结果键
+     * @param value 结果内容
+     * @return 更新后的任务实体
+     */
+    fun withResult(key: String, value: String): Task {
+        val current = result[key]
+        if (current == value) return this
+        val newResult = LinkedHashMap(result).apply { remove(key) }
+        if (newResult.size >= MAX_TASK_RESULT_ENTRIES) {
+            val iterator = newResult.entries.iterator()
+            if (iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+        newResult[key] = value
+        return copy(result = newResult)
+    }
+
+    fun withoutResult(key: String): Task {
+        if (!result.containsKey(key)) return this
+        val newResult = result.toMutableMap().apply { remove(key) }
+        return copy(result = newResult)
+    }
+
+    fun clearResult(): Task = if (result.isEmpty()) this else copy(result = emptyMap())
+}
+
+class TaskState {
+    val tasks = mutableStateListOf<Task>()
+    private val cancelKeys = MutableStateFlow<Set<Long>>(emptySet())
+    private val pauseKeys = MutableStateFlow<Set<Long>>(emptySet())
+    var revision by mutableIntStateOf(0)
+        private set
+
+    private fun notifyChanged() {
+        revision++
+    }
+
+    private fun findIndexByKey(key: Long): Int = tasks.indexOfFirst { it.key == key }
+
+    private fun replaceTask(index: Int, newTask: Task): Boolean {
+        val current = tasks[index]
+        if (current == newTask) {
+            return true
+        }
+        tasks[index] = newTask
+        notifyChanged()
+        return true
+    }
+
+    fun addOrUpdate(task: Task) {
+        val index = findIndexByKey(task.key)
+        if (index >= 0) {
+            replaceTask(index, task)
+        } else {
+            tasks.add(task)
+            notifyChanged()
+        }
+    }
+
+    fun update(task: Task): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            replaceTask(index, task)
+        } else {
+            false
+        }
+    }
+
+    fun delete(key: Long): Boolean {
+        val removed = tasks.removeAll { it.key == key }
+        clearSignals(key)
+        if (removed) {
+            notifyChanged()
+        }
+        return removed
+    }
+
+    fun delete(task: Task): Boolean {
+        val removed = tasks.removeAll { it.key == task.key }
+        if (removed) {
+            clearSignals(task.key)
+            notifyChanged()
+        }
+        return removed
+    }
+
+    fun updateStatus(task: Task, status: StatusEnum): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            replaceTask(index, tasks[index].withStatus(status))
+        } else {
+            false
+        }
+    }
+
+    fun requestPause(task: Task) {
+        if (task.status == StatusEnum.LOADING) {
+            pauseKeys.update { it + task.key }
+            updateStatus(task, StatusEnum.PAUSE)
+        }
+    }
+
+    fun requestResume(task: Task) {
+        if (pauseKeys.value.contains(task.key)) {
+            pauseKeys.update { it - task.key }
+            updateStatus(task, StatusEnum.LOADING)
+        }
+    }
+
+    fun requestCancel(task: Task, reason: String = "用户取消任务") {
+        cancelKeys.update { it + task.key }
+        pauseKeys.update { it - task.key }
+        if (reason.isNotEmpty()) {
+            putResult(task, "cancel_reason", reason)
+        }
+        taskScope.launch {
+            if (removeQueuedTask(task.key)) {
+                delete(task)
+            }
+        }
+    }
+
+    fun isTaskCancelled(taskKey: Long): Boolean = cancelKeys.value.contains(taskKey)
+
+    fun isTaskPaused(taskKey: Long): Boolean = pauseKeys.value.contains(taskKey)
+
+    suspend fun awaitIfPaused(taskKey: Long): Boolean {
+        while (isTaskPaused(taskKey)) {
+            if (isTaskCancelled(taskKey)) {
+                return false
+            }
+            delay(150)
+        }
+        return !isTaskCancelled(taskKey)
+    }
+
+    fun clearSignals(taskKey: Long) {
+        cancelKeys.update { it - taskKey }
+        pauseKeys.update { it - taskKey }
+    }
+
+    fun updateProtocol(task: Task, protocol: FileProtocol): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            replaceTask(index, tasks[index].withProtocol(protocol))
+        } else {
+            false
+        }
+    }
+
+    fun updateProtocolId(task: Task, protocolId: String): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            replaceTask(index, tasks[index].withProtocolId(protocolId))
+        } else {
+            false
+        }
+    }
+
+    /**
+     * 为任务写入进度或附加信息的键值对。
+     */
+    fun putValue(task: Task, key: String, value: String): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            replaceTask(index, tasks[index].withValue(key, value))
+        } else {
+            false
+        }
+    }
+
+    /**
+     * 移除任务上的临时状态值。
+     */
+    fun removeValue(task: Task, key: String): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            val target = tasks[index]
+            if (!target.values.containsKey(key)) {
+                false
+            } else {
+                replaceTask(index, target.withoutValue(key))
+            }
+        } else {
+            false
+        }
+    }
+
+    /**
+     * 记录任务结果信息（如错误原因）。
+     */
+    fun putResult(task: Task, key: String, value: String): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            replaceTask(index, tasks[index].withResult(key, value))
+        } else {
+            false
+        }
+    }
+
+    /**
+     * 清除任务结果条目。
+     */
+    fun removeResult(task: Task, key: String): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            val target = tasks[index]
+            if (!target.result.containsKey(key)) {
+                false
+            } else {
+                replaceTask(index, target.withoutResult(key))
+            }
+        } else {
+            false
+        }
+    }
+
+
+    // 全局串行任务队列，确保一次仅执行一个后台文件任务（复制、删除等）
+    private val queueMutex = Mutex()
+    private val pendingTasks = ArrayDeque<ScheduledTask>()
+    private val taskScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var currentJob: Job? = null
+
+    private data class ScheduledTask(
+        val task: Task,
+        val work: suspend () -> Unit,
+    )
+
+    /**
+     * 注册任务执行逻辑，按队列串行运行。
+     *
+     * @param task 需要调度的任务
+     * @param work 具体执行逻辑
+     * @return 无返回值
+     */
+    fun registerTaskHandler(task: Task, work: suspend () -> Unit) {
+        // 将执行逻辑加入串行队列；若队列空闲则立即启动
+        taskScope.launch {
+            queueMutex.withLock {
+                pendingTasks.addLast(ScheduledTask(task, work))
+                if (currentJob?.isActive == true) return@withLock
+                val next = pendingTasks.removeFirstOrNull() ?: return@withLock
+                currentJob = launchTask(next)
+            }
+        }
+    }
+
+    /**
+     * 启动单个排队任务。
+     *
+     * @param task 已调度的任务及其工作
+     * @return 运行中的协程 Job
+     */
+    private fun launchTask(task: ScheduledTask): Job = taskScope.launch {
+        // 单个任务完成后会自动触发排队的下一个任务
+        try {
+            if (isTaskCancelled(task.task.key)) {
+                delete(task.task)
+                return@launch
+            }
+            task.work()
+        } finally {
+            finalizeTask()
+        }
+    }
+
+    /**
+     * 当前任务结束后的收尾逻辑，触发下一个排队任务。
+     *
+     * @return 无返回值
+     */
+    private suspend fun finalizeTask() {
+        // 当前任务结束后清理引用并尝试启动下一个排队任务
+        queueMutex.withLock {
+            currentJob = null
+            val next = pendingTasks.removeFirstOrNull()
+            if (next != null) {
+                currentJob = launchTask(next)
+            }
+        }
+    }
+
+    /**
+     * 从队列中移除尚未执行的任务。
+     *
+     * @param taskKey 任务唯一标识
+     * @return 是否移除成功
+     */
+    private suspend fun removeQueuedTask(taskKey: Long): Boolean {
+        var removed = false
+        queueMutex.withLock {
+            val iterator = pendingTasks.iterator()
+            while (iterator.hasNext()) {
+                if (iterator.next().task.key == taskKey) {
+                    iterator.remove()
+                    removed = true
+                }
+            }
+        }
+        return removed
+    }
+}

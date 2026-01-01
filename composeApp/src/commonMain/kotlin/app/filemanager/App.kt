@@ -1,49 +1,130 @@
 package app.filemanager
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeContentPadding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.ui.tooling.preview.Preview
-
-import filemanager.composeapp.generated.resources.Res
-import filemanager.composeapp.generated.resources.compose_multiplatform
+import app.filemanager.data.main.DeviceType
+import app.filemanager.service.http.HttpRouteClientManager.Companion.PORT
+import app.filemanager.service.http.HttpShareFileServer
+import app.filemanager.service.http.SocketClientIPEnum
+import app.filemanager.service.http.getAllIPAddresses
+import app.filemanager.ui.screen.main.MainScreen
+import app.filemanager.ui.state.file.FileShareState
+import app.filemanager.ui.state.main.ColorSchemes
+import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.MainState
+import app.filemanager.ui.state.settings.SettingsState
+import app.filemanager.ui.state.settings.ThemeMode
+import app.filemanager.ui.theme.*
+import app.filemanager.utils.SettingsUtils
+import app.filemanager.utils.calculateWindowSizeClass
+import org.koin.compose.koinInject
 
 @Composable
-@Preview
 fun App() {
-    MaterialTheme {
-        var showContent by remember { mutableStateOf(false) }
-        Column(
+    val deviceState = koinInject<DeviceState>()
+    val mainState = koinInject<MainState>()
+    val fileShareState = koinInject<FileShareState>()
+    val settingsState = koinInject<SettingsState>()
+    val settings = createSettings()
+
+    val remoteColorScheme by mainState.remoteColorScheme.collectAsState()
+    val themeMode by settingsState.themeMode.collectAsState()
+    val dynamicColorEnabled by settingsState.dynamicColorEnabled.collectAsState()
+    val customColorEnabled by settingsState.customColorEnabled.collectAsState()
+    val customSeedHex by settingsState.customSeedColor.collectAsState()
+    val systemDarkTheme = isSystemInDarkTheme()
+    val resolvedDarkTheme = when (themeMode) {
+        ThemeMode.System -> systemDarkTheme
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+
+    // 保存当前暗黑模式到MainState
+    LaunchedEffect(resolvedDarkTheme) {
+        mainState.setCurrentDarkTheme(resolvedDarkTheme)
+    }
+
+    val customSeedColor = parseHexColor(customSeedHex)
+    val customColorScheme = customSeedColor?.let { CustomColorScheme(seed = it) }
+    val customColorsActive = customColorEnabled && customColorScheme != null
+    val isAndroid = PlatformType == DeviceType.Android
+    val allowDynamicColor = dynamicColorEnabled && isAndroid && !customColorsActive
+
+    // 获取并保存light和dark两种模式的ColorScheme
+    val baseLightColorScheme = if (allowDynamicColor) {
+        dynamicColorScheme(false) ?: getDefaultColorScheme(false)
+    } else {
+        getDefaultColorScheme(false)
+    }
+    val baseDarkColorScheme = if (allowDynamicColor) {
+        dynamicColorScheme(true) ?: getDefaultColorScheme(true)
+    } else {
+        getDefaultColorScheme(true)
+    }
+
+    val lightColorScheme = if (customColorsActive) {
+        baseLightColorScheme.withCustomColors(customColorScheme, darkTheme = false)
+    } else {
+        baseLightColorScheme
+    }
+    val darkColorScheme = if (customColorsActive) {
+        baseDarkColorScheme.withCustomColors(customColorScheme, darkTheme = true)
+    } else {
+        baseDarkColorScheme
+    }
+
+    val overrideColorScheme = remoteColorScheme ?: if (customColorsActive) {
+        if (resolvedDarkTheme) darkColorScheme else lightColorScheme
+    } else null
+
+    LaunchedEffect(lightColorScheme, darkColorScheme) {
+        mainState.setCurrentColorSchemes(ColorSchemes(lightColorScheme, darkColorScheme))
+    }
+
+    FileManagerTheme(
+        darkTheme = resolvedDarkTheme,
+        dynamicColor = allowDynamicColor,
+        overrideColorScheme = overrideColorScheme
+    ) {
+        BoxWithConstraints(
             modifier = Modifier
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .safeContentPadding()
-                .fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
         ) {
-            Button(onClick = { showContent = !showContent }) {
-                Text("Click me!")
-            }
-            AnimatedVisibility(showContent) {
-                val greeting = remember { Greeting().greet() }
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Image(painterResource(Res.drawable.compose_multiplatform), null)
-                    Text("Compose: $greeting")
-                }
-            }
+            val windowSizeClass = calculateWindowSizeClass(maxWidth, maxHeight)
+            mainState.windowSize = windowSizeClass
+            MainScreen(windowSizeClass)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        deviceState.scanner(
+            getAllIPAddresses(
+                type = SocketClientIPEnum.IPV4_UP,
+            ),
+            settings.getInt(
+                SettingsUtils.KEY_FILE_SHARE_PORT, PORT
+            )
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        if (fileShareState.initializeEasyShareIfNeeded()) {
+            val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
+            httpShareFileServer.start(
+                SettingsUtils.easyFileShare.getPort(),
+                SettingsUtils.easyFileShare.getServerMode()
+            )
         }
     }
 }
+
+expect fun openUrl(url: String?)

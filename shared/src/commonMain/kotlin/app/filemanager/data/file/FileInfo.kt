@@ -1,0 +1,357 @@
+package app.filemanager.data.file
+
+import app.filemanager.extensions.pathLevel
+import app.filemanager.extensions.replaceLast
+import app.filemanager.service.http.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.ui.state.main.Task
+import app.filemanager.ui.state.main.TaskState
+import app.filemanager.utils.FileUtils
+import app.filemanager.utils.PathUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.math.ceil
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class FileSimpleInfo(
+    @ProtoNumber(1) val name: String,
+    @ProtoNumber(2) val description: String = "",
+    @ProtoNumber(3) val isDirectory: Boolean,
+    @ProtoNumber(4) val isHidden: Boolean,
+    @ProtoNumber(5) var path: String,
+    @ProtoNumber(6) val mineType: String,
+    @ProtoNumber(7) val size: Long,
+    @ProtoNumber(8) val createdDate: Long,
+    @ProtoNumber(9) val updatedDate: Long,
+    @ProtoNumber(10) var protocol: FileProtocol = FileProtocol.Local,
+    @ProtoNumber(11) var protocolId: String = "",
+) {
+    companion object {
+        fun nullFileSimpleInfo() = FileSimpleInfo(
+            name = "",
+            description = "",
+            isDirectory = false,
+            isHidden = false,
+            path = "",
+            mineType = "",
+            size = 0,
+            createdDate = 0,
+            updatedDate = 0
+        )
+
+        fun pathFileSimpleInfo(path: String) = FileSimpleInfo(
+            name = path,
+            description = "",
+            isDirectory = true,
+            isHidden = false,
+            path = path,
+            mineType = "",
+            size = 0,
+            createdDate = 0,
+            updatedDate = 0
+        )
+    }
+
+    fun withCopy(
+        name: String? = null,
+        description: String? = null,
+        isDirectory: Boolean? = null,
+        isHidden: Boolean? = null,
+        path: String? = null,
+        mineType: String? = null,
+        size: Long? = null,
+        createdDate: Long? = null,
+        updatedDate: Long? = null,
+        protocol: FileProtocol? = null,
+        protocolId: String? = null,
+    ): FileSimpleInfo {
+        return FileSimpleInfo(
+            name = name ?: this.name,
+            description = description ?: this.description,
+            isDirectory = isDirectory ?: this.isDirectory,
+            isHidden = isHidden ?: this.isHidden,
+            path = path ?: this.path,
+            mineType = mineType ?: this.mineType,
+            size = size ?: this.size,
+            createdDate = createdDate ?: this.createdDate,
+            updatedDate = updatedDate ?: this.updatedDate,
+            protocol = protocol ?: this.protocol,
+            protocolId = protocolId ?: this.protocolId,
+        )
+    }
+
+    suspend fun writeToFile(
+        destPath: String,
+        onProgress: (suspend (current: Int, total: Int) -> Unit)? = null,
+        shouldContinue: suspend () -> Boolean = { true }
+    ): Result<Boolean> {
+        if (!shouldContinue()) {
+            return Result.failure(CancellationException("任务已取消"))
+        }
+        if (size == 0L) {
+            if (isDirectory) {
+                return FileUtils.createFolder(destPath)
+            }
+            return FileUtils.createFile(destPath)
+        }
+
+        val totalChunks = getChunkCount()
+        var length = totalChunks
+        var isSuccess = true
+        return try {
+            FileUtils.readFileChunks(path, MAX_LENGTH.toLong()).collect {
+                if (!shouldContinue()) {
+                    throw CancellationException("任务已取消")
+                }
+                if (it.isSuccess) {
+                    val result = it.getOrNull() ?: Pair(0L, byteArrayOf())
+                    val chunkIndex = result.first
+                    val writeResult = FileUtils.writeBytes(
+                        destPath,
+                        size,
+                        result.second,
+                        chunkIndex * MAX_LENGTH
+                    )
+                    length--
+                    if (writeResult.isFailure) {
+                        isSuccess = false
+                    }
+                    onProgress?.invoke((chunkIndex + 1).toInt(), totalChunks)
+                } else {
+                    isSuccess = false
+                    length--
+                }
+            }
+            Result.success(isSuccess && length <= 0)
+        } catch (cancel: CancellationException) {
+            Result.failure(cancel)
+        }
+    }
+
+    /**
+     * 计算文件传输需要的分片数量
+     * Calculate the number of chunks needed for file transfer
+     *
+     * @param chunkSize 分片大小，默认使用 MAX_LENGTH
+     * @return 分片数量
+     */
+    fun getChunkCount(chunkSize: Int = MAX_LENGTH): Int {
+        return if (size <= 0) 0 else ceil(size / chunkSize.toFloat()).toInt()
+    }
+
+    /**
+     * 计算指定分片索引的偏移量范围
+     * Calculate the offset range for a specific chunk index
+     *
+     * @param chunkIndex 分片索引（从0开始）
+     * @param chunkSize 分片大小，默认使用 MAX_LENGTH
+     * @return Pair(startOffset, endOffset) - 起始偏移量和结束偏移量
+     */
+    fun getChunkOffsets(chunkIndex: Int, chunkSize: Int = MAX_LENGTH): Pair<Long, Long> {
+        val startOffset = chunkIndex * chunkSize.toLong()
+        val endOffset = minOf((chunkIndex + 1) * chunkSize.toLong(), size)
+        return Pair(startOffset, endOffset)
+    }
+
+    suspend fun copyToFile(
+        task: Task,
+        destPath: String,
+        taskState: TaskState
+    ): Result<Boolean> {
+        val cancellation = CancellationException("任务已取消")
+
+        suspend fun ensureRunning() {
+            if (!taskState.awaitIfPaused(task.key)) {
+                if (taskState.isTaskCancelled(task.key)) {
+                    throw cancellation
+                }
+            }
+            if (taskState.isTaskCancelled(task.key)) {
+                throw cancellation
+            }
+        }
+
+        var successCount = 0
+        var failureCount = 0
+
+        // 复制文件
+        if (!isDirectory) {
+            val targetFilePath = path.replaceFirst(path, destPath)
+            return try {
+                ensureRunning()
+                writeToFile(
+                    targetFilePath,
+                    onProgress = { current, total ->
+                        ensureRunning()
+                        taskState.putValue(task, "progressMax", total.toString())
+                        taskState.putValue(task, "progressCur", current.toString())
+                    },
+                    shouldContinue = {
+                        ensureRunning()
+                        true
+                    }
+                ).onSuccess { successCount++ }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        taskState.putResult(task, targetFilePath, it.message ?: "")
+                        failureCount++
+                    }
+                Result.success(successCount == 1 && failureCount == 0)
+            } catch (cancel: CancellationException) {
+                Result.failure(cancel)
+            }
+        }
+
+        // 复制文件夹
+        val list = mutableListOf<FileSimpleInfo>()
+        PathUtils.traverse(path).collect { fileAndFolder ->
+            if (fileAndFolder.isSuccess) {
+                list.addAll(fileAndFolder.getOrDefault(listOf()))
+            }
+        }
+        taskState.putValue(task, "progressMax", list.size.toString())
+
+        val rootFolder = FileUtils.createFolder(destPath)
+        if (rootFolder.isFailure) {
+            taskState.putValue(task, "progressCur", 1.toString())
+            taskState.putResult(task, destPath, rootFolder.exceptionOrNull()?.message ?: "")
+            return rootFolder
+        }
+
+        val grouped = list.sortedWith(
+            compareBy<FileSimpleInfo> { !it.isDirectory }
+                .thenBy { it.path.pathLevel() })
+            .groupBy { it.isDirectory }
+
+        return try {
+            for ((isDir, fileSimpleInfos) in grouped) {
+                ensureRunning()
+                if (isDir) {
+                    for (paths in fileSimpleInfos.map { it.path.replaceFirst(path, destPath) }
+                        .chunked(30)) {
+                        ensureRunning()
+                        val count = paths.count {
+                            FileUtils.createFolder(it).getOrDefault(false)
+                        }
+
+                        successCount += count
+                        failureCount += paths.size - count
+                        taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
+                    }
+                } else {
+                    for (files in fileSimpleInfos.chunked(maxOf(30, fileSimpleInfos.size / 30))) {
+                        ensureRunning()
+                        withContext(Dispatchers.Default) {
+                            for (file in files) {
+                                ensureRunning()
+                                val write = file.writeToFile(
+                                    file.path.replaceFirst(
+                                        path,
+                                        destPath
+                                    ),
+                                    shouldContinue = {
+                                        ensureRunning()
+                                        true
+                                    }
+                                )
+
+                                if (write.isSuccess) {
+                                    successCount++
+                                } else {
+                                    if (write.exceptionOrNull() is CancellationException) throw write.exceptionOrNull()!!
+                                    failureCount++
+                                    taskState.putResult(task, file.path, write.exceptionOrNull()?.message ?: "")
+                                }
+                                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
+                            }
+                        }
+                    }
+                }
+            }
+            Result.success(list.size == successCount && failureCount == 0)
+        } catch (cancel: CancellationException) {
+            Result.failure(cancel)
+        }
+    }
+
+    /**
+     * 计算文件复制时的目标路径（不包含文件名）
+     * Calculate the destination directory path for file copying (excluding filename)
+     *
+     * @param srcBasePath 源文件的基础路径
+     * @param destBasePath 目标文件的基础路径
+     * @return 目标目录路径，末尾不包含文件名
+     */
+    fun getDestinationDirectoryPath(
+        srcBasePath: String,
+        destBasePath: String
+    ): String {
+        return path.replaceFirst(srcBasePath, destBasePath)
+            .replaceLast(name, "")
+    }
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class FileInfo(
+    @ProtoNumber(1) val name: String,
+    @ProtoNumber(2) val description: String = "",
+    @ProtoNumber(3) val isDirectory: Boolean,
+    @ProtoNumber(4) val isHidden: Boolean,
+    @ProtoNumber(5) val path: String,
+    @ProtoNumber(6) val mineType: String,
+    @ProtoNumber(7) val size: Long,
+    @ProtoNumber(8) val permissions: Int,
+    @ProtoNumber(9) val user: String,
+    @ProtoNumber(10) val userGroup: String,
+    @ProtoNumber(11) val createdDate: Long,
+    @ProtoNumber(12) val updatedDate: Long,
+    @ProtoNumber(13) var protocol: FileProtocol = FileProtocol.Local,
+    @ProtoNumber(14) var protocolId: String = "",
+) {
+    companion object {
+        fun nullFileInfo() = FileInfo(
+            name = "",
+            description = "",
+            isDirectory = false,
+            isHidden = false,
+            path = "",
+            mineType = "",
+            size = 0,
+            permissions = 0,
+            user = "",
+            userGroup = "",
+            createdDate = 0,
+            updatedDate = 0
+        )
+
+        fun pathFileInfo(path: String) = FileInfo(
+            name = path,
+            description = "",
+            isDirectory = true,
+            isHidden = false,
+            path = path,
+            mineType = "",
+            size = 0,
+            permissions = 0,
+            user = "",
+            userGroup = "",
+            createdDate = 0,
+            updatedDate = 0
+        )
+    }
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class FileSizeInfo(
+    @ProtoNumber(1) val fileSize: Long = 0,
+    @ProtoNumber(2) val fileCount: Long = 0,
+    @ProtoNumber(3) val folderCount: Long = 0,
+    @ProtoNumber(4) val totalSpace: Long = 0,
+    @ProtoNumber(5) val freeSpace: Long = 0,
+)

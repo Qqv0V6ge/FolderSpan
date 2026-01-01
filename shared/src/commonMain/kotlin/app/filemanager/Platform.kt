@@ -1,7 +1,11 @@
 package app.filemanager
 
-interface Platform {
-    val name: String
-}
+import app.filemanager.data.main.DeviceType
+import app.filemanager.service.data.SocketDevice
+import com.russhwolf.settings.Settings
 
-expect fun getPlatform(): Platform
+expect fun createSettings(): Settings
+
+expect val PlatformType: DeviceType
+
+expect fun getSocketDevice() : SocketDevice

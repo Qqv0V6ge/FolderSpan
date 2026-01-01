@@ -1,0 +1,922 @@
+package app.filemanager.service.http.client
+
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.file.PathInfo
+import app.filemanager.extensions.*
+import app.filemanager.service.data.*
+import app.filemanager.service.http.HttpRouteClientManager
+import app.filemanager.service.http.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.Task
+import app.filemanager.ui.state.main.TaskState
+import app.filemanager.utils.*
+import io.ktor.client.*
+import io.ktor.client.call.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.util.date.*
+import io.ktor.utils.io.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.io.EOFException
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.protobuf.ProtoBuf
+import kotlinx.serialization.serializer
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+
+class PathRouteClient(
+    private val httpClient: HttpClient,
+    private val manager: HttpRouteClientManager
+) : KoinComponent {
+    private val deviceState: DeviceState by inject()
+    private val taskState: TaskState by inject()
+
+    suspend fun getRootPaths(): Result<List<PathInfo>> {
+        return try {
+            LogKit.i("获取根路径（客户端）")
+            val response = httpClient.post("/api/paths/rootPaths") { }
+
+            if (!response.status.isSuccess()) {
+                val text = response.bodyAsText()
+                LogKit.w("获取根路径失败: HTTP ${response.status.value} $text")
+                throw Exception(text)
+            }
+
+            val bytes = response.body<ByteArray>()
+            val list = CryptoProtoBuf.decode<List<PathInfo>>(bytes)
+            LogKit.d("获取根路径成功: count=${list.size}")
+            Result.success(list)
+        } catch (e: Exception) {
+            LogKit.e("获取根路径异常: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    suspend fun listPath(request: ListRequest): Result<List<FileSimpleInfo>> {
+        return try {
+            LogKit.i("列出路径（客户端）: path=${request.path}")
+            val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
+
+            val response = httpClient.post("/api/paths/list") {
+                setBody(CryptoProtoBuf.encode(request))
+            }
+
+            if (!response.status.isSuccess()) {
+                val text = response.bodyAsText()
+                LogKit.w("列出路径失败: HTTP ${response.status.value} $text")
+                throw Exception(text)
+            }
+
+            val responseBody =
+                CryptoProtoBuf.decode<SerializableResult<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>>(
+                    response.body()
+                ).toResult()
+            if (responseBody.isFailure) {
+                throw responseBody.exceptionOrNull()!!
+            }
+            responseBody.getOrDefault(mapOf()).forEach { (protocol, fileInfos) ->
+                for (info in fileInfos) {
+                    fileSimpleInfos.add(info.apply {
+                        this.protocol = protocol.first
+                        this.protocolId = protocol.second
+                        this.path = request.path + this.path
+                    })
+                }
+            }
+
+            LogKit.d("列出路径成功: count=${fileSimpleInfos.size}")
+            Result.success(fileSimpleInfos)
+        } catch (e: Exception) {
+            LogKit.e("列出路径异常: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    fun traversePath(request: TraversePathRequest): Flow<Result<List<FileSimpleInfo>>> {
+        return flow {
+            try {
+                LogKit.i("遍历路径（客户端）: path=${request.path}")
+                val statement = httpClient.preparePost("/api/paths/traverse") {
+                    headers {
+                        append(HttpHeaders.Accept, ContentType.Application.OctetStream.toString())
+                    }
+                    setBody(CryptoProtoBuf.encode(request))
+                }
+
+                statement.execute { response ->
+                    if (!response.status.isSuccess()) {
+                        val text = response.bodyAsText()
+                        LogKit.w("遍历路径失败: HTTP ${response.status.value} $text")
+                        this@flow.emit(Result.failure(Exception(text)))
+                        return@execute
+                    }
+
+                    val channel = response.bodyAsChannel()
+                    while (true) {
+                        val size = try {
+                            channel.readInt()
+                        } catch (e: EOFException) {
+                            break
+                        } catch (e: Throwable) {
+                            if (channel.isClosedForRead) break else throw e
+                        }
+                        if (size == 0) continue
+
+                        val encryptedBytes = ByteArray(size)
+                        channel.readFully(encryptedBytes, 0, size)
+
+                        try {
+                            val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
+                            val decryptedBytes = SymmetricCrypto.decrypt(encryptedBytes)
+                            val responseBody = ProtoBuf.decodeFromByteArray(
+                                serializer<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(),
+                                decryptedBytes
+                            )
+
+                            responseBody.forEach { (protocol, fileInfos) ->
+                                for (info in fileInfos) {
+                                    fileSimpleInfos.add(info.apply {
+                                        this.protocol = protocol.first
+                                        this.protocolId = protocol.second
+                                        this.path = request.path + this.path
+                                    })
+                                }
+                            }
+
+                            this@flow.emit(Result.success(fileSimpleInfos))
+                        } catch (e: Exception) {
+                            LogKit.w("遍历路径流解析失败，忽略该行: ${e.message}")
+                            this@flow.emit(Result.failure(e))
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LogKit.e("遍历路径异常: ${e.message}", e)
+                emit(Result.failure(e))
+            }
+        }
+    }
+
+    suspend fun copyFile(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        destFileSimpleInfo: FileSimpleInfo
+    ): Result<Boolean> {
+        LogKit.d("copyFile: $srcFileSimpleInfo -> $destFileSimpleInfo")
+        val mainScope = MainScope()
+        var successCount = 0
+        var failureCount = 0
+
+        val cancellation = CancellationException("任务已取消")
+        suspend fun ensureActive() {
+            if (!taskState.awaitIfPaused(task.key)) {
+                throw cancellation
+            }
+            if (taskState.isTaskCancelled(task.key)) {
+                throw cancellation
+            }
+        }
+
+        // 只复制一个文件
+        if (!srcFileSimpleInfo.isDirectory) {
+            ensureActive()
+            val result = writeBytes(
+                task,
+                srcFileSimpleInfo,
+                destFileSimpleInfo,
+                FileSimpleInfo.nullFileSimpleInfo().copy(
+                    name = srcFileSimpleInfo.name,
+                    description = srcFileSimpleInfo.description,
+                    isDirectory = srcFileSimpleInfo.isDirectory,
+                    isHidden = srcFileSimpleInfo.isHidden,
+                    mineType = srcFileSimpleInfo.mineType,
+                    size = srcFileSimpleInfo.size,
+                    createdDate = srcFileSimpleInfo.createdDate,
+                    updatedDate = srcFileSimpleInfo.updatedDate,
+                ),
+            ) { current, total ->
+                taskState.putValue(task, "progressMax", total.toString())
+                taskState.putValue(task, "progressCur", current.toString())
+            }
+            return result
+        }
+
+        // 只复制一个空文件夹
+        if (srcFileSimpleInfo.isDirectory && srcFileSimpleInfo.size == 0L) {
+            ensureActive()
+            if (destFileSimpleInfo.protocol == FileProtocol.Device) {
+                val socketDevice =
+                    deviceState.socketDevices.firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
+                if (socketDevice == null) {
+                    return Result.failure(Exception("设备离线"))
+                }
+                val fileService: FileRouteClient = socketDevice.httpClient!!.fileRouteClient
+
+                taskState.putValue(task, "progressMax", "1")
+                val result = fileService.createFolders(
+                    listOf(destFileSimpleInfo.path)
+                )
+
+                taskState.putValue(task, "progressCur", "1")
+                return result.fold(
+                    onSuccess = { results ->
+                        if (results.isNotEmpty()) {
+                            taskState.putResult(
+                                task,
+                                destFileSimpleInfo.path,
+                                result.exceptionOrNull()?.message.orEmpty()
+                            )
+                            results.first()
+                        } else {
+                            Result.success(false)
+                        }
+                    },
+                    onFailure = {
+                        taskState.putResult(task, destFileSimpleInfo.path, result.exceptionOrNull()?.message.orEmpty())
+                        Result.failure(it)
+                    }
+                )
+            }
+
+            taskState.putValue(task, "progressMax", "1")
+            val result = FileUtils.createFolder(destFileSimpleInfo.path)
+            taskState.putValue(task, "progressCur", "1")
+            return result.fold(
+                onSuccess = { status ->
+                    taskState.putResult(
+                        task,
+                        destFileSimpleInfo.path,
+                        result.exceptionOrNull()?.message.orEmpty()
+                    )
+                    Result.success(status)
+                },
+                onFailure = {
+                    taskState.putResult(
+                        task,
+                        destFileSimpleInfo.path,
+                        result.exceptionOrNull()?.message.orEmpty()
+                    )
+                    Result.failure(it)
+                }
+            )
+        }
+
+        val list = mutableListOf<FileSimpleInfo>()
+
+        // 获取本地所有的文件和文件夹
+        if (srcFileSimpleInfo.protocol == FileProtocol.Local) {
+            taskState.putValue(task, "progressMax", "1")
+            // 只有一个文件夹或文件
+            if (srcFileSimpleInfo.size == 0L) {
+                ensureActive()
+                val result = if (srcFileSimpleInfo.isDirectory)
+                    FileUtils.createFolder(destFileSimpleInfo.path)
+                else
+                    FileUtils.createFile(destFileSimpleInfo.path)
+
+                taskState.putValue(task, "progressCur", "1")
+                result.onFailure { failure ->
+                    taskState.putResult(task, destFileSimpleInfo.path, failure.message.orEmpty())
+                }
+                return result
+            }
+            taskState.putResult(
+                task,
+                "",
+                "正在获取需要复制的数据",
+            )
+            // 获取所有文件和文件夹
+            PathUtils.traverse(srcFileSimpleInfo.path).collect { fileAndFolder ->
+                ensureActive()
+                if (fileAndFolder.isSuccess) {
+                    list.addAll(fileAndFolder.getOrDefault(listOf()).map {
+                        it.path = it.path.replaceFirst(srcFileSimpleInfo.path, "")
+                        it
+                    })
+                }
+            }
+            taskState.putValue(task, "progressMax", list.size.toString())
+            taskState.removeResult(task, "")
+        }
+
+        // 获取远程所有的文件和文件夹
+        if (srcFileSimpleInfo.protocol == FileProtocol.Device) {
+            taskState.putResult(
+                task,
+                "",
+                "正在获取需要复制的数据",
+            )
+            manager.pathRouteClient.traversePath(TraversePathRequest(srcFileSimpleInfo.path))
+                .collect { fileAndFolder ->
+                    ensureActive()
+                    if (fileAndFolder.isSuccess) {
+                        fileAndFolder.onSuccess { files ->
+                            list.addAll(files.map {
+                                it.path = it.path.replaceFirst(srcFileSimpleInfo.path, "")
+                                it
+                            })
+                        }
+                    }
+                }
+            taskState.putValue(task, "progressMax", list.size.toString())
+            taskState.removeResult(task, "")
+        }
+
+        if (destFileSimpleInfo.isDirectory) {
+            ensureActive()
+            if (destFileSimpleInfo.protocol == FileProtocol.Local) {
+                ensureActive()
+                val createFolder = FileUtils.createFolder(destFileSimpleInfo.path)
+                taskState.putValue(task, "progressCur", "1")
+                if (createFolder.isFailure) {
+                    taskState.putResult(
+                        task,
+                        destFileSimpleInfo.path,
+                        createFolder.exceptionOrNull()?.message.orEmpty()
+                    )
+                    return Result.failure(createFolder.exceptionOrNull() ?: Exception())
+                }
+            }
+
+            if (destFileSimpleInfo.protocol == FileProtocol.Device) {
+                ensureActive()
+                var fileService: FileRouteClient = manager.fileRouteClient
+                if (srcFileSimpleInfo.protocol == FileProtocol.Device) {
+                    ensureActive()
+                    val socketDevice =
+                        deviceState.socketDevices
+                            .firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
+                    if (socketDevice == null) {
+                        return Result.failure(Exception("设备离线"))
+                    }
+                    fileService = socketDevice.httpClient!!.fileRouteClient
+                }
+
+                val path = destFileSimpleInfo.path
+                val createFolder = fileService.createFolders(listOf(path))
+                if (!createFolder.isSuccess) {
+                    taskState.putResult(
+                        task,
+                        destFileSimpleInfo.path,
+                        createFolder.exceptionOrNull()?.message.orEmpty()
+                    )
+                    return Result.failure(createFolder.exceptionOrNull() ?: Exception())
+                } else {
+                    val results = createFolder.getOrDefault(listOf())
+                    if (results.isNotEmpty()) {
+                        if (!results.first().isSuccess) {
+                            taskState.putResult(
+                                task,
+                                destFileSimpleInfo.path,
+                                results.first().exceptionOrNull()?.message.orEmpty()
+                            )
+                            return Result.failure(results.first().exceptionOrNull() ?: Exception())
+                        }
+                    } else {
+                        taskState.putResult(task, destFileSimpleInfo.path, "创建失败")
+                        return Result.failure(Exception("创建失败"))
+                    }
+                }
+            }
+        }
+
+        ensureActive()
+        list.sortedWith(
+            compareBy<FileSimpleInfo> { !it.isDirectory }
+                .thenBy { it.path.pathLevel() })
+            .groupBy { it.isDirectory }
+            .forEach { (isDir, fileSimpleInfos) ->
+                ensureActive()
+                if (isDir) {
+                    taskState.putResult(
+                        task,
+                        "",
+                        "正在创建文件夹中...",
+                    )
+                    var fileService: FileRouteClient = manager.fileRouteClient
+                    if (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Device) {
+                        val socketDevice =
+                            deviceState.socketDevices
+                                .firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
+                        if (socketDevice == null) {
+                            taskState.removeResult(task, "")
+                            return Result.failure(Exception("设备离线"))
+                        }
+                        fileService = socketDevice.httpClient!!.fileRouteClient
+                    }
+
+                    for (paths in fileSimpleInfos.map {
+                        ensureActive()
+                        val path = srcFileSimpleInfo.path.replaceFirst(
+                            srcFileSimpleInfo.path,
+                            destFileSimpleInfo.path
+                        ) + it.path
+                        path
+                    }.chunked(30)) {
+                        ensureActive()
+                        if (destFileSimpleInfo.protocol == FileProtocol.Local) {
+                            paths.forEach { path ->
+                                ensureActive()
+                                FileUtils.createFolder(path)
+                                    .onSuccess { success -> if (success) successCount++ else failureCount++ }
+                                    .onFailure {
+                                        failureCount++
+                                        taskState.putResult(task, path, it.message.orEmpty())
+                                    }
+                                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
+                            }
+                        }
+
+                        if (destFileSimpleInfo.protocol == FileProtocol.Device) {
+                            val result = fileService.createFolders(paths)
+                            if (result.isSuccess) {
+                                result.getOrDefault(listOf()).forEach { item ->
+                                    ensureActive()
+                                    when {
+                                        item.isSuccess && item.getOrDefault(false) -> successCount++
+                                        else -> failureCount++
+                                    }
+                                    taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
+                                }
+                            } else {
+                                failureCount += paths.size
+                            }
+                        }
+                    }
+
+                    taskState.removeResult(task, "")
+                } else {
+                    ensureActive()
+                    val jobs = mutableListOf<Job>()
+                    for (files in fileSimpleInfos.chunked(maxOf(30, fileSimpleInfos.size / 30))) {
+                        ensureActive()
+                        val job = mainScope.launch(Dispatchers.Default) {
+                            for (file in files) {
+                                ensureActive()
+                                val result = manager.pathRouteClient.writeBytes(
+                                    task,
+                                    srcFileSimpleInfo,
+                                    destFileSimpleInfo,
+                                    file
+                                )
+                                if (result.getOrNull() == true) {
+                                    successCount++
+                                } else {
+                                    failureCount++
+                                }
+                                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
+                            }
+                        }
+                        jobs.add(job)
+                    }
+                    // 等待所有任务完成
+                    jobs.joinAll()
+                }
+            }
+
+        return Result.success(successCount + failureCount == list.size)
+    }
+
+    /**
+     * 并发处理分块传输的通用逻辑
+     */
+    private suspend fun processConcurrentChunks(
+        chunkCount: Int,
+        parallelism: Int,
+        ensureActive: suspend () -> Unit,
+        block: suspend (index: Int) -> Boolean
+    ): Boolean = coroutineScope {
+        val jobs = mutableListOf<Job>()
+        var allOk = true
+        var index = 0
+
+        while (index < chunkCount) {
+            ensureActive()
+            // 等待当前批次完成，保持最多 parallelism 个任务
+            while (jobs.size >= parallelism) {
+                jobs.removeAll { it.isCompleted }
+                if (jobs.size >= parallelism) {
+                    ensureActive()
+                    delay(10)
+                }
+            }
+
+            val currentIndex = index
+            val job = launch(Dispatchers.Default) {
+                ensureActive()
+                val ok = block(currentIndex)
+                if (!ok) {
+                    allOk = false
+                }
+            }
+            jobs.add(job)
+            index++
+        }
+
+        // 等待所有剩余任务完成
+        jobs.joinAll()
+        ensureActive()
+        allOk
+    }
+
+    /**
+     * 传输配置数据类
+     */
+    private data class TransferConfig(
+        val totalBytes: Long,
+        val totalBlocks: Int,
+        val parallelism: Int
+    )
+
+    /**
+     * 计算传输配置
+     */
+    private fun calculateTransferConfig(fileSize: Long, chunkCount: Int): TransferConfig {
+        val parallelism = minOf(16, chunkCount)
+        return TransferConfig(fileSize, chunkCount, parallelism)
+    }
+
+    /**
+     * 进度追踪辅助类
+     */
+    private class ProgressTracker(
+        private val task: Task,
+        private val destPath: String,
+        private val totalBytes: Long,
+        private val totalBlocks: Long,
+        private val taskState: TaskState,
+        private val onProgress: (suspend (current: Int, total: Int) -> Unit)?
+    ) {
+        private val startMs = getTimeMillis()
+        private val progressMutex = Mutex()
+        private var lastLogMs = startMs
+        private var doneBlocks = 0L
+        private var doneBytes = 0L
+
+        suspend fun updateProgress(bytesProcessed: Long, progressMessage: String) {
+            progressMutex.withLock {
+                doneBlocks++
+                doneBytes += bytesProcessed
+                val now = getTimeMillis()
+                if (now - lastLogMs >= 1000 || doneBlocks == totalBlocks) {
+                    val elapsed = maxOf(1L, now - startMs)
+                    val speedBps = (doneBytes * 1000.0) / elapsed
+                    val etaMs =
+                        if (speedBps > 0) (((totalBytes - doneBytes) / speedBps) * 1000).toLong() else -1L
+                    val resultText =
+                        "$progressMessage ${doneBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                    LogKit.i(resultText)
+                    taskState.putResult(task, destPath, resultText)
+                    onProgress?.invoke(doneBlocks.toInt(), totalBlocks.toInt())
+                    lastLogMs = now
+                }
+            }
+        }
+    }
+
+    suspend fun writeBytes(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        destFileSimpleInfo: FileSimpleInfo,
+        fileSimpleInfo: FileSimpleInfo,
+        onProgress: (suspend (current: Int, total: Int) -> Unit)? = null
+    ): Result<Boolean> {
+        val srcFileSimpleInfoPath = srcFileSimpleInfo.path + fileSimpleInfo.path
+        val destFileSimpleInfoPath = destFileSimpleInfo.path + fileSimpleInfo.path
+        LogKit.d("任务路径：src=$srcFileSimpleInfoPath dest=$destFileSimpleInfoPath")
+
+        // 当前处理路径用于 UI 展示
+        taskState.putValue(task, "path", destFileSimpleInfoPath)
+
+        val cancellation = CancellationException("任务已取消")
+        suspend fun ensureActive() {
+            if (!taskState.awaitIfPaused(task.key)) {
+                throw cancellation
+            }
+            if (taskState.isTaskCancelled(task.key)) {
+                throw cancellation
+            }
+        }
+
+        // 本地 to 远程
+        if (srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Device) {
+            if (fileSimpleInfo.size == 0L) {
+                ensureActive()
+                return manager.fileRouteClient
+                    .createFiles(listOf(destFileSimpleInfoPath))
+                    .fold(
+                        onSuccess = {
+                            if (it.isNotEmpty()) {
+                                val first = it.first()
+                                if (first.isFailure) {
+                                    val msg = first.exceptionOrNull()?.message.orEmpty()
+                                    taskState.putResult(task, destFileSimpleInfoPath, msg)
+                                }
+                                first
+                            } else {
+                                Result.success(false)
+                            }
+                        },
+                        onFailure = { error ->
+                            taskState.putResult(task, destFileSimpleInfoPath, error.message.orEmpty())
+                            Result.failure(error)
+                        }
+                    )
+            }
+
+            val chunkCount = fileSimpleInfo.getChunkCount()
+            val config = calculateTransferConfig(fileSimpleInfo.size, chunkCount)
+            LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
+            taskState.putResult(task, destFileSimpleInfoPath, "开始上传")
+
+            val progressTracker = ProgressTracker(
+                task, destFileSimpleInfoPath, config.totalBytes, config.totalBlocks.toLong(), taskState, onProgress
+            )
+
+            val allOk = processConcurrentChunks(config.totalBlocks, config.parallelism, { ensureActive() }) { blockIndex ->
+                ensureActive()
+                val start = blockIndex * MAX_LENGTH.toLong()
+                val end = minOf(start + MAX_LENGTH, config.totalBytes)
+                ensureActive()
+                val readResult = FileUtils.readFileRange(srcFileSimpleInfoPath, start, end)
+
+                if (readResult.isFailure) {
+                    val msg = readResult.exceptionOrNull()?.message.orEmpty()
+                    taskState.putResult(task, destFileSimpleInfoPath, msg)
+                    return@processConcurrentChunks false
+                }
+
+                val blockData = readResult.getOrNull() ?: byteArrayOf()
+                val blockBytes = blockData.size.toLong()
+                ensureActive()
+                val writeResult = manager.fileRouteClient.writeBytes(
+                    fileSize = fileSimpleInfo.size,
+                    blockIndex = blockIndex.toLong(),
+                    blockLength = blockBytes,
+                    path = destFileSimpleInfoPath,
+                    byteArray = blockData
+                )
+
+                if (writeResult.isFailure) {
+                    val msg = writeResult.exceptionOrNull()?.message.orEmpty()
+                    taskState.putResult(task, destFileSimpleInfoPath, msg)
+                    return@processConcurrentChunks false
+                }
+
+                ensureActive()
+                progressTracker.updateProgress(blockBytes, "上传进度")
+                true
+            }
+
+            LogKit.i("上传完成: ${fileSimpleInfo.name} 结果=${allOk}")
+            if (allOk) {
+                taskState.removeResult(task, destFileSimpleInfoPath)
+            }
+            return Result.success(allOk)
+        }
+
+        // 远程 to 本地
+        if (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Local) {
+            if (fileSimpleInfo.size == 0L) {
+                ensureActive()
+                return FileUtils.createFile(destFileSimpleInfoPath)
+                    .fold(
+                        onSuccess = { Result.success(it) },
+                        onFailure = { failure ->
+                            taskState.putResult(task, destFileSimpleInfoPath, failure.message.orEmpty())
+                            Result.failure(failure)
+                        }
+                    )
+            }
+
+            val chunkCount = fileSimpleInfo.getChunkCount()
+            val config = calculateTransferConfig(fileSimpleInfo.size, chunkCount)
+            LogKit.i("开始下载: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
+            taskState.putResult(task, destFileSimpleInfoPath, "开始下载")
+
+            val progressTracker = ProgressTracker(
+                task, destFileSimpleInfoPath, config.totalBytes, config.totalBlocks.toLong(), taskState, onProgress
+            )
+
+            val allOk = processConcurrentChunks(config.totalBlocks, config.parallelism, { ensureActive() }) { index ->
+                ensureActive()
+                val (startOffset, endOffset) = fileSimpleInfo.getChunkOffsets(index)
+                ensureActive()
+                val read = manager.fileRouteClient.readBytes(
+                    srcFileSimpleInfoPath,
+                    startOffset,
+                    endOffset
+                )
+                if (read.isFailure) {
+                    taskState.putResult(
+                        task,
+                        destFileSimpleInfoPath,
+                        read.exceptionOrNull()?.message.orEmpty()
+                    )
+                    return@processConcurrentChunks false
+                }
+
+                val bytes = read.getOrNull() ?: return@processConcurrentChunks false
+                ensureActive()
+                val write = FileUtils.writeBytes(
+                    path = destFileSimpleInfoPath,
+                    fileSize = fileSimpleInfo.size,
+                    data = bytes,
+                    offset = startOffset
+                )
+                val ok = write.isSuccess && write.getOrDefault(false)
+                if (!ok) {
+                    val msg = write.exceptionOrNull()?.message.orEmpty()
+                    taskState.putResult(task, destFileSimpleInfoPath, msg.ifEmpty { "写入失败" })
+                    return@processConcurrentChunks false
+                }
+
+                ensureActive()
+                progressTracker.updateProgress(bytes.size.toLong(), "下载进度")
+                true
+            }
+
+            LogKit.i("下载完成: ${fileSimpleInfo.name} 结果=${allOk}")
+            if (allOk) {
+                taskState.removeResult(task, destFileSimpleInfoPath)
+            }
+            return Result.success(allOk)
+        }
+
+
+        // 远程 to 远程
+        if (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Device) {
+            var destFileService: FileRouteClient = manager.fileRouteClient
+            if (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Device) {
+                ensureActive()
+                val socketDevice =
+                    deviceState.socketDevices.firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
+                if (socketDevice == null) {
+                    taskState.putResult(task, destFileSimpleInfoPath, "设备离线")
+                    return Result.failure(Exception("设备离线"))
+                }
+                destFileService = socketDevice.httpClient!!.fileRouteClient
+            }
+            if (fileSimpleInfo.size == 0L) {
+                ensureActive()
+                return destFileService.createFiles(listOf(destFileSimpleInfoPath))
+                    .fold(
+                        onSuccess = {
+                            if (it.isNotEmpty()) {
+                                val first = it.first()
+                                if (first.isFailure) {
+                                    val msg = first.exceptionOrNull()?.message.orEmpty()
+                                    taskState.putResult(task, destFileSimpleInfoPath, msg)
+                                }
+                                first
+                            } else {
+                                Result.success(false)
+                            }
+                        },
+                        onFailure = { error ->
+                            taskState.putResult(task, destFileSimpleInfoPath, error.message.orEmpty())
+                            Result.failure(error)
+                        }
+                    )
+            }
+
+            val chunkCount = fileSimpleInfo.getChunkCount()
+            val config = calculateTransferConfig(fileSimpleInfo.size, chunkCount)
+            LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
+            taskState.putResult(task, destFileSimpleInfoPath, "开始传输")
+
+            val progressTracker = ProgressTracker(
+                task, destFileSimpleInfoPath, config.totalBytes, config.totalBlocks.toLong(), taskState, onProgress
+            )
+
+            val allOk = processConcurrentChunks(config.totalBlocks, config.parallelism, { ensureActive() }) { index ->
+                ensureActive()
+                val (startOffset, endOffset) = fileSimpleInfo.getChunkOffsets(index)
+                val read = manager.fileRouteClient.readBytes(
+                    srcFileSimpleInfoPath,
+                    startOffset,
+                    endOffset
+                )
+                if (read.isFailure) {
+                    taskState.putResult(
+                        task,
+                        destFileSimpleInfoPath,
+                        read.exceptionOrNull()?.message.orEmpty()
+                    )
+                    return@processConcurrentChunks false
+                }
+
+                val bytes = read.getOrNull() ?: return@processConcurrentChunks false
+                ensureActive()
+                val write = destFileService.writeBytes(
+                    fileSize = fileSimpleInfo.size,
+                    blockIndex = index.toLong(),
+                    blockLength = bytes.size.toLong(),
+                    path = destFileSimpleInfoPath,
+                    byteArray = bytes
+                )
+                val ok = write.isSuccess && write.getOrDefault(false)
+                if (!ok) {
+                    val msg = write.exceptionOrNull()?.message.orEmpty()
+                    taskState.putResult(task, destFileSimpleInfoPath, msg.ifEmpty { "写入失败" })
+                    return@processConcurrentChunks false
+                }
+
+                ensureActive()
+                progressTracker.updateProgress(bytes.size.toLong(), "传输进度")
+                true
+            }
+
+            LogKit.i("传输完成: ${fileSimpleInfo.name} 结果=${allOk}")
+            if (allOk) {
+                taskState.removeResult(task, destFileSimpleInfoPath)
+            }
+            return Result.success(allOk)
+        }
+
+        return Result.success(false)
+    }
+
+    suspend fun exists(path: String): Result<Boolean> {
+        return try {
+            LogKit.i("检查路径存在（客户端）: path=$path")
+            val request = PathExistsRequest(path)
+            val response = httpClient.post("/api/paths/exists") {
+                setBody(CryptoProtoBuf.encode(request))
+            }
+
+            if (!response.status.isSuccess()) {
+                val text = response.bodyAsText()
+                LogKit.w("检查路径存在失败: HTTP ${response.status.value} $text")
+                throw Exception(text)
+            }
+
+            val bytes = response.body<ByteArray>()
+            val exists = CryptoProtoBuf.decode<Boolean>(bytes)
+            LogKit.d("检查路径存在成功: path=$path, exists=$exists")
+            Result.success(exists)
+        } catch (e: Exception) {
+            LogKit.e("检查路径存在异常: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createDirectory(path: String): Result<Boolean> {
+        return try {
+            LogKit.i("创建目录（客户端）: path=$path")
+            val request = CreateDirectoryRequest(path)
+            val response = httpClient.post("/api/paths/create-directory") {
+                setBody(CryptoProtoBuf.encode(request))
+            }
+
+            if (!response.status.isSuccess()) {
+                val text = response.bodyAsText()
+                LogKit.w("创建目录失败: HTTP ${response.status.value} $text")
+                throw Exception(text)
+            }
+
+            val bytes = response.body<ByteArray>()
+            val success = CryptoProtoBuf.decode<Boolean>(bytes)
+            LogKit.d("创建目录成功: path=$path")
+            Result.success(success)
+        } catch (e: Exception) {
+            LogKit.e("创建目录异常: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteDirectory(path: String): Result<Boolean> {
+        return try {
+            LogKit.i("删除目录（客户端）: path=$path")
+            val request = DeleteDirectoryRequest(path)
+            val response = httpClient.post("/api/paths/delete-directory") {
+                setBody(CryptoProtoBuf.encode(request))
+            }
+
+            if (!response.status.isSuccess()) {
+                val text = response.bodyAsText()
+                LogKit.w("删除目录失败: HTTP ${response.status.value} $text")
+                throw Exception(text)
+            }
+
+            val bytes = response.body<ByteArray>()
+            val success = CryptoProtoBuf.decode<Boolean>(bytes)
+            LogKit.d("删除目录成功: path=$path")
+            Result.success(success)
+        } catch (e: Exception) {
+            LogKit.e("删除目录异常: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+}

@@ -4,10 +4,13 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.multiplatform)
-    alias(libs.plugins.android.application)
     alias(libs.plugins.compose)
-    alias(libs.plugins.compose.compiler)
     alias(libs.plugins.compose.hot.reload)
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.libres)
+    alias(libs.plugins.buildConfig)
+    alias(libs.plugins.kotlinx.serialization)
+    alias(libs.plugins.compose.compiler)
 }
 
 kotlin {
@@ -49,12 +52,11 @@ kotlin {
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.androidx.material3)
             implementation(libs.androidx.security.crypto)
+            implementation(libs.sqlDelight.driver.android)
             implementation(libs.tink.android)
             implementation(libs.shizuku.api)
             implementation(libs.shizuku.provider)
             implementation(libs.koin.android)
-            implementation(libs.koin.compose)
-            implementation(libs.koin.core)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.composeImageLoader)
             implementation(libs.composeSettings.ui)
@@ -65,14 +67,23 @@ kotlin {
             implementation(libs.voyager.navigator)
         }
         commonMain.dependencies {
+            implementation(compose.components.resources)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
+            implementation(compose.materialIconsExtended)
             implementation(compose.ui)
+            implementation(libs.koin.compose)
+            implementation(libs.koin.core)
+            implementation(libs.napier)
+            implementation(libs.multiplatformSettings)
             implementation(compose.components.resources)
             implementation(compose.components.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+            implementation(libs.kotlinx.datetime)
+            implementation(libs.qrcoder)
+            implementation(libs.sqlDelight.driver.adapters)
             implementation(projects.shared)
         }
         commonTest.dependencies {
