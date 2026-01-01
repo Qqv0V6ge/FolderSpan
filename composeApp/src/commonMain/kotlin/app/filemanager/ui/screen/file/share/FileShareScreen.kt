@@ -948,7 +948,7 @@ object FileShareScreen : Screen {
                             val listState = rememberLazyListState()
                             LaunchedEffect(paths.size) {
                                 if (paths.isNotEmpty()) {
-                                    listState.scrollToItem(paths.size - 1)
+                                    listState.scrollToItemAfterFrame(paths.size - 1)
                                 }
                             }
                             LazyColumn(

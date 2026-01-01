@@ -27,6 +27,7 @@ import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.utils.NaturalOrderComparator
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -98,7 +99,7 @@ fun AppBarPath() {
     }
 
     LaunchedEffect(paths) {
-        listState.scrollToItem(paths.size)
+        listState.scrollToItemAfterFrame(paths.size)
     }
 }
 

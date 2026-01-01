@@ -194,7 +194,7 @@ class HttpShareWebSocketSessionHandler(
             connections.add(session)
             sessionDeviceMap[session] = device
         }
-        deviceCryptoStatus.putIfAbsent(device.id, false)
+        deviceCryptoStatus.getOrPut(device.id) { false }
         broadcastDevices()
         ensureAuthorizedDeviceEntry(device)
         val selfDevice = getSocketDevice()

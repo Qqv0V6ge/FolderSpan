@@ -32,6 +32,7 @@ import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskType
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.VerificationUtils
+import app.filemanager.utils.scrollToItemAfterFrame
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +79,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         val position = fileState.getScrollPosition(path)
         val targetIndex = position?.index?.coerceIn(0, files.lastIndex) ?: 0
         val targetOffset = position?.offset?.coerceAtLeast(0) ?: 0
-        lazyGridState.scrollToItem(targetIndex, targetOffset)
+        lazyGridState.scrollToItemAfterFrame(targetIndex, targetOffset)
         isScrollRestored = true
     }
 

@@ -13,6 +13,20 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
+val kotlinVersion = libs.versions.kotlin.get()
+val sqlDelightVersion = libs.versions.sqlDelight.get()
+
+configurations.all {
+    resolutionStrategy {
+        force(
+            "org.jetbrains.kotlin:kotlin-test:$kotlinVersion",
+            "org.jetbrains.kotlin:kotlin-test-common:$kotlinVersion",
+            "org.jetbrains.kotlin:kotlin-test-annotations-common:$kotlinVersion",
+            "org.jetbrains.kotlin:kotlin-test-js:$kotlinVersion"
+        )
+    }
+}
+
 kotlin {
     androidTarget {
         compilerOptions {
@@ -93,6 +107,15 @@ kotlin {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutinesSwing)
             implementation(libs.sqlDelight.driver.sqlite)
+        }
+        jsMain.dependencies {
+            implementation(libs.sqlDelight.driver.js)
+            implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
+            implementation(npm("crypto-js", "4.2.0"))
+        }
+        wasmJsMain.dependencies {
+            implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
+            implementation(npm("crypto-js", "4.2.0"))
         }
     }
 }

@@ -27,6 +27,7 @@ import app.filemanager.extensions.*
 import app.filemanager.ui.components.buttons.FileFilterButtonGroup
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -310,7 +311,7 @@ fun FileSelector(
         }
 
         LaunchedEffect(paths) {
-            listState.scrollToItem(paths.size)
+            listState.scrollToItemAfterFrame(paths.size)
         }
 
         val isSelectionMode = checkedFiles.isNotEmpty()

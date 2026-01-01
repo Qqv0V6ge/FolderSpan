@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
+import app.filemanager.utils.scrollToAfterFrame
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 
@@ -110,7 +111,9 @@ private fun FileOperation(task: Task) {
         while (true) {
             delay(500)
 
-            scrollState.scrollTo(scrollState.maxValue)
+            if (scrollState.value != scrollState.maxValue) {
+                scrollState.scrollToAfterFrame(scrollState.maxValue)
+            }
             val tempTask = taskState.tasks.firstOrNull { it.key == task.key }
 
             if (tempTask == null) {
