@@ -58,13 +58,10 @@ kotlin {
             implementation(libs.shizuku.provider)
             implementation(libs.koin.android)
             implementation(libs.kotlinx.coroutines.android)
-            implementation(libs.composeImageLoader)
             implementation(libs.composeSettings.ui)
             implementation(libs.composeSettings.ui.extended)
             implementation(libs.libres)
             implementation(libs.material.kolor)
-            implementation(libs.reorderable)
-            implementation(libs.voyager.navigator)
         }
         commonMain.dependencies {
             implementation(compose.components.resources)
@@ -73,6 +70,7 @@ kotlin {
             implementation(compose.material3)
             implementation(compose.materialIconsExtended)
             implementation(compose.ui)
+            implementation(libs.voyager.navigator)
             implementation(libs.koin.compose)
             implementation(libs.koin.core)
             implementation(libs.napier)
@@ -83,6 +81,8 @@ kotlin {
             implementation(libs.androidx.lifecycle.runtimeCompose)
             implementation(libs.kotlinx.datetime)
             implementation(libs.qrcoder)
+            implementation(libs.composeImageLoader)
+            implementation(libs.reorderable)
             implementation(libs.sqlDelight.driver.adapters)
             implementation(projects.shared)
         }
@@ -92,6 +92,7 @@ kotlin {
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutinesSwing)
+            implementation(libs.sqlDelight.driver.sqlite)
         }
     }
 }
