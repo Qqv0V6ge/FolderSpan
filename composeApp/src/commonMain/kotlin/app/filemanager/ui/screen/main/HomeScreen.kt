@@ -49,7 +49,7 @@ object HomeScreen : Screen {
         val scope = rememberCoroutineScope()
 
         val mainState = koinInject<MainState>()
-        mainState.navigator = navigator
+        mainState.updateNavigator(navigator)
         val editPath by mainState.isEditPath.collectAsState()
 
         val fileState = koinInject<FileState>()

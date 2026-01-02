@@ -11,12 +11,27 @@ suspend fun <T> QueryResult<T>.awaitDatabaseReady(): T {
 suspend fun <T : Any> ExecutableQuery<T>.executeAsListAwait(): List<T> {
     DatabaseReady.await()
     return execute { cursor ->
-        QueryResult.AsyncValue {
-            val result = mutableListOf<T>()
-            while (cursor.next().await()) {
-                result.add(mapper(cursor))
+        when (val first = cursor.next()) {
+            is QueryResult.Value -> {
+                val result = mutableListOf<T>()
+                if (first.value) {
+                    result.add(mapper(cursor))
+                    while (cursor.next().value) {
+                        result.add(mapper(cursor))
+                    }
+                }
+                QueryResult.Value(result)
             }
-            result
+
+            is QueryResult.AsyncValue -> QueryResult.AsyncValue {
+                val result = mutableListOf<T>()
+                var hasNext = first.await()
+                while (hasNext) {
+                    result.add(mapper(cursor))
+                    hasNext = cursor.next().await()
+                }
+                result
+            }
         }
     }.await()
 }
@@ -30,11 +45,20 @@ suspend fun <T : Any> ExecutableQuery<T>.executeAsOneAwait(): T {
 suspend fun <T : Any> ExecutableQuery<T>.executeAsOneOrNullAwait(): T? {
     DatabaseReady.await()
     return execute { cursor ->
-        QueryResult.AsyncValue {
-            if (!cursor.next().await()) return@AsyncValue null
-            val value = mapper(cursor)
-            check(!cursor.next().await()) { "ResultSet returned more than 1 row for $this" }
-            value
+        when (val first = cursor.next()) {
+            is QueryResult.Value -> {
+                if (!first.value) return@execute QueryResult.Value(null)
+                val value = mapper(cursor)
+                check(!cursor.next().value) { "ResultSet returned more than 1 row for $this" }
+                QueryResult.Value(value)
+            }
+
+            is QueryResult.AsyncValue -> QueryResult.AsyncValue {
+                if (!first.await()) return@AsyncValue null
+                val value = mapper(cursor)
+                check(!cursor.next().await()) { "ResultSet returned more than 1 row for $this" }
+                value
+            }
         }
     }.await()
 }

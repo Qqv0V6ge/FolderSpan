@@ -66,4 +66,23 @@ class MainState {
     var windowSize: WindowSizeClass = WindowSizeClass.Expanded
 
     var navigator: Navigator? = null
+
+    private var pendingScreen: Screen? = null
+
+    fun updateNavigator(navigator: Navigator?) {
+        this.navigator = navigator
+        val screen = pendingScreen
+        if (navigator != null && screen != null) {
+            pendingScreen = null
+            pushScreen(screen)
+        }
+    }
+
+    fun requestOpenScreen(screen: Screen) {
+        if (navigator == null) {
+            pendingScreen = screen
+        } else {
+            pushScreen(screen)
+        }
+    }
 }

@@ -15,6 +15,7 @@ import app.filemanager.permission.PermissionController
 import app.filemanager.service.BackgroundService
 import app.filemanager.share.ShareIntentHandler
 import app.filemanager.shizuku.ShizukuManager
+import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.screen.main.HomeScreen
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.MainState
@@ -38,6 +39,12 @@ class AndroidApp : Application() {
 }
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val ACTION_OPEN_FILE_SHARE = "app.filemanager.action.OPEN_FILE_SHARE"
+        const val EXTRA_OPEN_FILE_SHARE = "app.filemanager.extra.OPEN_FILE_SHARE"
+        const val SHORTCUT_ID_OPEN_FILE_SHARE = "open_file_share"
+    }
+
     private val mainState: MainState by inject(MainState::class.java)
     private val fileState: FileState by inject(FileState::class.java)
     private lateinit var permissionController: PermissionController
@@ -89,13 +96,25 @@ class MainActivity : ComponentActivity() {
             App()
         }
 
+        handleShortcutIntent(intent)
         // 处理分享的文件或文本
         shareIntentHandler.handle(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        handleShortcutIntent(intent)
         shareIntentHandler.handle(intent)
+    }
+
+    private fun handleShortcutIntent(intent: Intent?) {
+        val actionMatches = intent?.action == ACTION_OPEN_FILE_SHARE
+        val extraMatches = intent?.getBooleanExtra(EXTRA_OPEN_FILE_SHARE, false) == true
+        val shortcutId = intent?.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
+        val shortcutIdMatches = shortcutId == SHORTCUT_ID_OPEN_FILE_SHARE
+        if (actionMatches || extraMatches || shortcutIdMatches) {
+            mainState.requestOpenScreen(FileShareScreen)
+        }
     }
 
     private fun startBackgroundService() {
