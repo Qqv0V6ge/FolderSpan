@@ -104,9 +104,12 @@ fun FileManagerTheme(
 
     SystemAppearance(darkTheme, colorScheme)
 
+    val platformFont = platformFontFamily()
+    val typography = platformFont?.let { Typography.withFontFamily(it) } ?: Typography
+
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = typography,
         content = content
     )
 }
