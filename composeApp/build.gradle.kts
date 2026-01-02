@@ -122,6 +122,7 @@ kotlin {
             implementation(libs.sqlDelight.driver.native)
         }
         wasmJsMain.dependencies {
+            implementation(libs.sqlDelight.driver.js)
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("sql.js", "1.8.0"))
             implementation(npm("crypto-js", "4.2.0"))

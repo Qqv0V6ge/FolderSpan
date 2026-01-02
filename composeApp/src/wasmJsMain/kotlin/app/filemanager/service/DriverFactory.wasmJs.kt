@@ -6,13 +6,95 @@ import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlCursor
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.db.SqlPreparedStatement
+import app.cash.sqldelight.driver.worker.WebWorkerDriver
+import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.DatabaseReady
+import app.filemanager.utils.LogKit
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import org.w3c.dom.Worker
+
+private val sqlWorkerUrl: String =
+    js("new URL('sqljs.worker.js', import.meta.url).toString()")
 
 actual class DriverFactory {
     actual fun createDriver(): SqlDriver {
-        DatabaseReady.markReady()
-        return NoopSqlDriver()
+        return try {
+            LogKit.i("SQLDelight worker URL: $sqlWorkerUrl")
+            val worker = Worker(sqlWorkerUrl)
+            val driver = WebWorkerDriver(worker)
+            MainScope().launch {
+                val schemaResult = runCatching { createSchemaWithAwait(driver) }
+                schemaResult.exceptionOrNull()?.let { throwable ->
+                    LogKit.e("SQLDelight schema init failed for WASM worker driver.", throwable)
+                }
+                DatabaseReady.markReady()
+            }
+            driver
+        } catch (e: Throwable) {
+            LogKit.e(
+                "Failed to init SQLDelight WASM worker driver; falling back to noop driver. " +
+                    "message=${e.message}",
+                e
+            )
+            DatabaseReady.markReady()
+            NoopSqlDriver()
+        }
     }
+}
+
+private suspend fun createSchemaWithAwait(driver: SqlDriver) {
+    val collector = SchemaCollectorDriver()
+    FileManagerDatabase.Schema.create(collector)
+    val statements = collector.statements
+    LogKit.i("SQLDelight schema statements collected: ${statements.size}")
+    statements.forEachIndexed { index, sql ->
+        try {
+            driver.execute(null, sql, 0, null).await()
+        } catch (e: Throwable) {
+            val preview = sql.replace('\n', ' ').take(120)
+            LogKit.e("Schema statement failed at #$index: $preview", e)
+            throw e
+        }
+    }
+    LogKit.i("SQLDelight schema applied for WASM worker driver.")
+}
+
+private class SchemaCollectorDriver : SqlDriver {
+    val statements = mutableListOf<String>()
+
+    override fun execute(
+        identifier: Int?,
+        sql: String,
+        parameters: Int,
+        binders: (SqlPreparedStatement.() -> Unit)?
+    ): QueryResult<Long> {
+        statements.add(sql)
+        return QueryResult.Value(0L)
+    }
+
+    override fun <R> executeQuery(
+        identifier: Int?,
+        sql: String,
+        mapper: (SqlCursor) -> QueryResult<R>,
+        parameters: Int,
+        binders: (SqlPreparedStatement.() -> Unit)?
+    ): QueryResult<R> {
+        throw UnsupportedOperationException("Schema collector should not execute queries.")
+    }
+
+    override fun newTransaction(): QueryResult<Transacter.Transaction> =
+        QueryResult.Value(NoopTransaction())
+
+    override fun currentTransaction(): Transacter.Transaction? = null
+
+    override fun addListener(vararg queryKeys: String, listener: Query.Listener) = Unit
+
+    override fun removeListener(vararg queryKeys: String, listener: Query.Listener) = Unit
+
+    override fun notifyListeners(vararg queryKeys: String) = Unit
+
+    override fun close() = Unit
 }
 
 private class NoopSqlDriver : SqlDriver {
