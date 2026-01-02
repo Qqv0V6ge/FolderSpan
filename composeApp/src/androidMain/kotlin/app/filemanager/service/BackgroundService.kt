@@ -8,12 +8,15 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat.startForeground
 import app.filemanager.MainActivity
 import app.filemanager.service.http.startFileShareService
+import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,11 +26,14 @@ class BackgroundService : Service() {
     private val serviceScope = CoroutineScope(Dispatchers.IO + Job())
     private val notificationId = 1
     private val channelId = "background_service_channel"
+    private var cpuWakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         startForegroundServiceCompat()
+        acquireLocks()
 
         serviceScope.launch {
             startFileShareService()
@@ -45,6 +51,7 @@ class BackgroundService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         serviceScope.coroutineContext[Job.Key]?.cancel()
+        releaseLocks()
     }
 
     private fun createNotificationChannel() {
@@ -122,6 +129,48 @@ class BackgroundService : Service() {
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .build()
+        }
+    }
+
+    private fun acquireLocks() {
+        try {
+            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+            cpuWakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "FileManager:FileShareCpu"
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+
+            val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            wifiLock = wifiManager.createWifiLock(
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                "FileManager:FileShareWifi"
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (e: Exception) {
+            LogKit.e("获取唤醒锁失败: ${e.message}", e)
+        }
+    }
+
+    private fun releaseLocks() {
+        try {
+            cpuWakeLock?.let { if (it.isHeld) it.release() }
+        } catch (e: Exception) {
+            LogKit.e("释放 CPU 唤醒锁失败: ${e.message}", e)
+        } finally {
+            cpuWakeLock = null
+        }
+
+        try {
+            wifiLock?.let { if (it.isHeld) it.release() }
+        } catch (e: Exception) {
+            LogKit.e("释放 Wi-Fi 唤醒锁失败: ${e.message}", e)
+        } finally {
+            wifiLock = null
         }
     }
 
