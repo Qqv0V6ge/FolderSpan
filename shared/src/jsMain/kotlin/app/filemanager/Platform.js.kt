@@ -4,6 +4,7 @@ import app.filemanager.data.main.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.buildUserAgentDisplayName
 import com.russhwolf.settings.Settings
 import com.russhwolf.settings.StorageSettings
 import kotlinx.browser.window
@@ -15,9 +16,12 @@ actual val PlatformType: DeviceType = DeviceType.JS
 actual fun getSocketDevice(): SocketDevice {
     val location = window.location
     val host = location.hostname
+    val userAgent = window.navigator.userAgent
+    val deviceId = if (userAgent.isNotBlank()) "$userAgent@$host" else host
+    val deviceName = buildUserAgentDisplayName(userAgent)
     return SocketDevice(
-        id = host,
-        name = "Web 客户端",
+        id = deviceId,
+        name = deviceName,
         pathSeparator = PathUtils.getPathSeparator(),
         host = host,
         type = PlatformType,
