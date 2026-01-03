@@ -77,6 +77,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
 
     @OptIn(ExperimentalResourceApi::class)
     fun Application.configureRoutes(mode: HttpShareServerMode) {
+        installCORS()
         installHttpSecurityHeaders()
         when (mode) {
             HttpShareServerMode.Route -> configureHttpRoutes()

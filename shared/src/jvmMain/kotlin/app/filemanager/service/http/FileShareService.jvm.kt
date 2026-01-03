@@ -29,6 +29,7 @@ actual suspend fun startFileShareService() {
     try {
         LogKit.i("启动文件共享服务 (Netty) 端口 $port")
         embeddedServer(Netty, port) {
+            installCORS()
             install(SSE)
             configureShareSse()
 
