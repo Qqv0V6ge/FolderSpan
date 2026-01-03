@@ -1,95 +1,90 @@
-This is a Kotlin Multiplatform project targeting Android, iOS, Web, Desktop (JVM), Server.
+这是一个面向 Android、iOS、Web、Desktop (JVM)、Server 的 Kotlin 多平台项目。
 
-* [/composeApp](./composeApp/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./composeApp/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./composeApp/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./composeApp/src/jvmMain/kotlin)
-    folder is the appropriate location.
+* [/composeApp](./composeApp/src) 用于存放将在 Compose Multiplatform 应用程序之间共享的代码。
+  它包含几个子文件夹：
+  - [commonMain](./composeApp/src/commonMain/kotlin) 用于存放所有目标平台通用的代码。
+  - 其他文件夹用于存放仅针对文件夹名称所指示平台编译的 Kotlin 代码。
+    例如，如果你想在 Kotlin 应用的 iOS 部分使用 Apple 的 CoreCrypto，
+    [iosMain](./composeApp/src/iosMain/kotlin) 文件夹将是此类调用的合适位置。
+    同样，如果你想编辑 Desktop (JVM) 特定部分，[jvmMain](./composeApp/src/jvmMain/kotlin)
+    文件夹是合适的位置。
 
-* [/iosApp](./iosApp/iosApp) contains iOS applications. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+* [/iosApp](./iosApp/iosApp) 包含 iOS 应用程序。即使你使用 Compose Multiplatform 共享 UI，
+  你仍然需要这个 iOS 应用的入口点。这也是你应该为项目添加 SwiftUI 代码的地方。
 
-* [/server](./server/src/main/kotlin) is for the Ktor server application.
+* [/server](./server/src/main/kotlin) 用于 Ktor 服务器应用程序。
 
-* [/shared](./shared/src) is for the code that will be shared between all targets in the project.
-  The most important subfolder is [commonMain](./shared/src/commonMain/kotlin). If preferred, you
-  can add code to the platform-specific folders here too.
+* [/shared](./shared/src) 用于存放项目中所有目标平台之间共享的代码。
+  最重要的子文件夹是 [commonMain](./shared/src/commonMain/kotlin)。如果需要，你也可以
+  在这里的平台特定文件夹中添加代码。
 
-### Build and Run Android Application
+### 构建和运行 Android 应用
 
-To build and run the development version of the Android app, use the run configuration from the run widget
-in your IDE’s toolbar or build it directly from the terminal:
-- on macOS/Linux
+要构建和运行 Android 应用的开发版本，请使用 IDE 工具栏中运行小部件的运行配置，或直接从终端构建：
+- 在 macOS/Linux 上
   ```shell
   ./gradlew :composeApp:assembleDebug
   ```
-- on Windows
+- 在 Windows 上
   ```shell
   .\gradlew.bat :composeApp:assembleDebug
   ```
 
-### Build and Run Desktop (JVM) Application
+### 构建和运行桌面 (JVM) 应用
 
-To build and run the development version of the desktop app, use the run configuration from the run widget
-in your IDE’s toolbar or run it directly from the terminal:
-- on macOS/Linux
+要构建和运行桌面应用的开发版本，请使用 IDE 工具栏中运行小部件的运行配置，或直接从终端运行：
+- 在 macOS/Linux 上
   ```shell
   ./gradlew :composeApp:run
   ```
-- on Windows
+- 在 Windows 上
   ```shell
   .\gradlew.bat :composeApp:run
   ```
 
-### Build and Run Server
+### 构建和运行服务器
 
-To build and run the development version of the server, use the run configuration from the run widget
-in your IDE’s toolbar or run it directly from the terminal:
-- on macOS/Linux
+要构建和运行服务器的开发版本，请使用 IDE 工具栏中运行小部件的运行配置，或直接从终端运行：
+- 在 macOS/Linux 上
   ```shell
   ./gradlew :server:run
   ```
-- on Windows
+- 在 Windows 上
   ```shell
   .\gradlew.bat :server:run
   ```
 
-### Build and Run Web Application
+### 构建和运行 Web 应用
 
-To build and run the development version of the web app, use the run configuration from the run widget
-in your IDE's toolbar or run it directly from the terminal:
-- for the Wasm target (faster, modern browsers):
-  - on macOS/Linux
+要构建和运行 Web 应用的开发版本，请使用 IDE 工具栏中运行小部件的运行配置，或直接从终端运行：
+- 对于 Wasm 目标（更快，适用于现代浏览器）：
+  - 在 macOS/Linux 上
     ```shell
     ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
     ```
-  - on Windows
+  - 在 Windows 上
     ```shell
     .\gradlew.bat :composeApp:wasmJsBrowserDevelopmentRun
     ```
-- for the JS target (slower, supports older browsers):
-  - on macOS/Linux
+- 对于 JS 目标（较慢，支持旧版浏览器）：
+  - 在 macOS/Linux 上
     ```shell
     ./gradlew :composeApp:jsBrowserDevelopmentRun
     ```
-  - on Windows
+  - 在 Windows 上
     ```shell
     .\gradlew.bat :composeApp:jsBrowserDevelopmentRun
     ```
 
-### Build and Run iOS Application
+### 构建和运行 iOS 应用
 
-To build and run the development version of the iOS app, use the run configuration from the run widget
-in your IDE’s toolbar or open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+要构建和运行 iOS 应用的开发版本，请使用 IDE 工具栏中运行小部件的运行配置，或在 Xcode 中打开 [/iosApp](./iosApp) 目录并从那里运行。
 
 ---
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html),
-[Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform/#compose-multiplatform),
-[Kotlin/Wasm](https://kotl.in/wasm/)…
+了解更多关于 [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)、
+[Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform/#compose-multiplatform)、
+[Kotlin/Wasm](https://kotl.in/wasm/) 的信息…
 
-We would appreciate your feedback on Compose/Web and Kotlin/Wasm in the public Slack channel [#compose-web](https://slack-chats.kotlinlang.org/c/compose-web).
-If you face any issues, please report them on [YouTrack](https://youtrack.jetbrains.com/newIssue?project=CMP).
+我们非常希望在公共 Slack 频道 [#compose-web](https://slack-chats.kotlinlang.org/c/compose-web) 中听到你对 Compose/Web 和 Kotlin/Wasm 的反馈。
+如果你遇到任何问题，请在 [YouTrack](https://youtrack.jetbrains.com/newIssue?project=CMP) 上报告。
