@@ -80,22 +80,6 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
             return
         }
 
-        val requireFunc = js("typeof require === 'function' ? require : null")
-        if (requireFunc != null) {
-            val nodeCrypto = try {
-                requireFunc("crypto")
-            } catch (_: dynamic) {
-                null
-            }
-            if (nodeCrypto != null && nodeCrypto.randomBytes != null) {
-                val buffer = nodeCrypto.randomBytes(target.size)
-                for (i in target.indices) {
-                    target[i] = (buffer[i] as Number).toInt().toByte()
-                }
-                return
-            }
-        }
-
         Random.nextBytes(target)
     }
 

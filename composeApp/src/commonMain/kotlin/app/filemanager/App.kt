@@ -101,7 +101,9 @@ fun App() {
         ) {
             val windowSizeClass = calculateWindowSizeClass(maxWidth, maxHeight)
             mainState.windowSize = windowSizeClass
-            MainScreen(windowSizeClass)
+            Box(modifier = Modifier.fillMaxSize()) {
+                MainScreen(windowSizeClass)
+            }
         }
     }
 

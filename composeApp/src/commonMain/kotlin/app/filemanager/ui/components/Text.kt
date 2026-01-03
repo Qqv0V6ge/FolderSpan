@@ -27,13 +27,21 @@ fun HighlightedText(
     modifier: Modifier = Modifier
 ) {
     // 如果关键字为空或不在原始文本中，则直接显示原文本
-    if (keyword.isEmpty() || (!useRegex && !text.contains(keyword))) {
+    if (keyword.isEmpty() || (!useRegex && !text.contains(keyword, ignoreCase = true))) {
         Text(text, modifier)
         return
     }
 
     // 如果使用正则表达式，则直接构造 Regex；否则进行转义以实现普通文本匹配
-    val pattern = if (useRegex) Regex(keyword) else Regex(Regex.escape(keyword))
+    val pattern = if (useRegex) {
+        runCatching { Regex(keyword, RegexOption.IGNORE_CASE) }.getOrNull()
+    } else {
+        Regex(Regex.escape(keyword), setOf(RegexOption.IGNORE_CASE))
+    }
+    if (pattern == null) {
+        Text(text, modifier)
+        return
+    }
 
     // 用于高亮部分的样式示例
     val spanStyle = SpanStyle(

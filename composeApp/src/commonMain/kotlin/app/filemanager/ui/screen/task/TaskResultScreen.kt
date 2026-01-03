@@ -43,8 +43,6 @@ class TaskResultScreen(
 
         // 搜索框用于输入目录
         var searchText by remember { mutableStateOf("") }
-        // 搜索框用于显示错误
-        var searchErrorText by remember { mutableStateOf("") }
         // 搜索框启用正则
         var useRegex by remember { mutableStateOf(false) }
 
@@ -54,22 +52,30 @@ class TaskResultScreen(
         // 多选 Chips 用到的状态
         var selectedErrorTypes by remember { mutableStateOf(setOf<String>()) }
 
+        val searchRegex = remember(searchText, useRegex) {
+            if (!useRegex || searchText.isEmpty()) {
+                null
+            } else {
+                runCatching { Regex(searchText, RegexOption.IGNORE_CASE) }.getOrNull()
+            }
+        }
+        val searchErrorText = if (useRegex && searchText.isNotEmpty() && searchRegex == null) {
+            "正则表达式错误"
+        } else {
+            ""
+        }
+
         // 按照输入和多选过滤
         val filteredResults = displayTask.result.filter { (dir, errorType) ->
-            try {
-                val matchesSearch = if (useRegex) {
-                    searchText.toRegex(RegexOption.IGNORE_CASE).containsMatchIn(dir)
-                } else {
-                    dir.contains(searchText, ignoreCase = true)
-                }
-                // 判断目录名是否匹配搜索框中的文本
-                matchesSearch &&
-                        // 如果没有选中任何错误类型，则不过滤。如果有选中，则只显示被选中的类型
-                        (selectedErrorTypes.isEmpty() || errorType in selectedErrorTypes)
-            } catch (e: Exception) {
-                searchErrorText = "正则表达式错误"
-                false
+            val matchesSearch = when {
+                searchText.isEmpty() -> true
+                useRegex -> searchRegex?.containsMatchIn(dir) ?: false
+                else -> dir.contains(searchText, ignoreCase = true)
             }
+            // 判断目录名是否匹配搜索框中的文本
+            matchesSearch &&
+                    // 如果没有选中任何错误类型，则不过滤。如果有选中，则只显示被选中的类型
+                    (selectedErrorTypes.isEmpty() || errorType in selectedErrorTypes)
         }
 
         // 用于滚动的状态
