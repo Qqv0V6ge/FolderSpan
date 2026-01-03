@@ -34,10 +34,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.encodeToHexString
 import kotlinx.serialization.protobuf.ProtoBuf
+import app.filemanager.utils.serializer.SocketDeviceSerializer
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -139,19 +138,23 @@ class DeviceState : KoinComponent {
             }
         }
 
-        val response = client.post {
-            url {
-                host = ip
-                path("/ping")
-                this.port = port
-            }
+        val response = try {
+            client.post {
+                url {
+                    host = ip
+                    path("/ping")
+                    this.port = port
+                }
 
-            contentType(ContentType.Application.ProtoBuf)
-            setBody(ProtoBuf.encodeToByteArray(requestDevice))
+                contentType(ContentType.Application.ProtoBuf)
+                setBody(ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice))
+            }
+        } catch (e: Exception) {
+            throw e
         }
 
         val socketDevice = if (response.bodyAsBytes().isNotEmpty()) {
-            ProtoBuf.decodeFromByteArray<SocketDevice>(response.bodyAsBytes())
+            ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), response.bodyAsBytes())
         } else null
 
         socketDevice?.let { device ->
