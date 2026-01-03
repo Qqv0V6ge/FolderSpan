@@ -1,8 +1,3 @@
-@file:OptIn(
-    kotlin.time.ExperimentalTime::class,
-    ExperimentalMaterial3Api::class
-)
-
 package app.filemanager.ui.screen.file
 
 import androidx.compose.foundation.layout.*
@@ -14,8 +9,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -66,7 +59,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     val scope = rememberCoroutineScope()
     val lazyGridState = rememberLazyGridState()
-    val pullToRefreshState = rememberPullToRefreshState()
     var isScrollRestored by remember(path) { mutableStateOf(false) }
     var autoShowHiddenApplied by remember { mutableStateOf(false) }
     var userOverrideHideFile by remember { mutableStateOf(false) }
@@ -125,74 +117,64 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         navigator.push(FileFilterScreen())
     }
 
-    PullToRefreshBox(
-        state = pullToRefreshState,
-        isRefreshing = isLoading,
-        onRefresh = {
-            scope.launch {
-                fileState.updateFileAndFolder()
-            }
-        },
-        modifier = Modifier.fillMaxWidth()
+    GridList(
+        isLoading = isLoading,
+        exception = exception,
+        modifier = Modifier.fillMaxWidth(),
+        state = lazyGridState,
+        floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
     ) {
-        GridList(
-            isLoading = isLoading,
-            exception = exception,
-            state = lazyGridState,
-            floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
-        ) {
-            items(files, key = { it.path }) {
-                val isSelected = fileState.checkedFileSimpleInfo.contains(it)
-                FileCard(
-                    file = it,
-                    isSelected = isSelected,
-                    isSelectionMode = isSelectionMode,
-                    isFavorite = currentFavorites.contains(it.path),
-                    onToggleSelect = {
-                        if (fileState.checkedFileSimpleInfo.contains(it)) {
-                            fileState.checkedFileSimpleInfo.remove(it)
+        items(files, key = { it.path }) {
+            val isSelected = fileState.checkedFileSimpleInfo.contains(it)
+            FileCard(
+                file = it,
+                isSelected = isSelected,
+                isSelectionMode = isSelectionMode,
+                isFavorite = currentFavorites.contains(it.path),
+                onToggleSelect = {
+                    if (fileState.checkedFileSimpleInfo.contains(it)) {
+                        fileState.checkedFileSimpleInfo.remove(it)
+                    } else {
+                        fileState.checkedFileSimpleInfo.add(it)
+                    }
+                },
+                onClick = {
+                    if (fileState.checkedFileSimpleInfo.contains(it)) {
+                        fileState.checkedFileSimpleInfo.remove(it)
+                        return@FileCard
+                    }
+                    scope.launch(Dispatchers.Default) {
+                        if (it.isDirectory) {
+                            fileState.updatePath(it.path)
                         } else {
-                            fileState.checkedFileSimpleInfo.add(it)
+                            FileUtils.openFile(it.path)
                         }
-                    },
-                    onClick = {
-                        if (fileState.checkedFileSimpleInfo.contains(it)) {
-                            fileState.checkedFileSimpleInfo.remove(it)
-                            return@FileCard
-                        }
-                        scope.launch(Dispatchers.Default) {
-                            if (it.isDirectory) {
-                                fileState.updatePath(it.path)
-                            } else {
-                                FileUtils.openFile(it.path)
-                            }
-                        }
-                    },
-                    onRemove = {
-                        scope.launch(Dispatchers.Default) {
-                            val showSnackbar = snackbarHostState.showSnackbar(
-                                message = it.name,
-                                actionLabel = "删除",
-                                withDismissAction = true,
-                                duration = SnackbarDuration.Short
-                            )
-                            when (showSnackbar) {
-                                SnackbarResult.Dismissed -> {}
-                                SnackbarResult.ActionPerformed -> {
-                                    fileState.deleteFile(
-                                        Task(
-                                            taskType = TaskType.Delete,
-                                            status = StatusEnum.LOADING,
-                                            values = mapOf("path" to it.path)
-                                        ),
-                                        it
-                                    )
-                                }
+                    }
+                },
+                onRemove = {
+                    scope.launch(Dispatchers.Default) {
+                        val showSnackbar = snackbarHostState.showSnackbar(
+                            message = it.name,
+                            actionLabel = "删除",
+                            withDismissAction = true,
+                            duration = SnackbarDuration.Short
+                        )
+                        when (showSnackbar) {
+                            SnackbarResult.Dismissed -> {}
+                            SnackbarResult.ActionPerformed -> {
+                                fileState.deleteFile(
+                                    Task(
+                                        taskType = TaskType.Delete,
+                                        status = StatusEnum.LOADING,
+                                        values = mapOf("path" to it.path)
+                                    ),
+                                    it
+                                )
                             }
                         }
                     }
-                )
-            }
+                }
+            )
         }
     }
 

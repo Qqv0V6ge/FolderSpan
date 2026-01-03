@@ -11,8 +11,6 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,8 +63,6 @@ class DeviceSettingsScreen() : Screen {
         val category by deviceSettingsState.category.collectAsState()
         val deviceName by deviceSettingsState.deviceName.collectAsState()
         var updateDevice by remember { mutableStateOf<Pair<Int, DeviceJoinDeviceRole>?>(null) }
-        val isRefreshing = remember { mutableStateOf(false) }
-        val state = rememberPullToRefreshState()
 
         LaunchedEffect(category, deviceName) {
             deviceSettingsState.refresh()
@@ -118,48 +114,39 @@ class DeviceSettingsScreen() : Screen {
                     }
                 }
 
-                PullToRefreshBox(
-                    state = state,
-                    isRefreshing = isRefreshing.value,
-                    onRefresh = {
-                        scope.launch {
-                            deviceSettingsState.refresh()
-                        }
-                    }
+                GridList(
+                    exception = if (deviceSettingsState.devices.isEmpty()) EmptyDataException() else null,
+                    modifier = Modifier.fillMaxWidth(),
+                    floatingActionButtonPadding = if (category == DeviceCategory.SERVER) GridListFabPadding else 0.dp
                 ) {
-                    GridList(
-                        exception = if (deviceSettingsState.devices.isEmpty()) EmptyDataException() else null,
-                        floatingActionButtonPadding = if (category == DeviceCategory.SERVER) GridListFabPadding else 0.dp
-                    ) {
-                        itemsIndexed(deviceSettingsState.devices) { index, device ->
-                            if (device.category == DeviceCategory.SERVER) {
-                                DeviceListServerItem(
-                                    device = device,
-                                    updateConnectionType = { connectionType, deviceId ->
-                                        scope.launch {
-                                            deviceSettingsState.updateDeviceCategory(
-                                                connectionType,
-                                                deviceId,
-                                                category
-                                            )
-                                        }
+                    itemsIndexed(deviceSettingsState.devices) { index, device ->
+                        if (device.category == DeviceCategory.SERVER) {
+                            DeviceListServerItem(
+                                device = device,
+                                updateConnectionType = { connectionType, deviceId ->
+                                    scope.launch {
+                                        deviceSettingsState.updateDeviceCategory(
+                                            connectionType,
+                                            deviceId,
+                                            category
+                                        )
                                     }
-                                ) { updateDevice = Pair(index, device) }
-                            } else {
-                                DeviceListClientItem(
-                                    device = device,
-                                    updateConnectionType = { connectionType, deviceId ->
-                                        scope.launch {
-                                            deviceSettingsState.updateDeviceCategory(
-                                                connectionType,
-                                                deviceId,
-                                                category
-                                            )
-                                        }
-                                    }
-                                ) {
-                                    updateDevice = Pair(index, device)
                                 }
+                            ) { updateDevice = Pair(index, device) }
+                        } else {
+                            DeviceListClientItem(
+                                device = device,
+                                updateConnectionType = { connectionType, deviceId ->
+                                    scope.launch {
+                                        deviceSettingsState.updateDeviceCategory(
+                                            connectionType,
+                                            deviceId,
+                                            category
+                                        )
+                                    }
+                                }
+                            ) {
+                                updateDevice = Pair(index, device)
                             }
                         }
                     }
