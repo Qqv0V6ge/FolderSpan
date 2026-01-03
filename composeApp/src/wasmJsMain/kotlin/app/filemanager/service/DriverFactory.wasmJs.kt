@@ -44,10 +44,53 @@ actual class DriverFactory {
 }
 
 private suspend fun createSchemaWithAwait(driver: SqlDriver) {
+    val currentVersion = FileManagerDatabase.Schema.version
+    val userVersion = readUserVersion(driver)
+    val hasTables = hasUserTables(driver)
+    when {
+        userVersion == 0L && !hasTables -> {
+            applySchemaStatements(driver, "schema create") {
+                FileManagerDatabase.Schema.create(it)
+            }
+            setUserVersion(driver, currentVersion)
+            LogKit.i("SQLDelight schema created for WASM worker driver at version $currentVersion.")
+        }
+        userVersion == 0L && hasTables -> {
+            LogKit.w(
+                "SQLDelight schema exists without user_version; setting to $currentVersion for WASM worker driver."
+            )
+            setUserVersion(driver, currentVersion)
+        }
+        userVersion < currentVersion -> {
+            applySchemaStatements(driver, "schema migrate") {
+                FileManagerDatabase.Schema.migrate(it, userVersion, currentVersion)
+            }
+            setUserVersion(driver, currentVersion)
+            LogKit.i(
+                "SQLDelight schema migrated from $userVersion to $currentVersion for WASM worker driver."
+            )
+        }
+        userVersion > currentVersion -> {
+            LogKit.w(
+                "SQLDelight schema version $userVersion is newer than code version " +
+                    "$currentVersion for WASM worker driver."
+            )
+        }
+        else -> LogKit.i(
+            "SQLDelight schema already at version $currentVersion for WASM worker driver."
+        )
+    }
+}
+
+private suspend fun applySchemaStatements(
+    driver: SqlDriver,
+    label: String,
+    buildStatements: (SqlDriver) -> Unit
+) {
     val collector = SchemaCollectorDriver()
-    FileManagerDatabase.Schema.create(collector)
+    buildStatements(collector)
     val statements = collector.statements
-    LogKit.i("SQLDelight schema statements collected: ${statements.size}")
+    LogKit.i("SQLDelight $label statements collected: ${statements.size}")
     statements.forEachIndexed { index, sql ->
         try {
             driver.execute(null, sql, 0, null).await()
@@ -57,7 +100,48 @@ private suspend fun createSchemaWithAwait(driver: SqlDriver) {
             throw e
         }
     }
-    LogKit.i("SQLDelight schema applied for WASM worker driver.")
+}
+
+private suspend fun readUserVersion(driver: SqlDriver): Long {
+    val result = driver.executeQuery(
+        null,
+        "PRAGMA user_version",
+        { cursor ->
+            when (val first = cursor.next()) {
+                is QueryResult.Value -> {
+                    if (!first.value) return@executeQuery QueryResult.Value(0L)
+                    QueryResult.Value(cursor.getLong(0) ?: 0L)
+                }
+                is QueryResult.AsyncValue -> QueryResult.AsyncValue {
+                    if (!first.await()) return@AsyncValue 0L
+                    cursor.getLong(0) ?: 0L
+                }
+            }
+        },
+        0,
+        null
+    )
+    return result.await()
+}
+
+private suspend fun hasUserTables(driver: SqlDriver): Boolean {
+    val result = driver.executeQuery(
+        null,
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' LIMIT 1",
+        { cursor ->
+            when (val first = cursor.next()) {
+                is QueryResult.Value -> QueryResult.Value(first.value)
+                is QueryResult.AsyncValue -> QueryResult.AsyncValue { first.await() }
+            }
+        },
+        0,
+        null
+    )
+    return result.await()
+}
+
+private suspend fun setUserVersion(driver: SqlDriver, version: Long) {
+    driver.execute(null, "PRAGMA user_version = $version", 0, null).await()
 }
 
 private class SchemaCollectorDriver : SqlDriver {
