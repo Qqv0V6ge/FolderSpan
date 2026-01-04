@@ -1,4 +1,4 @@
-package app.filemanager.service.http
+package app.filemanager.service.http.client
 
 import app.filemanager.data.main.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
@@ -6,10 +6,6 @@ import app.filemanager.getSocketDevice
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.DeviceConnectRequest
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.client.BookmarkRouteClient
-import app.filemanager.service.http.client.DeviceRouteClient
-import app.filemanager.service.http.client.FileRouteClient
-import app.filemanager.service.http.client.PathRouteClient
 import app.filemanager.service.http.plugins.CloseOnUnauthorized
 import app.filemanager.ui.state.main.DeviceState
 import io.ktor.client.*
@@ -161,9 +157,4 @@ class HttpRouteClientManager : KoinComponent {
         // 增大分片长度以降低请求开销、提升吞吐（按需再调大/调小）
         const val MAX_LENGTH = 1024 * 1024 // 1MB 最大分片长度
     }
-}
-
-enum class SocketClientIPEnum {
-    ALL,
-    IPV4_UP
 }

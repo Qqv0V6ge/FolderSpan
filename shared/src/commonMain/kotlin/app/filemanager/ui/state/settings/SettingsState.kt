@@ -1,7 +1,7 @@
 package app.filemanager.ui.state.settings
 
 import app.filemanager.PlatformType
-import app.filemanager.service.http.HttpShareServerMode
+import app.filemanager.service.http.server.HttpShareServerMode
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_COLOR_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_PRIMARY
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR

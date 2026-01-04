@@ -4,7 +4,6 @@ import app.filemanager.service.data.DeviceConnectRequest
 import app.filemanager.service.data.DeviceConnectResponse
 import app.filemanager.service.data.DeviceThemeRequest
 import app.filemanager.service.data.DeviceThemeResponse
-import app.filemanager.service.http.HttpRouteClientManager
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
 import io.ktor.client.*

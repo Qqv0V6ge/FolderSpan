@@ -15,7 +15,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat.startForeground
 import app.filemanager.MainActivity
-import app.filemanager.service.http.startFileShareService
+import app.filemanager.service.http.server.startFileShareService
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -1,8 +1,9 @@
-package app.filemanager.service.http.websocket
+package app.filemanager.service.http.server.websocket
 
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Device
 import app.filemanager.extensions.getClientDeviceInfo
+import app.filemanager.service.http.server.websocket.hasSameHost
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.SettingsUtils
 import io.ktor.server.application.*
@@ -10,15 +11,15 @@ import io.ktor.server.request.*
 
 fun ApplicationCall.resolveLinkShareAuth(
     fileShareState: FileShareState
-): LinkShareAuthOutcome {
-    val device = this.getClientDeviceInfo() ?: return LinkShareAuthOutcome.Invalid("缺少 User-Agent")
+): app.filemanager.service.http.server.websocket.LinkShareAuthOutcome {
+    val device = this.getClientDeviceInfo() ?: return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Invalid("缺少 User-Agent")
 
     if (fileShareState.rejectedLinkShareDevices.contains(device)) {
-        return LinkShareAuthOutcome.Rejected(device)
+        return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Rejected(device)
     }
 
     fileShareState.authorizedLinkShareDevices[device]?.let { shared ->
-        return LinkShareAuthOutcome.Authorized(device, shared)
+        return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized(device, shared)
     }
 
     if (fileShareState.autoAuthorizeSameDevice.value) {
@@ -30,14 +31,14 @@ fun ApplicationCall.resolveLinkShareAuth(
             if (toRemove.isNotEmpty()) {
                 fileShareState.pendingLinkShareDevices.removeAll(toRemove.toSet())
             }
-            return LinkShareAuthOutcome.Authorized(device, sameHostAuthorized.value)
+            return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized(device, sameHostAuthorized.value)
         }
     }
 
     if (fileShareState.autoApprove.value) {
         fileShareState.authorizedLinkShareDevices[device] =
             Pair(SettingsUtils.easyFileShare.getHideFile(), fileShareState.files.toList())
-        return LinkShareAuthOutcome.Authorized(device, fileShareState.authorizedLinkShareDevices[device]!!)
+        return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized(device, fileShareState.authorizedLinkShareDevices[device]!!)
     }
 
     if (
@@ -51,20 +52,20 @@ fun ApplicationCall.resolveLinkShareAuth(
     if (connectPassword.isNotEmpty() && !fileShareState.authorizedLinkShareDevices.containsKey(device)) {
         val incomingPassword = request.queryParameters["pwd"]
         if (incomingPassword != connectPassword) {
-            return LinkShareAuthOutcome.PasswordRequired(device)
+            return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.PasswordRequired(device)
         } else {
             fileShareState.pendingLinkShareDevices.remove(device)
             fileShareState.authorizedLinkShareDevices[device] =
                 Pair(SettingsUtils.easyFileShare.getHideFile(), fileShareState.files.toList())
-            return LinkShareAuthOutcome.Authorized(device, fileShareState.authorizedLinkShareDevices[device]!!)
+            return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized(device, fileShareState.authorizedLinkShareDevices[device]!!)
         }
     }
 
     fileShareState.authorizedLinkShareDevices[device]?.let { shared ->
-        return LinkShareAuthOutcome.Authorized(device, shared)
+        return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized(device, shared)
     }
 
-    return LinkShareAuthOutcome.Waiting(device)
+    return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Waiting(device)
 }
 
 sealed class LinkShareAuthOutcome {

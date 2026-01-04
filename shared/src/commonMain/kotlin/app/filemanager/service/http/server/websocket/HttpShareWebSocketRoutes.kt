@@ -1,8 +1,6 @@
-package app.filemanager.service.http.websocket
+package app.filemanager.service.http.server.websocket
 
-import app.filemanager.service.http.StaticResource
-import app.filemanager.service.http.templates.HtmlTemplates
-import app.filemanager.service.http.templates.PageAssets
+import app.filemanager.service.http.server.StaticResource
 import app.filemanager.ui.state.file.FileShareState
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -14,17 +12,18 @@ import kotlinx.coroutines.sync.Mutex
 
 class HttpShareWebSocketRoutes(
     private val fileShareState: FileShareState,
-    private val getPageAssets: suspend () -> PageAssets,
+    private val getPageAssets: suspend () -> app.filemanager.service.http.server.templates.PageAssets,
     private val loadStaticResource: suspend (String) -> StaticResource?,
     private val getFaviconResource: () -> StaticResource,
 ) {
     private val connections = mutableSetOf<DefaultWebSocketServerSession>()
     private val connectionsMutex = Mutex()
-    private val sessionHandler = HttpShareWebSocketSessionHandler(
-        fileShareState = fileShareState,
-        connections = connections,
-        connectionsMutex = connectionsMutex
-    )
+    private val sessionHandler =
+        _root_ide_package_.app.filemanager.service.http.server.websocket.HttpShareWebSocketSessionHandler(
+            fileShareState = fileShareState,
+            connections = connections,
+            connectionsMutex = connectionsMutex
+        )
 
     fun register(application: Application) {
         with(application) { configureWebSocketRoutes() }
@@ -85,35 +84,35 @@ class HttpShareWebSocketRoutes(
 
             get("/") {
                 when (val authResult = call.resolveLinkShareAuth(fileShareState)) {
-                    is LinkShareAuthOutcome.Invalid -> {
+                    is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Invalid -> {
                         call.respond(HttpStatusCode.Forbidden)
                     }
 
-                    is LinkShareAuthOutcome.Rejected -> {
+                    is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Rejected -> {
                         val pageAssets = getPageAssets()
                         call.respondHtml(status = HttpStatusCode.Forbidden) {
-                            HtmlTemplates.requestRejectedPage(assets = pageAssets)(this)
+                            _root_ide_package_.app.filemanager.service.http.server.templates.HtmlTemplates.requestRejectedPage(assets = pageAssets)(this)
                         }
                     }
 
-                    is LinkShareAuthOutcome.PasswordRequired -> {
+                    is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.PasswordRequired -> {
                         val pageAssets = getPageAssets()
                         call.respondHtml {
-                            HtmlTemplates.passwordPage("请输入正确密码！", assets = pageAssets)(this)
+                            _root_ide_package_.app.filemanager.service.http.server.templates.HtmlTemplates.passwordPage("请输入正确密码！", assets = pageAssets)(this)
                         }
                     }
 
-                    is LinkShareAuthOutcome.Waiting -> {
+                    is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Waiting -> {
                         val pageAssets = getPageAssets()
                         call.respondHtml {
-                            HtmlTemplates.waitingPage(assets = pageAssets)(this)
+                            _root_ide_package_.app.filemanager.service.http.server.templates.HtmlTemplates.waitingPage(assets = pageAssets)(this)
                         }
                     }
 
-                    is LinkShareAuthOutcome.Authorized -> {
+                    is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized -> {
                         val pageAssets = getPageAssets()
                         call.respondHtml {
-                            HtmlTemplates.webSocketPage(
+                            _root_ide_package_.app.filemanager.service.http.server.templates.HtmlTemplates.webSocketPage(
                                 assets = pageAssets,
                                 clientDeviceId = authResult.device.id,
                                 clientDeviceName = authResult.device.name

@@ -10,7 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.service.http.HttpShareServerMode
+import app.filemanager.service.http.server.HttpShareServerMode
 import app.filemanager.ui.components.FileSelector
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.TextFieldDialog

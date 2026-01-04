@@ -3,8 +3,8 @@ package app.filemanager
 import app.filemanager.data.main.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.SocketClientIPEnum
-import app.filemanager.service.http.getAllIPAddresses
+import app.filemanager.service.http.client.SocketClientIPEnum
+import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.utils.PathUtils
 import com.russhwolf.settings.NSUserDefaultsSettings
 import com.russhwolf.settings.Settings

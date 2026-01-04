@@ -12,7 +12,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.filemanager.di.initKoin
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.startFileShareService
+import app.filemanager.service.http.server.startFileShareService
 import app.filemanager.ui.components.drawer.DeviceConnectNewDialog
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.utils.DesktopFileDropHandler

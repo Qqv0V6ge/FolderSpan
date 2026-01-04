@@ -1,21 +1,22 @@
-package app.filemanager.service.http.templates.websocket
+package app.filemanager.service.http.server.templates.websocket
 
 import kotlinx.html.*
-import app.filemanager.service.http.templates.BaseTemplate
-import app.filemanager.service.http.templates.PageAssets
 
 /**
  * WebSocket 简易连接页面
  */
-class WebSocketTemplate : BaseTemplate() {
-    private val menuToggle = MenuToggleComponent()
+class WebSocketTemplate : app.filemanager.service.http.server.templates.BaseTemplate() {
+    private val menuToggle =
+        MenuToggleComponent()
     private val sidebar = SidebarComponent()
-    private val mainContent = MainContentComponent()
-    private val fileList = FileListComponent()
+    private val mainContent =
+        MainContentComponent()
+    private val fileList =
+        FileListComponent()
     private val fab = FabComponent()
 
     fun render(
-        assets: PageAssets = PageAssets(),
+        assets: app.filemanager.service.http.server.templates.PageAssets = _root_ide_package_.app.filemanager.service.http.server.templates.PageAssets(),
         clientDeviceId: String? = null,
         clientDeviceName: String? = null
     ): HTML.() -> Unit = {
@@ -47,7 +48,7 @@ class WebSocketTemplate : BaseTemplate() {
                 // 主内容区 - 使用组件渲染
                 with(mainContent) {
                     render(
-                        MainContentComponent.ContentData(
+                        _root_ide_package_.app.filemanager.service.http.server.templates.websocket.MainContentComponent.ContentData(
                             title = title,
                             breadcrumb = "根目录"
                         )
@@ -166,23 +167,23 @@ class WebSocketTemplate : BaseTemplate() {
     /**
      * 获取默认文件列表
      */
-    private fun getDefaultFiles(): List<FileListComponent.FileItem> = emptyList()
+    private fun getDefaultFiles(): List<app.filemanager.service.http.server.templates.websocket.FileListComponent.FileItem> = emptyList()
 
     /**
      * 获取默认FAB按钮列表
      */
-    private fun getDefaultFabButtons(): List<FabComponent.FabButton> = listOf(
-        FabComponent.FabButton(
+    private fun getDefaultFabButtons(): List<app.filemanager.service.http.server.templates.websocket.FabComponent.FabButton> = listOf(
+        _root_ide_package_.app.filemanager.service.http.server.templates.websocket.FabComponent.FabButton(
             label = "上传文件",
             ariaLabel = "上传文件",
             id = "btnUploadFiles",
-            icon = app.filemanager.service.http.templates.SvgIcon.File
+            icon = _root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.File
         ),
-        FabComponent.FabButton(
+        _root_ide_package_.app.filemanager.service.http.server.templates.websocket.FabComponent.FabButton(
             label = "上传文件夹",
             ariaLabel = "上传文件夹",
             id = "btnUploadFolder",
-            icon = app.filemanager.service.http.templates.SvgIcon.Folder
+            icon = _root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.Folder
         )
     )
 }

@@ -12,8 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import app.filemanager.PlatformType
 import app.filemanager.extensions.DeviceIcon
-import app.filemanager.service.http.SocketClientIPEnum
-import app.filemanager.service.http.getAllIPAddresses
+import app.filemanager.service.http.server.SocketClientIPEnum
+import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.drawer.*
 import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.file.share.FileShareSettingsScreen

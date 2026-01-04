@@ -1,10 +1,8 @@
-package app.filemanager.service.http.websocket
+package app.filemanager.service.http.server.websocket
 
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Device
 import app.filemanager.getSocketDevice
-import app.filemanager.service.http.HttpShareWebSocketMessage
-import app.filemanager.service.http.HttpShareWebSocketMessageType
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.DeviceRequestLogUtils
 import app.filemanager.utils.FileUtils
@@ -37,12 +35,12 @@ class HttpShareWebSocketSessionHandler(
 
     suspend fun handleSession(session: DefaultWebSocketServerSession) {
         when (val authResult = session.call.resolveLinkShareAuth(fileShareState)) {
-            is LinkShareAuthOutcome.Invalid -> {
+            is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Invalid -> {
                 LogKit.w("WebSocket 链接分享设备信息无效: ${authResult.reason}")
                 session.close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, authResult.reason))
             }
 
-            is LinkShareAuthOutcome.Rejected -> {
+            is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Rejected -> {
                 LogKit.w("WebSocket 链接分享设备请求被拒绝: ${authResult.device}")
                 session.sendShareMessage(
                     HttpShareWebSocketMessageType.REJECTED,
@@ -51,7 +49,7 @@ class HttpShareWebSocketSessionHandler(
                 session.close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "rejected"))
             }
 
-            is LinkShareAuthOutcome.PasswordRequired -> {
+            is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.PasswordRequired -> {
                 LogKit.w("WebSocket 链接分享需要密码: ${authResult.device}")
                 session.sendShareMessage(
                     HttpShareWebSocketMessageType.PASSWORD_REQUIRED,
@@ -60,7 +58,7 @@ class HttpShareWebSocketSessionHandler(
                 session.close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "password required"))
             }
 
-            is LinkShareAuthOutcome.Waiting -> {
+            is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Waiting -> {
                 LogKit.i("WebSocket 链接分享等待授权: ${authResult.device}")
                 session.sendShareMessage(
                     HttpShareWebSocketMessageType.WAITING,
@@ -69,7 +67,7 @@ class HttpShareWebSocketSessionHandler(
                 session.close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, "waiting approval"))
             }
 
-            is LinkShareAuthOutcome.Authorized -> {
+            is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized -> {
                 handleAuthorizedSession(session, authResult.device)
             }
         }
@@ -686,7 +684,7 @@ class HttpShareWebSocketSessionHandler(
         files: List<FileSimpleInfo>? = null,
         device: Device? = null,
         selection: List<String>? = null,
-        devices: List<app.filemanager.service.http.DeviceInfo>? = null,
+        devices: List<DeviceInfo>? = null,
         deviceId: String? = null,
         deviceName: String? = null,
         currentPath: String? = null,
@@ -718,12 +716,12 @@ class HttpShareWebSocketSessionHandler(
         outgoing.send(Frame.Text(Json.encodeToString(payload)))
     }
 
-    private fun buildDeviceInfoList(): List<app.filemanager.service.http.DeviceInfo> {
-        val deviceInfoList = mutableListOf<app.filemanager.service.http.DeviceInfo>()
+    private fun buildDeviceInfoList(): List<DeviceInfo> {
+        val deviceInfoList = mutableListOf<DeviceInfo>()
 
         val currentDevice = getSocketDevice()
         deviceInfoList.add(
-            app.filemanager.service.http.DeviceInfo(
+            DeviceInfo(
                 id = currentDevice.id,
                 name = currentDevice.name,
                 type = currentDevice.type.name,
@@ -735,7 +733,7 @@ class HttpShareWebSocketSessionHandler(
 
         fileShareState.authorizedLinkShareDevices.keys.forEach { device ->
             deviceInfoList.add(
-                app.filemanager.service.http.DeviceInfo(
+                DeviceInfo(
                     id = device.id,
                     name = device.name,
                     type = device.type.name,
@@ -747,7 +745,7 @@ class HttpShareWebSocketSessionHandler(
 
         fileShareState.pendingLinkShareDevices.forEach { device ->
             deviceInfoList.add(
-                app.filemanager.service.http.DeviceInfo(
+                DeviceInfo(
                     id = device.id,
                     name = device.name,
                     type = device.type.name,
@@ -759,7 +757,7 @@ class HttpShareWebSocketSessionHandler(
 
         fileShareState.rejectedLinkShareDevices.forEach { device ->
             deviceInfoList.add(
-                app.filemanager.service.http.DeviceInfo(
+                DeviceInfo(
                     id = device.id,
                     name = device.name,
                     type = device.type.name,

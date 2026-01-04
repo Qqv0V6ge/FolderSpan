@@ -19,7 +19,7 @@ import app.filemanager.data.main.DeviceConnectType.*
 import app.filemanager.data.main.Local
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.main.DeviceState

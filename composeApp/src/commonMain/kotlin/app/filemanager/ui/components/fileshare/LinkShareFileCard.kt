@@ -18,10 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import app.filemanager.extensions.randomString
-import app.filemanager.service.http.HttpShareFileServer
-import app.filemanager.service.http.HttpShareServerMode
-import app.filemanager.service.http.SocketClientIPEnum
-import app.filemanager.service.http.getAllIPAddresses
+import app.filemanager.service.http.server.HttpShareFileServer
+import app.filemanager.service.http.server.HttpShareServerMode
+import app.filemanager.service.http.server.SocketClientIPEnum
+import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.theme.Typography

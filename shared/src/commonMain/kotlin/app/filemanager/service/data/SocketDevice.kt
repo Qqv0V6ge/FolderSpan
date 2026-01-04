@@ -3,9 +3,9 @@ package app.filemanager.service.data
 import app.filemanager.data.main.Device
 import app.filemanager.data.main.DeviceType
 import app.filemanager.data.main.Share
-import app.filemanager.service.http.HttpRouteClientManager
-import app.filemanager.service.http.HttpRouteClientManager.Companion.PORT
-import app.filemanager.service.http.HttpShareRouteClientManager
+import app.filemanager.service.http.client.HttpRouteClientManager
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
+import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.utils.serializer.SocketDeviceSerializer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable

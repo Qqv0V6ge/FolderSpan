@@ -1,7 +1,7 @@
-package app.filemanager.service.http.templates.websocket
+package app.filemanager.service.http.server.templates.websocket
 
-import app.filemanager.service.http.templates.SvgIcon
-import app.filemanager.service.http.templates.svgIcon
+import app.filemanager.service.http.server.templates.SvgIcon
+import app.filemanager.service.http.server.templates.svgIcon
 import kotlinx.html.*
 
 /**
@@ -12,7 +12,7 @@ class FabComponent {
         val label: String,
         val ariaLabel: String,
         val id: String? = null,
-        val icon: SvgIcon? = null
+        val icon: app.filemanager.service.http.server.templates.SvgIcon? = null
     )
 
     fun MAIN.render(buttons: List<FabButton>) {

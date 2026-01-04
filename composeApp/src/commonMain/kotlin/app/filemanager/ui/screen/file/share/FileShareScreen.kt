@@ -36,9 +36,9 @@ import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.timestampToSyncDate
 import app.filemanager.service.data.ConnectType.*
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.HttpShareFileServer
-import app.filemanager.service.http.SocketClientIPEnum
-import app.filemanager.service.http.getAllIPAddresses
+import app.filemanager.service.http.server.HttpShareFileServer
+import app.filemanager.service.http.server.SocketClientIPEnum
+import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.FileIcon
 import app.filemanager.ui.components.FileSelector
 import app.filemanager.ui.components.GridListFabPadding

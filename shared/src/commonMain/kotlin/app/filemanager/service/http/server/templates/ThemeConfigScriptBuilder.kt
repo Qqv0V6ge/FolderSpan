@@ -1,9 +1,11 @@
-package app.filemanager.service.http.templates
+package app.filemanager.service.http.server.templates
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
+import kotlin.text.equals
+import kotlin.text.lowercase
 
 /**
  * 构建与 Compose 主题保持一致的运行时配置样式。

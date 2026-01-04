@@ -18,8 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterSort
-import app.filemanager.service.http.SocketClientIPEnum
-import app.filemanager.service.http.getAllIPAddresses
+import app.filemanager.service.http.server.SocketClientIPEnum
+import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers

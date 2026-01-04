@@ -1,4 +1,4 @@
-package app.filemanager.service.http
+package app.filemanager.service.http.client
 
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol

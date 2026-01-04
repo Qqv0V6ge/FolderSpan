@@ -4,7 +4,7 @@ import app.filemanager.createSettings
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.extensions.parentPath
 import app.filemanager.service.data.*
-import app.filemanager.service.http.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.plugins.*
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.FileUtils

@@ -4,7 +4,6 @@ import app.filemanager.service.data.CreateBookmarkRequest
 import app.filemanager.service.data.SerializableResult
 import app.filemanager.service.data.UpdateBookmarkRequest
 import app.filemanager.service.data.toResult
-import app.filemanager.service.http.HttpRouteClientManager
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.utils.CryptoProtoBuf

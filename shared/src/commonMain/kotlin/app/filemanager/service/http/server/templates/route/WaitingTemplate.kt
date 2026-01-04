@@ -1,19 +1,16 @@
-package app.filemanager.service.http.templates.route
+package app.filemanager.service.http.server.templates.route
 
-import app.filemanager.service.http.templates.BaseTemplate
-import app.filemanager.service.http.templates.PageAssets
-import app.filemanager.service.http.templates.SvgIcon
-import app.filemanager.service.http.templates.svgIcon
+import app.filemanager.service.http.server.templates.svgIcon
 import kotlinx.html.*
 
 /**
  * 等待页面模板
  */
-class WaitingTemplate : BaseTemplate() {
+class WaitingTemplate : app.filemanager.service.http.server.templates.BaseTemplate() {
     /**
      * 生成等待页面
      */
-    fun render(assets: PageAssets = PageAssets()): HTML.() -> Unit = {
+    fun render(assets: app.filemanager.service.http.server.templates.PageAssets = _root_ide_package_.app.filemanager.service.http.server.templates.PageAssets()): HTML.() -> Unit = {
         lang = "zh"
         head {
             applyCommonHead("文件准备中", assets)
@@ -36,7 +33,7 @@ class WaitingTemplate : BaseTemplate() {
                         div {
                             classes = setOf("waiting-illustration__icon")
                             attributes["aria-hidden"] = "true"
-                            svgIcon(SvgIcon.Clock, "icon--xl")
+                            svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.Clock, "icon--xl")
                         }
                     }
 

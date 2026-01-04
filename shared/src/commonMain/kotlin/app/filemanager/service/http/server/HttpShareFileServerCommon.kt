@@ -1,4 +1,4 @@
-package app.filemanager.service.http
+package app.filemanager.service.http.server
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -6,13 +6,14 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Device
 import app.filemanager.extensions.getClientDeviceInfo
 import app.filemanager.extensions.parsePath
-import app.filemanager.extensions.replaceLast
-import app.filemanager.service.http.templates.HtmlTemplates
-import app.filemanager.service.http.templates.PageAssets
-import app.filemanager.service.http.templates.SvgIcon
-import app.filemanager.service.http.templates.ThemeConfigScriptBuilder
-import app.filemanager.service.http.templates.svgIconDefinition
-import app.filemanager.service.http.templates.route.BreadcrumbItem
+import app.filemanager.service.http.plugins.installCORS
+import app.filemanager.service.http.plugins.installHttpSecurityHeaders
+import app.filemanager.service.http.server.templates.HtmlTemplates
+import app.filemanager.service.http.server.templates.PageAssets
+import app.filemanager.service.http.server.templates.SvgIcon
+import app.filemanager.service.http.server.templates.ThemeConfigScriptBuilder
+import app.filemanager.service.http.server.templates.route.BreadcrumbItem
+import app.filemanager.service.http.server.websocket.HttpShareWebSocketRoutes
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.theme.getDefaultColorScheme
@@ -31,7 +32,6 @@ import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import app.filemanager.service.http.websocket.HttpShareWebSocketRoutes
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -411,7 +411,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                 LogKit.e("生成主题配置样式失败: ${error.message}", error)
             }
             .getOrNull()
-        return PageAssets(
+        return _root_ide_package_.app.filemanager.service.http.server.templates.PageAssets(
             inlineStyles = inlineStyles,
             themeConfigCss = themeConfigCss
         )
@@ -482,7 +482,10 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
         }
 
         val breadcrumbs = mutableListOf<BreadcrumbItem>()
-        breadcrumbs += BreadcrumbItem("首页", "/")
+        breadcrumbs += _root_ide_package_.app.filemanager.service.http.server.templates.route.BreadcrumbItem(
+            "首页",
+            "/"
+        )
 
         var cumulative = ""
         segments.forEachIndexed { index, segment ->
@@ -600,7 +603,8 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
         val lightPrimary = lightScheme.primary.toHex()
         val darkPrimary = darkScheme.primary.toHex()
 
-        val definition = svgIconDefinition(SvgIcon.Folder)
+        val definition =
+            _root_ide_package_.app.filemanager.service.http.server.templates.svgIconDefinition(SvgIcon.Folder)
         val svg = if (definition != null) {
             buildString {
                 append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"")

@@ -1,7 +1,7 @@
-package app.filemanager.service.http.templates.websocket
+package app.filemanager.service.http.server.templates.websocket
 
-import app.filemanager.service.http.templates.SvgIcon
-import app.filemanager.service.http.templates.svgIcon
+import app.filemanager.service.http.server.templates.SvgIcon
+import app.filemanager.service.http.server.templates.svgIcon
 import kotlinx.html.*
 
 /**
@@ -42,9 +42,9 @@ class FileListComponent {
                             div {
                                 classes = setOf("file-card__icon")
                                 if (file.isDirectory) {
-                                    svgIcon(SvgIcon.Folder)
+                                    svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.Folder)
                                 } else {
-                                    svgIcon(SvgIcon.File)
+                                    svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.File)
                                 }
                             }
 
@@ -70,7 +70,7 @@ class FileListComponent {
                                     button(type = ButtonType.button) {
                                         classes = setOf("file-card__action", "ripple")
                                         attributes["aria-label"] = "更多操作"
-                                        svgIcon(SvgIcon.MoreVert)
+                                        svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.MoreVert)
                                     }
                                     div {
                                         classes = setOf("menu-dropdown")
@@ -87,7 +87,7 @@ class FileListComponent {
                                     button(type = ButtonType.button) {
                                         classes = setOf("file-card__action", "ripple")
                                         attributes["aria-label"] = "更多操作"
-                                        svgIcon(SvgIcon.MoreVert)
+                                        svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.MoreVert)
                                     }
                                     div {
                                         classes = setOf("menu-dropdown")

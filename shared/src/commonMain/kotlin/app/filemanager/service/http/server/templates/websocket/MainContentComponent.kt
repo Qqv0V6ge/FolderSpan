@@ -1,7 +1,7 @@
-package app.filemanager.service.http.templates.websocket
+package app.filemanager.service.http.server.templates.websocket
 
-import app.filemanager.service.http.templates.SvgIcon
-import app.filemanager.service.http.templates.svgIcon
+import app.filemanager.service.http.server.templates.SvgIcon
+import app.filemanager.service.http.server.templates.svgIcon
 import kotlinx.html.*
 
 /**
@@ -36,7 +36,7 @@ class MainContentComponent {
                 span {
                     classes = setOf("breadcrumb-item")
                     attributes["aria-current"] = "page"
-                    svgIcon(SvgIcon.Home)
+                    svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.Home)
                     +data.breadcrumb
                 }
             }
@@ -62,7 +62,7 @@ class MainContentComponent {
 
                         span {
                             classes = setOf("text-field__icon")
-                            svgIcon(SvgIcon.Search)
+                            svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.Search)
                         }
 
                         input {
@@ -95,7 +95,7 @@ class MainContentComponent {
                 attributes["aria-hidden"] = "true"
                 div {
                     classes = setOf("drop-overlay__content")
-                    svgIcon(SvgIcon.Folder, "drop-overlay__icon")
+                    svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.Folder, "drop-overlay__icon")
                     p {
                         classes = setOf("drop-overlay__title")
                         +"拖拽文件或文件夹到这里上传"

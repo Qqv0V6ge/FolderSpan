@@ -2,7 +2,7 @@ package app.filemanager.data.file
 
 import app.filemanager.extensions.pathLevel
 import app.filemanager.extensions.replaceLast
-import app.filemanager.service.http.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.utils.FileUtils

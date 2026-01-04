@@ -11,10 +11,10 @@ import app.filemanager.getSocketDevice
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.Fail
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.HttpRouteClientManager
-import app.filemanager.service.http.HttpShareRouteClientManager
-import app.filemanager.service.http.SocketClientIPEnum
-import app.filemanager.service.http.getAllIPAddresses
+import app.filemanager.service.http.client.HttpRouteClientManager
+import app.filemanager.service.http.client.HttpShareRouteClientManager
+import app.filemanager.service.http.server.SocketClientIPEnum
+import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState

@@ -13,7 +13,7 @@ import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
 import app.filemanager.extensions.replaceLast
 import app.filemanager.service.data.*
-import app.filemanager.service.http.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.WebSocketResultMapListFileSimpleInfo
 import app.filemanager.plugins.ProtobufRequest
 import app.filemanager.plugins.getAuthToken
@@ -31,7 +31,6 @@ import app.filemanager.utils.SymmetricCrypto
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.*
-import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*

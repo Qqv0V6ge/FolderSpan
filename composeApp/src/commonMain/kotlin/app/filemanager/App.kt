@@ -10,10 +10,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import app.filemanager.data.main.DeviceType
-import app.filemanager.service.http.HttpRouteClientManager.Companion.PORT
-import app.filemanager.service.http.HttpShareFileServer
-import app.filemanager.service.http.SocketClientIPEnum
-import app.filemanager.service.http.getAllIPAddresses
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
+import app.filemanager.service.http.server.HttpShareFileServer
+import app.filemanager.service.http.server.SocketClientIPEnum
+import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.screen.main.MainScreen
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.ColorSchemes

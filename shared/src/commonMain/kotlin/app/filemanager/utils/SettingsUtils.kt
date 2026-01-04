@@ -1,6 +1,6 @@
 package app.filemanager.utils
 
-import app.filemanager.service.http.HttpShareServerMode
+import app.filemanager.service.http.server.HttpShareServerMode
 import com.russhwolf.settings.Settings
 import kotlinx.serialization.json.Json
 

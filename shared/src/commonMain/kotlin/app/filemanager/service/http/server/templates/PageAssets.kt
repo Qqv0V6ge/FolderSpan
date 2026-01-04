@@ -1,4 +1,4 @@
-package app.filemanager.service.http.templates
+package app.filemanager.service.http.server.templates
 
 /**
  * 页面静态资源配置。

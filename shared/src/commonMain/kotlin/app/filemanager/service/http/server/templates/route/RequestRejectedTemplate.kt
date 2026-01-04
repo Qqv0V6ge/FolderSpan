@@ -1,19 +1,16 @@
-package app.filemanager.service.http.templates.route
+package app.filemanager.service.http.server.templates.route
 
-import app.filemanager.service.http.templates.BaseTemplate
-import app.filemanager.service.http.templates.PageAssets
-import app.filemanager.service.http.templates.SvgIcon
-import app.filemanager.service.http.templates.svgIcon
+import app.filemanager.service.http.server.templates.svgIcon
 import kotlinx.html.*
 
 /**
  * 访问请求被拒绝页面模板
  */
-class RequestRejectedTemplate : BaseTemplate() {
+class RequestRejectedTemplate : app.filemanager.service.http.server.templates.BaseTemplate() {
     /**
      * 生成访问被拒绝页面
      */
-    fun render(message: String = "当前设备的访问请求已被拒绝。", assets: PageAssets = PageAssets()): HTML.() -> Unit = {
+    fun render(message: String = "当前设备的访问请求已被拒绝。", assets: app.filemanager.service.http.server.templates.PageAssets = _root_ide_package_.app.filemanager.service.http.server.templates.PageAssets()): HTML.() -> Unit = {
         lang = "zh"
         head {
             applyCommonHead("访问被拒绝", assets)
@@ -35,7 +32,7 @@ class RequestRejectedTemplate : BaseTemplate() {
                         div {
                             classes = setOf("waiting-illustration__icon")
                             attributes["aria-hidden"] = "true"
-                            svgIcon(SvgIcon.Info, "icon--xl")
+                            svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.Info, "icon--xl")
                         }
                     }
 

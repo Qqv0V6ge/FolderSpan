@@ -1,4 +1,4 @@
-package app.filemanager.service.http
+package app.filemanager.service.http.client
 
 import io.ktor.client.*
 

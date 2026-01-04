@@ -1,5 +1,11 @@
-package app.filemanager.service.http
+package app.filemanager.service.http.server
 
+import app.filemanager.service.http.getNetworkInterfacesInfo
+
+enum class SocketClientIPEnum {
+    ALL,
+    IPV4_UP
+}
 
 expect suspend fun startFileShareService()
 

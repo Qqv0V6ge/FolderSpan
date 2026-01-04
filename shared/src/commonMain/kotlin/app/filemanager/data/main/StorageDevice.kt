@@ -7,8 +7,8 @@ import app.filemanager.data.file.PathInfo
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.data.TraversePathRequest
-import app.filemanager.service.http.HttpRouteClientManager
-import app.filemanager.service.http.HttpShareRouteClientManager
+import app.filemanager.service.http.client.HttpRouteClientManager
+import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileState

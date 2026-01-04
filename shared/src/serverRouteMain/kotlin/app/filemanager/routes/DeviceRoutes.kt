@@ -7,7 +7,7 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
 import app.filemanager.service.data.*
-import app.filemanager.service.http.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.plugins.*
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceTokenFingerprint

@@ -1,4 +1,4 @@
-package app.filemanager.service.http.templates.websocket
+package app.filemanager.service.http.server.templates.websocket
 
 import kotlinx.html.*
 

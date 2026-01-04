@@ -2,7 +2,7 @@ package app.filemanager
 
 import androidx.compose.ui.window.ComposeUIViewController
 import app.filemanager.di.initKoin
-import app.filemanager.service.http.startFileShareService
+import app.filemanager.service.http.server.startFileShareService
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope

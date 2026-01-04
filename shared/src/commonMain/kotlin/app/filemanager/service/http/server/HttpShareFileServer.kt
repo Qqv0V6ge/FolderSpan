@@ -1,4 +1,4 @@
-package app.filemanager.service.http
+package app.filemanager.service.http.server
 
 import app.filemanager.ui.state.file.FileShareState
 

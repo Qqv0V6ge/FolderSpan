@@ -1,4 +1,4 @@
-package app.filemanager.service.http
+package app.filemanager.service.http.server.websocket
 
 import app.filemanager.data.file.FileSimpleInfo
 import kotlinx.serialization.Serializable
