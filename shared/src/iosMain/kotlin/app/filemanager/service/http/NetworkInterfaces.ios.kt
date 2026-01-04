@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
 package app.filemanager.service.http
 
 import kotlinx.cinterop.ByteVar
@@ -6,18 +8,22 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.pointed
+import kotlinx.cinterop.ptr
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.value
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.darwin.freeifaddrs
+import platform.darwin.getifaddrs
+import platform.darwin.ifaddrs
 import platform.posix.AF_INET
 import platform.posix.AF_INET6
 import platform.posix.IFF_LOOPBACK
 import platform.posix.IFF_UP
 import platform.posix.NI_MAXHOST
 import platform.posix.NI_NUMERICHOST
-import platform.posix.freeifaddrs
-import platform.posix.getifaddrs
 import platform.posix.getnameinfo
-import platform.posix.ifaddrs
 import platform.posix.sockaddr
 import platform.posix.sockaddr_in
 import platform.posix.sockaddr_in6

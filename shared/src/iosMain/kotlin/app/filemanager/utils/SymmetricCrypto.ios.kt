@@ -1,26 +1,30 @@
-@file:OptIn(ExperimentalEncodingApi::class)
+@file:OptIn(ExperimentalEncodingApi::class, ExperimentalForeignApi::class)
 
 package app.filemanager.utils
 
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.size_tVar
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
-import platform.CommonCrypto.CCAlgorithm
-import platform.CommonCrypto.CCOperation
-import platform.CommonCrypto.CC_SHA256
-import platform.CommonCrypto.CCCrypt
-import platform.CommonCrypto.kCCAlgorithmAES
-import platform.CommonCrypto.kCCBlockSizeAES128
-import platform.CommonCrypto.kCCDecrypt
-import platform.CommonCrypto.kCCEncrypt
-import platform.CommonCrypto.kCCOptionPKCS7Padding
-import platform.CommonCrypto.kCCSuccess
+import kotlinx.cinterop.UByteVar
+import platform.CoreCrypto.CCOperation
+import platform.CoreCrypto.CC_SHA256
+import platform.CoreCrypto.CCCrypt
+import platform.CoreCrypto.kCCAlgorithmAES
+import platform.CoreCrypto.kCCBlockSizeAES128
+import platform.CoreCrypto.kCCDecrypt
+import platform.CoreCrypto.kCCEncrypt
+import platform.CoreCrypto.kCCOptionPKCS7Padding
+import platform.CoreCrypto.kCCSuccess
 import platform.posix.arc4random_buf
+import platform.posix.size_tVar
+import kotlinx.cinterop.value
 
 actual object SymmetricCrypto : SymmetricCryptoInterface {
 
@@ -32,7 +36,7 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
                 CC_SHA256(
                     inputPinned.addressOf(0),
                     input.size.convert(),
-                    digestPinned.addressOf(0)
+                    digestPinned.addressOf(0).reinterpret<UByteVar>()
                 )
             }
         }
@@ -49,7 +53,7 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
 
     private fun crypt(data: ByteArray, iv: ByteArray, operation: CCOperation): ByteArray = memScoped {
         val key = deriveKeyBytes()
-        val output = ByteArray(data.size + kCCBlockSizeAES128)
+        val output = ByteArray(data.size + kCCBlockSizeAES128.toInt())
         val outputLength = alloc<size_tVar>()
         val status = data.usePinned { dataPinned ->
             key.usePinned { keyPinned ->
@@ -57,7 +61,7 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
                     output.usePinned { outPinned ->
                         CCCrypt(
                             operation,
-                            kCCAlgorithmAES as CCAlgorithm,
+                            kCCAlgorithmAES,
                             kCCOptionPKCS7Padding,
                             keyPinned.addressOf(0),
                             key.size.convert(),

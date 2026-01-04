@@ -31,8 +31,14 @@ kotlin {
         }
     }
     
-    iosArm64()
-    iosSimulatorArm64()
+    val iosArm64Target = iosArm64()
+    val iosSimulatorArm64Target = iosSimulatorArm64()
+
+    listOf(iosArm64Target, iosSimulatorArm64Target).forEach { iosTarget ->
+        iosTarget.binaries.all {
+            linkerOpts("-lsqlite3")
+        }
+    }
 
     jvm()
     

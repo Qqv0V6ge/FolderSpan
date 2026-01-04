@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalForeignApi::class)
+
 package app.filemanager.utils
 
 import app.filemanager.data.file.FileSimpleInfo
@@ -6,10 +8,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.cinterop.BooleanVar
 import kotlinx.cinterop.ObjCObjectVar
-import kotlinx.cinterop.ObjCBooleanVar
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.value
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSError
@@ -26,7 +31,7 @@ actual object PathUtils {
     actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
         return runCatching {
             memScoped {
-                val isDir = alloc<ObjCBooleanVar>()
+                val isDir = alloc<BooleanVar>()
                 val exists = fileManager.fileExistsAtPath(path, isDir.ptr)
                 if (!exists || !isDir.value) {
                     throw Exception("Directory not found")
@@ -92,9 +97,10 @@ actual object PathUtils {
         return paths.firstOrNull()?.toString()
     }
 
-    private fun getFileSystemAttribute(path: String, key: String): Long {
+    private fun getFileSystemAttribute(path: String, key: String?): Long {
+        val resolvedKey = key ?: return 0L
         val attributes = fileManager.attributesOfFileSystemForPath(path, error = null) ?: return 0L
-        val value = attributes[key] as? platform.Foundation.NSNumber
+        val value = attributes[resolvedKey] as? platform.Foundation.NSNumber
         return value?.longLongValue ?: 0L
     }
 }
