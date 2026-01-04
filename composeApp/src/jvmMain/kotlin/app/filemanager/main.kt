@@ -7,26 +7,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import app.filemanager.App
 import app.filemanager.di.initKoin
+import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.startFileShareService
-import app.filemanager.ui.screen.file.share.FileShareScreen
+import app.filemanager.ui.components.drawer.DeviceConnectNewDialog
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.DesktopFileDropHandler
-import com.kdroid.composetray.tray.api.Tray
+import app.filemanager.ui.tray.FileManagerTray
+import filemanager.composeapp.generated.resources.Res
+import filemanager.composeapp.generated.resources.tray_icon
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
 import org.koin.core.context.GlobalContext
 import java.awt.Dimension
+import java.awt.SystemTray
 import java.awt.Window as AwtWindow
 
 @OptIn(DelicateCoroutinesApi::class)
@@ -34,9 +36,11 @@ fun main() = application {
     Napier.base(DebugAntilog())
     initKoin()
 
-    val mainState = remember { GlobalContext.get().get<MainState>() }
+    val fileState = remember { GlobalContext.get().get<FileState>() }
     var isWindowVisible by remember { mutableStateOf(true) }
     var appWindow: AwtWindow? by remember { mutableStateOf(null) }
+    var trayConnectDevice by remember { mutableStateOf<SocketDevice?>(null) }
+    val isTraySupported = remember { SystemTray.isSupported() }
     val openApp = {
         isWindowVisible = true
         appWindow?.apply {
@@ -44,35 +48,22 @@ fun main() = application {
             toFront()
             requestFocus()
         }
+        Unit
     }
-    val openFileShare = {
-        openApp()
-        mainState.requestOpenScreen(FileShareScreen)
-    }
-
-    val trayIconUrl = remember { object {}.javaClass.getResource("/tray_icon.png") }
-    if (trayIconUrl != null) {
-        Tray(
-            iconPath = trayIconUrl.toString(),
-            tooltip = "FileManager",
-            primaryAction = { openApp() }
-        ) {
-            Item(label = "简易分享") { openFileShare() }
-            Divider()
-            Item(label = "退出") {
-                dispose()
-                exitApplication()
-            }
-        }
-    }
+    FileManagerTray(
+        isTraySupported = isTraySupported,
+        onOpenApp = openApp,
+        onRequestNewDevice = { trayConnectDevice = it },
+        onExit = { exitApplication() }
+    )
 
     Window(
         title = "FileManager",
-        icon = painterResource("tray_icon.png"),
+        icon = painterResource(Res.drawable.tray_icon),
         state = rememberWindowState(width = 800.dp, height = 600.dp),
         visible = isWindowVisible,
         onCloseRequest = {
-            if (trayIconUrl != null) {
+            if (isTraySupported) {
                 isWindowVisible = false
             } else {
                 exitApplication()
@@ -84,14 +75,19 @@ fun main() = application {
         }
         window.minimumSize = Dimension(350, 600)
 
-        val fileState = remember { GlobalContext.get().get<FileState>() }
-
         DisposableEffect(fileState, window) {
             val dispose = DesktopFileDropHandler.install(window, fileState)
             onDispose { dispose() }
         }
 
         App()
+
+        if (trayConnectDevice != null) {
+            DeviceConnectNewDialog(
+                trayConnectDevice!!,
+                onCancel = { trayConnectDevice = null },
+            )
+        }
     }
 
     GlobalScope.launch(Dispatchers.IO) {
