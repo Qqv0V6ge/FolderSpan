@@ -6,7 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.window.ApplicationScope
 import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.main.Device
 import app.filemanager.data.main.Local
+import app.filemanager.openUrl
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.*
 import app.filemanager.service.data.SocketDevice
@@ -14,6 +16,7 @@ import app.filemanager.service.http.SocketClientIPEnum
 import app.filemanager.service.http.getAllIPAddresses
 import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.SettingsUtils
@@ -21,8 +24,12 @@ import com.kdroid.composetray.tray.api.Tray
 import filemanager.composeapp.generated.resources.Res
 import filemanager.composeapp.generated.resources.tray_icon
 import org.jetbrains.compose.resources.painterResource
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+
 @Composable
 fun ApplicationScope.FileManagerTray(
     isTraySupported: Boolean,
@@ -36,8 +43,62 @@ fun ApplicationScope.FileManagerTray(
     val mainState = koinInject<MainState>()
     val deviceState = koinInject<DeviceState>()
     val fileState = koinInject<FileState>()
+    val fileShareState = koinInject<FileShareState>()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
+    val isServerRunning by fileShareState.isHttpServerRunning.collectAsState()
+    val autoApprove by fileShareState.autoApprove.collectAsState()
+    val autoAuthorizeSameDevice by fileShareState.autoAuthorizeSameDevice.collectAsState()
+    val connectPassword by fileShareState.connectPassword.collectAsState()
     val scope = rememberCoroutineScope()
+
+    fun clearDeviceAccessLog(device: Device) {
+        val log = fileShareState.deviceRequestLog.remove(device) ?: return
+        scope.launch(Dispatchers.Default) {
+            log.clear()
+        }
+    }
+
+    fun copyToClipboard(text: String) {
+        runCatching {
+            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null)
+        }
+    }
+
+    fun buildLinkShareUrl(address: String): String {
+        val passwordQuery = if (connectPassword.isNotEmpty()) "?pwd=$connectPassword" else ""
+        return "http://$address:${SettingsUtils.easyFileShare.getPort()}/$passwordQuery"
+    }
+
+    fun approvePendingLinkDevice(device: Device) {
+        val defaults = fileShareState.resolveLinkShareDefaults()
+        fileShareState.pendingLinkShareDevices.remove(device)
+        fileShareState.authorizedLinkShareDevices[device] = Pair(defaults.allowHidden, defaults.files)
+    }
+
+    fun rejectPendingLinkDevice(device: Device) {
+        val removedAuthorized = fileShareState.authorizedLinkShareDevices.remove(device)
+        fileShareState.pendingLinkShareDevices.remove(device)
+        if (!fileShareState.rejectedLinkShareDevices.contains(device)) {
+            fileShareState.rejectedLinkShareDevices.add(device)
+        }
+        if (removedAuthorized != null) {
+            clearDeviceAccessLog(device)
+        }
+    }
+
+    fun rejectAuthorizedLinkDevice(device: Device) {
+        val removedAuthorized = fileShareState.authorizedLinkShareDevices.remove(device)
+        if (connectPassword.isNotEmpty() && !fileShareState.rejectedLinkShareDevices.contains(device)) {
+            fileShareState.rejectedLinkShareDevices.add(device)
+        }
+        if (removedAuthorized != null) {
+            clearDeviceAccessLog(device)
+        }
+    }
+
+    fun deleteRejectedLinkDevice(device: Device) {
+        fileShareState.rejectedLinkShareDevices.remove(device)
+    }
 
     fun updateDeviceStateAndConnect(
         device: SocketDevice,
@@ -150,9 +211,95 @@ fun ApplicationScope.FileManagerTray(
                 }
             }
         }
-        Item(label = "简易分享") {
-            onOpenApp()
-            mainState.requestOpenScreen(FileShareScreen)
+        if (!isServerRunning) {
+            Item(label = "简易分享(未开启)") {
+                onOpenApp()
+                mainState.requestOpenScreen(FileShareScreen)
+            }
+        } else {
+            SubMenu(label = "简易分享(已开启)") {
+                Item(label = "打开页面") {
+                    onOpenApp()
+                    mainState.requestOpenScreen(FileShareScreen)
+                }
+                val addresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+                SubMenu(label = "访问地址(${addresses.size})") {
+                    if (addresses.isEmpty()) {
+                        Item(label = "暂无可用地址", isEnabled = false)
+                    } else {
+                        addresses.forEach { address ->
+                            val url = buildLinkShareUrl(address)
+                            SubMenu(label = url) {
+                                Item(label = "用浏览器打开") {
+                                    openUrl(url)
+                                }
+                                Item(label = "复制到剪贴板") {
+                                    copyToClipboard(url)
+                                }
+                            }
+                        }
+                    }
+                }
+                SubMenu(label = "授权限制") {
+                    val autoApproveLabel = if (autoApprove) "自动允许(已开启)" else "自动允许(未开启)"
+                    Item(label = autoApproveLabel) {
+                        val newValue = !autoApprove
+                        if (newValue && autoAuthorizeSameDevice) {
+                            fileShareState.updateAutoAuthorizeSameDevice(false)
+                        }
+                        fileShareState.updateAutoApprove(newValue)
+                    }
+                    val autoAuthorizeLabel =
+                        if (autoAuthorizeSameDevice) "同设备自动授权(已开启)" else "同设备自动授权(未开启)"
+                    Item(label = autoAuthorizeLabel) {
+                        val newValue = !autoAuthorizeSameDevice
+                        if (newValue && autoApprove) {
+                            fileShareState.updateAutoApprove(false)
+                        }
+                        fileShareState.updateAutoAuthorizeSameDevice(newValue)
+                    }
+                }
+                SubMenu(label = "授权设备") {
+                    val pendingDevices = fileShareState.pendingLinkShareDevices.toList()
+                    val authorizedDevices = fileShareState.authorizedLinkShareDevices.keys.toList()
+                    val rejectedDevices = fileShareState.rejectedLinkShareDevices.toList()
+
+                    SubMenu(label = "等待(${pendingDevices.size})") {
+                        if (pendingDevices.isEmpty()) {
+                            Item(label = "暂无设备", isEnabled = false)
+                        } else {
+                            pendingDevices.forEach { device ->
+                                SubMenu(label = "${device.name} (${device.id})") {
+                                    Item(label = "允许") { approvePendingLinkDevice(device) }
+                                    Item(label = "拒绝") { rejectPendingLinkDevice(device) }
+                                }
+                            }
+                        }
+                    }
+                    SubMenu(label = "允许(${authorizedDevices.size})") {
+                        if (authorizedDevices.isEmpty()) {
+                            Item(label = "暂无设备", isEnabled = false)
+                        } else {
+                            authorizedDevices.forEach { device ->
+                                SubMenu(label = "${device.name} (${device.id})") {
+                                    Item(label = "拒绝") { rejectAuthorizedLinkDevice(device) }
+                                }
+                            }
+                        }
+                    }
+                    SubMenu(label = "拒绝(${rejectedDevices.size})") {
+                        if (rejectedDevices.isEmpty()) {
+                            Item(label = "暂无设备", isEnabled = false)
+                        } else {
+                            rejectedDevices.forEach { device ->
+                                SubMenu(label = "${device.name} (${device.id})") {
+                                    Item(label = "删除") { deleteRejectedLinkDevice(device) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         Divider()
         Item(label = "退出") {

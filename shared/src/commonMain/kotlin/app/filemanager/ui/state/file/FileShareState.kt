@@ -57,6 +57,23 @@ class FileShareState {
     // Map<设备id, Pair<是否允许访问隐藏文件, 分享文件列表>>
     val shareToDevices = mutableStateMapOf<String, Pair<Boolean, List<FileSimpleInfo>>>()
 
+    // 链接分享默认授权配置（用于等待设备快速授权）
+    var linkShareDefaults by mutableStateOf<LinkShareDefaults?>(null)
+        private set
+
+    fun updateLinkShareDefaults(allowHidden: Boolean, files: List<FileSimpleInfo>) {
+        linkShareDefaults = LinkShareDefaults(allowHidden, files.toList())
+    }
+
+    fun resolveLinkShareDefaults(): LinkShareDefaults {
+        val current = linkShareDefaults
+        return if (current != null) {
+            current
+        } else {
+            LinkShareDefaults(SettingsUtils.easyFileShare.getHideFile(), files.toList())
+        }
+    }
+
     // Map<token, 设备信息及指纹>
     val deviceToken = mutableStateMapOf<String, ShareDeviceToken>()
 
@@ -142,6 +159,11 @@ data class ShareTokenFingerprint(
         return true
     }
 }
+
+data class LinkShareDefaults(
+    val allowHidden: Boolean,
+    val files: List<FileSimpleInfo>
+)
 
 
 /**
