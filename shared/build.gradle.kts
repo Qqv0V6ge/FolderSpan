@@ -143,6 +143,7 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.darwin)
+            implementation(libs.ktor.server.cio)
             implementation(libs.napier)
             implementation(libs.sqlDelight.driver.adapters)
             implementation(libs.sqlDelight.driver.native)
