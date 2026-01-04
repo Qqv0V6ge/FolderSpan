@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -67,6 +68,7 @@ fun main() = application {
 
     Window(
         title = "FileManager",
+        icon = painterResource("tray_icon.png"),
         state = rememberWindowState(width = 800.dp, height = 600.dp),
         visible = isWindowVisible,
         onCloseRequest = {
