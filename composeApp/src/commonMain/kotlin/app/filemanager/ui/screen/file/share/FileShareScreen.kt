@@ -282,7 +282,12 @@ object FileShareScreen : Screen {
                                 FileShareLinkCard(
                                     fileShareState = fileShareState,
                                     httpShareFileServer = httpShareFileServer,
-                                    onClickOpenQRCode = { openQrCodeDialog = it }
+                                    onClickOpenQRCode = { openQrCodeDialog = it },
+                                    onShowMessage = { message ->
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(message)
+                                        }
+                                    }
                                 )
                             }
                         }
@@ -339,9 +344,10 @@ object FileShareScreen : Screen {
                                     }
                                     if (category == WAITING) {
                                         IconButton({
-                                            showBottomSheet = true
-                                            curLinkDevice = device
-                                            fileShareType = FileShareType.LINK
+                                            val defaults = fileShareState.resolveLinkShareDefaults()
+                                            fileShareState.pendingLinkShareDevices.remove(device)
+                                            fileShareState.authorizedLinkShareDevices[device] =
+                                                Pair(defaults.allowHidden, defaults.files)
                                         }) {
                                             Icon(Icons.Default.Done, null)
                                         }
@@ -656,6 +662,10 @@ object FileShareScreen : Screen {
                                                     isHideFile,
                                                     fileShareState.checkedFiles.toList()
                                                 )
+                                            fileShareState.updateLinkShareDefaults(
+                                                isHideFile,
+                                                fileShareState.checkedFiles.toList()
+                                            )
                                         }
 
                                         FileShareType.DEVICE -> {

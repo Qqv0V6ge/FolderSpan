@@ -3,15 +3,20 @@ package app.filemanager.ui.tray
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.ApplicationScope
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Device
 import app.filemanager.data.main.Local
+import app.filemanager.extensions.randomString
 import app.filemanager.openUrl
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.*
 import app.filemanager.service.data.SocketDevice
+import app.filemanager.service.http.HttpShareFileServer
 import app.filemanager.service.http.SocketClientIPEnum
 import app.filemanager.service.http.getAllIPAddresses
 import app.filemanager.ui.screen.file.share.FileShareScreen
@@ -44,11 +49,13 @@ fun ApplicationScope.FileManagerTray(
     val deviceState = koinInject<DeviceState>()
     val fileState = koinInject<FileState>()
     val fileShareState = koinInject<FileShareState>()
+    val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isServerRunning by fileShareState.isHttpServerRunning.collectAsState()
     val autoApprove by fileShareState.autoApprove.collectAsState()
     val autoAuthorizeSameDevice by fileShareState.autoAuthorizeSameDevice.collectAsState()
     val connectPassword by fileShareState.connectPassword.collectAsState()
+    var isStoppingService by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun clearDeviceAccessLog(device: Device) {
@@ -223,13 +230,13 @@ fun ApplicationScope.FileManagerTray(
                     mainState.requestOpenScreen(FileShareScreen)
                 }
                 val addresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
-                SubMenu(label = "访问地址(${addresses.size})") {
+                SubMenu(label = "访问地址") {
                     if (addresses.isEmpty()) {
                         Item(label = "暂无可用地址", isEnabled = false)
                     } else {
                         addresses.forEach { address ->
                             val url = buildLinkShareUrl(address)
-                            SubMenu(label = url) {
+                            SubMenu(label = address) {
                                 Item(label = "用浏览器打开") {
                                     openUrl(url)
                                 }
@@ -241,23 +248,43 @@ fun ApplicationScope.FileManagerTray(
                     }
                 }
                 SubMenu(label = "授权限制") {
-                    val autoApproveLabel = if (autoApprove) "自动允许(已开启)" else "自动允许(未开启)"
-                    Item(label = autoApproveLabel) {
-                        val newValue = !autoApprove
-                        if (newValue && autoAuthorizeSameDevice) {
-                            fileShareState.updateAutoAuthorizeSameDevice(false)
+                    CheckableItem(
+                        label = "自动允许",
+                        checked = autoApprove,
+                        onCheckedChange = { newValue ->
+                            if (newValue && autoAuthorizeSameDevice) {
+                                fileShareState.updateAutoAuthorizeSameDevice(false)
+                            }
+                            if (newValue && connectPassword.isNotEmpty()) {
+                                fileShareState.updateConnectPassword("")
+                            }
+                            fileShareState.updateAutoApprove(newValue)
                         }
-                        fileShareState.updateAutoApprove(newValue)
-                    }
-                    val autoAuthorizeLabel =
-                        if (autoAuthorizeSameDevice) "同设备自动授权(已开启)" else "同设备自动授权(未开启)"
-                    Item(label = autoAuthorizeLabel) {
-                        val newValue = !autoAuthorizeSameDevice
-                        if (newValue && autoApprove) {
-                            fileShareState.updateAutoApprove(false)
+                    )
+                    CheckableItem(
+                        label = "同设备自动授权",
+                        checked = autoAuthorizeSameDevice,
+                        onCheckedChange = { newValue ->
+                            if (newValue && autoApprove) {
+                                fileShareState.updateAutoApprove(false)
+                            }
+                            fileShareState.updateAutoAuthorizeSameDevice(newValue)
                         }
-                        fileShareState.updateAutoAuthorizeSameDevice(newValue)
-                    }
+                    )
+                    CheckableItem(
+                        label = "密码访问",
+                        checked = connectPassword.isNotEmpty(),
+                        onCheckedChange = { newValue ->
+                            if (newValue && autoApprove) {
+                                fileShareState.updateAutoApprove(false)
+                            }
+                            if (newValue) {
+                                fileShareState.updateConnectPassword(6.randomString(includeSpecial = false))
+                            } else {
+                                fileShareState.updateConnectPassword("")
+                            }
+                        }
+                    )
                 }
                 SubMenu(label = "授权设备") {
                     val pendingDevices = fileShareState.pendingLinkShareDevices.toList()
@@ -296,6 +323,20 @@ fun ApplicationScope.FileManagerTray(
                                     Item(label = "删除") { deleteRejectedLinkDevice(device) }
                                 }
                             }
+                        }
+                    }
+                }
+                Divider()
+                SubMenu(label = if (isStoppingService) "关闭服务(关闭中)" else "关闭服务") {
+                    Item(label = if (isStoppingService) "关闭中..." else "确认关闭", isEnabled = !isStoppingService) {
+                        if (isStoppingService) return@Item
+                        scope.launch(Dispatchers.Default) {
+                            isStoppingService = true
+                            httpShareFileServer.stop()
+                            fileShareState.authorizedLinkShareDevices.clear()
+                            fileShareState.pendingLinkShareDevices.clear()
+                            fileShareState.rejectedLinkShareDevices.clear()
+                            isStoppingService = false
                         }
                     }
                 }

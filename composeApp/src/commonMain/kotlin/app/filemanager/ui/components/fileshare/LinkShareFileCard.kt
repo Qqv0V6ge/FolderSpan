@@ -39,7 +39,8 @@ import qrcode.QRCode
 fun FileShareLinkCard(
     fileShareState: FileShareState,
     httpShareFileServer: HttpShareFileServer,
-    onClickOpenQRCode: (Pair<String, ImageRequest>) -> Unit
+    onClickOpenQRCode: (Pair<String, ImageRequest>) -> Unit,
+    onShowMessage: (String) -> Unit = {}
 ) {
     val settingsState = koinInject<SettingsState>()
     val allIPAddresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
@@ -48,14 +49,14 @@ fun FileShareLinkCard(
     var showAddress by remember { mutableStateOf(false) }
 
     var showSettings by remember { mutableStateOf(false) }
-    var passwordAccess by remember { mutableStateOf(false) }
     var autoApprove by remember { mutableStateOf(false) }
     val password by fileShareState.connectPassword.collectAsState()
+    val passwordAccessEnabled by derivedStateOf { password.isNotEmpty() }
     val autoAuthorizeSameDevice by fileShareState.autoAuthorizeSameDevice.collectAsState()
     val serverMode by settingsState.easyFileShareServerMode.collectAsState()
 
     val url by derivedStateOf {
-        "http://${address}:${SettingsUtils.easyFileShare.getPort()}/${if (passwordAccess) "?pwd=${password}" else ""}"
+        "http://${address}:${SettingsUtils.easyFileShare.getPort()}/${if (passwordAccessEnabled) "?pwd=${password}" else ""}"
     }
 
     var isRunning by remember { mutableStateOf(httpShareFileServer.isRunning()) }
@@ -71,21 +72,26 @@ fun FileShareLinkCard(
 
         fileShareState.updateAutoAuthorizeSameDevice(SettingsUtils.easyFileShare.getAutoAuthorizeSameDevice())
 
-        passwordAccess = SettingsUtils.easyFileShare.getPasswordAccess()
-        if (passwordAccess) {
-            fileShareState.updateConnectPassword(6.randomString(includeSpecial = false))
-        } else {
-            fileShareState.updateConnectPassword("")
+        if (password.isEmpty()) {
+            if (SettingsUtils.easyFileShare.getPasswordAccess()) {
+                fileShareState.updateConnectPassword(6.randomString(includeSpecial = false))
+            } else {
+                fileShareState.updateConnectPassword("")
+            }
         }
 
         if (SettingsUtils.easyFileShare.isAutoStartOnOpen() && !httpShareFileServer.isRunning()) {
-            launch(Dispatchers.Default) {
-                // 启动服务
-                httpShareFileServer.start(
-                    SettingsUtils.easyFileShare.getPort(),
-                    SettingsUtils.easyFileShare.getServerMode()
-                )
-                isRunning = httpShareFileServer.isRunning()
+            if (fileShareState.files.isEmpty()) {
+                onShowMessage("请先添加要分享的文件")
+            } else {
+                launch(Dispatchers.Default) {
+                    // 启动服务
+                    httpShareFileServer.start(
+                        SettingsUtils.easyFileShare.getPort(),
+                        SettingsUtils.easyFileShare.getServerMode()
+                    )
+                    isRunning = httpShareFileServer.isRunning()
+                }
             }
         }
     }
@@ -183,9 +189,8 @@ fun FileShareLinkCard(
                         selected = autoApprove,
                         onClick = {
                             val newValue = !autoApprove
-                            if (newValue && passwordAccess) {
+                            if (newValue && passwordAccessEnabled) {
                                 // 如果要启用自动允许，先关闭密码访问
-                                passwordAccess = false
                                 fileShareState.updateConnectPassword("")
                             }
                             if (newValue && autoAuthorizeSameDevice) {
@@ -229,16 +234,15 @@ fun FileShareLinkCard(
                         }
                     )
                     FilterChip(
-                        selected = passwordAccess,
+                        selected = passwordAccessEnabled,
                         onClick = {
-                            val newValue = !passwordAccess
+                            val newValue = !passwordAccessEnabled
                             if (newValue && autoApprove) {
                                 // 如果要启用密码访问，先关闭自动允许
                                 autoApprove = false
                                 fileShareState.updateAutoApprove(autoApprove)
                             }
-                            passwordAccess = newValue
-                            if (passwordAccess) {
+                            if (newValue) {
                                 fileShareState.updateConnectPassword(6.randomString(includeSpecial = false))
                             } else {
                                 fileShareState.updateConnectPassword("")
@@ -249,7 +253,7 @@ fun FileShareLinkCard(
                             .align(Alignment.CenterVertically),
                         label = { Text("密码访问") },
                         leadingIcon = {
-                            if (!passwordAccess) return@FilterChip
+                            if (!passwordAccessEnabled) return@FilterChip
                             Icon(
                                 Icons.Default.Done,
                                 contentDescription = null
@@ -264,6 +268,10 @@ fun FileShareLinkCard(
             ) {
                 OutlinedButton(
                     onClick = {
+                        if (!isRunning && fileShareState.files.isEmpty()) {
+                            onShowMessage("请先添加要分享的文件")
+                            return@OutlinedButton
+                        }
                         scope.launch(Dispatchers.Default) {
                             if (isRunning) {
                                 isClosing = true // 设置关闭中状态
