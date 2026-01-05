@@ -36,4 +36,4 @@
 ## 注意事项
 - 请求超时处理位于 `DeviceState` 中，与 Banner 逻辑一致。
 - 链接分享待处理列表清理时请使用 `FileShareState.clearPendingLinkShareDevices()` 以同步清理通知。
-- Android/iOS 支持系统通知点击与允许/拒绝按钮；JVM 的 macOS 通过原生通知 helper（UNUserNotificationCenter）展示通知并支持点击/动作回调；Windows/Linux 依赖托盘且仅保证通知点击；Web 端仅保证通知点击，动作按钮需要在通知详情页完成。
+- Android/iOS 支持系统通知点击与允许/拒绝按钮；JVM 的 macOS 通过原生通知 helper（UNUserNotificationCenter）展示通知并支持点击/动作回调；Windows 依赖托盘且仅保证通知点击；Linux 优先使用 Freedesktop Notifications DBus（支持点击与允许/拒绝动作），DBus 不可用时回退到 notify-send/托盘仅保证通知展示；Web 端仅保证通知点击，动作按钮需要在通知详情页完成。

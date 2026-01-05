@@ -19,6 +19,7 @@ Device connect/share requests are shown as banners, and link-share requests are 
 - Create notifications when a request enters the WAITING state and remove them when handled or timed out, keeping NotificationState as the in-app source of truth.
 - System notification taps deep link into NotificationScreen and open the detail view for the matching request identifier; actions invoke the same handlers as in-app buttons.
 - On macOS, use a native Swift helper that posts `UNUserNotificationCenter` notifications and reports click/action callbacks to the JVM over a lightweight stdin/stdout protocol.
+- On Linux, use the Freedesktop Notifications DBus API to post notifications with default/approve/reject actions and listen for `ActionInvoked` callbacks to route into the app.
 
 ## Alternatives considered
 - Create notifications directly inside Banner and LinkShare UI components: rejected due to duplicated logic and limited reuse.
@@ -26,6 +27,7 @@ Device connect/share requests are shown as banners, and link-share requests are 
 
 ## Risks / Trade-offs
 - System notification behavior varies by platform; non-supported targets may require a no-op implementation.
+- DBus availability and portal policies differ across Linux desktop environments; failures should degrade to in-app notifications and tray fallback.
 - Concurrent updates between banners, request state maps, and notifications require careful ordering to avoid stale UI.
 - macOS helper adds a bundled native binary and a long-lived process; failure to start or permission issues should degrade gracefully to in-app notifications.
 

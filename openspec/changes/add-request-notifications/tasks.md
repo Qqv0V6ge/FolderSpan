@@ -11,3 +11,5 @@
 - [x] 1.10 Implement a macOS native notification helper (Swift) with click/action callbacks.
 - [x] 1.11 Integrate the macOS helper with JVM LocalNotifier (spawn helper, send payloads, handle callbacks).
 - [x] 1.12 Package the macOS helper inside the desktop app resources and extract it at runtime.
+- [x] 1.13 Add Linux Freedesktop DBus notification integration with default/approve/reject actions and callbacks.
+- [x] 1.14 Update developer docs to describe Linux DBus notifications, supported actions, and fallback behavior.
