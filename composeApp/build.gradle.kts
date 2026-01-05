@@ -70,7 +70,6 @@ kotlin {
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.androidx.material3)
             implementation(libs.androidx.security.crypto)
-            implementation(libs.kmpnotifier)
             implementation(libs.sqlDelight.driver.android)
             implementation(libs.tink.android)
             implementation(libs.shizuku.api)
@@ -110,7 +109,6 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
-            implementation(libs.kmpnotifier)
             implementation(libs.composenativetray)
             implementation(libs.kotlinx.coroutinesSwing)
             implementation(libs.sqlDelight.driver.sqlite)
@@ -120,7 +118,6 @@ kotlin {
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("sql.js", "1.8.0"))
             implementation(npm("crypto-js", "4.2.0"))
-            implementation(libs.kmpnotifier)
         }
         iosMain.dependencies {
             implementation(libs.sqlDelight.driver.native)
@@ -130,7 +127,6 @@ kotlin {
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("sql.js", "1.8.0"))
             implementation(npm("crypto-js", "4.2.0"))
-            implementation(libs.kmpnotifier)
         }
     }
 }

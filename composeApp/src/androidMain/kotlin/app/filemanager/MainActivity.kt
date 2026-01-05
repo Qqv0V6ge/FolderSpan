@@ -20,8 +20,7 @@ import app.filemanager.ui.screen.main.HomeScreen
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.PathUtils
-import com.mmk.kmpnotifier.extensions.onCreateOrOnNewIntent
-import com.mmk.kmpnotifier.notification.NotifierManager
+import app.filemanager.notification.LocalNotifier
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -86,7 +85,7 @@ class MainActivity : ComponentActivity() {
         Napier.base(DebugAntilog())
 
         super.onCreate(savedInstanceState)
-        NotifierManager.onCreateOrOnNewIntent(intent)
+        LocalNotifier.handleIntent(intent)
         permissionController = PermissionController(this, ::startBackgroundService)
         shareIntentHandler = ShareIntentHandler(this, fileState)
         permissionController.ensureStoragePermission()
@@ -106,7 +105,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        NotifierManager.onCreateOrOnNewIntent(intent)
+        LocalNotifier.handleIntent(intent)
         handleShortcutIntent(intent)
         shareIntentHandler.handle(intent)
     }

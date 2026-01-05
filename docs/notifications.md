@@ -31,9 +31,9 @@
 
 ## 平台初始化
 - `initializeNotifications()` 在 `App()` 中调用，内部基于平台进行初始化。
-- Android 需在 `MainActivity` 中调用 `NotifierManager.onCreateOrOnNewIntent(intent)` 以接收点击事件。
+- Android 需在 `MainActivity` 中调用 `LocalNotifier.handleIntent(intent)` 以接收点击事件与动作按钮回调。
 
 ## 注意事项
 - 请求超时处理位于 `DeviceState` 中，与 Banner 逻辑一致。
 - 链接分享待处理列表清理时请使用 `FileShareState.clearPendingLinkShareDevices()` 以同步清理通知。
-- KMPNotifier 1.6.1 暂不支持系统通知动作按钮，允许/拒绝操作在 `NotificationScreen` 列表或详情页完成。
+- Android/iOS 支持系统通知点击与允许/拒绝按钮；JVM 的 macOS 通过原生通知 helper（UNUserNotificationCenter）展示通知并支持点击/动作回调；Windows/Linux 依赖托盘且仅保证通知点击；Web 端仅保证通知点击，动作按钮需要在通知详情页完成。

@@ -1,0 +1,13 @@
+## 1. Implementation
+- [x] 1.1 Replace KMPNotifier with platform-native notification implementations for all supported targets, including click handling and Allow/Reject actions where supported.
+- [x] 1.2 Create a notification factory to build request notifications (in-app and system) with consistent identifiers and metadata, keep it extensible for future kinds, and allow per-notification control of system dispatch.
+- [x] 1.3 Extend NotificationState with APIs to insert, update, and remove request notifications by request identifier.
+- [x] 1.4 Wire device connect/share request lifecycle to create and clear notifications, including timeout parity with banners.
+- [x] 1.5 Wire link-share pending device requests to create and clear notifications on allow/reject/timeout.
+- [x] 1.6 Update NotificationScreen and detail view to render request actions and invoke request handlers.
+- [x] 1.7 Dispatch system notifications with Allow/Reject actions and route taps to NotificationScreen detail using platform-native APIs.
+- [x] 1.8 Write developer documentation for adding/modifying notification types and factory configuration, including macOS native helper notes.
+- [ ] 1.9 Validation: trigger each request type and verify in-app notification, detail view, actions, system notification, and timeout behavior.
+- [x] 1.10 Implement a macOS native notification helper (Swift) with click/action callbacks.
+- [x] 1.11 Integrate the macOS helper with JVM LocalNotifier (spawn helper, send payloads, handle callbacks).
+- [x] 1.12 Package the macOS helper inside the desktop app resources and extract it at runtime.

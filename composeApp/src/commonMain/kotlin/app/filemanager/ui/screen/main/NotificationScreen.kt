@@ -956,6 +956,7 @@ data class NotificationDetailScreen(
                             requestedAt = requestedAt,
                             deviceName = info.deviceName
                         )
+                        navigator.pop()
                         return
                     }
                     val socketDevice = resolveSocketDevice(info.deviceId) ?: return
@@ -973,7 +974,7 @@ data class NotificationDetailScreen(
                                 pendingRoleRequest = PendingRoleRequest(socketDevice, result.pendingType)
                             }
 
-                            DeviceConnectActionResult.Completed -> Unit
+                            DeviceConnectActionResult.Completed -> navigator.pop()
                         }
                     }
                 }
@@ -992,13 +993,22 @@ data class NotificationDetailScreen(
                             database = database,
                             deviceState = deviceState
                         )
+                        navigator.pop()
                     }
                 }
 
                 RequestNotificationKind.LinkShare -> {
                     when (action) {
-                        RequestAction.Approve -> fileShareState.approveLinkShareDevice(info.deviceId)
-                        RequestAction.Reject -> fileShareState.rejectLinkShareDevice(info.deviceId)
+                        RequestAction.Approve -> {
+                            fileShareState.approveLinkShareDevice(info.deviceId)
+                            navigator.pop()
+                        }
+
+                        RequestAction.Reject -> {
+                            fileShareState.rejectLinkShareDevice(info.deviceId)
+                            navigator.pop()
+                        }
+
                         else -> Unit
                     }
                 }
@@ -1168,6 +1178,7 @@ data class NotificationDetailScreen(
                                     savePath = fileSimpleInfo?.path
                                 )
                                 pendingShareAutoApprove = null
+                                navigator.pop()
                             }
                         },
                         enabled = fileSimpleInfo != null
@@ -1225,6 +1236,7 @@ data class NotificationDetailScreen(
                                     roleId = roleId
                                 )
                                 pendingRoleRequest = null
+                                navigator.pop()
                             }
                         },
                         enabled = selectedRoleId != null
@@ -1243,6 +1255,7 @@ data class NotificationDetailScreen(
                                 deviceName = request.socketDevice.name
                             )
                             pendingRoleRequest = null
+                            navigator.pop()
                         }
                     ) {
                         Text("取消")

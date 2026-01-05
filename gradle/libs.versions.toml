@@ -15,7 +15,7 @@ compose = "1.9.3"
 composeHotReload = "1.0.0"
 compose-uitooling = "1.10.0"
 composeImageLoader = "1.10.0"
-compose-settings = "2.22.0"
+compose-settings = "2.23.0"
 datastore = "1.2.0"
 composenativetray = "1.0.4"
 jasypt = "1.9.3"
@@ -23,7 +23,6 @@ junit = "4.13.2"
 koin = "4.1.1"
 koin-compose = "4.1.1"
 kotlin = "2.3.0"
-kmpnotifier = "1.6.1"
 kotlinx-coroutines = "1.10.2"
 kotlinx-datetime = "0.7.1"
 kotlinx-serialization = "1.9.0"
@@ -96,7 +95,6 @@ koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
 koin-test = { module = "io.insert-koin:koin-test", version.ref = "koin" }
 koin-android = { module = "io.insert-koin:koin-android", version.ref = "koin" }
 koin-compose = { module = "io.insert-koin:koin-compose", version.ref = "koin-compose" }
-kmpnotifier = { module = "io.github.mirzemehdi:kmpnotifier", version.ref = "kmpnotifier" }
 sqlDelight-driver-sqlite = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "sqlDelight" }
 sqlDelight-driver-android = { module = "app.cash.sqldelight:android-driver", version.ref = "sqlDelight" }
 sqlDelight-driver-native = { module = "app.cash.sqldelight:native-driver", version.ref = "sqlDelight" }
