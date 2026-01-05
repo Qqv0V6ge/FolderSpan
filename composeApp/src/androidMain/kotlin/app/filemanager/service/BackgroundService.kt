@@ -13,7 +13,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat.startForeground
 import app.filemanager.MainActivity
 import app.filemanager.service.http.server.startFileShareService
 import app.filemanager.utils.LogKit
@@ -32,7 +31,9 @@ class BackgroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        startForegroundServiceCompat()
+        if (!startForegroundServiceCompat()) {
+            return
+        }
         acquireLocks()
 
         serviceScope.launch {
@@ -70,24 +71,38 @@ class BackgroundService : Service() {
         }
     }
 
-    private fun startForegroundServiceCompat() {
+    private fun startForegroundServiceCompat(): Boolean {
         val notification = createNotification()
 
-        when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
-                // Android 14+ (API 34+) - 需要指定前台服务类型
-                startForeground(notificationId, notification, FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            }
+        return try {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
+                    // Android 14+ (API 34+) - 需要指定前台服务类型
+                    startForeground(notificationId, notification, FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                }
 
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
-                // Android 10+ (API 29+) - 支持前台服务类型
-                startForeground(notificationId, notification, FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-            }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                    // Android 10+ (API 29+) - 支持前台服务类型
+                    startForeground(notificationId, notification, FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                }
 
-            else -> {
-                // Android 9 及以下 - 标准前台服务
-                startForeground(notificationId, notification)
+                else -> {
+                    // Android 9 及以下 - 标准前台服务
+                    startForeground(notificationId, notification)
+                }
             }
+            true
+        } catch (e: SecurityException) {
+            LogKit.e("前台服务启动失败: ${e.message}", e)
+            stopSelf()
+            false
+        } catch (e: RuntimeException) {
+            if (e.javaClass.name == FGS_START_NOT_ALLOWED_EXCEPTION) {
+                LogKit.w("前台服务启动受限，停止服务: ${e.message}", e)
+                stopSelf()
+                return false
+            }
+            throw e
         }
     }
 
@@ -176,6 +191,8 @@ class BackgroundService : Service() {
 
     companion object {
         private const val FOREGROUND_SERVICE_TYPE_DATA_SYNC = 1
+        private const val FGS_START_NOT_ALLOWED_EXCEPTION =
+            "android.app.ForegroundServiceStartNotAllowedException"
 
         fun start(context: Context) {
             val intent = Intent(context, BackgroundService::class.java)
