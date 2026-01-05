@@ -21,19 +21,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.filemanager.data.file.FileFilterType
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.main.DeviceConnectType
+import app.filemanager.data.main.Local
+import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.pushSafe
+import app.filemanager.extensions.timestampToLocalDateTime
 import app.filemanager.notification.DeviceConnectActionResult
 import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.notification.RequestNotificationKind
 import app.filemanager.notification.handleDeviceConnectRequest
 import app.filemanager.notification.handleDeviceShareRequest
+import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
-import app.filemanager.data.main.DeviceConnectType
-import app.filemanager.db.FileManagerDatabase
-import app.filemanager.extensions.timestampToLocalDateTime
+import app.filemanager.ui.components.FileSelector
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.file.FileShareState
+import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.Notification
 import app.filemanager.ui.state.main.NotificationState
+import app.filemanager.ui.state.main.NotificationType
+import app.filemanager.utils.PathUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -46,7 +55,7 @@ class NotificationScreen(private val openRequestId: String? = null) : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val notificationState = koinInject<NotificationState>()
-        val deviceState = koinInject<app.filemanager.ui.state.main.DeviceState>()
+        val deviceState = koinInject<DeviceState>()
         val fileShareState = koinInject<FileShareState>()
         val database = koinInject<FileManagerDatabase>()
         val roleState = koinInject<DeviceRoleState>()
@@ -55,7 +64,7 @@ class NotificationScreen(private val openRequestId: String? = null) : Screen {
         var selectedFilter by remember { mutableStateOf<Boolean?>(null) } // null=全部, false=未读, true=已读
         var selectionMode by remember { mutableStateOf(false) }
         var selectedNotifications by remember { mutableStateOf(setOf<Long>()) }
-        var checkedNotification by remember { mutableStateOf<app.filemanager.ui.state.main.Notification?>(null) }
+        var checkedNotification by remember { mutableStateOf<Notification?>(null) }
         var pendingRoleRequest by remember { mutableStateOf<PendingRoleRequest?>(null) }
         var pendingShareAutoApprove by remember { mutableStateOf<PendingShareAutoApprove?>(null) }
         var pendingOpenRequestId by remember { mutableStateOf(openRequestId) }
@@ -88,7 +97,7 @@ class NotificationScreen(private val openRequestId: String? = null) : Screen {
         val unreadCount = notifications.count { !it.isRead }
         val readCount = notifications.count { it.isRead }
 
-        fun resolveSocketDevice(deviceId: String): app.filemanager.service.data.SocketDevice? {
+        fun resolveSocketDevice(deviceId: String): SocketDevice? {
             return deviceState.socketDevices.firstOrNull { it.id == deviceId }
         }
 
@@ -393,17 +402,17 @@ class NotificationScreen(private val openRequestId: String? = null) : Screen {
         }
 
         if (pendingShareAutoApprove != null) {
-            var fileSimpleInfo by remember { mutableStateOf<app.filemanager.data.file.FileSimpleInfo?>(null) }
+            var fileSimpleInfo by remember { mutableStateOf<FileSimpleInfo?>(null) }
             val targetDevice = pendingShareAutoApprove?.socketDevice
             AlertDialog(
                 title = { Text("请选择要保存的目录") },
                 text = {
-                    app.filemanager.ui.components.FileSelector(
-                        deskType = app.filemanager.data.main.Local(),
-                        openPath = app.filemanager.utils.PathUtils.getHomePath(),
+                    FileSelector(
+                        deskType = Local(),
+                        openPath = PathUtils.getHomePath(),
                         defaultCheckedFiles = fileSimpleInfo?.let { listOf(it) } ?: emptyList(),
                         isSingleSelection = true,
-                        fileFilterTypes = arrayOf(app.filemanager.data.file.FileFilterType.Folder),
+                        fileFilterTypes = arrayOf(FileFilterType.Folder),
                         onFilesSelected = {
                             fileSimpleInfo = null
                             if (it.isNotEmpty()) {
@@ -528,12 +537,12 @@ private data class RequestNotificationInfo(
 )
 
 private data class PendingRoleRequest(
-    val socketDevice: app.filemanager.service.data.SocketDevice,
+    val socketDevice: SocketDevice,
     val connectionType: DeviceConnectType
 )
 
 private data class PendingShareAutoApprove(
-    val socketDevice: app.filemanager.service.data.SocketDevice
+    val socketDevice: SocketDevice
 )
 
 private enum class RequestAction {
@@ -552,7 +561,7 @@ private fun RequestAction.toConnectType(): DeviceConnectType? {
     }
 }
 
-private fun app.filemanager.ui.state.main.Notification.toRequestInfo(): RequestNotificationInfo? {
+private fun Notification.toRequestInfo(): RequestNotificationInfo? {
     val requestId = metadata[RequestNotificationFactory.META_REQUEST_ID] ?: return null
     val kindName = metadata[RequestNotificationFactory.META_REQUEST_KIND] ?: return null
     val kind = runCatching { RequestNotificationKind.valueOf(kindName) }.getOrNull() ?: return null
@@ -564,7 +573,7 @@ private fun app.filemanager.ui.state.main.Notification.toRequestInfo(): RequestN
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NotificationItem(
-    notification: app.filemanager.ui.state.main.Notification,
+    notification: Notification,
     requestInfo: RequestNotificationInfo?,
     selected: Boolean,
     selectionMode: Boolean,
@@ -582,11 +591,11 @@ private fun NotificationItem(
     }
 
     val iconColor = when (notification.type) {
-        app.filemanager.ui.state.main.NotificationType.Info -> colorScheme.primary
-        app.filemanager.ui.state.main.NotificationType.Warning -> colorScheme.tertiary
-        app.filemanager.ui.state.main.NotificationType.Error -> colorScheme.error
-        app.filemanager.ui.state.main.NotificationType.Success -> colorScheme.primary
-        app.filemanager.ui.state.main.NotificationType.Promotion -> colorScheme.secondary
+        NotificationType.Info -> colorScheme.primary
+        NotificationType.Warning -> colorScheme.tertiary
+        NotificationType.Error -> colorScheme.error
+        NotificationType.Success -> colorScheme.primary
+        NotificationType.Promotion -> colorScheme.secondary
     }
 
     Card(
@@ -883,7 +892,7 @@ private fun formatTimestamp(timestamp: Long): String {
 
 @OptIn(kotlin.time.ExperimentalTime::class)
 private fun buildNotificationMessage(
-    notification: app.filemanager.ui.state.main.Notification,
+    notification: Notification,
     requestInfo: RequestNotificationInfo?
 ): String {
     val autoRejectHint = requestInfo?.let { buildAutoRejectHint(it, notification.timestamp) }
@@ -915,14 +924,14 @@ private fun buildAutoRejectHint(
 
 // 通知详情页面
 data class NotificationDetailScreen(
-    val notification: app.filemanager.ui.state.main.Notification
+    val notification: Notification
 ) : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val notificationState = koinInject<NotificationState>()
-        val deviceState = koinInject<app.filemanager.ui.state.main.DeviceState>()
+        val deviceState = koinInject<DeviceState>()
         val fileShareState = koinInject<FileShareState>()
         val database = koinInject<FileManagerDatabase>()
         val roleState = koinInject<DeviceRoleState>()
@@ -931,7 +940,7 @@ data class NotificationDetailScreen(
         var pendingShareAutoApprove by remember { mutableStateOf<PendingShareAutoApprove?>(null) }
         val requestInfo = notification.toRequestInfo()
 
-        fun resolveSocketDevice(deviceId: String): app.filemanager.service.data.SocketDevice? {
+        fun resolveSocketDevice(deviceId: String): SocketDevice? {
             return deviceState.socketDevices.firstOrNull { it.id == deviceId }
         }
 
@@ -1032,11 +1041,11 @@ data class NotificationDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     val iconColor = when (notification.type) {
-                        app.filemanager.ui.state.main.NotificationType.Info -> colorScheme.primary
-                        app.filemanager.ui.state.main.NotificationType.Warning -> colorScheme.tertiary
-                        app.filemanager.ui.state.main.NotificationType.Error -> colorScheme.error
-                        app.filemanager.ui.state.main.NotificationType.Success -> colorScheme.primary
-                        app.filemanager.ui.state.main.NotificationType.Promotion -> colorScheme.secondary
+                        NotificationType.Info -> colorScheme.primary
+                        NotificationType.Warning -> colorScheme.tertiary
+                        NotificationType.Error -> colorScheme.error
+                        NotificationType.Success -> colorScheme.primary
+                        NotificationType.Promotion -> colorScheme.secondary
                     }
 
                     Surface(
@@ -1126,17 +1135,17 @@ data class NotificationDetailScreen(
         }
 
         if (pendingShareAutoApprove != null) {
-            var fileSimpleInfo by remember { mutableStateOf<app.filemanager.data.file.FileSimpleInfo?>(null) }
+            var fileSimpleInfo by remember { mutableStateOf<FileSimpleInfo?>(null) }
             val targetDevice = pendingShareAutoApprove?.socketDevice
             AlertDialog(
                 title = { Text("请选择要保存的目录") },
                 text = {
-                    app.filemanager.ui.components.FileSelector(
-                        deskType = app.filemanager.data.main.Local(),
-                        openPath = app.filemanager.utils.PathUtils.getHomePath(),
+                    FileSelector(
+                        deskType = Local(),
+                        openPath = PathUtils.getHomePath(),
                         defaultCheckedFiles = fileSimpleInfo?.let { listOf(it) } ?: emptyList(),
                         isSingleSelection = true,
-                        fileFilterTypes = arrayOf(app.filemanager.data.file.FileFilterType.Folder),
+                        fileFilterTypes = arrayOf(FileFilterType.Folder),
                         onFilesSelected = {
                             fileSimpleInfo = null
                             if (it.isNotEmpty()) {

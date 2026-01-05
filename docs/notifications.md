@@ -1,0 +1,39 @@
+# 通知开发说明
+
+本文说明如何新增/修改通知类型，以及如何控制系统通知分发。
+
+## 现有入口
+- 请求类通知由 `RequestNotificationFactory` 生成，`RequestNotificationDispatcher` 负责写入 `NotificationState` 并触发系统通知。
+- 设备连接/设备分享请求：在 `DeviceState.updateConnectionRequest` / `DeviceState.updateShareRequest` 中创建通知。
+- 链接分享请求：在 `FileShareState.addPendingLinkShareDevice` 中创建通知。
+- 系统通知点击：由 `NotificationDeepLinkHandler` 路由到 `NotificationScreen` 详情页。
+
+## 新增请求类通知
+1. 在 `RequestNotificationKind` 中新增枚举值。
+2. 在 `RequestNotificationFactory` 中新增构建函数（标题、消息、分类、metadata）。
+3. 调用 `RequestNotificationDispatcher.post(...)` 写入通知并发送系统通知。
+4. 在 `NotificationScreen` 中完善 `toRequestInfo()` 解析与动作处理逻辑（如需要动作按钮）。
+
+## 新增非请求类通知
+1. 使用 `RequestNotificationFactory.buildCustomNotification(...)` 构建通知。
+2. 通过 `RequestNotificationDispatcher.post(...)` 写入通知。
+3. 若需要系统通知，保持 `NotificationFactoryConfig.sendSystemNotification = true`。
+
+## 系统通知分发配置
+- `NotificationFactoryConfig` 控制是否发送系统通知。
+- 默认 `sendSystemNotification = true`，如需禁用，请在构建通知时传入 `NotificationFactoryConfig(false)`。
+
+## 元数据约定
+请求类通知默认包含：
+- `request_id`：请求唯一标识（request kind + device id）
+- `request_kind`：请求类型
+- `device_id` / `device_name`
+
+## 平台初始化
+- `initializeNotifications()` 在 `App()` 中调用，内部基于平台进行初始化。
+- Android 需在 `MainActivity` 中调用 `NotifierManager.onCreateOrOnNewIntent(intent)` 以接收点击事件。
+
+## 注意事项
+- 请求超时处理位于 `DeviceState` 中，与 Banner 逻辑一致。
+- 链接分享待处理列表清理时请使用 `FileShareState.clearPendingLinkShareDevices()` 以同步清理通知。
+- KMPNotifier 1.6.1 暂不支持系统通知动作按钮，允许/拒绝操作在 `NotificationScreen` 列表或详情页完成。
