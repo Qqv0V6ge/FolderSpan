@@ -995,7 +995,7 @@ class HttpShareWebSocketSessionHandler(
     private fun removeDeviceState(predicate: (Device) -> Boolean) {
         val authorizedKeys = fileShareState.authorizedLinkShareDevices.keys.filter(predicate)
         authorizedKeys.forEach { fileShareState.authorizedLinkShareDevices.remove(it) }
-        fileShareState.pendingLinkShareDevices.removeAll(predicate)
+        fileShareState.removePendingLinkShareDevices(predicate)
         fileShareState.rejectedLinkShareDevices.removeAll(predicate)
         val logKeys = fileShareState.deviceRequestLog.keys.filter(predicate)
         logKeys.forEach { fileShareState.deviceRequestLog.remove(it) }

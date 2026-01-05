@@ -8,10 +8,15 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.getSubnetIps
 import app.filemanager.extensions.isSame24Subnet
 import app.filemanager.getSocketDevice
+import app.filemanager.notification.NotificationFactoryConfig
+import app.filemanager.notification.RequestNotificationDispatcher
+import app.filemanager.notification.RequestNotificationFactory
+import app.filemanager.notification.RequestNotificationKind
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.Fail
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
@@ -39,12 +44,17 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import app.filemanager.utils.serializer.SocketDeviceSerializer
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 class DeviceState : KoinComponent {
     private val database by inject<FileManagerDatabase>()
-    private val mainState by inject<MainState>()
     private val fileShareState = inject<FileShareState>()
+    private val notificationState by inject<NotificationState>()
     private val mainScope = MainScope()
+    private val notificationConfig = NotificationFactoryConfig()
+    private val connectionTimeoutJobs = mutableMapOf<String, Job>()
+    private val shareTimeoutJobs = mutableMapOf<String, Job>()
     private val client = HttpClient {
         expectSuccess = false
         install(HttpTimeout) {
@@ -75,6 +85,29 @@ class DeviceState : KoinComponent {
 
     // Map<设备id, Pair<设备链接类型, 结束倒计时>>
     val connectionRequest = mutableStateMapOf<String, Pair<DeviceConnectType, Long>>()
+
+    @OptIn(ExperimentalTime::class)
+    fun updateConnectionRequest(
+        deviceId: String,
+        connectionType: DeviceConnectType,
+        requestedAt: Long,
+        deviceName: String? = null
+    ) {
+        connectionRequest[deviceId] = Pair(connectionType, requestedAt)
+        if (connectionType == DeviceConnectType.WAITING) {
+            scheduleConnectionTimeout(deviceId, requestedAt)
+            postConnectionRequestNotification(deviceId, deviceName, requestedAt)
+        } else {
+            clearConnectionTimeout(deviceId)
+            clearConnectionRequestNotification(deviceId)
+        }
+    }
+
+    fun removeConnectionRequest(deviceId: String) {
+        connectionRequest.remove(deviceId)
+        clearConnectionTimeout(deviceId)
+        clearConnectionRequestNotification(deviceId)
+    }
 
     // 管理每台设备的心跳任务
     private val heartbeatJobs = mutableMapOf<String, Job>()
@@ -256,6 +289,29 @@ class DeviceState : KoinComponent {
     // Map<设备id, Pair<设备链接类型, 结束倒计时>>
     val shareRequest = mutableStateMapOf<String, Pair<DeviceConnectType, Long>>()
 
+    @OptIn(ExperimentalTime::class)
+    fun updateShareRequest(
+        deviceId: String,
+        connectionType: DeviceConnectType,
+        requestedAt: Long,
+        deviceName: String? = null
+    ) {
+        shareRequest[deviceId] = Pair(connectionType, requestedAt)
+        if (connectionType == DeviceConnectType.WAITING) {
+            scheduleShareTimeout(deviceId, requestedAt)
+            postShareRequestNotification(deviceId, deviceName, requestedAt)
+        } else {
+            clearShareTimeout(deviceId)
+            clearShareRequestNotification(deviceId)
+        }
+    }
+
+    fun removeShareRequest(deviceId: String) {
+        shareRequest.remove(deviceId)
+        clearShareTimeout(deviceId)
+        clearShareRequestNotification(deviceId)
+    }
+
     // 允许远程设备连接分享服务
     val allowDeviceShareConnection = mutableSetOf<String>()
 
@@ -264,6 +320,97 @@ class DeviceState : KoinComponent {
 
     // 设备分享会话任务
     private val shareJobs = mutableMapOf<String, Job>()
+
+    private fun resolveDeviceName(deviceId: String, deviceName: String?): String {
+        return deviceName
+            ?: socketDevices.firstOrNull { it.id == deviceId }?.name
+            ?: deviceId
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private fun postConnectionRequestNotification(deviceId: String, deviceName: String?, requestedAt: Long) {
+        val resolvedName = resolveDeviceName(deviceId, deviceName)
+        val bundle = RequestNotificationFactory.buildDeviceConnectNotification(
+            deviceId = deviceId,
+            deviceName = resolvedName,
+            timestamp = requestedAt,
+            config = notificationConfig
+        )
+        RequestNotificationDispatcher.post(notificationState, bundle)
+    }
+
+    private fun clearConnectionRequestNotification(deviceId: String) {
+        val requestId = RequestNotificationFactory.requestId(RequestNotificationKind.DeviceConnect, deviceId)
+        RequestNotificationDispatcher.remove(notificationState, requestId)
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private fun postShareRequestNotification(deviceId: String, deviceName: String?, requestedAt: Long) {
+        val resolvedName = resolveDeviceName(deviceId, deviceName)
+        val bundle = RequestNotificationFactory.buildDeviceShareNotification(
+            deviceId = deviceId,
+            deviceName = resolvedName,
+            timestamp = requestedAt,
+            config = notificationConfig
+        )
+        RequestNotificationDispatcher.post(notificationState, bundle)
+    }
+
+    private fun clearShareRequestNotification(deviceId: String) {
+        val requestId = RequestNotificationFactory.requestId(RequestNotificationKind.DeviceShare, deviceId)
+        RequestNotificationDispatcher.remove(notificationState, requestId)
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private fun scheduleConnectionTimeout(deviceId: String, requestedAt: Long) {
+        connectionTimeoutJobs.remove(deviceId)?.cancel()
+        val deadline = requestedAt + CONNECT_TIMEOUT * 1000L
+        connectionTimeoutJobs[deviceId] = mainScope.launch {
+            while (connectionRequest[deviceId]?.first == DeviceConnectType.WAITING) {
+                val remaining = deadline - Clock.System.now().toEpochMilliseconds()
+                if (remaining <= 0) {
+                    connectionRequest[deviceId] = Pair(
+                        DeviceConnectType.REJECTED,
+                        Clock.System.now().toEpochMilliseconds()
+                    )
+                    clearConnectionRequestNotification(deviceId)
+                    break
+                }
+                delay(1000)
+            }
+            clearConnectionTimeout(deviceId)
+        }
+    }
+
+    private fun clearConnectionTimeout(deviceId: String) {
+        connectionTimeoutJobs.remove(deviceId)?.cancel()
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private fun scheduleShareTimeout(deviceId: String, requestedAt: Long) {
+        shareTimeoutJobs.remove(deviceId)?.cancel()
+        val deadline = requestedAt + CONNECT_TIMEOUT * 1000L
+        shareTimeoutJobs[deviceId] = mainScope.launch {
+            while (shareRequest[deviceId]?.first == DeviceConnectType.WAITING) {
+                val remaining = deadline - Clock.System.now().toEpochMilliseconds()
+                if (remaining <= 0) {
+                    shareRequest[deviceId] = Pair(
+                        DeviceConnectType.REJECTED,
+                        Clock.System.now().toEpochMilliseconds()
+                    )
+                    shareConnectionStates[deviceId] = FileShareStatus.REJECTED
+                    clearShareRequestNotification(deviceId)
+                    break
+                }
+                delay(1000)
+            }
+            clearShareTimeout(deviceId)
+        }
+    }
+
+    private fun clearShareTimeout(deviceId: String) {
+        shareTimeoutJobs.remove(deviceId)?.cancel()
+    }
 
     @OptIn(ExperimentalSerializationApi::class)
     fun share(device: SocketDevice) {

@@ -187,7 +187,12 @@ fun Route.deviceRoutes(): KoinComponent {
 
                                 APPROVED, REJECTED -> {
                                     LogKit.d("设备 ${device.id} 待人工确认，进入等待队列")
-                                    deviceState.connectionRequest[device.id] = Pair(WAITING, Clock.System.now().toEpochMilliseconds())
+                                    deviceState.updateConnectionRequest(
+                                        deviceId = device.id,
+                                        connectionType = WAITING,
+                                        requestedAt = Clock.System.now().toEpochMilliseconds(),
+                                        deviceName = device.name
+                                    )
                                     // 通过ID去重复
                                     if (deviceState.socketDevices.none { it.id == device.id }) {
                                         deviceState.socketDevices.add(
@@ -224,7 +229,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                         call.respondProtobuf(result)
                                     } catch (e: Exception) {
                                         LogKit.w("设备 ${device.id} 连接被拒绝或超时: ${e.message}")
-                                        deviceState.connectionRequest.remove(device.id)
+                                        deviceState.removeConnectionRequest(device.id)
                                         call.respondProtobuf(DeviceConnectResponse(REJECTED, ""))
                                     }
                                 }
@@ -236,7 +241,12 @@ fun Route.deviceRoutes(): KoinComponent {
                                 DeviceCategory.SERVER
                             ).await()
                         } else {
-                            deviceState.connectionRequest[device.id] = Pair(WAITING, Clock.System.now().toEpochMilliseconds())
+                            deviceState.updateConnectionRequest(
+                                deviceId = device.id,
+                                connectionType = WAITING,
+                                requestedAt = Clock.System.now().toEpochMilliseconds(),
+                                deviceName = device.name
+                            )
                             // 通过ID去重复
                             if (deviceState.socketDevices.none { it.id == device.id }) {
                                 val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
@@ -288,7 +298,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                 call.respondProtobuf(result)
                             } catch (e: Exception) {
                                 LogKit.w("设备 ${device.id} 连接被拒绝或超时: ${e.message}")
-                                deviceState.connectionRequest.remove(device.id)
+                                deviceState.removeConnectionRequest(device.id)
                                 call.respondProtobuf(DeviceConnectResponse(REJECTED, ""))
                             }
                         }

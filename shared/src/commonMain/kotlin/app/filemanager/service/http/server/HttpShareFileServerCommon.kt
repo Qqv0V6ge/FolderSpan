@@ -191,7 +191,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                                 // 清理等待列表中可能存在的相同 host 设备
                                 val toRemove = fileShareState.pendingLinkShareDevices.filter { it.hasSameHost(clientRequest) }
                                 if (toRemove.isNotEmpty()) {
-                                    fileShareState.pendingLinkShareDevices.removeAll(toRemove.toSet())
+                                    fileShareState.removePendingLinkShareDevices(toRemove)
                                 }
                                 return@onCall
                             }
@@ -209,7 +209,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                             !fileShareState.pendingLinkShareDevices.contains(clientRequest) &&
                             !fileShareState.authorizedLinkShareDevices.containsKey(clientRequest)
                         ) {
-                            fileShareState.pendingLinkShareDevices.add(clientRequest)
+                            fileShareState.addPendingLinkShareDevice(clientRequest)
                             LogKit.d("加入待授权列表: $clientRequest")
                         }
 
@@ -232,7 +232,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                                 return@onCall
                             } else {
                                 LogKit.d("链接分享密码验证通过")
-                                fileShareState.pendingLinkShareDevices.remove(clientRequest)
+                                fileShareState.removePendingLinkShareDevice(clientRequest.id)
                                 fileShareState.authorizedLinkShareDevices[clientRequest] =
                                     Pair(SettingsUtils.easyFileShare.getHideFile(), fileShareState.files.toList())
                             }

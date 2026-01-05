@@ -29,7 +29,7 @@ fun ApplicationCall.resolveLinkShareAuth(
             fileShareState.authorizedLinkShareDevices[device] = sameHostAuthorized.value
             val toRemove = fileShareState.pendingLinkShareDevices.filter { it.hasSameHost(device) }
             if (toRemove.isNotEmpty()) {
-                fileShareState.pendingLinkShareDevices.removeAll(toRemove.toSet())
+                fileShareState.removePendingLinkShareDevices(toRemove)
             }
             return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized(device, sameHostAuthorized.value)
         }
@@ -45,7 +45,7 @@ fun ApplicationCall.resolveLinkShareAuth(
         !fileShareState.pendingLinkShareDevices.contains(device) &&
         !fileShareState.authorizedLinkShareDevices.containsKey(device)
     ) {
-        fileShareState.pendingLinkShareDevices.add(device)
+        fileShareState.addPendingLinkShareDevice(device)
     }
 
     val connectPassword = fileShareState.connectPassword.value
@@ -54,7 +54,7 @@ fun ApplicationCall.resolveLinkShareAuth(
         if (incomingPassword != connectPassword) {
             return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.PasswordRequired(device)
         } else {
-            fileShareState.pendingLinkShareDevices.remove(device)
+            fileShareState.removePendingLinkShareDevice(device.id)
             fileShareState.authorizedLinkShareDevices[device] =
                 Pair(SettingsUtils.easyFileShare.getHideFile(), fileShareState.files.toList())
             return _root_ide_package_.app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized(device, fileShareState.authorizedLinkShareDevices[device]!!)

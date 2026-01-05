@@ -10,6 +10,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import app.filemanager.data.main.DeviceType
+import app.filemanager.notification.NotificationDeepLinkHandler
+import app.filemanager.notification.initializeNotifications
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
@@ -105,6 +107,11 @@ fun App() {
                 MainScreen(windowSizeClass)
             }
         }
+    }
+
+    LaunchedEffect(Unit) {
+        initializeNotifications()
+        NotificationDeepLinkHandler.register(mainState)
     }
 
     LaunchedEffect(Unit) {

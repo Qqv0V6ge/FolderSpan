@@ -1,0 +1,187 @@
+package app.filemanager.notification
+
+import app.filemanager.ui.state.main.Notification
+import app.filemanager.ui.state.main.NotificationType
+import kotlin.math.absoluteValue
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+enum class RequestNotificationKind {
+    DeviceConnect,
+    DeviceShare,
+    LinkShare
+}
+
+data class NotificationFactoryConfig(
+    val sendSystemNotification: Boolean = true
+)
+
+data class SystemNotificationPayload(
+    val id: Int,
+    val title: String,
+    val body: String,
+    val payloadData: Map<String, String>
+)
+
+data class RequestNotificationBundle(
+    val requestId: String,
+    val notification: Notification,
+    val systemNotification: SystemNotificationPayload?
+)
+
+object RequestNotificationFactory {
+    const val META_REQUEST_ID = "request_id"
+    const val META_REQUEST_KIND = "request_kind"
+    const val META_DEVICE_ID = "device_id"
+    const val META_DEVICE_NAME = "device_name"
+    const val META_NOTIFICATION_KIND = "notification_kind"
+
+    fun requestId(kind: RequestNotificationKind, deviceId: String): String {
+        return "${kind.name}:$deviceId"
+    }
+
+    fun notificationIdFor(requestId: String): Long {
+        return stableIntId(requestId).toLong()
+    }
+
+    fun systemNotificationIdFor(requestId: String): Int {
+        return stableIntId(requestId)
+    }
+
+    @OptIn(ExperimentalTime::class)
+    fun buildDeviceConnectNotification(
+        deviceId: String,
+        deviceName: String,
+        timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        config: NotificationFactoryConfig = NotificationFactoryConfig()
+    ): RequestNotificationBundle {
+        return buildRequestNotification(
+            kind = RequestNotificationKind.DeviceConnect,
+            deviceId = deviceId,
+            deviceName = deviceName,
+            title = "设备连接请求",
+            message = "$deviceName 请求与您建立连接。",
+            category = "设备",
+            type = NotificationType.Info,
+            timestamp = timestamp,
+            config = config
+        )
+    }
+
+    @OptIn(ExperimentalTime::class)
+    fun buildDeviceShareNotification(
+        deviceId: String,
+        deviceName: String,
+        timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        config: NotificationFactoryConfig = NotificationFactoryConfig()
+    ): RequestNotificationBundle {
+        return buildRequestNotification(
+            kind = RequestNotificationKind.DeviceShare,
+            deviceId = deviceId,
+            deviceName = deviceName,
+            title = "设备分享请求",
+            message = "$deviceName 请求向您发送文件或文件夹。",
+            category = "分享",
+            type = NotificationType.Info,
+            timestamp = timestamp,
+            config = config
+        )
+    }
+
+    @OptIn(ExperimentalTime::class)
+    fun buildLinkShareNotification(
+        deviceId: String,
+        deviceName: String,
+        timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        config: NotificationFactoryConfig = NotificationFactoryConfig()
+    ): RequestNotificationBundle {
+        return buildRequestNotification(
+            kind = RequestNotificationKind.LinkShare,
+            deviceId = deviceId,
+            deviceName = deviceName,
+            title = "链接访问请求",
+            message = "$deviceName 请求通过链接访问分享内容。",
+            category = "分享",
+            type = NotificationType.Info,
+            timestamp = timestamp,
+            config = config
+        )
+    }
+
+    @OptIn(ExperimentalTime::class)
+    fun buildCustomNotification(
+        kind: String,
+        title: String,
+        message: String,
+        type: NotificationType = NotificationType.Info,
+        category: String = "",
+        metadata: Map<String, String> = emptyMap(),
+        timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        config: NotificationFactoryConfig = NotificationFactoryConfig()
+    ): RequestNotificationBundle {
+        val requestId = "custom:$kind:${timestamp}"
+        val mergedMetadata = metadata + mapOf(META_NOTIFICATION_KIND to kind)
+        val notification = Notification(
+            id = notificationIdFor(requestId),
+            title = title,
+            message = message,
+            timestamp = timestamp,
+            type = type,
+            category = category,
+            metadata = mergedMetadata
+        )
+        val systemNotification = if (config.sendSystemNotification) {
+            SystemNotificationPayload(
+                id = systemNotificationIdFor(requestId),
+                title = title,
+                body = message,
+                payloadData = mergedMetadata + (META_REQUEST_ID to requestId)
+            )
+        } else null
+        return RequestNotificationBundle(requestId, notification, systemNotification)
+    }
+
+    private fun buildRequestNotification(
+        kind: RequestNotificationKind,
+        deviceId: String,
+        deviceName: String,
+        title: String,
+        message: String,
+        category: String,
+        type: NotificationType,
+        timestamp: Long,
+        config: NotificationFactoryConfig
+    ): RequestNotificationBundle {
+        val requestId = requestId(kind, deviceId)
+        val metadata = mapOf(
+            META_REQUEST_ID to requestId,
+            META_REQUEST_KIND to kind.name,
+            META_DEVICE_ID to deviceId,
+            META_DEVICE_NAME to deviceName,
+            META_NOTIFICATION_KIND to kind.name
+        )
+        val notification = Notification(
+            id = notificationIdFor(requestId),
+            title = title,
+            message = message,
+            timestamp = timestamp,
+            type = type,
+            category = category,
+            metadata = metadata
+        )
+        val systemNotification = if (config.sendSystemNotification) {
+            SystemNotificationPayload(
+                id = systemNotificationIdFor(requestId),
+                title = title,
+                body = message,
+                payloadData = metadata
+            )
+        } else null
+        return RequestNotificationBundle(requestId, notification, systemNotification)
+    }
+
+    private fun stableIntId(input: String): Int {
+        val hash = input.hashCode()
+        return if (hash == Int.MIN_VALUE) 0 else hash.absoluteValue
+    }
+}

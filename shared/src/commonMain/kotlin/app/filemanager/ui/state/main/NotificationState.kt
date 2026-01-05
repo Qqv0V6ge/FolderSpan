@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.graphics.vector.ImageVector
+import app.filemanager.notification.RequestNotificationFactory
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -131,6 +132,29 @@ class NotificationState {
 
     private fun incrementRevision() {
         revision += 1
+    }
+
+    fun upsert(notification: Notification) {
+        val index = notificationList.indexOfFirst { it.id == notification.id }
+        if (index >= 0) {
+            if (notificationList[index] != notification) {
+                notificationList[index] = notification
+                incrementRevision()
+            }
+            return
+        }
+        notificationList.add(0, notification)
+        incrementRevision()
+    }
+
+    fun removeByRequestId(requestId: String) {
+        val targetId = RequestNotificationFactory.notificationIdFor(requestId)
+        delete(targetId)
+    }
+
+    fun findByRequestId(requestId: String): Notification? {
+        val targetId = RequestNotificationFactory.notificationIdFor(requestId)
+        return notificationList.firstOrNull { it.id == targetId }
     }
 }
 

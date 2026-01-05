@@ -77,20 +77,11 @@ fun ApplicationScope.FileManagerTray(
     }
 
     fun approvePendingLinkDevice(device: Device) {
-        val defaults = fileShareState.resolveLinkShareDefaults()
-        fileShareState.pendingLinkShareDevices.remove(device)
-        fileShareState.authorizedLinkShareDevices[device] = Pair(defaults.allowHidden, defaults.files)
+        fileShareState.approveLinkShareDevice(device.id)
     }
 
     fun rejectPendingLinkDevice(device: Device) {
-        val removedAuthorized = fileShareState.authorizedLinkShareDevices.remove(device)
-        fileShareState.pendingLinkShareDevices.remove(device)
-        if (!fileShareState.rejectedLinkShareDevices.contains(device)) {
-            fileShareState.rejectedLinkShareDevices.add(device)
-        }
-        if (removedAuthorized != null) {
-            clearDeviceAccessLog(device)
-        }
+        fileShareState.rejectLinkShareDevice(device.id)
     }
 
     fun rejectAuthorizedLinkDevice(device: Device) {
@@ -334,7 +325,7 @@ fun ApplicationScope.FileManagerTray(
                             isStoppingService = true
                             httpShareFileServer.stop()
                             fileShareState.authorizedLinkShareDevices.clear()
-                            fileShareState.pendingLinkShareDevices.clear()
+                            fileShareState.clearPendingLinkShareDevices()
                             fileShareState.rejectedLinkShareDevices.clear()
                             isStoppingService = false
                         }

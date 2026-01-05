@@ -7,6 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Device
+import app.filemanager.notification.NotificationFactoryConfig
+import app.filemanager.notification.RequestNotificationDispatcher
+import app.filemanager.notification.RequestNotificationFactory
+import app.filemanager.notification.RequestNotificationKind
 import app.filemanager.utils.DeviceRequestLogUtils
 import app.filemanager.extensions.randomString
 import app.filemanager.utils.FileUtils
@@ -15,8 +19,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
-class FileShareState {
+class FileShareState : KoinComponent {
+    private val notificationState by inject<app.filemanager.ui.state.main.NotificationState>()
+    private val notificationConfig = NotificationFactoryConfig()
     val files = mutableStateListOf<FileSimpleInfo>()
 
     val checkedFiles = mutableStateListOf<FileSimpleInfo>()
@@ -52,6 +62,62 @@ class FileShareState {
 
     // 被拒绝通过链接访问文件的设备
     val rejectedLinkShareDevices = mutableStateListOf<Device>()
+
+    @OptIn(ExperimentalTime::class)
+    fun addPendingLinkShareDevice(
+        device: Device,
+        config: NotificationFactoryConfig = notificationConfig
+    ) {
+        if (pendingLinkShareDevices.any { it.id == device.id }) return
+        pendingLinkShareDevices.add(device)
+        val bundle = RequestNotificationFactory.buildLinkShareNotification(
+            deviceId = device.id,
+            deviceName = device.name,
+            timestamp = Clock.System.now().toEpochMilliseconds(),
+            config = config
+        )
+        RequestNotificationDispatcher.post(notificationState, bundle)
+    }
+
+    fun approveLinkShareDevice(deviceId: String) {
+        val device = pendingLinkShareDevices.firstOrNull { it.id == deviceId } ?: return
+        val defaults = resolveLinkShareDefaults()
+        pendingLinkShareDevices.removeAll { it.id == deviceId }
+        authorizedLinkShareDevices[device] = Pair(defaults.allowHidden, defaults.files)
+        clearLinkShareRequestNotification(deviceId)
+    }
+
+    fun rejectLinkShareDevice(deviceId: String) {
+        val device = pendingLinkShareDevices.firstOrNull { it.id == deviceId }
+        if (device != null) {
+            authorizedLinkShareDevices.remove(device)
+        }
+        pendingLinkShareDevices.removeAll { it.id == deviceId }
+        if (device != null && rejectedLinkShareDevices.none { it.id == device.id }) {
+            rejectedLinkShareDevices.add(device)
+        }
+        clearLinkShareRequestNotification(deviceId)
+    }
+
+    fun removePendingLinkShareDevices(devices: Collection<Device>) {
+        devices.forEach { removePendingLinkShareDevice(it.id) }
+    }
+
+    fun removePendingLinkShareDevices(predicate: (Device) -> Boolean) {
+        val toRemove = pendingLinkShareDevices.filter(predicate)
+        removePendingLinkShareDevices(toRemove)
+    }
+
+    fun removePendingLinkShareDevice(deviceId: String) {
+        pendingLinkShareDevices.removeAll { it.id == deviceId }
+        clearLinkShareRequestNotification(deviceId)
+    }
+
+    fun clearPendingLinkShareDevices() {
+        val ids = pendingLinkShareDevices.map { it.id }
+        pendingLinkShareDevices.clear()
+        ids.forEach { clearLinkShareRequestNotification(it) }
+    }
 
     // 已授权通过设备访问文件的设备
     // Map<设备id, Pair<是否允许访问隐藏文件, 分享文件列表>>
@@ -136,6 +202,11 @@ class FileShareState {
             updateHttpServerRunning(false)
         }
         return hasFiles
+    }
+
+    private fun clearLinkShareRequestNotification(deviceId: String) {
+        val requestId = RequestNotificationFactory.requestId(RequestNotificationKind.LinkShare, deviceId)
+        RequestNotificationDispatcher.remove(notificationState, requestId)
     }
 }
 

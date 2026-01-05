@@ -102,6 +102,7 @@ kotlin {
             implementation(libs.composeImageLoader)
             implementation(libs.reorderable)
             implementation(libs.sqlDelight.driver.adapters)
+            implementation(libs.kmpnotifier)
             implementation(projects.shared)
         }
         commonTest.dependencies {

@@ -278,7 +278,7 @@ fun FileShareLinkCard(
                                 httpShareFileServer.stop()
                                 isClosing = false // 关闭完成
                                 fileShareState.authorizedLinkShareDevices.clear()
-                                fileShareState.pendingLinkShareDevices.clear()
+                                fileShareState.clearPendingLinkShareDevices()
                                 fileShareState.rejectedLinkShareDevices.clear()
                             } else {
                                 httpShareFileServer.start(

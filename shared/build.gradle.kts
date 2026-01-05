@@ -94,6 +94,7 @@ kotlin {
             implementation(libs.koin.test)
             implementation(libs.koin.compose)
             implementation(libs.sqlDelight.driver.adapters)
+            implementation(libs.kmpnotifier)
 
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)

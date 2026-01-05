@@ -99,7 +99,7 @@ fun AppDrawerFileShare() {
                                     httpShareFileServer.stop()
                                 }
                                 fileShareState.authorizedLinkShareDevices.clear()
-                                fileShareState.pendingLinkShareDevices.clear()
+                                fileShareState.clearPendingLinkShareDevices()
                                 fileShareState.rejectedLinkShareDevices.clear()
                                 showStopServiceDialog = false
                             } finally {

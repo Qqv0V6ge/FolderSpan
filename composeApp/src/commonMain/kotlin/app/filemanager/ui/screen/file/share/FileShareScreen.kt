@@ -208,7 +208,7 @@ object FileShareScreen : Screen {
                                         snackbarHostState.currentSnackbarData?.dismiss()
                                         closingSnackbar.cancelAndJoin()
                                         fileShareState.authorizedLinkShareDevices.clear()
-                                        fileShareState.pendingLinkShareDevices.clear()
+                                        fileShareState.clearPendingLinkShareDevices()
                                         fileShareState.rejectedLinkShareDevices.clear()
                                         navigator.pop()
                                     }
@@ -344,10 +344,7 @@ object FileShareScreen : Screen {
                                     }
                                     if (category == WAITING) {
                                         IconButton({
-                                            val defaults = fileShareState.resolveLinkShareDefaults()
-                                            fileShareState.pendingLinkShareDevices.remove(device)
-                                            fileShareState.authorizedLinkShareDevices[device] =
-                                                Pair(defaults.allowHidden, defaults.files)
+                                            fileShareState.approveLinkShareDevice(device.id)
                                         }) {
                                             Icon(Icons.Default.Done, null)
                                         }
@@ -355,16 +352,7 @@ object FileShareScreen : Screen {
                                     IconButton({
                                         when (category) {
                                             WAITING -> {
-                                                val removedAuthorized =
-                                                    fileShareState.authorizedLinkShareDevices.remove(device)
-                                                fileShareState.pendingLinkShareDevices.remove(device)
-                                                if (fileShareState.rejectedLinkShareDevices.contains(device)) {
-                                                    return@IconButton
-                                                }
-                                                fileShareState.rejectedLinkShareDevices.add(device)
-                                                if (removedAuthorized != null) {
-                                                    clearDeviceAccessLog(device)
-                                                }
+                                                fileShareState.rejectLinkShareDevice(device.id)
                                             }
 
                                             RUNNING -> {
@@ -652,10 +640,8 @@ object FileShareScreen : Screen {
                                     when (fileShareType) {
                                         FileShareType.NONE -> {}
                                         FileShareType.LINK -> {
-                                            fileShareState.pendingLinkShareDevices.apply {
-                                                if (contains(curLinkDevice)) {
-                                                    remove(curLinkDevice)
-                                                }
+                                            curLinkDevice?.let { device ->
+                                                fileShareState.removePendingLinkShareDevice(device.id)
                                             }
                                             fileShareState.authorizedLinkShareDevices[curLinkDevice!!] =
                                                 Pair(

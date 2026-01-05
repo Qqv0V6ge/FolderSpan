@@ -69,7 +69,12 @@ fun Application.configureShareSse(): KoinComponent {
                             else -> {}
                         }
 
-                        deviceState.shareRequest[socketDevice.id] = Pair(WAITING, Clock.System.now().toEpochMilliseconds())
+                        deviceState.updateShareRequest(
+                            deviceId = socketDevice.id,
+                            connectionType = WAITING,
+                            requestedAt = Clock.System.now().toEpochMilliseconds(),
+                            deviceName = socketDevice.name
+                        )
                         // 返回成功响应
                         LogKit.d("共享 SSE 等待用户确认: id=${socketDevice.id}")
                         send(event = FileShareStatus.WAITING.toString(), data = "等待对方同意")

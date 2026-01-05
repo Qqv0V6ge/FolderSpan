@@ -13,19 +13,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.DeviceCategory
 import app.filemanager.data.main.DeviceConnectType
 import app.filemanager.data.main.DeviceConnectType.*
 import app.filemanager.data.main.Local
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.notification.DeviceConnectActionResult
+import app.filemanager.notification.handleDeviceConnectRequest
+import app.filemanager.notification.handleDeviceShareRequest
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.ui.state.device.DeviceRoleState
-import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.PathUtils
-import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -48,18 +47,12 @@ fun MaterialBannerDeviceShare(socketDevice: SocketDevice) {
     var timeRemaining by remember { mutableStateOf(remainingConnectionTime) } // 10 minutes in seconds
 
 
-    LaunchedEffect(Unit) {
-        while (timeRemaining > 0 && deviceState.shareRequest[socketDevice.id] != null) {
+    LaunchedEffect(socketDevice.id) {
+        while (deviceState.shareRequest[socketDevice.id]?.first == WAITING && timeRemaining > 0) {
             delay(1000)
             timeRemaining =
                 (CONNECT_TIMEOUT + ((deviceState.shareRequest[socketDevice.id]!!.second - Clock.System.now()
                     .toEpochMilliseconds()) / 1000L)).toInt()
-        }
-        // 等待时间结束
-        if (timeRemaining <= 0) {
-            deviceState.shareRequest[socketDevice.id] =
-                Pair(REJECTED, Clock.System.now().toEpochMilliseconds())
-            deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.REJECTED
         }
     }
 
@@ -73,31 +66,13 @@ fun MaterialBannerDeviceShare(socketDevice: SocketDevice) {
 
     fun updateShareRequest(deviceType: DeviceConnectType, path: String? = null) {
         scope.launch {
-            when (deviceType) {
-                AUTO_CONNECT, APPROVED -> {
-                    deviceState.connectShare(socketDevice)
-                    deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.COMPLETED
-                    if (deviceType == AUTO_CONNECT) {
-                        database.deviceReceiveShareQueries.insert(
-                            socketDevice.id,
-                            AUTO_CONNECT,
-                            path ?: PathUtils.getHomePath()
-                        ).awaitDatabaseReady()
-                    }
-                }
-
-                else -> {
-                    if (deviceType == PERMANENTLY_BANNED) {
-                        database.deviceReceiveShareQueries.insert(
-                            socketDevice.id,
-                            PERMANENTLY_BANNED,
-                            ""
-                        ).awaitDatabaseReady()
-                    }
-                    deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.REJECTED
-                }
-            }
-            deviceState.shareRequest.remove(socketDevice.id)
+            handleDeviceShareRequest(
+                socketDevice = socketDevice,
+                connectionType = deviceType,
+                database = database,
+                deviceState = deviceState,
+                savePath = path
+            )
             expanded = false
         }
     }
@@ -202,17 +177,12 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
     var timeRemaining by remember { mutableStateOf(remainingConnectionTime) } // 10 minutes in seconds
 
 
-    LaunchedEffect(Unit) {
-        while (timeRemaining > 0 && deviceState.connectionRequest[socketDevice.id] != null) {
+    LaunchedEffect(socketDevice.id) {
+        while (deviceState.connectionRequest[socketDevice.id]?.first == WAITING && timeRemaining > 0) {
             delay(1000)
             timeRemaining =
                 (CONNECT_TIMEOUT + ((deviceState.connectionRequest[socketDevice.id]!!.second - Clock.System.now()
                     .toEpochMilliseconds()) / 1000L)).toInt()
-        }
-        // Automatically reject after the countdown ends
-        if (timeRemaining <= 0) {
-            deviceState.connectionRequest[socketDevice.id] =
-                Pair(REJECTED, Clock.System.now().toEpochMilliseconds())
         }
     }
 
@@ -224,45 +194,22 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
 
     fun handleConnectionRequest(connectionType: DeviceConnectType) {
         scope.launch {
-            // 检查设备是否有设置roleId
-            val deviceConnect = database.deviceConnectQueries.queryByIdAndCategory(
-                socketDevice.id,
-                DeviceCategory.SERVER
-            ).executeAsOneOrNullAwait()
-
-            if (deviceConnect == null || deviceConnect.roleId == -1L) {
-                if (connectionType == PERMANENTLY_BANNED) {
-                    database.deviceConnectQueries.insert(
-                        socketDevice.id,
-                        connectionType,
-                        DeviceCategory.SERVER,
-                        -1L
-                    ).awaitDatabaseReady()
-                    deviceState.connectionRequest[socketDevice.id] = Pair(
-                        connectionType,
-                        deviceState.connectionRequest[socketDevice.id]!!.second
-                    )
-                    expanded = false
-                } else {
-                    // 设备首次连接或未设置角色，需要选择角色
-                    pendingConnectionType = connectionType
+            when (
+                val result = handleDeviceConnectRequest(
+                    socketDevice = socketDevice,
+                    connectionType = connectionType,
+                    database = database,
+                    deviceState = deviceState
+                )
+            ) {
+                is DeviceConnectActionResult.RequiresRoleSelection -> {
+                    pendingConnectionType = result.pendingType
                     showRoleDialog = true
                 }
-            } else {
-                // roleId已设置，直接执行连接
-                deviceState.connectionRequest[socketDevice.id] =
-                    Pair(connectionType, deviceState.connectionRequest[socketDevice.id]!!.second)
-                if (connectionType == AUTO_CONNECT || connectionType == PERMANENTLY_BANNED) {
-                    // 更新数据库中的连接状态
-                    database.deviceConnectQueries.updateNameConnectTypeRoleIdByIdAndCategory(
-                        connectionType,
-                        deviceConnect.roleId,
-                        socketDevice.id,
-                        DeviceCategory.SERVER
-                    ).awaitDatabaseReady()
-                    expanded = false
-                }
+
+                DeviceConnectActionResult.Completed -> Unit
             }
+            expanded = false
         }
     }
 
@@ -295,9 +242,11 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
                     DropdownMenuItem(
                         text = { Text("拒绝") },
                         onClick = {
-                            deviceState.connectionRequest[socketDevice.id] = Pair(
-                                REJECTED,
-                                deviceState.connectionRequest[socketDevice.id]!!.second
+                            deviceState.updateConnectionRequest(
+                                deviceId = socketDevice.id,
+                                connectionType = REJECTED,
+                                requestedAt = deviceState.connectionRequest[socketDevice.id]!!.second,
+                                deviceName = socketDevice.name
                             )
                             expanded = false
                         }
@@ -345,17 +294,13 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
                             // 找到选中的角色ID
                             val selectedRoleId = roleState.roles.find { it.name == selectedRole }?.id ?: -1
 
-                            // 更新设备连接记录的角色ID
-                            database.deviceConnectQueries.insert(
-                                socketDevice.id,
-                                pendingConnectionType,
-                                DeviceCategory.SERVER,
-                                selectedRoleId
-                            ).awaitDatabaseReady()
-
-                            // 执行相应的连接操作
-                            deviceState.connectionRequest[socketDevice.id] =
-                                Pair(pendingConnectionType, deviceState.connectionRequest[socketDevice.id]!!.second)
+                            handleDeviceConnectRequest(
+                                socketDevice = socketDevice,
+                                connectionType = pendingConnectionType,
+                                database = database,
+                                deviceState = deviceState,
+                                roleId = selectedRoleId
+                            )
 
                             showRoleDialog = false
                         }
@@ -367,9 +312,11 @@ fun MaterialBannerDeviceConnect(socketDevice: SocketDevice) {
             },
             dismissButton = {
                 TextButton({
-                    deviceState.connectionRequest[socketDevice.id] = Pair(
-                        REJECTED,
-                        deviceState.connectionRequest[socketDevice.id]!!.second
+                    deviceState.updateConnectionRequest(
+                        deviceId = socketDevice.id,
+                        connectionType = REJECTED,
+                        requestedAt = deviceState.connectionRequest[socketDevice.id]!!.second,
+                        deviceName = socketDevice.name
                     )
                     showRoleDialog = false
                 }) {
