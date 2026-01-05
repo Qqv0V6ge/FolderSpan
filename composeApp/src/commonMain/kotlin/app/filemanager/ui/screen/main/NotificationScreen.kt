@@ -49,7 +49,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
-class NotificationScreen(private val openRequestId: String? = null) : Screen {
+class NotificationScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
@@ -67,7 +67,7 @@ class NotificationScreen(private val openRequestId: String? = null) : Screen {
         var checkedNotification by remember { mutableStateOf<Notification?>(null) }
         var pendingRoleRequest by remember { mutableStateOf<PendingRoleRequest?>(null) }
         var pendingShareAutoApprove by remember { mutableStateOf<PendingShareAutoApprove?>(null) }
-        var pendingOpenRequestId by remember { mutableStateOf(openRequestId) }
+        val pendingOpenRequestId = notificationState.pendingOpenRequestId
 
         val revision = notificationState.revision
         val allNotifications = remember(revision) { notificationState.notifications.toList() }
@@ -84,7 +84,7 @@ class NotificationScreen(private val openRequestId: String? = null) : Screen {
                 notificationState.markAsRead(target.id)
             }
             checkedNotification = target
-            pendingOpenRequestId = null
+            notificationState.consumePendingOpenRequestId(requestId)
         }
 
         val filteredNotifications = when (selectedFilter) {

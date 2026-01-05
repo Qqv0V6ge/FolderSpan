@@ -1,12 +1,7 @@
 package app.filemanager.notification
 
-import com.mmk.kmpnotifier.notification.NotifierManager
-import com.mmk.kmpnotifier.notification.configuration.NotificationPlatformConfiguration
+import app.filemanager.notification.LocalNotifier
 
 actual fun initializeNotifications() {
-    NotifierManager.initialize(
-        NotificationPlatformConfiguration.Ios(
-            askNotificationPermissionOnStart = true
-        )
-    )
+    LocalNotifier.initialize(askPermissionOnStart = true)
 }

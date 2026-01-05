@@ -61,6 +61,19 @@ class NotificationState {
     var revision by mutableStateOf(0L)
         private set
 
+    var pendingOpenRequestId by mutableStateOf<String?>(null)
+        private set
+
+    fun requestOpenRequestId(requestId: String) {
+        pendingOpenRequestId = requestId
+    }
+
+    fun consumePendingOpenRequestId(requestId: String) {
+        if (pendingOpenRequestId == requestId) {
+            pendingOpenRequestId = null
+        }
+    }
+
     fun markAllAsRead() {
         var changed = false
         for (index in notificationList.indices) {

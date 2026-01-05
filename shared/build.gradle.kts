@@ -94,7 +94,6 @@ kotlin {
             implementation(libs.koin.test)
             implementation(libs.koin.compose)
             implementation(libs.sqlDelight.driver.adapters)
-            implementation(libs.kmpnotifier)
 
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
@@ -135,6 +134,7 @@ kotlin {
 //            implementation(libs.ktor.server.netty)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.napier)
+            implementation(libs.kmpnotifier)
             implementation(libs.sqlDelight.driver.adapters)
             implementation(libs.sqlDelight.driver.android)
             implementation(libs.shizuku.api)
@@ -154,6 +154,7 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.js)
             implementation(libs.napier)
+            implementation(libs.kmpnotifier)
             implementation(libs.sqlDelight.driver.adapters)
             implementation(libs.sqlDelight.driver.js)
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
@@ -162,6 +163,7 @@ kotlin {
         wasmJsMain.dependencies {
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("crypto-js", "4.2.0"))
+            implementation(libs.kmpnotifier)
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.core)
@@ -171,6 +173,7 @@ kotlin {
             implementation(libs.ktor.server.netty)
             implementation(libs.jasypt)
             implementation(libs.napier)
+            implementation(libs.kmpnotifier)
             implementation(libs.sqlDelight.driver.adapters)
             implementation(libs.sqlDelight.driver.sqlite)
         }

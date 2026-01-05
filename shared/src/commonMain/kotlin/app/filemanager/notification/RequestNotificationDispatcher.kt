@@ -1,14 +1,13 @@
 package app.filemanager.notification
 
 import app.filemanager.ui.state.main.NotificationState
-import com.mmk.kmpnotifier.notification.NotifierManager
 
 object RequestNotificationDispatcher {
     fun post(notificationState: NotificationState, bundle: RequestNotificationBundle) {
         notificationState.upsert(bundle.notification)
         bundle.systemNotification?.let { payload ->
             runCatching {
-                NotifierManager.getLocalNotifier().notify(
+                LocalNotifier.notify(
                     payload.id,
                     payload.title,
                     payload.body,
@@ -22,7 +21,7 @@ object RequestNotificationDispatcher {
         notificationState.removeByRequestId(requestId)
         val systemId = RequestNotificationFactory.systemNotificationIdFor(requestId)
         runCatching {
-            NotifierManager.getLocalNotifier().remove(systemId)
+            LocalNotifier.remove(systemId)
         }
     }
 }

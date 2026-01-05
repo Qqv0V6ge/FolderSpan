@@ -3,7 +3,7 @@ package app.filemanager
 import app.filemanager.data.main.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.client.SocketClientIPEnum
+import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.utils.PathUtils
 import com.russhwolf.settings.NSUserDefaultsSettings
@@ -15,7 +15,7 @@ actual fun createSettings(): Settings {
     val settings = NSUserDefaultsSettings.Factory().create("FileManager")
     if (!settings.hasKey("deviceName")) {
         val name = UIDevice.currentDevice.name
-        settings.putString("deviceName", if (name.isNotEmpty()) name else "iOS")
+        settings.putString("deviceName", name.ifEmpty { "iOS" })
     }
     if (!settings.hasKey("deviceId")) {
         settings.putString("deviceId", NSUUID().UUIDString)

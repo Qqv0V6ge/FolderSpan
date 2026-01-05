@@ -21,6 +21,7 @@ import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.ColorSchemes
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
+import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.*
@@ -32,6 +33,7 @@ import org.koin.compose.koinInject
 fun App() {
     val deviceState = koinInject<DeviceState>()
     val mainState = koinInject<MainState>()
+    val notificationState = koinInject<NotificationState>()
     val fileShareState = koinInject<FileShareState>()
     val settingsState = koinInject<SettingsState>()
     val settings = createSettings()
@@ -111,7 +113,12 @@ fun App() {
 
     LaunchedEffect(Unit) {
         initializeNotifications()
-        NotificationDeepLinkHandler.register(mainState)
+        NotificationDeepLinkHandler.register(
+            mainState,
+            notificationState,
+            deviceState,
+            fileShareState
+        )
     }
 
     LaunchedEffect(Unit) {
