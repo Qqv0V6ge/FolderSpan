@@ -45,6 +45,7 @@ import app.filemanager.ui.components.GridListFabPadding
 import app.filemanager.ui.components.IpsButton
 import app.filemanager.ui.components.drawer.AppDrawerHeader
 import app.filemanager.ui.components.fileshare.FileShareLinkCard
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.file.FileShareLikeCategory.*
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileShareStatus
@@ -186,7 +187,7 @@ object FileShareScreen : Screen {
             showFileSelector = true
         }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("分享") },

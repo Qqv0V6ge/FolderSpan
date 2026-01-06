@@ -23,6 +23,7 @@ import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.pushSafe
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.TaskInfoDialog
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import cafe.adriel.voyager.core.screen.Screen
@@ -63,7 +64,7 @@ object TaskListScreen : Screen {
             }
         }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = {

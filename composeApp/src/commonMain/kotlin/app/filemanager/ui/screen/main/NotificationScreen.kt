@@ -29,13 +29,14 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.pushSafe
 import app.filemanager.extensions.timestampToLocalDateTime
 import app.filemanager.notification.DeviceConnectActionResult
-import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.notification.RequestNotificationKind
 import app.filemanager.notification.handleDeviceConnectRequest
 import app.filemanager.notification.handleDeviceShareRequest
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.ui.components.FileSelector
+import app.filemanager.ui.notification.RequestNotificationInfo
+import app.filemanager.ui.notification.toRequestInfo
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.DeviceState
@@ -529,13 +530,6 @@ class NotificationScreen : Screen {
     }
 }
 
-private data class RequestNotificationInfo(
-    val requestId: String,
-    val kind: RequestNotificationKind,
-    val deviceId: String,
-    val deviceName: String
-)
-
 private data class PendingRoleRequest(
     val socketDevice: SocketDevice,
     val connectionType: DeviceConnectType
@@ -559,15 +553,6 @@ private fun RequestAction.toConnectType(): DeviceConnectType? {
         RequestAction.AutoApprove -> DeviceConnectType.AUTO_CONNECT
         RequestAction.AutoReject -> DeviceConnectType.PERMANENTLY_BANNED
     }
-}
-
-private fun Notification.toRequestInfo(): RequestNotificationInfo? {
-    val requestId = metadata[RequestNotificationFactory.META_REQUEST_ID] ?: return null
-    val kindName = metadata[RequestNotificationFactory.META_REQUEST_KIND] ?: return null
-    val kind = runCatching { RequestNotificationKind.valueOf(kindName) }.getOrNull() ?: return null
-    val deviceId = metadata[RequestNotificationFactory.META_DEVICE_ID] ?: return null
-    val deviceName = metadata[RequestNotificationFactory.META_DEVICE_NAME] ?: deviceId
-    return RequestNotificationInfo(requestId, kind, deviceId, deviceName)
 }
 
 @OptIn(ExperimentalFoundationApi::class)

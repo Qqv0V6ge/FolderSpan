@@ -12,6 +12,7 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.ui.components.GridList
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.executeAsOneOrNullAwait
@@ -114,7 +115,7 @@ class ConnectedDeviceScreen : Screen {
             )
         }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("正在连接的设备") },

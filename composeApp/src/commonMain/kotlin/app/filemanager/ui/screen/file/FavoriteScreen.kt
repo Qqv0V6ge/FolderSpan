@@ -16,6 +16,7 @@ import app.filemanager.data.main.DiskBase
 import app.filemanager.db.FileFavorite
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.*
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.MainState
@@ -148,7 +149,7 @@ class FavoriteScreen : Screen {
                 clearSelection()
             }
         }
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = {

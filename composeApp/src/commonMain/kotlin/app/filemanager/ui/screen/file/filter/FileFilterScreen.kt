@@ -21,6 +21,7 @@ import app.filemanager.extensions.getExtensions
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.GridListFabPadding
 import app.filemanager.ui.components.TextFieldDialog
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.utils.VerificationUtils
 import cafe.adriel.voyager.core.screen.Screen
@@ -40,7 +41,7 @@ class FileFilterScreen : Screen {
 
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("过滤类型") },

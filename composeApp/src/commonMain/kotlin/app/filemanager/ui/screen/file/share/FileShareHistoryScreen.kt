@@ -17,6 +17,7 @@ import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.fileshare.FileShareHistoryDetailDialog
 import app.filemanager.ui.components.fileshare.FileShareHistoryListItem
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
@@ -82,7 +83,7 @@ class FileShareHistoryScreen : Screen {
             }
         }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("分享历史") },

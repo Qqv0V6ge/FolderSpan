@@ -19,6 +19,7 @@ import app.filemanager.db.FileFilter
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.GridListFabPadding
 import app.filemanager.ui.components.TextFieldDialog
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.utils.VerificationUtils
 import cafe.adriel.voyager.core.screen.Screen
@@ -42,7 +43,7 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
         }
 
         val snackbarHostState = remember { SnackbarHostState() }
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("${fileFilter?.name.orEmpty()} - 过滤类型") },
@@ -69,7 +70,7 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
                 )
             }
         ) {
-            val currentFilter = fileFilter ?: return@Scaffold
+            val currentFilter = fileFilter ?: return@AppScaffold
             val extensions = currentFilter.extensions
             GridList(
                 modifier = Modifier.padding(it),

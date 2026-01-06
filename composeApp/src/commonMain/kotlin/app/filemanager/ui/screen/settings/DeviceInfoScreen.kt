@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.TextFieldDialog
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.settings.SettingsState
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -33,7 +34,7 @@ class DeviceInfoScreen : Screen {
 
         var showEditNameDialog = remember { mutableStateOf(false) }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("设备信息") },

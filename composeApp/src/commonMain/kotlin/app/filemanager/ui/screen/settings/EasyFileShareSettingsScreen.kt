@@ -14,6 +14,7 @@ import app.filemanager.service.http.server.HttpShareServerMode
 import app.filemanager.ui.components.FileSelector
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.TextFieldDialog
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
@@ -60,7 +61,7 @@ class EasyFileShareSettingsScreen : Screen {
             }
         }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("快捷分享") },

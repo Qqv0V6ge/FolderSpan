@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.TextFieldDialog
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.settings.SettingsState
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -138,7 +139,7 @@ class FileShareSettingsScreen : Screen {
         var showEditKeyDigestAlgorithmDialog = remember { mutableStateOf(false) }
         var showEditIvSizeDialog = remember { mutableStateOf(false) }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("文件共享") },

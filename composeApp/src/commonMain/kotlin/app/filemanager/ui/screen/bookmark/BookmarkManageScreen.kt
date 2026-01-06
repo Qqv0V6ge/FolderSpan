@@ -21,6 +21,7 @@ import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.GridListFabPadding
 import app.filemanager.ui.components.bookmark.BookmarkEditorDialog
 import app.filemanager.ui.components.bookmark.BookmarkListItem
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.file.*
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -112,7 +113,7 @@ class BookmarkManageScreen : Screen {
             bookmarkItems.addAll(drawerBookmarks)
         }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = {

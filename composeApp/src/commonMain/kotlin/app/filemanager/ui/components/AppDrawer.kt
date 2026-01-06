@@ -15,6 +15,7 @@ import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.drawer.*
+import app.filemanager.ui.notification.isRequestNotification
 import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.file.share.FileShareSettingsScreen
 import app.filemanager.ui.screen.main.NotificationScreen
@@ -22,6 +23,7 @@ import app.filemanager.ui.screen.settings.SettingsScreen
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.DrawerState
 import app.filemanager.ui.state.main.MainState
+import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
@@ -35,11 +37,16 @@ fun AppDrawer() {
     val drawerState = koinInject<DrawerState>()
     val taskState = koinInject<TaskState>()
     val deviceState = koinInject<DeviceState>()
+    val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
 
     val isExpandNetwork by drawerState.isExpandNetwork.collectAsState()
 
     val scope = rememberCoroutineScope()
+    val revision = notificationState.revision
+    val unreadCount = remember(revision) {
+        notificationState.notifications.count { !it.isRead && it.isRequestNotification() }
+    }
 
     ModalDrawerSheet {
         TopAppBar(
@@ -53,7 +60,11 @@ fun AppDrawer() {
                 IconButton({
                     mainState.pushScreen(NotificationScreen())
                 }) {
-                    BadgedBox(badge = { Badge { Text("1") } }) {
+                    BadgedBox(badge = {
+                        if (unreadCount > 0) {
+                            Badge { Text(unreadCount.toString()) }
+                        }
+                    }) {
                         Icon(Icons.Default.Notifications, null)
                     }
                 }

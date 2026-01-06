@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.ErrorEmptyData
 import app.filemanager.ui.components.HighlightedText
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
@@ -81,7 +82,7 @@ class TaskResultScreen(
         // 用于滚动的状态
         val scrollState = rememberScrollState()
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("任务结果") },

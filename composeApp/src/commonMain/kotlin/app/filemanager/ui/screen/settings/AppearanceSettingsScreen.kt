@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
 import app.filemanager.data.main.DeviceType
 import app.filemanager.ui.components.GridList
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.parseHexColor
@@ -55,7 +56,7 @@ class AppearanceSettingsScreen : Screen {
 
         var showColorPicker by remember { mutableStateOf(false) }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("外观") },

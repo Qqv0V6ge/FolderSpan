@@ -25,6 +25,7 @@ import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.GridListFabPadding
 import app.filemanager.ui.components.SearchDialog
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.device.DevicePermissionState
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.main.MainState
@@ -66,7 +67,7 @@ class DeviceRoleScreen : Screen {
             }
         }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("设备角色") },
@@ -211,7 +212,7 @@ class EditRoleScreen(
                 }
         }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text(if (role == null) "新增角色" else "编辑角色") },

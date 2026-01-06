@@ -19,6 +19,7 @@ import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.ui.components.FileSelector
 import app.filemanager.ui.components.GridList
+import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.awaitDatabaseReady
@@ -57,7 +58,7 @@ class FileShareSettingsScreen() : Screen {
             devices = database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
         }
 
-        Scaffold(
+        AppScaffold(
             topBar = {
                 TopAppBar(
                     title = { Text("分享管理") },

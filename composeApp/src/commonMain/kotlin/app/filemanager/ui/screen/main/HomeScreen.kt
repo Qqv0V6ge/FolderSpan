@@ -18,18 +18,19 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.toIcon
-import app.filemanager.data.main.DeviceConnectType
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.Share
 import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.replaceLast
 import app.filemanager.ui.components.*
+import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.notification.isRequestNotification
 import app.filemanager.ui.screen.file.FileScreen
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileOperationState
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
+import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskType
 import app.filemanager.utils.VerificationUtils
@@ -60,10 +61,8 @@ object HomeScreen : Screen {
         val fileOperationState = koinInject<FileOperationState>()
         val isWarningOperationDialog by fileOperationState.isWarningOperationDialog.collectAsState()
 
-        val deviceState = koinInject<DeviceState>()
-
         val snackbarHostState = remember { SnackbarHostState() }
-        Scaffold(
+        AppScaffold(
             topBar = { HomeTopBar() },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = { HomeBottomBar(snackbarHostState) },
@@ -88,20 +87,6 @@ object HomeScreen : Screen {
             }
         ) {
             Column(Modifier.padding(it)) {
-                deviceState.connectionRequest.entries
-                    .firstOrNull { it.value.first == DeviceConnectType.WAITING }
-                    ?.let { entry ->
-                        deviceState.socketDevices.firstOrNull { it.id == entry.key }?.let { device ->
-                            MaterialBannerDeviceConnect(device)
-                        }
-                    }
-                deviceState.shareRequest.entries
-                    .firstOrNull { it.value.first == DeviceConnectType.WAITING }
-                    ?.let { entry ->
-                        deviceState.socketDevices.firstOrNull { it.id == entry.key }?.let { device ->
-                            MaterialBannerDeviceShare(device)
-                        }
-                    }
                 FileScreen(snackbarHostState)
             }
         }
@@ -185,14 +170,19 @@ object HomeScreen : Screen {
     fun HomeTopBar() {
         val mainState = koinInject<MainState>()
         val expandDrawer by mainState.isExpandDrawer.collectAsState()
+        val notificationState = koinInject<NotificationState>()
+        val revision = notificationState.revision
+        val unreadCount = remember(revision) {
+            notificationState.notifications.count { !it.isRead && it.isRequestNotification() }
+        }
 
         TopAppBar(
             title = { AppBarPath() },
             navigationIcon = {
                 IconButton({ mainState.updateExpandDrawer(!expandDrawer) }) {
                     BadgedBox(badge = {
-                        if (!expandDrawer) {
-                            Badge { Text("1") }
+                        if (!expandDrawer && unreadCount > 0) {
+                            Badge { Text(unreadCount.toString()) }
                         }
                     }) {
                         Icon(if (expandDrawer) Icons.Default.Close else Icons.Default.Menu, null)
