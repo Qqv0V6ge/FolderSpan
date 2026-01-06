@@ -6,6 +6,7 @@ import io.github.kdroidfilter.knotify.builder.ExperimentalNotificationsApi
 import io.github.kdroidfilter.knotify.builder.NotificationInitializer
 import io.github.kdroidfilter.knotify.builder.notification
 import io.github.kdroidfilter.knotify.builder.Notification as KNotification
+import java.awt.Desktop
 import java.awt.SystemTray
 import java.awt.TrayIcon
 import java.awt.event.ActionListener
@@ -32,20 +33,18 @@ actual object LocalNotifier {
     private var trayIcon: TrayIcon? = null
     private var listenerAttached = false
     private var lastPayload: NotificationPayload? = null
-    private var macNotifierUnavailableLogged = false
-    private val macNotifier = if (isMacOs && isMacAppBundle) {
-        MacDesktopNotifier(::dispatchClick) { payloadById.remove(it) }
+    private var knotifyUnavailableLogged = false
+    private val allowKNotifyThisProcess = !(isMacOs && !isMacAppBundle)
+    private val knotifyNotifier = if (allowKNotifyThisProcess && useKNotify) {
+        KNotifyNotifier(::dispatchClick) { payloadById.remove(it) }
     } else null
     private val linuxHelper = if (isLinux) LinuxNotificationHelper(::dispatchClick) else null
 
     actual fun initialize(askPermissionOnStart: Boolean) {
-        macNotifier?.initialize()
+        knotifyNotifier?.initialize()
         linuxHelper?.initialize()
-        if (isMacOs && macNotifier == null) {
-            logMacNotifierUnavailableOnce()
-        }
-        if (!isMacOs || macNotifier == null) {
-            ensureTrayIcon()
+        if (!allowKNotifyThisProcess) {
+            logKNotifyUnavailableOnce()
         }
     }
 
@@ -58,13 +57,28 @@ actual object LocalNotifier {
         val payload = payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_DEFAULT)
         payloadById[id] = payload
         lastPayload = payload
-        if (isMacOs && macNotifier != null) {
-            val hasActions = payloadData.containsKey(RequestNotificationFactory.META_REQUEST_KIND)
-            macNotifier?.notify(id, title, body, payloadData, hasActions)
+        if (!allowKNotifyThisProcess) {
+            logKNotifyUnavailableOnce()
+            fallbackToTray(title, body)
             return
         }
-        if (isMacOs && macNotifier == null) {
-            logMacNotifierUnavailableOnce()
+        if (useKNotify && knotifyNotifier != null) {
+            val hasActions = payloadData.containsKey(RequestNotificationFactory.META_REQUEST_KIND)
+            knotifyNotifier.notify(
+                id = id,
+                title = title,
+                body = body,
+                payloadData = payloadData,
+                hasActions = hasActions,
+                onFailed = {
+                    if (isLinux) {
+                        val sent = linuxHelper?.notify(id, title, body, payloadData, payload) == true
+                        if (sent) return@notify
+                    }
+                    fallbackToTray(title, body)
+                }
+            )
+            return
         }
         if (isLinux) {
             val sent = linuxHelper?.notify(id, title, body, payloadData, payload) == true
@@ -80,8 +94,11 @@ actual object LocalNotifier {
 
     actual fun remove(id: Int) {
         payloadById.remove(id)
-        if (isMacOs) {
-            macNotifier?.remove(id)
+        if (!allowKNotifyThisProcess) {
+            return
+        }
+        if (useKNotify && knotifyNotifier != null) {
+            knotifyNotifier.remove(id)
             return
         }
         if (isLinux) {
@@ -102,6 +119,7 @@ actual object LocalNotifier {
     }
 
     private fun dispatchClick(payload: NotificationPayload) {
+        bringAppToFront()
         if (clickListeners.isEmpty()) {
             pendingClicks.add(payload)
             return
@@ -111,10 +129,35 @@ actual object LocalNotifier {
         }
     }
 
-    private fun logMacNotifierUnavailableOnce() {
-        if (macNotifierUnavailableLogged) return
-        macNotifierUnavailableLogged = true
-        LogKit.w("macOS 原生通知需要在 .app 内运行，当前为非打包运行，已跳过 DesktopNotifyKT。")
+    private fun fallbackToTray(title: String, body: String) {
+        val icon = ensureTrayIcon() ?: return
+        runCatching {
+            icon.displayMessage(title, body, TrayIcon.MessageType.NONE)
+        }
+    }
+
+    private fun logKNotifyUnavailableOnce() {
+        if (knotifyUnavailableLogged) return
+        knotifyUnavailableLogged = true
+        LogKit.w("当前进程无法使用 KNotify（macOS 需 .app 包），已回退到托盘/系统辅助通知。")
+    }
+
+    private fun bringAppToFront() {
+        // Try the standard Desktop API first
+        runCatching {
+            if (Desktop.isDesktopSupported()) {
+                Desktop.getDesktop().requestForeground(true)
+                return
+            }
+        }
+        // Fallback to com.apple.eawt.Application when available
+        runCatching {
+            val appClass = Class.forName("com.apple.eawt.Application")
+            val getApp = appClass.getMethod("getApplication")
+            val app = getApp.invoke(null)
+            val requestForeground = appClass.getMethod("requestForeground", java.lang.Boolean.TYPE)
+            requestForeground.invoke(app, true)
+        }
     }
 
     private fun ensureTrayIcon(): TrayIcon? {
@@ -136,7 +179,7 @@ actual object LocalNotifier {
         listenerAttached = true
     }
 
-    private class MacDesktopNotifier(
+    private class KNotifyNotifier(
         private val onClick: (NotificationPayload) -> Unit,
         private val onPayloadConsumed: (Int) -> Unit
     ) {
@@ -153,7 +196,8 @@ actual object LocalNotifier {
             title: String,
             body: String,
             payloadData: NotificationPayload,
-            hasActions: Boolean
+            hasActions: Boolean,
+            onFailed: () -> Unit
         ) {
             ensureConfigured()
             val defaultPayload = payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_DEFAULT)
@@ -172,7 +216,8 @@ actual object LocalNotifier {
                 onFailed = {
                     notifications.remove(id)
                     onPayloadConsumed(id)
-                    LogKit.w("macOS 通知发送失败: title=$title")
+                    LogKit.w("系统通知发送失败: title=$title")
+                    onFailed()
                 }
             ) {
                 if (hasActions) {
@@ -565,10 +610,15 @@ private val isMacAppBundle: Boolean = run {
     val userDir = System.getProperty("user.dir").orEmpty()
     listOf(javaHome, classPath, userDir).any { it.contains(marker) }
 }
+private val isWindows: Boolean = run {
+    val osName = System.getProperty("os.name").orEmpty().lowercase(Locale.US)
+    osName.contains("win")
+}
 private val isLinux: Boolean = run {
     val osName = System.getProperty("os.name").orEmpty().lowercase(Locale.US)
     osName.contains("linux")
 }
+private const val useKNotify: Boolean = true
 
 private const val MAC_APP_NAME = "FileManager"
 private const val MAC_ACTION_APPROVE_LABEL = "同意"
