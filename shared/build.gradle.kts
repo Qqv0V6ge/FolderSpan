@@ -173,6 +173,7 @@ kotlin {
             implementation(libs.dbus.java.transport.jnr)
             implementation(libs.jasypt)
             implementation(libs.napier)
+            implementation(libs.knotify)
             implementation(libs.sqlDelight.driver.adapters)
             implementation(libs.sqlDelight.driver.sqlite)
         }
