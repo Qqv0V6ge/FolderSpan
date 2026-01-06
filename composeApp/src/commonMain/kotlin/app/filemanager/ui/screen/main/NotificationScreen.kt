@@ -904,7 +904,7 @@ private fun buildAutoRejectHint(
     val dateText = if (isSameDay) "今天 " else "明天 "
     val timeText = "${localDateTime.hour.toString().padStart(2, '0')}:" +
         localDateTime.minute.toString().padStart(2, '0')
-    return "${dateText}${timeText}后自动拒绝。"
+    return "未操作将在${dateText}${timeText}后自动拒绝。"
 }
 
 // 通知详情页面
