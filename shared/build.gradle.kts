@@ -169,8 +169,6 @@ kotlin {
             implementation(libs.ktor.client.cio)
             implementation(libs.ktor.client.okhttp)
             implementation(libs.ktor.server.netty)
-            implementation(libs.dbus.java.core)
-            implementation(libs.dbus.java.transport.jnr)
             implementation(libs.jasypt)
             implementation(libs.napier)
             implementation(libs.knotify)

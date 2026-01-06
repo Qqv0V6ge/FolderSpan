@@ -48,7 +48,7 @@ The app SHALL use platform-native notification APIs to issue system notification
 - **THEN** only the in-app notification is created and no system notification is posted
 
 ### Requirement: Platform-native notification support
-The app SHALL initialize platform-native notification handling for all supported platforms in this project so system notifications can be dispatched and clicks/actions are routed to the app where supported. On Linux, the app SHALL use the Freedesktop Notifications DBus API to post notifications with default/approve/reject actions and route `ActionInvoked` callbacks into the app.
+The app SHALL initialize platform-native notification handling for all supported platforms in this project so system notifications can be dispatched and clicks/actions are routed to the app where supported. On JVM, the app SHALL use KNotify to post notifications and route click/action callbacks where supported; macOS requires .app bundle packaging for JVM notifications.
 
 #### Scenario: System notification on supported platform
 - **WHEN** a request is received on a supported platform with system notifications enabled
@@ -58,8 +58,8 @@ The app SHALL initialize platform-native notification handling for all supported
 - **WHEN** a user clicks a macOS system notification for a request
 - **THEN** the app receives the request payload and routes to the corresponding NotificationScreen detail
 
-#### Scenario: Linux notification action
-- **WHEN** a user selects an action on a Linux system notification for a request
+#### Scenario: JVM notification action
+- **WHEN** a user selects an action on a JVM system notification for a request
 - **THEN** the app receives the action identifier and routes to the corresponding NotificationScreen detail or action handler
 
 ### Requirement: Notification factory

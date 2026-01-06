@@ -11,6 +11,18 @@ import java.net.InetAddress
 import java.util.*
 import java.util.prefs.Preferences
 
+internal val isMacOs: Boolean = run {
+    val osName = System.getProperty("os.name").orEmpty().lowercase(Locale.US)
+    osName.contains("mac") || osName.contains("darwin")
+}
+internal val isMacAppBundle: Boolean = run {
+    val marker = ".app/Contents"
+    val javaHome = System.getProperty("java.home").orEmpty()
+    val classPath = System.getProperty("java.class.path").orEmpty()
+    val userDir = System.getProperty("user.dir").orEmpty()
+    listOf(javaHome, classPath, userDir).any { it.contains(marker) }
+}
+
 
 actual fun createSettings(): Settings {
     val encryptor = StandardPBEStringEncryptor()

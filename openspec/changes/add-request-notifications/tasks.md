@@ -8,8 +8,8 @@
 - [x] 1.7 Dispatch system notifications with Allow/Reject actions and route taps to NotificationScreen detail using platform-native APIs.
 - [x] 1.8 Write developer documentation for adding/modifying notification types and factory configuration, including macOS native helper notes.
 - [ ] 1.9 Validation: trigger each request type and verify in-app notification, detail view, actions, system notification, and timeout behavior.
-- [x] 1.10 Implement a macOS native notification helper (Swift) with click/action callbacks.
-- [x] 1.11 Integrate the macOS helper with JVM LocalNotifier (spawn helper, send payloads, handle callbacks).
-- [x] 1.12 Package the macOS helper inside the desktop app resources and extract it at runtime.
-- [x] 1.13 Add Linux Freedesktop DBus notification integration with default/approve/reject actions and callbacks.
-- [x] 1.14 Update developer docs to describe Linux DBus notifications, supported actions, and fallback behavior.
+- [x] 1.10 Implement JVM KNotify notification handling with click/action callbacks.
+- [x] 1.11 Gate macOS JVM notifications to .app bundles and log when unavailable.
+- [x] 1.12 Wire KNotify dependency into the JVM source set.
+- [x] 1.13 Remove Linux DBus notification integration and rely on KNotify for JVM notifications.
+- [x] 1.14 Update developer docs to describe KNotify-based JVM notifications and availability.

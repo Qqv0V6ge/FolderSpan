@@ -18,8 +18,6 @@ composeImageLoader = "1.10.0"
 compose-settings = "2.23.0"
 datastore = "1.2.0"
 composenativetray = "1.0.4"
-dbus-java-core = "5.2.0"
-dbus-java-transport-jnr = "5.2.0"
 jasypt = "1.9.3"
 junit = "4.13.2"
 koin = "4.1.1"
@@ -61,8 +59,6 @@ androidx-datastore-preferences = { module = "androidx.datastore:datastore-prefer
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 compose-uitooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "compose-uitooling" }
 composenativetray = { module = "io.github.kdroidfilter:composenativetray", version.ref = "composenativetray" }
-dbus-java-core = { module = "com.github.hypfvieh:dbus-java-core", version.ref = "dbus-java-core" }
-dbus-java-transport-jnr = { module = "com.github.hypfvieh:dbus-java-transport-jnr-unixsocket", version.ref = "dbus-java-transport-jnr" }
 libres = { module = "io.github.skeptick.libres:libres-compose", version.ref = "libres" }
 voyager-navigator = { module = "cafe.adriel.voyager:voyager-navigator", version.ref = "voyager" }
 composeImageLoader = { module = "io.github.qdsfdhvh:image-loader", version.ref = "composeImageLoader" }
