@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">FileManager</string>
     <string name="shortcut_quick_share">快捷分享</string>
+    <string name="device_widget_description">设备</string>
 </resources>

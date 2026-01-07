@@ -70,6 +70,17 @@ class DeviceState : KoinComponent {
         _isDeviceAdd.value = value
     }
 
+    private val _pendingConnectNewDevice: MutableStateFlow<SocketDevice?> = MutableStateFlow(null)
+    val pendingConnectNewDevice: StateFlow<SocketDevice?> = _pendingConnectNewDevice
+
+    fun requestConnectNewDevice(device: SocketDevice) {
+        _pendingConnectNewDevice.value = device
+    }
+
+    fun consumeConnectNewDevice() {
+        _pendingConnectNewDevice.value = null
+    }
+
     val devices = mutableStateListOf<Device>()
 
     val socketDevices = mutableStateListOf<SocketDevice>()

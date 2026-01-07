@@ -27,6 +27,8 @@ import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.*
 import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.calculateWindowSizeClass
+import app.filemanager.widget.DeviceWidgetDialogs
+import app.filemanager.widget.DeviceWidgetSync
 import org.koin.compose.koinInject
 
 @Composable
@@ -108,6 +110,9 @@ fun App() {
             Box(modifier = Modifier.fillMaxSize()) {
                 MainScreen(windowSizeClass)
             }
+
+            DeviceWidgetSync()
+            DeviceWidgetDialogs()
         }
     }
 
@@ -141,6 +146,7 @@ fun App() {
             )
         }
     }
+
 }
 
 expect fun openUrl(url: String?)

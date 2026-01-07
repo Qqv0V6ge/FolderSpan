@@ -21,9 +21,15 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.PathUtils
 import app.filemanager.notification.LocalNotifier
+import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.widget.DeviceWidgetCommandExecutor
+import app.filemanager.widget.parseDeviceWidgetCommand
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.koin.java.KoinJavaComponent.inject
 import kotlin.jvm.java
@@ -44,12 +50,15 @@ class MainActivity : ComponentActivity() {
         const val ACTION_OPEN_FILE_SHARE = "app.filemanager.action.OPEN_FILE_SHARE"
         const val EXTRA_OPEN_FILE_SHARE = "app.filemanager.extra.OPEN_FILE_SHARE"
         const val SHORTCUT_ID_OPEN_FILE_SHARE = "open_file_share"
+        const val EXTRA_WIDGET_URL = "app.filemanager.extra.WIDGET_URL"
     }
 
     private val mainState: MainState by inject(MainState::class.java)
     private val fileState: FileState by inject(FileState::class.java)
+    private val deviceState: DeviceState by inject(DeviceState::class.java)
     private lateinit var permissionController: PermissionController
     private lateinit var shareIntentHandler: ShareIntentHandler
+    private val widgetActionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             val navigator = mainState.navigator
@@ -99,6 +108,7 @@ class MainActivity : ComponentActivity() {
         }
 
         handleShortcutIntent(intent)
+        handleWidgetIntent(intent)
         // 处理分享的文件或文本
         shareIntentHandler.handle(intent)
     }
@@ -107,6 +117,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         LocalNotifier.handleIntent(intent)
         handleShortcutIntent(intent)
+        handleWidgetIntent(intent)
         shareIntentHandler.handle(intent)
     }
 
@@ -117,6 +128,14 @@ class MainActivity : ComponentActivity() {
         val shortcutIdMatches = shortcutId == SHORTCUT_ID_OPEN_FILE_SHARE
         if (actionMatches || extraMatches || shortcutIdMatches) {
             mainState.requestOpenScreen(FileShareScreen)
+        }
+    }
+
+    private fun handleWidgetIntent(intent: Intent?) {
+        val url = intent?.getStringExtra(EXTRA_WIDGET_URL) ?: intent?.dataString
+        val command = url?.let(::parseDeviceWidgetCommand) ?: return
+        widgetActionScope.launch {
+            DeviceWidgetCommandExecutor.execute(command, deviceState, fileState)
         }
     }
 

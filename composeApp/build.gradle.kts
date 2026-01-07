@@ -68,6 +68,8 @@ kotlin {
             implementation(libs.androidx.appcompat)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.datastore.preferences)
+            implementation(libs.androidx.glance.appwidget)
+            implementation(libs.androidx.glance.material3)
             implementation(libs.androidx.material3)
             implementation(libs.androidx.security.crypto)
             implementation(libs.sqlDelight.driver.android)

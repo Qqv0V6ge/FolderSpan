@@ -15,6 +15,7 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.theme.getDefaultColorScheme
 import app.filemanager.ui.theme.toSerializable
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.serializer.SocketDeviceSerializer
 import app.filemanager.utils.executeAsOneOrNullAwait
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -63,7 +64,7 @@ fun Route.deviceRoutes(): KoinComponent {
             install(ProtobufRequest)
 
             post("/ping") {
-                val device = ProtoBuf.decodeFromByteArray<SocketDevice>(call.receive<ByteArray>())
+                val device = ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), call.receive<ByteArray>())
                 LogKit.d("收到设备 Ping: id=${device.id}, name=${device.name}, host=${device.host}:${device.port}")
                 // 通过ID去重复
                 if (deviceState.socketDevices.none { it.id == device.id }) {
@@ -73,7 +74,9 @@ fun Route.deviceRoutes(): KoinComponent {
                         )
                     )
                 }
-                call.respondBytes { ProtoBuf.encodeToByteArray(getSocketDevice()) }
+                call.respondBytes {
+                    ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), getSocketDevice())
+                }
             }
 
             route("/api/devices") {
