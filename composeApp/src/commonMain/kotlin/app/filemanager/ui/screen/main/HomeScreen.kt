@@ -21,7 +21,6 @@ import app.filemanager.data.file.toIcon
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.Share
 import app.filemanager.extensions.parsePath
-import app.filemanager.extensions.replaceLast
 import app.filemanager.ui.components.*
 import app.filemanager.ui.components.AppScaffold
 import app.filemanager.ui.notification.isRequestNotification
@@ -148,13 +147,7 @@ object HomeScreen : Screen {
                 if (it.isEmpty()) return@TextFieldDialog
                 if (it.parsePath().isNotEmpty()) {
                     scope.launch(Dispatchers.Default) {
-                        fileState.getFile(it).onSuccess { fileSimpleInfo ->
-                            if (fileSimpleInfo.isDirectory) {
-                                fileState.updatePath(it)
-                            } else {
-                                fileState.updatePath(fileSimpleInfo.path.replaceLast(fileSimpleInfo.name, ""))
-                            }
-                        }
+                        fileState.openPathWithHighlight(it)
                     }
                 }
             }
@@ -235,7 +228,7 @@ object HomeScreen : Screen {
                         IconButton({
                             if (isPasteCopyFile) fileState.cancelCopyFile()
                             if (isPasteMoveFile) fileState.cancelMoveFile()
-                            fileState.checkedFileSimpleInfo.clear()
+                            fileState.clearCheckedFiles()
                         }) {
                             Icon(Icons.Filled.Close, null)
                         }
@@ -279,7 +272,7 @@ object HomeScreen : Screen {
                                 onValueChange = {
                                     if (isPasteCopyFile) fileState.cancelCopyFile()
                                     if (isPasteMoveFile) fileState.cancelMoveFile()
-                                    fileState.checkedFileSimpleInfo.clear()
+                                    fileState.clearCheckedFiles()
                                     if (!isCheckedAll) {
                                         fileState.checkedFileSimpleInfo.addAll(files)
                                     }
@@ -381,7 +374,7 @@ object HomeScreen : Screen {
                         IconButton({
                             if (isPasteCopyFile) fileState.cancelCopyFile()
                             if (isPasteMoveFile) fileState.cancelMoveFile()
-                            fileState.checkedFileSimpleInfo.clear()
+                            fileState.clearCheckedFiles()
                         }) {
                             Icon(Icons.Filled.Close, null)
                         }
@@ -419,7 +412,7 @@ object HomeScreen : Screen {
                     IconButton({
                         if (isPasteCopyFile) fileState.cancelCopyFile()
                         if (isPasteMoveFile) fileState.cancelMoveFile()
-                        fileState.checkedFileSimpleInfo.clear()
+                        fileState.clearCheckedFiles()
                     }) {
                         Icon(Icons.Filled.Close, null)
                     }
