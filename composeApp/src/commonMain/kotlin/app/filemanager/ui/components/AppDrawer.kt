@@ -3,12 +3,14 @@ package app.filemanager.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import app.filemanager.PlatformType
 import app.filemanager.extensions.DeviceIcon
@@ -20,6 +22,7 @@ import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.file.share.FileShareSettingsScreen
 import app.filemanager.ui.screen.main.NotificationScreen
 import app.filemanager.ui.screen.settings.SettingsScreen
+import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.DrawerState
 import app.filemanager.ui.state.main.MainState
@@ -37,6 +40,7 @@ fun AppDrawer() {
     val drawerState = koinInject<DrawerState>()
     val taskState = koinInject<TaskState>()
     val deviceState = koinInject<DeviceState>()
+    val fileState = koinInject<FileState>()
     val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
 
@@ -47,6 +51,7 @@ fun AppDrawer() {
     val unreadCount = remember(revision) {
         notificationState.notifications.count { !it.isRead && it.isRequestNotification() }
     }
+    val clipboardOpenState = rememberClipboardOpenState(fileState, scope)
 
     ModalDrawerSheet {
         TopAppBar(
@@ -69,7 +74,7 @@ fun AppDrawer() {
                     }
                 }
 
-                MoreOptionsDropdown(mainState)
+                MoreOptionsDropdown(mainState, onOpenFromClipboard = clipboardOpenState::openFromClipboard)
             },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = Color.Transparent
@@ -197,10 +202,21 @@ fun AppDrawer() {
             }
         }
     }
+
+    if (clipboardOpenState.showDialog) {
+        ClipboardPathDialog(
+            candidates = clipboardOpenState.candidates,
+            onSelect = clipboardOpenState::selectCandidate,
+            onDismiss = clipboardOpenState::dismissDialog
+        )
+    }
 }
 
 @Composable
-private fun MoreOptionsDropdown(mainState: MainState) {
+private fun MoreOptionsDropdown(
+    mainState: MainState,
+    onOpenFromClipboard: () -> Unit
+) {
     Box {
         var showDropdownMenu by remember { mutableStateOf(false) }
 
@@ -225,6 +241,14 @@ private fun MoreOptionsDropdown(mainState: MainState) {
                 text = { Text("分享") },
                 onClick = {
                     mainState.pushScreen(FileShareSettingsScreen())
+                    showDropdownMenu = false
+                }
+            )
+            DropdownMenuItem(
+                leadingIcon = { Icon(Icons.Default.ContentPaste, null) },
+                text = { Text("从剪贴板打开") },
+                onClick = {
+                    onOpenFromClipboard()
                     showDropdownMenu = false
                 }
             )

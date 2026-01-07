@@ -63,6 +63,13 @@ class FileState : KoinComponent {
         updateFileAndFolder()
     }
 
+    suspend fun openPathWithHighlight(targetPath: String) {
+        val info = getFile(targetPath).getOrNull() ?: return
+        val parentPath = info.path.replaceLast(info.name, "")
+        applyAutoHighlight(listOf(info))
+        updatePath(parentPath.ifBlank { info.path })
+    }
+
     fun updateScrollPosition(path: String, index: Int, offset: Int) {
         scrollPositions[path] = FileScrollPosition(index, offset)
     }
@@ -104,7 +111,12 @@ class FileState : KoinComponent {
 
     private val _deskType: MutableStateFlow<DiskBase> = MutableStateFlow(Local())
     val deskType: StateFlow<DiskBase> = _deskType
-    fun updateDesk(protocol: FileProtocol, type: DiskBase, isRefresh: Boolean = true) {
+    fun updateDesk(
+        protocol: FileProtocol,
+        type: DiskBase,
+        isRefresh: Boolean = true,
+        pathOverride: String? = null
+    ) {
         if (_deskType.value == type) return
         _deskType.value = type
         if (!isRefresh) return
@@ -113,7 +125,12 @@ class FileState : KoinComponent {
                 fileBookmarkState.load()
                 val rootPaths = getRootPaths()
                 if (rootPaths.isNotEmpty()) {
-                    _rootPath.value = rootPaths.first()
+                    val rootPath = if (pathOverride != null) {
+                        rootPaths.firstOrNull { pathOverride.startsWith(it.path) } ?: rootPaths.first()
+                    } else {
+                        rootPaths.first()
+                    }
+                    _rootPath.value = rootPath
                 }
 
                 // 如果切换到远程设备,获取并应用远程设备的主题
@@ -137,6 +154,11 @@ class FileState : KoinComponent {
                 } else {
                     // 切换回本地设备或Share，清除远程ColorScheme
                     mainState.setRemoteColorScheme(null)
+                }
+
+                if (pathOverride != null) {
+                    updatePath(pathOverride)
+                    return@withContext
                 }
 
                 if (type is Share) {
@@ -185,6 +207,11 @@ class FileState : KoinComponent {
 
             // 批量查询当前文件列表的收藏状态
             fileFavoriteState.loadFavoritesForCurrentFiles(files.map { it.path })
+
+            if (_autoHighlightPaths.value.isNotEmpty()) {
+                checkedFileSimpleInfo.clear()
+                checkedFileSimpleInfo.addAll(files.filter { it.path in _autoHighlightPaths.value })
+            }
         }
 
         if (fileAndFolderResult.isFailure) {
@@ -618,6 +645,28 @@ class FileState : KoinComponent {
 
     val checkedFileSimpleInfo = mutableStateListOf<FileSimpleInfo>()
 
+    private val _autoHighlightPaths = MutableStateFlow<Set<String>>(emptySet())
+    val autoHighlightPaths: StateFlow<Set<String>> = _autoHighlightPaths
+
+    fun applyAutoHighlight(files: Collection<FileSimpleInfo>) {
+        checkedFileSimpleInfo.clear()
+        checkedFileSimpleInfo.addAll(files)
+        _autoHighlightPaths.value = files.map { it.path }.toSet()
+    }
+
+    fun clearAutoHighlightIfNeeded(): Boolean {
+        val autoPaths = _autoHighlightPaths.value
+        if (autoPaths.isEmpty()) return false
+        checkedFileSimpleInfo.removeAll { it.path in autoPaths }
+        _autoHighlightPaths.value = emptySet()
+        return true
+    }
+
+    fun clearCheckedFiles() {
+        checkedFileSimpleInfo.clear()
+        _autoHighlightPaths.value = emptySet()
+    }
+
     // 是否在复制文件
     private val _isPasteCopyFile: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isPasteCopyFile: StateFlow<Boolean> = _isPasteCopyFile
@@ -831,7 +880,7 @@ class FileState : KoinComponent {
     fun cancelCopyFile() {
         _isPasteCopyFile.value = false
         fileOperationState.files.clear()
-        checkedFileSimpleInfo.clear()
+        clearCheckedFiles()
     }
 
     // 是否在移动文件
@@ -848,7 +897,7 @@ class FileState : KoinComponent {
     fun cancelMoveFile() {
         _isPasteMoveFile.value = false
         fileOperationState.files.clear()
-        checkedFileSimpleInfo.clear()
+        clearCheckedFiles()
     }
 
     private val _isRenameFile: MutableStateFlow<Boolean> = MutableStateFlow(false)

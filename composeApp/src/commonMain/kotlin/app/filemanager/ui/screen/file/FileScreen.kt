@@ -39,6 +39,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     val fileState = koinInject<FileState>()
     val path by fileState.path.collectAsState()
+    val autoHighlightPaths by fileState.autoHighlightPaths.collectAsState()
     val isLoading by fileState.isLoading.collectAsState()
     val exception by fileState.exception.collectAsState()
     val deskType by fileState.deskType.collectAsState()
@@ -66,8 +67,18 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val hasEntries = fileState.fileAndFolder.isNotEmpty()
     val allEntriesHidden = hasEntries && fileState.fileAndFolder.all { it.isHidden }
 
-    LaunchedEffect(path, files.size, isLoading) {
+    LaunchedEffect(path, files.size, isLoading, autoHighlightPaths, fileState.checkedFileSimpleInfo.size) {
         if (isLoading || files.isEmpty()) return@LaunchedEffect
+        val highlightIndex = if (autoHighlightPaths.isNotEmpty()) {
+            files.indexOfFirst { it.path in autoHighlightPaths }
+        } else {
+            -1
+        }
+        if (highlightIndex >= 0) {
+            lazyGridState.scrollToItemAfterFrame(highlightIndex, 0)
+            isScrollRestored = true
+            return@LaunchedEffect
+        }
         val position = fileState.getScrollPosition(path)
         val targetIndex = position?.index?.coerceIn(0, files.lastIndex) ?: 0
         val targetOffset = position?.offset?.coerceAtLeast(0) ?: 0
@@ -132,6 +143,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 isSelectionMode = isSelectionMode,
                 isFavorite = currentFavorites.contains(it.path),
                 onToggleSelect = {
+                    fileState.clearAutoHighlightIfNeeded()
                     if (fileState.checkedFileSimpleInfo.contains(it)) {
                         fileState.checkedFileSimpleInfo.remove(it)
                     } else {
@@ -139,7 +151,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     }
                 },
                 onClick = {
-                    if (fileState.checkedFileSimpleInfo.contains(it)) {
+                    val clearedAutoHighlight = fileState.clearAutoHighlightIfNeeded()
+                    if (!clearedAutoHighlight && fileState.checkedFileSimpleInfo.contains(it)) {
                         fileState.checkedFileSimpleInfo.remove(it)
                         return@FileCard
                     }
