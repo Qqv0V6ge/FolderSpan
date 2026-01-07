@@ -3,6 +3,7 @@ package app.filemanager
 import androidx.compose.ui.window.ComposeUIViewController
 import app.filemanager.di.initKoin
 import app.filemanager.service.http.server.startFileShareService
+import app.filemanager.widget.DeviceWidgetSupport
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
@@ -18,7 +19,11 @@ fun MainViewController() = run {
     initLoggingOnce()
     initKoin()
     startFileShareServiceOnce()
-    ComposeUIViewController { App() }
+    ComposeUIViewController {
+        App {
+            DeviceWidgetSupport()
+        }
+    }
 }
 
 private fun initLoggingOnce() {

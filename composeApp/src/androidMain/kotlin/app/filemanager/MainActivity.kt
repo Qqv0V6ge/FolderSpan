@@ -23,6 +23,7 @@ import app.filemanager.utils.PathUtils
 import app.filemanager.notification.LocalNotifier
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.widget.DeviceWidgetCommandExecutor
+import app.filemanager.widget.DeviceWidgetSupport
 import app.filemanager.widget.parseDeviceWidgetCommand
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
@@ -104,7 +105,9 @@ class MainActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, backPressedCallback)
         enableEdgeToEdge()
         setContent {
-            App()
+            App {
+                DeviceWidgetSupport()
+            }
         }
 
         handleShortcutIntent(intent)
