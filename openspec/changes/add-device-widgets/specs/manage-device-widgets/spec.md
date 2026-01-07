@@ -9,6 +9,17 @@ The system SHALL provide a Devices widget on Android (Jetpack Glance) and iOS (W
 - **AND** each section label includes the current device count for that group
 - **AND** devices in each group are displayed using a grid layout
 
+### Requirement: Widget device tiles reflect connection state
+The Devices widget SHALL apply a visual treatment to each device tile based on its connection state, including background color and icon emphasis.
+
+#### Scenario: Status-colored tiles
+- **WHEN** the widget renders a device tile
+- **THEN** Connected devices use the app primary container colors
+- **AND** Loading devices use the app tertiary container colors
+- **AND** Failed or Rejected devices use the app error container colors
+- **AND** New devices use the app secondary container colors
+- **AND** Unconnected devices use the app surface variant colors
+
 ### Requirement: Widget uses tray-equivalent device interactions
 The Devices widget SHALL provide interactions that execute the same logical flows as the desktop tray device menu.
 
@@ -45,3 +56,17 @@ The Devices widget SHALL render from a persisted “widget device snapshot” an
 - **WHEN** the app updates the snapshot after a scan/connect/disconnect action
 - **THEN** the widget refreshes and reflects the updated device grouping and statuses
 
+### Requirement: Widget theme matches app theme
+The Devices widget SHALL render using the app's current color scheme and typography sizes, including custom seed colors and dynamic colors, and respect the app theme mode selection.
+
+#### Scenario: Widget follows fixed light/dark theme
+- **WHEN** the user selects Light or Dark theme mode in the app
+- **THEN** the widget renders with the corresponding app color scheme regardless of system appearance
+
+#### Scenario: Widget follows system theme mode
+- **WHEN** the user selects System theme mode in the app
+- **THEN** the widget renders with the app light or dark color scheme based on the system appearance
+
+#### Scenario: Widget follows app typography sizes
+- **WHEN** the app typography sizes change
+- **THEN** the widget renders text using the same typography sizes as the app theme

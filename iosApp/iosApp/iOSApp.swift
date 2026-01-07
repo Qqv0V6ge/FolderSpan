@@ -6,6 +6,7 @@ import WidgetKit
 
 private let deviceWidgetKind = "DeviceWidget"
 private let deviceWidgetSnapshotKey = "device_widget_snapshot_json"
+private let deviceWidgetThemeKey = "device_widget_theme_json"
 private let deviceWidgetAppGroupId = "group.app.filemanager.FileManager"
 
 @main
@@ -96,11 +97,13 @@ final class DeviceWidgetTimelineReloader {
 
     private let defaults: UserDefaults
     private var lastSnapshot: String?
+    private var lastTheme: String?
     private var scheduledReload: DispatchWorkItem?
 
     private init() {
         defaults = UserDefaults(suiteName: deviceWidgetAppGroupId) ?? .standard
         lastSnapshot = defaults.string(forKey: deviceWidgetSnapshotKey)
+        lastTheme = defaults.string(forKey: deviceWidgetThemeKey)
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(onDefaultsChanged),
@@ -113,8 +116,10 @@ final class DeviceWidgetTimelineReloader {
 
     @objc private func onDefaultsChanged() {
         let snapshot = defaults.string(forKey: deviceWidgetSnapshotKey)
-        guard snapshot != lastSnapshot else { return }
+        let theme = defaults.string(forKey: deviceWidgetThemeKey)
+        guard snapshot != lastSnapshot || theme != lastTheme else { return }
         lastSnapshot = snapshot
+        lastTheme = theme
         scheduleReload()
     }
 

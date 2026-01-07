@@ -18,7 +18,8 @@ object DeviceWidgetConstants {
     const val VERB_NEW = "new"
 
     const val SNAPSHOT_STORAGE_KEY = "device_widget_snapshot_json"
+    const val THEME_STORAGE_KEY = "device_widget_theme_json"
+    const val SELECTED_TAB_STORAGE_KEY = "device_widget_selected_tab"
 
     const val IOS_APP_GROUP_ID = "group.app.filemanager.FileManager"
 }
-

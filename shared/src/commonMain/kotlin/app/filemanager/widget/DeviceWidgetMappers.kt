@@ -4,9 +4,10 @@ import app.filemanager.data.main.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager
+import app.filemanager.ui.theme.WidgetSnapshotDevice
 
-fun SocketDevice.toWidgetSnapshotDevice(): DeviceWidgetSnapshotDevice {
-    return DeviceWidgetSnapshotDevice(
+fun SocketDevice.toWidgetSnapshotDevice(): WidgetSnapshotDevice {
+    return WidgetSnapshotDevice(
         id = id,
         name = name,
         pathSeparator = pathSeparator,
@@ -17,7 +18,7 @@ fun SocketDevice.toWidgetSnapshotDevice(): DeviceWidgetSnapshotDevice {
     )
 }
 
-fun DeviceWidgetSnapshotDevice.toSocketDevice(): SocketDevice? {
+fun WidgetSnapshotDevice.toSocketDevice(): SocketDevice? {
     val deviceType = runCatching { DeviceType.valueOf(type) }.getOrNull() ?: return null
     val deviceConnectType = runCatching { ConnectType.valueOf(connectType) }.getOrNull() ?: ConnectType.UnConnect
     return SocketDevice(
@@ -30,4 +31,3 @@ fun DeviceWidgetSnapshotDevice.toSocketDevice(): SocketDevice? {
         connectType = deviceConnectType
     )
 }
-

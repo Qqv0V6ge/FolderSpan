@@ -1,5 +1,6 @@
 package app.filemanager.widget
 
+import app.filemanager.ui.theme.WidgetSnapshot
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -9,12 +10,12 @@ object DeviceWidgetSnapshotRepository {
         encodeDefaults = true
     }
 
-    fun read(): DeviceWidgetSnapshot? {
+    fun read(): WidgetSnapshot? {
         val raw = DeviceWidgetSnapshotStorage.readSnapshotJson() ?: return null
-        return runCatching { json.decodeFromString<DeviceWidgetSnapshot>(raw) }.getOrNull()
+        return runCatching { json.decodeFromString<WidgetSnapshot>(raw) }.getOrNull()
     }
 
-    fun write(snapshot: DeviceWidgetSnapshot) {
+    fun write(snapshot: WidgetSnapshot) {
         val raw = json.encodeToString(snapshot)
         DeviceWidgetSnapshotStorage.writeSnapshotJson(raw)
     }
@@ -23,4 +24,3 @@ object DeviceWidgetSnapshotRepository {
         DeviceWidgetSnapshotStorage.clear()
     }
 }
-
