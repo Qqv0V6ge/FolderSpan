@@ -194,3 +194,15 @@ data class DeviceThemeRequest(
 data class DeviceThemeResponse(
     @ProtoNumber(1) val colorScheme: SerializableColorScheme
 )
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class DeviceHeartbeatRequest(
+    @ProtoNumber(1) val clientTimeMillis: Long
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class DeviceHeartbeatResponse(
+    @ProtoNumber(1) val serverTimeMillis: Long
+)

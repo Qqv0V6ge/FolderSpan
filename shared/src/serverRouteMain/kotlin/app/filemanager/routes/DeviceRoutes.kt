@@ -23,7 +23,6 @@ import io.ktor.server.plugins.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import io.ktor.server.sse.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromByteArray
@@ -102,53 +101,28 @@ fun Route.deviceRoutes(): KoinComponent {
                     }
                 }
 
-                // 心跳（SSE）：用于持续校验 token 是否仍然有效（使用 Ktor SSE）
+                // 心跳（轮询）：用于持续校验 token 是否仍然有效
                 route("/heartbeat") {
                     install(AuthRequired)
-                    sse {
-                        val token = call.getAuthToken()
-                        val deviceId = token?.let { deviceCertificateState.getDeviceIdByToken(it) }
-                        val fingerprint = deviceId?.let { call.buildDeviceFingerprint(it) }
-
+                    post {
                         try {
-                            while (true) {
-                                // token 已失效：通知客户端并关闭连接
-                                if (
-                                    token.isNullOrEmpty() ||
-                                    deviceId.isNullOrEmpty() ||
-                                    fingerprint == null ||
-                                    !deviceCertificateState.isTokenValid(token, fingerprint)
-                                ) {
-                                    LogKit.w("SSE 心跳鉴权失败，关闭连接")
-                                    send(event = "unauthorized", data = "")
-                                    close()
-                                    return@sse
-                                }
-
-                                // 更新时间戳，表示此设备仍在心跳
-                                deviceId?.let { id ->
-                                    deviceState.remoteDeviceConnections[id] = Clock.System.now().toEpochMilliseconds()
-                                }
-
-                                // 正常心跳
-                                send(event = "alive", data = "ok")
-
-                                // 心跳间隔
-                                delay(1000L)
+                            call.receiveProtobuf<DeviceHeartbeatRequest>()
+                            val token = call.getAuthToken()
+                            val deviceId = token?.let { deviceCertificateState.getDeviceIdByToken(it) }
+                            if (deviceId.isNullOrEmpty()) {
+                                LogKit.w("心跳鉴权失败：未找到令牌所属设备")
+                                call.respond(HttpStatusCode.Unauthorized, "无效的认证令牌")
+                                return@post
                             }
+
+                            deviceState.remoteDeviceConnections[deviceId] = Clock.System.now().toEpochMilliseconds()
+                            val response = DeviceHeartbeatResponse(
+                                serverTimeMillis = Clock.System.now().toEpochMilliseconds()
+                            )
+                            call.respondProtobuf(response)
                         } catch (e: Exception) {
-                            LogKit.e("SSE 心跳异常: ${e.message}", e)
-                            // 发生错误时，清理当前 token 和设备连接
-                            token?.let {
-                                val deviceId = deviceCertificateState.getDeviceIdByToken(it)
-                                deviceCertificateState.removeToken(it)
-                                deviceId?.let { id ->
-                                    deviceState.remoteDeviceConnections.remove(id)
-                                }
-                            }
-                            // 发送错误并关闭
-                            runCatching { send(event = "error", data = e.message ?: "") }
-                            close()
+                            LogKit.e("心跳处理失败: ${e.message}", e)
+                            call.respond(HttpStatusCode.InternalServerError, "心跳处理失败: ${e.message}")
                         }
                     }
                 }
