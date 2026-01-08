@@ -24,7 +24,7 @@ actual suspend fun readClipboardContent(): ClipboardContent? {
     val singleUrl = pasteboard.URL
     if (singleUrl != null) {
         val urlString = singleUrl.absoluteString
-        if (singleUrl.isFileURL) {
+        if (singleUrl.isFileURL()) {
             val path = singleUrl.path
             if (!path.isNullOrBlank()) {
                 filePaths.add(path)
@@ -37,7 +37,7 @@ actual suspend fun readClipboardContent(): ClipboardContent? {
     pasteboard.URLs?.forEach { item ->
         val url = item as? NSURL ?: return@forEach
         val urlString = url.absoluteString
-        if (url.isFileURL) {
+        if (url.isFileURL()) {
             val path = url.path
             if (!path.isNullOrBlank()) {
                 filePaths.add(path)

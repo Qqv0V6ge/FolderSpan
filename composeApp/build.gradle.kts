@@ -42,6 +42,10 @@ kotlin {
             baseName = "ComposeApp"
             isStatic = true
             linkerOpts("-lsqlite3")
+            freeCompilerArgs += listOf(
+                "-Xbinary=bundleId=app.filemanager",
+                "-Xdisable-phases=DevirtualizationAnalysisPhase",
+            )
         }
     }
     
@@ -177,4 +181,8 @@ compose.desktop {
             modules("java.sql")
         }
     }
+}
+
+tasks.matching { it.name.startsWith("copyTestComposeResourcesForIos") }.configureEach {
+    dependsOn("libresGenerateResources")
 }

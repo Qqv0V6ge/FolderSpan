@@ -8,12 +8,12 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
-import app.filemanager.MainActivity
 import app.filemanager.service.http.server.startFileShareService
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
@@ -78,12 +78,12 @@ class BackgroundService : Service() {
             when {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> {
                     // Android 14+ (API 34+) - 需要指定前台服务类型
-                    startForeground(notificationId, notification, FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                    startForeground(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
                 }
 
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
                     // Android 10+ (API 29+) - 支持前台服务类型
-                    startForeground(notificationId, notification, FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+                    startForeground(notificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
                 }
 
                 else -> {
@@ -107,7 +107,13 @@ class BackgroundService : Service() {
     }
 
     private fun createNotification(): Notification {
-        val notificationIntent = Intent(this, MainActivity::class.java)
+        val notificationIntent = (packageManager.getLaunchIntentForPackage(packageName)
+            ?: Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                setPackage(packageName)
+            }).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
 
         val pendingIntentFlags = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
