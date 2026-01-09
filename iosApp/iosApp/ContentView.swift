@@ -23,6 +23,10 @@ struct ContentView: View {
         ComposeView()
             .ignoresSafeArea()
             .onOpenURL { url in
+                if url.isFileURL {
+                    IosDocumentOpenHandlerKt.handleIosDocumentOpen(url: url)
+                    return
+                }
                 if !handleDeviceWidgetViewUrl(url) {
                     WidgetUrlHandlerKt.handleWidgetUrl(url: url.absoluteString)
                 }

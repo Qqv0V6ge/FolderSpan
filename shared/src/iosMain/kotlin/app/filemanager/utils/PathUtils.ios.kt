@@ -27,21 +27,33 @@ import platform.Foundation.NSUserDomainMask
 
 actual object PathUtils {
     private val fileManager = NSFileManager.defaultManager
+    private const val OPEN_IN_PLACE_ROOT = "open://"
 
     actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
-        return runCatching {
-            memScoped {
-                val isDir = alloc<BooleanVar>()
-                val exists = fileManager.fileExistsAtPath(path, isDir.ptr)
-                if (!exists || !isDir.value) {
-                    throw Exception("Directory not found")
-                }
-                val contents = fileManager.contentsOfDirectoryAtPath(path, error = null) ?: emptyList<Any?>()
-                contents.mapNotNull { name ->
-                    val fileName = name?.toString()?.trim().orEmpty()
-                    if (fileName.isEmpty()) return@mapNotNull null
-                    val fullPath = if (path.endsWith("/")) "$path$fileName" else "$path/$fileName"
-                    FileUtils.getFile(fullPath).getOrNull()
+        val normalizedPath = path.trim()
+        if (normalizedPath == OPEN_IN_PLACE_ROOT) {
+            val registeredPaths = IosSecurityScopeStore.registeredPaths().asReversed()
+            val files = registeredPaths.mapNotNull { registeredPath ->
+                FileUtils.getFile(registeredPath).getOrNull()
+            }
+            return Result.success(files)
+        }
+
+        return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            runCatching {
+                memScoped {
+                    val isDir = alloc<BooleanVar>()
+                    val exists = fileManager.fileExistsAtPath(normalizedPath, isDir.ptr)
+                    if (!exists || !isDir.value) {
+                        throw Exception("Directory not found")
+                    }
+                    val contents = fileManager.contentsOfDirectoryAtPath(normalizedPath, error = null) ?: emptyList<Any?>()
+                    contents.mapNotNull { name ->
+                        val fileName = name?.toString()?.trim().orEmpty()
+                        if (fileName.isEmpty()) return@mapNotNull null
+                        val fullPath = if (normalizedPath.endsWith("/")) "$normalizedPath$fileName" else "$normalizedPath/$fileName"
+                        FileUtils.getFile(fullPath).getOrNull()
+                    }
                 }
             }
         }
@@ -59,7 +71,11 @@ actual object PathUtils {
         val home = getHomePath()
         val total = getFileSystemAttribute(home, NSFileSystemSize)
         val free = getFileSystemAttribute(home, NSFileSystemFreeSize)
-        return Result.success(listOf(PathInfo(home, total, free)))
+        val roots = mutableListOf(PathInfo(home, total, free))
+        if (IosSecurityScopeStore.hasRegisteredPaths()) {
+            roots.add(PathInfo(OPEN_IN_PLACE_ROOT, 0, 0))
+        }
+        return Result.success(roots)
     }
 
     actual fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> = flow {
@@ -74,9 +90,14 @@ actual object PathUtils {
         walk(path)
     }.flowOn(Dispatchers.Default)
 
-    actual fun exists(path: String): Boolean = fileManager.fileExistsAtPath(path)
+    actual fun exists(path: String): Boolean {
+        val normalizedPath = path.trim()
+        if (normalizedPath == OPEN_IN_PLACE_ROOT) return true
+        return fileManager.fileExistsAtPath(path)
+    }
 
     actual fun createDirectoryIfNotExists(path: String) {
+        if (path.trim() == OPEN_IN_PLACE_ROOT) return
         if (fileManager.fileExistsAtPath(path)) return
         memScoped {
             val error = alloc<ObjCObjectVar<NSError?>>()
@@ -85,6 +106,7 @@ actual object PathUtils {
     }
 
     actual fun deleteDirectory(path: String) {
+        if (path.trim() == OPEN_IN_PLACE_ROOT) return
         if (!fileManager.fileExistsAtPath(path)) return
         memScoped {
             val error = alloc<ObjCObjectVar<NSError?>>()

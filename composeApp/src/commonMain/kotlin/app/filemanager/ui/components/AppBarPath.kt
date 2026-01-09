@@ -112,9 +112,10 @@ fun RootPathSwitch() {
 
     val fileState = koinInject<FileState>()
     val rootPath by fileState.rootPath.collectAsState()
+    val deskType by fileState.deskType.collectAsState()
     val fileInfos = remember { mutableStateListOf<PathInfo>() }
 
-    LaunchedEffect(fileState.deskType.value) {
+    LaunchedEffect(deskType, rootPath.path) {
         fileInfos.apply {
             clear()
             addAll(fileState.getRootPaths())
