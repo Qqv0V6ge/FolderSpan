@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
+import app.filemanager.data.main.Share
 import app.filemanager.extensions.parsePath
 import app.filemanager.ui.components.buttons.DiskSwitchButton
 import app.filemanager.ui.state.file.FileBookmarkState
@@ -41,16 +42,22 @@ fun AppBarPath() {
     val path by fileState.path.collectAsState()
     val rootPath by fileState.rootPath.collectAsState()
     val deskType by fileState.deskType.collectAsState()
+    val pathSeparator = remember(deskType) { deskType.pathSeparator }
 
-    val rootSegments = remember(rootPath.path) {
-        if (rootPath.path.isBlank()) {
-            emptyList()
+    fun splitPath(value: String): List<String> {
+        if (value.isBlank()) return emptyList()
+        return if (deskType is Share) {
+            value.split(pathSeparator).filter { it.isNotBlank() }
         } else {
-            runCatching { rootPath.path.parsePath() }.getOrDefault(emptyList())
+            runCatching { value.parsePath() }.getOrDefault(emptyList())
         }
     }
-    val allSegments = remember(path) {
-        runCatching { path.parsePath() }.getOrDefault(emptyList())
+
+    val rootSegments = remember(rootPath.path, pathSeparator, deskType) {
+        splitPath(rootPath.path)
+    }
+    val allSegments = remember(path, pathSeparator, deskType) {
+        splitPath(path)
     }
     val paths = remember(rootSegments, allSegments) {
         if (allSegments.size >= rootSegments.size &&
@@ -78,13 +85,13 @@ fun AppBarPath() {
             }
 
             itemsIndexed(paths) { index, text ->
-                val nowPath = buildPath(rootPath.path, paths.subList(0, index))
+                val nowPath = buildPath(rootPath.path, paths.subList(0, index), pathSeparator)
                 PathSwitch(
                     text,
                     nowPath,
                     onClick = {
                         scope.launch(Dispatchers.Default) {
-                            val newPath = buildPath(rootPath.path, paths.subList(0, index + 1))
+                            val newPath = buildPath(rootPath.path, paths.subList(0, index + 1), pathSeparator)
                             fileState.updatePath(newPath)
                         }
                     },
@@ -172,11 +179,10 @@ fun RootPathSwitch() {
     }
 }
 
-private fun buildPath(base: String, segments: List<String>): String {
+private fun buildPath(base: String, segments: List<String>, separator: String): String {
     if (segments.isEmpty()) {
         return base
     }
-    val separator = PathUtils.getPathSeparator()
     val normalizedBase = when {
         base.isEmpty() -> ""
         base.endsWith(separator) -> base

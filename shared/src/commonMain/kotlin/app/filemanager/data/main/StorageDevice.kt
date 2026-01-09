@@ -5,7 +5,6 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.exception.AuthorityException
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.TimeoutException
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
@@ -348,10 +347,6 @@ data class Share(
             val result = deferred.await()
             if (result.isFailure) {
                 val error = result.exceptionOrNull()
-                if (error is EmptyDataException) {
-                    LogKit.w("共享列表为空: ${error.message}")
-                    return Result.success(emptyList())
-                }
                 if (shouldDisconnect(error)) {
                     LogKit.e("共享列表返回失败: ${error?.message}", error)
                     handleError()
@@ -360,9 +355,6 @@ data class Share(
                 }
             }
             result
-        } catch (e: EmptyDataException) {
-            LogKit.w("共享列表为空: ${e.message}")
-            Result.success(emptyList())
         } catch (e: Exception) {
             LogKit.e("共享列表请求异常", e)
             if (shouldDisconnect(e)) {

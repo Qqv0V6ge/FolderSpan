@@ -369,17 +369,6 @@ fun Route.shareRoutes(): KoinComponent {
                         val socketDevice = request.device
 
                         LogKit.i("共享请求心跳: deviceId=${socketDevice.id}, name=${socketDevice.name}")
-                        if (deviceState.shares.find { it.id == socketDevice.id } != null) {
-                            LogKit.w("共享请求重复连接，拒绝: id=${socketDevice.id}")
-                            call.respondProtobuf(
-                                ShareRequestPollResponse(
-                                    status = FileShareStatus.REJECTED,
-                                    message = "请勿重复连接"
-                                )
-                            )
-                            return@post
-                        }
-
                         val deviceReceiveShare =
                             database.deviceReceiveShareQueries.selectById(socketDevice.id).executeAsOneOrNullAwait()
                         when (deviceReceiveShare?.connectionType ?: WAITING) {
@@ -413,6 +402,17 @@ fun Route.shareRoutes(): KoinComponent {
                         if (status != null) {
                             LogKit.d("共享请求已完成: status=$status, id=${socketDevice.id}")
                             call.respondProtobuf(ShareRequestPollResponse(status, ""))
+                            return@post
+                        }
+
+                        if (deviceState.shares.find { it.id == socketDevice.id } != null) {
+                            LogKit.i("共享请求已建立连接: id=${socketDevice.id}")
+                            call.respondProtobuf(
+                                ShareRequestPollResponse(
+                                    status = FileShareStatus.COMPLETED,
+                                    message = "已连接"
+                                )
+                            )
                             return@post
                         }
 

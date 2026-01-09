@@ -212,6 +212,10 @@ class FileState : KoinComponent {
                 checkedFileSimpleInfo.clear()
                 checkedFileSimpleInfo.addAll(files.filter { it.path in _autoHighlightPaths.value })
             }
+
+            if (files.isEmpty() && _deskType.value is Share) {
+                _exception.value = EmptyDataException()
+            }
         }
 
         if (fileAndFolderResult.isFailure) {
