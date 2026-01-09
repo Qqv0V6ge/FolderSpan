@@ -26,6 +26,10 @@
 - 需鉴权的路由使用 `AuthRequired` 插件；响应 401，文案与现有实现一致。
 - `@Serializable` 数据类字段必须标注 `@ProtoNumber(tag)`，tag 从 1 递增且只追加不复用。
 
+## 共享审批短轮询
+- 设备共享审批使用 `/api/share/heartbeat` 的短轮询（约 1s），不再使用 SSE。
+- 客户端在收到 `COMPLETED`/`REJECTED`/`ERROR` 后停止轮询，`WAITING` 继续轮询。
+
 ## Protobuf 顶层响应约束（必须遵守）
 - `respondProtobuf` 实参的静态类型必须为非空。
 - 禁止使用 `getOrNull()?.copy { ... }` 等写法导致类型变为 `X?`。

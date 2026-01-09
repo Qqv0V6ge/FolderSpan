@@ -26,7 +26,6 @@ dependencies {
     implementation(libs.ktor.server.host.common)
     implementation(libs.ktor.server.html.builder)
     implementation(libs.ktor.server.netty)
-    implementation(libs.ktor.server.sse)
     implementation(libs.ktor.server.websockets)
     implementation(libs.ktor.network.tls)
     implementation(libs.ktor.http)

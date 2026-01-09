@@ -15,6 +15,8 @@ import app.filemanager.notification.RequestNotificationKind
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.Fail
 import app.filemanager.service.data.SocketDevice
+import app.filemanager.service.data.ShareRequestPollRequest
+import app.filemanager.service.data.ShareRequestPollResponse
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.service.http.client.HttpShareRouteClientManager
@@ -23,23 +25,21 @@ import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.awaitDatabaseReady
 import io.ktor.client.*
 import io.ktor.client.plugins.*
-import io.ktor.client.plugins.sse.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import io.ktor.utils.io.core.*
 import app.filemanager.utils.executeAsOneOrNullAwait
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.encodeToHexString
 import kotlinx.serialization.protobuf.ProtoBuf
 import app.filemanager.utils.serializer.SocketDeviceSerializer
 import org.koin.core.component.KoinComponent
@@ -431,27 +431,56 @@ class DeviceState : KoinComponent {
         shareJobs[device.id] = mainScope.launch(Dispatchers.Default) {
             var httpClient: HttpClient? = null
             try {
-                LogKit.i("发起共享 SSE 会话: deviceId=${device.id}, host=${device.host}:${device.port}")
-                val socketDevice = ProtoBuf.encodeToHexString(getSocketDevice())
-                httpClient = HttpClient { install(SSE) }
-                httpClient.sse("http://${device.host}:${device.port}/share/$socketDevice", request = {
-                    contentType(ContentType.Application.ProtoBuf)
-                }) {
-                    incoming.collect { event ->
-                        val fileShareStatus = FileShareStatus.valueOf(event.event ?: "")
-                        LogKit.d("共享 SSE 事件: status=$fileShareStatus, deviceId=${device.id}")
-                        when (fileShareStatus) {
-                            FileShareStatus.SENDING -> {}
-                            FileShareStatus.REJECTED -> {}
-                            FileShareStatus.ERROR -> {}
-                            FileShareStatus.COMPLETED -> {
-                                LogKit.i("共享 SSE 完成，允许对方连接: deviceId=${device.id}")
-                                allowDeviceShareConnection.add(device.id)
-                            }
+                LogKit.i("发起共享短轮询: deviceId=${device.id}, host=${device.host}:${device.port}")
+                val requestDevice = getSocketDevice()
+                val baseUrl = "http://${device.host.replace("[", "").replace("]", "")}:${device.port}"
+                httpClient = HttpClient {
+                    expectSuccess = false
+                    install(HttpTimeout) {
+                        requestTimeoutMillis = 2000
+                        connectTimeoutMillis = 2000
+                        socketTimeoutMillis = 2000
+                    }
+                }
 
-                            FileShareStatus.WAITING -> {
-                                LogKit.d("共享 SSE 等待对方确认: deviceId=${device.id}")
-                                allowDeviceShareConnection.add(device.id)
+                var recordedWaiting = false
+                while (isActive) {
+                    val response = httpClient.post("$baseUrl/api/share/heartbeat") {
+                        contentType(ContentType.Application.ProtoBuf)
+                        setBody(CryptoProtoBuf.encode(ShareRequestPollRequest(requestDevice)))
+                    }
+
+                    if (!response.status.isSuccess()) {
+                        val text = response.bodyAsText()
+                        LogKit.w("共享短轮询失败: HTTP ${response.status.value} $text")
+                        fileShareState.value.sendFile[device.id] = FileShareStatus.ERROR
+                        break
+                    }
+
+                    val fileShareStatus = try {
+                        val bytes = response.bodyAsBytes()
+                        CryptoProtoBuf.decode<ShareRequestPollResponse>(bytes).status
+                    } catch (e: Exception) {
+                        LogKit.e("共享短轮询解析失败: ${e.message}", e)
+                        fileShareState.value.sendFile[device.id] = FileShareStatus.ERROR
+                        break
+                    }
+
+                    LogKit.d("共享短轮询状态: status=$fileShareStatus, deviceId=${device.id}")
+                    when (fileShareStatus) {
+                        FileShareStatus.SENDING -> {}
+                        FileShareStatus.REJECTED -> {}
+                        FileShareStatus.ERROR -> {}
+                        FileShareStatus.COMPLETED -> {
+                            LogKit.i("共享短轮询完成，允许对方连接: deviceId=${device.id}")
+                            allowDeviceShareConnection.add(device.id)
+                        }
+
+                        FileShareStatus.WAITING -> {
+                            LogKit.d("共享短轮询等待对方确认: deviceId=${device.id}")
+                            allowDeviceShareConnection.add(device.id)
+                            if (!recordedWaiting) {
+                                recordedWaiting = true
                                 fileShareState.value.shareToDevices[device.id]?.second?.forEach { fileSimpleInfo ->
                                     database.shareHistoryQueries.insert(
                                         fileName = fileSimpleInfo.name,
@@ -468,25 +497,30 @@ class DeviceState : KoinComponent {
                                 }
                             }
                         }
-                        fileShareState.value.sendFile[device.id] = fileShareStatus
                     }
+                    fileShareState.value.sendFile[device.id] = fileShareStatus
+
+                    if (fileShareStatus != FileShareStatus.WAITING && fileShareStatus != FileShareStatus.SENDING) {
+                        break
+                    }
+                    delay(1000L)
                 }
             } catch (_: CancellationException) {
                 // 取消分享会话：重置状态
-                LogKit.d("共享 SSE 会话已取消: deviceId=${device.id}")
+                LogKit.d("共享短轮询会话已取消: deviceId=${device.id}")
             } catch (e: Exception) {
-                LogKit.e("共享 SSE 会话异常: ${e.message}", e)
+                LogKit.e("共享短轮询会话异常: ${e.message}", e)
                 fileShareState.value.sendFile[device.id] = FileShareStatus.ERROR
             } finally {
                 // 关闭本次会话的 HttpClient
                 runCatching { httpClient?.close() }
-                LogKit.d("共享 SSE 会话已结束并关闭: deviceId=${device.id}")
+                LogKit.d("共享短轮询会话已结束并关闭: deviceId=${device.id}")
             }
         }
     }
 
     fun cancelShare(deviceId: String) {
-        // 取消 SSE 任务
+        // 取消共享轮询任务
         shareJobs.remove(deviceId)?.cancel()
         // 撤销允许连接标记，避免对方继续访问
         allowDeviceShareConnection.remove(deviceId)

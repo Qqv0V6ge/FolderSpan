@@ -9,7 +9,6 @@ import io.ktor.server.application.*
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.*
 import io.ktor.server.routing.*
-import io.ktor.server.sse.*
 import kotlinx.serialization.ExperimentalSerializationApi
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -31,10 +30,8 @@ actual suspend fun startFileShareService() {
         LogKit.i("启动文件共享服务 (Netty) 端口 $port")
         embeddedServer(CIO, port) {
             installCORS()
-            install(SSE)
-            configureShareSse()
 
-            LogKit.d("注册路由: device, bookmark, path, file, share; 启用 SSE")
+            LogKit.d("注册路由: device, bookmark, path, file, share")
             routing {
                 deviceRoutes()
                 bookmarkRoutes()

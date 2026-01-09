@@ -4,7 +4,11 @@ import app.filemanager.createSettings
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.DeviceConnectType.APPROVED
+import app.filemanager.data.main.DeviceConnectType.AUTO_CONNECT
+import app.filemanager.data.main.DeviceConnectType.PERMANENTLY_BANNED
 import app.filemanager.data.main.DeviceConnectType.REJECTED
+import app.filemanager.data.main.DeviceConnectType.WAITING
+import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.ParameterErrorException
@@ -23,11 +27,13 @@ import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.ShareDeviceToken
 import app.filemanager.ui.state.file.ShareTokenFingerprint
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.SymmetricCrypto
+import app.filemanager.utils.executeAsOneOrNullAwait
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.*
@@ -39,11 +45,14 @@ import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
-@OptIn(ExperimentalSerializationApi::class)
+@OptIn(ExperimentalSerializationApi::class, ExperimentalTime::class)
 fun Route.shareRoutes(): KoinComponent {
     return object : KoinComponent {
         private val settings = createSettings()
+        private val database: FileManagerDatabase by inject()
         private val fileState: FileState by inject()
         private val deviceState: DeviceState by inject()
         private val fileShareState: FileShareState by inject()
@@ -351,6 +360,86 @@ fun Route.shareRoutes(): KoinComponent {
                     } catch (e: Exception) {
                         LogKit.e("共享读取范围异常: ${e.message}", e)
                         call.respond(HttpStatusCode.InternalServerError, "读取文件失败: ${e.message}")
+                    }
+                }
+
+                post("/heartbeat") {
+                    try {
+                        val request = call.receiveProtobuf<ShareRequestPollRequest>()
+                        val socketDevice = request.device
+
+                        LogKit.i("共享请求心跳: deviceId=${socketDevice.id}, name=${socketDevice.name}")
+                        if (deviceState.shares.find { it.id == socketDevice.id } != null) {
+                            LogKit.w("共享请求重复连接，拒绝: id=${socketDevice.id}")
+                            call.respondProtobuf(
+                                ShareRequestPollResponse(
+                                    status = FileShareStatus.REJECTED,
+                                    message = "请勿重复连接"
+                                )
+                            )
+                            return@post
+                        }
+
+                        val deviceReceiveShare =
+                            database.deviceReceiveShareQueries.selectById(socketDevice.id).executeAsOneOrNullAwait()
+                        when (deviceReceiveShare?.connectionType ?: WAITING) {
+                            AUTO_CONNECT -> {
+                                LogKit.i("共享请求自动通过: id=${socketDevice.id}")
+                                call.respondProtobuf(
+                                    ShareRequestPollResponse(
+                                        status = FileShareStatus.COMPLETED,
+                                        message = ""
+                                    )
+                                )
+                                deviceState.connectShare(socketDevice)
+                                return@post
+                            }
+
+                            PERMANENTLY_BANNED -> {
+                                LogKit.w("共享请求被永久拒绝: id=${socketDevice.id}")
+                                call.respondProtobuf(
+                                    ShareRequestPollResponse(
+                                        status = FileShareStatus.ERROR,
+                                        message = "拒绝访问"
+                                    )
+                                )
+                                return@post
+                            }
+
+                            else -> {}
+                        }
+
+                        val status = deviceState.shareConnectionStates.remove(socketDevice.id)
+                        if (status != null) {
+                            LogKit.d("共享请求已完成: status=$status, id=${socketDevice.id}")
+                            call.respondProtobuf(ShareRequestPollResponse(status, ""))
+                            return@post
+                        }
+
+                        if (!deviceState.shareRequest.containsKey(socketDevice.id)) {
+                            deviceState.updateShareRequest(
+                                deviceId = socketDevice.id,
+                                connectionType = WAITING,
+                                requestedAt = Clock.System.now().toEpochMilliseconds(),
+                                deviceName = socketDevice.name
+                            )
+                        }
+
+                        LogKit.d("共享请求等待用户确认: id=${socketDevice.id}")
+                        call.respondProtobuf(
+                            ShareRequestPollResponse(
+                                status = FileShareStatus.WAITING,
+                                message = "等待对方同意"
+                            )
+                        )
+                    } catch (e: Exception) {
+                        LogKit.e("共享请求轮询异常: ${e.message}", e)
+                        call.respondProtobuf(
+                            ShareRequestPollResponse(
+                                status = FileShareStatus.ERROR,
+                                message = e.message ?: ""
+                            )
+                        )
                     }
                 }
 
