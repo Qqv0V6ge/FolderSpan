@@ -18,10 +18,10 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.utils.LogKit
 import io.ktor.client.plugins.HttpRequestTimeoutException
-import io.ktor.utils.io.errors.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.io.IOException
 import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
