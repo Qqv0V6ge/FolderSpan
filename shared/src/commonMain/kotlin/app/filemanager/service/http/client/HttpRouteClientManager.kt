@@ -11,7 +11,6 @@ import app.filemanager.ui.state.main.DeviceState
 import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
-import io.ktor.client.plugins.sse.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.protobuf.*
@@ -36,7 +35,6 @@ class HttpRouteClientManager : KoinComponent {
         onCancelConnect: (() -> Unit)? = null,
     ): HttpClient {
         return createNoProxyHttpClient {
-            install(SSE)
             install(ContentNegotiation) {
                 protobuf()
             }

@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
@@ -240,6 +241,7 @@ data class LinkShareDefaults(
 /**
  * 表示文件共享的状态。
  */
+@Serializable
 enum class FileShareStatus {
     /** 文件正在传输中 */
     SENDING,

@@ -4,6 +4,9 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
+import app.filemanager.exception.AuthorityException
+import app.filemanager.exception.EmptyDataException
+import app.filemanager.exception.TimeoutException
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.data.TraversePathRequest
@@ -15,6 +18,8 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.utils.LogKit
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.utils.io.errors.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -322,6 +327,16 @@ data class Share(
         LogKit.e("共享会话异常，已回退至本地磁盘")
     }
 
+    private fun shouldDisconnect(error: Throwable?): Boolean {
+        return when (error) {
+            is AuthorityException -> true
+            is TimeoutException -> true
+            is HttpRequestTimeoutException -> true
+            is IOException -> true
+            else -> false
+        }
+    }
+
     suspend fun getFileList(path: String): Result<List<FileSimpleInfo>> {
         return try {
             val deferred = CompletableDeferred<Result<List<FileSimpleInfo>>>()
@@ -332,13 +347,27 @@ data class Share(
             }
             val result = deferred.await()
             if (result.isFailure) {
-                LogKit.e("共享列表返回失败: ${result.exceptionOrNull()?.message}", result.exceptionOrNull())
-                handleError()
+                val error = result.exceptionOrNull()
+                if (error is EmptyDataException) {
+                    LogKit.w("共享列表为空: ${error.message}")
+                    return Result.success(emptyList())
+                }
+                if (shouldDisconnect(error)) {
+                    LogKit.e("共享列表返回失败: ${error?.message}", error)
+                    handleError()
+                } else {
+                    LogKit.w("共享列表返回失败: ${error?.message}", error)
+                }
             }
             result
+        } catch (e: EmptyDataException) {
+            LogKit.w("共享列表为空: ${e.message}")
+            Result.success(emptyList())
         } catch (e: Exception) {
             LogKit.e("共享列表请求异常", e)
-            handleError()
+            if (shouldDisconnect(e)) {
+                handleError()
+            }
             Result.failure(e)
         }
     }
@@ -351,13 +380,20 @@ data class Share(
         return try {
             val result = clientManager.copyFile(task, srcFileSimpleInfo, destFileSimpleInfo)
             if (result.isFailure) {
-                LogKit.e("共享复制失败: ${result.exceptionOrNull()?.message}", result.exceptionOrNull())
-                handleError()
+                val error = result.exceptionOrNull()
+                if (shouldDisconnect(error)) {
+                    LogKit.e("共享复制失败: ${error?.message}", error)
+                    handleError()
+                } else {
+                    LogKit.w("共享复制失败: ${error?.message}", error)
+                }
             }
             result
         } catch (e: Exception) {
             LogKit.e("共享复制请求异常", e)
-            handleError()
+            if (shouldDisconnect(e)) {
+                handleError()
+            }
             Result.failure(e)
         }
     }

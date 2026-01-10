@@ -226,6 +226,7 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> PathUtils.getRootPaths().getOrDefault(listOf())
                 is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
+                is Share -> listOf(PathInfo("/", 0L, 0L))
                 else -> listOf()
             }
         }

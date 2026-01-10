@@ -2,6 +2,7 @@ package app.filemanager.service.data
 
 import app.filemanager.data.main.DeviceConnectType
 import app.filemanager.ui.state.file.DrawerBookmarkType
+import app.filemanager.ui.state.file.FileShareStatus
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -79,6 +80,19 @@ data class DeviceConnectRequest(
 data class DeviceConnectResponse(
     @ProtoNumber(1) val connectType: DeviceConnectType,
     @ProtoNumber(2) val token: String
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class ShareRequestPollRequest(
+    @ProtoNumber(1) val device: SocketDevice
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class ShareRequestPollResponse(
+    @ProtoNumber(1) val status: FileShareStatus,
+    @ProtoNumber(2) val message: String = ""
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -193,4 +207,16 @@ data class DeviceThemeRequest(
 @Serializable
 data class DeviceThemeResponse(
     @ProtoNumber(1) val colorScheme: SerializableColorScheme
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class DeviceHeartbeatRequest(
+    @ProtoNumber(1) val clientTimeMillis: Long
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class DeviceHeartbeatResponse(
+    @ProtoNumber(1) val serverTimeMillis: Long
 )

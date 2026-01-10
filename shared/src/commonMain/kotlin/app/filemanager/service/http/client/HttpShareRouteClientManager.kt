@@ -27,7 +27,6 @@ import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
-import io.ktor.client.plugins.sse.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -57,7 +56,7 @@ import kotlin.math.min
 //功能与 RpcShareClientManager 类似，但通过 HTTP 路由（/api/share/*）进行通信：
 //- 连接认证：/api/share/connect
 //- 列表获取：/api/share/list
-//- 目录遍历（SSE）：/api/share/traverse
+//- 目录遍历（流式）：/api/share/traverse
 //- 按区间读取文件字节：/api/share/read-bytes
 
 class HttpShareRouteClientManager : KoinComponent {
@@ -80,7 +79,6 @@ class HttpShareRouteClientManager : KoinComponent {
         token: String = "",
     ): HttpClient {
         return createNoProxyHttpClient {
-            install(SSE)
             install(ContentNegotiation) { protobuf() }
 
             defaultRequest {

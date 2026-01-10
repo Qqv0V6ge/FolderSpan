@@ -100,7 +100,6 @@ kotlin {
             implementation(libs.ktor.serialization.kotlinx.protobuf)
             implementation(libs.ktor.server.core)
             implementation(libs.ktor.server.cors)
-            implementation(libs.ktor.server.sse)
             implementation(libs.ktor.server.html.builder)
             implementation(libs.ktor.server.websockets)
 //            IOS不支持
