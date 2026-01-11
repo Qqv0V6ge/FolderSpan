@@ -408,6 +408,11 @@ class FileState : KoinComponent {
                                     }
                                 }
                             }
+                            // traverse() 只会返回子项，补上目录本身（最后删除）
+                            if (fileInfos.none { it.path == deleteFileSimpleInfo.path }) {
+                                fileInfos.add(deleteFileSimpleInfo)
+                                progressMax++
+                            }
                         } else {
                             fileInfos.add(deleteFileSimpleInfo)
                             progressMax++
@@ -558,6 +563,11 @@ class FileState : KoinComponent {
                                             }
                                         }
                                     }
+                            }
+                            // traverse() 只会返回子项，补上目录本身（最后删除）
+                            if (fileInfos.none { it.path == deleteFileSimpleInfo.path }) {
+                                fileInfos.add(deleteFileSimpleInfo)
+                                progressMax++
                             }
                         } else {
                             fileInfos.add(deleteFileSimpleInfo)
