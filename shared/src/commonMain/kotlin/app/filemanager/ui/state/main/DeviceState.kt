@@ -42,19 +42,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import app.filemanager.utils.serializer.SocketDeviceSerializer
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 class DeviceState : KoinComponent {
-    private companion object {
-        private const val PRESENCE_CHECK_INTERVAL_MS = 10_000L
-        private const val DEVICE_STALE_AFTER_MS = 30_000L
-    }
-
     private val database by inject<FileManagerDatabase>()
     private val fileShareState = inject<FileShareState>()
     private val notificationState by inject<NotificationState>()
@@ -70,10 +63,6 @@ class DeviceState : KoinComponent {
             socketTimeoutMillis = 1000
         }
     }
-
-    private val lastSeenAtMutex = Mutex()
-    private val lastSeenAtMs = mutableMapOf<String, Long>()
-    private var presenceMonitorJob: Job? = null
 
     private val _isDeviceAdd: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isDeviceAdd: StateFlow<Boolean> = _isDeviceAdd
@@ -134,97 +123,24 @@ class DeviceState : KoinComponent {
     // 管理每台设备的心跳任务
     private val heartbeatJobs = mutableMapOf<String, Job>()
 
-    init {
-        startPresenceMonitor()
-    }
-
-    private fun startPresenceMonitor() {
-        presenceMonitorJob?.cancel()
-        presenceMonitorJob = mainScope.launch(Dispatchers.Default) {
-            while (isActive) {
-                delay(PRESENCE_CHECK_INTERVAL_MS)
-                pruneStaleSocketDevices()
+    private val presenceMonitor = DevicePresenceMonitor(
+        scope = mainScope,
+        client = client,
+        getProbeTargets = {
+            withContext(Dispatchers.Main) {
+                socketDevices.map { DevicePresenceMonitor.ProbeTarget(id = it.id, host = it.host, port = it.port) }
+            }
+        },
+        onStale = { staleIds ->
+            withContext(Dispatchers.Main) {
+                socketDevices.removeAll { it.id in staleIds }
+                devices.removeAll { it.id in staleIds }
+            }
+            for (id in staleIds) {
+                heartbeatJobs.remove(id)?.cancel()
             }
         }
-    }
-
-    private data class ProbeTarget(
-        val id: String,
-        val host: String,
-        val port: Int,
-    )
-
-    @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun probeAlive(host: String, port: Int): Boolean {
-        if (host.isBlank()) return false
-
-        val requestDevice = getSocketDevice().apply {
-            if (!this.host.isSame24Subnet(host)) {
-                val candidate =
-                    getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { it.isSame24Subnet(host) }
-                if (candidate != null) this.host = candidate
-            }
-        }
-
-        return try {
-            val response = client.post {
-                url {
-                    this.host = host
-                    path("/ping")
-                    this.port = port
-                }
-                contentType(ContentType.Application.ProtoBuf)
-                setBody(ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice))
-            }
-            if (!response.status.isSuccess()) return false
-            val bytes = response.bodyAsBytes()
-            if (bytes.isEmpty()) return false
-            runCatching { ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), bytes) }.isSuccess
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    private suspend fun pruneStaleSocketDevices() {
-        val now = Clock.System.now().toEpochMilliseconds()
-        val targets = withContext(Dispatchers.Main) {
-            socketDevices.map { ProbeTarget(id = it.id, host = it.host, port = it.port) }
-        }
-        if (targets.isEmpty()) return
-
-        val results = coroutineScope {
-            targets.chunked(16).flatMap { chunk ->
-                chunk.map { target ->
-                    async(Dispatchers.Default) {
-                        target to probeAlive(target.host, target.port)
-                    }
-                }.awaitAll()
-            }
-        }
-
-        val staleIds = mutableSetOf<String>()
-        for ((target, alive) in results) {
-            if (alive) {
-                lastSeenAtMutex.withLock { lastSeenAtMs[target.id] = now }
-            } else {
-                val lastSeen = lastSeenAtMutex.withLock { lastSeenAtMs[target.id] }
-                if (lastSeen != null && now - lastSeen >= DEVICE_STALE_AFTER_MS) {
-                    staleIds.add(target.id)
-                }
-            }
-        }
-        if (staleIds.isEmpty()) return
-
-        withContext(Dispatchers.Main) {
-            socketDevices.removeAll { it.id in staleIds }
-            devices.removeAll { it.id in staleIds }
-        }
-
-        for (id in staleIds) {
-            heartbeatJobs.remove(id)?.cancel()
-            lastSeenAtMutex.withLock { lastSeenAtMs.remove(id) }
-        }
-    }
+    ).also { it.start() }
 
     suspend fun scanner(address: List<String>, port: Int) {
         val path = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}scanner_server_cache"
@@ -259,7 +175,7 @@ class DeviceState : KoinComponent {
                         }
                         for (id in removedIds) {
                             heartbeatJobs.remove(id)?.cancel()
-                            lastSeenAtMutex.withLock { lastSeenAtMs.remove(id) }
+                            presenceMonitor.forget(id)
                         }
                         null
                     }
@@ -311,7 +227,7 @@ class DeviceState : KoinComponent {
 
         socketDevice?.let { device ->
             device.host = ip
-            lastSeenAtMutex.withLock { lastSeenAtMs[device.id] = Clock.System.now().toEpochMilliseconds() }
+            presenceMonitor.markSeen(device.id)
 
             val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
             if (deviceData == null) {
