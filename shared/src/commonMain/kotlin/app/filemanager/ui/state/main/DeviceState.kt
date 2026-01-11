@@ -128,7 +128,7 @@ class DeviceState : KoinComponent {
         client = client,
         getProbeTargets = {
             withContext(Dispatchers.Main) {
-                socketDevices.map { DevicePresenceMonitor.ProbeTarget(id = it.id, host = it.host, port = it.port) }
+                socketDevices.map { it.withCopy(httpClient = null) }
             }
         },
         onStale = { staleIds ->
