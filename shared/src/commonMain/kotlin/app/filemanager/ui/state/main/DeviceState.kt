@@ -42,12 +42,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import app.filemanager.utils.serializer.SocketDeviceSerializer
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 class DeviceState : KoinComponent {
+    private companion object {
+        private const val PRESENCE_CHECK_INTERVAL_MS = 10_000L
+        private const val DEVICE_STALE_AFTER_MS = 30_000L
+    }
+
     private val database by inject<FileManagerDatabase>()
     private val fileShareState = inject<FileShareState>()
     private val notificationState by inject<NotificationState>()
@@ -63,6 +70,10 @@ class DeviceState : KoinComponent {
             socketTimeoutMillis = 1000
         }
     }
+
+    private val lastSeenAtMutex = Mutex()
+    private val lastSeenAtMs = mutableMapOf<String, Long>()
+    private var presenceMonitorJob: Job? = null
 
     private val _isDeviceAdd: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isDeviceAdd: StateFlow<Boolean> = _isDeviceAdd
@@ -123,6 +134,98 @@ class DeviceState : KoinComponent {
     // 管理每台设备的心跳任务
     private val heartbeatJobs = mutableMapOf<String, Job>()
 
+    init {
+        startPresenceMonitor()
+    }
+
+    private fun startPresenceMonitor() {
+        presenceMonitorJob?.cancel()
+        presenceMonitorJob = mainScope.launch(Dispatchers.Default) {
+            while (isActive) {
+                delay(PRESENCE_CHECK_INTERVAL_MS)
+                pruneStaleSocketDevices()
+            }
+        }
+    }
+
+    private data class ProbeTarget(
+        val id: String,
+        val host: String,
+        val port: Int,
+    )
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private suspend fun probeAlive(host: String, port: Int): Boolean {
+        if (host.isBlank()) return false
+
+        val requestDevice = getSocketDevice().apply {
+            if (!this.host.isSame24Subnet(host)) {
+                val candidate =
+                    getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { it.isSame24Subnet(host) }
+                if (candidate != null) this.host = candidate
+            }
+        }
+
+        return try {
+            val response = client.post {
+                url {
+                    this.host = host
+                    path("/ping")
+                    this.port = port
+                }
+                contentType(ContentType.Application.ProtoBuf)
+                setBody(ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice))
+            }
+            if (!response.status.isSuccess()) return false
+            val bytes = response.bodyAsBytes()
+            if (bytes.isEmpty()) return false
+            runCatching { ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), bytes) }.isSuccess
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun pruneStaleSocketDevices() {
+        val now = Clock.System.now().toEpochMilliseconds()
+        val targets = withContext(Dispatchers.Main) {
+            socketDevices.map { ProbeTarget(id = it.id, host = it.host, port = it.port) }
+        }
+        if (targets.isEmpty()) return
+
+        val results = coroutineScope {
+            targets.chunked(16).flatMap { chunk ->
+                chunk.map { target ->
+                    async(Dispatchers.Default) {
+                        target to probeAlive(target.host, target.port)
+                    }
+                }.awaitAll()
+            }
+        }
+
+        val staleIds = mutableSetOf<String>()
+        for ((target, alive) in results) {
+            if (alive) {
+                lastSeenAtMutex.withLock { lastSeenAtMs[target.id] = now }
+            } else {
+                val lastSeen = lastSeenAtMutex.withLock { lastSeenAtMs[target.id] }
+                if (lastSeen != null && now - lastSeen >= DEVICE_STALE_AFTER_MS) {
+                    staleIds.add(target.id)
+                }
+            }
+        }
+        if (staleIds.isEmpty()) return
+
+        withContext(Dispatchers.Main) {
+            socketDevices.removeAll { it.id in staleIds }
+            devices.removeAll { it.id in staleIds }
+        }
+
+        for (id in staleIds) {
+            heartbeatJobs.remove(id)?.cancel()
+            lastSeenAtMutex.withLock { lastSeenAtMs.remove(id) }
+        }
+    }
+
     suspend fun scanner(address: List<String>, port: Int) {
         val path = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}scanner_server_cache"
         val readFile = FileUtils.readFile(path)
@@ -144,16 +247,21 @@ class DeviceState : KoinComponent {
             val results = coroutineScope {
                 chunk.map { ip ->
                     async(Dispatchers.Default) {
-                        try {
-                            pingDevice(ip, port)
-                            ip
-                        } catch (_: Exception) {
-                            // 移除可能存在的旧记录，需切回主线程更新状态集合
-                            withContext(Dispatchers.Main) {
-                                socketDevices.removeAll { it.host == ip }
-                            }
-                            null
+                        val device = runCatching { pingDevice(ip, port) }.getOrNull()
+                        if (device != null) return@async ip
+
+                        // ping 失败（异常或空响应）都视为离线：清理可能存在的旧记录
+                        val removedIds = withContext(Dispatchers.Main) {
+                            val ids = socketDevices.filter { it.host == ip }.map { it.id }
+                            socketDevices.removeAll { it.host == ip }
+                            devices.removeAll { it.id in ids }
+                            ids
                         }
+                        for (id in removedIds) {
+                            heartbeatJobs.remove(id)?.cancel()
+                            lastSeenAtMutex.withLock { lastSeenAtMs.remove(id) }
+                        }
+                        null
                     }
                 }.awaitAll()
             }
@@ -203,6 +311,7 @@ class DeviceState : KoinComponent {
 
         socketDevice?.let { device ->
             device.host = ip
+            lastSeenAtMutex.withLock { lastSeenAtMs[device.id] = Clock.System.now().toEpochMilliseconds() }
 
             val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
             if (deviceData == null) {
@@ -240,8 +349,20 @@ class DeviceState : KoinComponent {
                 }
             // 更新 UI 相关的可观察集合需要在主线程
             withContext(Dispatchers.Main) {
-                if (socketDevices.none { it.id == device.id }) {
+                val index = socketDevices.indexOfFirst { it.id == device.id }
+                if (index == -1) {
                     socketDevices.add(device)
+                } else {
+                    val existing = socketDevices[index]
+                    val keepConnection = (existing.connectType == ConnectType.Connect || existing.connectType == ConnectType.Loading) &&
+                        existing.httpClient != null
+                    val mergedConnectType = if (keepConnection) existing.connectType else device.connectType
+                    socketDevices[index] = device.withCopy(
+                        connectType = mergedConnectType,
+                        host = if (keepConnection) existing.host else device.host,
+                        port = if (keepConnection) existing.port else device.port,
+                        httpClient = existing.httpClient,
+                    )
                 }
             }
         }
@@ -256,7 +377,7 @@ class DeviceState : KoinComponent {
             // 401 或连接被取消时，移除该设备的连接状态
             devices.removeAll { it.id == connectDevice.id }
             val updatedDevices = socketDevices.map {
-                if (it.id == connectDevice.id) it.withCopy(connectType = Fail) else it
+                if (it.id == connectDevice.id) it.withCopy(connectType = Fail, httpClient = null) else it
             }
             socketDevices.clear()
             socketDevices.addAll(updatedDevices)
@@ -279,7 +400,7 @@ class DeviceState : KoinComponent {
                 // 401 或连接被取消时，移除该设备的连接状态
                 devices.removeAll { it.id == connectDevice.id }
                 val updatedDevices = socketDevices.map {
-                    if (it.id == connectDevice.id) it.withCopy(connectType = Fail) else it
+                    if (it.id == connectDevice.id) it.withCopy(connectType = Fail, httpClient = null) else it
                 }
                 socketDevices.clear()
                 socketDevices.addAll(updatedDevices)

@@ -46,7 +46,12 @@ private fun updateDeviceStateAndConnect(
     fun updateDeviceConnectType(deviceId: String, newConnectType: ConnectType) {
         deviceState.devices.removeAll { it.id == deviceId }
         val updatedDevices = deviceState.socketDevices.map {
-            if (it.id == deviceId) it.withCopy(connectType = newConnectType) else it
+            if (it.id == deviceId) {
+                val keepClient = newConnectType == Connect || newConnectType == Loading
+                it.withCopy(connectType = newConnectType, httpClient = if (keepClient) it.httpClient else null)
+            } else {
+                it
+            }
         }
         deviceState.socketDevices.clear()
         deviceState.socketDevices.addAll(updatedDevices)
