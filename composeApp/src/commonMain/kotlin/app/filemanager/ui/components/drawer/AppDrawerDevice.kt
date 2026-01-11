@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -147,7 +148,7 @@ fun AppDrawerDevice() {
                 )
                 Spacer(Modifier.width(8.dp))
                 Icon(
-                    Icons.Default.ChevronRight,
+                    Icons.AutoMirrored.Default.List,
                     null,
                     Modifier.clip(RoundedCornerShape(25.dp))
                         .clickable {

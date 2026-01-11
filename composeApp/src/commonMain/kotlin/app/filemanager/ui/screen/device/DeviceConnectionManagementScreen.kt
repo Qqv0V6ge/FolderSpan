@@ -1,24 +1,29 @@
 package app.filemanager.ui.screen.device
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -32,6 +37,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,10 +46,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.Connect
@@ -56,6 +64,7 @@ import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.IpsButton
 import app.filemanager.ui.components.drawer.DeviceConnectNewDialog
 import app.filemanager.ui.state.device.DeviceCertificateState
@@ -96,7 +105,20 @@ class DeviceConnectionManagementScreen(
         val loadingDevices by deviceState.loadingDevices.collectAsState()
         val scope = rememberCoroutineScope()
 
-        var pendingNewDevice by remember { mutableStateOf<SocketDevice?>(null) }
+        val infiniteTransition = rememberInfiniteTransition()
+        val rotation by infiniteTransition.animateFloat(
+            initialValue = 360f,
+            targetValue = if (loadingDevices) 0f else 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = 1500,
+                    easing = LinearEasing
+                ),
+                repeatMode = RepeatMode.Restart
+            )
+        )
+
+        val pendingNewDevice by deviceState.pendingConnectNewDevice.collectAsState()
 
         var incomingConnectedDevices by remember { mutableStateOf(emptyList<DatabaseDevice>()) }
         LaunchedEffect(deviceState.remoteDeviceConnections.keys.toList()) {
@@ -137,12 +159,6 @@ class DeviceConnectionManagementScreen(
             }
         }
 
-        fun disconnectDevice(device: SocketDevice) {
-            if (device.httpClient?.disconnect() == true) {
-                updateSocketDevice(device.id, UnConnect)
-            }
-        }
-
         AppScaffold(
             topBar = {
                 TopAppBar(
@@ -168,7 +184,9 @@ class DeviceConnectionManagementScreen(
                                 Icon(
                                     Icons.Default.Sync,
                                     contentDescription = "扫描",
-                                    modifier = Modifier.alpha(if (loadingDevices) 0.5f else 1f)
+                                    modifier = Modifier
+                                        .graphicsLayer { rotationZ = rotation }
+                                        .alpha(if (loadingDevices) 0.5f else 1f)
                                 )
                             }
                             IconButton(onClick = { deviceState.updateDeviceAdd(true) }) {
@@ -211,150 +229,101 @@ class DeviceConnectionManagementScreen(
 
                 when (tab) {
                     DeviceConnectionManagementTab.Devices -> {
-                        val devices = deviceState.socketDevices.sortedByDescending { it.httpClient != null }
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        val devices by remember {
+                            derivedStateOf {
+                                deviceState.socketDevices.sortedByDescending { it.httpClient != null }
+                            }
+                        }
+                        GridList(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            exception = if (devices.isEmpty()) EmptyDataException() else null
+                        ) {
                             items(devices, key = { it.id }) { device ->
-                                ListItem(
-                                    headlineContent = { Text(device.name) },
-                                    supportingContent = {
-                                        Text(
-                                            when (device.connectType) {
-                                                Connect -> "已连接"
-                                                UnConnect -> "未连接"
-                                                Fail -> "连接失败"
-                                                Loading -> "连接中"
-                                                New -> "新设备"
-                                                Rejected -> "拒绝连接"
-                                            }
-                                        )
-                                    },
-                                    leadingContent = {
-                                        if (device.connectType == Loading) {
-                                            CircularProgressIndicator(
-                                                modifier = Modifier.padding(4.dp),
-                                                strokeWidth = 3.dp
+                                val disconnectAction = if (device.connectType == Connect) {
+                                    {
+                                        if (device.httpClient?.disconnect() == true) {
+                                            updateSocketDevice(device.id, UnConnect)
+                                            deviceState.devices.remove(
+                                                deviceState.devices.firstOrNull { it.id == device.id }
                                             )
-                                        } else {
-                                            device.type.DeviceIcon()
                                         }
-                                    },
-                                    trailingContent = {
-                                        Row {
-                                            when (device.connectType) {
-                                                Connect -> IconButton(onClick = { disconnectDevice(device) }) {
-                                                    Icon(Icons.Default.Close, contentDescription = "断开连接")
-                                                }
-                                                UnConnect, Fail, Rejected -> IconButton(onClick = { connectDevice(device) }) {
-                                                    Icon(Icons.Default.Link, contentDescription = "连接")
-                                                }
-                                                Loading -> IconButton(
-                                                    onClick = {
-                                                        device.httpClient?.disconnect()
-                                                        updateSocketDevice(device.id, UnConnect)
-                                                    }
-                                                ) {
-                                                    Icon(Icons.Default.Close, contentDescription = "取消连接")
-                                                }
-                                                New -> IconButton(onClick = { pendingNewDevice = device }) {
-                                                    Icon(Icons.Default.Add, contentDescription = "连接新设备")
-                                                }
-                                            }
-                                        }
-                                    },
-                                    modifier = Modifier.clickable {
+                                    }
+                                } else {
+                                    null
+                                }
+                                DeviceConnectionListItem(
+                                    device = device,
+                                    onDisconnect = disconnectAction,
+                                    onClick = {
                                         when (device.connectType) {
+                                            UnConnect, Fail, Rejected -> connectDevice(device)
+                                            New -> deviceState.requestConnectNewDevice(device)
                                             Connect -> {
                                                 deviceState.devices.firstOrNull { it.id == device.id }?.let {
                                                     fileState.updateDesk(FileProtocol.Device, it)
                                                 }
                                             }
-                                            UnConnect, Fail, Rejected -> connectDevice(device)
+
                                             Loading -> {
                                                 device.httpClient?.disconnect()
                                                 updateSocketDevice(device.id, UnConnect)
                                             }
-                                            New -> pendingNewDevice = device
                                         }
                                     }
                                 )
-                                HorizontalDivider()
                             }
                         }
                     }
 
                     DeviceConnectionManagementTab.Connected -> {
-                        val outgoingConnected = deviceState.devices.toList()
-                        val incomingConnected = incomingConnectedDevices
-
-                        if (outgoingConnected.isEmpty() && incomingConnected.isEmpty()) {
-                            Text(
-                                "暂无连接设备",
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            return@AppScaffold
-                        }
-
-                        LazyColumn(modifier = Modifier.fillMaxSize()) {
-                            if (outgoingConnected.isNotEmpty()) {
-                                item {
-                                    Text(
-                                        "我连接的设备",
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                }
-                                items(outgoingConnected, key = { it.id }) { device ->
-                                    ListItem(
-                                        headlineContent = { Text(device.name) },
-                                        leadingContent = { device.type.DeviceIcon() },
-                                        supportingContent = { Text("可访问") },
-                                        trailingContent = {
-                                            IconButton(
-                                                onClick = {
-                                                    deviceState.socketDevices.firstOrNull { it.id == device.id }?.let {
-                                                        disconnectDevice(it)
-                                                    }
-                                                }
-                                            ) {
-                                                Icon(Icons.Default.Close, contentDescription = "断开连接")
-                                            }
-                                        },
-                                        modifier = Modifier.clickable {
-                                            fileState.updateDesk(FileProtocol.Device, device)
-                                        }
-                                    )
-                                    HorizontalDivider()
+                        val connectedSocketDevices by remember {
+                            derivedStateOf {
+                                deviceState.socketDevices.filter { device ->
+                                    deviceState.remoteDeviceConnections.containsKey(device.id)
                                 }
                             }
+                        }
+                        val connectedSocketDeviceIds = remember(connectedSocketDevices) {
+                            connectedSocketDevices.map { it.id }.toSet()
+                        }
+                        val connectedDatabaseDevices = remember(incomingConnectedDevices, connectedSocketDeviceIds) {
+                            incomingConnectedDevices.filterNot { it.id in connectedSocketDeviceIds }
+                        }
+                        val hasConnectedDevices = connectedSocketDevices.isNotEmpty() || connectedDatabaseDevices.isNotEmpty()
 
-                            if (incomingConnected.isNotEmpty()) {
-                                item {
-                                    Text(
-                                        "连接到我的设备",
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.titleSmall
+                        GridList(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            exception = if (hasConnectedDevices) null else EmptyDataException()
+                        ) {
+                            if (hasConnectedDevices) {
+                                items(connectedSocketDevices, key = { it.id }) { device ->
+                                    ConnectedDeviceListItem(
+                                        name = device.name,
+                                        onDisconnect = {
+                                            scope.launch {
+                                                deviceCertificateState.removeDeviceToken(device.id)
+                                                deviceState.remoteDeviceConnections.remove(device.id)
+                                            }
+                                        },
+                                        type = device.type
                                     )
                                 }
-                                items(incomingConnected, key = { it.id }) { device ->
-                                    ListItem(
-                                        headlineContent = { Text(device.name) },
-                                        leadingContent = { device.type.DeviceIcon() },
-                                        supportingContent = { Text("已连接") },
-                                        trailingContent = {
-                                            IconButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        deviceCertificateState.removeDeviceToken(device.id)
-                                                        deviceState.remoteDeviceConnections.remove(device.id)
-                                                    }
-                                                }
-                                            ) {
-                                                Icon(Icons.Default.Close, contentDescription = "断开连接")
+
+                                items(connectedDatabaseDevices, key = { it.id }) { device ->
+                                    ConnectedDeviceListItem(
+                                        name = device.name,
+                                        onDisconnect = {
+                                            scope.launch {
+                                                deviceCertificateState.removeDeviceToken(device.id)
+                                                deviceState.remoteDeviceConnections.remove(device.id)
                                             }
-                                        }
+                                        },
+                                        type = device.type
                                     )
-                                    HorizontalDivider()
                                 }
                             }
                         }
@@ -366,8 +335,85 @@ class DeviceConnectionManagementScreen(
         if (pendingNewDevice != null) {
             DeviceConnectNewDialog(
                 socketDevice = pendingNewDevice!!,
-                onCancel = { pendingNewDevice = null }
+                onCancel = { deviceState.consumeConnectNewDevice() }
             )
         }
+    }
+
+    @Composable
+    private fun DeviceConnectionListItem(
+        device: SocketDevice,
+        onClick: () -> Unit,
+        onDisconnect: (() -> Unit)?
+    ) {
+        val statusText = when (device.connectType) {
+            Connect -> "已连接"
+            Fail -> "连接失败"
+            UnConnect -> "未连接"
+            Loading -> "连接中"
+            New -> "新-未连接"
+            Rejected -> "拒绝连接"
+        }
+
+        ListItem(
+            headlineContent = { Text(device.name) },
+            supportingContent = { Text(statusText) },
+            leadingContent = {
+                if (device.connectType == Loading) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                } else {
+                    device.type.DeviceIcon()
+                }
+            },
+            trailingContent = {
+                when (device.connectType) {
+                    Connect -> {
+                        if (onDisconnect != null) {
+                            IconButton(onClick = onDisconnect) {
+                                Icon(Icons.Default.Close, contentDescription = "取消连接")
+                            }
+                        }
+                    }
+
+                    Fail -> Badge { Text("连接失败") }
+                    UnConnect -> Badge { Text("未连接") }
+                    Loading -> Badge(
+                        containerColor = MaterialTheme.colorScheme.tertiary
+                    ) { Text("连接中") }
+
+                    New -> Badge { Text("新-未连接") }
+                    Rejected -> Badge { Text("拒绝连接") }
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onClick() }
+        )
+    }
+
+    @Composable
+    private fun ConnectedDeviceListItem(
+        name: String,
+        type: app.filemanager.data.main.DeviceType,
+        onDisconnect: () -> Unit
+    ) {
+        ListItem(
+            headlineContent = { Text(name) },
+            supportingContent = {
+                Text(
+                    "已连接",
+                    maxLines = 1,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            },
+            leadingContent = { type.DeviceIcon() },
+            trailingContent = {
+                IconButton(onClick = onDisconnect) {
+                    Icon(Icons.Default.Close, contentDescription = "断开连接")
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+        )
     }
 }
