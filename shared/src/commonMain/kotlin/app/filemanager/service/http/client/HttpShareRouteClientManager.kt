@@ -17,12 +17,7 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.TaskType
-import app.filemanager.utils.CryptoProtoBuf
-import app.filemanager.utils.FileUtils
-import app.filemanager.utils.LogKit
-import app.filemanager.utils.SymmetricCrypto
-import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.executeAsOneOrNullAwait
+import app.filemanager.utils.*
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.*
@@ -190,7 +185,15 @@ class HttpShareRouteClientManager : KoinComponent {
 
     fun disconnect(): Boolean {
         LogKit.d("断开共享连接")
-        runCatching { httpClient.close() }
+        if (::httpClient.isInitialized) {
+            CoroutineScope(Dispatchers.Default).launch {
+                runCatching { httpClient.post("/api/share/disconnect") }
+                    .onFailure { failure ->
+                        LogKit.w("共享断开通知失败: ${failure.message}", failure)
+                    }
+                runCatching { httpClient.close() }
+            }
+        }
         return true
     }
 

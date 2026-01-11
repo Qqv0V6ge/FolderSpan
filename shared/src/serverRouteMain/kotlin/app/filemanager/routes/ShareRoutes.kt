@@ -363,12 +363,51 @@ fun Route.shareRoutes(): KoinComponent {
                     }
                 }
 
+                post("/disconnect") {
+                    try {
+                        val token = call.getAuthToken() ?: return@post call.respond(
+                            HttpStatusCode.Forbidden,
+                            "没有权限访问该路径"
+                        )
+                        val deviceToken = fileShareState.deviceToken[token] ?: return@post call.respond(
+                            HttpStatusCode.Forbidden,
+                            "没有权限访问该路径"
+                        )
+                        if (!deviceToken.fingerprint.matches(call.buildShareTokenFingerprint())) {
+                            fileShareState.deviceToken.remove(token)
+                            fileShareState.shareToDevices.remove(deviceToken.deviceId)
+                            return@post call.respond(
+                                HttpStatusCode.Forbidden,
+                                "没有权限访问该路径"
+                            )
+                        }
+
+                        LogKit.i("共享连接断开: deviceId=${deviceToken.deviceId}")
+                        deviceState.markShareDisconnected(deviceToken.deviceId)
+                        call.respondProtobuf(Result.success(true).toSerializableResult())
+                    } catch (e: Exception) {
+                        LogKit.e("共享断开异常: ${e.message}", e)
+                        call.respondProtobuf(Result.failure<Boolean>(e).toSerializableResult())
+                    }
+                }
+
                 post("/heartbeat") {
                     try {
                         val request = call.receiveProtobuf<ShareRequestPollRequest>()
                         val socketDevice = request.device
 
                         LogKit.i("共享请求心跳: deviceId=${socketDevice.id}, name=${socketDevice.name}")
+                        if (request.checkOnly) {
+                            val isConnected = deviceState.shares.any { it.id == socketDevice.id }
+                            val status = if (isConnected) FileShareStatus.COMPLETED else FileShareStatus.ERROR
+                            call.respondProtobuf(
+                                ShareRequestPollResponse(
+                                    status = status,
+                                    message = if (isConnected) "已连接" else "未连接"
+                                )
+                            )
+                            return@post
+                        }
                         val deviceReceiveShare =
                             database.deviceReceiveShareQueries.selectById(socketDevice.id).executeAsOneOrNullAwait()
                         when (deviceReceiveShare?.connectionType ?: WAITING) {

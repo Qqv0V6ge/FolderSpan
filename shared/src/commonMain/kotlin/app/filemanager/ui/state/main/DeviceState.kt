@@ -464,6 +464,7 @@ class DeviceState : KoinComponent {
     fun share(device: SocketDevice) {
         // 若已存在任务则先取消，确保最新会话
         shareJobs.remove(device.id)?.cancel()
+        fileShareState.value.sendFileMessage.remove(device.id)
 
         shareJobs[device.id] = mainScope.launch(Dispatchers.Default) {
             var httpClient: HttpClient? = null
@@ -481,15 +482,25 @@ class DeviceState : KoinComponent {
                 }
 
                 var recordedWaiting = false
+                var completedOnce = false
                 while (isActive) {
                     val response = httpClient.post("$baseUrl/api/share/heartbeat") {
                         contentType(ContentType.Application.ProtoBuf)
-                        setBody(CryptoProtoBuf.encode(ShareRequestPollRequest(requestDevice)))
+                        setBody(
+                            CryptoProtoBuf.encode(
+                                ShareRequestPollRequest(requestDevice, checkOnly = completedOnce)
+                            )
+                        )
                     }
 
                     if (!response.status.isSuccess()) {
                         val text = response.bodyAsText()
                         LogKit.w("共享短轮询失败: HTTP ${response.status.value} $text")
+                        if (completedOnce) {
+                            LogKit.i("共享连接异常断开，清理会话: deviceId=${device.id}")
+                            markShareDisconnected(device.id)
+                            return@launch
+                        }
                         fileShareState.value.sendFile[device.id] = FileShareStatus.ERROR
                         break
                     }
@@ -499,18 +510,35 @@ class DeviceState : KoinComponent {
                         CryptoProtoBuf.decode<ShareRequestPollResponse>(bytes).status
                     } catch (e: Exception) {
                         LogKit.e("共享短轮询解析失败: ${e.message}", e)
+                        if (completedOnce) {
+                            LogKit.i("共享连接异常断开，清理会话: deviceId=${device.id}")
+                            markShareDisconnected(device.id)
+                            return@launch
+                        }
                         fileShareState.value.sendFile[device.id] = FileShareStatus.ERROR
                         break
                     }
 
                     LogKit.d("共享短轮询状态: status=$fileShareStatus, deviceId=${device.id}")
+                    if (completedOnce && fileShareStatus != FileShareStatus.COMPLETED) {
+                        LogKit.i("共享连接已断开，清理会话: deviceId=${device.id}")
+                        markShareDisconnected(device.id)
+                        return@launch
+                    }
+                    if (fileShareStatus == FileShareStatus.REJECTED) {
+                        LogKit.i("共享请求被拒绝，清理会话: deviceId=${device.id}")
+                        cancelShare(device.id)
+                        return@launch
+                    }
                     when (fileShareStatus) {
                         FileShareStatus.SENDING -> {}
-                        FileShareStatus.REJECTED -> {}
                         FileShareStatus.ERROR -> {}
                         FileShareStatus.COMPLETED -> {
-                            LogKit.i("共享短轮询完成，允许对方连接: deviceId=${device.id}")
-                            allowDeviceShareConnection.add(device.id)
+                            if (!completedOnce) {
+                                LogKit.i("共享短轮询完成，允许对方连接: deviceId=${device.id}")
+                                allowDeviceShareConnection.add(device.id)
+                                completedOnce = true
+                            }
                         }
 
                         FileShareStatus.WAITING -> {
@@ -537,10 +565,13 @@ class DeviceState : KoinComponent {
                     }
                     fileShareState.value.sendFile[device.id] = fileShareStatus
 
-                    if (fileShareStatus != FileShareStatus.WAITING && fileShareStatus != FileShareStatus.SENDING) {
+                    if (!completedOnce &&
+                        fileShareStatus != FileShareStatus.WAITING &&
+                        fileShareStatus != FileShareStatus.SENDING
+                    ) {
                         break
                     }
-                    delay(1000L)
+                    delay(if (completedOnce) 2000L else 1000L)
                 }
             } catch (_: CancellationException) {
                 // 取消分享会话：重置状态
@@ -561,8 +592,25 @@ class DeviceState : KoinComponent {
         shareJobs.remove(deviceId)?.cancel()
         // 撤销允许连接标记，避免对方继续访问
         allowDeviceShareConnection.remove(deviceId)
-        // 清理状态，恢复为未开始
-        fileShareState.value.sendFile.remove(deviceId)
+        // 清理状态与数据，恢复为未开始
+        val shareState = fileShareState.value
+        shareState.sendFileMessage.remove(deviceId)
+        val tokensToRemove = shareState.deviceToken
+            .filterValues { it.deviceId == deviceId }
+            .keys
+            .toList()
+        tokensToRemove.forEach { token ->
+            shareState.deviceToken.remove(token)
+        }
+        shareState.shareToDevices.remove(deviceId)
+        shareState.sendFile.remove(deviceId)
+    }
+
+    fun markShareDisconnected(deviceId: String, message: String = "用户断开") {
+        cancelShare(deviceId)
+        val shareState = fileShareState.value
+        shareState.sendFile[deviceId] = FileShareStatus.ERROR
+        shareState.sendFileMessage[deviceId] = message
     }
 
 

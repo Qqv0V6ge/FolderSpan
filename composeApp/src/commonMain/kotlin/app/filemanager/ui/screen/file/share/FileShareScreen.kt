@@ -517,57 +517,30 @@ object FileShareScreen : Screen {
                             },
                             supportingContent = {
                                 when (fileShareState.sendFile[device.id]) {
-                                    FileShareStatus.SENDING -> Text("发送中...")
+                                    FileShareStatus.COMPLETED -> Text("已连接")
 
-                                    FileShareStatus.REJECTED -> Text("对方拒绝了")
+                                    FileShareStatus.WAITING,
+                                    FileShareStatus.SENDING -> Text("等待中")
 
-                                    FileShareStatus.ERROR -> Text("发送失败")
+                                    FileShareStatus.ERROR -> {
+                                        val message = fileShareState.sendFileMessage[device.id]
+                                        Text(if (!message.isNullOrBlank()) message else "失败")
+                                    }
 
-                                    FileShareStatus.COMPLETED -> Text("等待对方复制文件")
-
-                                    FileShareStatus.WAITING -> Text("等待对方同意")
-
-                                    null -> Text("点击发送文件")
+                                    else -> Text("未连接")
                                 }
                             },
                             trailingContent = {
                                 when (fileShareState.sendFile[device.id]) {
-
-                                    FileShareStatus.ERROR,
-                                    FileShareStatus.REJECTED -> {
-                                    }
-
-                                    FileShareStatus.WAITING -> {
+                                    FileShareStatus.WAITING,
+                                    FileShareStatus.SENDING,
+                                    FileShareStatus.COMPLETED -> {
                                         IconButton({
                                             deviceState.cancelShare(device.id)
                                         }) { Icon(Icons.Default.Close, null) }
                                     }
 
-                                    FileShareStatus.COMPLETED -> {
-                                        IconButton({
-                                            val deviceId = device.id
-                                            val tokensToRemove = fileShareState.deviceToken
-                                                .filterValues { it.deviceId == deviceId }
-                                                .keys
-                                                .toList()
-                                            tokensToRemove.forEach { token ->
-                                                fileShareState.deviceToken.remove(token)
-                                            }
-                                            fileShareState.shareToDevices.remove(deviceId)
-                                            // 撤销允许连接标记，避免对方继续访问
-                                            deviceState.allowDeviceShareConnection.remove(deviceId)
-                                            // 清理状态，恢复为未开始
-                                            fileShareState.sendFile.remove(deviceId)
-                                        }) { Icon(Icons.Default.Close, null) }
-                                    }
-
-                                    FileShareStatus.SENDING -> IconButton({
-                                        deviceState.cancelShare(device.id)
-                                    }) {
-                                        Icon(Icons.Default.Close, null)
-                                    }
-
-                                    null -> {}
+                                    else -> {}
                                 }
                             },
                             leadingContent = { device.type.DeviceIcon() },

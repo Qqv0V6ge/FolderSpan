@@ -85,7 +85,8 @@ data class DeviceConnectResponse(
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ShareRequestPollRequest(
-    @ProtoNumber(1) val device: SocketDevice
+    @ProtoNumber(1) val device: SocketDevice,
+    @ProtoNumber(2) val checkOnly: Boolean = false
 )
 
 @OptIn(ExperimentalSerializationApi::class)

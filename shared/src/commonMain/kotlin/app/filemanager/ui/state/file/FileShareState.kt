@@ -44,6 +44,7 @@ class FileShareState : KoinComponent {
     }
 
     val sendFile = mutableStateMapOf<String, FileShareStatus>()
+    val sendFileMessage = mutableStateMapOf<String, String>()
 
     // 是否展开抽屉的状态流
     private val _connectPassword: MutableStateFlow<String> = MutableStateFlow("")
