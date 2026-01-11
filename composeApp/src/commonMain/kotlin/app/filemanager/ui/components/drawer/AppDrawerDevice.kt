@@ -22,6 +22,8 @@ import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.IpsButton
+import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
+import app.filemanager.ui.screen.device.DeviceConnectionManagementTab
 import app.filemanager.ui.screen.device.DeviceSettingsScreen
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
@@ -141,6 +143,15 @@ fun AppDrawerDevice() {
                     Modifier.clip(RoundedCornerShape(25.dp))
                         .clickable {
                             mainState.pushScreen(DeviceSettingsScreen())
+                        }
+                )
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    Icons.Default.ChevronRight,
+                    null,
+                    Modifier.clip(RoundedCornerShape(25.dp))
+                        .clickable {
+                            mainState.pushScreen(DeviceConnectionManagementScreen(DeviceConnectionManagementTab.Devices))
                         }
                 )
                 Spacer(Modifier.width(8.dp))

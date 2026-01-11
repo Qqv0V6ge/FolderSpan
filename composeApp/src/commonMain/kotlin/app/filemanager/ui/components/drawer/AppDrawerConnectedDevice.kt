@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cable
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material3.Icon
@@ -21,7 +22,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.extensions.DeviceIcon
-import app.filemanager.ui.screen.device.ConnectedDeviceScreen
+import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
+import app.filemanager.ui.screen.device.DeviceConnectionManagementTab
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
@@ -48,7 +50,20 @@ fun AppDrawerConnectedDevice() {
         return
     }
 
-    AppDrawerItem("连接设备", actions = {}) {
+    AppDrawerItem(
+        "连接设备",
+        actions = {
+            Icon(
+                Icons.Default.ChevronRight,
+                null,
+                Modifier
+                    .clip(RoundedCornerShape(25.dp))
+                    .clickable {
+                        mainState.pushScreen(DeviceConnectionManagementScreen(DeviceConnectionManagementTab.Connected))
+                    }
+            )
+        }
+    ) {
         if (connectedDevices.size > 1) {
             NavigationDrawerItem(
                 icon = { Icon(Icons.Default.Cable, null) },
@@ -63,7 +78,7 @@ fun AppDrawerConnectedDevice() {
                 },
                 selected = false,
                 onClick = {
-                    mainState.pushScreen(ConnectedDeviceScreen())
+                    mainState.pushScreen(DeviceConnectionManagementScreen(DeviceConnectionManagementTab.Connected))
                 },
                 badge = {
                     Icon(Icons.Default.ExpandLess, null, Modifier.rotate(90f))
@@ -91,7 +106,7 @@ fun AppDrawerConnectedDevice() {
             },
             selected = false,
             onClick = {
-                mainState.pushScreen(ConnectedDeviceScreen())
+                mainState.pushScreen(DeviceConnectionManagementScreen(DeviceConnectionManagementTab.Connected))
             },
             badge = {
                 Icon(
