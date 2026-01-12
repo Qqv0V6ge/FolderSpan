@@ -67,6 +67,8 @@ fun FileFilterButtonGroup(
 
     // 使用LazyRow水平显示过滤器按钮
     LazyRow(modifier) {
+        item { Spacer(Modifier.width(8.dp)) }
+
         item {
             // 添加文件夹过滤器按钮，如果没有文件夹则不显示
             if (folderCount < 1) return@item

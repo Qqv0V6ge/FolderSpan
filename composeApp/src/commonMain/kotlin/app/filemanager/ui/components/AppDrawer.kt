@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -18,6 +19,7 @@ import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.drawer.*
 import app.filemanager.ui.notification.isRequestNotification
 import app.filemanager.ui.screen.device.DeviceScreen
+import app.filemanager.ui.screen.file.filter.FileFilterScreen
 import app.filemanager.ui.screen.file.share.FileShareSettingsScreen
 import app.filemanager.ui.screen.main.NotificationScreen
 import app.filemanager.ui.screen.settings.SettingsScreen
@@ -227,6 +229,14 @@ private fun MoreOptionsDropdown(
             expanded = showDropdownMenu,
             onDismissRequest = { showDropdownMenu = false }
         ) {
+            DropdownMenuItem(
+                leadingIcon = { Icon(Icons.Default.GridView, null) },
+                text = { Text("过滤类型") },
+                onClick = {
+                    mainState.pushScreen(FileFilterScreen())
+                    showDropdownMenu = false
+                }
+            )
             DropdownMenuItem(
                 leadingIcon = { Icon(Icons.Default.Devices, null) },
                 text = { Text("设备") },

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -17,7 +16,6 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Share
 import app.filemanager.ui.components.*
 import app.filemanager.ui.components.buttons.FileFilterButtonGroup
-import app.filemanager.ui.screen.file.filter.FileFilterScreen
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileState
@@ -26,8 +24,6 @@ import app.filemanager.ui.state.main.TaskType
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.VerificationUtils
 import app.filemanager.utils.scrollToItemAfterFrame
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -35,8 +31,6 @@ import org.koin.compose.koinInject
 
 @Composable
 fun FileScreen(snackbarHostState: SnackbarHostState) {
-    val navigator = LocalNavigator.currentOrThrow
-
     val fileState = koinInject<FileState>()
     val path by fileState.path.collectAsState()
     val autoHighlightPaths by fileState.autoHighlightPaths.collectAsState()
@@ -124,9 +118,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
             userOverrideHideFile = true
             autoShowHiddenApplied = false
         }
-    ) {
-        navigator.push(FileFilterScreen())
-    }
+    )
 
     GridList(
         isLoading = isLoading,
@@ -229,8 +221,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 @Composable
 fun FileFilterButtons(
     fileAndFolder: List<FileSimpleInfo>,
-    onHideFileToggle: (Boolean) -> Unit = {},
-    onToFilterScreen: () -> Unit
+    onHideFileToggle: (Boolean) -> Unit = {}
 ) {
     val fileFilterState = koinInject<FileFilterState>()
     val fileFilterSortType by fileFilterState.sortType.collectAsState()
@@ -240,11 +231,6 @@ fun FileFilterButtons(
     var showSearchDialog by remember { mutableStateOf(false) }
 
     Row {
-        Spacer(Modifier.width(4.dp))
-        IconButton(onToFilterScreen) {
-            Icon(Icons.Default.GridView, null, tint = MaterialTheme.colorScheme.primary)
-        }
-
         FileFilterButtonGroup(
             fileAndFolder = fileAndFolder,
             filterFileTypes = fileFilterState.filterFileTypes,
