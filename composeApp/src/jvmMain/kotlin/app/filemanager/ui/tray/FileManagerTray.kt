@@ -20,6 +20,7 @@ import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.screen.file.share.FileShareScreen
+import app.filemanager.ui.screen.settings.SettingsScreen
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.DeviceState
@@ -331,6 +332,17 @@ fun ApplicationScope.FileManagerTray(
                         }
                     }
                 }
+            }
+        }
+        Divider()
+        Item(label = "设置") {
+            onOpenApp()
+            val isSettingsContext = mainState.navigator?.lastItem?.javaClass?.let { screenClass ->
+                screenClass.name.startsWith("app.filemanager.ui.screen.settings.") ||
+                    screenClass.simpleName.endsWith("SettingsScreen")
+            } ?: false
+            if (!isSettingsContext) {
+                mainState.requestOpenScreen(SettingsScreen())
             }
         }
         Divider()

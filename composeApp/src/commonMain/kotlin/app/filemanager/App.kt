@@ -30,15 +30,11 @@ import app.filemanager.utils.calculateWindowSizeClass
 import org.koin.compose.koinInject
 
 @Composable
-fun App(
-    overlayContent: @Composable () -> Unit = {}
+fun FileManagerAppTheme(
+    content: @Composable () -> Unit
 ) {
-    val deviceState = koinInject<DeviceState>()
     val mainState = koinInject<MainState>()
-    val notificationState = koinInject<NotificationState>()
-    val fileShareState = koinInject<FileShareState>()
     val settingsState = koinInject<SettingsState>()
-    val settings = createSettings()
 
     val remoteColorScheme by mainState.remoteColorScheme.collectAsState()
     val themeMode by settingsState.themeMode.collectAsState()
@@ -52,7 +48,6 @@ fun App(
         ThemeMode.Dark -> true
     }
 
-    // 保存当前暗黑模式到MainState
     LaunchedEffect(resolvedDarkTheme) {
         mainState.setCurrentDarkTheme(resolvedDarkTheme)
     }
@@ -63,7 +58,6 @@ fun App(
     val isAndroid = PlatformType == DeviceType.Android
     val allowDynamicColor = dynamicColorEnabled && isAndroid && !customColorsActive
 
-    // 获取并保存light和dark两种模式的ColorScheme
     val baseLightColorScheme = if (allowDynamicColor) {
         dynamicColorScheme(false) ?: getDefaultColorScheme(false)
     } else {
@@ -99,6 +93,20 @@ fun App(
         dynamicColor = allowDynamicColor,
         overrideColorScheme = overrideColorScheme
     ) {
+        content()
+    }
+}
+
+@Composable
+fun App(
+    overlayContent: @Composable () -> Unit = {}
+) {
+    val deviceState = koinInject<DeviceState>()
+    val mainState = koinInject<MainState>()
+    val notificationState = koinInject<NotificationState>()
+    val fileShareState = koinInject<FileShareState>()
+    val settings = createSettings()
+    FileManagerAppTheme {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
