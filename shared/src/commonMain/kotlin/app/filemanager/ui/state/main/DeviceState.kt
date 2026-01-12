@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 import app.filemanager.utils.serializer.SocketDeviceSerializer
+import io.ktor.utils.io.core.toByteArray
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
@@ -148,15 +149,25 @@ class DeviceState : KoinComponent {
         // 扫描结果收集到本地集合，避免跨线程修改共享可变集合
         val scannedIps = mutableListOf<String>()
         updateLoadingDevices(true)
+        val localIps = (address + getAllIPAddresses(SocketClientIPEnum.IPV4_UP))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
         val ipAddresses = mutableSetOf<String>().apply {
             if (readFile.isSuccess) {
-                val fileContent = readFile.getOrDefault(byteArrayOf())
-                addAll(readFile.getOrDefault(byteArrayOf()).decodeToString(0, fileContent.size).split(","))
+                val bytes = readFile.getOrDefault(byteArrayOf())
+                addAll(
+                    bytes.decodeToString(0, bytes.size)
+                        .split(",")
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                )
             }
             for (host in address) {
-                addAll(host.getSubnetIps().filter { it != host })
+                addAll(host.getSubnetIps().filter { it != host && it !in localIps })
             }
         }
+        ipAddresses.removeAll(localIps)
 
         // 分批并发执行，每批 awaitAll，避免 while 轮询导致卡顿
         for (chunk in ipAddresses.chunked(64)) {
@@ -221,9 +232,9 @@ class DeviceState : KoinComponent {
             throw e
         }
 
-        val socketDevice = if (response.bodyAsBytes().isNotEmpty()) {
-            ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), response.bodyAsBytes())
-        } else null
+        val socketDevice = response.bodyAsBytes().takeIf { it.isNotEmpty() }?.let {
+            ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), it)
+        }?.takeIf { it.id != requestDevice.id }
 
         socketDevice?.let { device ->
             device.host = ip
