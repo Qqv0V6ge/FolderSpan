@@ -1,5 +1,5 @@
 plugins {
-    alias(libs.plugins.kotlinJvm)
+    alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.ktor)
     application
 }
@@ -32,6 +32,6 @@ dependencies {
     implementation(libs.ktor.serialization.kotlinx.protobuf)
     implementation(libs.qrcoder)
     testImplementation(libs.ktor.server.test.host)
-    testImplementation(libs.kotlin.testJunit)
+    testImplementation(libs.kotlin.test.junit)
     testImplementation(libs.junit)
 }

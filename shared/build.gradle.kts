@@ -5,13 +5,13 @@ plugins {
     alias(libs.plugins.multiplatform)
     alias(libs.plugins.compose)
     alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.androidLibrary)
-    alias(libs.plugins.sqlDelight)
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.sqldelight)
     alias(libs.plugins.kotlinx.serialization)
 }
 
 val kotlinVersion = libs.versions.kotlin.get()
-val sqlDelightVersion = libs.versions.sqlDelight.get()
+val sqlDelightVersion = libs.versions.sqldelight.get()
 
 configurations.all {
     resolutionStrategy {
@@ -83,17 +83,17 @@ kotlin {
 
 
             implementation(libs.voyager.navigator)
-            implementation(libs.composeImageLoader)
+            implementation(libs.compose.image.loader)
             implementation(libs.napier)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.serialization.protobuf)
             implementation(libs.kotlinx.datetime)
-            implementation(libs.multiplatformSettings)
+            implementation(libs.multiplatform.settings)
             implementation(libs.koin.core)
             implementation(libs.koin.test)
             implementation(libs.koin.compose)
-            implementation(libs.sqlDelight.driver.adapters)
+            implementation(libs.sqldelight.driver.adapters)
 
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
@@ -111,8 +111,8 @@ kotlin {
             implementation(libs.qrcoder)
 
 
-            implementation(libs.composeSettings.ui)
-            implementation(libs.composeSettings.ui.extended)
+            implementation(libs.compose.settings.ui)
+            implementation(libs.compose.settings.ui.extended)
             implementation(libs.reorderable)
             implementation(libs.material.kolor)
 
@@ -124,8 +124,8 @@ kotlin {
             implementation(libs.androidx.appcompat)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.material3)
-            implementation(libs.androidx.activityCompose)
-            implementation(libs.compose.uitooling)
+            implementation(libs.androidx.activity.compose)
+            implementation(libs.compose.ui.tooling)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.okhttp)
@@ -134,8 +134,8 @@ kotlin {
 //            implementation(libs.ktor.server.netty)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.napier)
-            implementation(libs.sqlDelight.driver.adapters)
-            implementation(libs.sqlDelight.driver.android)
+            implementation(libs.sqldelight.driver.adapters)
+            implementation(libs.sqldelight.driver.android)
             implementation(libs.shizuku.api)
             implementation(libs.shizuku.provider)
         }
@@ -145,16 +145,16 @@ kotlin {
             implementation(libs.ktor.client.darwin)
             implementation(libs.ktor.server.cio)
             implementation(libs.napier)
-            implementation(libs.sqlDelight.driver.adapters)
-            implementation(libs.sqlDelight.driver.native)
+            implementation(libs.sqldelight.driver.adapters)
+            implementation(libs.sqldelight.driver.native)
         }
         jsMain.dependencies {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.js)
             implementation(libs.napier)
-            implementation(libs.sqlDelight.driver.adapters)
-            implementation(libs.sqlDelight.driver.js)
+            implementation(libs.sqldelight.driver.adapters)
+            implementation(libs.sqldelight.driver.js)
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("crypto-js", "4.2.0"))
         }
@@ -171,8 +171,8 @@ kotlin {
             implementation(libs.jasypt)
             implementation(libs.napier)
             implementation(libs.knotify)
-            implementation(libs.sqlDelight.driver.adapters)
-            implementation(libs.sqlDelight.driver.sqlite)
+            implementation(libs.sqldelight.driver.adapters)
+            implementation(libs.sqldelight.driver.sqlite)
         }
         jvmTest.dependencies {
             implementation(libs.koin.test)
@@ -182,13 +182,13 @@ kotlin {
 
 android {
     namespace = "app.filemanager.shared"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk = libs.versions.android.compile.sdk.get().toInt()
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
     defaultConfig {
-        minSdk = libs.versions.android.minSdk.get().toInt()
+        minSdk = libs.versions.android.min.sdk.get().toInt()
     }
 }
 

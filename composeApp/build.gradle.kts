@@ -8,13 +8,13 @@ plugins {
     alias(libs.plugins.compose.hot.reload)
     alias(libs.plugins.android.application)
     alias(libs.plugins.libres)
-    alias(libs.plugins.buildConfig)
+    alias(libs.plugins.build.config)
     alias(libs.plugins.kotlinx.serialization)
     alias(libs.plugins.compose.compiler)
 }
 
 val kotlinVersion = libs.versions.kotlin.get()
-val sqlDelightVersion = libs.versions.sqlDelight.get()
+val sqlDelightVersion = libs.versions.sqldelight.get()
 
 configurations.all {
     resolutionStrategy {
@@ -68,7 +68,7 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(compose.preview)
-            implementation(libs.androidx.activityCompose)
+            implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.appcompat)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.datastore.preferences)
@@ -76,14 +76,14 @@ kotlin {
             implementation(libs.androidx.glance.material3)
             implementation(libs.androidx.material3)
             implementation(libs.androidx.security.crypto)
-            implementation(libs.sqlDelight.driver.android)
+            implementation(libs.sqldelight.driver.android)
             implementation(libs.tink.android)
             implementation(libs.shizuku.api)
             implementation(libs.shizuku.provider)
             implementation(libs.koin.android)
             implementation(libs.kotlinx.coroutines.android)
-            implementation(libs.composeSettings.ui)
-            implementation(libs.composeSettings.ui.extended)
+            implementation(libs.compose.settings.ui)
+            implementation(libs.compose.settings.ui.extended)
             implementation(libs.libres)
             implementation(libs.material.kolor)
         }
@@ -98,16 +98,16 @@ kotlin {
             implementation(libs.koin.compose)
             implementation(libs.koin.core)
             implementation(libs.napier)
-            implementation(libs.multiplatformSettings)
+            implementation(libs.multiplatform.settings)
             implementation(compose.components.resources)
             implementation(compose.components.uiToolingPreview)
-            implementation(libs.androidx.lifecycle.viewmodelCompose)
-            implementation(libs.androidx.lifecycle.runtimeCompose)
+            implementation(libs.androidx.lifecycle.viewmodel.compose)
+            implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(libs.kotlinx.datetime)
             implementation(libs.qrcoder)
-            implementation(libs.composeImageLoader)
+            implementation(libs.compose.image.loader)
             implementation(libs.reorderable)
-            implementation(libs.sqlDelight.driver.adapters)
+            implementation(libs.sqldelight.driver.adapters)
             implementation(projects.shared)
         }
         commonTest.dependencies {
@@ -115,21 +115,21 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
-            implementation(libs.composenativetray)
-            implementation(libs.kotlinx.coroutinesSwing)
-            implementation(libs.sqlDelight.driver.sqlite)
+            implementation(libs.compose.native.tray)
+            implementation(libs.kotlinx.coroutines.swing)
+            implementation(libs.sqldelight.driver.sqlite)
         }
         jsMain.dependencies {
-            implementation(libs.sqlDelight.driver.js)
+            implementation(libs.sqldelight.driver.js)
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("sql.js", "1.8.0"))
             implementation(npm("crypto-js", "4.2.0"))
         }
         iosMain.dependencies {
-            implementation(libs.sqlDelight.driver.native)
+            implementation(libs.sqldelight.driver.native)
         }
         wasmJsMain.dependencies {
-            implementation(libs.sqlDelight.driver.js)
+            implementation(libs.sqldelight.driver.js)
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("sql.js", "1.8.0"))
             implementation(npm("crypto-js", "4.2.0"))
@@ -139,12 +139,12 @@ kotlin {
 
 android {
     namespace = "app.filemanager"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk = libs.versions.android.compile.sdk.get().toInt()
 
     defaultConfig {
         applicationId = "app.filemanager"
-        minSdk = libs.versions.android.minSdk.get().toInt()
-        targetSdk = libs.versions.android.targetSdk.get().toInt()
+        minSdk = libs.versions.android.min.sdk.get().toInt()
+        targetSdk = libs.versions.android.target.sdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
     }
@@ -165,8 +165,8 @@ android {
 }
 
 dependencies {
-    debugImplementation(libs.compose.uitooling)
-    androidTestImplementation(libs.androidx.testExt.junit)
+    debugImplementation(libs.compose.ui.tooling)
+    androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
 
