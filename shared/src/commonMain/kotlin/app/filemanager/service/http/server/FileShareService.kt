@@ -7,8 +7,17 @@ enum class SocketClientIPEnum {
     IPV4_UP
 }
 
+/**
+ * 启动文件分享服务（由各平台提供具体实现）。
+ */
 expect suspend fun startFileShareService()
 
+/**
+ * 获取本机 IP 地址列表。
+ *
+ * @param type 仅 IPv4（且网卡启用、非回环）或全部地址
+ * @return 本机 IP 地址字符串列表（IPv6 会包裹在 [] 中）
+ */
 fun getAllIPAddresses(type: SocketClientIPEnum): List<String> {
     val addresses = mutableListOf<String>()
     val interfaces = getNetworkInterfacesInfo()
@@ -25,4 +34,22 @@ fun getAllIPAddresses(type: SocketClientIPEnum): List<String> {
         addresses.addAll(listOf("[::1]", "[0:0:0:0:0:0:0:0]"))
     }
     return addresses
+}
+
+/**
+ * 汇总本机 IPv4 地址集合，用于避免扫描或 Ping 到自身。
+ *
+ * @param extra 额外需要纳入的本机地址
+ * @return 去重后的 IPv4 地址集合
+ */
+fun getLocalIpv4Set(extra: List<String> = emptyList()): Set<String> {
+    // 汇总本地 IPv4，避免扫描或 Ping 到自身。
+    val interfaceIps = getNetworkInterfacesInfo()
+        .flatMap { it.addresses }
+        .filter { !it.isIPv6 }
+        .map { it.address }
+    return (extra + getAllIPAddresses(SocketClientIPEnum.IPV4_UP) + interfaceIps + listOf("127.0.0.1", "0.0.0.0"))
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toSet()
 }

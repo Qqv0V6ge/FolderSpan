@@ -5,6 +5,7 @@ import app.filemanager.getSocketDevice
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
+import app.filemanager.service.http.server.getLocalIpv4Set
 import app.filemanager.utils.serializer.SocketDeviceSerializer
 import io.ktor.client.HttpClient
 import io.ktor.client.request.post
@@ -18,12 +19,25 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 
 @OptIn(ExperimentalSerializationApi::class)
+/**
+ * 探测目标设备是否在线（轻量 Ping）。
+ *
+ * @param client 复用的 HttpClient
+ * @return 返回 true 表示目标可达且响应可解析，否则返回 false
+ */
 internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
     val targetHost = host
     val targetPort = port
     if (targetHost.isBlank()) return false
 
-    val requestDevice = getSocketDevice().apply {
+    val selfDevice = getSocketDevice()
+    val localIpSet = getLocalIpv4Set(listOf(selfDevice.host))
+    if (id == selfDevice.id || targetHost in localIpSet) {
+        // 跳过本机/本地地址，避免自检导致自 Ping。
+        return false
+    }
+
+    val requestDevice = selfDevice.apply {
         if (!this.host.isSame24Subnet(targetHost)) {
             val candidate = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { it.isSame24Subnet(targetHost) }
             if (candidate != null) this.host = candidate
@@ -49,4 +63,3 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
         false
     }
 }
-

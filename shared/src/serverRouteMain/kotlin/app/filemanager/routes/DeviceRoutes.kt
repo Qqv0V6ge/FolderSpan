@@ -64,6 +64,12 @@ fun Route.deviceRoutes(): KoinComponent {
 
             post("/ping") {
                 val device = ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), call.receive<ByteArray>())
+                val selfDevice = getSocketDevice()
+                if (device.id == selfDevice.id) {
+                    // 忽略自身 Ping，确保本机不会进入设备列表。
+                    call.respondBytes { ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), selfDevice) }
+                    return@post
+                }
                 LogKit.d("收到设备 Ping: id=${device.id}, name=${device.name}, host=${device.host}:${device.port}")
                 // 通过ID去重复
                 if (deviceState.socketDevices.none { it.id == device.id }) {
@@ -74,7 +80,7 @@ fun Route.deviceRoutes(): KoinComponent {
                     )
                 }
                 call.respondBytes {
-                    ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), getSocketDevice())
+                    ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), selfDevice)
                 }
             }
 

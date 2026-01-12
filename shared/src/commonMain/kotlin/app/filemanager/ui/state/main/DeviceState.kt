@@ -22,6 +22,7 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONN
 import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
+import app.filemanager.service.http.server.getLocalIpv4Set
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
@@ -148,11 +149,12 @@ class DeviceState : KoinComponent {
         val readFile = FileUtils.readFile(path)
         // 扫描结果收集到本地集合，避免跨线程修改共享可变集合
         val scannedIps = mutableListOf<String>()
+        val (localDeviceId, localIpSet) = withContext(Dispatchers.Default) {
+            val device = runCatching { getSocketDevice() }.getOrNull()
+            val ipSet = getLocalIpv4Set(address + listOfNotNull(device?.host))
+            Pair(device?.id.orEmpty(), ipSet)
+        }
         updateLoadingDevices(true)
-        val localIps = (address + getAllIPAddresses(SocketClientIPEnum.IPV4_UP))
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .toSet()
         val ipAddresses = mutableSetOf<String>().apply {
             if (readFile.isSuccess) {
                 val bytes = readFile.getOrDefault(byteArrayOf())
@@ -164,17 +166,21 @@ class DeviceState : KoinComponent {
                 )
             }
             for (host in address) {
-                addAll(host.getSubnetIps().filter { it != host && it !in localIps })
+                addAll(host.getSubnetIps().filter { it != host && it !in localIpSet })
             }
         }
-        ipAddresses.removeAll(localIps)
+        ipAddresses.removeAll(localIpSet)
 
         // 分批并发执行，每批 awaitAll，避免 while 轮询导致卡顿
         for (chunk in ipAddresses.chunked(64)) {
             val results = coroutineScope {
                 chunk.map { ip ->
                     async(Dispatchers.Default) {
-                        val device = runCatching { pingDevice(ip, port) }.getOrNull()
+                        if (ip in localIpSet) {
+                            // 双重兜底：绝不扫描或 Ping 本机 IP。
+                            return@async null
+                        }
+                        val device = runCatching { pingDevice(ip, port, localIpSet) }.getOrNull()
                         if (device != null) return@async ip
 
                         // ping 失败（异常或空响应）都视为离线：清理可能存在的旧记录
@@ -195,6 +201,13 @@ class DeviceState : KoinComponent {
             scannedIps.addAll(results.filterNotNull())
         }
 
+        if (localDeviceId.isNotBlank()) {
+            withContext(Dispatchers.Main) {
+                socketDevices.removeAll { it.id == localDeviceId }
+                devices.removeAll { it.id == localDeviceId }
+            }
+        }
+
         val toByteArray = scannedIps.joinToString(",").toByteArray()
         FileUtils.writeBytes(
             path,
@@ -207,7 +220,7 @@ class DeviceState : KoinComponent {
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    suspend fun pingDevice(ip: String, port: Int): SocketDevice? {
+    suspend fun pingDevice(ip: String, port: Int, localIpSet: Set<String>? = null): SocketDevice? {
         // 构造将要发送的本机设备信息：若本机 host 与目标 ip 不在同一网段(/24)，
         // 则选择一个与目标 ip 同网段的本机 IPv4 地址作为 host。
         val requestDevice = getSocketDevice().apply {
@@ -215,6 +228,11 @@ class DeviceState : KoinComponent {
                 val candidate = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { it.isSame24Subnet(ip) }
                 if (candidate != null) host = candidate
             }
+        }
+        val resolvedLocalIps = localIpSet ?: getLocalIpv4Set(listOf(requestDevice.host))
+        if (ip in resolvedLocalIps) {
+            // 避免向本机或本地地址发送 Ping。
+            return null
         }
 
         val response = try {
