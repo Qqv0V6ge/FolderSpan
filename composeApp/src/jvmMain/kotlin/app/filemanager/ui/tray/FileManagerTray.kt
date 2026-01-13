@@ -136,7 +136,7 @@ fun ApplicationScope.FileManagerTray(
             val scanLabel = if (loadingDevices) "扫描设备(扫描中)" else "扫描设备"
             Item(label = scanLabel, isEnabled = !loadingDevices) {
                 if (loadingDevices) return@Item
-                scope.launch {
+                scope.launch(Dispatchers.Default) {
                     deviceState.scanner(
                         getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
                         SettingsUtils.fileShare.getPort()

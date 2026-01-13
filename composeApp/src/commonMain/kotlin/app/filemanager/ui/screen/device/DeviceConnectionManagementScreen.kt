@@ -173,7 +173,7 @@ class DeviceConnectionManagementScreen(
                             IconButton(
                                 onClick = {
                                     if (loadingDevices) return@IconButton
-                                    scope.launch {
+                                    scope.launch(Dispatchers.Default) {
                                         deviceState.scanner(
                                             getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
                                             SettingsUtils.fileShare.getPort()

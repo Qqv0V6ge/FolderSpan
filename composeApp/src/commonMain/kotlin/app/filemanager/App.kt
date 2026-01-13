@@ -8,6 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.filemanager.data.main.DeviceType
 import app.filemanager.notification.NotificationDeepLinkHandler
@@ -16,6 +20,7 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
+import app.filemanager.ui.effects.OnAppResumeEffect
 import app.filemanager.ui.screen.main.MainScreen
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.ColorSchemes
@@ -27,6 +32,8 @@ import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.*
 import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.calculateWindowSizeClass
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 @Composable
@@ -106,6 +113,9 @@ fun App(
     val notificationState = koinInject<NotificationState>()
     val fileShareState = koinInject<FileShareState>()
     val settings = createSettings()
+    val scope = rememberCoroutineScope()
+    val loadingDevices by deviceState.loadingDevices.collectAsState()
+    var ignoreFirstResume by remember { mutableStateOf(true) }
     FileManagerAppTheme {
         BoxWithConstraints(
             modifier = Modifier
@@ -123,6 +133,22 @@ fun App(
         }
     }
 
+    // 应用从后台/隐藏恢复时触发设备扫描（扫描中则跳过）
+    OnAppResumeEffect {
+        if (ignoreFirstResume) {
+            ignoreFirstResume = false
+            return@OnAppResumeEffect
+        }
+        if (loadingDevices) return@OnAppResumeEffect
+
+        scope.launch(Dispatchers.Default) {
+            deviceState.scanner(
+                getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
+                settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, PORT)
+            )
+        }
+    }
+
     LaunchedEffect(Unit) {
         initializeNotifications()
         NotificationDeepLinkHandler.register(
@@ -134,14 +160,12 @@ fun App(
     }
 
     LaunchedEffect(Unit) {
-        deviceState.scanner(
-            getAllIPAddresses(
-                type = SocketClientIPEnum.IPV4_UP,
-            ),
-            settings.getInt(
-                SettingsUtils.KEY_FILE_SHARE_PORT, PORT
+        scope.launch(Dispatchers.Default) {
+            deviceState.scanner(
+                getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
+                settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, PORT)
             )
-        )
+        }
     }
 
     LaunchedEffect(Unit) {

@@ -33,6 +33,7 @@ import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.awaitDatabaseReady
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -127,7 +128,7 @@ fun AppDrawerDevice() {
                         .alpha(if (loadingDevices) 0.5f else 1f)
                         .clickable {
                             if (loadingDevices) return@clickable
-                            scope.launch {
+                            scope.launch(Dispatchers.Default) {
                                 deviceState.scanner(
                                     getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
                                     SettingsUtils.fileShare.getPort()
