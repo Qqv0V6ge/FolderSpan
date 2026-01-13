@@ -15,8 +15,13 @@ class FileRouteClient(
     private val httpClient: HttpClient,
     private val manager: HttpRouteClientManager
 ) {
-    suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>> {
-        return try {
+    suspend fun renames(
+        renameInfos: List<RenameInfo>,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<List<Result<Boolean>>> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("重命名请求（客户端）: count=${renameInfos.size}")
             val response = httpClient.post("/api/files/rename") {
                 setBody(CryptoProtoBuf.encode(RenameRequest(renameInfos)))
@@ -32,14 +37,20 @@ class FileRouteClient(
             val list = CryptoProtoBuf.decode<List<SerializableResult<Boolean>>>(bytes).map { result -> result.toResult() }
             LogKit.d("重命名响应: count=${list.size}")
             Result.success(list)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("重命名异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun createFolders(infos: List<String>): Result<List<Result<Boolean>>> {
-        return try {
+    suspend fun createFolders(
+        infos: List<String>,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<List<Result<Boolean>>> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("创建文件夹（客户端）: count=${infos.size}")
             val response = httpClient.post("/api/files/create-folder") {
                 setBody(CryptoProtoBuf.encode(CreateFolderRequest(infos)))
@@ -55,14 +66,20 @@ class FileRouteClient(
             val list = CryptoProtoBuf.decode<List<SerializableResult<Boolean>>>(bytes).map { result -> result.toResult() }
             LogKit.d("创建文件夹响应: count=${list.size}")
             Result.success(list)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("创建文件夹异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun deletes(paths: List<String>): Result<List<Result<Boolean>>> {
-        return try {
+    suspend fun deletes(
+        paths: List<String>,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<List<Result<Boolean>>> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("删除（客户端）: count=${paths.size}")
             val response = httpClient.post("/api/files/delete") {
                 setBody(CryptoProtoBuf.encode(DeleteRequest(paths)))
@@ -78,9 +95,10 @@ class FileRouteClient(
             val list = CryptoProtoBuf.decode<List<SerializableResult<Boolean>>>(bytes).map { result -> result.toResult() }
             LogKit.d("删除响应: count=${list.size}")
             Result.success(list)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("删除异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 
@@ -89,9 +107,12 @@ class FileRouteClient(
         blockIndex: Long,
         blockLength: Long,
         path: String,
-        byteArray: ByteArray
+        byteArray: ByteArray,
+        requestId: String? = null,
+        batchId: String? = null,
     ): Result<Boolean> {
-        return try {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.d("写入块: path=$path, idx=$blockIndex, len=$blockLength, size=$fileSize")
             val response = httpClient.post("/api/files/write-bytes") {
                 setBody(
@@ -117,14 +138,22 @@ class FileRouteClient(
             val ok: Boolean = CryptoProtoBuf.decode(bytes)
             if (!ok) LogKit.w("写入块返回失败: path=$path, idx=$blockIndex") else LogKit.d("写入块成功: idx=$blockIndex")
             Result.success(ok)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("写入块异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun readBytes(path: String, startOffset: Long, endOffset: Long): Result<ByteArray> {
-        return try {
+    suspend fun readBytes(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<ByteArray> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.d("读取范围: path=$path, start=$startOffset, end=$endOffset")
             val response = httpClient.post("/api/files/read-bytes") {
                 setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
@@ -140,14 +169,20 @@ class FileRouteClient(
             val data: ByteArray = CryptoProtoBuf.decode(bytes)
             LogKit.d("读取范围成功: bytes=${data.size}")
             Result.success(data)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("读取范围异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun getFileByPath(path: String): Result<FileSimpleInfo> {
-        return try {
+    suspend fun getFileByPath(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<FileSimpleInfo> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("按路径获取文件: $path")
             val response = httpClient.post("/api/files/get-file-by-path") {
                 setBody(CryptoProtoBuf.encode(GetFileByPathRequest(path)))
@@ -163,14 +198,21 @@ class FileRouteClient(
             val info: FileSimpleInfo = CryptoProtoBuf.decode(bytes)
             LogKit.d("按路径获取文件成功: ${info.name}")
             Result.success(info)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("按路径获取文件异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun getFileByPathAndName(path: String, name: String): Result<FileSimpleInfo> {
-        return try {
+    suspend fun getFileByPathAndName(
+        path: String,
+        name: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<FileSimpleInfo> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("按路径+名称获取文件: $path/${name}")
             val response = httpClient.post("/api/files/get-file-by-path-and-name") {
                 setBody(CryptoProtoBuf.encode(GetFileByPathAndNameRequest(path, name)))
@@ -186,14 +228,20 @@ class FileRouteClient(
             val info: FileSimpleInfo = CryptoProtoBuf.decode(bytes)
             LogKit.d("按路径+名称获取文件成功: ${info.name}")
             Result.success(info)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("按路径+名称获取文件异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun getFileInfoByPath(path: String): Result<FileInfo> {
-        return try {
+    suspend fun getFileInfoByPath(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<FileInfo> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("按路径获取文件信息: $path")
             val response = httpClient.post("/api/files/get-file-info-by-path") {
                 setBody(CryptoProtoBuf.encode(GetFileByPathRequest(path)))
@@ -209,14 +257,21 @@ class FileRouteClient(
             val info: FileInfo = CryptoProtoBuf.decode(bytes)
             LogKit.d("按路径获取文件信息成功: ${info.name}")
             Result.success(info)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("按路径获取文件信息异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun getFileInfoByPathAndName(path: String, name: String): Result<FileInfo> {
-        return try {
+    suspend fun getFileInfoByPathAndName(
+        path: String,
+        name: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<FileInfo> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("按路径+名称获取文件信息: $path/${name}")
             val response = httpClient.post("/api/files/get-file-info-by-path-and-name") {
                 setBody(CryptoProtoBuf.encode(GetFileByPathAndNameRequest(path, name)))
@@ -232,14 +287,20 @@ class FileRouteClient(
             val info: FileInfo = CryptoProtoBuf.decode(bytes)
             LogKit.d("按路径+名称获取文件信息成功: ${info.name}")
             Result.success(info)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("按路径+名称获取文件信息异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun createFiles(paths: List<String>): Result<List<Result<Boolean>>> {
-        return try {
+    suspend fun createFiles(
+        paths: List<String>,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<List<Result<Boolean>>> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("创建文件（客户端）: count=${paths.size}")
             val response = httpClient.post("/api/files/create-file") {
                 setBody(CryptoProtoBuf.encode(CreateFileRequest(paths)))
@@ -255,14 +316,20 @@ class FileRouteClient(
             val list = CryptoProtoBuf.decode<List<SerializableResult<Boolean>>>(bytes).map { result -> result.toResult() }
             LogKit.d("创建文件响应: count=${list.size}")
             Result.success(list)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("创建文件异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun readFileLines(path: String): Result<List<String>> {
-        return try {
+    suspend fun readFileLines(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<List<String>> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("读取文件行（客户端）: path=$path")
             val request = ReadFileLinesRequest(path)
             val response = httpClient.post("/api/files/read-lines") {
@@ -279,14 +346,21 @@ class FileRouteClient(
             val lines = CryptoProtoBuf.decode<List<String>>(bytes)
             LogKit.d("读取文件行成功: path=$path, lines=${lines.size}")
             Result.success(lines)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("读取文件行异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun appendToFile(path: String, content: String): Result<Boolean> {
-        return try {
+    suspend fun appendToFile(
+        path: String,
+        content: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<Boolean> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("追加文件内容（客户端）: path=$path, contentLength=${content.length}")
             val request = AppendToFileRequest(path, content)
             val response = httpClient.post("/api/files/append-content") {
@@ -303,9 +377,10 @@ class FileRouteClient(
             val success = CryptoProtoBuf.decode<Boolean>(bytes)
             LogKit.d("追加文件内容成功: path=$path")
             Result.success(success)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("追加文件内容异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 }

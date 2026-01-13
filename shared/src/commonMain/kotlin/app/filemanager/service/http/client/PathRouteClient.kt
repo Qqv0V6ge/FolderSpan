@@ -20,7 +20,7 @@ import io.ktor.utils.io.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.io.EOFException
@@ -37,8 +37,12 @@ class PathRouteClient(
     private val deviceState: DeviceState by inject()
     private val taskState: TaskState by inject()
 
-    suspend fun getRootPaths(): Result<List<PathInfo>> {
-        return try {
+    suspend fun getRootPaths(
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<List<PathInfo>> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("获取根路径（客户端）")
             val response = httpClient.post("/api/paths/rootPaths") { }
 
@@ -52,15 +56,21 @@ class PathRouteClient(
             val list = CryptoProtoBuf.decode<List<PathInfo>>(bytes)
             LogKit.d("获取根路径成功: count=${list.size}")
             Result.success(list)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("获取根路径异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    suspend fun listPath(request: ListRequest): Result<List<FileSimpleInfo>> {
-        return try {
+    suspend fun listPath(
+        request: ListRequest,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<List<FileSimpleInfo>> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("列出路径（客户端）: path=${request.path}")
             val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
 
@@ -93,76 +103,85 @@ class PathRouteClient(
 
             LogKit.d("列出路径成功: count=${fileSimpleInfos.size}")
             Result.success(fileSimpleInfos)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("列出路径异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    fun traversePath(request: TraversePathRequest): Flow<Result<List<FileSimpleInfo>>> {
-        return flow {
-            try {
-                LogKit.i("遍历路径（客户端）: path=${request.path}")
-                val statement = httpClient.preparePost("/api/paths/traverse") {
-                    headers {
-                        append(HttpHeaders.Accept, ContentType.Application.OctetStream.toString())
-                    }
-                    setBody(CryptoProtoBuf.encode(request))
-                }
-
-                statement.execute { response ->
-                    if (!response.status.isSuccess()) {
-                        val text = response.bodyAsText()
-                        LogKit.w("遍历路径失败: HTTP ${response.status.value} $text")
-                        this@flow.emit(Result.failure(Exception(text)))
-                        return@execute
-                    }
-
-                    val channel = response.bodyAsChannel()
-                    while (true) {
-                        val size = try {
-                            channel.readInt()
-                        } catch (e: EOFException) {
-                            break
-                        } catch (e: Throwable) {
-                            if (channel.isClosedForRead) break else throw e
+    fun traversePath(
+        request: TraversePathRequest,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Flow<Result<List<FileSimpleInfo>>> {
+        return channelFlow {
+            manager.requestRegistry.track(requestId, batchId) {
+                try {
+                    LogKit.i("遍历路径（客户端）: path=${request.path}")
+                    val statement = httpClient.preparePost("/api/paths/traverse") {
+                        headers {
+                            append(HttpHeaders.Accept, ContentType.Application.OctetStream.toString())
                         }
-                        if (size == 0) continue
+                        setBody(CryptoProtoBuf.encode(request))
+                    }
 
-                        val encryptedBytes = ByteArray(size)
-                        channel.readFully(encryptedBytes, 0, size)
+                    statement.execute { response ->
+                        if (!response.status.isSuccess()) {
+                            val text = response.bodyAsText()
+                            LogKit.w("遍历路径失败: HTTP ${response.status.value} $text")
+                            send(Result.failure(Exception(text)))
+                            return@execute
+                        }
 
-                        try {
-                            val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
-                            val decryptedBytes = SymmetricCrypto.decrypt(encryptedBytes)
-                            val responseBody = ProtoBuf.decodeFromByteArray(
-                                serializer<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(),
-                                decryptedBytes
-                            )
-
-                            responseBody.forEach { (protocol, fileInfos) ->
-                                for (info in fileInfos) {
-                                    fileSimpleInfos.add(info.apply {
-                                        this.protocol = protocol.first
-                                        this.protocolId = protocol.second
-                                        this.path = request.path + this.path
-                                    })
-                                }
+                        val channel = response.bodyAsChannel()
+                        while (true) {
+                            val size = try {
+                                channel.readInt()
+                            } catch (e: EOFException) {
+                                break
+                            } catch (e: Throwable) {
+                                if (channel.isClosedForRead) break else throw e
                             }
+                            if (size == 0) continue
 
-                            this@flow.emit(Result.success(fileSimpleInfos))
-                        } catch (e: Exception) {
-                            LogKit.w("遍历路径流解析失败，忽略该行: ${e.message}")
-                            this@flow.emit(Result.failure(e))
+                            val encryptedBytes = ByteArray(size)
+                            channel.readFully(encryptedBytes, 0, size)
+
+                            try {
+                                val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
+                                val decryptedBytes = SymmetricCrypto.decrypt(encryptedBytes)
+                                val responseBody = ProtoBuf.decodeFromByteArray(
+                                    serializer<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(),
+                                    decryptedBytes
+                                )
+
+                                responseBody.forEach { (protocol, fileInfos) ->
+                                    for (info in fileInfos) {
+                                        fileSimpleInfos.add(info.apply {
+                                            this.protocol = protocol.first
+                                            this.protocolId = protocol.second
+                                            this.path = request.path + this.path
+                                        })
+                                    }
+                                }
+
+                                send(Result.success(fileSimpleInfos))
+                            } catch (e: Exception) {
+                                LogKit.w("遍历路径流解析失败，忽略该行: ${e.message}")
+                                send(Result.failure(e))
+                            }
                         }
                     }
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) {
+                        runCatching { send(Result.failure(e)) }
+                    }
+                } catch (e: Exception) {
+                    LogKit.e("遍历路径异常: ${e.message}", e)
+                    send(Result.failure(e))
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                LogKit.e("遍历路径异常: ${e.message}", e)
-                emit(Result.failure(e))
             }
         }
     }
@@ -172,6 +191,7 @@ class PathRouteClient(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo
     ): Result<Boolean> {
+        try {
         LogKit.d("copyFile: $srcFileSimpleInfo -> $destFileSimpleInfo")
         val mainScope = MainScope()
         var successCount = 0
@@ -485,6 +505,9 @@ class PathRouteClient(
             }
 
         return Result.success(successCount + failureCount == list.size)
+        } catch (e: CancellationException) {
+            return Result.failure(e)
+        }
     }
 
     /**
@@ -591,6 +614,7 @@ class PathRouteClient(
         fileSimpleInfo: FileSimpleInfo,
         onProgress: (suspend (current: Int, total: Int) -> Unit)? = null
     ): Result<Boolean> {
+        try {
         val srcFileSimpleInfoPath = srcFileSimpleInfo.path + fileSimpleInfo.path
         val destFileSimpleInfoPath = destFileSimpleInfo.path + fileSimpleInfo.path
         LogKit.d("任务路径：src=$srcFileSimpleInfoPath dest=$destFileSimpleInfoPath")
@@ -845,10 +869,18 @@ class PathRouteClient(
         }
 
         return Result.success(false)
+        } catch (e: CancellationException) {
+            return Result.failure(e)
+        }
     }
 
-    suspend fun exists(path: String): Result<Boolean> {
-        return try {
+    suspend fun exists(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<Boolean> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("检查路径存在（客户端）: path=$path")
             val request = PathExistsRequest(path)
             val response = httpClient.post("/api/paths/exists") {
@@ -865,14 +897,20 @@ class PathRouteClient(
             val exists = CryptoProtoBuf.decode<Boolean>(bytes)
             LogKit.d("检查路径存在成功: path=$path, exists=$exists")
             Result.success(exists)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("检查路径存在异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun createDirectory(path: String): Result<Boolean> {
-        return try {
+    suspend fun createDirectory(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<Boolean> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("创建目录（客户端）: path=$path")
             val request = CreateDirectoryRequest(path)
             val response = httpClient.post("/api/paths/create-directory") {
@@ -889,14 +927,20 @@ class PathRouteClient(
             val success = CryptoProtoBuf.decode<Boolean>(bytes)
             LogKit.d("创建目录成功: path=$path")
             Result.success(success)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("创建目录异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun deleteDirectory(path: String): Result<Boolean> {
-        return try {
+    suspend fun deleteDirectory(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<Boolean> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("删除目录（客户端）: path=$path")
             val request = DeleteDirectoryRequest(path)
             val response = httpClient.post("/api/paths/delete-directory") {
@@ -913,9 +957,10 @@ class PathRouteClient(
             val success = CryptoProtoBuf.decode<Boolean>(bytes)
             LogKit.d("删除目录成功: path=$path")
             Result.success(success)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("删除目录异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 }

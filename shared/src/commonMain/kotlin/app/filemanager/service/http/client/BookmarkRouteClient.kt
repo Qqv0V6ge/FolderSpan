@@ -19,8 +19,12 @@ class BookmarkRouteClient(
     private val manager: HttpRouteClientManager
 ) {
 
-    suspend fun getBookmarks(): Result<List<DrawerBookmark>> {
-        return try {
+    suspend fun getBookmarks(
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<List<DrawerBookmark>> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("请求获取书签")
             val response = httpClient.get("/api/bookmarks")
 
@@ -34,9 +38,10 @@ class BookmarkRouteClient(
             val list = CryptoProtoBuf.decode<List<DrawerBookmark>>(bytes)
             LogKit.d("获取书签成功: count=${list.size}")
             Result.success(list)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("获取书签异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 
@@ -44,9 +49,12 @@ class BookmarkRouteClient(
         name: String,
         path: String,
         iconType: DrawerBookmarkType,
-        iconPath: String = ""
+        iconPath: String = "",
+        requestId: String? = null,
+        batchId: String? = null,
     ): Result<Boolean> {
-        return try {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("请求创建书签: name=$name, path=$path")
             val request = CreateBookmarkRequest(name, path, iconType, iconPath)
             val response = httpClient.post("/api/bookmarks") {
@@ -69,9 +77,10 @@ class BookmarkRouteClient(
                 LogKit.w("创建书签失败: ${result.exceptionOrNull()?.message}")
                 Result.failure(result.exceptionOrNull()!!)
             }
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("创建书签异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 
@@ -80,9 +89,12 @@ class BookmarkRouteClient(
         name: String,
         path: String,
         iconType: DrawerBookmarkType,
-        iconPath: String = ""
+        iconPath: String = "",
+        requestId: String? = null,
+        batchId: String? = null,
     ): Result<Boolean> {
-        return try {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("请求更新书签: id=$id, name=$name, path=$path")
             val request = UpdateBookmarkRequest(id, name, path, iconType, iconPath)
             val response = httpClient.put("/api/bookmarks/$id") {
@@ -105,14 +117,20 @@ class BookmarkRouteClient(
                 LogKit.w("更新书签失败: ${result.exceptionOrNull()?.message}")
                 Result.failure(result.exceptionOrNull()!!)
             }
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("更新书签异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
     }
 
-    suspend fun deleteBookmark(id: Long): Result<Boolean> {
-        return try {
+    suspend fun deleteBookmark(
+        id: Long,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<Boolean> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("请求删除书签: id=$id")
             val response = httpClient.delete("/api/bookmarks/$id")
 
@@ -132,9 +150,10 @@ class BookmarkRouteClient(
                 LogKit.w("删除书签失败: ${result.exceptionOrNull()?.message}")
                 Result.failure(result.exceptionOrNull()!!)
             }
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("删除书签异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 

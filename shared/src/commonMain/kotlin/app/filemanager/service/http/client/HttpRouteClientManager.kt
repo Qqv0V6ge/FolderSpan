@@ -22,6 +22,8 @@ class HttpRouteClientManager : KoinComponent {
     private val deviceState by inject<DeviceState>()
     private val database by inject<FileManagerDatabase>()
 
+    internal val requestRegistry = HttpClientRequestRegistry()
+
     lateinit var deviceRouteClient: DeviceRouteClient
     lateinit var bookmarkRouteClient: BookmarkRouteClient
     lateinit var fileRouteClient: FileRouteClient
@@ -139,6 +141,18 @@ class HttpRouteClientManager : KoinComponent {
         // 关闭共享的 HttpClient
         sharedHttpClient.close()
         return true
+    }
+
+    suspend fun cancelRequest(requestId: String, reason: String = "取消请求"): Boolean {
+        return requestRegistry.cancelRequest(requestId, reason)
+    }
+
+    suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int {
+        return requestRegistry.cancelBatch(batchId, reason)
+    }
+
+    suspend fun cancelAllRequests(reason: String = "取消所有请求"): Int {
+        return requestRegistry.cancelAll(reason)
     }
 
     companion object {

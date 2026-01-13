@@ -31,7 +31,7 @@ import io.ktor.utils.io.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -59,6 +59,8 @@ class HttpShareRouteClientManager : KoinComponent {
     private val fileState by inject<FileState>()
     private val taskState by inject<TaskState>()
     private val database by inject<FileManagerDatabase>()
+
+    internal val requestRegistry = HttpClientRequestRegistry()
 
     private lateinit var httpClient: HttpClient
     var token: String = ""
@@ -92,23 +94,29 @@ class HttpShareRouteClientManager : KoinComponent {
      * @return Pair(连接结果类型, token)
      */
     @OptIn(ExperimentalSerializationApi::class)
-    suspend fun share(connectDevice: SocketDevice) {
+    suspend fun share(
+        connectDevice: SocketDevice,
+        requestId: String? = null,
+        batchId: String? = null,
+    ) {
         val baseUrl = "http://${connectDevice.host.replace("[", "").replace("]", "")}:${connectDevice.port}"
         LogKit.i("发起共享连接: deviceId=${connectDevice.id}, baseUrl=$baseUrl")
 
         // 第一步：无鉴权临时客户端请求令牌
         val tempClient = createHttpClient(baseUrl)
-        val connectResponse = runCatching {
-            val response = tempClient.post("/api/share/connect") {
-                setBody(CryptoProtoBuf.encode(DeviceConnectRequest(getSocketDevice())))
+        val connectResponse = requestRegistry.trackResult(requestId, batchId) {
+            runCatching {
+                val response = tempClient.post("/api/share/connect") {
+                    setBody(CryptoProtoBuf.encode(DeviceConnectRequest(getSocketDevice())))
+                }
+                if (!response.status.isSuccess()) {
+                    val text = response.bodyAsText()
+                    LogKit.w("共享连接失败: HTTP ${response.status.value} $text")
+                    throw Exception(text)
+                }
+                val bytes = response.body<ByteArray>()
+                CryptoProtoBuf.decode<Pair<DeviceConnectType, String>>(bytes)
             }
-            if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("共享连接失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
-            }
-            val bytes = response.body<ByteArray>()
-            CryptoProtoBuf.decode<Pair<DeviceConnectType, String>>(bytes)
         }
         tempClient.close()
 
@@ -197,6 +205,18 @@ class HttpShareRouteClientManager : KoinComponent {
         return true
     }
 
+    suspend fun cancelRequest(requestId: String, reason: String = "取消请求"): Boolean {
+        return requestRegistry.cancelRequest(requestId, reason)
+    }
+
+    suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int {
+        return requestRegistry.cancelBatch(batchId, reason)
+    }
+
+    suspend fun cancelAllRequests(reason: String = "取消所有请求"): Int {
+        return requestRegistry.cancelAll(reason)
+    }
+
     // ------------ 共享列表 / 遍历 API ------------
 
     /**
@@ -204,8 +224,14 @@ class HttpShareRouteClientManager : KoinComponent {
      * @param path 共享路径（如 "/" 或 "/Movies"）
      */
     @OptIn(ExperimentalSerializationApi::class)
-    suspend fun getList(path: String, replyCallback: (Result<List<FileSimpleInfo>>) -> Unit) {
-        try {
+    suspend fun getList(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+        replyCallback: (Result<List<FileSimpleInfo>>) -> Unit,
+    ) {
+        val reply = requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("共享列表请求（客户端）: path=$path")
             val response = httpClient.post("/api/share/list") {
                 setBody(CryptoProtoBuf.encode(ListRequest(path)))
@@ -224,8 +250,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     .toResult()
 
             if (result.isFailure) {
-                replyCallback(Result.failure(result.exceptionOrNull()!!))
-                return
+                    return@trackResult Result.failure(result.exceptionOrNull()!!)
             }
 
             val fileSimpleInfos = mutableListOf<FileSimpleInfo>()
@@ -239,11 +264,14 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
             }
             LogKit.d("共享列表成功: count=${fileSimpleInfos.size}")
-            replyCallback(Result.success(fileSimpleInfos))
-        } catch (e: Exception) {
+                Result.success(fileSimpleInfos)
+            } catch (e: Exception) {
             LogKit.e("共享列表异常: ${e.message}", e)
-            replyCallback(Result.failure(e))
+                Result.failure(e)
+            }
         }
+
+        replyCallback(reply)
     }
 
     /**
@@ -251,67 +279,75 @@ class HttpShareRouteClientManager : KoinComponent {
      * @param path 共享路径
      */
     @OptIn(ExperimentalSerializationApi::class)
-    fun traversePath(path: String): Flow<Result<List<FileSimpleInfo>>> {
-        return flow {
-            try {
-                LogKit.i("共享遍历请求（客户端）: path=$path")
-                val statement = httpClient.preparePost("/api/share/traverse") {
-                    headers {
-                        append(HttpHeaders.Accept, ContentType.Application.OctetStream.toString())
-                    }
-                    setBody(CryptoProtoBuf.encode(TraversePathRequest(path)))
-                }
-
-                statement.execute { response ->
-                    if (!response.status.isSuccess()) {
-                        val text = response.bodyAsText()
-                        LogKit.w("共享遍历失败: HTTP ${response.status.value} $text")
-                        this@flow.emit(Result.failure(Exception(text)))
-                        return@execute
-                    }
-
-                    val channel = response.bodyAsChannel()
-                    while (true) {
-                        val size = try {
-                            channel.readInt()
-                        } catch (e: EOFException) {
-                            break
-                        } catch (e: Throwable) {
-                            if (channel.isClosedForRead) break else throw e
+    fun traversePath(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Flow<Result<List<FileSimpleInfo>>> {
+        return channelFlow {
+            requestRegistry.track(requestId, batchId) {
+                try {
+                    LogKit.i("共享遍历请求（客户端）: path=$path")
+                    val statement = httpClient.preparePost("/api/share/traverse") {
+                        headers {
+                            append(HttpHeaders.Accept, ContentType.Application.OctetStream.toString())
                         }
-                        if (size == 0) continue
+                        setBody(CryptoProtoBuf.encode(TraversePathRequest(path)))
+                    }
 
-                        val encryptedBytes = ByteArray(size)
-                        channel.readFully(encryptedBytes, 0, size)
+                    statement.execute { response ->
+                        if (!response.status.isSuccess()) {
+                            val text = response.bodyAsText()
+                            LogKit.w("共享遍历失败: HTTP ${response.status.value} $text")
+                            send(Result.failure(Exception(text)))
+                            return@execute
+                        }
 
-                        try {
-                            val decrypted = SymmetricCrypto.decrypt(encryptedBytes)
-                            val map = ProtoBuf.decodeFromByteArray(
-                                serializer<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(),
-                                decrypted
-                            )
-                            val list = mutableListOf<FileSimpleInfo>()
-                            map.forEach { (protocol, fileInfos) ->
-                                for (info in fileInfos) {
-                                    list.add(info.apply {
-                                        this.protocol = protocol.first
-                                        this.protocolId = protocol.second
-                                        this.path = path + this.path
-                                    })
-                                }
+                        val channel = response.bodyAsChannel()
+                        while (true) {
+                            val size = try {
+                                channel.readInt()
+                            } catch (e: EOFException) {
+                                break
+                            } catch (e: Throwable) {
+                                if (channel.isClosedForRead) break else throw e
                             }
-                            emit(Result.success(list))
-                        } catch (e: Exception) {
-                            LogKit.w("共享遍历流解析失败: ${e.message}")
-                            emit(Result.failure(e))
+                            if (size == 0) continue
+
+                            val encryptedBytes = ByteArray(size)
+                            channel.readFully(encryptedBytes, 0, size)
+
+                            try {
+                                val decrypted = SymmetricCrypto.decrypt(encryptedBytes)
+                                val map = ProtoBuf.decodeFromByteArray(
+                                    serializer<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(),
+                                    decrypted
+                                )
+                                val list = mutableListOf<FileSimpleInfo>()
+                                map.forEach { (protocol, fileInfos) ->
+                                    for (info in fileInfos) {
+                                        list.add(info.apply {
+                                            this.protocol = protocol.first
+                                            this.protocolId = protocol.second
+                                            this.path = path + this.path
+                                        })
+                                    }
+                                }
+                                send(Result.success(list))
+                            } catch (e: Exception) {
+                                LogKit.w("共享遍历流解析失败: ${e.message}")
+                                send(Result.failure(e))
+                            }
                         }
                     }
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) {
+                        runCatching { send(Result.failure(e)) }
+                    }
+                } catch (e: Exception) {
+                    LogKit.e("共享遍历异常: ${e.message}", e)
+                    send(Result.failure(e))
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                LogKit.e("共享遍历异常: ${e.message}", e)
-                emit(Result.failure(e))
             }
         }
     }
@@ -322,8 +358,15 @@ class HttpShareRouteClientManager : KoinComponent {
      * 读取远端共享文件的字节区间（闭区间 [startOffset, endOffset)）。
      */
     @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun readBytes(path: String, startOffset: Long, endOffset: Long): Result<ByteArray> {
-        return try {
+    private suspend fun readBytes(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<ByteArray> {
+        return requestRegistry.trackResult(requestId, batchId) {
+            try {
             val response = httpClient.post("/api/share/read-bytes") {
                 setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
             }
@@ -335,9 +378,10 @@ class HttpShareRouteClientManager : KoinComponent {
             val bytes = response.body<ByteArray>()
             val data: ByteArray = CryptoProtoBuf.decode(bytes)
             Result.success(data)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("共享读取范围异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 
@@ -351,6 +395,7 @@ class HttpShareRouteClientManager : KoinComponent {
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo
     ): Result<Boolean> {
+        try {
         LogKit.d("共享复制: $srcFileSimpleInfo -> $destFileSimpleInfo")
         taskState.putValue(task, "path", destFileSimpleInfo.path)
         taskState.putValue(task, "progressCur", "0")
@@ -557,6 +602,9 @@ class HttpShareRouteClientManager : KoinComponent {
         }
         recordHistory(historySuccess, firstError.orEmpty())
         return Result.success(resultValue)
+        } catch (e: CancellationException) {
+            return Result.failure(e)
+        }
     }
 
     /**
@@ -570,6 +618,7 @@ class HttpShareRouteClientManager : KoinComponent {
         fileSimpleInfo: FileSimpleInfo,
         onProgress: ((current: Int, total: Int) -> Unit)? = null
     ): Result<Boolean> {
+        try {
         val srcPath = srcFileSimpleInfo.path + fileSimpleInfo.path
         val destPath = destFileSimpleInfo.path + fileSimpleInfo.path
 
@@ -682,5 +731,8 @@ class HttpShareRouteClientManager : KoinComponent {
         }
 
         return Result.success(allOk)
+        } catch (e: CancellationException) {
+            return Result.failure(e)
+        }
     }
 }

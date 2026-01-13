@@ -25,8 +25,13 @@ class DeviceRouteClient(
 ) {
 
     @OptIn(ExperimentalSerializationApi::class)
-    suspend fun connectDevice(request: DeviceConnectRequest): Result<DeviceConnectResponse> {
-        return try {
+    suspend fun connectDevice(
+        request: DeviceConnectRequest,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<DeviceConnectResponse> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("发起设备连接: id=${request.device.id}, name=${request.device.name}")
             val response = httpClient.post("/api/devices/connect") {
                 setBody(CryptoProtoBuf.encode(request))
@@ -42,15 +47,21 @@ class DeviceRouteClient(
             val responseBody: DeviceConnectResponse = CryptoProtoBuf.decode(response.body())
             LogKit.d("设备连接结果: ${responseBody.connectType}, tokenLen=${responseBody.token.length}")
             Result.success(responseBody)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("设备连接异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 
     @OptIn(ExperimentalSerializationApi::class)
-    suspend fun getDeviceTheme(isDark: Boolean): Result<DeviceThemeResponse> {
-        return try {
+    suspend fun getDeviceTheme(
+        isDark: Boolean,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<DeviceThemeResponse> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
             LogKit.i("获取设备主题 (isDark=$isDark)")
             val request = DeviceThemeRequest(isDark = isDark)
             val response = httpClient.post("/api/devices/theme") {
@@ -65,9 +76,10 @@ class DeviceRouteClient(
 
             val responseBody: DeviceThemeResponse = CryptoProtoBuf.decode(response.body())
             Result.success(responseBody)
-        } catch (e: Exception) {
+            } catch (e: Exception) {
             LogKit.e("获取设备主题异常: ${e.message}", e)
             Result.failure(e)
+        }
         }
     }
 
