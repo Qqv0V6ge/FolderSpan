@@ -177,7 +177,7 @@ suspend fun traverseLocally(
     if (directory.isDirectory) {
         val files = directory.listFiles() ?: throw AuthorityException("没有权限访问目录")
         if (files.isEmpty()) {
-            collector.emit(Result.failure(EmptyDataException()))
+            collector.emit(Result.success(emptyList()))
             return
         }
 
@@ -226,7 +226,7 @@ suspend fun traverseWithShizuku(
         }
         val entries = entriesResult.getOrNull().orEmpty()
         if (entries.isEmpty()) {
-            collector.emit(Result.failure(EmptyDataException()))
+            collector.emit(Result.success(emptyList()))
             continue
         }
         collector.emit(Result.success(entries))
