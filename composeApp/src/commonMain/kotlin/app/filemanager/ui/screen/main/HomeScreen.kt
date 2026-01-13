@@ -72,16 +72,6 @@ object HomeScreen : Screen {
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                         text = { Text("新增") }
                     )
-                } else if (deskType is Share) {
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            scope.launch {
-                                fileState.updateFileAndFolder()
-                            }
-                        },
-                        icon = { Icon(Icons.Default.Sync, contentDescription = null) },
-                        text = { Text("刷新") }
-                    )
                 }
             }
         ) {
@@ -378,6 +368,24 @@ object HomeScreen : Screen {
                         }) {
                             Icon(Icons.Filled.Close, null)
                         }
+                    },
+                    floatingActionButton = {
+                        ExtendedFloatingActionButton(
+                            onClick = {
+                                fileState.updateDesk(FileProtocol.Local, Local())
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        message = "请选择需要粘贴的位置",
+                                        withDismissAction = true,
+                                        duration = SnackbarDuration.Short
+                                    )
+                                }
+                            },
+                            icon = { Icon(Icons.Filled.ContentPaste, null) },
+                            text = { Text("粘贴") },
+                            containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
+                            elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
+                        )
                     },
                 )
                 return
