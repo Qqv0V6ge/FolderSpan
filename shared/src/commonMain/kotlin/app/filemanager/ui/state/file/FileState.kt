@@ -200,29 +200,34 @@ class FileState : KoinComponent {
         _exception.value = null
         fileAndFolder.clear()
 
-        val fileAndFolderResult = getFileAndFolder(_path.value)
-        if (fileAndFolderResult.isSuccess) {
-            val files = fileAndFolderResult.getOrNull() ?: emptyList()
-            fileAndFolder.addAll(files)
+        try {
+            val fileAndFolderResult = getFileAndFolder(_path.value)
+            if (fileAndFolderResult.isSuccess) {
+                val files = fileAndFolderResult.getOrNull() ?: emptyList()
+                fileAndFolder.addAll(files)
 
-            // 批量查询当前文件列表的收藏状态
-            fileFavoriteState.loadFavoritesForCurrentFiles(files.map { it.path })
+                mainScope.launch {
+                    runCatching { fileFavoriteState.loadFavoritesForCurrentFiles(files.map { it.path }) }
+                }
 
-            if (_autoHighlightPaths.value.isNotEmpty()) {
-                checkedFileSimpleInfo.clear()
-                checkedFileSimpleInfo.addAll(files.filter { it.path in _autoHighlightPaths.value })
+                if (_autoHighlightPaths.value.isNotEmpty()) {
+                    checkedFileSimpleInfo.clear()
+                    checkedFileSimpleInfo.addAll(files.filter { it.path in _autoHighlightPaths.value })
+                }
+
+                if (files.isEmpty() && _deskType.value is Share) {
+                    _exception.value = EmptyDataException()
+                }
             }
 
-            if (files.isEmpty() && _deskType.value is Share) {
-                _exception.value = EmptyDataException()
+            if (fileAndFolderResult.isFailure) {
+                _exception.value = fileAndFolderResult.exceptionOrNull()
             }
+        } catch (e: Throwable) {
+            _exception.value = e
+        } finally {
+            _isLoading.value = false
         }
-
-        if (fileAndFolderResult.isFailure) {
-            _exception.value = fileAndFolderResult.exceptionOrNull()
-        }
-
-        _isLoading.value = false
     }
 
     suspend fun getRootPaths(): List<PathInfo> {

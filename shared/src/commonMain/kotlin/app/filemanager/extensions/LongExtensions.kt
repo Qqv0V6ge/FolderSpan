@@ -39,7 +39,9 @@ fun Long.timestampToYMDHM(): String {
     }:${localDateTime.minute.toString().padStart(2, '0')}"
 }
 
-fun Long.timestampToSyncDate(): String {
+expect fun Long.timestampToSyncDate(): String
+
+internal fun Long.timestampToSyncDateCommon(): String {
     val instant = Instant.fromEpochMilliseconds(this)
     val localDateTime = instant.toLocalDateTime(TimeZone.currentSystemDefault())
     return "${localDateTime.year.toString().padStart(2, '0')}-${
