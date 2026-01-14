@@ -28,7 +28,17 @@ actual object FileUtils {
 
     actual fun openFile(file: String) {}
 
-    actual fun deleteFile(path: String): Result<Boolean> = failureBoolean()
+    actual fun deleteFile(path: String): Result<Boolean> {
+        val normalized = path.trim()
+        if (normalized.isEmpty()) {
+            return Result.failure(Exception("找不到文件"))
+        }
+        if (!WebInMemoryFileStore.exists(normalized)) {
+            return Result.failure(Exception("找不到文件"))
+        }
+        WebInMemoryFileStore.deleteDirectory(normalized)
+        return Result.success(true)
+    }
 
     actual fun totalSpace(path: String): Long = 0L
 
