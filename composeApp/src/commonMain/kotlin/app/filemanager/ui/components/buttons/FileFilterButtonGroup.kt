@@ -61,6 +61,18 @@ fun FileFilterButtonGroup(
             }
         }
 
+
+    // 获取文件数量，同样根据是否显示隐藏文件进行过滤
+    val fileCount = fileAndFolder
+        .filter { !it.isDirectory }
+        .count {
+            if (!isHide) {
+                !it.isHidden
+            } else {
+                true
+            }
+        }
+
     // 过滤出extensions列表中存在的文件类型
     val filterExtensions = filterFileTypes
         .filter { filterFileType -> filterFileType.extensions.any { it in extensions.keys } }
@@ -85,6 +97,22 @@ fun FileFilterButtonGroup(
             Spacer(Modifier.width(8.dp))
         }
 
+        item {
+            // 添加文件夹过滤器按钮，如果没有文件夹则不显示
+            if (fileCount < 1) return@item
+
+            val isSelected = filterFileExtensions.contains(FileFilterType.File)
+
+            FilterChip(
+                selected = isSelected,
+                label = { Text("文件($folderCount)") },
+                leadingIcon = { getFileFilterType(FileFilterType.File) },
+                shape = RoundedCornerShape(25.dp),
+                onClick = { onCheckedFileFilterTypeChange(isSelected, FileFilterType.File) },
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+
         // 为每种文件类型添加过滤器按钮
         itemsIndexed(filterExtensions) { index, fileFilter ->
             val isSelected = filterFileExtensions.contains(fileFilter.type)
@@ -102,21 +130,6 @@ fun FileFilterButtonGroup(
             )
             Spacer(Modifier.width(8.dp))
         }
-
-        item {
-            // 添加通用文件过滤器按钮（没有特定mime类型的文件）
-            val fileCount = extensions[""] ?: return@item
-
-            val isSelected = filterFileExtensions.contains(FileFilterType.File)
-
-            FilterChip(
-                selected = isSelected,
-                label = { Text("文件($fileCount)") },
-                leadingIcon = { getFileFilterType(FileFilterType.File) },
-                shape = RoundedCornerShape(25.dp),
-                onClick = { onCheckedFileFilterTypeChange(isSelected, FileFilterType.File) },
-            )
-            Spacer(Modifier.width(8.dp))
-        }
+        
     }
 }
