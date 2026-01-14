@@ -28,7 +28,7 @@ object WebInMemoryFileStore {
         override val name: String,
         override var createdAt: Long,
         override var updatedAt: Long,
-        var bytes: ByteArray,
+        var size: Long,
         var mineType: String,
     ) : Node
 
@@ -102,7 +102,7 @@ object WebInMemoryFileStore {
         parent.updatedAt = now()
     }
 
-    fun putFile(basePath: String, relativePath: String, bytes: ByteArray, lastModified: Long?) {
+    fun putFile(basePath: String, relativePath: String, size: Long, lastModified: Long?) {
         val normalizedBase = normalizePath(basePath)
         val normalizedRelative = normalizeRelativePath(relativePath)
         if (normalizedRelative.isEmpty()) return
@@ -115,7 +115,7 @@ object WebInMemoryFileStore {
             name = name,
             createdAt = timestamp,
             updatedAt = timestamp,
-            bytes = bytes,
+            size = size,
             mineType = mineTypeFromName(name),
         )
         parent.updatedAt = now()
@@ -193,7 +193,7 @@ object WebInMemoryFileStore {
                 isHidden = isHidden,
                 path = path,
                 mineType = node.mineType,
-                size = node.bytes.size.toLong(),
+                size = node.size,
                 createdDate = node.createdAt,
                 updatedDate = node.updatedAt,
                 protocol = FileProtocol.Local,

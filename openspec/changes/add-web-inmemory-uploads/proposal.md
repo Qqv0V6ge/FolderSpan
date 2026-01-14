@@ -4,7 +4,7 @@
 Web builds currently cannot accept uploads or drag-and-drop files/folders. Users need to drop files into the web app without uploading to a server, and then browse them via the existing file UI.
 
 ## What Changes
- - Add a JS/Wasm in-memory file store that captures dropped files and folders, including file bytes read from browser File APIs.
+ - Add a JS/Wasm in-memory file store that captures dropped files and folders, recording file sizes without reading file content.
 - Implement `PathUtils` for JS/Wasm to read from the in-memory store (list, traverse, exists, create/delete directory, root paths).
  - Register a document-level drag-and-drop handler for JS/Wasm that writes dropped items into the in-memory store for the current directory, overwriting existing entries, without persisting to disk or uploading to a server.
 

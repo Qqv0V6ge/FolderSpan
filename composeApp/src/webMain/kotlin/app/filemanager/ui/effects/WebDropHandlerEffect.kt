@@ -12,8 +12,6 @@ import kotlinx.browser.document
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import org.khronos.webgl.Uint8Array
-import org.khronos.webgl.get
 import org.koin.compose.koinInject
 import org.w3c.dom.DataTransfer
 import org.w3c.dom.DataTransferItem
@@ -21,11 +19,11 @@ import org.w3c.dom.DataTransferItemList
 import org.w3c.dom.DragEvent
 import org.w3c.dom.events.Event
 import org.w3c.files.File
-import org.w3c.files.FileReader
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.utils.WebInMemoryFileStore
 import kotlin.coroutines.resume
 import kotlin.js.JsAny
+import kotlin.js.definedExternally
 
 @Composable
 fun WebDropHandlerEffect() {
@@ -69,11 +67,10 @@ private suspend fun handleDrop(dataTransfer: DataTransfer, basePath: String) {
     }
 
     for (item in batch.files) {
-        val bytes = readFileBytes(item.file)
         WebInMemoryFileStore.putFile(
             basePath = basePath,
             relativePath = item.relativePath,
-            bytes = bytes,
+            size = item.file.size.toDouble().toLong(),
             lastModified = item.file.lastModified.toLong(),
         )
     }
@@ -200,28 +197,6 @@ private fun joinRelativePath(parent: String, child: String): String {
     if (cleanChild.isEmpty()) return cleanParent
     return "$cleanParent/$cleanChild"
 }
-
-private suspend fun readFileBytes(file: File): ByteArray =
-    suspendCancellableCoroutine { continuation ->
-        val reader = FileReader()
-        reader.onload = {
-            val buffer = reader.result as? org.khronos.webgl.ArrayBuffer
-            if (buffer == null) {
-                continuation.resume(byteArrayOf())
-            } else {
-                val uint8 = Uint8Array(buffer)
-                val result = ByteArray(uint8.length)
-                for (index in 0 until uint8.length) {
-                    result[index] = uint8[index]
-                }
-                continuation.resume(result)
-            }
-        }
-        reader.onerror = {
-            continuation.resume(byteArrayOf())
-        }
-        reader.readAsArrayBuffer(file)
-    }
 
 external interface FileSystemEntry : JsAny {
     val isFile: Boolean

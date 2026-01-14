@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Web drag-and-drop uploads stored in memory
-The JS/Wasm builds SHALL accept document-level drag-and-drop of files and folders and store them in an in-memory file tree without uploading to a server or writing to disk. Dropped items SHALL be written under the current directory path, defaulting to `/` when no directory is selected, SHALL overwrite existing entries with the same name, and SHALL store file content bytes in memory using browser File APIs.
+The JS/Wasm builds SHALL accept document-level drag-and-drop of files and folders and store them in an in-memory file tree without uploading to a server or writing to disk. Dropped items SHALL be written under the current directory path, defaulting to `/` when no directory is selected, SHALL overwrite existing entries with the same name, and SHALL record file sizes without reading file content.
 
 #### Scenario: Drop into root when no directory selected
 - **WHEN** the user drops files while no directory is selected
