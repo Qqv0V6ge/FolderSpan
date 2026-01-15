@@ -52,7 +52,6 @@ val AuthRequired = createRouteScopedPlugin(name = "AuthRequired") {
         }
 
         val clientIp = call.request.headers["X-Forwarded-For"]?.split(",")?.firstOrNull()?.trim()
-            ?: call.request.origin.remoteHost
         val userAgent = call.request.headers["User-Agent"]
 
         val fingerprint = DeviceTokenFingerprint(

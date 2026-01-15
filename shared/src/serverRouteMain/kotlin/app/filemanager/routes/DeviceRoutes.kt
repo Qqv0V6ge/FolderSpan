@@ -295,7 +295,6 @@ fun Route.deviceRoutes(): KoinComponent {
 
         private fun ApplicationCall.buildDeviceFingerprint(deviceId: String): DeviceTokenFingerprint {
             val clientIp = request.headers["X-Forwarded-For"]?.split(",")?.firstOrNull()?.trim()
-                ?: request.origin.remoteHost
             val userAgent = request.headers["User-Agent"]
             return DeviceTokenFingerprint(
                 deviceId = deviceId,
