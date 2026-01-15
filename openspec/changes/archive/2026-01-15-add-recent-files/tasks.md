@@ -13,6 +13,6 @@
 - [x] 1.12 Update recent tests to cover retention cap and bulk delete.
 
 ## 2. Validation
-- [ ] 2.1 Manual smoke test: click multiple items, confirm the recent list shows them in order and opens correctly.
-- [ ] 2.2 Manual: open Recent screen, multi-select entries, delete them, confirm they are removed.
-- [ ] 2.3 Manual: clear all recent entries and confirm the list is empty.
+- [x] 2.1 Manual smoke test: click multiple items, confirm the recent list shows them in order and opens correctly.
+- [x] 2.2 Manual: open Recent screen, multi-select entries, delete them, confirm they are removed.
+- [x] 2.3 Manual: clear all recent entries and confirm the list is empty.
