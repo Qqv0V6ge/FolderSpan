@@ -94,29 +94,16 @@ class PermissionController(
     }
 
     /**
-     * 根据系统版本补齐 READ_MEDIA/WRITE_EXTERNAL_STORAGE/ACCESS_MEDIA_LOCATION。
+     * 根据系统版本补齐 WRITE_EXTERNAL_STORAGE。
      * @return true 表示已经发起权限弹窗。
      */
     private fun requestScopedStoragePermissions(): Boolean {
         val permissions = buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                // Android 13+ 的分域媒体读取权限
-                add(Manifest.permission.READ_MEDIA_AUDIO)
-                add(Manifest.permission.READ_MEDIA_IMAGES)
-                add(Manifest.permission.READ_MEDIA_VIDEO)
-            } else {
-                // Android 12 及以下依旧使用 READ_EXTERNAL_STORAGE
-                add(Manifest.permission.READ_EXTERNAL_STORAGE)
-            }
+            add(Manifest.permission.READ_EXTERNAL_STORAGE)
 
             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
                 // Android 9 及以下仍需可写权限
                 add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                // Android 10 引入的位置信息权限，与媒体扫描配套
-                add(Manifest.permission.ACCESS_MEDIA_LOCATION)
             }
         }.distinct()
 
