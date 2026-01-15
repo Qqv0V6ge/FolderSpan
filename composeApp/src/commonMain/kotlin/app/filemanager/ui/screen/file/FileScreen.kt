@@ -18,6 +18,7 @@ import app.filemanager.ui.components.*
 import app.filemanager.ui.components.buttons.FileFilterButtonGroup
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
+import app.filemanager.ui.state.file.FileRecentState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskType
@@ -47,6 +48,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     val fileFavoriteState = koinInject<FileFavoriteState>()
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
+
+    val fileRecentState = koinInject<FileRecentState>()
 
     val files = fileFilterState.filter(fileState.fileAndFolder, updateKey)
     val isSelectionMode = fileState.checkedFileSimpleInfo.isNotEmpty()
@@ -149,6 +152,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                         return@FileCard
                     }
                     scope.launch(Dispatchers.Default) {
+                        fileRecentState.record(it)
                         if (it.isDirectory) {
                             fileState.updatePath(it.path)
                         } else {

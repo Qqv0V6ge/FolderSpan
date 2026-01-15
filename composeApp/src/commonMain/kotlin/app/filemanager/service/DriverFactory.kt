@@ -54,6 +54,13 @@ expect class DriverFactory() {
     fun createDriver(): SqlDriver
 }
 
+// Database storage by platform:
+// - Android: app-private database directory (Context.getDatabasePath("file_manager.db"))
+// - macOS ~/Library/Application Support/FileManager/file_manager.db
+// - Windows %APPDATA%/FileManager/file_manager.db
+// - Linux ~/.local/share/FileManager/file_manager.db
+// - iOS: app sandbox home directory (NSHomeDirectory)/file_manager.db
+// - JS/WASM: SQL.js WebWorkerDriver uses an in-memory database (no file persistence by default).
 fun createDatabase(driverFactory: DriverFactory): FileManagerDatabase {
     val database = FileManagerDatabase(
         driver = driverFactory.createDriver(),
@@ -68,6 +75,7 @@ fun createDatabase(driverFactory: DriverFactory): FileManagerDatabase {
             typeAdapter = fileBookmarkAdapter,
         ),
         FileFavoriteAdapter = FileFavorite.Adapter(protocolAdapter = fileProtocolAdapter),
+        FileRecentAdapter = FileRecent.Adapter(protocolAdapter = fileProtocolAdapter),
         FileFilterAdapter = FileFilter.Adapter(
             typeAdapter = fileFilterType,
             extensionsAdapter = listOfStringsAdapter
@@ -83,4 +91,3 @@ fun createDatabase(driverFactory: DriverFactory): FileManagerDatabase {
     // Do more work with the database (see below).
     return database
 }
-

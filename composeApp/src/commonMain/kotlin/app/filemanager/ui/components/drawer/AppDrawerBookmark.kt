@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
@@ -23,6 +24,7 @@ import app.filemanager.data.main.Device
 import app.filemanager.data.main.Share
 import app.filemanager.ui.screen.bookmark.BookmarkManageScreen
 import app.filemanager.ui.screen.file.FavoriteScreen
+import app.filemanager.ui.screen.file.RecentScreen
 import app.filemanager.ui.screen.main.HomeScreen
 import app.filemanager.ui.state.file.FileBookmarkState
 import app.filemanager.ui.state.file.FileState
@@ -39,6 +41,7 @@ fun AppDrawerBookmark() {
 
     val mainState = koinInject<MainState>()
     val isFavorite = mainState.navigator?.lastItem is FavoriteScreen
+    val isRecent = mainState.navigator?.lastItem is RecentScreen
 
     val fileState = koinInject<FileState>()
     val path by fileState.path.collectAsState()
@@ -79,6 +82,15 @@ fun AppDrawerBookmark() {
     ) {
         if (!isExpandBookmark) return@AppDrawerItem
         NavigationDrawerItem(
+            icon = { Icon(Icons.Default.History, null) },
+            label = { Text("最近") },
+            selected = isRecent,
+            onClick = {
+                mainState.pushScreen(RecentScreen())
+            },
+            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+        )
+        NavigationDrawerItem(
             icon = { Icon(Icons.Default.Favorite, null) },
             label = { Text("收藏") },
             selected = isFavorite,
@@ -91,7 +103,7 @@ fun AppDrawerBookmark() {
             NavigationDrawerItem(
                 icon = { Icon(bookmark.icon(), null) },
                 label = { Text(bookmark.name) },
-                selected = !isFavorite && path == bookmark.path,
+                selected = !isFavorite && !isRecent && path == bookmark.path,
                 onClick = {
                     scope.launch(Dispatchers.Default) {
                         fileState.updatePath(bookmark.path)
