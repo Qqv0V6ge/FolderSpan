@@ -910,8 +910,145 @@ class FileState : KoinComponent {
         _isPasteMoveFile.value = true
     }
 
-    /// TODO 先执行copyFile 然后执行 deleteFile
-    fun pasteMoveFile(destPath: String, fileOperationState: FileOperationState) {
+    suspend fun pasteMoveFile(destPath: String, fileOperationState: FileOperationState) {
+        val destFileInfo = getFile(destPath).getOrNull() ?: return
+        val fileAndFolders = getFileAndFolder(destFileInfo.path).getOrDefault(listOf())
+
+        fileOperationState.updateWarningOperationDialog(
+            checkIfNameExists(
+                checkedFileSimpleInfo,
+                destFileInfo,
+                fileAndFolders,
+                fileOperationState
+            )
+        )
+        // 等待对话框关闭，使用 first 替代 while 循环
+        fileOperationState.isWarningOperationDialog.first { !it }
+        if (fileOperationState.files.isEmpty()) return
+
+        val fileOperations = mutableListOf<Pair<FileSimpleInfo, FileSimpleInfo>>()
+
+        for (file in fileOperationState.files) {
+            if (file.isConflict) {
+                when (file.type) {
+                    // 覆盖
+                    Replace -> fileOperations.add(
+                        Pair(
+                            file.src,
+                            file.dest
+                        )
+                    )
+                    // 跳过
+                    Jump -> {}
+                    // 保留
+                    Reserve -> {
+                        val fileName = if (file.src.isDirectory)
+                            file.src.name
+                        else
+                            file.src.name.replaceLast(file.src.mineType, "")
+
+                        val fileNameRegex = "${Regex.escape(fileName)}(\\(\\d*\\))?".toRegex()
+
+                        // 获取相同文件名
+                        val files = fileAndFolders
+                            .asSequence()
+                            .filter {
+                                if (it.isDirectory) {
+                                    true
+                                } else {
+                                    !it.isDirectory
+                                }
+                            }
+                            .map {
+                                if (it.isDirectory) {
+                                    it.name
+                                } else {
+                                    it.name.replace(it.mineType, "")
+                                }
+                            }
+                            .map { fileNameRegex.find(it) }
+                            .filter { it != null }
+                            .map { it!!.value }
+                            .sortedByDescending { it }
+                            .toSet()
+
+                        // 只存在一个文件
+                        val size: Int
+                        if (files.isEmpty() || files.size == 1) {
+                            size = 1
+                        } else {
+                            // 存在多个文件
+                            val oldSize = "\\([^()]*\\)\$".toRegex().find(files.first())!!.value
+                                .replace("(", "")
+                                .replace(")", "")
+                            size = oldSize.toInt()
+                        }
+
+                        fileOperations.add(
+                            Pair(
+                                file.src,
+                                file.dest.copy(
+                                    path = "${destFileInfo.path}${PathUtils.getPathSeparator()}$fileName(${size + 1})${destFileInfo.mineType}"
+                                )
+                            )
+                        )
+                        continue
+                    }
+                }
+                continue
+            }
+
+            fileOperations.add(
+                Pair(
+                    file.src,
+                    file.dest.copy(
+                        path = if (!file.src.isDirectory && !file.dest.isDirectory) {
+                            file.dest.path.replaceLast(file.dest.name, file.src.name)
+                        } else {
+                            "${file.dest.path}${PathUtils.getPathSeparator()}${file.src.name}"
+                        }
+                    )
+                )
+            )
+        }
+
+        val tasks = fileOperations.map { operation ->
+            Task(
+                taskType = TaskType.Move,
+                status = StatusEnum.LOADING,
+                values = mapOf("path" to operation.first.path),
+                protocol = operation.first.protocol,
+                protocolId = operation.first.protocolId,
+            ) to operation
+        }
+
+        tasks.forEach { (task, operation) ->
+            taskState.addOrUpdate(task)
+            taskState.registerTaskHandler(task) {
+                var shouldClearSignals = true
+                try {
+                    val result = copyFile(task, operation.first, operation.second)
+                    if (result.isSuccess && result.getOrDefault(false)) {
+                        shouldClearSignals = false
+                        deleteFile(task, operation.first)
+                        return@registerTaskHandler
+                    } else {
+                        val exception = result.exceptionOrNull()
+                        val message = when (exception) {
+                            is CancellationException -> "任务已取消"
+                            else -> exception?.message ?: "文件移动失败"
+                        }
+                        taskState.putResult(task, operation.second.path, message)
+                        taskState.updateStatus(task, StatusEnum.FAILURE)
+                    }
+                } finally {
+                    if (shouldClearSignals) {
+                        taskState.clearSignals(task.key)
+                    }
+                }
+            }
+        }
+        cancelMoveFile()
     }
 
     fun cancelMoveFile() {

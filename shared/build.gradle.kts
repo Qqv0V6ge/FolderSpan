@@ -176,6 +176,7 @@ kotlin {
         }
         jvmTest.dependencies {
             implementation(libs.koin.test)
+            implementation(libs.kotlinx.coroutines.swing)
         }
     }
 }
