@@ -1,5 +1,6 @@
 package app.filemanager.ui.screen.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,14 +9,18 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.filemanager.data.main.Local
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.TextFieldDialog
 import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.bookmark.PathSelectorDialog
 import app.filemanager.ui.state.settings.SettingsState
+import app.filemanager.utils.PathUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -121,6 +126,9 @@ class FileShareSettingsScreen : Screen {
 
         val fileShareEnabled by settingsState.fileShareEnabled.collectAsState()
         val fileSharePort by settingsState.fileSharePort.collectAsState()
+        val remoteOpenConfirmEnabled by settingsState.remoteOpenConfirmEnabled.collectAsState()
+        val remoteOpenDownloadDirectory by settingsState.remoteOpenDownloadDirectory.collectAsState()
+        val displayDownloadDirectory = remoteOpenDownloadDirectory.ifBlank { PathUtils.getCachePath() }
 
         // 加密设置状态
         val cryptoKey by settingsState.cryptoKey.collectAsState()
@@ -138,6 +146,7 @@ class FileShareSettingsScreen : Screen {
         var showEditKeyAlgorithmDialog = remember { mutableStateOf(false) }
         var showEditKeyDigestAlgorithmDialog = remember { mutableStateOf(false) }
         var showEditIvSizeDialog = remember { mutableStateOf(false) }
+        var showRemoteOpenDirectorySelector by remember { mutableStateOf(false) }
 
         AppScaffold(
             topBar = {
@@ -202,6 +211,47 @@ class FileShareSettingsScreen : Screen {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "远程文件打开",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    ListItem(
+                        headlineContent = { Text("打开前提示") },
+                        supportingContent = { Text("打开远程文件前提示需要下载") },
+                        trailingContent = {
+                            Switch(
+                                checked = remoteOpenConfirmEnabled,
+                                onCheckedChange = settingsState::setRemoteOpenConfirmEnabled
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    ListItem(
+                        headlineContent = { Text("下载目录") },
+                        supportingContent = { Text(displayDownloadDirectory) },
+                        trailingContent = {
+                            IconButton(onClick = { showRemoteOpenDirectorySelector = true }) {
+                                Icon(Icons.Filled.FolderOpen, contentDescription = "选择目录")
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clickable { showRemoteOpenDirectorySelector = true }
                     )
                 }
 
@@ -478,6 +528,20 @@ class FileShareSettingsScreen : Screen {
                     }
                 }
             }
+        }
+
+        if (showRemoteOpenDirectorySelector) {
+            PathSelectorDialog(
+                deskType = Local(),
+                openPath = displayDownloadDirectory,
+                onDismiss = { showRemoteOpenDirectorySelector = false },
+                onConfirm = { selected ->
+                    showRemoteOpenDirectorySelector = false
+                    if (selected != null) {
+                        settingsState.setRemoteOpenDownloadDirectory(selected.path)
+                    }
+                }
+            )
         }
     }
 }

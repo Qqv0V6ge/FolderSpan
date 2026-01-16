@@ -22,7 +22,6 @@ import app.filemanager.ui.state.file.FileRecentState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskType
-import app.filemanager.utils.FileUtils
 import app.filemanager.utils.VerificationUtils
 import app.filemanager.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +40,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val fileInfo by fileState.fileInfo.collectAsState()
     val isRenameFile by fileState.isRenameFile.collectAsState()
     val isViewFile by fileState.isViewFile.collectAsState()
+    val isRemoteOpenConfirmDialog by fileState.isRemoteOpenConfirmDialog.collectAsState()
+    val remoteOpenFile by fileState.remoteOpenFile.collectAsState()
 
     val fileFilterState = koinInject<FileFilterState>()
     val updateKey by fileFilterState.updateKey.collectAsState()
@@ -156,7 +157,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                         if (it.isDirectory) {
                             fileState.updatePath(it.path)
                         } else {
-                            FileUtils.openFile(it.path)
+                            fileState.openFile(it)
                         }
                     }
                 },
@@ -217,6 +218,13 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
             fileState.updateFileInfo(null)
             fileState.updateViewFile(false)
         }
+    }
+
+    if (isRemoteOpenConfirmDialog && remoteOpenFile != null) {
+        RemoteOpenConfirmDialog(
+            onConfirm = { dontShowAgain -> fileState.confirmRemoteOpen(dontShowAgain, true) },
+            onCancel = { dontShowAgain -> fileState.confirmRemoteOpen(dontShowAgain, false) }
+        )
     }
 
 }

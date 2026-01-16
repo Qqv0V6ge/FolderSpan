@@ -25,6 +25,8 @@ object SettingsUtils {
     const val KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SAME_DEVICE = "easyFileShare.autoAuthorizeSameDevice"
     const val KEY_EASY_FILE_SHARE_TAP_TO_SEND = "easyFileShare.tapToSendOnDevice"
     const val KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE = "easyFileShare.deviceHideFile"
+    const val KEY_REMOTE_OPEN_CONFIRM = "file.remoteOpenConfirm"
+    const val KEY_REMOTE_OPEN_DOWNLOAD_DIR = "file.remoteOpenDownloadDir"
     const val KEY_APPEARANCE_THEME_MODE = "appearance.themeMode"
     const val KEY_APPEARANCE_DYNAMIC_COLOR = "appearance.dynamicColor"
     const val KEY_APPEARANCE_CUSTOM_COLOR_ENABLED = "appearance.customColor.enabled"

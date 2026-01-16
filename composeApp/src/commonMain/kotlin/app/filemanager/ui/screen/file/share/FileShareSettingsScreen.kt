@@ -20,7 +20,6 @@ import app.filemanager.extensions.DeviceIcon
 import app.filemanager.ui.components.FileSelector
 import app.filemanager.ui.components.GridList
 import app.filemanager.ui.components.AppScaffold
-import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
@@ -35,7 +34,6 @@ class FileShareSettingsScreen() : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val mainState = koinInject<MainState>()
         // 获取导航器实例
         val navigator = LocalNavigator.currentOrThrow
 

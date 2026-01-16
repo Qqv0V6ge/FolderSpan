@@ -18,6 +18,7 @@ import app.filemanager.extensions.replaceLast
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.ui.state.file.FileOperationType.*
 import app.filemanager.ui.state.main.*
+import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.theme.toColorScheme
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
@@ -34,6 +35,7 @@ class FileState : KoinComponent {
     val fileBookmarkState: FileBookmarkState by inject()
     val fileFavoriteState: FileFavoriteState by inject()
     val deviceState: DeviceState by inject()
+    private val settingsState: SettingsState by inject()
     private val mainState: MainState by inject()
     val mainScope = MainScope()
 
@@ -44,6 +46,7 @@ class FileState : KoinComponent {
     private val _rootPath: MutableStateFlow<PathInfo> =
         MutableStateFlow(PathUtils.getRootPaths().getOrDefault(listOf()).first())
     val rootPath: StateFlow<PathInfo> = _rootPath
+    // 更新根路径并刷新文件列表
     suspend fun updateRootPath(value: PathInfo) {
         _rootPath.value = value
         updateFileAndFolder()
@@ -51,6 +54,7 @@ class FileState : KoinComponent {
 
     private val _path: MutableStateFlow<String> = MutableStateFlow(PathUtils.getHomePath())
     val path: StateFlow<String> = _path
+    // 更新当前路径并处理滚动位置缓存
     suspend fun updatePath(value: String) {
         val oldPath = _path.value
         if (oldPath != value) {
@@ -63,6 +67,7 @@ class FileState : KoinComponent {
         updateFileAndFolder()
     }
 
+    // 打开目标所在目录并高亮
     suspend fun openPathWithHighlight(targetPath: String) {
         val info = getFile(targetPath).getOrNull() ?: return
         val parentPath = info.path.replaceLast(info.name, "")
@@ -70,11 +75,14 @@ class FileState : KoinComponent {
         updatePath(parentPath.ifBlank { info.path })
     }
 
+    // 记录目录滚动位置
     fun updateScrollPosition(path: String, index: Int, offset: Int) {
         scrollPositions[path] = FileScrollPosition(index, offset)
     }
 
+    // 获取目录滚动位置
     fun getScrollPosition(path: String): FileScrollPosition? = scrollPositions[path]
+    // 清理子路径的滚动位置缓存
     private fun clearScrollPositionsUnder(parentPath: String, separator: String) {
         if (scrollPositions.isEmpty()) return
         val normalizedParent = normalizePath(parentPath, separator)
@@ -86,6 +94,7 @@ class FileState : KoinComponent {
         keysToRemove.forEach(scrollPositions::remove)
     }
 
+    // 判断是否为父路径关系
     private fun isParentPath(parentPath: String, childPath: String, separator: String): Boolean {
         val normalizedParent = normalizePath(parentPath, separator)
         val normalizedChild = normalizePath(childPath, separator)
@@ -94,6 +103,7 @@ class FileState : KoinComponent {
         return normalizedChild.startsWith(prefix)
     }
 
+    // 归一化路径用于比较
     private fun normalizePath(path: String, separator: String): String {
         var normalized = path.trim()
         if (normalized == separator) return separator
@@ -105,12 +115,14 @@ class FileState : KoinComponent {
 
     private val _isCreateFolder: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isCreateFolder: StateFlow<Boolean> = _isCreateFolder
+    // 更新新建文件夹开关
     fun updateCreateFolder(value: Boolean) {
         _isCreateFolder.value = value
     }
 
     private val _deskType: MutableStateFlow<DiskBase> = MutableStateFlow(Local())
     val deskType: StateFlow<DiskBase> = _deskType
+    // 切换桌面类型并刷新路径与主题
     fun updateDesk(
         protocol: FileProtocol,
         type: DiskBase,
@@ -184,6 +196,7 @@ class FileState : KoinComponent {
     private val _exception: MutableStateFlow<Throwable?> = MutableStateFlow(null)
     val exception: StateFlow<Throwable?> = _exception
 
+    // 获取指定路径下的文件与文件夹
     suspend fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
         return withContext(Dispatchers.Default) {
             when (val desk = _deskType.value) {
@@ -195,6 +208,7 @@ class FileState : KoinComponent {
         }
     }
 
+    // 刷新当前路径的文件列表
     suspend fun updateFileAndFolder() {
         _isLoading.value = true
         _exception.value = null
@@ -230,6 +244,7 @@ class FileState : KoinComponent {
         }
     }
 
+    // 获取当前桌面的根路径列表
     suspend fun getRootPaths(): List<PathInfo> {
         return withContext(Dispatchers.Default) {
             when (val desk = _deskType.value) {
@@ -241,6 +256,7 @@ class FileState : KoinComponent {
         }
     }
 
+    // 获取文件详细信息
     suspend fun getFileInfo(path: String): Result<FileInfo> {
         return withContext(Dispatchers.Default) {
             when (val desk = _deskType.value) {
@@ -251,6 +267,7 @@ class FileState : KoinComponent {
         }
     }
 
+    // 重命名文件或文件夹
     suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
             when (val desk = _deskType.value) {
@@ -270,6 +287,7 @@ class FileState : KoinComponent {
         }
     }
 
+    // 创建文件夹
     suspend fun createFolder(path: String, name: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
             when (val desk = _deskType.value) {
@@ -289,6 +307,7 @@ class FileState : KoinComponent {
         }
     }
 
+    // 创建文件
     suspend fun createFile(path: String, name: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
             when (val desk = _deskType.value) {
@@ -308,10 +327,12 @@ class FileState : KoinComponent {
         }
     }
 
+    // 提交并执行删除任务
     fun deleteFile(task: Task, deleteFileSimpleInfo: FileSimpleInfo) {
         LogKit.i("开始删除文件: ${deleteFileSimpleInfo.path}")
 
         val work: suspend () -> Unit = taskRun@{
+            // 处理取消并刷新列表
             suspend fun handleCancellation(): Boolean {
                 if (!taskState.isTaskCancelled(task.key)) return false
                 LogKit.i("删除任务已取消: ${deleteFileSimpleInfo.path}")
@@ -321,6 +342,7 @@ class FileState : KoinComponent {
                 return true
             }
 
+            // 校验任务暂停/取消状态
             suspend fun ensureRunning(): Boolean {
                 if (!taskState.awaitIfPaused(task.key)) {
                     handleCancellation()
@@ -344,6 +366,8 @@ class FileState : KoinComponent {
             try {
                 when (val desk = _deskType.value) {
                     is Local -> {
+                        // 执行本地删除逻辑
+                        // 执行远程批量删除逻辑
                         suspend fun deleteFileInternal(
                             file: FileSimpleInfo,
                             onFailure: () -> Unit
@@ -668,12 +692,14 @@ class FileState : KoinComponent {
     private val _autoHighlightPaths = MutableStateFlow<Set<String>>(emptySet())
     val autoHighlightPaths: StateFlow<Set<String>> = _autoHighlightPaths
 
+    // 应用自动高亮并同步选中列表
     fun applyAutoHighlight(files: Collection<FileSimpleInfo>) {
         checkedFileSimpleInfo.clear()
         checkedFileSimpleInfo.addAll(files)
         _autoHighlightPaths.value = files.map { it.path }.toSet()
     }
 
+    // 清除自动高亮并返回是否发生清理
     fun clearAutoHighlightIfNeeded(): Boolean {
         val autoPaths = _autoHighlightPaths.value
         if (autoPaths.isEmpty()) return false
@@ -682,6 +708,7 @@ class FileState : KoinComponent {
         return true
     }
 
+    // 清空选中项并重置高亮
     fun clearCheckedFiles() {
         checkedFileSimpleInfo.clear()
         _autoHighlightPaths.value = emptySet()
@@ -690,16 +717,19 @@ class FileState : KoinComponent {
     // 是否在复制文件
     private val _isPasteCopyFile: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isPasteCopyFile: StateFlow<Boolean> = _isPasteCopyFile
+    // 标记进入复制粘贴模式
     fun copyFile() {
         _isPasteCopyFile.value = true
     }
 
+    // 执行复制任务（本地/远程/共享）
     suspend fun copyFile(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo
     ): Result<Boolean> {
         val cancellation = CancellationException("任务已取消")
+        // 校验任务暂停/取消状态
         suspend fun ensureRunningOrThrow() {
             if (!taskState.awaitIfPaused(task.key)) {
                 throw cancellation
@@ -761,6 +791,7 @@ class FileState : KoinComponent {
         }
     }
 
+    // 执行复制粘贴并处理冲突
     suspend fun pasteCopyFile(destFileInfo: FileSimpleInfo, fileOperationState: FileOperationState) {
         val fileAndFolders = getFileAndFolder(destFileInfo.path).getOrDefault(listOf())
 
@@ -897,6 +928,7 @@ class FileState : KoinComponent {
         cancelCopyFile()
     }
 
+    // 取消复制粘贴状态并清理选中
     fun cancelCopyFile() {
         _isPasteCopyFile.value = false
         fileOperationState.files.clear()
@@ -906,10 +938,12 @@ class FileState : KoinComponent {
     // 是否在移动文件
     private val _isPasteMoveFile: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isPasteMoveFile: StateFlow<Boolean> = _isPasteMoveFile
+    // 标记进入移动粘贴模式
     fun moveFile() {
         _isPasteMoveFile.value = true
     }
 
+    // 执行移动粘贴并处理冲突
     suspend fun pasteMoveFile(destPath: String, fileOperationState: FileOperationState) {
         val destFileInfo = getFile(destPath).getOrNull() ?: return
         val fileAndFolders = getFileAndFolder(destFileInfo.path).getOrDefault(listOf())
@@ -1051,6 +1085,7 @@ class FileState : KoinComponent {
         cancelMoveFile()
     }
 
+    // 取消移动粘贴状态并清理选中
     fun cancelMoveFile() {
         _isPasteMoveFile.value = false
         fileOperationState.files.clear()
@@ -1059,22 +1094,131 @@ class FileState : KoinComponent {
 
     private val _isRenameFile: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isRenameFile: StateFlow<Boolean> = _isRenameFile
+    // 切换重命名对话框状态
     fun updateRenameFile(status: Boolean) {
         _isRenameFile.value = status
     }
 
     private val _isViewFile: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isViewFile: StateFlow<Boolean> = _isViewFile
+    // 切换查看信息对话框状态
     fun updateViewFile(status: Boolean) {
         _isViewFile.value = status
     }
 
+    private val _isRemoteOpenConfirmDialog: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    val isRemoteOpenConfirmDialog: StateFlow<Boolean> = _isRemoteOpenConfirmDialog
+
+    private val _remoteOpenFile: MutableStateFlow<FileSimpleInfo?> = MutableStateFlow(null)
+    val remoteOpenFile: StateFlow<FileSimpleInfo?> = _remoteOpenFile
+
     private val _fileInfo: MutableStateFlow<FileSimpleInfo?> = MutableStateFlow(null)
     val fileInfo: StateFlow<FileSimpleInfo?> = _fileInfo
+    // 更新当前文件信息对象
     fun updateFileInfo(data: FileSimpleInfo?) {
         _fileInfo.value = data
     }
 
+    // 统一的文件打开入口：本地直接打开，远程走提示+下载
+    fun openFile(file: FileSimpleInfo) {
+        if (file.isDirectory) return
+        if (_deskType.value is Local) {
+            FileUtils.openFile(file.path)
+            return
+        }
+        _remoteOpenFile.value = file
+        if (settingsState.remoteOpenConfirmEnabled.value) {
+            _isRemoteOpenConfirmDialog.value = true
+        } else {
+            _isRemoteOpenConfirmDialog.value = false
+            startRemoteOpenDownload(file)
+        }
+    }
+
+    // 处理远程打开确认弹窗的结果
+    fun confirmRemoteOpen(dontShowAgain: Boolean, proceed: Boolean) {
+        if (dontShowAgain) {
+            settingsState.setRemoteOpenConfirmEnabled(false)
+        }
+        _isRemoteOpenConfirmDialog.value = false
+        if (proceed) {
+            val target = _remoteOpenFile.value
+            if (target != null) {
+                startRemoteOpenDownload(target)
+            } else {
+                clearRemoteOpenRequest()
+            }
+        } else {
+            clearRemoteOpenRequest()
+        }
+    }
+
+    // 清理远程打开请求状态
+    fun clearRemoteOpenRequest() {
+        _isRemoteOpenConfirmDialog.value = false
+        _remoteOpenFile.value = null
+    }
+
+    // 读取设置目录并启动远程下载，成功后自动打开
+    private fun startRemoteOpenDownload(file: FileSimpleInfo) {
+        val configuredDirectory = settingsState.remoteOpenDownloadDirectory.value.trim()
+        val targetDirectory = configuredDirectory.ifBlank {
+            PathUtils.getCachePath()
+        }
+        clearRemoteOpenRequest()
+        downloadRemoteFile(file, targetDirectory)
+    }
+
+    // 下载远程文件到目标目录并在完成后打开
+    fun downloadRemoteFile(file: FileSimpleInfo, destDirectory: String) {
+        val separator = PathUtils.getPathSeparator()
+        val targetDirectory = if (destDirectory.endsWith(separator)) destDirectory else destDirectory + separator
+        val targetPath = targetDirectory + file.name
+        PathUtils.createDirectoryIfNotExists(destDirectory)
+
+        val destFileInfo = FileSimpleInfo.nullFileSimpleInfo().copy(
+            name = file.name,
+            description = file.description,
+            isDirectory = false,
+            isHidden = file.isHidden,
+            path = targetPath,
+            mineType = file.mineType,
+            size = file.size,
+            createdDate = file.createdDate,
+            updatedDate = file.updatedDate,
+            protocol = FileProtocol.Local,
+            protocolId = "",
+        )
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            values = mapOf("path" to file.path),
+            protocol = file.protocol,
+            protocolId = file.protocolId,
+        )
+        taskState.addOrUpdate(task)
+        taskState.registerTaskHandler(task) {
+            try {
+                val result = copyFile(task, file, destFileInfo)
+                if (result.isSuccess && result.getOrDefault(false)) {
+                    taskState.delete(task)
+                    FileUtils.openFile(targetPath)
+                } else {
+                    val exception = result.exceptionOrNull()
+                    val message = when (exception) {
+                        is CancellationException -> "任务已取消"
+                        else -> exception?.message ?: "文件下载失败"
+                    }
+                    taskState.putResult(task, destFileInfo.path, message)
+                    taskState.updateStatus(task, StatusEnum.FAILURE)
+                }
+            } finally {
+                taskState.clearSignals(task.key)
+            }
+        }
+    }
+
+    // 构建冲突列表并返回是否存在冲突
     private fun checkIfNameExists(
         srcFileInfos: List<FileSimpleInfo>,
         destFileInfo: FileSimpleInfo,
@@ -1120,6 +1264,7 @@ class FileState : KoinComponent {
         return fileOperations.any { it.isConflict }
     }
 
+    // 遍历路径并返回文件流
     fun traversePath(path: String): Flow<Result<List<FileSimpleInfo>>> {
         return when (val desk = _deskType.value) {
             is Local -> PathUtils.traverse(path).flowOn(Dispatchers.Default)
@@ -1132,6 +1277,7 @@ class FileState : KoinComponent {
         }
     }
 
+    // 获取指定路径的文件信息
     suspend fun getFile(path: String): Result<FileSimpleInfo> {
         return withContext(Dispatchers.Default) {
             when (val desk = _deskType.value) {

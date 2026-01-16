@@ -39,6 +39,7 @@ import org.koin.compose.koinInject
 import kotlin.math.roundToInt
 
 
+// 文件信息弹窗（大小统计与详情展示）
 @Composable
 fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
     val fileState = koinInject<FileState>()
@@ -313,6 +314,45 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
     )
 }
 
+// 远程文件打开确认弹窗（带“下次不再提示”选项）
+@Composable
+fun RemoteOpenConfirmDialog(
+    initialDontShowAgain: Boolean = true,
+    onConfirm: (Boolean) -> Unit,
+    onCancel: (Boolean) -> Unit
+) {
+    var dontShowAgain by remember { mutableStateOf(initialDontShowAgain) }
+
+    AlertDialog(
+        onDismissRequest = { onCancel(dontShowAgain) },
+        title = { Text("打开远程文件") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("该文件位于远程设备，需要下载后才能打开。")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = dontShowAgain,
+                        onCheckedChange = { dontShowAgain = it }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("下次不再提示")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(dontShowAgain) }) {
+                Text("确认")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { onCancel(dontShowAgain) }) {
+                Text("取消")
+            }
+        }
+    )
+}
+
+// 重命名弹窗
 @Composable
 fun FileRenameDialog(
     fileInfo: FileSimpleInfo,
@@ -368,6 +408,7 @@ fun FileRenameDialog(
     )
 }
 
+// 文本输入弹窗
 @Composable
 fun TextFieldDialog(
     title: String,
@@ -449,6 +490,7 @@ enum class FileType {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+// 文本输入 + 类型选择弹窗
 @Composable
 fun TextFieldWithTypeDialog(
     title: String,
@@ -573,6 +615,7 @@ fun TextFieldWithTypeDialog(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+// 文件冲突处理弹窗
 @Composable
 fun FileWarningOperationDialog() {
     val operationState = koinInject<FileOperationState>()
@@ -702,6 +745,7 @@ fun FileWarningOperationDialog() {
     )
 }
 
+// 冲突项信息展示行
 @Composable
 private fun FileWarningDialogItem(newFile: FileSimpleInfo) {
     Row {

@@ -18,6 +18,7 @@ import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.displayName
 import app.filemanager.utils.PathUtils
 
+// 书签编辑弹窗（支持选择路径与类型）
 @Composable
 fun BookmarkEditorDialog(
     deskType: DiskBase,
@@ -136,8 +137,9 @@ fun BookmarkEditorDialog(
     }
 }
 
+// 路径选择对话框：用于复用的目录选择弹窗
 @Composable
-private fun PathSelectorDialog(
+fun PathSelectorDialog(
     deskType: DiskBase,
     openPath: String,
     onDismiss: () -> Unit,

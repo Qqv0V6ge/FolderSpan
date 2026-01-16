@@ -28,6 +28,8 @@ import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_TAP_TO_SEND
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_PORT
+import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
+import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,6 +55,16 @@ class SettingsState(private val settings: Settings) {
 
     private val _fileSharePort = MutableStateFlow(settings.getInt(KEY_FILE_SHARE_PORT, 12040))
     val fileSharePort = _fileSharePort.asStateFlow()
+
+    // 远程文件打开前提示开关（true=提示）
+    private val _remoteOpenConfirmEnabled =
+        MutableStateFlow(settings.getBoolean(KEY_REMOTE_OPEN_CONFIRM, true))
+    val remoteOpenConfirmEnabled = _remoteOpenConfirmEnabled.asStateFlow()
+
+    // 远程文件下载目录（空值时走缓存目录）
+    private val _remoteOpenDownloadDirectory =
+        MutableStateFlow(settings.getString(KEY_REMOTE_OPEN_DOWNLOAD_DIR, ""))
+    val remoteOpenDownloadDirectory = _remoteOpenDownloadDirectory.asStateFlow()
 
     // EasyFileShare 设置状态
     private val _easyFileSharePort = MutableStateFlow(settings.getInt(KEY_EASY_FILE_SHARE_PORT, 1204))
@@ -142,32 +154,50 @@ class SettingsState(private val settings: Settings) {
     private val _cryptoIvSize = MutableStateFlow(settings.getInt(KEY_CRYPTO_IV_SIZE, 16))
     val cryptoIvSize = _cryptoIvSize.asStateFlow()
 
+    // 保存设备名称
     fun setDeviceName(value: String) {
         settings.putString(KEY_DEVICE_NAME, value)
         _deviceName.value = value
     }
 
+    // 保存文件共享开关
     fun setFileShareEnabled(enabled: Boolean) {
         settings.putBoolean(KEY_FILE_SHARE_ENABLED, enabled)
         _fileShareEnabled.value = enabled
     }
 
+    // 保存文件共享端口
     fun setFileSharePort(port: Int) {
         settings.putInt(KEY_FILE_SHARE_PORT, port)
         _fileSharePort.value = port
     }
 
+    // 保存远程打开提示开关
+    fun setRemoteOpenConfirmEnabled(enabled: Boolean) {
+        settings.putBoolean(KEY_REMOTE_OPEN_CONFIRM, enabled)
+        _remoteOpenConfirmEnabled.value = enabled
+    }
+
+    // 保存远程下载目录
+    fun setRemoteOpenDownloadDirectory(path: String) {
+        settings.putString(KEY_REMOTE_OPEN_DOWNLOAD_DIR, path)
+        _remoteOpenDownloadDirectory.value = path
+    }
+
     // EasyFileShare 设置方法
+    // 保存快捷分享端口
     fun setEasyFileSharePort(port: Int) {
         settings.putInt(KEY_EASY_FILE_SHARE_PORT, port)
         _easyFileSharePort.value = port
     }
 
+    // 保存快捷分享服务模式
     fun setEasyFileShareServerMode(mode: HttpShareServerMode) {
         settings.putString(KEY_EASY_FILE_SHARE_SERVER_MODE, mode.name)
         _easyFileShareServerMode.value = mode
     }
 
+    // 保存快捷分享自动启动开关
     fun setEasyFileShareAutoStart(autoStart: Boolean) {
         if (autoStart && _easyFileShareAutoStartOnOpen.value) {
             setEasyFileShareAutoStartOnOpen(false)
@@ -176,6 +206,7 @@ class SettingsState(private val settings: Settings) {
         _easyFileShareAutoStart.value = autoStart
     }
 
+    // 保存打开页面自动启动开关
     fun setEasyFileShareAutoStartOnOpen(autoStart: Boolean) {
         if (autoStart && _easyFileShareAutoStart.value) {
             setEasyFileShareAutoStart(false)
@@ -184,62 +215,74 @@ class SettingsState(private val settings: Settings) {
         _easyFileShareAutoStartOnOpen.value = autoStart
     }
 
+    // 保存快捷分享默认路径
     fun setEasyFileShareSharePaths(paths: List<String>) {
         val distinctPaths = paths.distinct()
         settings.putString(KEY_EASY_FILE_SHARE_SHARE_PATHS, json.encodeToString(distinctPaths))
         _easyFileShareSharePaths.value = distinctPaths
     }
 
+    // 保存退出自动停止开关
     fun setEasyFileShareAutoStopOnExit(autoStop: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT, autoStop)
         _easyFileShareAutoStopOnExit.value = autoStop
     }
 
+    // 保存自动同意开关
     fun setEasyFileShareAutoApprove(autoApprove: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_AUTO_APPROVE, autoApprove)
         _easyFileShareAutoApprove.value = autoApprove
     }
 
+    // 保存密码访问开关
     fun setEasyFileSharePasswordAccess(passwordAccess: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_PASSWORD_ACCESS, passwordAccess)
         _easyFileSharePasswordAccess.value = passwordAccess
     }
 
+    // 保存加密开关
     fun setEasyFileShareEncryption(encryption: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_ENCRYPTION, encryption)
         _easyFileShareEncryption.value = encryption
     }
 
+    // 保存隐藏文件开关
     fun setEasyFileShareHideFile(hideFile: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_HIDE_FILE, hideFile)
         _easyFileShareHideFile.value = hideFile
     }
 
+    // 保存同设备自动授权开关
     fun setEasyFileShareAutoAuthorizeSameDevice(autoAuthorize: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SAME_DEVICE, autoAuthorize)
         _easyFileShareAutoAuthorizeSameDevice.value = autoAuthorize
     }
 
+    // 保存点按发送开关
     fun setEasyFileShareTapToSend(enabled: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_TAP_TO_SEND, enabled)
         _easyFileShareTapToSend.value = enabled
     }
 
+    // 保存设备端隐藏文件开关
     fun setEasyFileShareDeviceHideFile(enabled: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE, enabled)
         _easyFileShareDeviceHideFile.value = enabled
     }
 
+    // 保存主题模式
     fun setThemeMode(mode: ThemeMode) {
         settings.putString(KEY_APPEARANCE_THEME_MODE, mode.name)
         _themeMode.value = mode
     }
 
+    // 保存动态取色开关
     fun setDynamicColorEnabled(enabled: Boolean) {
         settings.putBoolean(KEY_APPEARANCE_DYNAMIC_COLOR, enabled)
         _dynamicColorEnabled.value = enabled
     }
 
+    // 保存自定义颜色开关
     fun setCustomColorEnabled(enabled: Boolean) {
         settings.putBoolean(KEY_APPEARANCE_CUSTOM_COLOR_ENABLED, enabled)
         _customColorEnabled.value = enabled
@@ -248,37 +291,44 @@ class SettingsState(private val settings: Settings) {
         }
     }
 
+    // 保存自定义种子色
     fun setCustomSeedColor(value: String) {
         settings.putString(KEY_APPEARANCE_CUSTOM_PRIMARY, value)
         _customSeedColor.value = value
     }
 
     // 加密设置方法
+    // 保存加密密钥
     fun setCryptoKey(key: String) {
         settings.putString(KEY_CRYPTO_KEY, key)
         _cryptoKey.value = key
     }
 
+    // 保存加密算法
     fun setCryptoAlgorithm(algorithm: String) {
         settings.putString(KEY_CRYPTO_ALGORITHM, algorithm)
         _cryptoAlgorithm.value = algorithm
     }
 
+    // 保存密钥算法
     fun setCryptoKeyAlgorithm(keyAlgorithm: String) {
         settings.putString(KEY_CRYPTO_KEY_ALGORITHM, keyAlgorithm)
         _cryptoKeyAlgorithm.value = keyAlgorithm
     }
 
+    // 保存摘要算法
     fun setCryptoKeyDigestAlgorithm(keyDigestAlgorithm: String) {
         settings.putString(KEY_CRYPTO_KEY_DIGEST_ALGORITHM, keyDigestAlgorithm)
         _cryptoKeyDigestAlgorithm.value = keyDigestAlgorithm
     }
 
+    // 保存 IV 大小
     fun setCryptoIvSize(ivSize: Int) {
         settings.putInt(KEY_CRYPTO_IV_SIZE, ivSize)
         _cryptoIvSize.value = ivSize
     }
 
+    // 解析分享路径配置
     private fun parseSharePaths(raw: String): List<String> {
         if (raw.isBlank()) {
             return emptyList()
@@ -286,6 +336,7 @@ class SettingsState(private val settings: Settings) {
         return runCatching { json.decodeFromString<List<String>>(raw) }.getOrElse { emptyList() }
     }
 
+    // 解析服务模式字符串
     private fun String?.toServerMode(default: HttpShareServerMode = HttpShareServerMode.Route): HttpShareServerMode {
         return when (this) {
             null -> default
