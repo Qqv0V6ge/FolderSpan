@@ -13,6 +13,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
@@ -60,6 +62,22 @@ fun AppDrawerBookmark() {
         if (deskType is Device) "${deskType.name} - 书签" else "书签",
         actions = {
             Row {
+                Icon(
+                    Icons.Default.History,
+                    null,
+                    Modifier.clip(RoundedCornerShape(25.dp))
+                        .clickable { mainState.pushScreen(RecentScreen()) },
+                    tint = if (isRecent) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                )
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    Icons.Default.Favorite,
+                    null,
+                    Modifier.clip(RoundedCornerShape(25.dp))
+                        .clickable { mainState.pushScreen(FavoriteScreen()) },
+                    tint = if (isFavorite) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                )
+                Spacer(Modifier.width(8.dp))
                 if (deskType !is Share) {
                     Icon(
                         Icons.Default.BookmarkAdd,
@@ -81,24 +99,6 @@ fun AppDrawerBookmark() {
         }
     ) {
         if (!isExpandBookmark) return@AppDrawerItem
-        NavigationDrawerItem(
-            icon = { Icon(Icons.Default.History, null) },
-            label = { Text("最近") },
-            selected = isRecent,
-            onClick = {
-                mainState.pushScreen(RecentScreen())
-            },
-            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-        )
-        NavigationDrawerItem(
-            icon = { Icon(Icons.Default.Favorite, null) },
-            label = { Text("收藏") },
-            selected = isFavorite,
-            onClick = {
-                mainState.pushScreen(FavoriteScreen())
-            },
-            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-        )
         for (bookmark in fileBookmarkState.bookmarks) {
             NavigationDrawerItem(
                 icon = { Icon(bookmark.icon(), null) },

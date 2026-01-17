@@ -194,6 +194,15 @@ object FileShareScreen : Screen {
             showFileSelector = true
         }
 
+        fun notifyShareListUpdated() {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    message = "已授权设备文件列表不会更新，请重新选择新文件。",
+                    duration = SnackbarDuration.Long
+                )
+            }
+        }
+
         AppScaffold(
             topBar = {
                 TopAppBar(
@@ -860,24 +869,34 @@ object FileShareScreen : Screen {
                             fileShareState.checkedFiles.clear()
                             pendingIncomingFiles = null
                             showFileMergeDialog = false
+                            notifyShareListUpdated()
                         }) {
                             Text("替换列表")
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = {
-                            val incoming = pendingIncomingFiles.orEmpty()
-                            if (incoming.isNotEmpty()) {
-                                val existing = fileShareState.files.toSet()
-                                val newItems = incoming.filterNot { existing.contains(it) }
-                                if (newItems.isNotEmpty()) {
-                                    fileShareState.files.addAll(newItems)
-                                }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = {
+                                pendingIncomingFiles = null
+                                showFileMergeDialog = false
+                            }) {
+                                Text("取消")
                             }
-                            pendingIncomingFiles = null
-                            showFileMergeDialog = false
-                        }) {
-                            Text("追加文件")
+                            TextButton(onClick = {
+                                val incoming = pendingIncomingFiles.orEmpty()
+                                if (incoming.isNotEmpty()) {
+                                    val existing = fileShareState.files.toSet()
+                                    val newItems = incoming.filterNot { existing.contains(it) }
+                                    if (newItems.isNotEmpty()) {
+                                        fileShareState.files.addAll(newItems)
+                                        notifyShareListUpdated()
+                                    }
+                                }
+                                pendingIncomingFiles = null
+                                showFileMergeDialog = false
+                            }) {
+                                Text("追加文件")
+                            }
                         }
                     }
                 )
