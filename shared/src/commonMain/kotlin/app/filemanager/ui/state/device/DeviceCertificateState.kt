@@ -1,6 +1,7 @@
 package app.filemanager.ui.state.device
 
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.PathUtils
 import app.filemanager.utils.executeAsListAwait
 
 class DeviceCertificateState(private val database: FileManagerDatabase) {
@@ -111,20 +112,30 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
         return matched
     }
 
+    /**
+     * 检查是否具备指定权限。
+     * 路径匹配前会规范化，兼容 Windows 分隔符和大小写差异。
+     *
+     * @param token 设备认证 token
+     * @param path 目标路径
+     * @param permission 权限类型（read/write/remove/rename）
+     * @return true 表示无权限（应拒绝），false 表示允许
+     */
     suspend fun checkPermission(token: String, path: String, permission: String): Boolean {
         if (!permissions.contains(token)) {
             return true
         }
 
-        val permissions = database.deviceRoleDevicePermissionQueries
+        val rolePermissions = database.deviceRoleDevicePermissionQueries
             .queryByRoleId(permissions[token] ?: 0L)
             .executeAsListAwait()
 
-        if (permissions.isEmpty()) {
+        if (rolePermissions.isEmpty()) {
             return true
         }
 
-        val firstOrNull = permissions.firstOrNull {
+        val normalizedPath = normalizePermissionPath(path)
+        val firstOrNull = rolePermissions.firstOrNull {
             val permissionStatus = mapOf(
                 "read" to it.read,
                 "write" to it.write,
@@ -132,11 +143,75 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
                 "rename" to it.rename,
             )[permission] ?: false
 
-            (permissionStatus && (path == it.path || (path.contains(it.path ?: "") && it.useAll == true)))
+            if (!permissionStatus) {
+                return@firstOrNull false
+            }
+
+            val permissionPath = normalizePermissionPath(it.path ?: "")
+            if (permissionPath.isEmpty()) {
+                return@firstOrNull false
+            }
+
+            normalizedPath == permissionPath ||
+                (it.useAll == true && normalizedPath.contains(permissionPath))
         }
 
         return firstOrNull == null
     }
+
+    /**
+     * 规范化权限路径，统一跨平台格式。
+     *
+     * @param path 原始路径
+     * @return 规范化后的路径
+     */
+    private fun normalizePermissionPath(path: String): String {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty()) return ""
+        return if (PathUtils.getPathSeparator() == "\\") {
+            normalizeWindowsPath(trimmed)
+        } else {
+            normalizeUnixPath(trimmed)
+        }
+    }
+
+    /**
+     * Windows 路径不区分大小写，分隔符统一为反斜杠。
+     *
+     * @param path 原始路径
+     * @return 规范化后的路径
+     */
+    private fun normalizeWindowsPath(path: String): String {
+        var normalized = path.replace('/', '\\')
+        if (normalized.length > 1 && normalized.endsWith("\\")) {
+            normalized = normalized.trimEnd('\\')
+            if (normalized.isEmpty()) {
+                normalized = "\\"
+            }
+        }
+        return normalized.lowercase()
+    }
+
+    /**
+     * Unix 路径区分大小写，分隔符统一为斜杠。
+     *
+     * @param path 原始路径
+     * @return 规范化后的路径
+     */
+    private fun normalizeUnixPath(path: String): String {
+        var normalized = path.replace('\\', '/')
+        if (normalized.length > 1 && normalized.endsWith("/")) {
+            normalized = normalized.dropLast(1)
+        }
+        return normalized
+    }
+    /**
+     * 更新 token 的指纹信息。
+     *
+     * @param token 设备认证 token
+     * @param deviceId 设备 ID
+     * @param fingerprint 指纹信息，传 null 表示清除
+     */
     private fun updateFingerprint(
         token: String,
         deviceId: String,
