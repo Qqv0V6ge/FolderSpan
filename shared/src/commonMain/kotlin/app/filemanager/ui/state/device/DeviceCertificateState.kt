@@ -177,12 +177,18 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
 
     /**
      * Windows 路径不区分大小写，分隔符统一为反斜杠。
+     * 会将盘符根路径统一为 `c:\` 形式。
      *
      * @param path 原始路径
      * @return 规范化后的路径
      */
     private fun normalizeWindowsPath(path: String): String {
-        var normalized = path.replace('/', '\\')
+        var normalized = path.replace('/', '\\').trim()
+        val driveRootRegex = Regex("^[A-Za-z]:\\\\?$")
+        if (driveRootRegex.matches(normalized)) {
+            val drive = normalized.substring(0, 2).lowercase()
+            return "$drive\\"
+        }
         if (normalized.length > 1 && normalized.endsWith("\\")) {
             normalized = normalized.trimEnd('\\')
             if (normalized.isEmpty()) {
