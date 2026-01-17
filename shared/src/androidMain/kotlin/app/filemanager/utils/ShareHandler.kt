@@ -72,7 +72,7 @@ object ShareHandler {
                     size = fileInfo.size,
                     createdDate = now,
                     updatedDate = now,
-                    protocol = FileProtocol.Share,
+                    protocol = FileProtocol.SystemShare,
                     protocolId = uri.toString()
                 )
                 SharedUriFileRegistry.put(uri, listOf(sharedFile))
@@ -298,7 +298,7 @@ object ShareHandler {
                         size = info.size,
                         createdDate = now,
                         updatedDate = now,
-                        protocol = FileProtocol.Share,
+                        protocol = FileProtocol.SystemShare,
                         protocolId = uri.toString()
                     )
                 }

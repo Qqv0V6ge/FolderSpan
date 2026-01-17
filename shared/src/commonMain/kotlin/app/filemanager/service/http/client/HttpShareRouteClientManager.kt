@@ -255,9 +255,11 @@ class HttpShareRouteClientManager : KoinComponent {
 
             val fileSimpleInfos = mutableListOf<FileSimpleInfo>()
             result.getOrDefault(mapOf()).forEach { (protocol, fileInfos) ->
+                val resolvedProtocol =
+                    if (protocol.first == FileProtocol.SystemShare) FileProtocol.Share else protocol.first
                 for (info in fileInfos) {
                     fileSimpleInfos.add(info.apply {
-                        this.protocol = protocol.first
+                        this.protocol = resolvedProtocol
                         this.protocolId = protocol.second
                         this.path = path + this.path
                     })
@@ -325,9 +327,11 @@ class HttpShareRouteClientManager : KoinComponent {
                                 )
                                 val list = mutableListOf<FileSimpleInfo>()
                                 map.forEach { (protocol, fileInfos) ->
+                                    val resolvedProtocol =
+                                        if (protocol.first == FileProtocol.SystemShare) FileProtocol.Share else protocol.first
                                     for (info in fileInfos) {
                                         list.add(info.apply {
-                                            this.protocol = protocol.first
+                                            this.protocol = resolvedProtocol
                                             this.protocolId = protocol.second
                                             this.path = path + this.path
                                         })

@@ -103,6 +103,7 @@ class RecentScreen : Screen {
                 FileProtocol.Local -> Local()
                 FileProtocol.Device -> deviceState.devices.firstOrNull { it.id == recent.protocolId }
                 FileProtocol.Share -> deviceState.shares.firstOrNull { it.id == recent.protocolId }
+                FileProtocol.SystemShare -> Local()
                 FileProtocol.Network -> null
             }
         }

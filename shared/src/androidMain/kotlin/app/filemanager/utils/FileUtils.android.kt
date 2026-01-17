@@ -1,29 +1,43 @@
 package app.filemanager.utils
 
 import android.content.Intent
+import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import app.filemanager.androidContext
 import app.filemanager.data.file.FileInfo
+import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.shizuku.ShizukuManager
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import java.io.File
 import java.util.*
 
 actual object FileUtils {
 
-    actual fun getFileInfo(path: String): Result<FileInfo> = withShizukuFallback(
-        primary = { localGetFileInfo(path) },
-        fallback = { client -> client.getFileInfo(path) }
-    )
+    actual fun getFileInfo(path: String): Result<FileInfo> {
+        if (path.startsWith("content://")) {
+            return contentUriToFileInfo(path)
+        }
+        return withShizukuFallback(
+            primary = { localGetFileInfo(path) },
+            fallback = { client -> client.getFileInfo(path) }
+        )
+    }
 
-    actual fun getFile(path: String): Result<FileSimpleInfo> = withShizukuFallback(
-        primary = { localGetFile(path) },
-        fallback = { client -> client.getFile(path) }
-    )
+    actual fun getFile(path: String): Result<FileSimpleInfo> {
+        if (path.startsWith("content://")) {
+            return contentUriToFileSimpleInfo(path)
+        }
+        return withShizukuFallback(
+            primary = { localGetFile(path) },
+            fallback = { client -> client.getFile(path) }
+        )
+    }
 
     actual fun getFile(path: String, fileName: String): Result<FileSimpleInfo> = withShizukuFallback(
         primary = { localGetFile(path, fileName) },
@@ -32,6 +46,25 @@ actual object FileUtils {
 
     actual fun openFile(file: String) {
         val context = androidContext()
+        if (file.startsWith("content://")) {
+            val uri = Uri.parse(file)
+            val mimeType = context.contentResolver.getType(uri) ?: "*/*"
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mimeType)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            val chooser = Intent.createChooser(intent, null).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            runCatching {
+                context.startActivity(chooser)
+            }.onFailure { error ->
+                Toast.makeText(context, "无法打开文件", Toast.LENGTH_SHORT).show()
+                LogKit.e("openFile: 无法打开内容Uri -> $file", error)
+            }
+            return
+        }
         val target = File(file)
         val mimeType = MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension(target.extension.lowercase(Locale.ROOT))
@@ -82,20 +115,80 @@ actual object FileUtils {
         fallback = { client -> client.rename(path, oldName, newName) }
     )
 
-    actual fun readFile(path: String): Result<ByteArray> = withShizukuFallback(
-        primary = { localReadFile(path) },
-        fallback = { client -> remoteReadFile(client, path) }
-    )
+    actual fun readFile(path: String): Result<ByteArray> {
+        if (path.startsWith("content://")) {
+            return runCatching {
+                val context = androidContext()
+                val uri = Uri.parse(path)
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("无法读取分享文件")
+            }.fold(
+                onSuccess = { Result.success(it) },
+                onFailure = { Result.failure(it) }
+            )
+        }
+        return withShizukuFallback(
+            primary = { localReadFile(path) },
+            fallback = { client -> remoteReadFile(client, path) }
+        )
+    }
 
-    actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> = withShizukuFallback(
-        primary = { localReadFileRange(path, start, end) },
-        fallback = { client -> remoteReadFileRange(client, path, start, end) }
-    )
+    actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
+        if (path.startsWith("content://")) {
+            return runCatching {
+                val context = androidContext()
+                val uri = Uri.parse(path)
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    if (start > 0) {
+                        input.skip(start)
+                    }
+                    val length = (end - start).coerceAtLeast(0).toInt()
+                    if (length == 0) {
+                        return@use byteArrayOf()
+                    }
+                    val buffer = ByteArray(length)
+                    val read = input.read(buffer)
+                    if (read <= 0) byteArrayOf() else buffer.copyOf(read)
+                } ?: throw IllegalStateException("无法读取分享文件")
+            }.fold(
+                onSuccess = { Result.success(it) },
+                onFailure = { Result.failure(it) }
+            )
+        }
+        return withShizukuFallback(
+            primary = { localReadFileRange(path, start, end) },
+            fallback = { client -> remoteReadFileRange(client, path, start, end) }
+        )
+    }
 
     actual fun readFileChunks(
         path: String,
         chunkSize: Long
-    ): Flow<Result<Pair<Long, ByteArray>>> = readFileChunksWithFallback(path, chunkSize)
+    ): Flow<Result<Pair<Long, ByteArray>>> {
+        if (path.startsWith("content://")) {
+            return flow {
+                val context = androidContext()
+                val uri = Uri.parse(path)
+                val bufferSize = if (chunkSize <= 0) DEFAULT_BUFFER_SIZE else chunkSize.toInt()
+                val input = context.contentResolver.openInputStream(uri)
+                if (input == null) {
+                    emit(Result.failure(IllegalStateException("无法读取分享文件")))
+                    return@flow
+                }
+                input.use { stream ->
+                    val buffer = ByteArray(bufferSize)
+                    var index = 0L
+                    while (true) {
+                        val read = stream.read(buffer)
+                        if (read == -1) break
+                        emit(Result.success(index to buffer.copyOf(read)))
+                        index++
+                    }
+                }
+            }
+        }
+        return readFileChunksWithFallback(path, chunkSize)
+    }
 
     actual fun writeBytes(
         path: String,
@@ -146,6 +239,67 @@ actual object FileUtils {
                     }
                 }
             }.getOrElse { throw t }
+        }
+    }
+
+    private fun contentUriToFileSimpleInfo(path: String): Result<FileSimpleInfo> {
+        return runCatching {
+            val context = androidContext()
+            val resolver = context.contentResolver
+            val uri = Uri.parse(path)
+            var name = uri.lastPathSegment ?: path
+            var size = 0L
+            val mimeType = resolver.getType(uri) ?: ""
+            resolver.query(uri, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIndex != -1) {
+                        name = cursor.getString(nameIndex) ?: name
+                    }
+                    if (sizeIndex != -1) {
+                        size = cursor.getLong(sizeIndex)
+                    }
+                }
+            }
+            val now = System.currentTimeMillis()
+            FileSimpleInfo(
+                name = name,
+                description = "",
+                isDirectory = false,
+                isHidden = false,
+                path = path,
+                mineType = mimeType,
+                size = size,
+                createdDate = now,
+                updatedDate = now,
+                protocol = FileProtocol.SystemShare,
+                protocolId = path
+            )
+        }.fold(
+            onSuccess = { Result.success(it) },
+            onFailure = { Result.failure(it) }
+        )
+    }
+
+    private fun contentUriToFileInfo(path: String): Result<FileInfo> {
+        return contentUriToFileSimpleInfo(path).map { simple ->
+            FileInfo(
+                name = simple.name,
+                description = simple.description,
+                isDirectory = simple.isDirectory,
+                isHidden = simple.isHidden,
+                path = simple.path,
+                mineType = simple.mineType,
+                size = simple.size,
+                permissions = 0,
+                user = "",
+                userGroup = "",
+                createdDate = simple.createdDate,
+                updatedDate = simple.updatedDate,
+                protocol = simple.protocol,
+                protocolId = simple.protocolId
+            )
         }
     }
 }

@@ -111,10 +111,10 @@ fun FileCard(
         },
         trailingContent = trailingContent ?: {
             if (!isSelectionMode) {
-                if (file.protocol == FileProtocol.Share) {
-                    FileShareMenu(file)
-                } else {
-                    FileCardMenu(file, onRemove)
+                when (file.protocol) {
+                    FileProtocol.SystemShare -> SystemShareMenu(file)
+                    FileProtocol.Share -> FileShareMenu(file)
+                    else -> FileCardMenu(file, onRemove)
                 }
             }
         },
@@ -307,6 +307,37 @@ fun FileShareMenu(
     }) {
         Icon(Icons.Outlined.FileCopy, null)
     }
+}
+
+@Composable
+fun SystemShareMenu(
+    file: FileSimpleInfo,
+) {
+    val fileState = koinInject<FileState>()
+    val fileShareState = koinInject<FileShareState>()
+    val navigator = LocalNavigator.currentOrThrow
+
+    FileMenu(
+        paste = false,
+        onPaste = {},
+        copy = true,
+        onCopy = {
+            if (fileState.checkedFileSimpleInfo.contains(file)) return@FileMenu
+            fileState.checkedFileSimpleInfo.add(file)
+            fileState.copyFile()
+        },
+        move = false,
+        delete = false,
+        rename = false,
+        setting = false,
+        favorite = false,
+        share = true,
+        onShare = {
+            fileShareState.updateIncomingFiles(listOf(file))
+            navigator.push(FileShareScreen)
+        },
+        info = false,
+    )
 }
 
 @Composable

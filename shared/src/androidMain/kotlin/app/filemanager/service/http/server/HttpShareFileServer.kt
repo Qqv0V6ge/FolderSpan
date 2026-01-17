@@ -1,5 +1,7 @@
 package app.filemanager.service.http.server
 
+import android.provider.OpenableColumns
+import app.filemanager.androidContext
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.LogKit
 import io.ktor.http.*
@@ -12,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.io.InputStream
+import androidx.core.net.toUri
 
 /**
  * HttpShareFileServer的Android平台实现类
@@ -106,102 +110,153 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
      * @param filePath 要下载的文件的路径
      */
     override suspend fun ApplicationCall.downloadFile(filePath: String) {
-        val file = File(filePath)
-        if (!file.exists()) {
+        val target = resolveDownloadTarget(filePath)
+        if (target == null) {
             respond(HttpStatusCode.NotFound, "$filePath 不存在")
             return
         }
-        val fileSize = file.length()
+        respondDownload(
+            fileName = target.fileName,
+            fileSize = target.fileSize,
+            contentType = target.contentType,
+            notFoundMessage = "$filePath 不存在",
+            inputProvider = target.inputProvider
+        )
+    }
 
-        // 添加文件名
+    private data class DownloadTarget(
+        val fileName: String,
+        val fileSize: Long,
+        val contentType: ContentType,
+        val inputProvider: () -> InputStream?
+    )
+
+    private fun resolveDownloadTarget(filePath: String): DownloadTarget? {
+        if (filePath.startsWith("content://")) {
+            val resolver = androidContext().contentResolver
+            val uri = filePath.toUri()
+            var fileName = uri.lastPathSegment ?: "file"
+            var fileSize = -1L
+            val mimeType = resolver.getType(uri) ?: "application/octet-stream"
+            runCatching {
+                resolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (nameIndex != -1) {
+                            fileName = cursor.getString(nameIndex) ?: fileName
+                        }
+                        if (sizeIndex != -1) {
+                            fileSize = cursor.getLong(sizeIndex)
+                        }
+                    }
+                }
+            }.onFailure { error ->
+                LogKit.w("读取内容Uri元数据失败: $filePath, ${error.message}")
+            }
+            val contentType = runCatching { ContentType.parse(mimeType) }
+                .getOrDefault(ContentType.Application.OctetStream)
+            return DownloadTarget(
+                fileName = fileName,
+                fileSize = fileSize,
+                contentType = contentType,
+                inputProvider = { resolver.openInputStream(uri) }
+            )
+        }
+
+        val file = File(filePath)
+        if (!file.exists()) {
+            return null
+        }
+        return DownloadTarget(
+            fileName = file.name,
+            fileSize = file.length(),
+            contentType = ContentType.Application.OctetStream,
+            inputProvider = { file.inputStream() }
+        )
+    }
+
+    private suspend fun ApplicationCall.respondDownload(
+        fileName: String,
+        fileSize: Long,
+        contentType: ContentType,
+        notFoundMessage: String,
+        inputProvider: () -> InputStream?
+    ) {
         response.header(
             HttpHeaders.ContentDisposition,
             ContentDisposition.Attachment.withParameter(
-                ContentDisposition.Parameters.FileName, file.name
+                ContentDisposition.Parameters.FileName, fileName
             ).toString()
         )
-
-        // 添加缓存控制，避免不必要的缓存
         response.header(HttpHeaders.CacheControl, "no-cache, no-store, must-revalidate")
-
-        // 添加接受范围请求的头信息，允许多线程下载
         response.header(HttpHeaders.AcceptRanges, "bytes")
 
-        // 检查请求是否包含Range头
-        val rangeHeader = request.header(HttpHeaders.Range)
+        val range = parseRangeHeader(request.header(HttpHeaders.Range), fileSize)
+        if (range != null) {
+            val rangeSize = range.last - range.first + 1
+            response.status(HttpStatusCode.PartialContent)
+            response.header(HttpHeaders.ContentRange, "bytes ${range.first}-${range.last}/$fileSize")
+            response.header(HttpHeaders.ContentLength, rangeSize.toString())
+        } else if (fileSize > 0) {
+            response.header(HttpHeaders.ContentLength, fileSize.toString())
+        }
 
-        if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
-            // 解析范围请求
-            val rangeValue = rangeHeader.substring(6)
-            val rangeParts = rangeValue.split("-")
-
-            if (rangeParts.size == 2) {
-                try {
-                    val start = rangeParts[0].toLong()
-                    // 如果没有指定结束位置，则默认到文件末尾
-                    val end = if (rangeParts[1].isNotEmpty()) rangeParts[1].toLong() else fileSize - 1
-
-                    if (start < 0 || end >= fileSize || start > end) {
-                        // 范围无效，返回完整文件
-                        response.header(HttpHeaders.ContentLength, fileSize.toString())
-                        respondOutputStream(contentType = ContentType.Application.OctetStream) {
-                            file.inputStream().use { it.copyTo(this) }
-                        }
-                        return@downloadFile
+        val input = runCatching { inputProvider() }
+            .onFailure { error ->
+                LogKit.w("打开下载流失败: ${error.message}")
+            }
+            .getOrNull()
+        if (input == null) {
+            respond(HttpStatusCode.NotFound, notFoundMessage)
+            return
+        }
+        respondOutputStream(contentType = contentType) {
+            input.use { stream ->
+                if (range != null) {
+                    stream.skipFully(range.first)
+                    var bytesRemaining = range.last - range.first + 1
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (bytesRemaining > 0) {
+                        val bytesToRead = minOf(buffer.size.toLong(), bytesRemaining).toInt()
+                        val bytesRead = stream.read(buffer, 0, bytesToRead)
+                        if (bytesRead <= 0) break
+                        write(buffer, 0, bytesRead)
+                        bytesRemaining -= bytesRead
                     }
-
-                    // 计算此范围的大小
-                    val rangeSize = end - start + 1
-
-                    // 返回部分内容状态码
-                    response.status(HttpStatusCode.PartialContent)
-
-                    // 设置Content-Range头
-                    response.header(HttpHeaders.ContentRange, "bytes $start-$end/$fileSize")
-
-                    // 设置Content-Length为请求范围的大小
-                    response.header(HttpHeaders.ContentLength, rangeSize.toString())
-
-                    // 发送部分内容
-                    respondOutputStream(contentType = ContentType.Application.OctetStream) {
-                        file.inputStream().use { input ->
-                            // 跳过到开始位置
-                            input.skip(start)
-
-                            // 指定复制的大小
-                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                            var bytesRemaining = rangeSize
-
-                            while (bytesRemaining > 0) {
-                                val bytesToRead = minOf(buffer.size.toLong(), bytesRemaining).toInt()
-                                val bytesRead = input.read(buffer, 0, bytesToRead)
-
-                                if (bytesRead <= 0) break
-
-                                write(buffer, 0, bytesRead)
-                                bytesRemaining -= bytesRead
-                            }
-                        }
-                    }
-                } catch (e: NumberFormatException) {
-                    // 范围格式无效，发送完整文件
-                    response.header(HttpHeaders.ContentLength, fileSize.toString())
-                    respondOutputStream(contentType = ContentType.Application.OctetStream) {
-                        file.inputStream().use { it.copyTo(this) }
-                    }
-                }
-            } else {
-                // 不支持的范围格式，发送完整文件
-                response.header(HttpHeaders.ContentLength, fileSize.toString())
-                respondOutputStream(contentType = ContentType.Application.OctetStream) {
-                    file.inputStream().use { it.copyTo(this) }
+                } else {
+                    stream.copyTo(this)
                 }
             }
+        }
+    }
+
+    private fun parseRangeHeader(rangeHeader: String?, fileSize: Long): LongRange? {
+        if (rangeHeader == null || !rangeHeader.startsWith("bytes=") || fileSize <= 0) return null
+        val rangeValue = rangeHeader.substring(6)
+        val rangeParts = rangeValue.split("-", limit = 2)
+        if (rangeParts.size != 2) return null
+        val start = rangeParts[0].toLongOrNull() ?: return null
+        val end = if (rangeParts[1].isNotEmpty()) {
+            rangeParts[1].toLongOrNull() ?: return null
         } else {
-            // 没有范围请求，发送完整文件
-            response.header(HttpHeaders.ContentLength, fileSize.toString())
-            respondOutputStream(contentType = ContentType.Application.OctetStream) {
-                file.inputStream().use { it.copyTo(this) }
+            fileSize - 1
+        }
+        if (start < 0 || end >= fileSize || start > end) return null
+        return start..end
+    }
+
+    private fun InputStream.skipFully(target: Long) {
+        var remaining = target
+        while (remaining > 0) {
+            val skipped = skip(remaining)
+            if (skipped <= 0) {
+                if (read() == -1) {
+                    break
+                }
+                remaining--
+            } else {
+                remaining -= skipped
             }
         }
     }

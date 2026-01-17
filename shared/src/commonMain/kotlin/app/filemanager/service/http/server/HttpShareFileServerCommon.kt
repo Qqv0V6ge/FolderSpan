@@ -303,6 +303,11 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
 
                     // 如果文件信息结果为空，则重定向到根目录
                     if (fileSimpleInfoResult == null) {
+                        if (path.startsWith("content://")) {
+                            LogKit.i("下载文件(内容Uri): $path")
+                            call.downloadFile(path)
+                            return@get
+                        }
                         if (call.isApiRequest()) {
                             LogKit.w("API 请求文件不存在: $path")
                             return@get call.respond(HttpStatusCode.NotFound, "文件不存在")

@@ -760,17 +760,23 @@ class FileState : KoinComponent {
                             device = deviceState.devices.firstOrNull { it.id == srcFileSimpleInfo.protocolId }
                         }
 
-                        if (device == null) {
-                            Result.failure(EmptyDataException())
-                        } else {
-                            device.files.copy(task, srcFileSimpleInfo, destFileSimpleInfo)
-                        }
+                    if (device == null) {
+                        Result.failure(EmptyDataException())
+                    } else {
+                        device.files.copy(task, srcFileSimpleInfo, destFileSimpleInfo)
                     }
+                }
 
-                    srcFileSimpleInfo.protocol == FileProtocol.Share && destFileSimpleInfo.protocol == FileProtocol.Local -> {
-                        ensureRunningOrThrow()
-                        val share: Share =
-                            deviceState.shares.firstOrNull { it.id == srcFileSimpleInfo.protocolId }
+                srcFileSimpleInfo.protocol == FileProtocol.SystemShare &&
+                    destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                    ensureRunningOrThrow()
+                    srcFileSimpleInfo.copyToFile(task, destFileSimpleInfo.path, taskState)
+                }
+
+                srcFileSimpleInfo.protocol == FileProtocol.Share && destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                    ensureRunningOrThrow()
+                    val share: Share =
+                        deviceState.shares.firstOrNull { it.id == srcFileSimpleInfo.protocolId }
                                 ?: return@withContext Result.failure(
                                     EmptyDataException()
                                 )

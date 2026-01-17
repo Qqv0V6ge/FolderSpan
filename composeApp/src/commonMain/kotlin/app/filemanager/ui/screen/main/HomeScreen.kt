@@ -212,7 +212,12 @@ object HomeScreen : Screen {
 
         if (fileState.checkedFileSimpleInfo.isNotEmpty()) {
             // 用户选择了分享文件，但是没有粘贴文件。
-            if (deskType is Local && fileState.checkedFileSimpleInfo.find { it.protocol == FileProtocol.Share } != null) {
+            if (
+                deskType is Local &&
+                fileState.checkedFileSimpleInfo.any {
+                    it.protocol == FileProtocol.Share || it.protocol == FileProtocol.SystemShare
+                }
+            ) {
                 BottomAppBar(
                     actions = {
                         IconButton({

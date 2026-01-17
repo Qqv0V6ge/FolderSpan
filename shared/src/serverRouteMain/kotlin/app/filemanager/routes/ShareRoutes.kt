@@ -91,7 +91,10 @@ fun Route.shareRoutes(): KoinComponent {
                             call.respondProtobuf(Result.success(mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
                                 fileSimpleInfoList
                                     .forEach { fileSimpleInfo ->
-                                        val key = if (fileSimpleInfo.protocol == FileProtocol.Local)
+                                        val key = if (
+                                            fileSimpleInfo.protocol == FileProtocol.Local ||
+                                            fileSimpleInfo.protocol == FileProtocol.SystemShare
+                                        )
                                             Pair(FileProtocol.Share, settings.getString("deviceId", ""))
                                         else
                                             Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
@@ -146,7 +149,10 @@ fun Route.shareRoutes(): KoinComponent {
 
                         return@post call.respondProtobuf(Result.success(mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
                             children.forEach { fileSimpleInfo ->
-                                val key = if (fileSimpleInfo.protocol == FileProtocol.Local)
+                                val key = if (
+                                    fileSimpleInfo.protocol == FileProtocol.Local ||
+                                    fileSimpleInfo.protocol == FileProtocol.SystemShare
+                                )
                                     Pair(FileProtocol.Share, settings.getString("deviceId", ""))
                                 else
                                     Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
@@ -240,7 +246,10 @@ fun Route.shareRoutes(): KoinComponent {
                                             isFirst = true
                                         }
                                         files.forEach { fileSimpleInfo ->
-                                            val key = if (fileSimpleInfo.protocol == FileProtocol.Local)
+                                            val key = if (
+                                                fileSimpleInfo.protocol == FileProtocol.Local ||
+                                                fileSimpleInfo.protocol == FileProtocol.SystemShare
+                                            )
                                                 Pair(FileProtocol.Share, settings.getString("deviceId", ""))
                                             else
                                                 Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)

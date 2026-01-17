@@ -65,7 +65,7 @@ fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
                 size = files.size.toLong(),
                 createdDate = Clock.System.now().toEpochMilliseconds(),
                 updatedDate = Clock.System.now().toEpochMilliseconds(),
-                protocol = FileProtocol.Share,
+                protocol = FileProtocol.SystemShare,
                 protocolId = uri.host.orEmpty(),
             )
         })
