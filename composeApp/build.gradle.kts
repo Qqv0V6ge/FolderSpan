@@ -1,6 +1,11 @@
+import org.gradle.api.tasks.bundling.Compression
+import org.gradle.api.tasks.bundling.Tar
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
 
 plugins {
     alias(libs.plugins.multiplatform)
@@ -15,6 +20,33 @@ plugins {
 
 val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
+val desktopPackageName = "app.filemanager"
+val desktopPackageVersion = "1.0.0"
+val desktopPackageDescription = "File Manager"
+val desktopPackageVendor = "FileManager"
+val packagingResourcesDir = layout.projectDirectory.dir("src/jvmMain/resources/packaging")
+val desktopProguardEnabled = providers.gradleProperty("compose.desktop.proguard.enabled")
+    .map { it.toBoolean() }
+    .orElse(false)
+
+fun resolveJdkHome(path: String?): String? {
+    if (path.isNullOrBlank()) return null
+    val home = File(path)
+    if (home.resolve("jmods").isDirectory) return home.absolutePath
+    val parent = home.parentFile
+    return if (home.name == "jre" && parent?.resolve("jmods")?.isDirectory == true) {
+        parent.absolutePath
+    } else {
+        null
+    }
+}
+
+val desktopJavaHome = listOf(
+    providers.gradleProperty("compose.desktop.java.home").orNull,
+    providers.environmentVariable("JAVA_HOME").orNull,
+    providers.gradleProperty("org.gradle.java.home").orNull,
+    System.getProperty("java.home")
+).firstNotNullOfOrNull(::resolveJdkHome)
 
 configurations.all {
     resolutionStrategy {
@@ -173,12 +205,104 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "app.filemanager.MainKt"
+        desktopJavaHome?.let { javaHome = it }
 
         nativeDistributions {
-            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "app.filemanager"
-            packageVersion = "1.0.0"
+            targetFormats(
+                TargetFormat.AppImage,
+                TargetFormat.Deb,
+                TargetFormat.Rpm,
+                TargetFormat.Dmg,
+                TargetFormat.Pkg,
+                TargetFormat.Msi,
+                TargetFormat.Exe
+            )
+            packageName = desktopPackageName
+            packageVersion = desktopPackageVersion
+            description = desktopPackageDescription
+            vendor = desktopPackageVendor
             modules("java.sql")
+
+            linux {
+                iconFile.set(packagingResourcesDir.file("icon-512.png"))
+                installationPath = "/opt/$desktopPackageName"
+                shortcut = true
+                menuGroup = "File Manager"
+                appCategory = "Utility"
+                packageName = desktopPackageName
+            }
+
+            windows {
+                iconFile.set(packagingResourcesDir.file("icon.ico"))
+                installationPath = """C:\Program Files\FileManager"""
+                shortcut = true
+                menuGroup = "File Manager"
+            }
+
+            macOS {
+                iconFile.set(packagingResourcesDir.file("icon.icns"))
+                installationPath = "/Applications"
+                bundleID = desktopPackageName
+                appCategory = "public.app-category.utilities"
+
+                signing {
+                    sign.set(
+                        providers.gradleProperty("compose.desktop.mac.sign")
+                            .map { it.toBoolean() }
+                            .orElse(false)
+                    )
+                    identity.set(providers.gradleProperty("compose.desktop.mac.signing.identity").orNull)
+                    keychain.set(providers.gradleProperty("compose.desktop.mac.signing.keychain").orNull)
+                    prefix.set(providers.gradleProperty("compose.desktop.mac.signing.prefix").orNull)
+                }
+
+                notarization {
+                    appleID.set(providers.gradleProperty("compose.desktop.mac.notarization.appleID").orNull)
+                    password.set(providers.gradleProperty("compose.desktop.mac.notarization.password").orNull)
+                    teamID.set(providers.gradleProperty("compose.desktop.mac.notarization.teamID").orNull)
+                }
+            }
+        }
+
+        buildTypes {
+            release {
+                proguard {
+                    isEnabled.set(desktopProguardEnabled)
+                }
+            }
+        }
+    }
+}
+
+afterEvaluate {
+    fun registerTarGzTask(taskName: String, appImageTaskName: String) {
+        val appImageTask = tasks.findByName(appImageTaskName) as? AbstractJPackageTask ?: return
+        tasks.register<Tar>(taskName) {
+            dependsOn(appImageTask)
+            val appImageDir = appImageTask.destinationDir
+            from(appImageDir.map { it.dir(desktopPackageName) })
+            archiveBaseName.set(desktopPackageName)
+            archiveVersion.set(desktopPackageVersion)
+            archiveExtension.set("tar.gz")
+            compression = Compression.GZIP
+            destinationDirectory.set(
+                layout.dir(appImageDir.map { it.asFile.parentFile.resolve("targz") })
+            )
+            group = "compose desktop"
+            description = "Package the app image as a .tar.gz archive."
+            onlyIf { System.getProperty("os.name").lowercase().contains("linux") }
+        }
+    }
+
+    registerTarGzTask("packageTarGz", "packageAppImage")
+    registerTarGzTask("packageReleaseTarGz", "packageReleaseAppImage")
+}
+
+tasks.withType<AbstractJLinkTask>().configureEach {
+    doFirst {
+        val javaHomePath = javaHome.get()
+        check(File(javaHomePath, "jmods").isDirectory) {
+            "Packaging requires a full JDK with jmods. Set compose.desktop.java.home, JAVA_HOME, or org.gradle.java.home."
         }
     }
 }
