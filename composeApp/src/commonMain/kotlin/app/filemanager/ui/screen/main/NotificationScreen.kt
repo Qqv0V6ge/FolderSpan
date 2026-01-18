@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -27,6 +26,7 @@ import app.filemanager.data.main.DeviceConnectType
 import app.filemanager.data.main.Local
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.pushSafe
+import app.filemanager.extensions.timestampToAdaptiveDateTime
 import app.filemanager.extensions.timestampToLocalDateTime
 import app.filemanager.notification.DeviceConnectActionResult
 import app.filemanager.notification.RequestNotificationKind
@@ -530,23 +530,23 @@ class NotificationScreen : Screen {
     }
 }
 
-private data class PendingRoleRequest(
+internal data class PendingRoleRequest(
     val socketDevice: SocketDevice,
     val connectionType: DeviceConnectType
 )
 
-private data class PendingShareAutoApprove(
+internal data class PendingShareAutoApprove(
     val socketDevice: SocketDevice
 )
 
-private enum class RequestAction {
+internal enum class RequestAction {
     Approve,
     Reject,
     AutoApprove,
     AutoReject
 }
 
-private fun RequestAction.toConnectType(): DeviceConnectType? {
+internal fun RequestAction.toConnectType(): DeviceConnectType? {
     return when (this) {
         RequestAction.Approve -> DeviceConnectType.APPROVED
         RequestAction.Reject -> DeviceConnectType.REJECTED
@@ -654,7 +654,7 @@ private fun NotificationItem(
                         )
                     }
                     Text(
-                        text = formatTimestamp(notification.timestamp),
+                        text = notification.timestamp.timestampToAdaptiveDateTime(),
                         style = typography.labelSmall,
                         color = colorScheme.onSurfaceVariant
                     )
@@ -774,7 +774,7 @@ private fun NotificationItem(
 }
 
 @Composable
-private fun RequestActionRow(
+internal fun RequestActionRow(
     requestInfo: RequestNotificationInfo,
     onAction: (RequestNotificationInfo, RequestAction) -> Unit,
     modifier: Modifier = Modifier
@@ -860,33 +860,8 @@ private fun RequestActionRow(
     }
 }
 
-// 格式化时间戳
 @OptIn(kotlin.time.ExperimentalTime::class)
-private fun formatTimestamp(timestamp: Long): String {
-    val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
-    val diff = now - timestamp
-
-    return when {
-        diff < 60_000 -> "刚刚"
-        diff < 3_600_000 -> "${diff / 60_000}分钟前"
-        diff < 86_400_000 -> "${diff / 3_600_000}小时前"
-        diff < 2_592_000_000 -> "${diff / 86_400_000}天前"
-        else -> "${diff / 2_592_000_000}个月前"
-    }
-}
-
-@OptIn(kotlin.time.ExperimentalTime::class)
-private fun buildNotificationMessage(
-    notification: Notification,
-    requestInfo: RequestNotificationInfo?
-): String {
-    val autoRejectHint = requestInfo?.let { buildAutoRejectHint(it, notification.timestamp) }
-        ?: return notification.message
-    return "${notification.message}\n$autoRejectHint"
-}
-
-@OptIn(kotlin.time.ExperimentalTime::class)
-private fun buildAutoRejectHint(
+internal fun buildAutoRejectHint(
     requestInfo: RequestNotificationInfo,
     requestTimestamp: Long
 ): String? {
@@ -905,348 +880,4 @@ private fun buildAutoRejectHint(
     val timeText = "${localDateTime.hour.toString().padStart(2, '0')}:" +
         localDateTime.minute.toString().padStart(2, '0')
     return "未操作将在${dateText}${timeText}后自动拒绝。"
-}
-
-// 通知详情页面
-data class NotificationDetailScreen(
-    val notification: Notification
-) : Screen {
-    @OptIn(ExperimentalMaterial3Api::class)
-    @Composable
-    override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
-        val notificationState = koinInject<NotificationState>()
-        val deviceState = koinInject<DeviceState>()
-        val fileShareState = koinInject<FileShareState>()
-        val database = koinInject<FileManagerDatabase>()
-        val roleState = koinInject<DeviceRoleState>()
-        val scope = rememberCoroutineScope()
-        var pendingRoleRequest by remember { mutableStateOf<PendingRoleRequest?>(null) }
-        var pendingShareAutoApprove by remember { mutableStateOf<PendingShareAutoApprove?>(null) }
-        val requestInfo = notification.toRequestInfo()
-
-        fun resolveSocketDevice(deviceId: String): SocketDevice? {
-            return deviceState.socketDevices.firstOrNull { it.id == deviceId }
-        }
-
-        fun handleRequestAction(info: RequestNotificationInfo, action: RequestAction) {
-            when (info.kind) {
-                RequestNotificationKind.DeviceConnect -> {
-                    if (action == RequestAction.Reject) {
-                        val requestedAt = deviceState.connectionRequest[info.deviceId]?.second
-                            ?: kotlin.time.Clock.System.now().toEpochMilliseconds()
-                        deviceState.updateConnectionRequest(
-                            deviceId = info.deviceId,
-                            connectionType = DeviceConnectType.REJECTED,
-                            requestedAt = requestedAt,
-                            deviceName = info.deviceName
-                        )
-                        navigator.pop()
-                        return
-                    }
-                    val socketDevice = resolveSocketDevice(info.deviceId) ?: return
-                    val connectType = action.toConnectType() ?: return
-                    scope.launch {
-                        when (
-                            val result = handleDeviceConnectRequest(
-                                socketDevice = socketDevice,
-                                connectionType = connectType,
-                                database = database,
-                                deviceState = deviceState
-                            )
-                        ) {
-                            is DeviceConnectActionResult.RequiresRoleSelection -> {
-                                pendingRoleRequest = PendingRoleRequest(socketDevice, result.pendingType)
-                            }
-
-                            DeviceConnectActionResult.Completed -> navigator.pop()
-                        }
-                    }
-                }
-
-                RequestNotificationKind.DeviceShare -> {
-                    val socketDevice = resolveSocketDevice(info.deviceId) ?: return
-                    if (action == RequestAction.AutoApprove) {
-                        pendingShareAutoApprove = PendingShareAutoApprove(socketDevice)
-                        return
-                    }
-                    val connectType = action.toConnectType() ?: return
-                    scope.launch {
-                        handleDeviceShareRequest(
-                            socketDevice = socketDevice,
-                            connectionType = connectType,
-                            database = database,
-                            deviceState = deviceState
-                        )
-                        navigator.pop()
-                    }
-                }
-
-                RequestNotificationKind.LinkShare -> {
-                    when (action) {
-                        RequestAction.Approve -> {
-                            fileShareState.approveLinkShareDevice(info.deviceId)
-                            navigator.pop()
-                        }
-
-                        RequestAction.Reject -> {
-                            fileShareState.rejectLinkShareDevice(info.deviceId)
-                            navigator.pop()
-                        }
-
-                        else -> Unit
-                    }
-                }
-            }
-        }
-
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("通知详情") },
-                    navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
-                        }
-                    },
-                    actions = {
-                        if (requestInfo == null) {
-                            // 删除按钮
-                            IconButton(onClick = {
-                                notificationState.delete(notification.id)
-                                navigator.pop()
-                            }) {
-                                Icon(Icons.Default.Delete, contentDescription = "删除")
-                            }
-                        }
-                    }
-                )
-            }
-        ) { paddingValues ->
-            Column(
-                modifier = Modifier
-                    .padding(paddingValues)
-                    .fillMaxSize()
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
-            ) {
-                // 图标和类型
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    val iconColor = when (notification.type) {
-                        NotificationType.Info -> colorScheme.primary
-                        NotificationType.Warning -> colorScheme.tertiary
-                        NotificationType.Error -> colorScheme.error
-                        NotificationType.Success -> colorScheme.primary
-                        NotificationType.Promotion -> colorScheme.secondary
-                    }
-
-                    Surface(
-                        modifier = Modifier.size(72.dp),
-                        shape = CircleShape,
-                        color = iconColor.copy(alpha = 0.15f)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Icon(
-                                imageVector = notification.getIcon(),
-                                contentDescription = null,
-                                tint = iconColor,
-                                modifier = Modifier.size(40.dp)
-                            )
-                        }
-                    }
-
-                    Column {
-                        if (notification.category.isNotEmpty()) {
-                            Text(
-                                text = notification.category,
-                                style = typography.labelLarge,
-                                color = colorScheme.primary
-                            )
-                        }
-                        Text(
-                            text = formatTimestamp(notification.timestamp),
-                            style = typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                // 标题
-                Text(
-                    text = notification.title,
-                    style = typography.headlineMedium,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-                )
-
-                // 消息内容
-                Surface(
-                    color = colorScheme.surfaceContainerHighest,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = buildNotificationMessage(notification, requestInfo),
-                        style = typography.bodyLarge,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                // 操作按钮
-                if (requestInfo != null) {
-                    RequestActionRow(
-                        requestInfo = requestInfo,
-                        onAction = { info, action -> handleRequestAction(info, action) },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                } else {
-                    FilledTonalButton(
-                        onClick = {
-                            if (notification.isRead) {
-                                notificationState.markAsUnread(notification.id)
-                            } else {
-                                notificationState.markAsRead(notification.id)
-                            }
-                            navigator.pop()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            if (notification.isRead) Icons.Default.Markunread else Icons.Default.Done,
-                            contentDescription = null
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (notification.isRead) "标记未读" else "标记已读")
-                    }
-                }
-            }
-        }
-
-        if (pendingShareAutoApprove != null) {
-            var fileSimpleInfo by remember { mutableStateOf<FileSimpleInfo?>(null) }
-            val targetDevice = pendingShareAutoApprove?.socketDevice
-            AlertDialog(
-                title = { Text("请选择要保存的目录") },
-                text = {
-                    FileSelector(
-                        deskType = Local(),
-                        openPath = PathUtils.getHomePath(),
-                        defaultCheckedFiles = fileSimpleInfo?.let { listOf(it) } ?: emptyList(),
-                        isSingleSelection = true,
-                        fileFilterTypes = arrayOf(FileFilterType.Folder),
-                        onFilesSelected = {
-                            fileSimpleInfo = null
-                            if (it.isNotEmpty()) {
-                                fileSimpleInfo = it.last()
-                            }
-                        }
-                    )
-                },
-                onDismissRequest = {},
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val device = targetDevice ?: return@TextButton
-                            scope.launch {
-                                handleDeviceShareRequest(
-                                    socketDevice = device,
-                                    connectionType = DeviceConnectType.AUTO_CONNECT,
-                                    database = database,
-                                    deviceState = deviceState,
-                                    savePath = fileSimpleInfo?.path
-                                )
-                                pendingShareAutoApprove = null
-                                navigator.pop()
-                            }
-                        },
-                        enabled = fileSimpleInfo != null
-                    ) {
-                        Text("确认")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingShareAutoApprove = null }) {
-                        Text("取消")
-                    }
-                }
-            )
-        }
-
-        if (pendingRoleRequest != null) {
-            val request = pendingRoleRequest!!
-            var selectedRoleId by remember(request.socketDevice.id) { mutableStateOf<Long?>(null) }
-
-            AlertDialog(
-                title = { Text("选择设备角色") },
-                text = {
-                    Column {
-                        Text("请为设备 \"${request.socketDevice.name}\" 选择一个角色：")
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        roleState.roles.forEach { role ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selectedRoleId = role.id },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = selectedRoleId == role.id,
-                                    onClick = { selectedRoleId = role.id }
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(role.name)
-                            }
-                        }
-                    }
-                },
-                onDismissRequest = {},
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val roleId = selectedRoleId ?: return@TextButton
-                            scope.launch {
-                                handleDeviceConnectRequest(
-                                    socketDevice = request.socketDevice,
-                                    connectionType = request.connectionType,
-                                    database = database,
-                                    deviceState = deviceState,
-                                    roleId = roleId
-                                )
-                                pendingRoleRequest = null
-                                navigator.pop()
-                            }
-                        },
-                        enabled = selectedRoleId != null
-                    ) {
-                        Text("确认")
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            deviceState.updateConnectionRequest(
-                                deviceId = request.socketDevice.id,
-                                connectionType = DeviceConnectType.REJECTED,
-                                requestedAt = deviceState.connectionRequest[request.socketDevice.id]?.second
-                                    ?: kotlin.time.Clock.System.now().toEpochMilliseconds(),
-                                deviceName = request.socketDevice.name
-                            )
-                            pendingRoleRequest = null
-                            navigator.pop()
-                        }
-                    ) {
-                        Text("取消")
-                    }
-                }
-            )
-        }
-    }
 }
