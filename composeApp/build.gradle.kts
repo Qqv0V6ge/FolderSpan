@@ -21,6 +21,7 @@ plugins {
 val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
 val desktopPackageName = "app.filemanager"
+val desktopAppName = "File Manager"
 val desktopPackageVersion = "1.0.0"
 val desktopPackageDescription = "File Manager"
 val desktopPackageVendor = "FileManager"
@@ -217,10 +218,10 @@ compose.desktop {
                 TargetFormat.Msi,
                 TargetFormat.Exe
             )
-            packageName = desktopPackageName
             packageVersion = desktopPackageVersion
             description = desktopPackageDescription
             vendor = desktopPackageVendor
+            packageName = desktopAppName
             modules("java.sql")
 
             linux {
@@ -280,7 +281,7 @@ afterEvaluate {
         tasks.register<Tar>(taskName) {
             dependsOn(appImageTask)
             val appImageDir = appImageTask.destinationDir
-            from(appImageDir.map { it.dir(desktopPackageName) })
+            from(appImageDir.map { it.dir(desktopAppName) })
             archiveBaseName.set(desktopPackageName)
             archiveVersion.set(desktopPackageVersion)
             archiveExtension.set("tar.gz")
