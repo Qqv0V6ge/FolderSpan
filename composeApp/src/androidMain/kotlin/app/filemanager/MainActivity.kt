@@ -21,6 +21,7 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.PathUtils
 import app.filemanager.notification.LocalNotifier
+import app.filemanager.permission.PlatformPermissionProvider
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.widget.DeviceWidgetCommandExecutor
 import app.filemanager.widget.DeviceWidgetSupport
@@ -97,6 +98,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         LocalNotifier.handleIntent(intent)
         permissionController = PermissionController(this, ::startBackgroundService)
+        PlatformPermissionProvider.bind(this)
         shareIntentHandler = ShareIntentHandler(this, fileState)
         permissionController.ensureStoragePermission()
 

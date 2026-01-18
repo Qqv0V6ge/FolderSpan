@@ -10,7 +10,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import app.filemanager.permission.PlatformPermissionProvider
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import cafe.adriel.voyager.core.screen.Screen
@@ -25,6 +27,7 @@ class SettingsScreen : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val permissions = remember { PlatformPermissionProvider.permissions() }
         val settingsItems = listOf(
             SettingItem(
                 title = "外观",
@@ -41,6 +44,19 @@ class SettingsScreen : Screen {
                 subtitle = "配置快捷分享服务设置",
                 onClick = { navigator.push(EasyFileShareSettingsScreen()) }
             ),
+        ).toMutableList()
+
+        if (permissions.isNotEmpty()) {
+            settingsItems.add(
+                SettingItem(
+                    title = "权限",
+                    subtitle = "查看与请求平台权限",
+                    onClick = { navigator.push(PermissionSettingsScreen()) }
+                )
+            )
+        }
+
+        settingsItems.add(
             SettingItem(
                 title = "设备信息",
                 subtitle = "查看与编辑当前设备信息",

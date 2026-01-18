@@ -1,0 +1,31 @@
+package app.filemanager.permission
+
+enum class PermissionAction {
+    Request,
+    OpenSettings,
+    None
+}
+
+enum class PermissionStatus {
+    Granted,
+    Denied,
+    NotDetermined,
+    Unsupported
+}
+
+data class PlatformPermission(
+    val id: String,
+    val action: PermissionAction
+)
+
+object PermissionIds {
+    const val Storage = "storage"
+    const val AllFilesAccess = "all_files_access"
+    const val Notifications = "notifications"
+}
+
+expect object PlatformPermissionProvider {
+    fun permissions(): List<PlatformPermission>
+    suspend fun status(permission: PlatformPermission): PermissionStatus
+    fun request(permission: PlatformPermission, onResult: (PermissionStatus) -> Unit)
+}
