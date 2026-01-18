@@ -1,4 +1,4 @@
-package app.filemanager.ui.components
+package app.filemanager.ui.components.text
 
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.Text

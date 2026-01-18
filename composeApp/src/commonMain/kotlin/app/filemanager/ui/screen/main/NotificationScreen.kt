@@ -34,7 +34,7 @@ import app.filemanager.notification.handleDeviceConnectRequest
 import app.filemanager.notification.handleDeviceShareRequest
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
-import app.filemanager.ui.components.FileSelector
+import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.notification.RequestNotificationInfo
 import app.filemanager.ui.notification.toRequestInfo
 import app.filemanager.ui.state.device.DeviceRoleState

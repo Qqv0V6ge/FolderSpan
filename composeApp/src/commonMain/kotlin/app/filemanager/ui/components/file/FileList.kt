@@ -1,4 +1,4 @@
-package app.filemanager.ui.components
+package app.filemanager.ui.components.file
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -24,7 +24,10 @@ import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.*
+import app.filemanager.ui.components.appbar.PathSwitch
 import app.filemanager.ui.components.buttons.FileFilterButtonGroup
+import app.filemanager.ui.components.buttons.SortButton
+import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.scrollToItemAfterFrame

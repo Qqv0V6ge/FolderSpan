@@ -1,4 +1,4 @@
-package app.filemanager.ui.components
+package app.filemanager.ui.components.banner
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke

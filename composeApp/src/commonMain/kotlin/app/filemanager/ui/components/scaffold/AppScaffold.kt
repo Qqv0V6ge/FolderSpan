@@ -1,11 +1,13 @@
-package app.filemanager.ui.components
+package app.filemanager.ui.components.scaffold
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,12 +19,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.filemanager.ui.components.banner.MaterialBanner
 import app.filemanager.ui.notification.isRequestNotification
 import app.filemanager.ui.screen.main.NotificationDetailScreen
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.NotificationType
 import org.koin.compose.koinInject
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppScaffold(
@@ -90,19 +94,30 @@ fun AppScaffold(
                             NotificationType.Success -> MaterialTheme.colorScheme.primary
                             NotificationType.Promotion -> MaterialTheme.colorScheme.secondary
                         }
-                        MaterialBanner(
-                            title = bannerNotification.title,
-                            message = bannerNotification.message,
-                            icon = bannerNotification.getIcon(),
-                            iconTint = iconTint,
-                            iconBackground = iconTint.copy(alpha = 0.2f),
-                            onActionClick = {
-                                mainState.requestOpenScreen(NotificationDetailScreen(bannerNotification))
-                            },
-                            onDismiss = {
-                                ignoredBannerIds = ignoredBannerIds + bannerNotification.id
+                        BoxWithConstraints(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val bannerModifier = if (maxWidth > 1024.dp) {
+                                Modifier.width(1024.dp)
+                            } else {
+                                Modifier.fillMaxWidth()
                             }
-                        )
+                            MaterialBanner(
+                                modifier = bannerModifier,
+                                title = bannerNotification.title,
+                                message = bannerNotification.message,
+                                icon = bannerNotification.getIcon(),
+                                iconTint = iconTint,
+                                iconBackground = iconTint.copy(alpha = 0.2f),
+                                onActionClick = {
+                                    mainState.requestOpenScreen(NotificationDetailScreen(bannerNotification))
+                                },
+                                onDismiss = {
+                                    ignoredBannerIds = ignoredBannerIds + bannerNotification.id
+                                }
+                            )
+                        }
                     }
                 }
             }

@@ -22,7 +22,7 @@ import app.filemanager.service.data.ConnectType.*
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
-import app.filemanager.ui.components.IpsButton
+import app.filemanager.ui.components.buttons.IpsButton
 import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
 import app.filemanager.ui.screen.device.DeviceConnectionManagementTab
 import app.filemanager.ui.screen.device.DeviceSettingsScreen

@@ -17,9 +17,9 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.db.deviceReceiveShare.SelectAll
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
-import app.filemanager.ui.components.FileSelector
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait

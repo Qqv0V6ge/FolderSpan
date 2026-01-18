@@ -1,4 +1,4 @@
-package app.filemanager.ui.components
+package app.filemanager.ui.components.drawer
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,7 +16,7 @@ import app.filemanager.PlatformType
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
-import app.filemanager.ui.components.drawer.*
+import app.filemanager.ui.components.dialog.TextFieldDialog
 import app.filemanager.ui.notification.isRequestNotification
 import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.file.filter.FileFilterScreen
@@ -33,6 +33,7 @@ import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDrawer() {

@@ -21,11 +21,11 @@ import app.filemanager.data.main.DeviceConnectType
 import app.filemanager.data.main.DeviceConnectType.*
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
-import app.filemanager.ui.components.SearchDialog
-import app.filemanager.ui.components.EditableExposedDropdownMenu
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.GridListFabPadding
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.dialog.SearchDialog
+import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.device.DeviceSettingsState

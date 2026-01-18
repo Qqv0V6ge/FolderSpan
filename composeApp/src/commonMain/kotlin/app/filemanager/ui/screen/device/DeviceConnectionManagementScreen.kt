@@ -63,9 +63,9 @@ import app.filemanager.service.data.ConnectType.UnConnect
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
-import app.filemanager.ui.components.AppScaffold
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.IpsButton
+import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.buttons.IpsButton
 import app.filemanager.ui.components.drawer.DeviceConnectNewDialog
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.FileState

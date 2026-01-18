@@ -1,4 +1,4 @@
-package app.filemanager.ui.components
+package app.filemanager.ui.components.dialog
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.*
+import app.filemanager.ui.components.file.FileIcon
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileOperationState
 import app.filemanager.ui.state.file.FileOperationType

@@ -1,4 +1,4 @@
-package app.filemanager.ui.components
+package app.filemanager.ui.components.grid
 
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,6 +19,11 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.isConnectionException
+import app.filemanager.ui.components.error.ErrorBase
+import app.filemanager.ui.components.error.ErrorBlock
+import app.filemanager.ui.components.error.ErrorConnection
+import app.filemanager.ui.components.error.ErrorEmptyData
+import app.filemanager.ui.components.loading.LoadingBase
 import app.filemanager.utils.WindowSizeClass
 import app.filemanager.utils.calculateWindowSizeClass
 import kotlinx.coroutines.CancellationException

@@ -1,4 +1,4 @@
-package app.filemanager.ui.components
+package app.filemanager.ui.components.file
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -202,6 +202,56 @@ fun FileFavoriteCard(
         },
         trailingContent = { FileFavoriteCardMenu(favorite = favorite, onFixed = onFixed, onRemove = onRemove) },
         modifier = Modifier.clickable(onClick = onClick)
+    )
+}
+
+@Preview
+@Composable
+private fun FileCardPreview() {
+    FileCard(
+        file = FileSimpleInfo(
+            name = "report.pdf",
+            description = "Monthly report",
+            isDirectory = false,
+            isHidden = false,
+            path = "/Documents/report.pdf",
+            mineType = "application/pdf",
+            size = 1_024L * 1_024L,
+            createdDate = 0,
+            updatedDate = 0,
+            protocol = FileProtocol.Local,
+            protocolId = ""
+        ),
+        isSelected = true,
+        isSelectionMode = true,
+        onToggleSelect = {},
+        onClick = {},
+        onRemove = {}
+    )
+}
+
+@Preview
+@Composable
+private fun FileFavoriteCardPreview() {
+    FileFavoriteCard(
+        favorite = FileFavorite(
+            id = 1L,
+            name = "Documents",
+            isDirectory = true,
+            isFixed = false,
+            path = "/Documents",
+            mineType = "",
+            size = 0L,
+            createdDate = 0L,
+            updatedDate = 0L,
+            protocol = FileProtocol.Local,
+            protocolId = ""
+        ),
+        onClick = {},
+        onFixed = {},
+        onRemove = {},
+        isSelectionMode = true,
+        isSelected = false
     )
 }
 

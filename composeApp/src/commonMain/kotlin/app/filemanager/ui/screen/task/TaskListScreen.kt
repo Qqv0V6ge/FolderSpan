@@ -21,9 +21,9 @@ import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.toIcon
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.pushSafe
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.TaskInfoDialog
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.dialog.TaskInfoDialog
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import cafe.adriel.voyager.core.screen.Screen

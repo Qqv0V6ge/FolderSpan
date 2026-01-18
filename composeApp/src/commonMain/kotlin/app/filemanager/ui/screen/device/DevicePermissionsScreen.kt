@@ -19,11 +19,11 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.db.DevicePermission
 import app.filemanager.exception.EmptyDataException
-import app.filemanager.ui.components.FileSelector
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.GridListFabPadding
-import app.filemanager.ui.components.SearchDialog
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.ui.components.dialog.SearchDialog
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DevicePermissionState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.FileUtils

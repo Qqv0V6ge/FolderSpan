@@ -18,9 +18,9 @@ import app.filemanager.data.main.Share
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.SearchDialog
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.dialog.SearchDialog
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState

@@ -18,10 +18,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.getFileFilterType
 import app.filemanager.extensions.getExtensions
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.GridListFabPadding
-import app.filemanager.ui.components.TextFieldDialog
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.ui.components.dialog.TextFieldDialog
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.utils.VerificationUtils
 import cafe.adriel.voyager.core.screen.Screen

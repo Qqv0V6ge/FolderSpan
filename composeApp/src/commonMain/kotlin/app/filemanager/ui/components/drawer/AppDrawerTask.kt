@@ -15,7 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.toIcon
-import app.filemanager.ui.components.TaskInfoDialog
+import app.filemanager.ui.components.dialog.TaskInfoDialog
 import app.filemanager.ui.screen.task.TaskListScreen
 import app.filemanager.ui.screen.task.TaskResultScreen
 import app.filemanager.ui.state.main.MainState

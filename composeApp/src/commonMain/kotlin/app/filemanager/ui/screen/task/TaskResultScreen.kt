@@ -16,9 +16,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.ui.components.ErrorEmptyData
-import app.filemanager.ui.components.HighlightedText
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.error.ErrorEmptyData
+import app.filemanager.ui.components.text.HighlightedText
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState

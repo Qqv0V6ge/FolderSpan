@@ -16,10 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.db.FileFilter
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.GridListFabPadding
-import app.filemanager.ui.components.TextFieldDialog
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.ui.components.dialog.TextFieldDialog
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.utils.VerificationUtils
 import cafe.adriel.voyager.core.screen.Screen

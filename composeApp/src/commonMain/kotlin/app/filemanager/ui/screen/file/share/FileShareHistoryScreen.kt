@@ -14,10 +14,10 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileShareHistory
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
-import app.filemanager.ui.components.GridList
+import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.fileshare.FileShareHistoryDetailDialog
 import app.filemanager.ui.components.fileshare.FileShareHistoryListItem
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait

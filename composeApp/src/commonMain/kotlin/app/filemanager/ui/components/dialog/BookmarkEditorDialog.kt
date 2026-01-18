@@ -1,4 +1,4 @@
-package app.filemanager.ui.components.bookmark
+package app.filemanager.ui.components.dialog
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,11 +12,12 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.DiskBase
-import app.filemanager.ui.components.EditableExposedDropdownMenu
-import app.filemanager.ui.components.FileSelector
+import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
+import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.displayName
 import app.filemanager.utils.PathUtils
+
 // 书签编辑弹窗（支持选择路径与类型）
 @Composable
 fun BookmarkEditorDialog(

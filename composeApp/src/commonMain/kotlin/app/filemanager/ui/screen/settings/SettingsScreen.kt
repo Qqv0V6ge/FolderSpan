@@ -11,8 +11,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.scaffold.AppScaffold
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow

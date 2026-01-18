@@ -10,7 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import app.filemanager.ui.components.AppDrawer
+import app.filemanager.ui.components.drawer.AppDrawer
 import app.filemanager.ui.navigator.HomeNavigator
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.WindowSizeClass

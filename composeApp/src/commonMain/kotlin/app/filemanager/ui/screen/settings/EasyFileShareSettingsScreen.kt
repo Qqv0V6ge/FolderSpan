@@ -11,10 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.service.http.server.HttpShareServerMode
-import app.filemanager.ui.components.FileSelector
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.TextFieldDialog
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.dialog.TextFieldDialog
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils

@@ -17,11 +17,11 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.Device
 import app.filemanager.data.main.Local
 import app.filemanager.exception.EmptyDataException
-import app.filemanager.ui.components.GridList
-import app.filemanager.ui.components.GridListFabPadding
-import app.filemanager.ui.components.bookmark.BookmarkEditorDialog
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.ui.components.dialog.BookmarkEditorDialog
 import app.filemanager.ui.components.bookmark.BookmarkListItem
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.*
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator

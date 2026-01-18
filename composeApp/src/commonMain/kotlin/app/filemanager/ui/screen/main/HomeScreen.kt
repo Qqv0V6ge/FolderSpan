@@ -21,8 +21,14 @@ import app.filemanager.data.file.toIcon
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.Share
 import app.filemanager.extensions.parsePath
-import app.filemanager.ui.components.*
-import app.filemanager.ui.components.AppScaffold
+import app.filemanager.ui.components.appbar.AppBarPath
+import app.filemanager.ui.components.dialog.FileType
+import app.filemanager.ui.components.dialog.FileWarningOperationDialog
+import app.filemanager.ui.components.dialog.TextFieldDialog
+import app.filemanager.ui.components.dialog.TextFieldWithTypeDialog
+import app.filemanager.ui.components.file.FileBottomAppMenu
+import app.filemanager.ui.components.file.FileIcon
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.notification.isRequestNotification
 import app.filemanager.ui.screen.file.FileScreen
 import app.filemanager.ui.state.file.FileFilterState

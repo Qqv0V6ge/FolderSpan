@@ -1,4 +1,4 @@
-package app.filemanager.ui.components
+package app.filemanager.ui.components.appbar
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
