@@ -25,6 +25,7 @@ import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.timestampToSyncDate
 import app.filemanager.extensions.timestampToYMDHM
 import app.filemanager.ui.state.file.FileShareStatus
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 @Composable
 fun FileShareHistoryListItem(
@@ -317,4 +318,61 @@ fun FileShareHistoryLabeledText(label: String, value: String?) {
             )
         }
     }
+}
+
+private fun sampleFileShareHistory(): FileShareHistory {
+    return FileShareHistory(
+        id = 1L,
+        fileName = "report.pdf",
+        filePath = "/Documents/report.pdf",
+        fileSize = 2_048_000,
+        isDirectory = false,
+        isOutgoing = true,
+        timestamp = 0L,
+        status = FileShareStatus.COMPLETED,
+        errorMessage = null,
+        savePath = "/Downloads/report.pdf",
+        sourceDeviceId = "device-a",
+        sourceDeviceName = "Pixel",
+        sourceDeviceType = app.filemanager.data.main.DeviceType.Android,
+        targetDeviceId = "device-b",
+        targetDeviceName = "Mac",
+        targetDeviceType = app.filemanager.data.main.DeviceType.JVM
+    )
+}
+
+@Preview
+@Composable
+private fun FileShareHistoryListItemPreview() {
+    FileShareHistoryListItem(
+        history = sampleFileShareHistory(),
+        onDelete = {}
+    )
+}
+
+@Preview
+@Composable
+private fun FileShareHistoryDetailDialogPreview() {
+    FileShareHistoryDetailDialog(
+        history = sampleFileShareHistory(),
+        onDismiss = {}
+    )
+}
+
+@Preview
+@Composable
+private fun FileShareHistoryDetailSectionPreview() {
+    FileShareHistoryDetailSection(
+        title = "文件信息",
+        icon = Icons.Default.Description
+    ) {
+        FileShareHistoryLabeledText("文件名", "report.pdf")
+        FileShareHistoryLabeledText("大小", "2.0 MB")
+    }
+}
+
+@Preview
+@Composable
+private fun FileShareHistoryLabeledTextPreview() {
+    FileShareHistoryLabeledText("路径", "/Documents/report.pdf")
 }

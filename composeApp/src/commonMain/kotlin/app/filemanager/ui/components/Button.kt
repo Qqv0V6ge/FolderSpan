@@ -25,6 +25,7 @@ import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 /**
  * 一个用于显示排序选项的组合按钮组件。
@@ -206,4 +207,10 @@ fun IpsButton() {
             }
         }
     }
+}
+
+@Preview
+@Composable
+private fun SortButtonPreview() {
+    SortButton(sortType = FileFilterSort.NameAsc, onUpdateSort = { _ -> })
 }

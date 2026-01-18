@@ -18,6 +18,7 @@ import app.filemanager.extensions.getIcon
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.NetworkState
 import org.koin.compose.koinInject
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 
 @Composable
@@ -225,5 +226,25 @@ fun DeskNetworkMenuButton(
         items = networks,
         onSelect = onSelect,
         onDismissRequest = onDismissRequest
+    )
+}
+
+@Preview
+@Composable
+private fun DeskNetworkMenuButtonPreview() {
+    DeskNetworkMenuButton(
+        expanded = true,
+        networks = listOf(
+            Network(
+                name = "NAS",
+                pathSeparator = "/",
+                protocol = NetworkProtocol.SMB.name,
+                host = "192.168.0.10",
+                username = "user",
+                password = "pass"
+            )
+        ),
+        onSelect = { _ -> },
+        onDismissRequest = { _ -> }
     )
 }

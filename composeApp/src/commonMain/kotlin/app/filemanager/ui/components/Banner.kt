@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 @Composable
 fun MaterialBanner(
@@ -89,4 +90,15 @@ fun MaterialBanner(
             }
         }
     }
+}
+
+@Preview
+@Composable
+private fun MaterialBannerPreview() {
+    MaterialBanner(
+        title = "同步完成",
+        message = "已成功同步 12 个文件",
+        onActionClick = {},
+        onDismiss = {}
+    )
 }

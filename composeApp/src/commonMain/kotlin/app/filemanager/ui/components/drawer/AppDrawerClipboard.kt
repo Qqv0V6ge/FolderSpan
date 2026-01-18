@@ -47,6 +47,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 @Stable
 internal class ClipboardOpenState(
@@ -219,6 +220,45 @@ internal fun ClipboardPathDialog(
                 Text("取消")
             }
         }
+    )
+}
+
+@Preview
+@Composable
+private fun ClipboardPathDialogPreview() {
+    ClipboardPathDialog(
+        candidates = listOf(
+            ClipboardPathCandidate(
+                displayPath = "/Documents/Work",
+                openPath = "/Documents/Work",
+                fileInfo = FileSimpleInfo(
+                    name = "Work",
+                    isDirectory = true,
+                    isHidden = false,
+                    path = "/Documents/Work",
+                    mineType = "",
+                    size = 0,
+                    createdDate = 0,
+                    updatedDate = 0
+                )
+            ),
+            ClipboardPathCandidate(
+                displayPath = "/Downloads",
+                openPath = "/Downloads",
+                fileInfo = FileSimpleInfo(
+                    name = "Downloads",
+                    isDirectory = true,
+                    isHidden = false,
+                    path = "/Downloads",
+                    mineType = "",
+                    size = 0,
+                    createdDate = 0,
+                    updatedDate = 0
+                )
+            )
+        ),
+        onSelect = { _ -> },
+        onDismiss = {}
     )
 }
 

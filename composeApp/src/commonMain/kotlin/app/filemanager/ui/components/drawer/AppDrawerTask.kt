@@ -23,7 +23,6 @@ import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.utils.WindowSizeClass
 import org.koin.compose.koinInject
-
 @Composable
 fun AppDrawerTask() {
     val taskState = koinInject<TaskState>()

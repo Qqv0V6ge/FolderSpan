@@ -33,7 +33,6 @@ import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDrawer() {

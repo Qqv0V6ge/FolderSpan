@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
@@ -19,6 +21,7 @@ import app.filemanager.extensions.isConnectionException
 import app.filemanager.utils.WindowSizeClass
 import app.filemanager.utils.calculateWindowSizeClass
 import kotlinx.coroutines.CancellationException
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 // 默认的浮动按钮占位高度（56dp 按钮高度 + 32dp 上下间距）
 val GridListFabPadding = 88.dp
@@ -59,6 +62,18 @@ fun GridList(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Spacer(Modifier.height(floatingActionButtonPadding))
                 }
+            }
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun GridListPreview() {
+    GridList {
+        items(3) {
+            TextButton({}){
+                Text("Item")
             }
         }
     }

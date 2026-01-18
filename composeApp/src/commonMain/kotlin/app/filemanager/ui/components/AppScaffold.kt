@@ -23,7 +23,6 @@ import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.NotificationType
 import org.koin.compose.koinInject
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppScaffold(

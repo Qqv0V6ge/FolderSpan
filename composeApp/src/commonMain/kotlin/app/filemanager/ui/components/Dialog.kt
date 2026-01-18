@@ -37,6 +37,7 @@ import app.filemanager.ui.state.file.FileOperationType
 import app.filemanager.ui.state.file.FileState
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 
 // 文件信息弹窗（大小统计与详情展示）
@@ -761,4 +762,53 @@ private fun FileWarningDialogItem(newFile: FileSimpleInfo) {
             style = MaterialTheme.typography.bodySmall
         )
     }
+}
+
+@Preview
+@Composable
+private fun RemoteOpenConfirmDialogPreview() {
+    RemoteOpenConfirmDialog(
+        onConfirm = { _ -> },
+        onCancel = { _ -> }
+    )
+}
+
+@Preview
+@Composable
+private fun TextFieldDialogPreview() {
+    TextFieldDialog(
+        title = "输入名称",
+        label = "名称",
+        initText = "新建文件夹",
+        onCancel = { _ -> }
+    )
+}
+
+@Preview
+@Composable
+private fun TextFieldWithTypeDialogPreview() {
+    TextFieldWithTypeDialog(
+        title = "新建",
+        label = "名称",
+        initText = "示例",
+        onConfirm = { _, _ -> },
+        onCancel = {}
+    )
+}
+
+@Preview
+@Composable
+private fun FileWarningDialogItemPreview() {
+    FileWarningDialogItem(
+        FileSimpleInfo(
+            name = "photo.png",
+            isDirectory = false,
+            isHidden = false,
+            path = "/Pictures/photo.png",
+            mineType = ".png",
+            size = 2048,
+            createdDate = 0,
+            updatedDate = 0
+        )
+    )
 }

@@ -30,7 +30,6 @@ import app.filemanager.utils.PathUtils
 import app.filemanager.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-
 /**
  * 文件选择器组件，用于浏览和选择文件/文件夹
  *

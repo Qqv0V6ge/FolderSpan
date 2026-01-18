@@ -33,7 +33,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import qrcode.QRCode
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FileShareLinkCard(

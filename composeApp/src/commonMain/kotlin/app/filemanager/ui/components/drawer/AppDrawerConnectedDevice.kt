@@ -29,7 +29,6 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-
 @Composable
 fun AppDrawerConnectedDevice() {
     val mainState = koinInject<MainState>()

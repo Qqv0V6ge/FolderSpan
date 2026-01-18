@@ -24,7 +24,6 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.DrawerState
 import org.koin.compose.koinInject
-
 @Composable
 fun AppDrawerShare() {
     val deviceState = koinInject<DeviceState>()

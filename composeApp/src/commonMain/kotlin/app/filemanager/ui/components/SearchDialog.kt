@@ -20,6 +20,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.ImeAction
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 /**
  * 通用的搜索弹窗组件，用于替换各页面重复的对话框实现。
@@ -96,5 +97,19 @@ fun SearchDialog(
                 }
             }
         }
+    )
+}
+
+@Preview
+@Composable
+private fun SearchDialogPreview() {
+    SearchDialog(
+        title = "搜索",
+        query = "report",
+        onQueryChange = { _ -> },
+        onConfirm = {},
+        onDismissRequest = {},
+        label = "关键字",
+        placeholder = "输入文件名"
     )
 }

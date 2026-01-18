@@ -13,14 +13,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 // 空数据错误
+@Preview
 @Composable
 fun ErrorEmptyData() {
     ErrorBase("找不到数据！")
 }
 
 // 连接错误
+@Preview
 @Composable
 fun ErrorConnection(message: String? = null) {
     ErrorBase(
@@ -46,4 +49,16 @@ fun ErrorBase(text: String, imageVector: ImageVector = Icons.Outlined.Info) {
             }
         }
     }
+}
+
+@Preview
+@Composable
+private fun ErrorBlockPreview() {
+    ErrorBlock("权限受限，无法访问")
+}
+
+@Preview
+@Composable
+private fun ErrorBasePreview() {
+    ErrorBase("出现异常，请稍后重试")
 }

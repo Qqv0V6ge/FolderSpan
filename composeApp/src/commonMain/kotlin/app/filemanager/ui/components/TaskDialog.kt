@@ -18,7 +18,6 @@ import app.filemanager.ui.state.main.TaskState
 import app.filemanager.utils.scrollToAfterFrame
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
-
 @Composable
 fun TaskInfoDialog(
     task: Task,

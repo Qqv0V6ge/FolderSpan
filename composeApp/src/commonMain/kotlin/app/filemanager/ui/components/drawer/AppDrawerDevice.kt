@@ -36,7 +36,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-
 // 通用的设备状态更新函数
 private fun updateDeviceStateAndConnect(
     fileState: FileState,

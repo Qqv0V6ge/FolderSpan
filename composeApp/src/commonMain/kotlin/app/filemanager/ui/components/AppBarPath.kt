@@ -32,6 +32,7 @@ import app.filemanager.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 
 @Composable
@@ -304,6 +305,42 @@ private fun RenderPathSwitch(
             }
         }
     }
+}
+
+@Preview
+@Composable
+private fun RenderPathSwitchPreview() {
+    RenderPathSwitch(
+        name = "Documents",
+        fileInfos = listOf(
+            FileSimpleInfo(
+                name = "Work",
+                description = "",
+                isDirectory = true,
+                isHidden = false,
+                path = "/Documents/Work",
+                mineType = "",
+                size = 0,
+                createdDate = 0,
+                updatedDate = 0
+            ),
+            FileSimpleInfo(
+                name = "Personal",
+                description = "",
+                isDirectory = true,
+                isHidden = false,
+                path = "/Documents/Personal",
+                mineType = "",
+                size = 0,
+                createdDate = 0,
+                updatedDate = 0
+            )
+        ),
+        selected = false,
+        onClick = {},
+        onSelected = { _ -> },
+        leadingIcon = { Icon(Icons.Default.Folder, null) }
+    )
 }
 
 private const val PATH_SWITCH_LABEL_MAX_CHARS = 24

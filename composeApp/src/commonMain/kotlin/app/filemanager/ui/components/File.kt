@@ -34,6 +34,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 
 @Composable
@@ -402,6 +403,7 @@ fun FileBottomAppMenu(
     )
 }
 
+@Preview
 @Composable
 fun FileMenu(
     paste: Boolean = true,
@@ -621,4 +623,26 @@ fun FileFavoriteCardMenu(
                 })
         }
     }
+}
+
+@Preview
+@Composable
+private fun FileFavoriteCardMenuPreview() {
+    FileFavoriteCardMenu(
+        favorite = FileFavorite(
+            id = 1L,
+            name = "Documents",
+            isDirectory = true,
+            isFixed = false,
+            path = "/Documents",
+            mineType = "",
+            size = 0L,
+            createdDate = 0L,
+            updatedDate = 0L,
+            protocol = FileProtocol.Local,
+            protocolId = ""
+        ),
+        onFixed = {},
+        onRemove = {}
+    )
 }

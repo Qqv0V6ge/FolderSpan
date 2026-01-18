@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.window.PopupProperties
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -169,4 +170,28 @@ fun EditableExposedOutlinedDropdownMenu(
             }
         }
     }
+}
+
+@Preview
+@Composable
+private fun EditableExposedDropdownMenuPreview() {
+    var value by remember { mutableStateOf("选项 1") }
+    EditableExposedDropdownMenu(
+        options = listOf("选项 1", "选项 2", "选项 3"),
+        value = value,
+        onValueChange = { value = it },
+        label = { Text("选择") }
+    )
+}
+
+@Preview
+@Composable
+private fun EditableExposedOutlinedDropdownMenuPreview() {
+    var value by remember { mutableStateOf("选项 1") }
+    EditableExposedOutlinedDropdownMenu(
+        options = listOf("选项 1", "选项 2", "选项 3"),
+        value = value,
+        onValueChange = { value = it },
+        label = { Text("选择") }
+    )
 }
