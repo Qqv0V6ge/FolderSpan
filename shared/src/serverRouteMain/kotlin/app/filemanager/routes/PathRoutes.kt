@@ -7,7 +7,6 @@ import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.service.data.*
 import app.filemanager.plugins.*
 import app.filemanager.ui.state.device.DeviceCertificateState
-import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.SymmetricCrypto
@@ -57,7 +56,6 @@ fun Route.pathRoutes(): KoinComponent {
 
                         // 使用respondBytesWriter流式返回二进制数据
                         call.respondBytesWriter(contentType = ContentType.Application.OctetStream) {
-                            var isFirst = false
                             PathUtils.traverse(request.path).collect { fileAndFolder ->
                                 val result = if (fileAndFolder.isFailure) {
                                     emptyMap()
@@ -65,13 +63,6 @@ fun Route.pathRoutes(): KoinComponent {
                                     mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
                                         val files: MutableList<FileSimpleInfo> = mutableListOf()
                                         files.addAll(fileAndFolder.getOrDefault(listOf()))
-                                        if (!isFirst) {
-                                            val fileResult = FileUtils.getFile(request.path)
-                                            if (fileResult.isSuccess) {
-                                                fileResult.getOrNull()?.let { files.add(it) }
-                                            }
-                                            isFirst = true
-                                        }
                                         files.forEach { fileSimpleInfo ->
                                             val key = if (fileSimpleInfo.protocol == FileProtocol.Local)
                                                 Pair(FileProtocol.Device, settings.getString("deviceId", ""))
