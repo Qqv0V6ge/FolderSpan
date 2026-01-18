@@ -73,7 +73,9 @@ fun String.isPrivateIPAddress(): Boolean {
 }
 
 fun String.pathLevel(): Int {
-    return this.trim('/').split('/').size
+    val normalized = this.replace('\\', '/').trim('/')
+    if (normalized.isEmpty()) return 1
+    return normalized.split('/').size
 }
 
 fun String.parentPath(separator: String): String {

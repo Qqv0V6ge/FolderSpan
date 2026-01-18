@@ -355,6 +355,20 @@ class FileState : KoinComponent {
                 return true
             }
 
+            fun shouldSkipDirectory(
+                path: String,
+                separator: String,
+                failedPaths: Set<String>
+            ): Boolean {
+                if (failedPaths.isEmpty()) return false
+                val normalizedPath = normalizePath(path, separator)
+                val prefix = if (normalizedPath == separator) normalizedPath else normalizedPath + separator
+                return failedPaths.any { failed ->
+                    val normalizedFailed = normalizePath(failed, separator)
+                    normalizedFailed == normalizedPath || normalizedFailed.startsWith(prefix)
+                }
+            }
+
             val fileInfos = mutableListOf<FileSimpleInfo>()
             var successCount = 0
             var failureCount = 0
@@ -385,6 +399,7 @@ class FileState : KoinComponent {
                             } else {
                                 failureCount++
                                 onFailure()
+                                LogKit.e("删除失败: ${file.path}", deleteFile.exceptionOrNull())
                                 taskState.putResult(
                                     task,
                                     file.path,
@@ -480,12 +495,17 @@ class FileState : KoinComponent {
 
                         for (file in sortedFiles) {
                             if (!ensureRunning()) return@taskRun
-                            if (file.isDirectory && deleteFailureFilePaths.contains(file.path)) {
+                            if (file.isDirectory && shouldSkipDirectory(
+                                    file.path,
+                                    desk.pathSeparator,
+                                    deleteFailureFilePaths
+                                )
+                            ) {
                                 continue
                             }
                             deleteFileInternal(
                                 file = file,
-                                onFailure = { }
+                                onFailure = { deleteFailureFilePaths.add(file.path) }
                             )
                         }
 
@@ -528,6 +548,7 @@ class FileState : KoinComponent {
                                     } else {
                                         onFailure(file)
                                         failureCount++
+                                        LogKit.e("远程设备删除失败: ${file.path}")
                                     }
                                 }
                                 if (results.size > files.size) {
@@ -544,6 +565,7 @@ class FileState : KoinComponent {
                                 files.forEach { file ->
                                     if (!ensureRunning()) throw CancellationException("task cancelled")
                                     onFailure(file)
+                                    LogKit.e("远程设备删除失败: ${file.path}")
                                 }
                                 failureCount += files.size
                             }
@@ -637,17 +659,18 @@ class FileState : KoinComponent {
                                 .thenByDescending { it.path.pathLevel() })
 
                         for (chunk in sortedFiles.chunked(50)) {
-                            val filter = chunk.filter { !(it.isDirectory && deleteFailureFilePaths.contains(it.path)) }
+                            val filter = chunk.filter { file ->
+                                !(file.isDirectory && shouldSkipDirectory(
+                                    file.path,
+                                    desk.pathSeparator,
+                                    deleteFailureFilePaths
+                                ))
+                            }
                             if (filter.isEmpty()) continue
                             deleteFileInternal(
                                 files = filter,
                                 onFailure = { file ->
-                                    deleteFailureFilePaths.add(
-                                        file.path.replaceLast(
-                                            "${desk.pathSeparator}${file.name}",
-                                            ""
-                                        )
-                                    )
+                                    deleteFailureFilePaths.add(file.path)
                                 }
                             )
                         }
