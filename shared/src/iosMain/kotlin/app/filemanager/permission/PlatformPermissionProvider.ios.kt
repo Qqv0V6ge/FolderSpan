@@ -55,7 +55,7 @@ actual object PlatformPermissionProvider {
         }
 }
 
-private fun Int.toPermissionStatus(): PermissionStatus = when (this) {
+private fun Long.toPermissionStatus(): PermissionStatus = when (this) {
     UNAuthorizationStatusAuthorized -> PermissionStatus.Granted
     UNAuthorizationStatusProvisional -> PermissionStatus.Granted
     UNAuthorizationStatusEphemeral -> PermissionStatus.Granted
