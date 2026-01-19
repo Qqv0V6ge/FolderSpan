@@ -86,8 +86,7 @@ fun AppScaffold(
                         floatingActionButton()
                     }
                     if (showBanner) {
-                        val bannerNotification = latestUnread!!
-                        val iconTint = when (bannerNotification.type) {
+                        val iconTint = when (latestUnread.type) {
                             NotificationType.Info -> MaterialTheme.colorScheme.primary
                             NotificationType.Warning -> MaterialTheme.colorScheme.tertiary
                             NotificationType.Error -> MaterialTheme.colorScheme.error
@@ -105,16 +104,16 @@ fun AppScaffold(
                             }
                             MaterialBanner(
                                 modifier = bannerModifier,
-                                title = bannerNotification.title,
-                                message = bannerNotification.message,
-                                icon = bannerNotification.getIcon(),
+                                title = latestUnread.title,
+                                message = latestUnread.message,
+                                icon = latestUnread.getIcon(),
                                 iconTint = iconTint,
                                 iconBackground = iconTint.copy(alpha = 0.2f),
                                 onActionClick = {
-                                    mainState.requestOpenScreen(NotificationDetailScreen(bannerNotification))
+                                    mainState.requestOpenScreen(NotificationDetailScreen(latestUnread))
                                 },
                                 onDismiss = {
-                                    ignoredBannerIds = ignoredBannerIds + bannerNotification.id
+                                    ignoredBannerIds = ignoredBannerIds + latestUnread.id
                                 }
                             )
                         }

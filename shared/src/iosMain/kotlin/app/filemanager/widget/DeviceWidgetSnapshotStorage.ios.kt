@@ -3,8 +3,8 @@ package app.filemanager.widget
 import platform.Foundation.NSUserDefaults
 
 actual object DeviceWidgetSnapshotStorage {
-    private val defaults: NSUserDefaults = NSUserDefaults(suiteName = DeviceWidgetConstants.IOS_APP_GROUP_ID)
-        ?: NSUserDefaults.standardUserDefaults
+    private val defaults: NSUserDefaults =
+        NSUserDefaults(suiteName = DeviceWidgetConstants.IOS_APP_GROUP_ID)
 
     actual fun readSnapshotJson(): String? {
         return defaults.stringForKey(DeviceWidgetConstants.SNAPSHOT_STORAGE_KEY)
@@ -20,4 +20,3 @@ actual object DeviceWidgetSnapshotStorage {
         defaults.synchronize()
     }
 }
-

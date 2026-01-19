@@ -73,7 +73,7 @@ actual object LocalNotifier {
     }
 
     private fun logError(message: String, error: NSError) {
-        val details = error.localizedDescription ?: error.description
+        val details = error.localizedDescription
         LogKit.w("$message: $details")
     }
 

@@ -8,12 +8,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -568,7 +568,7 @@ fun TextFieldWithTypeDialog(
                                 imageVector = if (selectedType == FileType.FILE) {
                                     Icons.Default.Check
                                 } else {
-                                    Icons.Outlined.InsertDriveFile
+                                    Icons.AutoMirrored.Outlined.InsertDriveFile
                                 },
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
