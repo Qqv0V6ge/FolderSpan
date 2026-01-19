@@ -44,6 +44,11 @@ class SettingsScreen : Screen {
                 subtitle = "配置快捷分享服务设置",
                 onClick = { navigator.push(EasyFileShareSettingsScreen()) }
             ),
+            SettingItem(
+                title = "目录",
+                subtitle = "查看系统与应用目录路径",
+                onClick = { navigator.push(DirectoriesSettingsScreen()) }
+            ),
         ).toMutableList()
 
         if (permissions.isNotEmpty()) {
