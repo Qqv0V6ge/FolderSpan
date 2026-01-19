@@ -91,7 +91,8 @@ class PermissionSettingsScreen : Screen {
                             PlatformPermissionProvider.request(permission) { result ->
                                 statusMap[permission.id] = result
                             }
-                        }
+                        },
+                        onOpenSettings = { PlatformPermissionProvider.openSettings(permission) }
                     )
                 }
             }
@@ -108,12 +109,17 @@ private data class PermissionDisplay(
 private fun PermissionListItem(
     permission: PlatformPermission,
     status: PermissionStatus,
-    onRequest: () -> Unit
+    onRequest: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val display = permissionDisplay(permission)
     val action = permission.action
-    val actionLabel = permissionActionLabel(action)
-    val actionEnabled = action != PermissionAction.None && status != PermissionStatus.Granted
+    val actionConfig = permissionActionConfig(
+        action = action,
+        status = status,
+        onRequest = onRequest,
+        onOpenSettings = onOpenSettings
+    )
 
     ListItem(
         headlineContent = { Text(display.title) },
@@ -129,9 +135,9 @@ private fun PermissionListItem(
             }
         },
         trailingContent = {
-            if (action != PermissionAction.None) {
-                TextButton(onClick = onRequest, enabled = actionEnabled) {
-                    Text(actionLabel)
+            actionConfig?.let { config ->
+                TextButton(onClick = config.onClick, enabled = config.enabled) {
+                    Text(config.label)
                 }
             }
         },
@@ -152,16 +158,52 @@ private fun permissionDisplay(permission: PlatformPermission): PermissionDisplay
         title = "通知权限",
         description = "用于显示设备连接、分享与后台状态提示"
     )
+    PermissionIds.BatteryOptimization -> PermissionDisplay(
+        title = "电池优化",
+        description = "允许忽略电池优化以保持后台稳定运行"
+    )
+    PermissionIds.Shizuku -> PermissionDisplay(
+        title = "Shizuku 权限",
+        description = "用于通过 Shizuku 执行受限的文件管理操作"
+    )
     else -> PermissionDisplay(
         title = permission.id,
         description = "未知权限"
     )
 }
 
-private fun permissionActionLabel(action: PermissionAction): String = when (action) {
-    PermissionAction.Request -> "请求"
-    PermissionAction.OpenSettings -> "前往设置"
-    PermissionAction.None -> ""
+private data class PermissionActionConfig(
+    val label: String,
+    val enabled: Boolean,
+    val onClick: () -> Unit
+)
+
+private fun permissionActionConfig(
+    action: PermissionAction,
+    status: PermissionStatus,
+    onRequest: () -> Unit,
+    onOpenSettings: () -> Unit
+): PermissionActionConfig? {
+    if (action == PermissionAction.None) {
+        return null
+    }
+    return when {
+        status == PermissionStatus.Granted -> PermissionActionConfig(
+            label = "关闭",
+            enabled = true,
+            onClick = onOpenSettings
+        )
+        action == PermissionAction.OpenSettings -> PermissionActionConfig(
+            label = "前往设置",
+            enabled = true,
+            onClick = onOpenSettings
+        )
+        else -> PermissionActionConfig(
+            label = "请求",
+            enabled = true,
+            onClick = onRequest
+        )
+    }
 }
 
 private fun permissionStatusLabel(status: PermissionStatus): String = when (status) {

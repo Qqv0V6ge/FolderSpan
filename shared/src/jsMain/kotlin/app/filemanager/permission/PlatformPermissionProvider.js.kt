@@ -1,6 +1,7 @@
 package app.filemanager.permission
 
 import app.filemanager.notification.JsNotification
+import kotlinx.browser.window
 
 actual object PlatformPermissionProvider {
     actual fun permissions(): List<PlatformPermission> =
@@ -38,6 +39,11 @@ actual object PlatformPermissionProvider {
             }
         )
     }
+
+    actual fun openSettings(permission: PlatformPermission) {
+        if (permission.id != PermissionIds.Notifications) return
+        window.open(NOTIFICATION_SETTINGS_URL, "_blank")
+    }
 }
 
 private fun isNotificationSupported(): Boolean =
@@ -52,3 +58,6 @@ private fun String.toPermissionStatus(): PermissionStatus = when (this) {
     "default" -> PermissionStatus.NotDetermined
     else -> PermissionStatus.Unsupported
 }
+
+private const val NOTIFICATION_SETTINGS_URL =
+    "https://support.google.com/chrome/answer/3220216?hl=zh-Hans"

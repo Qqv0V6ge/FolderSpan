@@ -9,4 +9,8 @@ actual object PlatformPermissionProvider {
     actual fun request(permission: PlatformPermission, onResult: (PermissionStatus) -> Unit) {
         onResult(PermissionStatus.Unsupported)
     }
+
+    actual fun openSettings(permission: PlatformPermission) {
+        // No-op on JVM.
+    }
 }

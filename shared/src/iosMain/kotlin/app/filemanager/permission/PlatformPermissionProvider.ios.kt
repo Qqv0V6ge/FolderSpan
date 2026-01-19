@@ -1,6 +1,9 @@
 package app.filemanager.permission
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import platform.Foundation.NSURL
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UserNotifications.UNAuthorizationOptionAlert
 import platform.UserNotifications.UNAuthorizationOptionBadge
 import platform.UserNotifications.UNAuthorizationOptionSound
@@ -36,6 +39,11 @@ actual object PlatformPermissionProvider {
         center.requestAuthorizationWithOptions(options) { granted, _ ->
             onResult(if (granted) PermissionStatus.Granted else PermissionStatus.Denied)
         }
+    }
+
+    actual fun openSettings(permission: PlatformPermission) {
+        val url = NSURL.URLWithString(UIApplicationOpenSettingsURLString) ?: return
+        UIApplication.sharedApplication.openURL(url)
     }
 
     private suspend fun notificationStatus(): PermissionStatus =

@@ -7,11 +7,17 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import app.filemanager.androidContext
+import app.filemanager.shizuku.ShizukuManager
+import app.filemanager.shizuku.ShizukuPermissionState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 actual object PlatformPermissionProvider {
     private var requester: AndroidPermissionRequester? = null
@@ -28,6 +34,10 @@ actual object PlatformPermissionProvider {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             add(PlatformPermission(PermissionIds.Notifications, PermissionAction.Request))
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            add(PlatformPermission(PermissionIds.BatteryOptimization, PermissionAction.Request))
+            add(PlatformPermission(PermissionIds.Shizuku, PermissionAction.Request))
+        }
     }
 
     actual suspend fun status(permission: PlatformPermission): PermissionStatus {
@@ -36,6 +46,8 @@ actual object PlatformPermissionProvider {
             PermissionIds.Storage -> storageStatus(context)
             PermissionIds.AllFilesAccess -> allFilesStatus()
             PermissionIds.Notifications -> notificationStatus(context)
+            PermissionIds.BatteryOptimization -> batteryOptimizationStatus(context)
+            PermissionIds.Shizuku -> shizukuStatus()
             else -> PermissionStatus.Unsupported
         }
     }
@@ -46,10 +58,17 @@ actual object PlatformPermissionProvider {
             PermissionIds.Storage -> storageStatus(context)
             PermissionIds.AllFilesAccess -> allFilesStatus()
             PermissionIds.Notifications -> notificationStatus(context)
+            PermissionIds.BatteryOptimization -> batteryOptimizationStatus(context)
+            PermissionIds.Shizuku -> shizukuStatus()
             else -> PermissionStatus.Unsupported
         }
         if (currentStatus == PermissionStatus.Granted || permission.action == PermissionAction.None) {
             onResult(currentStatus)
+            return
+        }
+
+        if (permission.id == PermissionIds.Shizuku) {
+            requestShizukuPermission(onResult)
             return
         }
 
@@ -63,8 +82,39 @@ actual object PlatformPermissionProvider {
             PermissionIds.Storage -> requester.requestStorage { onResult(storageStatus(context)) }
             PermissionIds.AllFilesAccess -> requester.requestAllFilesAccess { onResult(allFilesStatus()) }
             PermissionIds.Notifications -> requester.requestNotifications { onResult(notificationStatus(context)) }
+            PermissionIds.BatteryOptimization -> requester.requestBatteryOptimization {
+                onResult(batteryOptimizationStatus(context))
+            }
+            PermissionIds.Shizuku -> onResult(shizukuStatus())
             else -> onResult(PermissionStatus.Unsupported)
         }
+    }
+
+    actual fun openSettings(permission: PlatformPermission) {
+        val context = androidContext()
+        val intent = when (permission.id) {
+            PermissionIds.AllFilesAccess -> buildAllFilesAccessIntent(context)
+                ?: appDetailsIntent(context)
+            PermissionIds.Notifications -> notificationSettingsIntent(context)
+            PermissionIds.BatteryOptimization -> batteryOptimizationSettingsIntent(context)
+            PermissionIds.Storage,
+            PermissionIds.Shizuku -> appDetailsIntent(context)
+            else -> appDetailsIntent(context)
+        }
+        if (intent.resolveActivity(context.packageManager) == null) return
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }
+}
+
+private fun requestShizukuPermission(onResult: (PermissionStatus) -> Unit) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+        onResult(PermissionStatus.Unsupported)
+        return
+    }
+    CoroutineScope(Dispatchers.Main).launch {
+        runCatching { ShizukuManager.requestPermission() }
+        onResult(shizukuStatus())
     }
 }
 
@@ -72,6 +122,7 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
     private var storageCallback: (() -> Unit)? = null
     private var notificationCallback: (() -> Unit)? = null
     private var allFilesCallback: (() -> Unit)? = null
+    private var batteryOptimizationCallback: (() -> Unit)? = null
 
     private val storagePermissionLauncher =
         activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -89,6 +140,12 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
         activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             allFilesCallback?.invoke()
             allFilesCallback = null
+        }
+
+    private val batteryOptimizationPermissionLauncher =
+        activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            batteryOptimizationCallback?.invoke()
+            batteryOptimizationCallback = null
         }
 
     fun requestStorage(onResult: () -> Unit) {
@@ -132,6 +189,35 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
         allFilesCallback = onResult
         manageAllFilesPermissionLauncher.launch(intentToLaunch)
     }
+
+    fun requestBatteryOptimization(onResult: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            onResult()
+            return
+        }
+        val powerManager = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (powerManager.isIgnoringBatteryOptimizations(activity.packageName)) {
+            onResult()
+            return
+        }
+        val packageUri = Uri.parse("package:${activity.packageName}")
+        val requestIntent = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            packageUri
+        )
+        val fallbackIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        val intentToLaunch = when {
+            requestIntent.resolveActivity(activity.packageManager) != null -> requestIntent
+            fallbackIntent.resolveActivity(activity.packageManager) != null -> fallbackIntent
+            else -> null
+        }
+        if (intentToLaunch == null) {
+            onResult()
+            return
+        }
+        batteryOptimizationCallback = onResult
+        batteryOptimizationPermissionLauncher.launch(intentToLaunch)
+    }
 }
 
 private fun buildStoragePermissions(): Array<String> = buildList {
@@ -140,6 +226,52 @@ private fun buildStoragePermissions(): Array<String> = buildList {
         add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 }.distinct().toTypedArray()
+
+private fun appDetailsIntent(context: Context): Intent =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", context.packageName, null)
+    }
+
+private fun buildAllFilesAccessIntent(context: Context): Intent? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        return null
+    }
+    val packageUri = Uri.fromParts("package", context.packageName, null)
+    val manageAppIntent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    }
+    val manageAllIntent = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION).apply {
+        data = packageUri
+    }
+    return when {
+        manageAppIntent.resolveActivity(context.packageManager) != null -> manageAppIntent
+        manageAllIntent.resolveActivity(context.packageManager) != null -> manageAllIntent
+        else -> null
+    }
+}
+
+private fun notificationSettingsIntent(context: Context): Intent {
+    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        }
+    } else {
+        appDetailsIntent(context)
+    }
+    return intent
+}
+
+private fun batteryOptimizationSettingsIntent(context: Context): Intent {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+        return appDetailsIntent(context)
+    }
+    val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+    return if (intent.resolveActivity(context.packageManager) != null) {
+        intent
+    } else {
+        appDetailsIntent(context)
+    }
+}
 
 private fun storageStatus(context: Context): PermissionStatus {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
@@ -180,4 +312,23 @@ private fun allFilesStatus(): PermissionStatus {
     } else {
         PermissionStatus.Denied
     }
+}
+
+private fun batteryOptimizationStatus(context: Context): PermissionStatus {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+        return PermissionStatus.Unsupported
+    }
+    val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    return if (powerManager.isIgnoringBatteryOptimizations(context.packageName)) {
+        PermissionStatus.Granted
+    } else {
+        PermissionStatus.Denied
+    }
+}
+
+private fun shizukuStatus(): PermissionStatus = when (ShizukuManager.permissionState.value) {
+    ShizukuPermissionState.Granted -> PermissionStatus.Granted
+    ShizukuPermissionState.Denied -> PermissionStatus.Denied
+    ShizukuPermissionState.ServiceMissing -> PermissionStatus.Unsupported
+    ShizukuPermissionState.Unsupported -> PermissionStatus.Unsupported
 }

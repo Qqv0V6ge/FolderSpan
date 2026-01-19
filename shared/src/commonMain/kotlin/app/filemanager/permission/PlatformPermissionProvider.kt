@@ -22,10 +22,13 @@ object PermissionIds {
     const val Storage = "storage"
     const val AllFilesAccess = "all_files_access"
     const val Notifications = "notifications"
+    const val BatteryOptimization = "battery_optimization"
+    const val Shizuku = "shizuku"
 }
 
 expect object PlatformPermissionProvider {
     fun permissions(): List<PlatformPermission>
     suspend fun status(permission: PlatformPermission): PermissionStatus
     fun request(permission: PlatformPermission, onResult: (PermissionStatus) -> Unit)
+    fun openSettings(permission: PlatformPermission)
 }
