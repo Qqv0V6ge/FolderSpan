@@ -134,7 +134,7 @@ class FileShareSettingsScreen() : Screen {
 
                     DeviceConnectType.PERMANENTLY_BANNED -> Badge(
                         containerColor = MaterialTheme.colorScheme.error
-                    ) { Text("自动拒绝") }
+                    ) { Text("始终拒绝") }
 
                     else -> {}
                 }
@@ -195,7 +195,7 @@ class FileShareSettingsScreen() : Screen {
                                 editedDevice = editedDevice.copy(connectionType = DeviceConnectType.PERMANENTLY_BANNED)
                             },
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        ) { Text("自动拒绝") }
+                        ) { Text("始终拒绝") }
                     }
 
                     Spacer(Modifier.height(16.dp))

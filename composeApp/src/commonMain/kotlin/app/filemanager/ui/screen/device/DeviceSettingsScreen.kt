@@ -42,7 +42,7 @@ import kotlin.time.Instant
 class DeviceSettingsScreen() : Screen {
     private val connectTypeNameMap = mapOf(
         AUTO_CONNECT to "自动同意",
-        PERMANENTLY_BANNED to "自动拒绝",
+        PERMANENTLY_BANNED to "始终拒绝",
         APPROVED to "等待授权",
     )
 
@@ -237,7 +237,7 @@ class DeviceSettingsScreen() : Screen {
                                     tint = colorScheme.error
                                 )
                                 Text(
-                                    text = "自动拒绝",
+                                    text = "始终拒绝",
                                     style = typography.bodySmall,
                                     color = colorScheme.error
                                 )
