@@ -21,13 +21,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.LinkedHashMap
+import androidx.core.net.toUri
 
 object SharedUriFileRegistry {
     private val cache = LinkedHashMap<Uri, List<FileSimpleInfo>>()
 
     fun put(uri: Uri, files: List<FileSimpleInfo>) {
+        val uniqueFiles = files.distinctBy { it.path }
         synchronized(cache) {
-            cache[uri] = files
+            cache[uri] = uniqueFiles
         }
     }
 
@@ -273,19 +275,20 @@ object ShareHandler {
      * 处理分享的文件列表 - 使用 Android 原生对话框
      */
     fun handleSharedFiles(activity: Activity, fileState: FileState, uris: List<Uri>) {
-        if (uris.isEmpty()) {
+        val uniqueUris = uris.distinctBy { it.toString() }
+        if (uniqueUris.isEmpty()) {
             Toast.makeText(activity, "没有可处理的文件", Toast.LENGTH_SHORT).show()
             return
         }
 
-        if (uris.size == 1) {
-            handleOpenFile(activity, fileState, uris.first())
+        if (uniqueUris.size == 1) {
+            handleOpenFile(activity, fileState, uniqueUris.first())
             return
         }
 
         CoroutineScope(Dispatchers.Main).launch {
             val sharedFiles = withContext(Dispatchers.IO) {
-                uris.mapNotNull { uri ->
+                uniqueUris.mapNotNull { uri ->
                     val info = getFileInfoFromUri(activity.contentResolver, uri) ?: return@mapNotNull null
                     val now = System.currentTimeMillis()
                     FileSimpleInfo(
@@ -309,7 +312,7 @@ object ShareHandler {
                 return@launch
             }
 
-            val bundleUri = Uri.parse("share://bundle/${System.currentTimeMillis()}")
+            val bundleUri = "share://bundle/${System.currentTimeMillis()}".toUri()
             SharedUriFileRegistry.put(bundleUri, sharedFiles)
             fileState.updatePath(bundleUri.toString())
         }
