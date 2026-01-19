@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalWasmJsInterop::class)
+
 package app.filemanager.service
 
 import app.cash.sqldelight.Query

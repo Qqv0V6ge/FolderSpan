@@ -24,6 +24,7 @@ import app.filemanager.utils.WebInMemoryFileStore
 import kotlin.coroutines.resume
 import kotlin.js.JsAny
 import kotlin.js.definedExternally
+import kotlin.js.unsafeCast
 
 @Composable
 fun WebDropHandlerEffect() {
@@ -90,7 +91,7 @@ private suspend fun extractUploadBatch(dataTransfer: DataTransfer): UploadBatch 
     val files = mutableListOf<UploadFile>()
     val directories = mutableSetOf<String>()
     val items = dataTransfer.items
-    if (items != null && items.length > 0) {
+    if (items.length > 0) {
         extractFromItems(items, files, directories)
         if (files.isNotEmpty() || directories.isNotEmpty()) {
             return UploadBatch(files, directories)
@@ -98,7 +99,7 @@ private suspend fun extractUploadBatch(dataTransfer: DataTransfer): UploadBatch 
     }
 
     val fileList = dataTransfer.files
-    if (fileList != null && fileList.length > 0) {
+    if (fileList.length > 0) {
         for (index in 0 until fileList.length) {
             val file = fileList.item(index) ?: continue
             files.add(UploadFile(file, fileRelativePath(file)))
@@ -135,7 +136,7 @@ private suspend fun traverseEntry(
 ) {
     when {
         entry.isFile -> {
-            val fileEntry = entry as FileSystemFileEntry
+            val fileEntry = entry.asFileEntryOrNull() ?: return
             val file = fileEntry.readFile() ?: return
             val relativePath = joinRelativePath(parentPath, entry.name.ifBlank { file.name })
             files.add(UploadFile(file, relativePath))
@@ -145,7 +146,7 @@ private suspend fun traverseEntry(
             if (dirPath.isNotBlank()) {
                 directories.add(dirPath)
             }
-            val dirEntry = entry as FileSystemDirectoryEntry
+            val dirEntry = entry.asDirectoryEntryOrNull() ?: return
             val reader = dirEntry.createReader()
             val children = readAllEntries(reader)
             for (child in children) {
@@ -182,6 +183,12 @@ private suspend fun readEntries(reader: FileSystemDirectoryReader): Array<FileSy
             continuation.resume(emptyArray())
         })
     }
+
+private fun FileSystemEntry.asFileEntryOrNull() =
+    if (isFile) unsafeCast<FileSystemFileEntry>() else null
+
+private fun FileSystemEntry.asDirectoryEntryOrNull() =
+    if (isDirectory) unsafeCast<FileSystemDirectoryEntry>() else null
 
 internal expect fun fileSystemEntriesFromJs(value: JsAny?): Array<FileSystemEntry>
 

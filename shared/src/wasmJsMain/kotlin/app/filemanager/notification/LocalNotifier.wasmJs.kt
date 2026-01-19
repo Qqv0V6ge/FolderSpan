@@ -1,9 +1,8 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package app.filemanager.notification
 
 import kotlin.js.JsAny
-import kotlin.js.unsafeCast
 
 external interface JsNotificationOptions {
     var body: String?
@@ -18,6 +17,9 @@ external interface JsNotification {
 
 @JsFun("(title, options) => new Notification(title, options)")
 private external fun createNotification(title: String, options: JsNotificationOptions): JsNotification
+
+@JsFun("() => ({})")
+private external fun createNotificationOptions(): JsNotificationOptions
 
 @JsFun("() => typeof Notification !== 'undefined'")
 private external fun isNotificationSupported(): Boolean
@@ -57,9 +59,8 @@ actual object LocalNotifier {
         if (!isNotificationSupported()) return
         requestPermissionIfNeeded()
         if (notificationPermission() != PERMISSION_GRANTED) return
-        val options = js("({})").unsafeCast<JsNotificationOptions>().apply {
+        val options = createNotificationOptions().apply {
             this.body = body
-            this.data = payloadData
             this.tag = id.toString()
         }
         val notification = createNotification(title, options)
