@@ -6,5 +6,5 @@
 - [x] 1.5 Handle name collisions by overwriting existing entries in the target path.
 
 ## 2. Validation
-- [ ] 2.1 Manual: drop files on root and verify they appear in `/`.
-- [ ] 2.2 Manual: drop a folder while inside a subfolder and verify the structure is preserved under that path.
+- [x] 2.1 Manual: drop files on root and verify they appear in `/`.
+- [x] 2.2 Manual: drop a folder while inside a subfolder and verify the structure is preserved under that path.
