@@ -10,10 +10,12 @@ import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.extensions.filter
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneAwait
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -106,9 +108,12 @@ class FileFilterState : KoinComponent {
     }
 
     suspend fun syncFilterFileTypes() {
-        filterFileTypes.clear()
-        filterFileTypes.addAll(
+        val filters = withContext(Dispatchers.Default) {
             database.fileFilterQueries.queryAllByLimit(0, 100).executeAsListAwait()
-        )
+        }
+        withContext(Dispatchers.Main) {
+            filterFileTypes.clear()
+            filterFileTypes.addAll(filters)
+        }
     }
 }
