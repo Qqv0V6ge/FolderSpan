@@ -1,10 +1,13 @@
 package app.filemanager.notification
 
+import androidx.compose.runtime.snapshots.Snapshot
 import app.filemanager.ui.state.main.NotificationState
 
 object RequestNotificationDispatcher {
     fun post(notificationState: NotificationState, bundle: RequestNotificationBundle) {
-        notificationState.upsert(bundle.notification)
+        Snapshot.withMutableSnapshot {
+            notificationState.upsert(bundle.notification)
+        }
         bundle.systemNotification?.let { payload ->
             runCatching {
                 LocalNotifier.notify(
@@ -18,7 +21,9 @@ object RequestNotificationDispatcher {
     }
 
     fun remove(notificationState: NotificationState, requestId: String) {
-        notificationState.removeByRequestId(requestId)
+        Snapshot.withMutableSnapshot {
+            notificationState.removeByRequestId(requestId)
+        }
         val systemId = RequestNotificationFactory.systemNotificationIdFor(requestId)
         runCatching {
             LocalNotifier.remove(systemId)

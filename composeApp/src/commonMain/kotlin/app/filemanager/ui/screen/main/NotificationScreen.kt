@@ -73,10 +73,7 @@ class NotificationScreen : Screen {
 
         val revision = notificationState.revision
         val allNotifications = remember(revision) { notificationState.notifications.toList() }
-        val notifications = remember(revision) {
-            // 暂时仅展示请求类通知，其他类型先注释掉。
-            allNotifications.filter { it.toRequestInfo() != null }
-        }
+        val notifications = remember(revision) { allNotifications }
         val hasSelectableNotifications = notifications.any { it.toRequestInfo() == null }
 
         LaunchedEffect(pendingOpenRequestId, revision) {

@@ -310,7 +310,7 @@ class HttpShareRouteClientManager : KoinComponent {
             message = message,
             type = if (success) NotificationType.Success else NotificationType.Error,
             category = "分享",
-            config = notificationConfig
+            config = NotificationFactoryConfig(sendSystemNotification = false)
         )
         RequestNotificationDispatcher.post(notificationState, bundle)
     }

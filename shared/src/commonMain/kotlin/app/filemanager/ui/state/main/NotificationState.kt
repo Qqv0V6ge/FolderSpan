@@ -51,9 +51,10 @@ data class Notification(
 }
 
 class NotificationState {
-    private val notificationList = mutableStateListOf<Notification>().apply {
-        addAll(initialNotifications())
-    }
+    private val notificationList = mutableStateListOf<Notification>()
+//        .apply {
+//        addAll(initialNotifications())
+//    }
 
     val notifications: SnapshotStateList<Notification>
         get() = notificationList
