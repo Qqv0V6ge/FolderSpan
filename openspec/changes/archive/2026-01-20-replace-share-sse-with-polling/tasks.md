@@ -6,4 +6,4 @@
 - [x] 1.5 Update service/http AGENTS guidance with the polling approach
 
 ## 2. Validation
-- [ ] 2.1 Manually verify device share approval flow (wait → approve/reject) using polling
+- [x] 2.1 Manually verify device share approval flow (wait → approve/reject) using polling
