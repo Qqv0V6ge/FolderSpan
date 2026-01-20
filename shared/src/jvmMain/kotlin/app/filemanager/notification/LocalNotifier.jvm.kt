@@ -42,12 +42,16 @@ actual object LocalNotifier {
         }
         if (knotifyNotifier != null) {
             val hasActions = payloadData.containsKey(RequestNotificationFactory.META_REQUEST_KIND)
+            val requestKind = payloadData[RequestNotificationFactory.META_REQUEST_KIND]?.trim()?.let {
+                runCatching { RequestNotificationKind.valueOf(it) }.getOrNull()
+            }
             knotifyNotifier.notify(
                 id = id,
                 title = title,
                 body = body,
                 payloadData = payloadData,
-                hasActions = hasActions
+                hasActions = hasActions,
+                requestKind = requestKind
             )
         }
     }
@@ -123,7 +127,8 @@ actual object LocalNotifier {
             title: String,
             body: String,
             payloadData: NotificationPayload,
-            hasActions: Boolean
+            hasActions: Boolean,
+            requestKind: RequestNotificationKind?
         ) {
             ensureConfigured()
             val defaultPayload = payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_DEFAULT)
@@ -146,15 +151,33 @@ actual object LocalNotifier {
                 }
             ) {
                 if (hasActions) {
-                    button(title = "同意") {
-                        notifications.remove(id)
-                        onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_APPROVE))
-                        onPayloadConsumed(id)
-                    }
-                    button(title = "拒绝") {
-                        notifications.remove(id)
-                        onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_REJECT))
-                        onPayloadConsumed(id)
+                    if (requestKind == RequestNotificationKind.DeviceShare) {
+                        button(title = "保存") {
+                            notifications.remove(id)
+                            onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_SAVE))
+                            onPayloadConsumed(id)
+                        }
+                        button(title = "查看") {
+                            notifications.remove(id)
+                            onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_VIEW))
+                            onPayloadConsumed(id)
+                        }
+                        button(title = "拒绝") {
+                            notifications.remove(id)
+                            onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_REJECT))
+                            onPayloadConsumed(id)
+                        }
+                    } else {
+                        button(title = "同意") {
+                            notifications.remove(id)
+                            onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_APPROVE))
+                            onPayloadConsumed(id)
+                        }
+                        button(title = "拒绝") {
+                            notifications.remove(id)
+                            onClick(payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_REJECT))
+                            onPayloadConsumed(id)
+                        }
                     }
                 }
             }

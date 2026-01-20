@@ -50,22 +50,52 @@ actual object LocalNotifier {
             .setOnlyAlertOnce(true)
 
         if (payloadData.containsKey(RequestNotificationFactory.META_REQUEST_KIND)) {
-            val approveIntent = buildPendingIntent(
-                context = context,
-                id = id,
-                payloadData = payloadData,
-                actionId = NotificationActionKeys.ACTION_APPROVE,
-                requestCodeOffset = 1
-            )
-            val rejectIntent = buildPendingIntent(
-                context = context,
-                id = id,
-                payloadData = payloadData,
-                actionId = NotificationActionKeys.ACTION_REJECT,
-                requestCodeOffset = 2
-            )
-            builder.addAction(android.R.drawable.ic_menu_add, "同意", approveIntent)
-            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "拒绝", rejectIntent)
+            val kind = payloadData[RequestNotificationFactory.META_REQUEST_KIND]?.trim()?.let {
+                runCatching { RequestNotificationKind.valueOf(it) }.getOrNull()
+            }
+            if (kind == RequestNotificationKind.DeviceShare) {
+                val saveIntent = buildPendingIntent(
+                    context = context,
+                    id = id,
+                    payloadData = payloadData,
+                    actionId = NotificationActionKeys.ACTION_SAVE,
+                    requestCodeOffset = 1
+                )
+                val viewIntent = buildPendingIntent(
+                    context = context,
+                    id = id,
+                    payloadData = payloadData,
+                    actionId = NotificationActionKeys.ACTION_VIEW,
+                    requestCodeOffset = 2
+                )
+                val rejectIntent = buildPendingIntent(
+                    context = context,
+                    id = id,
+                    payloadData = payloadData,
+                    actionId = NotificationActionKeys.ACTION_REJECT,
+                    requestCodeOffset = 3
+                )
+                builder.addAction(android.R.drawable.ic_menu_save, "保存", saveIntent)
+                builder.addAction(android.R.drawable.ic_menu_view, "查看", viewIntent)
+                builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "拒绝", rejectIntent)
+            } else {
+                val approveIntent = buildPendingIntent(
+                    context = context,
+                    id = id,
+                    payloadData = payloadData,
+                    actionId = NotificationActionKeys.ACTION_APPROVE,
+                    requestCodeOffset = 1
+                )
+                val rejectIntent = buildPendingIntent(
+                    context = context,
+                    id = id,
+                    payloadData = payloadData,
+                    actionId = NotificationActionKeys.ACTION_REJECT,
+                    requestCodeOffset = 2
+                )
+                builder.addAction(android.R.drawable.ic_menu_add, "同意", approveIntent)
+                builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "拒绝", rejectIntent)
+            }
         }
 
         manager.notify(id, builder.build())

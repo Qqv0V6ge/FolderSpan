@@ -23,6 +23,7 @@ import app.filemanager.plugins.ProtobufRequest
 import app.filemanager.plugins.getAuthToken
 import app.filemanager.plugins.receiveProtobuf
 import app.filemanager.plugins.respondProtobuf
+import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.ShareDeviceToken
 import app.filemanager.ui.state.file.ShareTokenFingerprint
@@ -428,7 +429,7 @@ fun Route.shareRoutes(): KoinComponent {
                                         message = ""
                                     )
                                 )
-                                deviceState.connectShare(socketDevice)
+                                deviceState.connectShare(socketDevice, DeviceShareRequestAction.AutoSave)
                                 return@post
                             }
 

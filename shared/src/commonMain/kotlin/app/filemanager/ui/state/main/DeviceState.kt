@@ -9,6 +9,7 @@ import app.filemanager.extensions.getSubnetIps
 import app.filemanager.extensions.isSame24Subnet
 import app.filemanager.getSocketDevice
 import app.filemanager.notification.NotificationFactoryConfig
+import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.notification.RequestNotificationDispatcher
 import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.notification.RequestNotificationKind
@@ -643,11 +644,15 @@ class DeviceState : KoinComponent {
     }
 
 
-    fun connectShare(device: SocketDevice) {
+    fun connectShare(
+        device: SocketDevice,
+        action: DeviceShareRequestAction = DeviceShareRequestAction.View,
+        savePath: String? = null
+    ) {
         mainScope.launch(Dispatchers.Default) {
             try {
                 val clientManager = HttpShareRouteClientManager()
-                clientManager.share(device)
+                clientManager.share(device, action = action, savePath = savePath)
             } catch (e: Exception) {
                 LogKit.e("连接共享失败: ${e.message}", e)
             }

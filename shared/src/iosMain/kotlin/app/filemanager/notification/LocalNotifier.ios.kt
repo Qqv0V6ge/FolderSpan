@@ -94,6 +94,16 @@ actual object LocalNotifier {
             "同意",
             UNNotificationActionOptionForeground
         )
+        val saveAction = UNNotificationAction.actionWithIdentifier(
+            NotificationActionKeys.ACTION_SAVE,
+            "保存",
+            UNNotificationActionOptionForeground
+        )
+        val viewAction = UNNotificationAction.actionWithIdentifier(
+            NotificationActionKeys.ACTION_VIEW,
+            "查看",
+            UNNotificationActionOptionForeground
+        )
         val rejectAction = UNNotificationAction.actionWithIdentifier(
             NotificationActionKeys.ACTION_REJECT,
             "拒绝",
@@ -107,7 +117,7 @@ actual object LocalNotifier {
         )
         val deviceShare = UNNotificationCategory.categoryWithIdentifier(
             CATEGORY_DEVICE_SHARE,
-            listOf(approveAction, rejectAction),
+            listOf(saveAction, viewAction, rejectAction),
             emptyList<String>(),
             0u
         )

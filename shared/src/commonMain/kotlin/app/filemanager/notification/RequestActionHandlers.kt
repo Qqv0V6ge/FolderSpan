@@ -86,34 +86,88 @@ suspend fun handleDeviceConnectRequest(
 
 suspend fun handleDeviceShareRequest(
     socketDevice: SocketDevice,
-    connectionType: DeviceConnectType,
+    action: DeviceShareRequestAction,
     database: FileManagerDatabase,
     deviceState: DeviceState,
     savePath: String? = null
 ) {
-    when (connectionType) {
-        DeviceConnectType.AUTO_CONNECT, DeviceConnectType.APPROVED -> {
-            deviceState.connectShare(socketDevice)
+    when (action) {
+        DeviceShareRequestAction.Save -> {
+            val resolvedPath = resolveShareSavePath(database, socketDevice.id, savePath)
+            upsertDeviceReceiveShare(
+                database = database,
+                deviceId = socketDevice.id,
+                connectionType = DeviceConnectType.WAITING,
+                path = resolvedPath
+            )
+            deviceState.connectShare(socketDevice, action, resolvedPath)
             deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.COMPLETED
-            if (connectionType == DeviceConnectType.AUTO_CONNECT) {
-                database.deviceReceiveShareQueries.insert(
-                    socketDevice.id,
-                    DeviceConnectType.AUTO_CONNECT,
-                    savePath ?: PathUtils.getHomePath()
-                ).awaitDatabaseReady()
-            }
         }
 
-        else -> {
-            if (connectionType == DeviceConnectType.PERMANENTLY_BANNED) {
-                database.deviceReceiveShareQueries.insert(
-                    socketDevice.id,
-                    DeviceConnectType.PERMANENTLY_BANNED,
-                    ""
-                ).awaitDatabaseReady()
-            }
+        DeviceShareRequestAction.View -> {
+            deviceState.connectShare(socketDevice, action)
+            deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.COMPLETED
+        }
+
+        DeviceShareRequestAction.AutoSave -> {
+            val resolvedPath = resolveShareSavePath(database, socketDevice.id, savePath)
+            upsertDeviceReceiveShare(
+                database = database,
+                deviceId = socketDevice.id,
+                connectionType = DeviceConnectType.AUTO_CONNECT,
+                path = resolvedPath
+            )
+            deviceState.connectShare(socketDevice, action, resolvedPath)
+            deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.COMPLETED
+        }
+
+        DeviceShareRequestAction.Reject -> {
+            deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.REJECTED
+        }
+
+        DeviceShareRequestAction.AutoReject -> {
+            upsertDeviceReceiveShare(
+                database = database,
+                deviceId = socketDevice.id,
+                connectionType = DeviceConnectType.PERMANENTLY_BANNED,
+                path = ""
+            )
             deviceState.shareConnectionStates[socketDevice.id] = FileShareStatus.REJECTED
         }
     }
     deviceState.removeShareRequest(socketDevice.id)
+}
+
+private suspend fun resolveShareSavePath(
+    database: FileManagerDatabase,
+    deviceId: String,
+    preferredPath: String?
+): String {
+    val trimmedPreferred = preferredPath?.trim().orEmpty()
+    if (trimmedPreferred.isNotEmpty()) {
+        return trimmedPreferred
+    }
+    val cachedPath = database.deviceReceiveShareQueries.selectById(deviceId)
+        .executeAsOneOrNullAwait()
+        ?.path
+        .orEmpty()
+    return if (cachedPath.isNotBlank()) cachedPath else PathUtils.getHomePath()
+}
+
+private suspend fun upsertDeviceReceiveShare(
+    database: FileManagerDatabase,
+    deviceId: String,
+    connectionType: DeviceConnectType,
+    path: String
+) {
+    val existing = database.deviceReceiveShareQueries.selectById(deviceId).executeAsOneOrNullAwait()
+    if (existing == null) {
+        database.deviceReceiveShareQueries.insert(deviceId, connectionType, path).awaitDatabaseReady()
+        return
+    }
+    database.deviceReceiveShareQueries.updateConnectionTypeAndPathById(
+        connectionType = connectionType,
+        path = path,
+        id = deviceId
+    ).awaitDatabaseReady()
 }

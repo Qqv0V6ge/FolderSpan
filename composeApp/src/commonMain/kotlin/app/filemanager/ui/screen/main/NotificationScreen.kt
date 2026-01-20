@@ -29,6 +29,7 @@ import app.filemanager.extensions.pushSafe
 import app.filemanager.extensions.timestampToAdaptiveDateTime
 import app.filemanager.extensions.timestampToLocalDateTime
 import app.filemanager.notification.DeviceConnectActionResult
+import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.notification.RequestNotificationKind
 import app.filemanager.notification.handleDeviceConnectRequest
 import app.filemanager.notification.handleDeviceShareRequest
@@ -143,11 +144,11 @@ class NotificationScreen : Screen {
                         pendingShareAutoApprove = PendingShareAutoApprove(socketDevice)
                         return
                     }
-                    val connectType = action.toConnectType() ?: return
+                    val shareAction = action.toShareRequestAction() ?: return
                     scope.launch {
                         handleDeviceShareRequest(
                             socketDevice = socketDevice,
-                            connectionType = connectType,
+                            action = shareAction,
                             database = database,
                             deviceState = deviceState
                         )
@@ -430,7 +431,7 @@ class NotificationScreen : Screen {
                             scope.launch {
                                 handleDeviceShareRequest(
                                     socketDevice = device,
-                                    connectionType = DeviceConnectType.AUTO_CONNECT,
+                                    action = DeviceShareRequestAction.AutoSave,
                                     database = database,
                                     deviceState = deviceState,
                                     savePath = fileSimpleInfo?.path
@@ -541,6 +542,8 @@ internal data class PendingShareAutoApprove(
 
 internal enum class RequestAction {
     Approve,
+    Save,
+    View,
     Reject,
     AutoApprove,
     AutoReject
@@ -549,9 +552,22 @@ internal enum class RequestAction {
 internal fun RequestAction.toConnectType(): DeviceConnectType? {
     return when (this) {
         RequestAction.Approve -> DeviceConnectType.APPROVED
+        RequestAction.Save -> null
+        RequestAction.View -> null
         RequestAction.Reject -> DeviceConnectType.REJECTED
         RequestAction.AutoApprove -> DeviceConnectType.AUTO_CONNECT
         RequestAction.AutoReject -> DeviceConnectType.PERMANENTLY_BANNED
+    }
+}
+
+internal fun RequestAction.toShareRequestAction(): DeviceShareRequestAction? {
+    return when (this) {
+        RequestAction.Save -> DeviceShareRequestAction.Save
+        RequestAction.View,
+        RequestAction.Approve -> DeviceShareRequestAction.View
+        RequestAction.Reject -> DeviceShareRequestAction.Reject
+        RequestAction.AutoApprove -> DeviceShareRequestAction.AutoSave
+        RequestAction.AutoReject -> DeviceShareRequestAction.AutoReject
     }
 }
 
@@ -780,8 +796,7 @@ internal fun RequestActionRow(
     modifier: Modifier = Modifier
 ) {
     when (requestInfo.kind) {
-        RequestNotificationKind.DeviceConnect,
-        RequestNotificationKind.DeviceShare -> {
+        RequestNotificationKind.DeviceConnect -> {
             var expanded by remember { mutableStateOf(false) }
             Row(
                 modifier = modifier,
@@ -822,7 +837,66 @@ internal fun RequestActionRow(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text("自动拒绝") },
+                            text = { Text("始终拒绝") },
+                            onClick = {
+                                expanded = false
+                                onAction(requestInfo, RequestAction.AutoReject)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        RequestNotificationKind.DeviceShare -> {
+            var expanded by remember { mutableStateOf(false) }
+            Row(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilledTonalButton(
+                    onClick = { onAction(requestInfo, RequestAction.Save) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("保存")
+                }
+
+                FilledTonalButton(
+                    onClick = { onAction(requestInfo, RequestAction.View) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("查看")
+                }
+
+                FilledTonalButton(
+                    onClick = { onAction(requestInfo, RequestAction.Reject) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = colorScheme.errorContainer,
+                        contentColor = colorScheme.onErrorContainer
+                    )
+                ) {
+                    Text("拒绝")
+                }
+
+                Box {
+                    IconButton(onClick = { expanded = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
+                    }
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("自动保存") },
+                            onClick = {
+                                expanded = false
+                                onAction(requestInfo, RequestAction.AutoApprove)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("始终拒绝") },
                             onClick = {
                                 expanded = false
                                 onAction(requestInfo, RequestAction.AutoReject)

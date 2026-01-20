@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import app.filemanager.data.main.Local
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.timestampToAdaptiveDateTime
 import app.filemanager.notification.DeviceConnectActionResult
+import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.notification.RequestNotificationKind
 import app.filemanager.notification.handleDeviceConnectRequest
 import app.filemanager.notification.handleDeviceShareRequest
@@ -52,6 +54,7 @@ import app.filemanager.ui.state.main.Notification
 import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.NotificationType
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.executeAsOneOrNullAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -75,6 +78,19 @@ data class NotificationDetailScreen(
         var pendingRoleRequest by remember { mutableStateOf<PendingRoleRequest?>(null) }
         var pendingShareAutoApprove by remember { mutableStateOf<PendingShareAutoApprove?>(null) }
         val requestInfo = notification.toRequestInfo()
+        var shareSavePath by remember { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(requestInfo?.deviceId, requestInfo?.kind) {
+            if (requestInfo?.kind == RequestNotificationKind.DeviceShare) {
+                val cachedPath = database.deviceReceiveShareQueries.selectById(requestInfo.deviceId)
+                    .executeAsOneOrNullAwait()
+                    ?.path
+                    ?.takeIf { it.isNotBlank() }
+                shareSavePath = cachedPath ?: PathUtils.getHomePath()
+            } else {
+                shareSavePath = null
+            }
+        }
 
         fun resolveSocketDevice(deviceId: String): SocketDevice? {
             return deviceState.socketDevices.firstOrNull { it.id == deviceId }
@@ -121,11 +137,11 @@ data class NotificationDetailScreen(
                         pendingShareAutoApprove = PendingShareAutoApprove(socketDevice)
                         return
                     }
-                    val connectType = action.toConnectType() ?: return
+                    val shareAction = action.toShareRequestAction() ?: return
                     scope.launch {
                         handleDeviceShareRequest(
                             socketDevice = socketDevice,
-                            connectionType = connectType,
+                            action = shareAction,
                             database = database,
                             deviceState = deviceState
                         )
@@ -238,7 +254,7 @@ data class NotificationDetailScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = buildNotificationMessage(notification, requestInfo),
+                        text = buildNotificationMessage(notification, requestInfo, shareSavePath),
                         style = typography.bodyLarge,
                         modifier = Modifier.padding(16.dp)
                     )
@@ -303,7 +319,7 @@ data class NotificationDetailScreen(
                             scope.launch {
                                 handleDeviceShareRequest(
                                     socketDevice = device,
-                                    connectionType = DeviceConnectType.AUTO_CONNECT,
+                                    action = DeviceShareRequestAction.AutoSave,
                                     database = database,
                                     deviceState = deviceState,
                                     savePath = fileSimpleInfo?.path
@@ -400,9 +416,18 @@ data class NotificationDetailScreen(
 @OptIn(kotlin.time.ExperimentalTime::class)
 private fun buildNotificationMessage(
     notification: Notification,
-    requestInfo: RequestNotificationInfo?
+    requestInfo: RequestNotificationInfo?,
+    shareSavePath: String?
 ): String {
+    val lines = mutableListOf(notification.message)
+    if (requestInfo?.kind == RequestNotificationKind.DeviceShare) {
+        val resolvedPath = shareSavePath?.takeIf { it.isNotBlank() } ?: PathUtils.getHomePath()
+        lines.add("保存：使用保存路径 $resolvedPath")
+        lines.add("查看：仅打开共享，不会自动保存")
+    }
     val autoRejectHint = requestInfo?.let { buildAutoRejectHint(it, notification.timestamp) }
-        ?: return notification.message
-    return "${notification.message}\n$autoRejectHint"
+    if (!autoRejectHint.isNullOrBlank()) {
+        lines.add(autoRejectHint)
+    }
+    return lines.joinToString("\n")
 }

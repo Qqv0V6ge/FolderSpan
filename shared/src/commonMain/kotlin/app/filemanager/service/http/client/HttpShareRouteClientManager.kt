@@ -10,10 +10,16 @@ import app.filemanager.extensions.formatPercent
 import app.filemanager.extensions.formatSpeed
 import app.filemanager.extensions.pathLevel
 import app.filemanager.getSocketDevice
+import app.filemanager.notification.DeviceShareRequestAction
+import app.filemanager.notification.NotificationFactoryConfig
+import app.filemanager.notification.RequestNotificationDispatcher
+import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.service.data.*
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.NotificationState
+import app.filemanager.ui.state.main.NotificationType
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.TaskType
@@ -59,6 +65,8 @@ class HttpShareRouteClientManager : KoinComponent {
     private val fileState by inject<FileState>()
     private val taskState by inject<TaskState>()
     private val database by inject<FileManagerDatabase>()
+    private val notificationState by inject<NotificationState>()
+    private val notificationConfig = NotificationFactoryConfig()
 
     internal val requestRegistry = HttpClientRequestRegistry()
 
@@ -98,97 +106,236 @@ class HttpShareRouteClientManager : KoinComponent {
         connectDevice: SocketDevice,
         requestId: String? = null,
         batchId: String? = null,
+        action: DeviceShareRequestAction = DeviceShareRequestAction.View,
+        savePath: String? = null,
     ) {
+        if (action == DeviceShareRequestAction.Reject || action == DeviceShareRequestAction.AutoReject) {
+            LogKit.w("共享连接已跳过: action=$action, deviceId=${connectDevice.id}")
+            return
+        }
+        val shouldAutoSave = action == DeviceShareRequestAction.Save || action == DeviceShareRequestAction.AutoSave
+        val resolvedSavePath = if (shouldAutoSave) {
+            resolveAutoSavePath(connectDevice.id, savePath)
+        } else {
+            ""
+        }
         val baseUrl = "http://${connectDevice.host.replace("[", "").replace("]", "")}:${connectDevice.port}"
         LogKit.i("发起共享连接: deviceId=${connectDevice.id}, baseUrl=$baseUrl")
 
-        // 第一步：无鉴权临时客户端请求令牌
-        val tempClient = createHttpClient(baseUrl)
-        val connectResponse = requestRegistry.trackResult(requestId, batchId) {
-            runCatching {
-                val response = tempClient.post("/api/share/connect") {
-                    setBody(CryptoProtoBuf.encode(DeviceConnectRequest(getSocketDevice())))
+        try {
+            // 第一步：无鉴权临时客户端请求令牌
+            val tempClient = createHttpClient(baseUrl)
+            val connectResponse = requestRegistry.trackResult(requestId, batchId) {
+                runCatching {
+                    val response = tempClient.post("/api/share/connect") {
+                        setBody(CryptoProtoBuf.encode(DeviceConnectRequest(getSocketDevice())))
+                    }
+                    if (!response.status.isSuccess()) {
+                        val text = response.bodyAsText()
+                        LogKit.w("共享连接失败: HTTP ${response.status.value} $text")
+                        throw Exception(text)
+                    }
+                    val bytes = response.body<ByteArray>()
+                    CryptoProtoBuf.decode<Pair<DeviceConnectType, String>>(bytes)
                 }
-                if (!response.status.isSuccess()) {
-                    val text = response.bodyAsText()
-                    LogKit.w("共享连接失败: HTTP ${response.status.value} $text")
-                    throw Exception(text)
-                }
-                val bytes = response.body<ByteArray>()
-                CryptoProtoBuf.decode<Pair<DeviceConnectType, String>>(bytes)
             }
-        }
-        tempClient.close()
+            tempClient.close()
 
-        if (connectResponse.isFailure) {
-            LogKit.e("共享连接异常: ${connectResponse.exceptionOrNull()?.message}", connectResponse.exceptionOrNull())
-            throw connectResponse.exceptionOrNull()!!
-        }
+            val (connectType, t) = connectResponse.getOrElse { throw it }
+            token =
+                if (connectType == DeviceConnectType.APPROVED || connectType == DeviceConnectType.AUTO_CONNECT) t else ""
+            LogKit.d("共享连接结果: type=$connectType, tokenLen=${token.length}")
 
-        val (connectType, t) = connectResponse.getOrThrow()
-        token =
-            if (connectType == DeviceConnectType.APPROVED || connectType == DeviceConnectType.AUTO_CONNECT) t else ""
-        LogKit.d("共享连接结果: type=$connectType, tokenLen=${token.length}")
+            if (token.isEmpty()) {
+                val reason = if (connectType == DeviceConnectType.REJECTED ||
+                    connectType == DeviceConnectType.PERMANENTLY_BANNED
+                ) {
+                    "对方拒绝连接"
+                } else {
+                    "连接未获批准"
+                }
+                throw Exception(reason)
+            }
 
-        // 第二步：如果获批，则用 token 创建带鉴权客户端
-        if (token.isNotEmpty()) {
+            // 第二步：如果获批，则用 token 创建带鉴权客户端
             httpClient = createHttpClient(baseUrl, token)
-            val share = connectDevice.toShare(this)
-            deviceState.shares.add(share)
-            LogKit.i("共享连接建立成功，已加入桌面: shareId=${share.id}")
+            LogKit.i("共享连接建立成功: shareId=${connectDevice.id}")
 
-            val deviceReceiveShare =
-                database.deviceReceiveShareQueries.selectById(share.id).executeAsOneOrNullAwait()
-            if (deviceReceiveShare?.connectionType == DeviceConnectType.AUTO_CONNECT) {
-                FileUtils.getFile(deviceReceiveShare.path)
-                    .onSuccess { destFileSimpleInfo ->
-                        val files = mutableListOf<FileSimpleInfo>()
-                        getList("/") { result ->
-                            if (result.isSuccess) {
-                                files.addAll(result.getOrDefault(emptyList()))
-                            } else {
-                                LogKit.e(
-                                    "自动接收获取列表失败: ${result.exceptionOrNull()?.message}",
-                                    result.exceptionOrNull()
-                                )
-                            }
-                        }
-
-                        files.forEach { file ->
-                            val task = Task(
-                                taskType = TaskType.Copy,
-                                status = StatusEnum.LOADING,
-                                values = mapOf("path" to file.path),
-                                protocol = FileProtocol.Share,
-                                protocolId = share.id,
-                            )
-                            taskState.addOrUpdate(task)
-                            taskState.registerTaskHandler(task) {
-                                val result = copyFile(
-                                    task,
-                                    file,
-                                    destFileSimpleInfo.copy(
-                                        name = file.name,
-                                        path = destFileSimpleInfo.path + file.path
-                                    )
-                                )
-                                if (result.isSuccess && result.getOrNull() == true) {
-                                    taskState.delete(task)
-                                } else {
-                                    taskState.updateStatus(task, StatusEnum.FAILURE)
-                                }
-                            }
-                        }
-                    }
-                    .onFailure { failure ->
-                        LogKit.e("自动接收目标路径获取失败: ${failure.message}", failure)
-                    }
-
+            if (shouldAutoSave) {
+                val autoSaveResult = runAutoSaveTransfers(connectDevice, resolvedSavePath)
+                postShareSaveNotification(
+                    deviceName = connectDevice.name,
+                    savePath = resolvedSavePath,
+                    isAutoSave = action == DeviceShareRequestAction.AutoSave,
+                    success = autoSaveResult.success,
+                    errorMessage = autoSaveResult.message
+                )
                 return
             }
 
+            val share = connectDevice.toShare(this)
+            deviceState.shares.add(share)
+            LogKit.i("共享连接建立成功，已加入桌面: shareId=${share.id}")
             fileState.updateDesk(FileProtocol.Share, share)
+            postShareViewNotification(connectDevice.name, success = true, errorMessage = null)
+        } catch (e: Exception) {
+            if (shouldAutoSave) {
+                postShareSaveNotification(
+                    deviceName = connectDevice.name,
+                    savePath = resolvedSavePath,
+                    isAutoSave = action == DeviceShareRequestAction.AutoSave,
+                    success = false,
+                    errorMessage = e.message
+                )
+            } else if (action == DeviceShareRequestAction.View) {
+                postShareViewNotification(connectDevice.name, success = false, errorMessage = e.message)
+            }
+            LogKit.e("共享连接异常: ${e.message}", e)
+            throw e
+        } finally {
+            if (shouldAutoSave) {
+                disconnect()
+            }
         }
+    }
+
+    private data class AutoSaveResult(
+        val success: Boolean,
+        val message: String?
+    )
+
+    private suspend fun resolveAutoSavePath(deviceId: String, preferredPath: String?): String {
+        val trimmedPreferred = preferredPath?.trim().orEmpty()
+        if (trimmedPreferred.isNotEmpty()) {
+            return trimmedPreferred
+        }
+        val cachedPath = database.deviceReceiveShareQueries.selectById(deviceId)
+            .executeAsOneOrNullAwait()
+            ?.path
+            .orEmpty()
+        return if (cachedPath.isNotBlank()) cachedPath else PathUtils.getHomePath()
+    }
+
+    private suspend fun runAutoSaveTransfers(
+        connectDevice: SocketDevice,
+        savePath: String
+    ): AutoSaveResult {
+        val destFileSimpleInfo = FileUtils.getFile(savePath).getOrElse { failure ->
+            val message = failure.message ?: "保存路径不可用"
+            LogKit.e("自动接收目标路径获取失败: $message", failure)
+            return AutoSaveResult(false, message)
+        }
+
+        val listDeferred = CompletableDeferred<Result<List<FileSimpleInfo>>>()
+        getList("/") { result ->
+            if (!listDeferred.isCompleted) {
+                listDeferred.complete(result)
+            }
+        }
+        val listResult = listDeferred.await()
+        if (listResult.isFailure) {
+            val message = listResult.exceptionOrNull()?.message ?: "获取共享列表失败"
+            return AutoSaveResult(false, message)
+        }
+        val files = listResult.getOrDefault(emptyList())
+        if (files.isEmpty()) {
+            return AutoSaveResult(true, null)
+        }
+
+        val resultDeferreds = files.map { file ->
+            val completion = CompletableDeferred<Result<Boolean>>()
+            val task = Task(
+                taskType = TaskType.Copy,
+                status = StatusEnum.LOADING,
+                values = mapOf("path" to file.path),
+                protocol = FileProtocol.Share,
+                protocolId = connectDevice.id
+            )
+            taskState.addOrUpdate(task)
+            taskState.registerTaskHandler(task) {
+                val result = runCatching {
+                    copyFile(
+                        task,
+                        file,
+                        destFileSimpleInfo.copy(
+                            name = file.name,
+                            path = destFileSimpleInfo.path + file.path
+                        )
+                    )
+                }.getOrElse { failure ->
+                    Result.failure(failure)
+                }
+                if (result.isSuccess && result.getOrDefault(false) == true) {
+                    taskState.delete(task)
+                } else {
+                    taskState.updateStatus(task, StatusEnum.FAILURE)
+                }
+                if (!completion.isCompleted) {
+                    completion.complete(result)
+                }
+            }
+            completion
+        }
+
+        val results = resultDeferreds.awaitAll()
+        val failureCount = results.count { it.isFailure || it.getOrDefault(false) != true }
+        return if (failureCount == 0) {
+            AutoSaveResult(true, null)
+        } else {
+            AutoSaveResult(false, "共有${failureCount}个文件保存失败")
+        }
+    }
+
+    private fun postShareSaveNotification(
+        deviceName: String,
+        savePath: String,
+        isAutoSave: Boolean,
+        success: Boolean,
+        errorMessage: String?
+    ) {
+        val title = if (success) {
+            if (isAutoSave) "设备分享自动保存完成" else "设备分享保存完成"
+        } else {
+            if (isAutoSave) "设备分享自动保存失败" else "设备分享保存失败"
+        }
+        val message = if (success) {
+            "来自 $deviceName 的文件已保存到: $savePath"
+        } else {
+            val reason = errorMessage?.takeIf { it.isNotBlank() } ?: "保存失败"
+            "来自 $deviceName 的文件保存失败: $reason\n保存路径: $savePath"
+        }
+        val bundle = RequestNotificationFactory.buildCustomNotification(
+            kind = if (isAutoSave) "device_share_auto_save" else "device_share_save",
+            title = title,
+            message = message,
+            type = if (success) NotificationType.Success else NotificationType.Error,
+            category = "分享",
+            config = notificationConfig
+        )
+        RequestNotificationDispatcher.post(notificationState, bundle)
+    }
+
+    private fun postShareViewNotification(
+        deviceName: String,
+        success: Boolean,
+        errorMessage: String?
+    ) {
+        val title = if (success) "设备分享连接成功" else "设备分享连接失败"
+        val message = if (success) {
+            "已连接到 $deviceName 的共享内容。"
+        } else {
+            val reason = errorMessage?.takeIf { it.isNotBlank() } ?: "连接失败"
+            "无法连接到 $deviceName: $reason"
+        }
+        val bundle = RequestNotificationFactory.buildCustomNotification(
+            kind = "device_share_view",
+            title = title,
+            message = message,
+            type = if (success) NotificationType.Success else NotificationType.Error,
+            category = "分享",
+            config = notificationConfig
+        )
+        RequestNotificationDispatcher.post(notificationState, bundle)
     }
 
     fun disconnect(): Boolean {

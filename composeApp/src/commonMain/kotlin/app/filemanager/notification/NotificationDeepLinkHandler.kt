@@ -38,6 +38,28 @@ object NotificationDeepLinkHandler : KoinComponent {
                 ?: NotificationActionKeys.ACTION_DEFAULT
 
             when (actionId) {
+                NotificationActionKeys.ACTION_SAVE -> {
+                    handleShareAction(
+                        action = DeviceShareRequestAction.Save,
+                        data = data,
+                        requestId = requestId,
+                        notificationState = notificationState,
+                        deviceState = deviceState,
+                        mainState = mainState
+                    )
+                }
+
+                NotificationActionKeys.ACTION_VIEW -> {
+                    handleShareAction(
+                        action = DeviceShareRequestAction.View,
+                        data = data,
+                        requestId = requestId,
+                        notificationState = notificationState,
+                        deviceState = deviceState,
+                        mainState = mainState
+                    )
+                }
+
                 NotificationActionKeys.ACTION_APPROVE -> {
                     handleApprove(
                         data = data,
@@ -105,19 +127,14 @@ object NotificationDeepLinkHandler : KoinComponent {
             }
 
             RequestNotificationKind.DeviceShare -> {
-                val socketDevice = deviceState.socketDevices.firstOrNull { it.id == requestInfo.deviceId }
-                if (socketDevice == null) {
-                    openNotification(requestId, notificationState, mainState)
-                    return
-                }
-                handlerScope.launch {
-                    handleDeviceShareRequest(
-                        socketDevice = socketDevice,
-                        connectionType = DeviceConnectType.APPROVED,
-                        database = database,
-                        deviceState = deviceState
-                    )
-                }
+                handleShareAction(
+                    action = DeviceShareRequestAction.View,
+                    data = data,
+                    requestId = requestId,
+                    notificationState = notificationState,
+                    deviceState = deviceState,
+                    mainState = mainState
+                )
             }
 
             RequestNotificationKind.LinkShare -> {
@@ -156,7 +173,7 @@ object NotificationDeepLinkHandler : KoinComponent {
                 handlerScope.launch {
                     handleDeviceShareRequest(
                         socketDevice = socketDevice,
-                        connectionType = DeviceConnectType.REJECTED,
+                        action = DeviceShareRequestAction.Reject,
                         database = database,
                         deviceState = deviceState
                     )
@@ -186,6 +203,38 @@ object NotificationDeepLinkHandler : KoinComponent {
         if (requestId.isEmpty() || kindName.isEmpty() || deviceId.isEmpty()) return null
         val kind = runCatching { RequestNotificationKind.valueOf(kindName) }.getOrNull() ?: return null
         return RequestInfo(requestId, kind, deviceId, if (deviceName.isEmpty()) deviceId else deviceName)
+    }
+
+    private fun handleShareAction(
+        action: DeviceShareRequestAction,
+        data: NotificationPayload,
+        requestId: String,
+        notificationState: NotificationState,
+        deviceState: DeviceState,
+        mainState: MainState
+    ) {
+        val requestInfo = parseRequestInfo(data) ?: run {
+            openNotification(requestId, notificationState, mainState)
+            return
+        }
+        if (requestInfo.kind != RequestNotificationKind.DeviceShare) {
+            openNotification(requestId, notificationState, mainState)
+            return
+        }
+        val socketDevice = deviceState.socketDevices.firstOrNull { it.id == requestInfo.deviceId }
+        if (socketDevice == null) {
+            openNotification(requestId, notificationState, mainState)
+            return
+        }
+        notificationState.markAsRead(RequestNotificationFactory.notificationIdFor(requestId))
+        handlerScope.launch {
+            handleDeviceShareRequest(
+                socketDevice = socketDevice,
+                action = action,
+                database = database,
+                deviceState = deviceState
+            )
+        }
     }
 
     private data class RequestInfo(
