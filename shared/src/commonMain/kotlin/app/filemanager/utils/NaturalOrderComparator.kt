@@ -10,9 +10,9 @@ import app.filemanager.data.file.FileSimpleInfo
  */
 abstract class BaseNaturalOrderComparator<T> : Comparator<T> {
 
-    override fun compare(o1: T, o2: T): Int {
-        val left = extractComparableString(o1)
-        val right = extractComparableString(o2)
+    override fun compare(a: T, b: T): Int {
+        val left = extractComparableString(a)
+        val right = extractComparableString(b)
 
         if (left == right) {
             return 0

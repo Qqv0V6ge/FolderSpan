@@ -38,7 +38,7 @@ import app.filemanager.ui.state.file.FileOperationType
 import app.filemanager.ui.state.file.FileState
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
-import org.jetbrains.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.Preview
 
 
 // 文件信息弹窗（大小统计与详情展示）

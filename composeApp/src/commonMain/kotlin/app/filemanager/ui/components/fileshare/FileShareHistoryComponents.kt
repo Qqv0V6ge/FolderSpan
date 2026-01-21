@@ -25,7 +25,7 @@ import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.timestampToSyncDate
 import app.filemanager.extensions.timestampToYMDHM
 import app.filemanager.ui.state.file.FileShareStatus
-import org.jetbrains.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.Preview
 
 @Composable
 fun FileShareHistoryListItem(

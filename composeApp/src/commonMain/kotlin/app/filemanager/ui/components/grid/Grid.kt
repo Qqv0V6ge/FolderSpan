@@ -27,7 +27,7 @@ import app.filemanager.ui.components.loading.LoadingBase
 import app.filemanager.utils.WindowSizeClass
 import app.filemanager.utils.calculateWindowSizeClass
 import kotlinx.coroutines.CancellationException
-import org.jetbrains.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.Preview
 
 // 默认的浮动按钮占位高度（56dp 按钮高度 + 32dp 上下间距）
 val GridListFabPadding = 88.dp
