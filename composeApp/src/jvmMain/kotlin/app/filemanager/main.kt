@@ -21,17 +21,15 @@ import filemanager.composeapp.generated.resources.Res
 import filemanager.composeapp.generated.resources.tray_icon
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
-import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.koin.core.context.GlobalContext
 import java.awt.Dimension
+import java.awt.EventQueue
 import java.awt.SystemTray
 import java.awt.Window as AwtWindow
 
-@OptIn(DelicateCoroutinesApi::class)
 fun main() = application {
     Napier.base(DebugAntilog())
     initKoin()
@@ -42,11 +40,13 @@ fun main() = application {
     var trayConnectDevice by remember { mutableStateOf<SocketDevice?>(null) }
     val isTraySupported = remember { SystemTray.isSupported() }
     val openApp = {
-        isWindowVisible = true
-        appWindow?.apply {
-            isVisible = true
-            toFront()
-            requestFocus()
+        EventQueue.invokeLater {
+            isWindowVisible = true
+            appWindow?.apply {
+                isVisible = true
+                toFront()
+                requestFocus()
+            }
         }
         Unit
     }
@@ -90,7 +90,9 @@ fun main() = application {
         }
     }
 
-    GlobalScope.launch(Dispatchers.IO) {
-        startFileShareService()
+    LaunchedEffect(Unit) {
+        launch(Dispatchers.IO) {
+            startFileShareService()
+        }
     }
 }
