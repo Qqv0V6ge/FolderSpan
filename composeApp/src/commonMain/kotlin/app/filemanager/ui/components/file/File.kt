@@ -43,6 +43,7 @@ fun FileCard(
     isSelected: Boolean,
     isSelectionMode: Boolean = false,
     isFavorite: Boolean = false,
+    modifier: Modifier = Modifier,
     onToggleSelect: () -> Unit,
     onClick: () -> Unit,
     onRemove: () -> Unit,
@@ -119,7 +120,7 @@ fun FileCard(
                 }
             }
         },
-        modifier = Modifier.clickable(onClick = onClick)
+        modifier = modifier.clickable(onClick = onClick)
     )
 }
 

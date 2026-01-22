@@ -59,7 +59,15 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     val fileRecentState = koinInject<FileRecentState>()
 
-    val files = fileFilterState.filter(fileState.fileAndFolder, updateKey)
+    val currentEntries = fileState.fileAndFolder.toList()
+    var cachedEntries by remember(path) { mutableStateOf<List<FileSimpleInfo>>(emptyList()) }
+    LaunchedEffect(currentEntries, isLoading) {
+        if (!isLoading) {
+            cachedEntries = currentEntries
+        }
+    }
+    val displayEntries = if (isLoading && cachedEntries.isNotEmpty()) cachedEntries else currentEntries
+    val files = fileFilterState.filter(displayEntries, updateKey)
     val isSelectionMode = fileState.checkedFileSimpleInfo.isNotEmpty()
     val hasFloatingActionButton = !isSelectionMode && deskType !is Share
 
@@ -69,8 +77,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     var autoShowHiddenApplied by remember { mutableStateOf(false) }
     var userOverrideHideFile by remember { mutableStateOf(false) }
 
-    val hasEntries = fileState.fileAndFolder.isNotEmpty()
-    val allEntriesHidden = hasEntries && fileState.fileAndFolder.all { it.isHidden }
+    val hasEntries = displayEntries.isNotEmpty()
+    val allEntriesHidden = hasEntries && displayEntries.all { it.isHidden }
 
     LaunchedEffect(path, files.size, isLoading, autoHighlightPaths, fileState.checkedFileSimpleInfo.size) {
         if (isLoading || files.isEmpty()) return@LaunchedEffect
@@ -124,7 +132,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
 
     FileFilterButtons(
-        fileAndFolder = fileState.fileAndFolder,
+        fileAndFolder = displayEntries,
         onHideFileToggle = {
             userOverrideHideFile = true
             autoShowHiddenApplied = false
@@ -132,7 +140,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     )
 
     GridList(
-        isLoading = isLoading,
+        isLoading = isLoading && cachedEntries.isEmpty(),
         exception = exception,
         modifier = Modifier.fillMaxWidth(),
         state = lazyGridState,
@@ -145,6 +153,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 isSelected = isSelected,
                 isSelectionMode = isSelectionMode,
                 isFavorite = currentFavorites.contains(it.path),
+                modifier = Modifier.animateItem(),
                 onToggleSelect = {
                     fileState.clearAutoHighlightIfNeeded()
                     if (fileState.checkedFileSimpleInfo.contains(it)) {
