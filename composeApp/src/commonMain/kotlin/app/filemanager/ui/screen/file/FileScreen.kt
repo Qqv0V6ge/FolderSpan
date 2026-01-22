@@ -153,7 +153,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 isSelected = isSelected,
                 isSelectionMode = isSelectionMode,
                 isFavorite = currentFavorites.contains(it.path),
-                modifier = Modifier.animateItem(),
+                modifier = Modifier,
                 onToggleSelect = {
                     fileState.clearAutoHighlightIfNeeded()
                     if (fileState.checkedFileSimpleInfo.contains(it)) {
