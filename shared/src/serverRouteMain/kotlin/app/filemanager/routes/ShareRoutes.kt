@@ -33,6 +33,7 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.SymmetricCrypto
 import app.filemanager.utils.executeAsOneOrNullAwait
 import io.ktor.http.*
@@ -420,6 +421,21 @@ fun Route.shareRoutes(): KoinComponent {
                         }
                         val deviceReceiveShare =
                             database.deviceReceiveShareQueries.selectById(socketDevice.id).executeAsOneOrNullAwait()
+                        val allowUnknownShare = settings.getBoolean(
+                            SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE,
+                            true
+                        )
+                        if (!allowUnknownShare && deviceReceiveShare == null) {
+                            LogKit.w("共享请求被拒绝: 未保存设备且已关闭允许分享, id=${socketDevice.id}")
+                            deviceState.removeShareRequest(socketDevice.id)
+                            call.respondProtobuf(
+                                ShareRequestPollResponse(
+                                    status = FileShareStatus.REJECTED,
+                                    message = "已关闭未保存设备分享"
+                                )
+                            )
+                            return@post
+                        }
                         when (deviceReceiveShare?.connectionType ?: WAITING) {
                             AUTO_CONNECT -> {
                                 LogKit.i("共享请求自动通过: id=${socketDevice.id}")

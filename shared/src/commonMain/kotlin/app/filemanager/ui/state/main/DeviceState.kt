@@ -535,9 +535,9 @@ class DeviceState : KoinComponent {
                         break
                     }
 
-                    val fileShareStatus = try {
+                    val pollResponse = try {
                         val bytes = response.bodyAsBytes()
-                        CryptoProtoBuf.decode<ShareRequestPollResponse>(bytes).status
+                        CryptoProtoBuf.decode<ShareRequestPollResponse>(bytes)
                     } catch (e: Exception) {
                         LogKit.e("共享短轮询解析失败: ${e.message}", e)
                         if (completedOnce) {
@@ -549,6 +549,8 @@ class DeviceState : KoinComponent {
                         break
                     }
 
+                    val fileShareStatus = pollResponse.status
+                    val responseMessage = pollResponse.message
                     LogKit.d("共享短轮询状态: status=$fileShareStatus, deviceId=${device.id}")
                     if (completedOnce && fileShareStatus != FileShareStatus.COMPLETED) {
                         LogKit.i("共享连接已断开，清理会话: deviceId=${device.id}")
@@ -557,12 +559,19 @@ class DeviceState : KoinComponent {
                     }
                     if (fileShareStatus == FileShareStatus.REJECTED) {
                         LogKit.i("共享请求被拒绝，清理会话: deviceId=${device.id}")
-                        cancelShare(device.id)
+                        markShareRejected(
+                            deviceId = device.id,
+                            message = responseMessage.ifBlank { "对方拒绝接收" }
+                        )
                         return@launch
                     }
                     when (fileShareStatus) {
                         FileShareStatus.SENDING -> {}
-                        FileShareStatus.ERROR -> {}
+                        FileShareStatus.ERROR -> {
+                            if (responseMessage.isNotBlank()) {
+                                fileShareState.value.sendFileMessage[device.id] = responseMessage
+                            }
+                        }
                         FileShareStatus.COMPLETED -> {
                             if (!completedOnce) {
                                 LogKit.i("共享短轮询完成，允许对方连接: deviceId=${device.id}")
@@ -641,6 +650,15 @@ class DeviceState : KoinComponent {
         val shareState = fileShareState.value
         shareState.sendFile[deviceId] = FileShareStatus.ERROR
         shareState.sendFileMessage[deviceId] = message
+    }
+
+    fun markShareRejected(deviceId: String, message: String = "对方拒绝接收") {
+        cancelShare(deviceId)
+        val shareState = fileShareState.value
+        shareState.sendFile[deviceId] = FileShareStatus.REJECTED
+        if (message.isNotBlank()) {
+            shareState.sendFileMessage[deviceId] = message
+        }
     }
 
 

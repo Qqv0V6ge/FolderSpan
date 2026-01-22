@@ -534,6 +534,11 @@ object FileShareScreen : Screen {
                                     FileShareStatus.WAITING,
                                     FileShareStatus.SENDING -> Text("等待中")
 
+                                    FileShareStatus.REJECTED -> {
+                                        val message = fileShareState.sendFileMessage[device.id]
+                                        Text(if (!message.isNullOrBlank()) message else "已拒绝")
+                                    }
+
                                     FileShareStatus.ERROR -> {
                                         val message = fileShareState.sendFileMessage[device.id]
                                         Text(if (!message.isNullOrBlank()) message else "失败")

@@ -19,6 +19,12 @@ The system SHALL expose an HTTP endpoint that accepts a device share request and
 - **OR** the share request times out
 - **THEN** the endpoint returns a status of REJECTED
 
+#### Scenario: Request rejected when receive is disabled for unknown devices
+- **WHEN** a device share request is received from a device without a saved receive-share record
+- **AND** the "allow other devices to share to me" setting is disabled
+- **THEN** the endpoint returns a status of REJECTED
+- **AND** no pending approval request is created
+
 ### Requirement: Client short polling for share approval
 The share request client SHALL poll the share request endpoint at a short interval until a terminal status is returned.
 

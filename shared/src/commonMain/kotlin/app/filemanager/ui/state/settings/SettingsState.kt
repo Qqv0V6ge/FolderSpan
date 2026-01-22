@@ -18,6 +18,7 @@ import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SA
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT
+import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ENCRYPTION
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_HIDE_FILE
@@ -115,6 +116,10 @@ class SettingsState(private val settings: Settings) {
     private val _easyFileShareDeviceHideFile =
         MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE, false))
     val easyFileShareDeviceHideFile = _easyFileShareDeviceHideFile.asStateFlow()
+
+    private val _easyFileShareAllowDeviceShare =
+        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true))
+    val easyFileShareAllowDeviceShare = _easyFileShareAllowDeviceShare.asStateFlow()
 
     // 外观设置状态
     private val _themeMode = MutableStateFlow(
@@ -268,6 +273,12 @@ class SettingsState(private val settings: Settings) {
     fun setEasyFileShareDeviceHideFile(enabled: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE, enabled)
         _easyFileShareDeviceHideFile.value = enabled
+    }
+
+    // 保存允许其他设备分享给我开关
+    fun setEasyFileShareAllowDeviceShare(enabled: Boolean) {
+        settings.putBoolean(KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, enabled)
+        _easyFileShareAllowDeviceShare.value = enabled
     }
 
     // 保存主题模式

@@ -49,6 +49,7 @@ class EasyFileShareSettingsScreen : Screen {
         val easyFileShareTapToSend by settingsState.easyFileShareTapToSend.collectAsState()
         val easyFileShareDeviceHideFile by settingsState.easyFileShareDeviceHideFile.collectAsState()
         val easyFileShareServerMode by settingsState.easyFileShareServerMode.collectAsState()
+        val easyFileShareAllowDeviceShare by settingsState.easyFileShareAllowDeviceShare.collectAsState()
 
         var showEditPortDialog = remember { mutableStateOf(false) }
         var showSharePathSelector by remember { mutableStateOf(false) }
@@ -366,6 +367,25 @@ class EasyFileShareSettingsScreen : Screen {
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                // 允许其他设备分享给我
+                item {
+                    ListItem(
+                        headlineContent = { Text("允许其他设备分享给我") },
+                        supportingContent = { Text("关闭后，未保存设备的分享请求将自动拒绝") },
+                        trailingContent = {
+                            Switch(
+                                checked = easyFileShareAllowDeviceShare,
+                                onCheckedChange = { enabled ->
+                                    settingsState.setEasyFileShareAllowDeviceShare(enabled)
+                                }
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
                     )
                 }
 
