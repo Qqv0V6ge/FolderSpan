@@ -28,11 +28,7 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.pushSafe
 import app.filemanager.extensions.timestampToAdaptiveDateTime
 import app.filemanager.extensions.timestampToLocalDateTime
-import app.filemanager.notification.DeviceConnectActionResult
-import app.filemanager.notification.DeviceShareRequestAction
-import app.filemanager.notification.RequestNotificationKind
-import app.filemanager.notification.handleDeviceConnectRequest
-import app.filemanager.notification.handleDeviceShareRequest
+import app.filemanager.notification.*
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.ui.components.file.FileSelector
@@ -220,11 +216,12 @@ class NotificationScreen : Screen {
                         if (selectionMode) {
                             // 全选/取消全选
                             TextButton(onClick = {
-                                selectedNotifications = if (selectedNotifications.size == selectableNotifications.size) {
-                                    emptySet()
-                                } else {
-                                    selectableNotifications.map { it.id }.toSet()
-                                }
+                                selectedNotifications =
+                                    if (selectedNotifications.size == selectableNotifications.size) {
+                                        emptySet()
+                                    } else {
+                                        selectableNotifications.map { it.id }.toSet()
+                                    }
                             }) {
                                 Text(if (selectedNotifications.size == selectableNotifications.size) "取消全选" else "全选")
                             }
@@ -562,6 +559,7 @@ internal fun RequestAction.toShareRequestAction(): DeviceShareRequestAction? {
         RequestAction.Save -> DeviceShareRequestAction.Save
         RequestAction.View,
         RequestAction.Approve -> DeviceShareRequestAction.View
+
         RequestAction.Reject -> DeviceShareRequestAction.Reject
         RequestAction.AutoApprove -> DeviceShareRequestAction.AutoSave
         RequestAction.AutoReject -> DeviceShareRequestAction.AutoReject
@@ -613,172 +611,177 @@ private fun NotificationItem(
             defaultElevation = if (selected) 4.dp else 1.dp
         )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        Column(
+            Modifier
+                .padding(16.dp)
         ) {
-            // 左侧：选择框或图标
-            if (selectionMode) {
-                Checkbox(
-                    checked = selected,
-                    onCheckedChange = { onClick() },
-                    modifier = Modifier.align(Alignment.Top)
-                )
-            } else {
-                Surface(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .align(Alignment.Top),
-                    shape = CircleShape,
-                    color = iconColor.copy(alpha = 0.15f)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.fillMaxSize()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 左侧：选择框或图标
+                if (selectionMode) {
+                    Checkbox(
+                        checked = selected,
+                        onCheckedChange = { onClick() },
+                        modifier = Modifier.align(Alignment.Top)
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .align(Alignment.Top),
+                        shape = CircleShape,
+                        color = iconColor.copy(alpha = 0.15f)
                     ) {
-                        Icon(
-                            imageVector = notification.getIcon(),
-                            contentDescription = null,
-                            tint = iconColor,
-                            modifier = Modifier.size(24.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                imageVector = notification.getIcon(),
+                                contentDescription = null,
+                                tint = iconColor,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+
+                // 中间：内容
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // 分类和时间
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (notification.category.isNotEmpty()) {
+                            Text(
+                                text = notification.category,
+                                style = typography.labelMedium,
+                                color = colorScheme.primary
+                            )
+                        }
+                        Text(
+                            text = notification.timestamp.timestampToAdaptiveDateTime(),
+                            style = typography.labelSmall,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    // 标题
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = notification.title,
+                            style = typography.titleMedium,
+                            fontWeight = if (!notification.isRead) {
+                                androidx.compose.ui.text.font.FontWeight.Bold
+                            } else {
+                                androidx.compose.ui.text.font.FontWeight.Normal
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        // 未读标记
+                        if (!notification.isRead && !selectionMode) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(colorScheme.primary)
+                            )
+                        }
+                    }
+
+                    // 消息内容
+                    val autoRejectHint = requestInfo?.let { buildAutoRejectHint(it, notification.timestamp) }
+                    Text(
+                        text = notification.message,
+                        style = typography.bodyMedium,
+                        color = colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (autoRejectHint != null) {
+                        Text(
+                            text = autoRejectHint,
+                            style = typography.bodySmall,
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
 
-            // 中间：内容
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                // 分类和时间
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (notification.category.isNotEmpty()) {
-                        Text(
-                            text = notification.category,
-                            style = typography.labelMedium,
-                            color = colorScheme.primary
-                        )
-                    }
-                    Text(
-                        text = notification.timestamp.timestampToAdaptiveDateTime(),
-                        style = typography.labelSmall,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                }
-
-                // 标题
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = notification.title,
-                        style = typography.titleMedium,
-                        fontWeight = if (!notification.isRead) {
-                            androidx.compose.ui.text.font.FontWeight.Bold
-                        } else {
-                            androidx.compose.ui.text.font.FontWeight.Normal
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    // 未读标记
-                    if (!notification.isRead && !selectionMode) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(colorScheme.primary)
-                        )
-                    }
-                }
-
-                // 消息内容
-                val autoRejectHint = requestInfo?.let { buildAutoRejectHint(it, notification.timestamp) }
-                Text(
-                    text = notification.message,
-                    style = typography.bodyMedium,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+            if (!selectionMode && requestInfo != null) {
+                RequestActionRow(
+                    requestInfo = requestInfo,
+                    onAction = onRequestAction,
+                    modifier = Modifier.fillMaxWidth()
                 )
-                if (autoRejectHint != null) {
-                    Text(
-                        text = autoRejectHint,
-                        style = typography.bodySmall,
-                        color = colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            }
 
-                if (!selectionMode && requestInfo != null) {
-                    RequestActionRow(
-                        requestInfo = requestInfo,
-                        onAction = onRequestAction,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                // 操作按钮（非选择模式时显示）
-                if (!selectionMode && requestInfo == null) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
+            // 操作按钮（非选择模式时显示）
+            if (!selectionMode && requestInfo == null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // 已读/未读按钮
+                    FilledTonalButton(
+                        onClick = if (notification.isRead) onMarkUnread else onMarkRead,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (notification.isRead) {
+                                colorScheme.secondaryContainer
+                            } else {
+                                colorScheme.primaryContainer
+                            },
+                            contentColor = if (notification.isRead) {
+                                colorScheme.onSecondaryContainer
+                            } else {
+                                colorScheme.onPrimaryContainer
+                            }
+                        )
                     ) {
-                        // 已读/未读按钮
-                        FilledTonalButton(
-                            onClick = if (notification.isRead) onMarkUnread else onMarkRead,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = if (notification.isRead) {
-                                    colorScheme.secondaryContainer
-                                } else {
-                                    colorScheme.primaryContainer
-                                },
-                                contentColor = if (notification.isRead) {
-                                    colorScheme.onSecondaryContainer
-                                } else {
-                                    colorScheme.onPrimaryContainer
-                                }
-                            )
-                        ) {
-                            Icon(
-                                imageVector = if (notification.isRead) {
-                                    Icons.Default.Markunread
-                                } else {
-                                    Icons.Default.Done
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (notification.isRead) "标记未读" else "标记已读")
-                        }
+                        Icon(
+                            imageVector = if (notification.isRead) {
+                                Icons.Default.Markunread
+                            } else {
+                                Icons.Default.Done
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (notification.isRead) "标记未读" else "标记已读")
+                    }
 
-                        // 删除按钮
-                        FilledTonalButton(
-                            onClick = onDelete,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colorScheme.errorContainer,
-                                contentColor = colorScheme.onErrorContainer
-                            )
-                        ) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text("删除")
-                        }
+                    // 删除按钮
+                    FilledTonalButton(
+                        onClick = onDelete,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colorScheme.errorContainer,
+                            contentColor = colorScheme.onErrorContainer
+                        )
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("删除")
                     }
                 }
             }
@@ -945,10 +948,10 @@ internal fun buildAutoRejectHint(
     val localDateTime = deadline.timestampToLocalDateTime()
     val nowDateTime = kotlin.time.Clock.System.now().toEpochMilliseconds().timestampToLocalDateTime()
     val isSameDay = localDateTime.year == nowDateTime.year &&
-        localDateTime.month == nowDateTime.month &&
-        localDateTime.day == nowDateTime.day
+            localDateTime.month == nowDateTime.month &&
+            localDateTime.day == nowDateTime.day
     val dateText = if (isSameDay) "今天 " else "明天 "
     val timeText = "${localDateTime.hour.toString().padStart(2, '0')}:" +
-        localDateTime.minute.toString().padStart(2, '0')
+            localDateTime.minute.toString().padStart(2, '0')
     return "未操作将在${dateText}${timeText}后自动拒绝。"
 }
