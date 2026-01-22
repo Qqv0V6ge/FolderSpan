@@ -34,6 +34,8 @@ import app.filemanager.data.main.Device
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.timestampToSyncDate
+import app.filemanager.share.SystemShareItem
+import app.filemanager.share.shareSystemItems
 import app.filemanager.service.data.ConnectType.*
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.HttpShareFileServer
@@ -160,7 +162,7 @@ object FileShareScreen : Screen {
 
         val sheetState = rememberModalBottomSheetState()
         var showBottomSheet by remember { mutableStateOf(false) }
-        var fileShareType = FileShareType.NONE
+        var fileShareType by remember { mutableStateOf(FileShareType.NONE) }
         var showFileSelector by remember { mutableStateOf(false) }
         val fileSelectorSelection = remember { mutableStateListOf<FileSimpleInfo>() }
 
@@ -199,6 +201,18 @@ object FileShareScreen : Screen {
                 snackbarHostState.showSnackbar(
                     message = "已授权设备文件列表不会更新，请重新选择新文件。",
                     duration = SnackbarDuration.Long
+                )
+            }
+        }
+
+        fun resolveSystemShareItems(): List<SystemShareItem> {
+            val selection = if (checkedFiles.isNotEmpty()) checkedFiles else files
+            return selection.filter { it.path.isNotBlank() }.map { file ->
+                SystemShareItem(
+                    path = file.path,
+                    displayName = file.name,
+                    mimeType = file.mineType,
+                    isDirectory = file.isDirectory
                 )
             }
         }
@@ -411,6 +425,19 @@ object FileShareScreen : Screen {
                             }
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                             Spacer(Modifier.height(16.dp))
+                            AppDrawerHeader(title = "系统分享", actions = {
+                                Icon(
+                                    Icons.Default.Share,
+                                    null,
+                                    Modifier.clip(RoundedCornerShape(25.dp)).clickable {
+                                        curLinkDevice = null
+                                        curDevice = null
+                                        fileShareType = FileShareType.SYSTEM
+                                        showBottomSheet = true
+                                    }
+                                )
+                            })
+                            Spacer(Modifier.height(12.dp))
                             AppDrawerHeader(title = "分享到其他设备", actions = {
                                 Row {
                                     Icon(
@@ -566,13 +593,14 @@ object FileShareScreen : Screen {
                 }
             }
 
-            val isFileShareReady = curLinkDevice != null || curDevice != null
+            val isFileShareReady =
+                curLinkDevice != null || curDevice != null || fileShareType == FileShareType.SYSTEM
 
             if (showBottomSheet) {
-                LaunchedEffect(showBottomSheet, curLinkDevice, curDevice) {
+                LaunchedEffect(showBottomSheet, curLinkDevice, curDevice, fileShareType) {
                     if (
                         showBottomSheet &&
-                        (curLinkDevice != null || curDevice != null) &&
+                        isFileShareReady &&
                         fileShareState.checkedFiles.isEmpty()
                     ) {
                         fileShareState.checkedFiles.addAll(files)
@@ -588,6 +616,7 @@ object FileShareScreen : Screen {
 
                         FileShareType.DEVICE -> fileShareState.shareToDevices[curDevice!!.id]?.first
                             ?: SettingsUtils.easyFileShare.getDeviceHideFile()
+                        FileShareType.SYSTEM -> false
                     }
 
                     selectFileType = when (fileShareType) {
@@ -601,6 +630,9 @@ object FileShareScreen : Screen {
                             val temp = fileShareState.shareToDevices[curDevice!!.id]?.second ?: listOf()
                             if (temp.size == fileShareState.files.size) 0 else -1
                         }
+                        FileShareType.SYSTEM -> {
+                            if (fileShareState.checkedFiles.size == fileShareState.files.size) 0 else -1
+                        }
                     }
                 }
 
@@ -609,6 +641,7 @@ object FileShareScreen : Screen {
                         showBottomSheet = false
                         curLinkDevice = null
                         curDevice = null
+                        fileShareType = FileShareType.NONE
                         showFileSelector = false
                         fileSelectorSelection.clear()
                     },
@@ -655,6 +688,21 @@ object FileShareScreen : Screen {
                                                     fileShareState.checkedFiles.toList()
                                                 )
                                         }
+                                        FileShareType.SYSTEM -> {
+                                            val items = resolveSystemShareItems()
+                                            if (items.isEmpty()) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("没有可分享的文件")
+                                                }
+                                                return@Button
+                                            }
+                                            if (!shareSystemItems(items)) {
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar("当前平台不支持系统分享")
+                                                }
+                                                return@Button
+                                            }
+                                        }
                                     }
 
 
@@ -662,8 +710,9 @@ object FileShareScreen : Screen {
                                     showBottomSheet = false
                                     curLinkDevice = null
                                     curDevice = null
+                                    fileShareType = FileShareType.NONE
                                 }) {
-                                    Text("完成")
+                                    Text(if (fileShareType == FileShareType.SYSTEM) "分享" else "完成")
                                 }
                             }
                         }
@@ -700,14 +749,16 @@ object FileShareScreen : Screen {
                                     }
                                 }
 
-                                FilterChip(
-                                    selected = isHideFile,
-                                    onClick = { isHideFile = !isHideFile },
-                                    modifier = Modifier
-                                        .align(Alignment.CenterVertically),
-                                    label = { Text("隐藏文件") },
-                                    shape = RoundedCornerShape(50)
-                                )
+                                if (fileShareType != FileShareType.SYSTEM) {
+                                    FilterChip(
+                                        selected = isHideFile,
+                                        onClick = { isHideFile = !isHideFile },
+                                        modifier = Modifier
+                                            .align(Alignment.CenterVertically),
+                                        label = { Text("隐藏文件") },
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                }
                             }
                         } else {
                             Spacer(Modifier.height(16.dp))
@@ -746,7 +797,7 @@ object FileShareScreen : Screen {
                                         modifier = Modifier.padding(16.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (curLinkDevice == null && curDevice == null) {
+                                        if (!isFileShareReady) {
                                             FileIcon(file)
                                             return@Box
                                         }
@@ -769,7 +820,7 @@ object FileShareScreen : Screen {
                                     }
                                 },
                                 modifier = Modifier.clickable {
-                                    if (curLinkDevice == null && curDevice == null) return@clickable
+                                    if (!isFileShareReady) return@clickable
 
                                     if (checkedFiles.contains(file)) {
                                         fileShareState.checkedFiles.remove(file)

@@ -299,4 +299,9 @@ enum class FileShareType {
      * 表示设备共享类型的枚举值，DEVICE表示通过设备进行文件共享。
      */
     DEVICE,
+
+    /**
+     * 表示系统分享方式，通过平台系统分享面板进行共享。
+     */
+    SYSTEM,
 }

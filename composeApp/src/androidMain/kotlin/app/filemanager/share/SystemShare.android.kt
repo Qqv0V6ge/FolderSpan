@@ -1,0 +1,64 @@
+package app.filemanager.share
+
+import android.content.Intent
+import android.net.Uri
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import app.filemanager.androidContext
+import java.io.File
+import java.util.Locale
+
+actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
+    if (items.isEmpty()) return false
+
+    val context = androidContext()
+    val uris = ArrayList<Uri>(items.size)
+    val mimeTypes = LinkedHashSet<String>()
+
+    for (item in items) {
+        val path = item.path.trim()
+        if (path.isBlank()) continue
+        val uri = if (path.startsWith("content://")) {
+            Uri.parse(path)
+        } else {
+            val file = File(path)
+            if (!file.exists()) continue
+            FileProvider.getUriForFile(context, "app.filemanager.provider", file)
+        }
+        uris.add(uri)
+
+        val resolvedMime = item.mimeType.takeIf { it.isNotBlank() }
+            ?: run {
+                val file = File(path)
+                if (file.isFile) {
+                    MimeTypeMap.getSingleton()
+                        .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT))
+                } else {
+                    null
+                }
+            }
+        if (!resolvedMime.isNullOrBlank()) {
+            mimeTypes.add(resolvedMime)
+        }
+    }
+
+    if (uris.isEmpty()) return false
+
+    val intent = Intent(
+        if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE
+    ).apply {
+        type = if (mimeTypes.size == 1) mimeTypes.first() else "*/*"
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (uris.size == 1) {
+            putExtra(Intent.EXTRA_STREAM, uris.first())
+        } else {
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        }
+    }
+
+    val chooser = Intent.createChooser(intent, null).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    return runCatching { context.startActivity(chooser) }.isSuccess
+}
