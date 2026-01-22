@@ -206,8 +206,8 @@ object FileShareScreen : Screen {
         }
 
         fun resolveSystemShareItems(): List<SystemShareItem> {
-            val selection = if (checkedFiles.isNotEmpty()) checkedFiles else files
-            return selection.filter { it.path.isNotBlank() }.map { file ->
+            if (checkedFiles.isEmpty()) return emptyList()
+            return checkedFiles.filter { it.path.isNotBlank() }.map { file ->
                 SystemShareItem(
                     path = file.path,
                     displayName = file.name,
@@ -216,6 +216,8 @@ object FileShareScreen : Screen {
                 )
             }
         }
+
+        val listFabPadding = GridListFabPadding + 56.dp + 12.dp
 
         AppScaffold(
             topBar = {
@@ -281,11 +283,26 @@ object FileShareScreen : Screen {
                 )
             },
             floatingActionButton = {
-                ExtendedFloatingActionButton(
-                    onClick = { launchFileSelector() },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("添加文件") }
-                )
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            curLinkDevice = null
+                            curDevice = null
+                            fileShareType = FileShareType.SYSTEM
+                            showBottomSheet = true
+                        },
+                        icon = { Icon(Icons.Default.Share, contentDescription = null) },
+                        text = { Text("打开方式") }
+                    )
+                    ExtendedFloatingActionButton(
+                        onClick = { launchFileSelector() },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        text = { Text("添加文件") }
+                    )
+                }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { paddingValues ->
@@ -293,7 +310,7 @@ object FileShareScreen : Screen {
                 val columnCount = calculateGridColumnCount(maxWidth, maxHeight)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columnCount),
-                    contentPadding = PaddingValues(bottom = GridListFabPadding)
+                    contentPadding = PaddingValues(bottom = listFabPadding)
                 ) {
                     item(span = { GridItemSpan(columnCount) }) {
                         Column {
@@ -425,19 +442,6 @@ object FileShareScreen : Screen {
                             }
                             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                             Spacer(Modifier.height(16.dp))
-                            AppDrawerHeader(title = "系统分享", actions = {
-                                Icon(
-                                    Icons.Default.Share,
-                                    null,
-                                    Modifier.clip(RoundedCornerShape(25.dp)).clickable {
-                                        curLinkDevice = null
-                                        curDevice = null
-                                        fileShareType = FileShareType.SYSTEM
-                                        showBottomSheet = true
-                                    }
-                                )
-                            })
-                            Spacer(Modifier.height(12.dp))
                             AppDrawerHeader(title = "分享到其他设备", actions = {
                                 Row {
                                     Icon(
@@ -660,58 +664,62 @@ object FileShareScreen : Screen {
                             Spacer(Modifier.weight(1f))
 
                             if (isFileShareReady) {
-                                Button({
-                                    when (fileShareType) {
-                                        FileShareType.NONE -> {}
-                                        FileShareType.LINK -> {
-                                            curLinkDevice?.let { device ->
-                                                fileShareState.removePendingLinkShareDevice(device.id)
-                                            }
-                                            fileShareState.authorizedLinkShareDevices[curLinkDevice!!] =
-                                                Pair(
+                                val canShareSystem = fileShareType != FileShareType.SYSTEM || checkedFiles.isNotEmpty()
+                                Button(
+                                    onClick = {
+                                        when (fileShareType) {
+                                            FileShareType.NONE -> {}
+                                            FileShareType.LINK -> {
+                                                curLinkDevice?.let { device ->
+                                                    fileShareState.removePendingLinkShareDevice(device.id)
+                                                }
+                                                fileShareState.authorizedLinkShareDevices[curLinkDevice!!] =
+                                                    Pair(
+                                                        isHideFile,
+                                                        fileShareState.checkedFiles.toList()
+                                                    )
+                                                fileShareState.updateLinkShareDefaults(
                                                     isHideFile,
                                                     fileShareState.checkedFiles.toList()
                                                 )
-                                            fileShareState.updateLinkShareDefaults(
-                                                isHideFile,
-                                                fileShareState.checkedFiles.toList()
-                                            )
-                                        }
-
-                                        FileShareType.DEVICE -> {
-                                            if (fileShareState.sendFile[curDevice!!.id] != FileShareStatus.COMPLETED && fileShareState.sendFile[curDevice!!.id] != FileShareStatus.WAITING) {
-                                                deviceState.share(curDevice!!)
                                             }
-                                            fileShareState.shareToDevices[curDevice!!.id] =
-                                                Pair(
-                                                    isHideFile,
-                                                    fileShareState.checkedFiles.toList()
-                                                )
-                                        }
-                                        FileShareType.SYSTEM -> {
-                                            val items = resolveSystemShareItems()
-                                            if (items.isEmpty()) {
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar("没有可分享的文件")
+
+                                            FileShareType.DEVICE -> {
+                                                if (fileShareState.sendFile[curDevice!!.id] != FileShareStatus.COMPLETED && fileShareState.sendFile[curDevice!!.id] != FileShareStatus.WAITING) {
+                                                    deviceState.share(curDevice!!)
                                                 }
-                                                return@Button
+                                                fileShareState.shareToDevices[curDevice!!.id] =
+                                                    Pair(
+                                                        isHideFile,
+                                                        fileShareState.checkedFiles.toList()
+                                                    )
                                             }
-                                            if (!shareSystemItems(items)) {
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar("当前平台不支持系统分享")
+
+                                            FileShareType.SYSTEM -> {
+                                                val items = resolveSystemShareItems()
+                                                if (items.isEmpty()) {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar("没有可分享的文件")
+                                                    }
+                                                    return@Button
                                                 }
-                                                return@Button
+                                                if (!shareSystemItems(items)) {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar("当前平台不支持系统分享")
+                                                    }
+                                                    return@Button
+                                                }
                                             }
                                         }
-                                    }
 
-
-                                    fileShareState.checkedFiles.clear()
-                                    showBottomSheet = false
-                                    curLinkDevice = null
-                                    curDevice = null
-                                    fileShareType = FileShareType.NONE
-                                }) {
+                                        fileShareState.checkedFiles.clear()
+                                        showBottomSheet = false
+                                        curLinkDevice = null
+                                        curDevice = null
+                                        fileShareType = FileShareType.NONE
+                                    },
+                                    enabled = canShareSystem
+                                ) {
                                     Text(if (fileShareType == FileShareType.SYSTEM) "分享" else "完成")
                                 }
                             }

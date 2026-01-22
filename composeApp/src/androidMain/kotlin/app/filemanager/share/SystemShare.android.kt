@@ -27,16 +27,20 @@ actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
         }
         uris.add(uri)
 
-        val resolvedMime = item.mimeType.takeIf { it.isNotBlank() }
-            ?: run {
-                val file = File(path)
-                if (file.isFile) {
-                    MimeTypeMap.getSingleton()
-                        .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT))
-                } else {
-                    null
-                }
+        val resolvedMime = run {
+            val rawMime = item.mimeType.trim()
+            val file = File(path)
+            when {
+                rawMime.contains("/") -> rawMime
+                rawMime.startsWith(".") -> MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(rawMime.drop(1).lowercase(Locale.ROOT))
+                rawMime.isNotBlank() -> MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(rawMime.lowercase(Locale.ROOT))
+                file.isFile -> MimeTypeMap.getSingleton()
+                    .getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT))
+                else -> null
             }
+        }
         if (!resolvedMime.isNullOrBlank()) {
             mimeTypes.add(resolvedMime)
         }
