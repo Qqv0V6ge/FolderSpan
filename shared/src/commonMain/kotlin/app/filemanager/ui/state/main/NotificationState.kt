@@ -56,6 +56,9 @@ class NotificationState {
 //        addAll(initialNotifications())
 //    }
 
+    var ignoredBannerIds by mutableStateOf(setOf<Long>())
+        private set
+
     val notifications: SnapshotStateList<Notification>
         get() = notificationList
 
@@ -169,6 +172,14 @@ class NotificationState {
     fun findByRequestId(requestId: String): Notification? {
         val targetId = RequestNotificationFactory.notificationIdFor(requestId)
         return notificationList.firstOrNull { it.id == targetId }
+    }
+
+    fun ignoreBanner(id: Long) {
+        ignoredBannerIds = ignoredBannerIds + id
+    }
+
+    fun pruneIgnoredBanners(validIds: Set<Long>) {
+        ignoredBannerIds = ignoredBannerIds.intersect(validIds)
     }
 }
 

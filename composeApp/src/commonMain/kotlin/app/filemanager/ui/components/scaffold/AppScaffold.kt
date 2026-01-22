@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,21 +40,19 @@ fun AppScaffold(
 ) {
     val notificationState = koinInject<NotificationState>()
     val mainState = koinInject<MainState>()
-    var ignoredBannerIds by remember { mutableStateOf(setOf<Long>()) }
-
     val revision = notificationState.revision
     val existingNotificationIds = remember(revision) {
         notificationState.notifications.map { it.id }.toSet()
     }
     LaunchedEffect(existingNotificationIds) {
-        ignoredBannerIds = ignoredBannerIds.intersect(existingNotificationIds)
+        notificationState.pruneIgnoredBanners(existingNotificationIds)
     }
     val latestUnread = remember(revision) {
         notificationState.notifications
             .filter { !it.isRead && it.isRequestNotification() }
             .maxByOrNull { it.timestamp }
     }
-    val showBanner = latestUnread != null && latestUnread.id !in ignoredBannerIds
+    val showBanner = latestUnread != null && latestUnread.id !in notificationState.ignoredBannerIds
     val hasBanner = showBanner
     val hasFloatingContent = floatingActionButton != null || hasBanner
     val effectiveFabPosition = if (hasBanner) FabPosition.Center else floatingActionButtonPosition
@@ -113,7 +108,7 @@ fun AppScaffold(
                                     mainState.requestOpenScreen(NotificationDetailScreen(latestUnread))
                                 },
                                 onDismiss = {
-                                    ignoredBannerIds = ignoredBannerIds + latestUnread.id
+                                    notificationState.ignoreBanner(latestUnread.id)
                                 }
                             )
                         }
