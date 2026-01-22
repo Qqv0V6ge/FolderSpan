@@ -143,7 +143,13 @@ object HomeScreen : Screen {
                 if (it.isEmpty()) return@TextFieldDialog
                 if (it.parsePath().isNotEmpty()) {
                     scope.launch(Dispatchers.Default) {
-                        fileState.openPathWithHighlight(it)
+                        val target = fileState.getFile(it).getOrNull() ?: return@launch
+                        if (target.isDirectory) {
+                            fileState.clearAutoHighlightIfNeeded()
+                            fileState.updatePath(target.path)
+                        } else {
+                            fileState.openPathWithHighlight(target.path)
+                        }
                     }
                 }
             }

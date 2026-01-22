@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Check
@@ -27,6 +29,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
@@ -38,7 +41,6 @@ import app.filemanager.ui.state.file.FileOperationType
 import app.filemanager.ui.state.file.FileState
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
-import androidx.compose.ui.tooling.preview.Preview
 
 
 // 文件信息弹窗（大小统计与详情展示）
@@ -214,98 +216,105 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
                     }
                     Spacer(Modifier.height(12.dp))
 
-                    Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                        DisableSelection {
-                            Text("位置", Modifier.weight(0.3f))
+                    Column(
+                        Modifier.verticalScroll(
+                            rememberScrollState()
+                        )
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                            DisableSelection {
+                                Text("位置", Modifier.weight(0.3f))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(fileInfo.path.replace(fileInfo.name, ""), Modifier.weight(0.7f))
                         }
-                        Spacer(Modifier.width(8.dp))
-                        Text(fileInfo.path.replace(fileInfo.name, ""), Modifier.weight(0.7f))
-                    }
-                    Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                        DisableSelection {
-                            Text("类型", Modifier.weight(0.3f))
+                        Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                            DisableSelection {
+                                Text("类型", Modifier.weight(0.3f))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            DisableSelection {
+                                if (fileInfo.isDirectory) {
+                                    Text("文件夹", Modifier.weight(0.7f))
+                                } else {
+                                    val fileFilter =
+                                        fileFilterState.filterFileTypes.getFilterByExtension(fileInfo.mineType)
+                                    Text(
+                                        "文件${if (fileFilter != null) "(${fileFilter.name})" else ""}",
+                                        Modifier.weight(0.7f)
+                                    )
+                                }
+                            }
                         }
-                        Spacer(Modifier.width(8.dp))
-                        DisableSelection {
-                            if (fileInfo.isDirectory) {
-                                Text("文件夹", Modifier.weight(0.7f))
+                        Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                            DisableSelection {
+                                Text("权限", Modifier.weight(0.3f))
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            val info = fullInfo
+                            if (info == null) {
+                                Text(if (fullInfoError.isNotEmpty()) "-" else "加载中…", Modifier.weight(0.7f))
                             } else {
-                                val fileFilter = fileFilterState.filterFileTypes.getFilterByExtension(fileInfo.mineType)
                                 Text(
-                                    "文件${if (fileFilter != null) "(${fileFilter.name})" else ""}",
+                                    "${info.permissions.formatPermissionsOctal()} (${info.permissions.formatPermissionsRwx()})",
                                     Modifier.weight(0.7f)
                                 )
                             }
                         }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                        DisableSelection {
-                            Text("权限", Modifier.weight(0.3f))
-                        }
-                        Spacer(Modifier.width(8.dp))
                         val info = fullInfo
-                        if (info == null) {
-                            Text(if (fullInfoError.isNotEmpty()) "-" else "加载中…", Modifier.weight(0.7f))
-                        } else {
-                            Text(
-                                "${info.permissions.formatPermissionsOctal()} (${info.permissions.formatPermissionsRwx()})",
-                                Modifier.weight(0.7f)
-                            )
-                        }
-                    }
-                    val info = fullInfo
-                    if (info != null) {
-                        if (info.user.isNotEmpty()) {
-                            Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                                DisableSelection { Text("用户", Modifier.weight(0.3f)) }
-                                Spacer(Modifier.width(8.dp))
-                                Text(info.user, Modifier.weight(0.7f))
+                        if (info != null) {
+                            if (info.user.isNotEmpty()) {
+                                Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                                    DisableSelection { Text("用户", Modifier.weight(0.3f)) }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(info.user, Modifier.weight(0.7f))
+                                }
+                            }
+                            if (info.userGroup.isNotEmpty()) {
+                                Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                                    DisableSelection { Text("用户组", Modifier.weight(0.3f)) }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(info.userGroup, Modifier.weight(0.7f))
+                                }
                             }
                         }
-                        if (info.userGroup.isNotEmpty()) {
+                        val countStatusSuffix = when {
+                            errorText.isNotEmpty() -> "（失败）"
+                            isTraversing -> "(统计中)"
+                            else -> ""
+                        }
+                        if (fileCount > 0 || fileInfo.isDirectory || errorText.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                                DisableSelection { Text("用户组", Modifier.weight(0.3f)) }
+                                DisableSelection {
+                                    Text("文件", Modifier.weight(0.3f))
+                                }
                                 Spacer(Modifier.width(8.dp))
-                                Text(info.userGroup, Modifier.weight(0.7f))
+                                Text("$fileCount$countStatusSuffix", Modifier.weight(0.7f))
                             }
                         }
-                    }
-                    val countStatusSuffix = when {
-                        errorText.isNotEmpty() -> "（失败）"
-                        isTraversing -> "(统计中)"
-                        else -> ""
-                    }
-                    if (fileCount > 0 || fileInfo.isDirectory || errorText.isNotEmpty()) {
+                        if (folderCount > 0 || fileInfo.isDirectory || errorText.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth().padding(4.dp)) {
+                                DisableSelection {
+                                    Text("文件夹", Modifier.weight(0.3f))
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text("$folderCount$countStatusSuffix", Modifier.weight(0.7f))
+                            }
+                        }
                         Row(Modifier.fillMaxWidth().padding(4.dp)) {
                             DisableSelection {
-                                Text("文件", Modifier.weight(0.3f))
+                                Text("创建时间", Modifier.weight(0.3f))
                             }
                             Spacer(Modifier.width(8.dp))
-                            Text("$fileCount$countStatusSuffix", Modifier.weight(0.7f))
+                            Text(fileInfo.createdDate.timestampToSyncDate(), Modifier.weight(0.7f))
                         }
-                    }
-                    if (folderCount > 0 || fileInfo.isDirectory || errorText.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth().padding(4.dp)) {
                             DisableSelection {
-                                Text("文件夹", Modifier.weight(0.3f))
+                                Text("更新时间", Modifier.weight(0.3f))
                             }
                             Spacer(Modifier.width(8.dp))
-                            Text("$folderCount$countStatusSuffix", Modifier.weight(0.7f))
+                            Text(fileInfo.updatedDate.timestampToSyncDate(), Modifier.weight(0.7f))
                         }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                        DisableSelection {
-                            Text("创建时间", Modifier.weight(0.3f))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(fileInfo.createdDate.timestampToSyncDate(), Modifier.weight(0.7f))
-                    }
-                    Row(Modifier.fillMaxWidth().padding(4.dp)) {
-                        DisableSelection {
-                            Text("更新时间", Modifier.weight(0.3f))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(fileInfo.updatedDate.timestampToSyncDate(), Modifier.weight(0.7f))
                     }
                 }
             }
@@ -421,10 +430,12 @@ fun TextFieldDialog(
     onCancel: (String) -> Unit
 ) {
     var textFieldValue by remember {
-        mutableStateOf(TextFieldValue(
-            text = initText,
-            selection = TextRange(initText.length) // 光标位置在文本末尾
-        ))
+        mutableStateOf(
+            TextFieldValue(
+                text = initText,
+                selection = TextRange(initText.length) // 光标位置在文本末尾
+            )
+        )
     }
     val focusRequester = remember { FocusRequester() }
     var verify by remember { mutableStateOf(Pair(false, "")) }
@@ -505,10 +516,12 @@ fun TextFieldWithTypeDialog(
     onCancel: () -> Unit
 ) {
     var textFieldValue by remember {
-        mutableStateOf(TextFieldValue(
-            text = initText,
-            selection = TextRange(initText.length)
-        ))
+        mutableStateOf(
+            TextFieldValue(
+                text = initText,
+                selection = TextRange(initText.length)
+            )
+        )
     }
     var selectedType by remember { mutableStateOf(initType) }
     val focusRequester = remember { FocusRequester() }
