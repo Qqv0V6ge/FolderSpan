@@ -276,11 +276,7 @@ object FileShareScreen : Screen {
             snackbarHost = { SnackbarHost(snackbarHostState) },
         ) { paddingValues ->
             BoxWithConstraints(Modifier.fillMaxWidth().padding(paddingValues)) {
-                val columnCount = when (calculateWindowSizeClass(maxWidth, maxHeight)) {
-                    WindowSizeClass.Compact -> 1
-                    WindowSizeClass.Medium -> 2
-                    WindowSizeClass.Expanded -> 3
-                }
+                val columnCount = calculateGridColumnCount(maxWidth, maxHeight)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columnCount),
                     contentPadding = PaddingValues(bottom = GridListFabPadding)

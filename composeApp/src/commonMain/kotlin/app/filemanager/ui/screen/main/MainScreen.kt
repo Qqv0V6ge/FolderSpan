@@ -37,7 +37,7 @@ fun MainScreen(screenType: WindowSizeClass) {
         }
     } else {
         Row(Modifier.background(colorScheme.background)) {
-            if (listOf(WindowSizeClass.Medium, WindowSizeClass.Expanded).contains(screenType) && expandDrawer) {
+            if (screenType != WindowSizeClass.Compact && expandDrawer) {
                 AppDrawer()
             }
             HomeNavigator()

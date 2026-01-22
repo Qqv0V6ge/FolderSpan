@@ -24,8 +24,7 @@ import app.filemanager.ui.components.error.ErrorBlock
 import app.filemanager.ui.components.error.ErrorConnection
 import app.filemanager.ui.components.error.ErrorEmptyData
 import app.filemanager.ui.components.loading.LoadingBase
-import app.filemanager.utils.WindowSizeClass
-import app.filemanager.utils.calculateWindowSizeClass
+import app.filemanager.utils.calculateGridColumnCount
 import kotlinx.coroutines.CancellationException
 import androidx.compose.ui.tooling.preview.Preview
 
@@ -57,11 +56,7 @@ fun GridList(
     }
 
     BoxWithConstraints(modifier) {
-        val columnCount = when (calculateWindowSizeClass(maxWidth, maxHeight)) {
-            WindowSizeClass.Compact -> 1
-            WindowSizeClass.Medium -> 2
-            WindowSizeClass.Expanded -> 3
-        }
+        val columnCount = calculateGridColumnCount(maxWidth, maxHeight)
         LazyVerticalGrid(columns = GridCells.Fixed(columnCount), state = state) {
             content()
             if (floatingActionButtonPadding > 0.dp) {

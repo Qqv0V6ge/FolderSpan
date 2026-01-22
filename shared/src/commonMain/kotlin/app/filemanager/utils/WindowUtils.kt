@@ -31,12 +31,33 @@ enum class WindowSizeClass {
      * 该枚举值通常用于响应式界面设计中，根据设备的窗口尺寸选择适合的布局。
      * 常见使用场景包括大屏幕设备如平板电脑或桌面设备。
      */
-    Expanded
+    Expanded,
+    /**
+     * 表示窗口尺寸类别中的 "大屏" 类型。
+     */
+    Large,
+
+    /**
+     * 表示窗口尺寸类别中的 "超大屏" 类型。
+     */
+    ExtraLarge
 }
 
 
 fun calculateWindowSizeClass(maxWidth: Dp, maxHeight: Dp): WindowSizeClass = when {
     maxWidth < 600.dp -> WindowSizeClass.Compact
-    maxWidth >= 600.dp && maxWidth < 840.dp -> WindowSizeClass.Medium
-    else -> WindowSizeClass.Expanded
+    maxWidth < 840.dp -> WindowSizeClass.Medium
+    maxWidth < 1200.dp -> WindowSizeClass.Expanded
+    maxWidth < 1600.dp -> WindowSizeClass.Large
+    else -> WindowSizeClass.ExtraLarge
+}
+
+fun calculateGridColumnCount(maxWidth: Dp, maxHeight: Dp): Int = when (
+    calculateWindowSizeClass(maxWidth, maxHeight)
+) {
+    WindowSizeClass.Compact -> 1
+    WindowSizeClass.Medium -> 2
+    WindowSizeClass.Expanded -> 3
+    WindowSizeClass.Large -> 4
+    WindowSizeClass.ExtraLarge -> 5
 }

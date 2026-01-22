@@ -29,9 +29,8 @@ import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DevicePermissionState
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.main.MainState
-import app.filemanager.utils.WindowSizeClass
 import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.calculateWindowSizeClass
+import app.filemanager.utils.calculateGridColumnCount
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
@@ -299,11 +298,7 @@ class EditRoleScreen(
             }
         ) {
             BoxWithConstraints(Modifier.padding(it)) {
-                val columnCount = when (calculateWindowSizeClass(maxWidth, maxHeight)) {
-                    WindowSizeClass.Compact -> 1
-                    WindowSizeClass.Medium -> 2
-                    WindowSizeClass.Expanded -> 3
-                }
+                val columnCount = calculateGridColumnCount(maxWidth, maxHeight)
                 LazyVerticalGrid(columns = GridCells.Fixed(columnCount)) {
                     item(span = { GridItemSpan(columnCount) }) {
                         Column(Modifier.padding(horizontal = 16.dp)) {
