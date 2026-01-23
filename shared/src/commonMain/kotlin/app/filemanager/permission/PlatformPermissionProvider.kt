@@ -19,7 +19,7 @@ data class PlatformPermission(
 )
 
 object PermissionIds {
-    const val Storage = "storage"
+    const val ReadExternalStorage = "read_external_storage"
     const val AllFilesAccess = "all_files_access"
     const val Notifications = "notifications"
     const val BatteryOptimization = "battery_optimization"

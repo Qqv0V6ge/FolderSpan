@@ -12,7 +12,7 @@
 ## 当前权限清单
 | ID | 展示名称 | 平台 | Action | 备注 |
 | --- | --- | --- | --- | --- |
-| `storage` | 存储权限 | Android | `Request` | 读取/写入存储，版本差异由 Android 实现处理 |
+| `read_external_storage` | 读取外部存储 | Android | `Request` | READ_EXTERNAL_STORAGE（Android 9 及以下可能包含 WRITE_EXTERNAL_STORAGE） |
 | `all_files_access` | 所有文件访问 | Android (R+) | `OpenSettings` | 仅可引导系统设置授权 |
 | `notifications` | 通知权限 | Android (T+), iOS, JS/WASM | `Request` | Web 仅在 `Notification` 可用时展示 |
 | `battery_optimization` | 电池优化 | Android (M+) | `Request` | 通过系统设置申请忽略优化 |

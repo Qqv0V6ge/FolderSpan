@@ -26,6 +26,9 @@ class PermissionController(
             val granted = permissions.values.all { it }
             if (!granted) {
                 Toast.makeText(activity, "需要存储权限以访问文件", Toast.LENGTH_LONG).show()
+                if (shouldOpenAppSettings(permissions)) {
+                    openAppDetailsSettings()
+                }
             } else {
                 ensureStoragePermission()
             }
@@ -144,5 +147,19 @@ class PermissionController(
         } else {
             LogKit.w("当前设备不支持 MANAGE_EXTERNAL_STORAGE 授权入口，降级为普通存储权限逻辑")
         }
+    }
+
+    private fun shouldOpenAppSettings(permissions: Map<String, Boolean>): Boolean {
+        val denied = permissions.filterValues { !it }
+        if (denied.isEmpty()) return false
+        return denied.keys.any { !activity.shouldShowRequestPermissionRationale(it) }
+    }
+
+    private fun openAppDetailsSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", activity.packageName, null)
+        }
+        if (intent.resolveActivity(activity.packageManager) == null) return
+        activity.startActivity(intent)
     }
 }

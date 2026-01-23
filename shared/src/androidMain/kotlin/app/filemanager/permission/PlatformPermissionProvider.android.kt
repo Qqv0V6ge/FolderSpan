@@ -27,7 +27,7 @@ actual object PlatformPermissionProvider {
     }
 
     actual fun permissions(): List<PlatformPermission> = buildList {
-        add(PlatformPermission(PermissionIds.Storage, PermissionAction.Request))
+        add(PlatformPermission(PermissionIds.ReadExternalStorage, PermissionAction.Request))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             add(PlatformPermission(PermissionIds.AllFilesAccess, PermissionAction.OpenSettings))
         }
@@ -43,7 +43,7 @@ actual object PlatformPermissionProvider {
     actual suspend fun status(permission: PlatformPermission): PermissionStatus {
         val context = androidContext()
         return when (permission.id) {
-            PermissionIds.Storage -> storageStatus(context)
+            PermissionIds.ReadExternalStorage -> storageStatus(context)
             PermissionIds.AllFilesAccess -> allFilesStatus()
             PermissionIds.Notifications -> notificationStatus(context)
             PermissionIds.BatteryOptimization -> batteryOptimizationStatus(context)
@@ -55,7 +55,7 @@ actual object PlatformPermissionProvider {
     actual fun request(permission: PlatformPermission, onResult: (PermissionStatus) -> Unit) {
         val context = androidContext()
         val currentStatus = when (permission.id) {
-            PermissionIds.Storage -> storageStatus(context)
+            PermissionIds.ReadExternalStorage -> storageStatus(context)
             PermissionIds.AllFilesAccess -> allFilesStatus()
             PermissionIds.Notifications -> notificationStatus(context)
             PermissionIds.BatteryOptimization -> batteryOptimizationStatus(context)
@@ -79,7 +79,7 @@ actual object PlatformPermissionProvider {
         }
 
         when (permission.id) {
-            PermissionIds.Storage -> requester.requestStorage { onResult(storageStatus(context)) }
+            PermissionIds.ReadExternalStorage -> requester.requestStorage { onResult(storageStatus(context)) }
             PermissionIds.AllFilesAccess -> requester.requestAllFilesAccess { onResult(allFilesStatus()) }
             PermissionIds.Notifications -> requester.requestNotifications { onResult(notificationStatus(context)) }
             PermissionIds.BatteryOptimization -> requester.requestBatteryOptimization {
@@ -97,7 +97,7 @@ actual object PlatformPermissionProvider {
                 ?: appDetailsIntent(context)
             PermissionIds.Notifications -> notificationSettingsIntent(context)
             PermissionIds.BatteryOptimization -> batteryOptimizationSettingsIntent(context)
-            PermissionIds.Storage,
+            PermissionIds.ReadExternalStorage,
             PermissionIds.Shizuku -> appDetailsIntent(context)
             else -> appDetailsIntent(context)
         }
@@ -125,7 +125,10 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
     private var batteryOptimizationCallback: (() -> Unit)? = null
 
     private val storagePermissionLauncher =
-        activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+            if (shouldOpenAppSettings(permissions)) {
+                openAppDetailsSettings()
+            }
             storageCallback?.invoke()
             storageCallback = null
         }
@@ -218,6 +221,20 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
         batteryOptimizationCallback = onResult
         batteryOptimizationPermissionLauncher.launch(intentToLaunch)
     }
+
+    private fun shouldOpenAppSettings(permissions: Map<String, Boolean>): Boolean {
+        val denied = permissions.filterValues { !it }
+        if (denied.isEmpty()) return false
+        return denied.keys.any { !activity.shouldShowRequestPermissionRationale(it) }
+    }
+
+    private fun openAppDetailsSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", activity.packageName, null)
+        }
+        if (intent.resolveActivity(activity.packageManager) == null) return
+        activity.startActivity(intent)
+    }
 }
 
 private fun buildStoragePermissions(): Array<String> = buildList {
@@ -274,9 +291,6 @@ private fun batteryOptimizationSettingsIntent(context: Context): Intent {
 }
 
 private fun storageStatus(context: Context): PermissionStatus {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && Environment.isExternalStorageManager()) {
-        return PermissionStatus.Granted
-    }
     val readGranted = ContextCompat.checkSelfPermission(
         context,
         Manifest.permission.READ_EXTERNAL_STORAGE

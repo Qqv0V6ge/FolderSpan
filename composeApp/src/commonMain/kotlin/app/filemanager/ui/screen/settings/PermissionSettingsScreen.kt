@@ -146,7 +146,7 @@ private fun PermissionListItem(
 }
 
 private fun permissionDisplay(permission: PlatformPermission): PermissionDisplay = when (permission.id) {
-    PermissionIds.Storage -> PermissionDisplay(
+    PermissionIds.ReadExternalStorage -> PermissionDisplay(
         title = "存储权限",
         description = "用于读取、写入与管理设备文件"
     )
