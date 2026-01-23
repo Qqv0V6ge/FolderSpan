@@ -32,7 +32,7 @@ import app.filemanager.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import androidx.compose.ui.tooling.preview.Preview
+import org.jetbrains.compose.ui.tooling.preview.Preview
 
 
 @Composable
