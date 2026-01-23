@@ -23,6 +23,13 @@
 - `NotificationFactoryConfig` 控制是否发送系统通知。
 - 默认 `sendSystemNotification = true`，如需禁用，请在构建通知时传入 `NotificationFactoryConfig(false)`。
 
+## 通知权限与入口
+- 权限入口由 `PlatformPermissionProvider.permissions()` 提供，设置页展示并可请求/跳转系统设置。
+- 请求权限使用 `PlatformPermissionProvider.request(...)`，状态刷新使用 `PlatformPermissionProvider.status(...)`。
+- Android 13+ 使用 `POST_NOTIFICATIONS`；低版本视为已授权。`openSettings()` 会跳转到通知设置或应用详情页。
+- iOS 使用 `UNUserNotificationCenter.requestAuthorizationWithOptions` 请求权限。
+- Web/JS/Wasm 仅在 `Notification` 可用时展示入口，使用 `Notification.requestPermission()`。
+
 ## 元数据约定
 请求类通知默认包含：
 - `request_id`：请求唯一标识（request kind + device id）

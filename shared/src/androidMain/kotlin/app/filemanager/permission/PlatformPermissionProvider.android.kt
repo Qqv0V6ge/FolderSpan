@@ -27,16 +27,51 @@ actual object PlatformPermissionProvider {
     }
 
     actual fun permissions(): List<PlatformPermission> = buildList {
-        add(PlatformPermission(PermissionIds.ReadExternalStorage, PermissionAction.Request))
+        add(
+            PlatformPermission(
+                PermissionIds.ReadExternalStorage,
+                PermissionAction.Request,
+                title = "存储权限",
+                description = "用于读取、写入与管理设备文件"
+            )
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            add(PlatformPermission(PermissionIds.AllFilesAccess, PermissionAction.OpenSettings))
+            add(
+                PlatformPermission(
+                    PermissionIds.AllFilesAccess,
+                    PermissionAction.OpenSettings,
+                    title = "所有文件访问",
+                    description = "允许访问所有路径的文件以完成管理操作"
+                )
+            )
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            add(PlatformPermission(PermissionIds.Notifications, PermissionAction.Request))
+            add(
+                PlatformPermission(
+                    PermissionIds.Notifications,
+                    PermissionAction.Request,
+                    title = "通知权限",
+                    description = "用于显示设备连接、分享与后台状态提示"
+                )
+            )
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            add(PlatformPermission(PermissionIds.BatteryOptimization, PermissionAction.Request))
-            add(PlatformPermission(PermissionIds.Shizuku, PermissionAction.Request))
+            add(
+                PlatformPermission(
+                    PermissionIds.BatteryOptimization,
+                    PermissionAction.Request,
+                    title = "电池优化",
+                    description = "允许忽略电池优化以保持后台稳定运行"
+                )
+            )
+            add(
+                PlatformPermission(
+                    PermissionIds.Shizuku,
+                    PermissionAction.Request,
+                    title = "Shizuku 权限",
+                    description = "用于通过 Shizuku 执行受限的文件管理操作"
+                )
+            )
         }
     }
 

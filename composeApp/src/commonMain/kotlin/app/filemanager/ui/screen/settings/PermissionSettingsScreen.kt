@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.permission.PermissionAction
-import app.filemanager.permission.PermissionIds
 import app.filemanager.permission.PermissionStatus
 import app.filemanager.permission.PlatformPermission
 import app.filemanager.permission.PlatformPermissionProvider
@@ -100,11 +99,6 @@ class PermissionSettingsScreen : Screen {
     }
 }
 
-private data class PermissionDisplay(
-    val title: String,
-    val description: String
-)
-
 @Composable
 private fun PermissionListItem(
     permission: PlatformPermission,
@@ -112,7 +106,8 @@ private fun PermissionListItem(
     onRequest: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    val display = permissionDisplay(permission)
+    val title = permission.title.ifBlank { permission.id }
+    val description = permission.description.ifBlank { "未知权限" }
     val action = permission.action
     val actionConfig = permissionActionConfig(
         action = action,
@@ -122,10 +117,10 @@ private fun PermissionListItem(
     )
 
     ListItem(
-        headlineContent = { Text(display.title) },
+        headlineContent = { Text(title) },
         supportingContent = {
             Column {
-                Text(display.description)
+                Text(description)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "状态: ${permissionStatusLabel(status)}",
@@ -142,33 +137,6 @@ private fun PermissionListItem(
             }
         },
         modifier = Modifier.fillMaxWidth()
-    )
-}
-
-private fun permissionDisplay(permission: PlatformPermission): PermissionDisplay = when (permission.id) {
-    PermissionIds.ReadExternalStorage -> PermissionDisplay(
-        title = "存储权限",
-        description = "用于读取、写入与管理设备文件"
-    )
-    PermissionIds.AllFilesAccess -> PermissionDisplay(
-        title = "所有文件访问",
-        description = "允许访问所有路径的文件以完成管理操作"
-    )
-    PermissionIds.Notifications -> PermissionDisplay(
-        title = "通知权限",
-        description = "用于显示设备连接、分享与后台状态提示"
-    )
-    PermissionIds.BatteryOptimization -> PermissionDisplay(
-        title = "电池优化",
-        description = "允许忽略电池优化以保持后台稳定运行"
-    )
-    PermissionIds.Shizuku -> PermissionDisplay(
-        title = "Shizuku 权限",
-        description = "用于通过 Shizuku 执行受限的文件管理操作"
-    )
-    else -> PermissionDisplay(
-        title = permission.id,
-        description = "未知权限"
     )
 }
 

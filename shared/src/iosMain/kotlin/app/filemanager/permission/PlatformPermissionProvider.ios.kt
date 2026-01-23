@@ -19,7 +19,14 @@ actual object PlatformPermissionProvider {
     private val center = UNUserNotificationCenter.currentNotificationCenter()
 
     actual fun permissions(): List<PlatformPermission> =
-        listOf(PlatformPermission(PermissionIds.Notifications, PermissionAction.Request))
+        listOf(
+            PlatformPermission(
+                PermissionIds.Notifications,
+                PermissionAction.Request,
+                title = "通知权限",
+                description = "用于显示设备连接、分享与后台状态提示"
+            )
+        )
 
     actual suspend fun status(permission: PlatformPermission): PermissionStatus {
         return when (permission.id) {

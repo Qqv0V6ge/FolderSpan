@@ -15,7 +15,9 @@ enum class PermissionStatus {
 
 data class PlatformPermission(
     val id: String,
-    val action: PermissionAction
+    val action: PermissionAction,
+    val title: String,
+    val description: String
 )
 
 object PermissionIds {

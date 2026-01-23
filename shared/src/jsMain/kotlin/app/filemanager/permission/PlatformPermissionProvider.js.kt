@@ -6,7 +6,14 @@ import kotlinx.browser.window
 actual object PlatformPermissionProvider {
     actual fun permissions(): List<PlatformPermission> =
         if (isNotificationSupported()) {
-            listOf(PlatformPermission(PermissionIds.Notifications, PermissionAction.Request))
+            listOf(
+                PlatformPermission(
+                    PermissionIds.Notifications,
+                    PermissionAction.Request,
+                    title = "通知权限",
+                    description = "用于显示设备连接、分享与后台状态提示"
+                )
+            )
         } else {
             emptyList()
         }
