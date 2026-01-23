@@ -219,15 +219,13 @@ compose.desktop {
         desktopJavaHome?.let { javaHome = it }
 
         nativeDistributions {
-            targetFormats(
-                TargetFormat.AppImage,
-                TargetFormat.Deb,
-                TargetFormat.Rpm,
-                TargetFormat.Dmg,
-                TargetFormat.Pkg,
-                TargetFormat.Msi,
-                TargetFormat.Exe
-            )
+            val hostOs = System.getProperty("os.name").lowercase()
+            val hostFormats = when {
+                hostOs.contains("mac") -> listOf(TargetFormat.Dmg, TargetFormat.Pkg)
+                hostOs.contains("win") -> listOf(TargetFormat.Msi, TargetFormat.Exe)
+                else -> listOf(TargetFormat.AppImage, TargetFormat.Deb, TargetFormat.Rpm)
+            }
+            targetFormats(*hostFormats.toTypedArray())
             packageVersion = desktopPackageVersion
             description = desktopPackageDescription
             vendor = desktopPackageVendor
