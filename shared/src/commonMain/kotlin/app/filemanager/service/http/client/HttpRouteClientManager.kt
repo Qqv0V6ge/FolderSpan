@@ -112,20 +112,22 @@ class HttpRouteClientManager : KoinComponent {
             handleCancelConnect()
         }
 
-        deviceState.socketDevices.indexOfFirst { it.id == connectDevice.id }.takeIf { it >= 0 }?.let { index ->
-            val socketDevice = connectDevice.withCopy(
-                connectType = if (result.getOrThrow().connectType == DeviceConnectType.APPROVED)
-                    ConnectType.Connect
-                else
-                    ConnectType.Fail,
-                token = result.getOrThrow().token,
-                httpClient = this,
-            )
+        val socketDevice = connectDevice.withCopy(
+            connectType = if (result.getOrThrow().connectType == DeviceConnectType.APPROVED)
+                ConnectType.Connect
+            else
+                ConnectType.Fail,
+            token = result.getOrThrow().token,
+            httpClient = this,
+        )
+        val index = deviceState.socketDevices.indexOfFirst { it.id == connectDevice.id }
+        if (index >= 0) {
             deviceState.socketDevices[index] = socketDevice
-
-            if (socketDevice.connectType == ConnectType.Connect) {
-                deviceState.devices.add(socketDevice.toDevice())
-            }
+        } else {
+            deviceState.socketDevices.add(socketDevice)
+        }
+        if (socketDevice.connectType == ConnectType.Connect) {
+            deviceState.devices.add(socketDevice.toDevice())
         }
 
         // 初始化使用带鉴权 HttpClient 的路由客户端
