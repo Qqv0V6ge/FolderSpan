@@ -10,6 +10,7 @@ import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.Device
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
+import app.filemanager.data.main.Network
 import app.filemanager.data.main.Share
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder
@@ -29,6 +30,21 @@ import kotlinx.coroutines.flow.*
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
+// 每个磁盘的稳定键（不包含敏感信息），用于会话内路径记忆。
+internal fun buildDiskPathKey(desk: DiskBase): String = when (desk) {
+    is Local -> "local"
+    is Device -> "device:${desk.id}"
+    is Share -> "share:${desk.id}"
+    is Network -> "network:${desk.protocol}:${desk.host}:${desk.username}"
+    else -> "disk:${desk.name}"
+}
+
+// 优先使用显式覆盖路径，其次使用记忆路径。
+internal fun resolveRememberedPath(pathOverride: String?, rememberedPath: String?): String? {
+    val overridePath = pathOverride?.takeIf { it.isNotBlank() }
+    return overridePath ?: rememberedPath?.takeIf { it.isNotBlank() }
+}
+
 class FileState : KoinComponent {
     val taskState: TaskState by inject()
     val fileOperationState: FileOperationState by inject()
@@ -45,6 +61,8 @@ class FileState : KoinComponent {
         totalSpace = 0L,
         freeSpace = 0L
     )
+    // 每个磁盘在当前会话中的最后路径缓存。
+    private val lastPathsByDisk = mutableMapOf<String, String>()
 
     val fileAndFolder = mutableStateListOf<FileSimpleInfo>()
     private val scrollPositions = mutableStateMapOf<String, FileScrollPosition>()
@@ -69,7 +87,19 @@ class FileState : KoinComponent {
             }
         }
         _path.value = value
+        rememberPathForDesk(_deskType.value, value)
         updateFileAndFolder()
+    }
+
+    // 记录磁盘在当前会话中的最后访问路径。
+    private fun rememberPathForDesk(desk: DiskBase, path: String) {
+        if (path.isBlank()) return
+        lastPathsByDisk[buildDiskPathKey(desk)] = path
+    }
+
+    // 获取磁盘在当前会话中的最后访问路径。
+    private fun rememberedPathForDesk(desk: DiskBase): String? {
+        return lastPathsByDisk[buildDiskPathKey(desk)]
     }
 
     // 打开目标所在目录并高亮
@@ -154,15 +184,20 @@ class FileState : KoinComponent {
         pathOverride: String? = null
     ) {
         if (_deskType.value == type) return
+        rememberPathForDesk(_deskType.value, _path.value)
         _deskType.value = type
         if (!isRefresh) return
         mainScope.launch {
             withContext(Dispatchers.Default) {
                 fileBookmarkState.load()
+                val rememberedPath = resolveRememberedPath(
+                    pathOverride,
+                    rememberedPathForDesk(type)
+                )
                 val rootPaths = getRootPaths()
                 if (rootPaths.isNotEmpty()) {
-                    val rootPath = if (pathOverride != null) {
-                        rootPaths.firstOrNull { pathOverride.startsWith(it.path) } ?: rootPaths.first()
+                    val rootPath = if (rememberedPath != null) {
+                        rootPaths.firstOrNull { rememberedPath.startsWith(it.path) } ?: rootPaths.first()
                     } else {
                         rootPaths.first()
                     }
@@ -192,8 +227,8 @@ class FileState : KoinComponent {
                     mainState.setRemoteColorScheme(null)
                 }
 
-                if (pathOverride != null) {
-                    updatePath(pathOverride)
+                if (rememberedPath != null) {
+                    updatePath(rememberedPath)
                     return@withContext
                 }
 
