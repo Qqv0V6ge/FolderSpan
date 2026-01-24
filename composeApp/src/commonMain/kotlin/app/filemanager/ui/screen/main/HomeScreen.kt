@@ -337,9 +337,7 @@ object HomeScreen : Screen {
                     Column(Modifier.fillMaxWidth()) {
                         Text(text = "已选择 ${selectedFiles.size} 项", modifier = Modifier.padding(horizontal = 16.dp))
                         Spacer(Modifier.height(16.dp))
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        LazyColumn(modifier = Modifier.fillMaxWidth()) {
                             items(
                                 items = selectedFiles,
                                 key = { it.path }

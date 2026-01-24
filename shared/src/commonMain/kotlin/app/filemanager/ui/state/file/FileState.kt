@@ -79,6 +79,7 @@ class FileState : KoinComponent {
     val path: StateFlow<String> = _path
     // 更新当前路径并处理滚动位置缓存
     suspend fun updatePath(value: String) {
+        cancelListRequestsForDesk(_deskType.value)
         val oldPath = _path.value
         if (oldPath != value) {
             val separator = _deskType.value.pathSeparator
@@ -100,6 +101,25 @@ class FileState : KoinComponent {
     // 获取磁盘在当前会话中的最后访问路径。
     private fun rememberedPathForDesk(desk: DiskBase): String? {
         return lastPathsByDisk[buildDiskPathKey(desk)]
+    }
+
+    // 仅用于页面列表请求的批次标识，切换时用来取消旧请求。
+    private fun buildListRequestBatchId(desk: DiskBase): String {
+        return "file-list:${buildDiskPathKey(desk)}"
+    }
+
+    private suspend fun cancelListRequestsForDesk(desk: DiskBase) {
+        val batchId = buildListRequestBatchId(desk)
+        when (desk) {
+            is Device -> {
+                desk.host.values.forEach { manager ->
+                    runCatching { manager.cancelBatch(batchId, "取消列表请求") }
+                }
+            }
+            is Share -> {
+                runCatching { desk.clientManager.cancelBatch(batchId, "取消列表请求") }
+            }
+        }
     }
 
     // 打开目标所在目录并高亮
@@ -183,12 +203,14 @@ class FileState : KoinComponent {
         isRefresh: Boolean = true,
         pathOverride: String? = null
     ) {
-        if (_deskType.value == type) return
-        rememberPathForDesk(_deskType.value, _path.value)
+        val previousDesk = _deskType.value
+        if (previousDesk == type) return
+        rememberPathForDesk(previousDesk, _path.value)
         _deskType.value = type
         if (!isRefresh) return
         mainScope.launch {
             withContext(Dispatchers.Default) {
+                cancelListRequestsForDesk(previousDesk)
                 fileBookmarkState.load()
                 val rememberedPath = resolveRememberedPath(
                     pathOverride,
@@ -260,8 +282,8 @@ class FileState : KoinComponent {
         return withContext(Dispatchers.Default) {
             when (val desk = _deskType.value) {
                 is Local -> path.getFileAndFolder()
-                is Device -> desk.paths.getList(path)
-                is Share -> desk.getFileList(path)
+                is Device -> desk.paths.getList(path, batchId = buildListRequestBatchId(desk))
+                is Share -> desk.getFileList(path, batchId = buildListRequestBatchId(desk))
                 else -> Result.failure(EmptyDataException())
             }
         }
@@ -269,6 +291,7 @@ class FileState : KoinComponent {
 
     // 刷新当前路径的文件列表
     suspend fun updateFileAndFolder() {
+        cancelListRequestsForDesk(_deskType.value)
         _isLoading.value = true
         _exception.value = null
         fileAndFolder.clear()
@@ -294,10 +317,15 @@ class FileState : KoinComponent {
             }
 
             if (fileAndFolderResult.isFailure) {
-                _exception.value = fileAndFolderResult.exceptionOrNull()
+                val error = fileAndFolderResult.exceptionOrNull()
+                if (error !is CancellationException) {
+                    _exception.value = error
+                }
             }
         } catch (e: Throwable) {
-            _exception.value = e
+            if (e !is CancellationException) {
+                _exception.value = e
+            }
         } finally {
             _isLoading.value = false
         }

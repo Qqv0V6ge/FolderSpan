@@ -126,9 +126,17 @@ data class Device(
             }
         }
 
-        suspend fun getList(path: String): Result<List<FileSimpleInfo>> {
+        suspend fun getList(
+            path: String,
+            requestId: String? = null,
+            batchId: String? = null,
+        ): Result<List<FileSimpleInfo>> {
             return try {
-                getConnect().pathRouteClient.listPath(ListRequest(path))
+                getConnect().pathRouteClient.listPath(
+                    request = ListRequest(path),
+                    requestId = requestId,
+                    batchId = batchId,
+                )
             } catch (e: Exception) {
                 LogKit.e("设备获取文件列表失败: ${e.message}", e)
                 Result.failure(e)
@@ -336,10 +344,14 @@ data class Share(
         }
     }
 
-    suspend fun getFileList(path: String): Result<List<FileSimpleInfo>> {
+    suspend fun getFileList(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<List<FileSimpleInfo>> {
         return try {
             val deferred = CompletableDeferred<Result<List<FileSimpleInfo>>>()
-            clientManager.getList(path) { result ->
+            clientManager.getList(path, requestId, batchId) { result ->
                 if (!deferred.isCompleted) {
                     deferred.complete(result)
                 }
