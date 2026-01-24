@@ -2,5 +2,5 @@ package app.filemanager.extensions
 
 actual fun String.parsePath(): List<String> =
     split('/', '\\')
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
+        .map { item ->  item.trim() }
+        .filter { item ->  item.isNotEmpty() }

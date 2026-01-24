@@ -53,7 +53,7 @@ fun main() = application {
     FileManagerTray(
         isTraySupported = isTraySupported,
         onOpenApp = openApp,
-        onRequestNewDevice = { trayConnectDevice = it },
+        onRequestNewDevice = { item ->  trayConnectDevice = item },
         onExit = { exitApplication() }
     )
 

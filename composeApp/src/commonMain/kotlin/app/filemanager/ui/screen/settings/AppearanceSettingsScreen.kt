@@ -123,8 +123,8 @@ class AppearanceSettingsScreen : Screen {
                         trailingContent = {
                             Switch(
                                 checked = dynamicColorEnabled && isAndroid,
-                                onCheckedChange = {
-                                    if (isAndroid) settingsState.setDynamicColorEnabled(it)
+                                onCheckedChange = { item ->
+                                    if (isAndroid) settingsState.setDynamicColorEnabled(item)
                                 },
                                 enabled = isAndroid && !customColorEnabled
                             )
@@ -365,8 +365,8 @@ private fun SeedColorPickerDialog(
                     label = "亮度",
                     value = value,
                     valueRange = 0f..1f,
-                    onValueChange = {
-                        value = it
+                    onValueChange = { item ->
+                        value = item
                         customHex = hsvToColor(hue, saturation, value).toHexString()
                     }
                 )
@@ -510,7 +510,7 @@ private fun Color.toHsv(): FloatArray {
 
     val hueSector = when {
         delta == 0f -> 0f
-        max == r -> ((g - b) / delta).let { if (it < 0f) it + 6f else it }
+        max == r -> ((g - b) / delta).let { item ->  if (item < 0f) item + 6f else item }
         max == g -> ((b - r) / delta) + 2f
         else -> ((r - g) / delta) + 4f
     }

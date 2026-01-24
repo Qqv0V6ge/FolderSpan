@@ -84,8 +84,8 @@ class RecentScreen : Screen {
         }
 
         LaunchedEffect(recents) {
-            val availableIds = recents.map { it.id }.toSet()
-            selectedIds.removeAll { it !in availableIds }
+            val availableIds = recents.map { item ->  item.id }.toSet()
+            selectedIds.removeAll { item ->  item !in availableIds }
         }
 
         fun isSameDesk(target: DiskBase): Boolean {
@@ -101,8 +101,8 @@ class RecentScreen : Screen {
         fun resolveDesk(recent: FileRecent): DiskBase? {
             return when (recent.protocol) {
                 FileProtocol.Local -> Local()
-                FileProtocol.Device -> deviceState.devices.firstOrNull { it.id == recent.protocolId }
-                FileProtocol.Share -> deviceState.shares.firstOrNull { it.id == recent.protocolId }
+                FileProtocol.Device -> deviceState.devices.firstOrNull { item ->  item.id == recent.protocolId }
+                FileProtocol.Share -> deviceState.shares.firstOrNull { item ->  item.id == recent.protocolId }
                 FileProtocol.SystemShare -> Local()
                 FileProtocol.Network -> null
             }
@@ -232,7 +232,7 @@ class RecentScreen : Screen {
                 exception = if (recents.isEmpty()) EmptyDataException() else null
             ) {
                 if (recents.isEmpty()) return@GridList
-                items(recents, key = { it.id }) { recent ->
+                items(recents, key = { item ->  item.id }) { recent ->
                     val file = recent.toFileSimpleInfo()
                     val isSelected = recent.id in selectedIds
                     val containerColor =

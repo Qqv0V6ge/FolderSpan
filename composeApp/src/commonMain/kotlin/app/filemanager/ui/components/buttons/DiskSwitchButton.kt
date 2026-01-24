@@ -108,33 +108,33 @@ fun DiskSwitchButton(
             DeskDeviceMenuButton(
                 expandedDevice,
                 devices,
-                onSelect = {
-                    onSelectDesk(FileProtocol.Device, it)
+                onSelect = { item ->
+                    onSelectDesk(FileProtocol.Device, item)
                     expanded = false
                 },
-                onDismissRequest = { expandedDevice = it }
+                onDismissRequest = { item ->  expandedDevice = item }
             )
         }
         if (shares.isNotEmpty()) {
             DeskShareMenuButton(
                 expandedShare,
                 shares,
-                onSelect = {
-                    onSelectDesk(FileProtocol.Share, it)
+                onSelect = { item ->
+                    onSelectDesk(FileProtocol.Share, item)
                     expanded = false
                 },
-                onDismissRequest = { expandedShare = it }
+                onDismissRequest = { item ->  expandedShare = item }
             )
         }
         if (networkState.networks.isNotEmpty()) {
             DeskNetworkMenuButton(
                 expandedNetwork,
                 networkState.networks,
-                onSelect = {
-                    onSelectDesk(FileProtocol.Network, it)
+                onSelect = { item ->
+                    onSelectDesk(FileProtocol.Network, item)
                     expanded = false
                 },
-                onDismissRequest = { expandedNetwork = it }
+                onDismissRequest = { item ->  expandedNetwork = item }
             )
         }
     }

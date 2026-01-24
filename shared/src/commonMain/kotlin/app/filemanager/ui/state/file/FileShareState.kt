@@ -70,7 +70,7 @@ class FileShareState : KoinComponent {
         device: Device,
         config: NotificationFactoryConfig = notificationConfig
     ) {
-        if (pendingLinkShareDevices.any { it.id == device.id }) return
+        if (pendingLinkShareDevices.any { item ->  item.id == device.id }) return
         pendingLinkShareDevices.add(device)
         val bundle = RequestNotificationFactory.buildLinkShareNotification(
             deviceId = device.id,
@@ -82,27 +82,27 @@ class FileShareState : KoinComponent {
     }
 
     fun approveLinkShareDevice(deviceId: String) {
-        val device = pendingLinkShareDevices.firstOrNull { it.id == deviceId } ?: return
+        val device = pendingLinkShareDevices.firstOrNull { item ->  item.id == deviceId } ?: return
         val defaults = resolveLinkShareDefaults()
-        pendingLinkShareDevices.removeAll { it.id == deviceId }
+        pendingLinkShareDevices.removeAll { item ->  item.id == deviceId }
         authorizedLinkShareDevices[device] = Pair(defaults.allowHidden, defaults.files)
         clearLinkShareRequestNotification(deviceId)
     }
 
     fun rejectLinkShareDevice(deviceId: String) {
-        val device = pendingLinkShareDevices.firstOrNull { it.id == deviceId }
+        val device = pendingLinkShareDevices.firstOrNull { item ->  item.id == deviceId }
         if (device != null) {
             authorizedLinkShareDevices.remove(device)
         }
-        pendingLinkShareDevices.removeAll { it.id == deviceId }
-        if (device != null && rejectedLinkShareDevices.none { it.id == device.id }) {
+        pendingLinkShareDevices.removeAll { item ->  item.id == deviceId }
+        if (device != null && rejectedLinkShareDevices.none { item ->  item.id == device.id }) {
             rejectedLinkShareDevices.add(device)
         }
         clearLinkShareRequestNotification(deviceId)
     }
 
     fun removePendingLinkShareDevices(devices: Collection<Device>) {
-        devices.forEach { removePendingLinkShareDevice(it.id) }
+        devices.forEach { item ->  removePendingLinkShareDevice(item.id) }
     }
 
     fun removePendingLinkShareDevices(predicate: (Device) -> Boolean) {
@@ -111,14 +111,14 @@ class FileShareState : KoinComponent {
     }
 
     fun removePendingLinkShareDevice(deviceId: String) {
-        pendingLinkShareDevices.removeAll { it.id == deviceId }
+        pendingLinkShareDevices.removeAll { item ->  item.id == deviceId }
         clearLinkShareRequestNotification(deviceId)
     }
 
     fun clearPendingLinkShareDevices() {
-        val ids = pendingLinkShareDevices.map { it.id }
+        val ids = pendingLinkShareDevices.map { item ->  item.id }
         pendingLinkShareDevices.clear()
-        ids.forEach { clearLinkShareRequestNotification(it) }
+        ids.forEach { item ->  clearLinkShareRequestNotification(item) }
     }
 
     // 已授权通过设备访问文件的设备
@@ -179,7 +179,7 @@ class FileShareState : KoinComponent {
         val defaultShareFiles = withContext(Dispatchers.Default) {
             SettingsUtils.easyFileShare.getSharePaths()
                 .mapNotNull { path -> FileUtils.getFile(path).getOrNull() }
-                .distinctBy { it.path }
+                .distinctBy { item ->  item.path }
         }
         files.apply {
             clear()

@@ -105,7 +105,7 @@ private sealed class Token {
 }
 
 private fun String.trimLeadingZeros(): String {
-    val firstNonZero = indexOfFirst { it != '0' }
+    val firstNonZero = indexOfFirst { item ->  item != '0' }
     return when {
         firstNonZero == -1 -> "0"
         firstNonZero <= 0 -> this
@@ -114,7 +114,7 @@ private fun String.trimLeadingZeros(): String {
 }
 
 private fun String.countLeadingZeros(): Int {
-    val firstNonZero = indexOfFirst { it != '0' }
+    val firstNonZero = indexOfFirst { item ->  item != '0' }
     return when {
         firstNonZero == -1 -> (length - 1).coerceAtLeast(0)
         firstNonZero <= 0 -> 0

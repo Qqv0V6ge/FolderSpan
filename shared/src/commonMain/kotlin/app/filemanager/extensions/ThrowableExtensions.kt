@@ -5,7 +5,7 @@ package app.filemanager.extensions
  * 支持跨平台的连接异常检测
  */
 fun Throwable.isConnectionException(): Boolean {
-    val names = classNames().map { it.lowercase() }
+    val names = classNames().map { item ->  item.lowercase() }
     if (names.any { name ->
             name.endsWith("connectexception") ||
                 name.endsWith("socketexception") ||

@@ -100,7 +100,7 @@ private fun decodePercent(value: String): String {
             }
         }
         val encoded = char.toString().encodeToByteArray()
-        encoded.forEach { bytes.add(it) }
+        encoded.forEach { item ->  bytes.add(item) }
         index += 1
     }
     return bytes.toByteArray().decodeToString()

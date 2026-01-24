@@ -14,7 +14,7 @@ abstract class BaseTemplate {
         meta { charset = "UTF-8" }
         meta { name = "viewport"; content = "width=device-width, initial-scale=1.0" }
         title { +title }
-        val inlineStyles = assets.inlineStyles?.takeIf { it.isNotBlank() }
+        val inlineStyles = assets.inlineStyles?.takeIf { item ->  item.isNotBlank() }
         if (inlineStyles != null) {
             style {
                 unsafe {
@@ -29,7 +29,7 @@ abstract class BaseTemplate {
         }
 
         assets.themeConfigCss
-            ?.takeIf { it.isNotBlank() }
+            ?.takeIf { item ->  item.isNotBlank() }
             ?.let { themeCss ->
                 style {
                     unsafe { +themeCss }

@@ -204,7 +204,7 @@ class FileShareSettingsScreen() : Screen {
                     TextField(
                         value = editedDevice.path,
                         enabled = editedDevice.connectionType == DeviceConnectType.AUTO_CONNECT,
-                        onValueChange = { editedDevice = editedDevice.copy(path = it) },
+                        onValueChange = { item ->  editedDevice = editedDevice.copy(path = item) },
                         label = { Text("路径") },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -216,10 +216,10 @@ class FileShareSettingsScreen() : Screen {
                             isSingleSelection = true,
                             defaultCheckedFiles = listOf(fileSimpleInfo!!),
                             fileFilterTypes = arrayOf(FileFilterType.Folder),
-                            onFilesSelected = {
-                                if (it.isNotEmpty()) {
-                                    editedDevice = editedDevice.copy(path = it.last().path)
-                                    fileSimpleInfo = it.last()
+                            onFilesSelected = { item ->
+                                if (item.isNotEmpty()) {
+                                    editedDevice = editedDevice.copy(path = item.last().path)
+                                    fileSimpleInfo = item.last()
                                 }
                             }
                         )

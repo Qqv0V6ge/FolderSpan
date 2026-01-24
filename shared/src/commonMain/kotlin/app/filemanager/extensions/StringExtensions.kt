@@ -50,7 +50,7 @@ fun String.isPrivateIPAddress(): Boolean {
         // 检查 IPv6 地址的前缀是否在私有地址范围内
         if (prefix != null && prefix >= 0 && prefix <= 64) {
             val ipBytes = ipWithoutPrefix.split(":")
-                .map { it.toIntOrNull(16) ?: -1 }
+                .map { item ->  item.toIntOrNull(16) ?: -1 }
                 .toTypedArray()
 
             // 检查前缀是否匹配内网地址范围

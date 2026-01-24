@@ -40,7 +40,7 @@ object SharedUriFileRegistry {
      */
     fun put(uri: Uri, files: List<FileSimpleInfo>) {
         // 根据路径去重，避免同一文件重复出现
-        val uniqueFiles = files.distinctBy { it.path }
+        val uniqueFiles = files.distinctBy { item ->  item.path }
         synchronized(cache) {
             cache[uri] = uniqueFiles
         }
@@ -52,7 +52,7 @@ object SharedUriFileRegistry {
      * @return 所有缓存条目的列表，每个条目包含 URI 和对应的文件列表
      */
     fun entries(): List<Pair<Uri, List<FileSimpleInfo>>> = synchronized(cache) {
-        cache.entries.map { it.key to it.value }
+        cache.entries.map { item ->  item.key to item.value }
     }
 
     /**
@@ -62,7 +62,7 @@ object SharedUriFileRegistry {
      * @return 匹配的文件列表，如果未找到则返回 null
      */
     fun findByPath(path: String): List<FileSimpleInfo>? = synchronized(cache) {
-        cache.entries.firstOrNull { it.key.toString() == path }?.value
+        cache.entries.firstOrNull { item ->  item.key.toString() == path }?.value
     }
 }
 
@@ -221,7 +221,7 @@ object ShareHandler {
             .setView(layout)
             .setPositiveButton("保存") { dialog, _ ->
                 // 获取用户输入的文件名，如果为空则使用默认名称
-                val targetFileName = fileNameEdit.text.toString().takeIf { it.isNotBlank() } ?: fileName
+                val targetFileName = fileNameEdit.text.toString().takeIf { item ->  item.isNotBlank() } ?: fileName
                 val currentPath = fileState.path.value
 
                 // 在 IO 线程中执行文件写入
@@ -267,7 +267,7 @@ object ShareHandler {
      */
     fun handleSharedFiles(activity: Activity, fileState: FileState, uris: List<Uri>) {
         // 去除重复的 URI
-        val uniqueUris = uris.distinctBy { it.toString() }
+        val uniqueUris = uris.distinctBy { item ->  item.toString() }
         if (uniqueUris.isEmpty()) {
             Toast.makeText(activity, "没有可处理的文件", Toast.LENGTH_SHORT).show()
             return

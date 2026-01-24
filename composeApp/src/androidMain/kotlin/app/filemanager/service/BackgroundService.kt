@@ -179,7 +179,7 @@ class BackgroundService : Service() {
 
     private fun releaseLocks() {
         try {
-            cpuWakeLock?.let { if (it.isHeld) it.release() }
+            cpuWakeLock?.let { item ->  if (item.isHeld) item.release() }
         } catch (e: Exception) {
             LogKit.e("释放 CPU 唤醒锁失败: ${e.message}", e)
         } finally {
@@ -187,7 +187,7 @@ class BackgroundService : Service() {
         }
 
         try {
-            wifiLock?.let { if (it.isHeld) it.release() }
+            wifiLock?.let { item ->  if (item.isHeld) item.release() }
         } catch (e: Exception) {
             LogKit.e("释放 Wi-Fi 唤醒锁失败: ${e.message}", e)
         } finally {

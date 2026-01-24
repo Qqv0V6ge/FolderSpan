@@ -143,7 +143,7 @@ class DeviceConnectionManagementScreen(
             deviceState.socketDevices.clear()
             deviceState.socketDevices.addAll(updated)
             if (connectType != Connect && connectType != Loading) {
-                deviceState.devices.removeAll { it.id == deviceId }
+                deviceState.devices.removeAll { item ->  item.id == deviceId }
             }
         }
 
@@ -231,7 +231,7 @@ class DeviceConnectionManagementScreen(
                     DeviceConnectionManagementTab.Devices -> {
                         val devices by remember {
                             derivedStateOf {
-                                deviceState.socketDevices.sortedByDescending { it.httpClient != null }
+                                deviceState.socketDevices.sortedByDescending { item ->  item.httpClient != null }
                             }
                         }
                         GridList(
@@ -240,13 +240,13 @@ class DeviceConnectionManagementScreen(
                                 .fillMaxWidth(),
                             exception = if (devices.isEmpty()) EmptyDataException() else null
                         ) {
-                            items(devices, key = { it.id }) { device ->
+                            items(devices, key = { item ->  item.id }) { device ->
                                 val disconnectAction = if (device.connectType == Connect) {
                                     {
                                         if (device.httpClient?.disconnect() == true) {
                                             updateSocketDevice(device.id, UnConnect)
                                             deviceState.devices.remove(
-                                                deviceState.devices.firstOrNull { it.id == device.id }
+                                                deviceState.devices.firstOrNull { item ->  item.id == device.id }
                                             )
                                         }
                                     }
@@ -261,8 +261,8 @@ class DeviceConnectionManagementScreen(
                                             UnConnect, Fail, Rejected -> connectDevice(device)
                                             New -> deviceState.requestConnectNewDevice(device)
                                             Connect -> {
-                                                deviceState.devices.firstOrNull { it.id == device.id }?.let {
-                                                    fileState.updateDesk(FileProtocol.Device, it)
+                                                deviceState.devices.firstOrNull { item ->  item.id == device.id }?.let { item ->
+                                                    fileState.updateDesk(FileProtocol.Device, item)
                                                 }
                                             }
 
@@ -286,10 +286,10 @@ class DeviceConnectionManagementScreen(
                             }
                         }
                         val connectedSocketDeviceIds = remember(connectedSocketDevices) {
-                            connectedSocketDevices.map { it.id }.toSet()
+                            connectedSocketDevices.map { item ->  item.id }.toSet()
                         }
                         val connectedDatabaseDevices = remember(incomingConnectedDevices, connectedSocketDeviceIds) {
-                            incomingConnectedDevices.filterNot { it.id in connectedSocketDeviceIds }
+                            incomingConnectedDevices.filterNot { item ->  item.id in connectedSocketDeviceIds }
                         }
                         val hasConnectedDevices = connectedSocketDevices.isNotEmpty() || connectedDatabaseDevices.isNotEmpty()
 
@@ -300,7 +300,7 @@ class DeviceConnectionManagementScreen(
                             exception = if (hasConnectedDevices) null else EmptyDataException()
                         ) {
                             if (hasConnectedDevices) {
-                                items(connectedSocketDevices, key = { it.id }) { device ->
+                                items(connectedSocketDevices, key = { item ->  item.id }) { device ->
                                     ConnectedDeviceListItem(
                                         name = device.name,
                                         onDisconnect = {
@@ -313,7 +313,7 @@ class DeviceConnectionManagementScreen(
                                     )
                                 }
 
-                                items(connectedDatabaseDevices, key = { it.id }) { device ->
+                                items(connectedDatabaseDevices, key = { item ->  item.id }) { device ->
                                     ConnectedDeviceListItem(
                                         name = device.name,
                                         onDisconnect = {

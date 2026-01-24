@@ -28,13 +28,15 @@ internal fun discoverMountedRoots(): List<File> {
         if (!base.isReadableDirectory()) return@forEach
 
         base.listFiles()
-            ?.filter { it.isReadableDirectory() }
+            ?.filter { item ->  item.isReadableDirectory() }
             ?.forEach { candidate ->
                 gatherMountedRoots(candidate, candidates)
             }
     }
 
-    return candidates.mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+    return candidates.mapNotNull { file ->
+        runCatching { file.canonicalFile }.getOrNull()
+    }
 }
 
 internal fun gatherMountedRoots(directory: File, collector: MutableSet<File>, depth: Int = 0) {
@@ -48,7 +50,7 @@ internal fun gatherMountedRoots(directory: File, collector: MutableSet<File>, de
     if (depth >= 1) return
 
     directory.listFiles()
-        ?.filter { it.isReadableDirectory() }
+        ?.filter { item ->  item.isReadableDirectory() }
         ?.forEach { child ->
             gatherMountedRoots(child, collector, depth + 1)
         }
@@ -79,8 +81,8 @@ internal fun File.tryAddAsRoot(
         if (!canonicalDir.isReadableDirectory()) return
         val normalized = canonicalDir.normalizeRoot()
 
-        val totalFromStore = store?.let { runCatching { it.totalSpace }.getOrNull() }
-        val freeFromStore = store?.let { runCatching { it.usableSpace }.getOrNull() }
+        val totalFromStore = store?.let { fileStore -> runCatching { fileStore.totalSpace }.getOrNull() }
+        val freeFromStore = store?.let { fileStore -> runCatching { fileStore.usableSpace }.getOrNull() }
         val info = FileStoreInfo(
             path = normalized,
             totalSpace = totalFromStore ?: canonicalDir.totalSpace,

@@ -122,7 +122,7 @@ fun Route.shareRoutes(): KoinComponent {
                         try {
                             parentFileSimpleInfo = validatePathAndCheckHiddenFileAccess(
                                 request.path,
-                                fileSimpleInfoList.find { request.path.indexOf("/${it.name}") == 0 }
+                                fileSimpleInfoList.find { item ->  request.path.indexOf("/${item.name}") == 0 }
                                     ?: return@post call.respondProtobuf(
                                         Result.failure<WebSocketResultMapListFileSimpleInfo>(
                                             EmptyDataException()
@@ -203,7 +203,7 @@ fun Route.shareRoutes(): KoinComponent {
                         val fileSimpleInfoList = validationResult.second
                             .filter { file -> if (validationResult.first) true else !file.isHidden }
 
-                        val rootFileSimpleInfo = fileSimpleInfoList.find { request.path.indexOf("/${it.name}") == 0 }
+                        val rootFileSimpleInfo = fileSimpleInfoList.find { item ->  request.path.indexOf("/${item.name}") == 0 }
                         if (rootFileSimpleInfo == null) {
                             return@post call.respondProtobuf(
                                 Result.failure<WebSocketResultMapListFileSimpleInfo>(EmptyDataException())
@@ -244,7 +244,7 @@ fun Route.shareRoutes(): KoinComponent {
                                         if (!isFirst) {
                                             FileUtils.getFile(parentFileSimpleInfo.path).getOrNull()
                                                 ?.takeIf { file -> canAccessHidden || !file.isHidden }
-                                                ?.let { files.add(it) }
+                                                ?.let { item ->  files.add(item) }
                                             isFirst = true
                                         }
                                         files.forEach { fileSimpleInfo ->
@@ -328,7 +328,7 @@ fun Route.shareRoutes(): KoinComponent {
                         val fileSimpleInfoList = validationResult.second
                             .filter { file -> if (validationResult.first) true else !file.isHidden }
 
-                        val rootFileSimpleInfo = fileSimpleInfoList.find { request.path.indexOf("/${it.name}") == 0 }
+                        val rootFileSimpleInfo = fileSimpleInfoList.find { item ->  request.path.indexOf("/${item.name}") == 0 }
                         if (rootFileSimpleInfo == null) {
                             return@post call.respondProtobuf(
                                 Result.failure<ByteArray>(EmptyDataException()).toSerializableResult()
@@ -409,7 +409,7 @@ fun Route.shareRoutes(): KoinComponent {
 
                         LogKit.i("共享请求心跳: deviceId=${socketDevice.id}, name=${socketDevice.name}")
                         if (request.checkOnly) {
-                            val isConnected = deviceState.shares.any { it.id == socketDevice.id }
+                            val isConnected = deviceState.shares.any { item ->  item.id == socketDevice.id }
                             val status = if (isConnected) FileShareStatus.COMPLETED else FileShareStatus.ERROR
                             call.respondProtobuf(
                                 ShareRequestPollResponse(
@@ -470,7 +470,7 @@ fun Route.shareRoutes(): KoinComponent {
                             return@post
                         }
 
-                        if (deviceState.shares.find { it.id == socketDevice.id } != null) {
+                        if (deviceState.shares.find { item ->  item.id == socketDevice.id } != null) {
                             LogKit.i("共享请求已建立连接: id=${socketDevice.id}")
                             call.respondProtobuf(
                                 ShareRequestPollResponse(

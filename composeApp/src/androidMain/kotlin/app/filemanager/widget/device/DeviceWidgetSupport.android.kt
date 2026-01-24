@@ -48,7 +48,7 @@ fun DeviceWidgetSupport() {
                 val snapshot = WidgetSnapshot(
                     updatedAtEpochMs = Clock.System.now().toEpochMilliseconds(),
                     isScanning = isScanning,
-                    devices = devices.map { it.toWidgetSnapshotDevice() }
+                    devices = devices.map { item ->  item.toWidgetSnapshotDevice() }
                 )
                 DeviceWidgetSnapshotRepository.write(snapshot)
                 DeviceGlanceWidget().updateAll(androidContext())

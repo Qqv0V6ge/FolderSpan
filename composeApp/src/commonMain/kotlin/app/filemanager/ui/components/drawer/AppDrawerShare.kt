@@ -68,8 +68,8 @@ fun AppDrawerShare() {
                     )
                 },
                 onClick = {
-                    deviceState.shares.firstOrNull { it.id == share.id }?.let {
-                        fileState.updateDesk(FileProtocol.Share, it)
+                    deviceState.shares.firstOrNull { item ->  item.id == share.id }?.let { item ->
+                        fileState.updateDesk(FileProtocol.Share, item)
                     }
                 },
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)

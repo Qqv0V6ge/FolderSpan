@@ -42,15 +42,15 @@ fun AppScaffold(
     val mainState = koinInject<MainState>()
     val revision = notificationState.revision
     val existingNotificationIds = remember(revision) {
-        notificationState.notifications.map { it.id }.toSet()
+        notificationState.notifications.map { item ->  item.id }.toSet()
     }
     LaunchedEffect(existingNotificationIds) {
         notificationState.pruneIgnoredBanners(existingNotificationIds)
     }
     val latestUnread = remember(revision) {
         notificationState.notifications
-            .filter { !it.isRead && it.isRequestNotification() }
-            .maxByOrNull { it.timestamp }
+            .filter { item ->  !item.isRead && item.isRequestNotification() }
+            .maxByOrNull { item ->  item.timestamp }
     }
     val showBanner = latestUnread != null && latestUnread.id !in notificationState.ignoredBannerIds
     val hasBanner = showBanner

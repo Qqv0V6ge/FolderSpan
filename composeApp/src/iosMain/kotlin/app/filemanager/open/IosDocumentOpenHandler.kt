@@ -43,7 +43,7 @@ fun handleIosDocumentOpen(url: NSURL?) {
         if (isInSandbox) {
             val localRoot = PathUtils.getRootPaths()
                 .getOrNull()
-                ?.firstOrNull { it.path != OPEN_IN_PLACE_ROOT }
+                ?.firstOrNull { item ->  item.path != OPEN_IN_PLACE_ROOT }
                 ?: PathInfo(home, 0, 0)
 
             fileState.updateRootPath(localRoot)

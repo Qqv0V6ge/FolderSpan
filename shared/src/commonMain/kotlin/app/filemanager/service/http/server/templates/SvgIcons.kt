@@ -108,9 +108,9 @@ fun svgIconMarkup(
     ariaHidden: Boolean = true
 ): String? {
     val definition = _root_ide_package_.app.filemanager.service.http.server.templates.ICON_DEFINITIONS[icon] ?: return null
-    val classAttr = extraClasses.filter { it.isNotBlank() }
+    val classAttr = extraClasses.filter { item ->  item.isNotBlank() }
         .joinToString(" ")
-        .takeIf { it.isNotEmpty() }
+        .takeIf { item ->  item.isNotEmpty() }
 
     return buildString {
         append("<svg")
@@ -149,7 +149,7 @@ fun FlowOrPhrasingContent.svgIcon(
 ) {
     val classes = buildList {
         add("icon")
-        addAll(extraClasses.filter { it.isNotBlank() })
+        addAll(extraClasses.filter { item ->  item.isNotBlank() })
     }
     val markup = _root_ide_package_.app.filemanager.service.http.server.templates.svgIconMarkup(
         icon = icon,

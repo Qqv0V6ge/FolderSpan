@@ -78,7 +78,7 @@ class FavoriteScreen : Screen {
 
         fun performBatchPin() {
             val selectedSet = selectedIds.toSet()
-            val selectedFavorites = fileFavoriteState.favorites.filter { it.id in selectedSet }
+            val selectedFavorites = fileFavoriteState.favorites.filter { item ->  item.id in selectedSet }
             if (selectedFavorites.isEmpty()) {
                 clearSelection()
                 return
@@ -122,7 +122,7 @@ class FavoriteScreen : Screen {
 
         fun performBatchDelete() {
             val selectedSet = selectedIds.toSet()
-            val selectedFavorites = fileFavoriteState.favorites.filter { it.id in selectedSet }
+            val selectedFavorites = fileFavoriteState.favorites.filter { item ->  item.id in selectedSet }
             if (selectedFavorites.isEmpty()) {
                 clearSelection()
                 return
@@ -147,8 +147,8 @@ class FavoriteScreen : Screen {
         }
 
         LaunchedEffect(fileFavoriteState.favorites) {
-            val availableIds = fileFavoriteState.favorites.map { it.id }.toSet()
-            val removed = selectedIds.removeAll { it !in availableIds }
+            val availableIds = fileFavoriteState.favorites.map { item ->  item.id }.toSet()
+            val removed = selectedIds.removeAll { item ->  item !in availableIds }
             if (removed && selectedIds.isEmpty()) {
                 clearSelection()
             }
@@ -212,7 +212,7 @@ class FavoriteScreen : Screen {
                     )
                 }
             }
-        ) {
+        ) { item ->
             val favorites = fileFavoriteState.favorites
             val query = searchText.trim()
             val filteredFavorites = favorites
@@ -226,14 +226,14 @@ class FavoriteScreen : Screen {
                     }
                 }
                 .sortedWith(
-                    compareByDescending<FileFavorite> { it.isFixed }
-                        .thenByDescending { it.isDirectory }
-                        .thenBy { it.name.lowercase() }
+                    compareByDescending<FileFavorite> { item ->  item.isFixed }
+                        .thenByDescending { item ->  item.isDirectory }
+                        .thenBy { item ->  item.name.lowercase() }
                 )
                 .toList()
 
             GridList(
-                modifier = Modifier.padding(it),
+                modifier = Modifier.padding(item),
                 exception = if (filteredFavorites.isEmpty()) EmptyDataException() else null,
                 floatingActionButtonPadding = if (isSelectionMode) 0.dp else GridListFabPadding
             ) {
@@ -268,7 +268,7 @@ class FavoriteScreen : Screen {
                 SearchDialog(
                     title = "搜索收藏",
                     query = searchText,
-                    onQueryChange = { searchText = it },
+                    onQueryChange = { item ->  searchText = item },
                     onConfirm = {
                         searchText = searchText.trim()
                         showSearchDialog = false
@@ -296,8 +296,8 @@ class FavoriteScreen : Screen {
                         showAddDialog = false
                         if (selectedFiles.isEmpty()) return@FavoritePickerDialog
                         scope.launch {
-                            val existingPaths = fileFavoriteState.favorites.map { it.path }.toSet()
-                            val newFiles = selectedFiles.filter { it.path !in existingPaths }
+                            val existingPaths = fileFavoriteState.favorites.map { item ->  item.path }.toSet()
+                            val newFiles = selectedFiles.filter { item ->  item.path !in existingPaths }
                             val skippedCount = selectedFiles.size - newFiles.size
 
                             if (newFiles.isEmpty()) {
@@ -305,7 +305,7 @@ class FavoriteScreen : Screen {
                                 return@launch
                             }
 
-                            newFiles.forEach { fileFavoriteState.addFavorite(it) }
+                            newFiles.forEach { item ->  fileFavoriteState.addFavorite(item) }
                             fileFavoriteState.sync()
 
                             val message = if (skippedCount > 0) {

@@ -49,12 +49,12 @@ object TaskListScreen : Screen {
         val filteredTasks = if (selectedFilter == null) {
             tasks
         } else {
-            tasks.filter { it.status == selectedFilter }
+            tasks.filter { item ->  item.status == selectedFilter }
         }
 
-        val loadingCount = tasks.count { it.status == StatusEnum.LOADING }
-        val pauseCount = tasks.count { it.status == StatusEnum.PAUSE }
-        val failureCount = tasks.count { it.status == StatusEnum.FAILURE }
+        val loadingCount = tasks.count { item ->  item.status == StatusEnum.LOADING }
+        val pauseCount = tasks.count { item ->  item.status == StatusEnum.PAUSE }
+        val failureCount = tasks.count { item ->  item.status == StatusEnum.FAILURE }
 
         // 当进入选择模式但过滤后没有任务时，退出选择模式
         LaunchedEffect(filteredTasks.size, selectionMode) {
@@ -101,7 +101,7 @@ object TaskListScreen : Screen {
                                 selectedTasks = if (selectedTasks.size == filteredTasks.size) {
                                     emptySet()
                                 } else {
-                                    filteredTasks.map { it.key }.toSet()
+                                    filteredTasks.map { item ->  item.key }.toSet()
                                 }
                             }) {
                                 Text(if (selectedTasks.size == filteredTasks.size) "取消全选" else "全选")
@@ -118,13 +118,13 @@ object TaskListScreen : Screen {
                     ) {
                         // 暂停按钮
                         val canPause = selectedTasks.any { key ->
-                            tasks.find { it.key == key }?.status == StatusEnum.LOADING
+                            tasks.find { item ->  item.key == key }?.status == StatusEnum.LOADING
                         }
                         if (canPause) {
                             FloatingActionButton(
                                 onClick = {
                                     selectedTasks.forEach { key ->
-                                        tasks.find { it.key == key }?.let { task ->
+                                        tasks.find { item ->  item.key == key }?.let { task ->
                                             if (task.status == StatusEnum.LOADING) {
                                                 taskState.requestPause(task)
                                             }
@@ -139,13 +139,13 @@ object TaskListScreen : Screen {
 
                         // 继续按钮
                         val canResume = selectedTasks.any { key ->
-                            tasks.find { it.key == key }?.status == StatusEnum.PAUSE
+                            tasks.find { item ->  item.key == key }?.status == StatusEnum.PAUSE
                         }
                         if (canResume) {
                             FloatingActionButton(
                                 onClick = {
                                     selectedTasks.forEach { key ->
-                                        tasks.find { it.key == key }?.let { task ->
+                                        tasks.find { item ->  item.key == key }?.let { task ->
                                             if (task.status == StatusEnum.PAUSE) {
                                                 taskState.requestResume(task)
                                             }
@@ -162,7 +162,7 @@ object TaskListScreen : Screen {
                         FloatingActionButton(
                             onClick = {
                                 selectedTasks.forEach { key ->
-                                    tasks.find { it.key == key }?.let { task ->
+                                    tasks.find { item ->  item.key == key }?.let { task ->
                                         when (task.status) {
                                             StatusEnum.LOADING, StatusEnum.PAUSE -> taskState.requestCancel(task)
                                             else -> taskState.delete(task)
@@ -234,7 +234,7 @@ object TaskListScreen : Screen {
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     exception = if (filteredTasks.isEmpty()) EmptyDataException() else null
                 ) {
-                    items(filteredTasks, key = { it.key }) { task ->
+                    items(filteredTasks, key = { item ->  item.key }) { task ->
                         TaskListItem(
                             task = task,
                             onClick = {

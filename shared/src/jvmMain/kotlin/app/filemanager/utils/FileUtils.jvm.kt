@@ -17,7 +17,7 @@ actual object FileUtils {
         val file = File(path)
         if (!file.exists()) return Result.failure(Exception("找不到文件"))
 
-        val simple = file.toFileSimpleInfo().getOrElse { return Result.failure(it) }
+        val simple = file.toFileSimpleInfo().getOrElse { item ->  return Result.failure(item) }
 
         var permissions = 0
         var user = ""

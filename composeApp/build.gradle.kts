@@ -28,7 +28,7 @@ val desktopPackageDescription = "File Manager"
 val desktopPackageVendor = "FileManager"
 val packagingResourcesDir = layout.projectDirectory.dir("src/jvmMain/resources/packaging")
 val desktopProguardEnabled = providers.gradleProperty("compose.desktop.proguard.enabled")
-    .map { it.toBoolean() }
+    .map { item ->  item.toBoolean() }
     .orElse(false)
 
 fun resolveJdkHome(path: String?): String? {
@@ -216,7 +216,7 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "app.filemanager.MainKt"
-        desktopJavaHome?.let { javaHome = it }
+        desktopJavaHome?.let { item ->  javaHome = item }
 
         nativeDistributions {
             val hostOs = System.getProperty("os.name").lowercase()
@@ -257,7 +257,7 @@ compose.desktop {
                 signing {
                     sign.set(
                         providers.gradleProperty("compose.desktop.mac.sign")
-                            .map { it.toBoolean() }
+                            .map { item ->  item.toBoolean() }
                             .orElse(false)
                     )
                     identity.set(providers.gradleProperty("compose.desktop.mac.signing.identity").orNull)
@@ -289,13 +289,13 @@ afterEvaluate {
         tasks.register<Tar>(taskName) {
             dependsOn(appImageTask)
             val appImageDir = appImageTask.destinationDir
-            from(appImageDir.map { it.dir(desktopAppName) })
+            from(appImageDir.map { item ->  item.dir(desktopAppName) })
             archiveBaseName.set(desktopPackageName)
             archiveVersion.set(desktopPackageVersion)
             archiveExtension.set("tar.gz")
             compression = Compression.GZIP
             destinationDirectory.set(
-                layout.dir(appImageDir.map { it.asFile.parentFile.resolve("targz") })
+                layout.dir(appImageDir.map { item ->  item.asFile.parentFile.resolve("targz") })
             )
             group = "compose desktop"
             description = "Package the app image as a .tar.gz archive."
@@ -316,6 +316,6 @@ tasks.withType<AbstractJLinkTask>().configureEach {
     }
 }
 
-tasks.matching { it.name.startsWith("copyTestComposeResourcesForIos") }.configureEach {
+tasks.matching { item ->  item.name.startsWith("copyTestComposeResourcesForIos") }.configureEach {
     dependsOn("libresGenerateResources")
 }

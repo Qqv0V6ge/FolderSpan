@@ -69,11 +69,11 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
                     text = { Text("新增") }
                 )
             }
-        ) {
+        ) { item ->
             val currentFilter = fileFilter ?: return@AppScaffold
             val extensions = currentFilter.extensions
             GridList(
-                modifier = Modifier.padding(it),
+                modifier = Modifier.padding(item),
                 floatingActionButtonPadding = GridListFabPadding
             ) {
                 itemsIndexed(extensions) { index, type ->
@@ -125,10 +125,10 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
                 "新增扩展名",
                 label = "名称",
                 verifyFun = { text -> VerificationUtils.filterExtensions(text, fileFilter.extensions) }
-            ) {
+            ) { item ->
                 fileFilterState.updateCreateDialog(false)
-                if (it.isEmpty()) return@TextFieldDialog
-                val extension = if (it.indexOf(".") == 0) it else ".$it"
+                if (item.isEmpty()) return@TextFieldDialog
+                val extension = if (item.indexOf(".") == 0) item else ".$item"
                 scope.launch {
                     fileFilterState.updateFileFilter(
                         fileFilter.extensions

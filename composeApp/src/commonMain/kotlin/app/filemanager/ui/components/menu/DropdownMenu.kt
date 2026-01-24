@@ -179,7 +179,7 @@ private fun EditableExposedDropdownMenuPreview() {
     EditableExposedDropdownMenu(
         options = listOf("选项 1", "选项 2", "选项 3"),
         value = value,
-        onValueChange = { value = it },
+        onValueChange = { item ->  value = item },
         label = { Text("选择") }
     )
 }
@@ -191,7 +191,7 @@ private fun EditableExposedOutlinedDropdownMenuPreview() {
     EditableExposedOutlinedDropdownMenu(
         options = listOf("选项 1", "选项 2", "选项 3"),
         value = value,
-        onValueChange = { value = it },
+        onValueChange = { item ->  value = item },
         label = { Text("选择") }
     )
 }

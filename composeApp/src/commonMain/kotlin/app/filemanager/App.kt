@@ -66,7 +66,7 @@ fun FileManagerAppTheme(
     }
 
     val customSeedColor = parseHexColor(customSeedHex)
-    val customColorScheme = customSeedColor?.let { CustomColorScheme(seed = it) }
+    val customColorScheme = customSeedColor?.let { item ->  CustomColorScheme(seed = item) }
     val customColorsActive = customColorEnabled && customColorScheme != null
     val isAndroid = PlatformType == DeviceType.Android
     val allowDynamicColor = dynamicColorEnabled && isAndroid && !customColorsActive
@@ -127,7 +127,7 @@ fun App(
     var ignoreFirstResume by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        installPlatformCrashHandler { crashState.recordCrash(it) }
+        installPlatformCrashHandler { item ->  crashState.recordCrash(item) }
     }
 
     FileManagerAppTheme {

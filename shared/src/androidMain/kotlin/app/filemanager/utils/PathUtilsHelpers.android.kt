@@ -70,7 +70,7 @@ fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
             )
         })
     }
-    SharedUriFileRegistry.findByPath(path)?.let { return Result.success(it) }
+    SharedUriFileRegistry.findByPath(path)?.let { item ->  return Result.success(item) }
     if (path.isEmpty()) return Result.failure(AuthorityException("目录错误"))
 
     val file = File(path)
@@ -93,8 +93,8 @@ fun localGetRootPaths(): Result<List<PathInfo>> = try {
         val normalized = path.normalizeRootPath()
         if (normalized.isEmpty() || discovered.containsKey(normalized)) return
         val statTarget = statSource
-            ?.takeIf { it.isNotBlank() }
-            ?: path?.takeIf { it.isNotBlank() }
+            ?.takeIf { item ->  item.isNotBlank() }
+            ?: path?.takeIf { item ->  item.isNotBlank() }
             ?: return
         runCatching {
             val stat = StatFs(statTarget)
@@ -109,7 +109,7 @@ fun localGetRootPaths(): Result<List<PathInfo>> = try {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         val storageManager = ctx.getSystemService(StorageManager::class.java)
         storageManager?.storageVolumes
-            ?.filter { it.isMounted() }
+            ?.filter { item ->  item.isMounted() }
             ?.forEach { volume ->
                 val rootPath = volume.resolveDirectoryPath()
                 if (!rootPath.isNullOrEmpty()) {
@@ -125,9 +125,9 @@ fun localGetRootPaths(): Result<List<PathInfo>> = try {
     }
 
     ctx.getExternalFilesDirs(null)?.forEach { dir ->
-        dir?.let {
-            val rootPath = it.extractVolumeRoot()
-            tryAddRoot(rootPath, it.absolutePath)
+        dir?.let { item ->
+            val rootPath = item.extractVolumeRoot()
+            tryAddRoot(rootPath, item.absolutePath)
         }
     }
 
@@ -184,8 +184,8 @@ suspend fun traverseLocally(
         val fileList = mutableListOf<FileSimpleInfo>()
         for (file in files) {
             runCatching { file.toFileSimpleInfo().getOrNull() }
-                .onFailure { Napier.e(it) { "文件处理失败：${it.message}" } }
-                .getOrNull()?.let { fileList.add(it) }
+                .onFailure { error -> Napier.e(error) { "文件处理失败：${error.message}" } }
+                .getOrNull()?.let { item ->  fileList.add(item) }
         }
 
         collector.emit(Result.success(fileList))
@@ -196,7 +196,7 @@ suspend fun traverseLocally(
             }
         }
     } else {
-        val info = directory.toFileSimpleInfo().getOrElse { throw it }
+        val info = directory.toFileSimpleInfo().getOrElse { item ->  throw item }
         collector.emit(Result.success(listOf(info)))
     }
 }
@@ -230,6 +230,6 @@ suspend fun traverseWithShizuku(
             continue
         }
         collector.emit(Result.success(entries))
-        entries.filter { it.isDirectory }.forEach { queue.add(it.path) }
+        entries.filter { item ->  item.isDirectory }.forEach { item ->  queue.add(item.path) }
     }
 }

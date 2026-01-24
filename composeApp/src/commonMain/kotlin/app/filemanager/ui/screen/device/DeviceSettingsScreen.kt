@@ -176,15 +176,15 @@ class DeviceSettingsScreen() : Screen {
                 EditDeviceDialog(
                     device = updateDevice!!.second,
                     onDismissRequest = { updateDevice = null },
-                    onSaveChange = {
+                    onSaveChange = { item ->
                         // 获取原来的roleId用于比较
                         val oldRoleId = deviceSettingsState.devices[updateDevice!!.first].roleId
-                        val roleIdChanged = oldRoleId != it.roleId
+                        val roleIdChanged = oldRoleId != item.roleId
                         scope.launch {
-                            deviceSettingsState.updateDevice(updateDevice!!.first, it)
+                            deviceSettingsState.updateDevice(updateDevice!!.first, item)
                         }
                         if (roleIdChanged) {
-                            deviceCertificateState.setDevicePermission(it.id, it.roleId)
+                            deviceCertificateState.setDevicePermission(item.id, item.roleId)
                         }
                         updateDevice = null
                     }
@@ -290,7 +290,7 @@ class DeviceSettingsScreen() : Screen {
                         expanded = expanded,
                         onDismissRequest = { expanded = false }
                     ) {
-                        connectTypeNameMap.filter { it.key != device.connectionType }.forEach { (type, label) ->
+                        connectTypeNameMap.filter { item ->  item.key != device.connectionType }.forEach { (type, label) ->
                             DropdownMenuItem(
                                 onClick = {
                                     updateConnectionType(type, device.id)
@@ -385,7 +385,7 @@ class DeviceSettingsScreen() : Screen {
                     ) {
                         val connectionMap =
                             if (device.category == DeviceCategory.SERVER) connectTypeNameMap else connectTypeNameClientMap
-                        connectionMap.filter { it.key != device.connectionType }.forEach { (type, label) ->
+                        connectionMap.filter { item ->  item.key != device.connectionType }.forEach { (type, label) ->
                             DropdownMenuItem(
                                 onClick = {
                                     updateConnectionType(type, device.id)
@@ -435,7 +435,7 @@ class DeviceSettingsScreen() : Screen {
                                 name = deviceName,
                                 connectionType = correspondingKey!!,
                                 roleId = if (device.category == DeviceCategory.SERVER)
-                                    roleState.roles.firstOrNull { it.name == deviceRole }?.id ?: -1L
+                                    roleState.roles.firstOrNull { item ->  item.name == deviceRole }?.id ?: -1L
                                 else
                                     -1L,
                             )
@@ -457,7 +457,7 @@ class DeviceSettingsScreen() : Screen {
                     // 1. 编辑设备名称
                     TextField(
                         value = deviceName,
-                        onValueChange = { deviceName = it },
+                        onValueChange = { item ->  deviceName = item },
                         label = { Text("设备名称") },
                         isError = deviceName.isEmpty(),
                         modifier = Modifier.fillMaxWidth()
@@ -471,7 +471,7 @@ class DeviceSettingsScreen() : Screen {
                         label = { Text("设备连接") },
                         readOnly = true,
                         leadingIcon = {
-                            val currentType = connectionMap.entries.find { it.value == deviceConnectType }?.key
+                            val currentType = connectionMap.entries.find { item ->  item.value == deviceConnectType }?.key
                             when (currentType) {
                                 AUTO_CONNECT -> Icon(
                                     Icons.Default.CheckCircle,
@@ -491,17 +491,17 @@ class DeviceSettingsScreen() : Screen {
                                 else -> null
                             }
                         },
-                        onValueChange = { deviceConnectType = it }
+                        onValueChange = { item ->  deviceConnectType = item }
                     )
 
                     // 3. 选择设备角色
                     if (device.category == DeviceCategory.SERVER) {
                         EditableExposedDropdownMenu(
-                            options = roleState.roles.map { it.name },
+                            options = roleState.roles.map { item ->  item.name },
                             value = deviceRole,
                             label = { Text("设备角色") },
                             readOnly = true,
-                            onValueChange = { deviceRole = it }
+                            onValueChange = { item ->  deviceRole = item }
                         )
                     }
                 }

@@ -42,7 +42,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         actual fun getInstance(fileShareState: FileShareState): HttpShareFileServer {
             val existing = instance
             if (existing != null) return existing
-            return HttpShareFileServer(fileShareState).also { instance = it }
+            return HttpShareFileServer(fileShareState).also { item ->  instance = item }
         }
     }
 

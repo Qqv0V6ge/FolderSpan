@@ -9,7 +9,7 @@ import kotlin.js.JsAny
 import kotlin.js.jsTypeOf
 import kotlin.js.unsafeCast
 
-internal actual fun dataTransferItemAt(items: DataTransferItemList, index: Int): DataTransferItem? {
+internal fun dataTransferItemAt(items: DataTransferItemList, index: Int): DataTransferItem? {
     val dynamicItems = items.asDynamic()
     val item = if (jsTypeOf(dynamicItems.item) == "function") {
         dynamicItems.item(index)
@@ -20,7 +20,7 @@ internal actual fun dataTransferItemAt(items: DataTransferItemList, index: Int):
     return item.unsafeCast<DataTransferItem>()
 }
 
-internal actual fun webkitGetAsEntry(item: DataTransferItem): FileSystemEntry? {
+internal fun webkitGetAsEntry(item: DataTransferItem): FileSystemEntry? {
     val dynamicItem = item.asDynamic()
     if (jsTypeOf(dynamicItem.webkitGetAsEntry) != "function") return null
     val entry = dynamicItem.webkitGetAsEntry()
@@ -28,10 +28,10 @@ internal actual fun webkitGetAsEntry(item: DataTransferItem): FileSystemEntry? {
     return entry.unsafeCast<FileSystemEntry>()
 }
 
-internal actual fun webkitRelativePath(file: File): String {
+internal fun webkitRelativePath(file: File): String {
     val dynamicFile = file.asDynamic()
     return (dynamicFile.webkitRelativePath as? String) ?: ""
 }
 
-internal actual fun fileSystemEntriesFromJs(value: JsAny?): Array<FileSystemEntry> =
+internal fun fileSystemEntriesFromJs(value: JsAny?): Array<FileSystemEntry> =
     value?.unsafeCast<Array<FileSystemEntry>>() ?: emptyArray()

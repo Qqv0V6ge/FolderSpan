@@ -99,9 +99,9 @@ class DevicePermissionScreen : Screen {
                 itemsIndexed(filteredPermissions, key = { _, permission -> permission.id }) { index, permission ->
                     PermissionItem(
                         permission = permission,
-                        onToggleStatus = {
+                        onToggleStatus = { updatedPermission ->
                             scope.launch {
-                                state.update(it, index)
+                                state.update(updatedPermission, index)
                             }
                         },
                         onEdit = {
@@ -158,7 +158,7 @@ class DevicePermissionScreen : Screen {
                 SearchDialog(
                     title = "搜索权限",
                     query = searchText,
-                    onQueryChange = { searchText = it },
+                    onQueryChange = { item ->  searchText = item },
                     onConfirm = { showSearchDialog = false },
                     onDismissRequest = { showSearchDialog = false },
                     confirmText = "完成",
@@ -288,7 +288,7 @@ class DevicePermissionScreen : Screen {
                     // 设备路径
                     TextField(
                         value = path,
-                        onValueChange = { path = it },
+                        onValueChange = { item ->  path = item },
                         singleLine = true,
                         label = { Text("路径") },
                         isError = path.isEmpty(),
@@ -310,7 +310,7 @@ class DevicePermissionScreen : Screen {
                     // 备注 (comment)
                     TextField(
                         value = comment,
-                        onValueChange = { comment = it },
+                        onValueChange = { item ->  comment = item },
                         label = { Text("备注") },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         singleLine = false,
@@ -351,7 +351,7 @@ class DevicePermissionScreen : Screen {
                     FileSelector(
                         openPath = selectedPath.ifEmpty { PathUtils.getHomePath() },
                         defaultCheckedFiles = if (selectedPath.isNotEmpty()) {
-                            FileUtils.getFile(selectedPath).getOrNull()?.let { listOf(it) } ?: emptyList()
+                            FileUtils.getFile(selectedPath).getOrNull()?.let { item ->  listOf(item) } ?: emptyList()
                         } else {
                             emptyList()
                         },
@@ -359,8 +359,8 @@ class DevicePermissionScreen : Screen {
                         selectionFilterTypes = arrayOf(FileFilterType.Folder),
                         isSingleSelection = true,
                         onFilesSelected = { files ->
-                            files.lastOrNull()?.let {
-                                selectedPath = it.path
+                            files.lastOrNull()?.let { item ->
+                                selectedPath = item.path
                             }
                         }
                     )

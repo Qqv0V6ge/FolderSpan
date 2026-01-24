@@ -43,7 +43,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
          */
         actual fun getInstance(fileShareState: FileShareState): HttpShareFileServer {
             return instance ?: synchronized(this) {
-                instance ?: HttpShareFileServer(fileShareState).also { instance = it }
+                instance ?: HttpShareFileServer(fileShareState).also { item ->  instance = item }
             }
         }
     }
@@ -147,7 +147,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                         // 范围无效，返回完整文件
                         response.header(HttpHeaders.ContentLength, fileSize.toString())
                         respondOutputStream(contentType = ContentType.Application.OctetStream) {
-                            file.inputStream().use { it.copyTo(this) }
+                            file.inputStream().use { item ->  item.copyTo(this) }
                         }
                         return
                     }
@@ -189,21 +189,21 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                     // 范围格式无效，发送完整文件
                     response.header(HttpHeaders.ContentLength, fileSize.toString())
                     respondOutputStream(contentType = ContentType.Application.OctetStream) {
-                        file.inputStream().use { it.copyTo(this) }
+                        file.inputStream().use { item ->  item.copyTo(this) }
                     }
                 }
             } else {
                 // 不支持的范围格式，发送完整文件
                 response.header(HttpHeaders.ContentLength, fileSize.toString())
                 respondOutputStream(contentType = ContentType.Application.OctetStream) {
-                    file.inputStream().use { it.copyTo(this) }
+                    file.inputStream().use { item ->  item.copyTo(this) }
                 }
             }
         } else {
             // 没有范围请求，发送完整文件
             response.header(HttpHeaders.ContentLength, fileSize.toString())
             respondOutputStream(contentType = ContentType.Application.OctetStream) {
-                file.inputStream().use { it.copyTo(this) }
+                file.inputStream().use { item ->  item.copyTo(this) }
             }
         }
     }

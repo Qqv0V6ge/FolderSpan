@@ -48,14 +48,14 @@ fun File.toFileSimpleInfo(): Result<FileSimpleInfo> {
 //    println("最后访问时间: ${attrs?.lastAccessTime()}")
 //
 //    // 打印权限信息（如果支持）
-//    posixAttrs?.let {
-//        val owner: UserPrincipal = it.owner()
-//        val group: GroupPrincipal = it.group()
-//        val permissions: Set<PosixFilePermission> = it.permissions()
+//    posixAttrs?.let { attributes ->
+//        val owner: UserPrincipal = attributes.owner()
+//        val group: GroupPrincipal = attributes.group()
+//        val permissions: Set<PosixFilePermission> = attributes.permissions()
 //
 //        println("文件拥有者: $owner")
 //        println("文件所属组: $group")
-//        println("权限: ${permissions.joinToString(", ") { it.name }}")
+//        println("权限: ${permissions.joinToString(", ") { permission -> permission.name }}")
 //    } ?: run {
 //        println("不支持 POSIX 文件属性")
 //    }

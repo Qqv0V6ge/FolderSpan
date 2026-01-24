@@ -26,7 +26,7 @@ fun WidgetSnapshotDevice.toSocketDevice(): SocketDevice? {
         name = name,
         pathSeparator = pathSeparator,
         host = host,
-        port = port.takeIf { it > 0 } ?: HttpRouteClientManager.PORT,
+        port = port.takeIf { item ->  item > 0 } ?: HttpRouteClientManager.PORT,
         type = deviceType,
         connectType = deviceConnectType
     )

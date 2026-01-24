@@ -55,7 +55,7 @@ actual object FileUtils {
     actual fun getFileInfo(path: String): Result<FileInfo> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            val simple = buildFileSimpleInfo(normalizedPath).getOrElse { return@withSecurityScopeIfNeeded Result.failure(it) }
+            val simple = buildFileSimpleInfo(normalizedPath).getOrElse { item ->  return@withSecurityScopeIfNeeded Result.failure(item) }
             Result.success(
                 FileInfo(
                     name = simple.name,
@@ -346,7 +346,7 @@ actual object FileUtils {
                 val extension = name.substringAfterLast('.', "").lowercase()
                 val mineType = if (!isDirectory && extension.isNotEmpty()) ".${extension}" else ""
                 val size = statBuf.st_size
-                val createdDate = timespecToMillis(statBuf.st_birthtimespec).takeIf { it != 0L }
+                val createdDate = timespecToMillis(statBuf.st_birthtimespec).takeIf { item ->  item != 0L }
                     ?: timespecToMillis(statBuf.st_ctimespec)
                 val updatedDate = timespecToMillis(statBuf.st_mtimespec)
 

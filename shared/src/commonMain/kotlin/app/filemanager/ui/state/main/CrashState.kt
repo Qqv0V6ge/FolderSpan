@@ -21,7 +21,7 @@ data class CrashInfo(
             val name = raw.substringBefore(':').ifBlank { "UnknownError" }
             val stackTrace = runCatching { throwable.stackTraceToString() }
                 .getOrNull()
-                ?.takeIf { it.isNotBlank() }
+                ?.takeIf { item ->  item.isNotBlank() }
             return CrashInfo(
                 name = name,
                 message = throwable.message,
@@ -31,13 +31,13 @@ data class CrashInfo(
 
         fun fromDetails(name: String?, message: String?, stackTrace: String?): CrashInfo {
             val resolvedName = name
-                ?.takeIf { it.isNotBlank() }
-                ?: message?.substringBefore(':')?.takeIf { it.isNotBlank() }
+                ?.takeIf { item ->  item.isNotBlank() }
+                ?: message?.substringBefore(':')?.takeIf { item ->  item.isNotBlank() }
                 ?: "UnknownError"
             return CrashInfo(
                 name = resolvedName,
                 message = message,
-                stackTrace = stackTrace?.takeIf { it.isNotBlank() },
+                stackTrace = stackTrace?.takeIf { item ->  item.isNotBlank() },
             )
         }
     }

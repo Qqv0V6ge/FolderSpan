@@ -80,8 +80,8 @@ object HomeScreen : Screen {
                     )
                 }
             }
-        ) {
-            Column(Modifier.padding(it)) {
+        ) { item ->
+            Column(Modifier.padding(item)) {
                 FileScreen(snackbarHostState)
             }
         }
@@ -138,12 +138,12 @@ object HomeScreen : Screen {
         }
 
         if (editPath) {
-            TextFieldDialog("修改目录", label = "目录", initText = path) {
+            TextFieldDialog("修改目录", label = "目录", initText = path) { item ->
                 mainState.updateEditPath(false)
-                if (it.isEmpty()) return@TextFieldDialog
-                if (it.parsePath().isNotEmpty()) {
+                if (item.isEmpty()) return@TextFieldDialog
+                if (item.parsePath().isNotEmpty()) {
                     scope.launch(Dispatchers.Default) {
-                        val target = fileState.getFile(it).getOrNull() ?: return@launch
+                        val target = fileState.getFile(item).getOrNull() ?: return@launch
                         if (target.isDirectory) {
                             fileState.clearAutoHighlightIfNeeded()
                             fileState.updatePath(target.path)
@@ -168,7 +168,7 @@ object HomeScreen : Screen {
         val notificationState = koinInject<NotificationState>()
         val revision = notificationState.revision
         val unreadCount = remember(revision) {
-            notificationState.notifications.count { !it.isRead && it.isRequestNotification() }
+            notificationState.notifications.count { item ->  !item.isRead && item.isRequestNotification() }
         }
 
         TopAppBar(
@@ -226,8 +226,8 @@ object HomeScreen : Screen {
             // 用户选择了分享文件，但是没有粘贴文件。
             if (
                 deskType is Local &&
-                fileState.checkedFileSimpleInfo.any {
-                    it.protocol == FileProtocol.Share || it.protocol == FileProtocol.SystemShare
+                fileState.checkedFileSimpleInfo.any { item ->
+                    item.protocol == FileProtocol.Share || item.protocol == FileProtocol.SystemShare
                 }
             ) {
                 BottomAppBar(
@@ -263,8 +263,8 @@ object HomeScreen : Screen {
 
             val files = fileFilterState.filter(fileState.fileAndFolder, updateKey)
             val isCheckedAll =
-                fileState.checkedFileSimpleInfo.size == files.count {
-                    fileState.checkedFileSimpleInfo.contains(it)
+                fileState.checkedFileSimpleInfo.size == files.count { item ->
+                    fileState.checkedFileSimpleInfo.contains(item)
                 } && fileState.checkedFileSimpleInfo.size == files.size
             val SelectionRowContainer: @Composable () -> Unit = {
                 Row(
@@ -340,7 +340,7 @@ object HomeScreen : Screen {
                         LazyColumn(modifier = Modifier.fillMaxWidth()) {
                             items(
                                 items = selectedFiles,
-                                key = { it.path }
+                                key = { item ->  item.path }
                             ) { file ->
                                 ListItem(
                                     modifier = Modifier.fillMaxWidth(),
@@ -453,14 +453,14 @@ object HomeScreen : Screen {
                                 )) {
                                     SnackbarResult.Dismissed -> {}
                                     SnackbarResult.ActionPerformed -> {
-                                        for (it in paths) {
+                                        for (item in paths) {
                                             fileState.deleteFile(
                                                 Task(
                                                     taskType = TaskType.Delete,
                                                     status = StatusEnum.LOADING,
-                                                    values = mapOf("path" to it.path)
+                                                    values = mapOf("path" to item.path)
                                                 ),
-                                                it,
+                                                item,
                                             )
                                         }
                                     }

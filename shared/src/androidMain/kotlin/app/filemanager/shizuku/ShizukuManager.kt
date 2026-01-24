@@ -145,8 +145,8 @@ object ShizukuManager {
                     }
                 }
             }
-        }.also {
-            if (it == ShizukuPermissionResult.Granted) {
+        }.also { item ->
+            if (item == ShizukuPermissionResult.Granted) {
                 bindUserService()
             }
         }

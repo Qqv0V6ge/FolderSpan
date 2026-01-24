@@ -54,7 +54,7 @@ import org.koin.compose.koinInject
  * FileSelector(
  *     openPath = "/storage/emulated/0",
  *     onFilesSelected = { selectedFiles ->
- *         println("Selected: ${selectedFiles.map { it.name }}")
+ *         println("Selected: ${selectedFiles.map { fileInfo -> fileInfo.name }}")
  *     }
  * )
  *
@@ -253,7 +253,7 @@ fun FileSelector(
                     text,
                     nowPath,
                     onClick = { path = nowPath + PathUtils.getPathSeparator() + text },
-                    onSelected = { path = it }
+                    onSelected = { item ->  path = item }
                 )
             }
         }
@@ -302,8 +302,8 @@ fun FileSelector(
 
                 SortButton(
                     sortType = fileFilterSortType,
-                    onUpdateSort = {
-                        fileFilterSortType = it
+                    onUpdateSort = { item ->
+                        fileFilterSortType = item
                         scope.launch {
                             loadFilesFromPath()
                         }
@@ -337,7 +337,7 @@ fun FileSelector(
         }
 
         GridList(isLoading = isLoading, exception = if (filterFiles.isEmpty()) EmptyDataException() else exception) {
-            items(filterFiles, key = { it.path }) { file ->
+            items(filterFiles, key = { item ->  item.path }) { file ->
                 val isSelected = checkedFiles.contains(file)
                 FileCard(
                     file = file,

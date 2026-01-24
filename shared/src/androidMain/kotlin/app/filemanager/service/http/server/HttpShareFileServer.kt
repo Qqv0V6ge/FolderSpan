@@ -45,7 +45,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
          */
         actual fun getInstance(fileShareState: FileShareState): HttpShareFileServer {
             return instance ?: synchronized(this) {
-                instance ?: HttpShareFileServer(fileShareState).also { instance = it }
+                instance ?: HttpShareFileServer(fileShareState).also { item ->  instance = item }
             }
         }
     }

@@ -261,9 +261,9 @@ class PathRouteClient(
                             Result.success(false)
                         }
                     },
-                    onFailure = {
+                    onFailure = { item ->
                         taskState.putResult(task, destFileSimpleInfo.path, result.exceptionOrNull()?.message.orEmpty())
-                        Result.failure(it)
+                        Result.failure(item)
                     }
                 )
             }
@@ -280,13 +280,13 @@ class PathRouteClient(
                     )
                     Result.success(status)
                 },
-                onFailure = {
+                onFailure = { item ->
                     taskState.putResult(
                         task,
                         destFileSimpleInfo.path,
                         result.exceptionOrNull()?.message.orEmpty()
                     )
-                    Result.failure(it)
+                    Result.failure(item)
                 }
             )
         }
@@ -319,9 +319,9 @@ class PathRouteClient(
             PathUtils.traverse(srcFileSimpleInfo.path).collect { fileAndFolder ->
                 ensureActive()
                 if (fileAndFolder.isSuccess) {
-                    list.addAll(fileAndFolder.getOrDefault(listOf()).map {
-                        it.path = it.path.replaceFirst(srcFileSimpleInfo.path, "")
-                        it
+                    list.addAll(fileAndFolder.getOrDefault(listOf()).map { item ->
+                        item.path = item.path.replaceFirst(srcFileSimpleInfo.path, "")
+                        item
                     })
                 }
             }
@@ -341,9 +341,9 @@ class PathRouteClient(
                     ensureActive()
                     if (fileAndFolder.isSuccess) {
                         fileAndFolder.onSuccess { files ->
-                            list.addAll(files.map {
-                                it.path = it.path.replaceFirst(srcFileSimpleInfo.path, "")
-                                it
+                            list.addAll(files.map { item ->
+                                item.path = item.path.replaceFirst(srcFileSimpleInfo.path, "")
+                                item
                             })
                         }
                     }
@@ -412,9 +412,9 @@ class PathRouteClient(
 
         ensureActive()
         list.sortedWith(
-            compareBy<FileSimpleInfo> { !it.isDirectory }
-                .thenBy { it.path.pathLevel() })
-            .groupBy { it.isDirectory }
+            compareBy<FileSimpleInfo> { item ->  !item.isDirectory }
+                .thenBy { item ->  item.path.pathLevel() })
+            .groupBy { item ->  item.isDirectory }
             .forEach { (isDir, fileSimpleInfos) ->
                 ensureActive()
                 if (isDir) {
@@ -435,12 +435,12 @@ class PathRouteClient(
                         fileService = socketDevice.httpClient!!.fileRouteClient
                     }
 
-                    for (paths in fileSimpleInfos.map {
+                    for (paths in fileSimpleInfos.map { item ->
                         ensureActive()
                         val path = srcFileSimpleInfo.path.replaceFirst(
                             srcFileSimpleInfo.path,
                             destFileSimpleInfo.path
-                        ) + it.path
+                        ) + item.path
                         path
                     }.chunked(30)) {
                         ensureActive()
@@ -449,9 +449,9 @@ class PathRouteClient(
                                 ensureActive()
                                 FileUtils.createFolder(path)
                                     .onSuccess { success -> if (success) successCount++ else failureCount++ }
-                                    .onFailure {
+                                    .onFailure { item ->
                                         failureCount++
-                                        taskState.putResult(task, path, it.message.orEmpty())
+                                        taskState.putResult(task, path, item.message.orEmpty())
                                     }
                                 taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                             }
@@ -527,7 +527,7 @@ class PathRouteClient(
             ensureActive()
             // 等待当前批次完成，保持最多 parallelism 个任务
             while (jobs.size >= parallelism) {
-                jobs.removeAll { it.isCompleted }
+                jobs.removeAll { item ->  item.isCompleted }
                 if (jobs.size >= parallelism) {
                     ensureActive()
                     delay(10)
@@ -639,9 +639,9 @@ class PathRouteClient(
                 return manager.fileRouteClient
                     .createFiles(listOf(destFileSimpleInfoPath))
                     .fold(
-                        onSuccess = {
-                            if (it.isNotEmpty()) {
-                                val first = it.first()
+                        onSuccess = { item ->
+                            if (item.isNotEmpty()) {
+                                val first = item.first()
                                 if (first.isFailure) {
                                     val msg = first.exceptionOrNull()?.message.orEmpty()
                                     taskState.putResult(task, destFileSimpleInfoPath, msg)
@@ -715,7 +715,7 @@ class PathRouteClient(
                 ensureActive()
                 return FileUtils.createFile(destFileSimpleInfoPath)
                     .fold(
-                        onSuccess = { Result.success(it) },
+                        onSuccess = { item ->  Result.success(item) },
                         onFailure = { failure ->
                             taskState.putResult(task, destFileSimpleInfoPath, failure.message.orEmpty())
                             Result.failure(failure)
@@ -795,9 +795,9 @@ class PathRouteClient(
                 ensureActive()
                 return destFileService.createFiles(listOf(destFileSimpleInfoPath))
                     .fold(
-                        onSuccess = {
-                            if (it.isNotEmpty()) {
-                                val first = it.first()
+                        onSuccess = { item ->
+                            if (item.isNotEmpty()) {
+                                val first = item.first()
                                 if (first.isFailure) {
                                     val msg = first.exceptionOrNull()?.message.orEmpty()
                                     taskState.putResult(task, destFileSimpleInfoPath, msg)

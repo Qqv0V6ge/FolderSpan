@@ -73,17 +73,17 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
                 database.deviceConnectQueries.queryByNameLikeAndCategory(
                     "%${_deviceName.value}%",
                     _category.value
-                ).executeAsListAwait().map {
+                ).executeAsListAwait().map { item ->
                     DeviceJoinDeviceRole(
-                        id = it.id,
-                        name = it.deviceName ?: "",
-                        type = it.deviceType ?: DeviceType.JVM,
-                        connectionType = it.connectionType,
-                        firstConnection = it.firstConnection,
-                        lastConnection = it.lastConnection,
-                        category = it.category,
-                        roleId = it.roleId,
-                        roleName = it.roleName ?: ""
+                        id = item.id,
+                        name = item.deviceName ?: "",
+                        type = item.deviceType ?: DeviceType.JVM,
+                        connectionType = item.connectionType,
+                        firstConnection = item.firstConnection,
+                        lastConnection = item.lastConnection,
+                        category = item.category,
+                        roleId = item.roleId,
+                        roleName = item.roleName ?: ""
                     )
                 }
             )
@@ -119,17 +119,17 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
             device.category
         ).awaitDatabaseReady()
 
-        database.deviceConnectQueries.queryById(device.id, device.category).executeAsOneOrNullAwait()?.let {
+        database.deviceConnectQueries.queryById(device.id, device.category).executeAsOneOrNullAwait()?.let { item ->
             devices[index] = DeviceJoinDeviceRole(
-                id = it.id,
-                name = it.deviceName ?: "",
-                type = it.deviceType ?: DeviceType.JVM,
-                connectionType = it.connectionType,
-                firstConnection = it.firstConnection,
-                lastConnection = it.lastConnection,
-                category = it.category,
-                roleId = it.roleId,
-                roleName = database.deviceRoleQueries.selectNameById(it.roleId).executeAsOneOrNullAwait() ?: ""
+                id = item.id,
+                name = item.deviceName ?: "",
+                type = item.deviceType ?: DeviceType.JVM,
+                connectionType = item.connectionType,
+                firstConnection = item.firstConnection,
+                lastConnection = item.lastConnection,
+                category = item.category,
+                roleId = item.roleId,
+                roleName = database.deviceRoleQueries.selectNameById(item.roleId).executeAsOneOrNullAwait() ?: ""
             )
         }
     }

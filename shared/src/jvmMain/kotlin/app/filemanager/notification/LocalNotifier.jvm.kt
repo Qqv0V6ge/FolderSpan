@@ -18,7 +18,7 @@ actual object LocalNotifier {
     private var knotifyUnavailableLogged = false
     private val allowKNotifyThisProcess = !(isMacOs && !isMacAppBundle)
     private val knotifyNotifier = if (allowKNotifyThisProcess) {
-        KNotifyNotifier(::dispatchClick) { payloadById.remove(it) }
+        KNotifyNotifier(::dispatchClick) { item ->  payloadById.remove(item) }
     } else null
 
     actual fun initialize(askPermissionOnStart: Boolean) {
@@ -42,8 +42,8 @@ actual object LocalNotifier {
         }
         if (knotifyNotifier != null) {
             val hasActions = payloadData.containsKey(RequestNotificationFactory.META_REQUEST_KIND)
-            val requestKind = payloadData[RequestNotificationFactory.META_REQUEST_KIND]?.trim()?.let {
-                runCatching { RequestNotificationKind.valueOf(it) }.getOrNull()
+            val requestKind = payloadData[RequestNotificationFactory.META_REQUEST_KIND]?.trim()?.let { kindValue ->
+                runCatching { RequestNotificationKind.valueOf(kindValue) }.getOrNull()
             }
             knotifyNotifier.notify(
                 id = id,

@@ -81,7 +81,7 @@ class ConnectedDeviceScreen : Screen {
                     deviceState.remoteDeviceConnections.remove(device.id)
 
                     // 从connectedDevices列表中移除设备
-                    connectedDevices = connectedDevices.filter { it.id != device.id }
+                    connectedDevices = connectedDevices.filter { item ->  item.id != device.id }
 
                     // 重置对话框状态
                     showDisconnectDialog = false

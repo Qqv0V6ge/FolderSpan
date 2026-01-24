@@ -42,7 +42,7 @@ fun <T> Result<T>.toSerializableResult(): SerializableResult<T> {
         val exception = exceptionOrNull()
         SerializableResult.failure(
             errorMessage = exception?.message ?: "Unknown error",
-            errorType = exception?.let { it::class.simpleName }
+            errorType = exception?.let { error -> error::class.simpleName }
         )
     }
 }

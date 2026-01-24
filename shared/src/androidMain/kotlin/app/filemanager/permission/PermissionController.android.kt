@@ -23,7 +23,7 @@ class PermissionController(
 
     private val storagePermissionLauncher =
         activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-            val granted = permissions.values.all { it }
+            val granted = permissions.values.all { item ->  item }
             if (!granted) {
                 Toast.makeText(activity, "需要存储权限以访问文件", Toast.LENGTH_LONG).show()
                 if (shouldOpenAppSettings(permissions)) {
@@ -110,8 +110,8 @@ class PermissionController(
             }
         }.distinct()
 
-        val missing = permissions.filter {
-            ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED
+        val missing = permissions.filter { item ->
+            ContextCompat.checkSelfPermission(activity, item) != PackageManager.PERMISSION_GRANTED
         }
         if (missing.isNotEmpty()) {
             storagePermissionLauncher.launch(missing.toTypedArray())
@@ -150,9 +150,9 @@ class PermissionController(
     }
 
     private fun shouldOpenAppSettings(permissions: Map<String, Boolean>): Boolean {
-        val denied = permissions.filterValues { !it }
+        val denied = permissions.filterValues { item ->  !item }
         if (denied.isEmpty()) return false
-        return denied.keys.any { !activity.shouldShowRequestPermissionRationale(it) }
+        return denied.keys.any { item ->  !activity.shouldShowRequestPermissionRationale(item) }
     }
 
     private fun openAppDetailsSettings() {

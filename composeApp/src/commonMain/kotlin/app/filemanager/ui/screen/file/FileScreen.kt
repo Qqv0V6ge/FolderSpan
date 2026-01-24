@@ -78,12 +78,12 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     var userOverrideHideFile by remember { mutableStateOf(false) }
 
     val hasEntries = displayEntries.isNotEmpty()
-    val allEntriesHidden = hasEntries && displayEntries.all { it.isHidden }
+    val allEntriesHidden = hasEntries && displayEntries.all { item ->  item.isHidden }
 
     LaunchedEffect(path, files.size, isLoading, autoHighlightPaths, fileState.checkedFileSimpleInfo.size) {
         if (isLoading || files.isEmpty()) return@LaunchedEffect
         val highlightIndex = if (autoHighlightPaths.isNotEmpty()) {
-            files.indexOfFirst { it.path in autoHighlightPaths }
+            files.indexOfFirst { item ->  item.path in autoHighlightPaths }
         } else {
             -1
         }
@@ -146,41 +146,41 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         state = lazyGridState,
         floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
     ) {
-        items(files, key = { "${it.protocol}:${it.protocolId}:${it.path}" }) {
-            val isSelected = fileState.checkedFileSimpleInfo.contains(it)
+        items(files, key = { item ->  "${item.protocol}:${item.protocolId}:${item.path}" }) { item ->
+            val isSelected = fileState.checkedFileSimpleInfo.contains(item)
             FileCard(
-                file = it,
+                file = item,
                 isSelected = isSelected,
                 isSelectionMode = isSelectionMode,
-                isFavorite = currentFavorites.contains(it.path),
+                isFavorite = currentFavorites.contains(item.path),
                 modifier = Modifier,
                 onToggleSelect = {
                     fileState.clearAutoHighlightIfNeeded()
-                    if (fileState.checkedFileSimpleInfo.contains(it)) {
-                        fileState.checkedFileSimpleInfo.remove(it)
+                    if (fileState.checkedFileSimpleInfo.contains(item)) {
+                        fileState.checkedFileSimpleInfo.remove(item)
                     } else {
-                        fileState.checkedFileSimpleInfo.add(it)
+                        fileState.checkedFileSimpleInfo.add(item)
                     }
                 },
                 onClick = {
                     val clearedAutoHighlight = fileState.clearAutoHighlightIfNeeded()
-                    if (!clearedAutoHighlight && fileState.checkedFileSimpleInfo.contains(it)) {
-                        fileState.checkedFileSimpleInfo.remove(it)
+                    if (!clearedAutoHighlight && fileState.checkedFileSimpleInfo.contains(item)) {
+                        fileState.checkedFileSimpleInfo.remove(item)
                         return@FileCard
                     }
                     scope.launch(Dispatchers.Default) {
-                        fileRecentState.record(it)
-                        if (it.isDirectory) {
-                            fileState.updatePath(it.path)
+                        fileRecentState.record(item)
+                        if (item.isDirectory) {
+                            fileState.updatePath(item.path)
                         } else {
-                            fileState.openFile(it)
+                            fileState.openFile(item)
                         }
                     }
                 },
                 onRemove = {
                     scope.launch(Dispatchers.Default) {
                         val showSnackbar = snackbarHostState.showSnackbar(
-                            message = it.name,
+                            message = item.name,
                             actionLabel = "删除",
                             withDismissAction = true,
                             duration = SnackbarDuration.Short
@@ -192,9 +192,9 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                                     Task(
                                         taskType = TaskType.Delete,
                                         status = StatusEnum.LOADING,
-                                        values = mapOf("path" to it.path)
+                                        values = mapOf("path" to item.path)
                                     ),
-                                    it
+                                    item
                                 )
                             }
                         }
@@ -205,16 +205,16 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
 
     if (isRenameFile && fileInfo != null) {
-        FileRenameDialog(fileInfo!!, {
-            VerificationUtils.folder(it, fileState.fileAndFolder, listOf(fileInfo!!.name))
-        }) {
+        FileRenameDialog(fileInfo!!, { item ->
+            VerificationUtils.folder(item, fileState.fileAndFolder, listOf(fileInfo!!.name))
+        }) { item ->
             fileState.updateRenameFile(false)
-            if (it.isEmpty()) {
+            if (item.isEmpty()) {
                 fileState.updateFileInfo(null)
                 return@FileRenameDialog
             }
             scope.launch(Dispatchers.Default) {
-                fileState.rename(path, fileInfo!!.name, it)
+                fileState.rename(path, fileInfo!!.name, item)
                     .onSuccess {
                         fileFilterState.updateFilerKey()
                         fileState.updateFileInfo(null)

@@ -120,11 +120,11 @@ actual object FileUtils {
             return runCatching {
                 val context = androidContext()
                 val uri = Uri.parse(path)
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                context.contentResolver.openInputStream(uri)?.use { item ->  item.readBytes() }
                     ?: throw IllegalStateException("无法读取分享文件")
             }.fold(
-                onSuccess = { Result.success(it) },
-                onFailure = { Result.failure(it) }
+                onSuccess = { item ->  Result.success(item) },
+                onFailure = { item ->  Result.failure(item) }
             )
         }
         return withShizukuFallback(
@@ -151,8 +151,8 @@ actual object FileUtils {
                     if (read <= 0) byteArrayOf() else buffer.copyOf(read)
                 } ?: throw IllegalStateException("无法读取分享文件")
             }.fold(
-                onSuccess = { Result.success(it) },
-                onFailure = { Result.failure(it) }
+                onSuccess = { item ->  Result.success(item) },
+                onFailure = { item ->  Result.failure(item) }
             )
         }
         return withShizukuFallback(
@@ -210,8 +210,8 @@ actual object FileUtils {
             if (!original.isPermissionError()) throw original
             ShizukuManager.withClient { client ->
                 client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { pfd ->
-                    pfd.use {
-                        ParcelFileDescriptor.AutoCloseInputStream(it).bufferedReader().use { reader ->
+                    pfd.use { item ->
+                        ParcelFileDescriptor.AutoCloseInputStream(item).bufferedReader().use { reader ->
                             reader.readLines()
                         }
                     }
@@ -231,8 +231,8 @@ actual object FileUtils {
                     path,
                     ParcelFileDescriptor.MODE_APPEND or ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE
                 ).mapCatching { pfd ->
-                    pfd.use {
-                        ParcelFileDescriptor.AutoCloseOutputStream(it).use { stream ->
+                    pfd.use { item ->
+                        ParcelFileDescriptor.AutoCloseOutputStream(item).use { stream ->
                             stream.write(content.toByteArray())
                         }
                         true
@@ -277,8 +277,8 @@ actual object FileUtils {
                 protocolId = path
             )
         }.fold(
-            onSuccess = { Result.success(it) },
-            onFailure = { Result.failure(it) }
+            onSuccess = { item ->  Result.success(item) },
+            onFailure = { item ->  Result.failure(item) }
         )
     }
 

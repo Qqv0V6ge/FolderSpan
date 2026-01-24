@@ -24,10 +24,10 @@ fun ApplicationCall.resolveLinkShareAuth(
 
     if (fileShareState.autoAuthorizeSameDevice.value) {
         val sameHostAuthorized = fileShareState.authorizedLinkShareDevices.entries
-            .firstOrNull { it.key.hasSameHost(device) }
+            .firstOrNull { item ->  item.key.hasSameHost(device) }
         if (sameHostAuthorized != null) {
             fileShareState.authorizedLinkShareDevices[device] = sameHostAuthorized.value
-            val toRemove = fileShareState.pendingLinkShareDevices.filter { it.hasSameHost(device) }
+            val toRemove = fileShareState.pendingLinkShareDevices.filter { item ->  item.hasSameHost(device) }
             if (toRemove.isNotEmpty()) {
                 fileShareState.removePendingLinkShareDevices(toRemove)
             }

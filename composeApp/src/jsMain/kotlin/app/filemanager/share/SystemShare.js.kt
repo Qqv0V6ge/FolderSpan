@@ -4,7 +4,7 @@ import kotlinx.browser.window
 
 actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
     val payload = items.mapNotNull { item ->
-        val value = item.path.takeIf { it.isNotBlank() } ?: item.displayName.takeIf { it.isNotBlank() }
+        val value = item.path.takeIf { item ->  item.isNotBlank() } ?: item.displayName.takeIf { item ->  item.isNotBlank() }
         value
     }
     if (payload.isEmpty()) return false

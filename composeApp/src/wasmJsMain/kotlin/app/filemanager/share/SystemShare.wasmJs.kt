@@ -6,7 +6,7 @@ import kotlin.js.JsAny
 
 actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
     val payload = items.mapNotNull { item ->
-        item.path.takeIf { it.isNotBlank() } ?: item.displayName.takeIf { it.isNotBlank() }
+        item.path.takeIf { item ->  item.isNotBlank() } ?: item.displayName.takeIf { item ->  item.isNotBlank() }
     }
     if (payload.isEmpty()) return false
     if (!isWebShareSupported()) return false

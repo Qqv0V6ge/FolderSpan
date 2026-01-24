@@ -406,7 +406,7 @@ fun FileBottomAppMenu(
     val fileShareState = koinInject<FileShareState>()
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
     val selectedFiles = fileState.checkedFileSimpleInfo
-    val isAllFavorite = selectedFiles.isNotEmpty() && selectedFiles.all { currentFavorites.contains(it.path) }
+    val isAllFavorite = selectedFiles.isNotEmpty() && selectedFiles.all { item ->  currentFavorites.contains(item.path) }
 
     FileMenu(
         paste = false,
@@ -432,10 +432,10 @@ fun FileBottomAppMenu(
 
             scope.launch {
                 val favorites = fileFavoriteState.currentFavorites.value
-                val shouldRemove = selectedFilesSnapshot.all { favorites.contains(it.path) }
+                val shouldRemove = selectedFilesSnapshot.all { item ->  favorites.contains(item.path) }
 
                 if (shouldRemove) {
-                    selectedFilesSnapshot.forEach { fileFavoriteState.removeFavorite(it.path) }
+                    selectedFilesSnapshot.forEach { item ->  fileFavoriteState.removeFavorite(item.path) }
                 } else {
                     selectedFilesSnapshot.forEach { file ->
                         if (!favorites.contains(file.path)) {

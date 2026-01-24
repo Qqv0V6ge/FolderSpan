@@ -76,11 +76,11 @@ class HttpRouteClientManager : KoinComponent {
             // 忽略外部回调抛出的异常，继续执行默认清理
         } finally {
             // 默认清理：更新设备连接状态并关闭客户端
-            val index = deviceState.socketDevices.indexOfFirst { it.httpClient == this }
+            val index = deviceState.socketDevices.indexOfFirst { item ->  item.httpClient == this }
             if (index >= 0) {
                 val socketDevice = deviceState.socketDevices[index]
                 // 从已连接列表移除
-                deviceState.devices.removeAll { it.id == socketDevice.id }
+                deviceState.devices.removeAll { item ->  item.id == socketDevice.id }
                 // 更新为未连接状态并清空 token 与 httpClient 引用
                 deviceState.socketDevices[index] = socketDevice.withCopy(
                     connectType = ConnectType.UnConnect,
@@ -120,7 +120,7 @@ class HttpRouteClientManager : KoinComponent {
             token = result.getOrThrow().token,
             httpClient = this,
         )
-        val index = deviceState.socketDevices.indexOfFirst { it.id == connectDevice.id }
+        val index = deviceState.socketDevices.indexOfFirst { item ->  item.id == connectDevice.id }
         if (index >= 0) {
             deviceState.socketDevices[index] = socketDevice
         } else {

@@ -20,7 +20,7 @@ actual object BookmarkManager {
             name = name,
             type = iconType,
             path = path,
-            icon = iconPath.takeIf { it.isNotEmpty() }
+            icon = iconPath.takeIf { item ->  item.isNotEmpty() }
         )
         bookmarks.add(bookmark)
         return Result.success(true)
@@ -33,13 +33,13 @@ actual object BookmarkManager {
         iconType: DrawerBookmarkType,
         iconPath: String
     ): Result<Boolean> {
-        val index = bookmarks.indexOfFirst { it.id == id }
+        val index = bookmarks.indexOfFirst { item ->  item.id == id }
         if (index == -1) return Result.failure(Exception("书签不存在"))
         bookmarks[index] = bookmarks[index].copy(
             name = name,
             path = path,
             type = iconType,
-            icon = iconPath.takeIf { it.isNotEmpty() }
+            icon = iconPath.takeIf { item ->  item.isNotEmpty() }
         )
         return Result.success(true)
     }

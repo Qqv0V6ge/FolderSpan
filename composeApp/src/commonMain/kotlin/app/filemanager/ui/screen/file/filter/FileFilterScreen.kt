@@ -61,10 +61,10 @@ class FileFilterScreen : Screen {
                     text = { Text("新增") }
                 )
             }
-        ) {
+        ) { item ->
             val filterFileTypes = fileFilterState.filterFileTypes
             GridList(
-                modifier = Modifier.padding(it),
+                modifier = Modifier.padding(item),
                 floatingActionButtonPadding = GridListFabPadding
             ) {
                 items(filterFileTypes) { fileFilter ->
@@ -130,11 +130,11 @@ class FileFilterScreen : Screen {
                 "新增类型",
                 label = "名称",
                 verifyFun = { text -> VerificationUtils.filterType(text, fileFilterState.filterFileTypes) }
-            ) {
+            ) { item ->
                 fileFilterState.updateCreateDialog(false)
-                if (it.isEmpty()) return@TextFieldDialog
+                if (item.isEmpty()) return@TextFieldDialog
                 scope.launch {
-                    fileFilterState.createFilter(it)
+                    fileFilterState.createFilter(item)
                 }
             }
         }

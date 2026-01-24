@@ -40,7 +40,7 @@ fun AppDrawerTask() {
                     Column {
                         Text("任务(${taskState.tasks.size})")
                         Text(
-                            "执行中(${taskState.tasks.filter { it.status == StatusEnum.LOADING }.size})-暂停中(${taskState.tasks.filter { it.status == StatusEnum.PAUSE }.size})-失败(${taskState.tasks.filter { it.status == StatusEnum.FAILURE }.size})",
+                            "执行中(${taskState.tasks.filter { item ->  item.status == StatusEnum.LOADING }.size})-暂停中(${taskState.tasks.filter { item ->  item.status == StatusEnum.PAUSE }.size})-失败(${taskState.tasks.filter { item ->  item.status == StatusEnum.FAILURE }.size})",
                             style = typography.bodySmall
                         )
                     }

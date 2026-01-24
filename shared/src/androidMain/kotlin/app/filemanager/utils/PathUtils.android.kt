@@ -30,7 +30,7 @@ actual object PathUtils {
     actual fun getRootPaths(): Result<List<PathInfo>> {
         val localResult = localGetRootPaths()
         val combined = localResult.getOrDefault(emptyList()).toMutableList()
-        val seen = combined.mapTo(mutableSetOf()) { it.path }
+        val seen = combined.mapTo(mutableSetOf()) { item ->  item.path }
 
         val shizukuClient = ShizukuManager.ensureClient()
         shizukuClient?.let { client ->
@@ -92,7 +92,7 @@ actual object PathUtils {
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
             ShizukuManager.withClient { client -> client.createDirectory(path) }
-                .getOrElse { throw it }
+                .getOrElse { item ->  throw item }
         }
     }
 
@@ -104,7 +104,7 @@ actual object PathUtils {
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
             ShizukuManager.withClient { client -> client.deleteDirectory(path) }
-                .getOrElse { throw it }
+                .getOrElse { item ->  throw item }
         }
     }
 }

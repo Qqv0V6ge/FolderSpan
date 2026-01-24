@@ -36,8 +36,8 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
         val cipher = Cipher.getInstance(CryptoParameters.algorithm)
         val secretKey = getKeySpec(CryptoParameters.key)
 
-        val ivBytes = ByteArray(CryptoParameters.ivSize).also {
-            SecureRandom().nextBytes(it)
+        val ivBytes = ByteArray(CryptoParameters.ivSize).also { item ->
+            SecureRandom().nextBytes(item)
         }
         val ivSpec = IvParameterSpec(ivBytes)
 

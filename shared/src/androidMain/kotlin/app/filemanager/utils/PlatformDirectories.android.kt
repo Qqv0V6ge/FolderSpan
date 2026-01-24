@@ -23,8 +23,8 @@ actual fun getPlatformDirectories(): List<PlatformDirectoryItem> {
     add("外部缓存目录", "应用外部缓存目录", ctx.externalCacheDir?.absolutePath)
 
     ctx.getExternalFilesDirs(null)
-        .mapNotNull { it?.absolutePath }
-        .filter { it != ctx.getExternalFilesDir(null)?.absolutePath }
+        .mapNotNull { item ->  item?.absolutePath }
+        .filter { item ->  item != ctx.getExternalFilesDir(null)?.absolutePath }
         .forEachIndexed { index, path ->
             add("外部文件目录 #${index + 2}", "其他外部文件目录", path)
         }

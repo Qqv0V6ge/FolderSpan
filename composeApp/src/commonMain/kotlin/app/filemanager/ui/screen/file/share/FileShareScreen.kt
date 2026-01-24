@@ -90,7 +90,7 @@ object FileShareScreen : Screen {
 
         val snackbarHostState = remember { SnackbarHostState() }
 
-        val socketDevices = deviceState.socketDevices.sortedBy { it.httpClient != null }
+        val socketDevices = deviceState.socketDevices.sortedBy { item ->  item.httpClient != null }
 
         /* 链接方式分享 */
         var isExpandLinkShare by remember { mutableStateOf(true) }
@@ -207,7 +207,7 @@ object FileShareScreen : Screen {
 
         fun resolveSystemShareItems(): List<SystemShareItem> {
             if (checkedFiles.isEmpty()) return emptyList()
-            return checkedFiles.filter { it.path.isNotBlank() }.map { file ->
+            return checkedFiles.filter { item ->  item.path.isNotBlank() }.map { file ->
                 SystemShareItem(
                     path = file.path,
                     displayName = file.name,
@@ -326,7 +326,7 @@ object FileShareScreen : Screen {
                                 FileShareLinkCard(
                                     fileShareState = fileShareState,
                                     httpShareFileServer = httpShareFileServer,
-                                    onClickOpenQRCode = { openQrCodeDialog = it },
+                                    onClickOpenQRCode = { item ->  openQrCodeDialog = item },
                                     onShowMessage = { message ->
                                         scope.launch {
                                             snackbarHostState.showSnackbar(message)
@@ -866,8 +866,8 @@ object FileShareScreen : Screen {
                             onClick = {
                                 val selected = fileSelectorSelection.toList()
                                 if (selected.isNotEmpty()) {
-                                    val existingPaths = fileShareState.files.map { it.path }.toSet()
-                                    val newFiles = selected.filterNot { it.path in existingPaths }
+                                    val existingPaths = fileShareState.files.map { item ->  item.path }.toSet()
+                                    val newFiles = selected.filterNot { item ->  item.path in existingPaths }
 
                                     if (newFiles.isNotEmpty()) {
                                         fileShareState.files.addAll(newFiles)
@@ -901,7 +901,7 @@ object FileShareScreen : Screen {
             if (showFileMergeDialog) {
                 val existingCount = files.size
                 val existingSet = files.toSet()
-                val uniqueIncomingCount = pendingIncomingFiles.orEmpty().count { !existingSet.contains(it) }
+                val uniqueIncomingCount = pendingIncomingFiles.orEmpty().count { item ->  !existingSet.contains(item) }
                 AlertDialog(
                     onDismissRequest = {},
                     title = { Text("更新分享列表") },
@@ -946,7 +946,7 @@ object FileShareScreen : Screen {
                                 val incoming = pendingIncomingFiles.orEmpty()
                                 if (incoming.isNotEmpty()) {
                                     val existing = fileShareState.files.toSet()
-                                    val newItems = incoming.filterNot { existing.contains(it) }
+                                    val newItems = incoming.filterNot { item ->  existing.contains(item) }
                                     if (newItems.isNotEmpty()) {
                                         fileShareState.files.addAll(newItems)
                                         notifyShareListUpdated()

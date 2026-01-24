@@ -45,11 +45,11 @@ fun getAllIPAddresses(type: SocketClientIPEnum): List<String> {
 fun getLocalIpv4Set(extra: List<String> = emptyList()): Set<String> {
     // 汇总本地 IPv4，避免扫描或 Ping 到自身。
     val interfaceIps = getNetworkInterfacesInfo()
-        .flatMap { it.addresses }
-        .filter { !it.isIPv6 }
-        .map { it.address }
+        .flatMap { item ->  item.addresses }
+        .filter { item ->  !item.isIPv6 }
+        .map { item ->  item.address }
     return (extra + getAllIPAddresses(SocketClientIPEnum.IPV4_UP) + interfaceIps + listOf("127.0.0.1", "0.0.0.0"))
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
+        .map { item ->  item.trim() }
+        .filter { item ->  item.isNotEmpty() }
         .toSet()
 }

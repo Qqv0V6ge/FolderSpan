@@ -10,25 +10,25 @@ import kotlin.js.JsArray
 import kotlin.js.toArray
 import kotlin.js.unsafeCast
 
-internal actual fun dataTransferItemAt(items: DataTransferItemList, index: Int): DataTransferItem? =
+internal fun dataTransferItemAt(items: DataTransferItemList, index: Int): DataTransferItem? =
     dataTransferItemAtJs(items, index)
 
 @JsFun("(items, index) => items && (items.item ? items.item(index) : items[index])")
 private external fun dataTransferItemAtJs(items: DataTransferItemList, index: Int): DataTransferItem?
 
-internal actual fun webkitGetAsEntry(item: DataTransferItem): FileSystemEntry? =
+internal fun webkitGetAsEntry(item: DataTransferItem): FileSystemEntry? =
     webkitGetAsEntryJs(item)
 
 @JsFun("(item) => item && item.webkitGetAsEntry ? item.webkitGetAsEntry() : null")
 private external fun webkitGetAsEntryJs(item: DataTransferItem): FileSystemEntry?
 
-internal actual fun webkitRelativePath(file: File): String =
+internal fun webkitRelativePath(file: File): String =
     webkitRelativePathJs(file)
 
 @JsFun("(file) => file && file.webkitRelativePath ? file.webkitRelativePath : ''")
 private external fun webkitRelativePathJs(file: File): String
 
-internal actual fun fileSystemEntriesFromJs(value: JsAny?): Array<FileSystemEntry> {
+internal fun fileSystemEntriesFromJs(value: JsAny?): Array<FileSystemEntry> {
     if (value == null) return emptyArray()
     val jsArray = value.unsafeCast<JsArray<FileSystemEntry>>()
     return jsArray.toArray()

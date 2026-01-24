@@ -72,7 +72,7 @@ fun Route.deviceRoutes(): KoinComponent {
                 }
                 LogKit.d("收到设备 Ping: id=${device.id}, name=${device.name}, host=${device.host}:${device.port}")
                 // 通过ID去重复
-                if (deviceState.socketDevices.none { it.id == device.id }) {
+                if (deviceState.socketDevices.none { item ->  item.id == device.id }) {
                     deviceState.socketDevices.add(
                         device.withCopy(
                             connectType = ConnectType.UnConnect,
@@ -94,8 +94,8 @@ fun Route.deviceRoutes(): KoinComponent {
                             LogKit.d("收到主题请求: isDark=${request.isDark}")
 
                             // 根据请求的isDark参数返回对应模式的ColorScheme
-                            val colorScheme = mainState.currentColorSchemes.value?.let {
-                                if (request.isDark) it.dark else it.light
+                            val colorScheme = mainState.currentColorSchemes.value?.let { item ->
+                                if (request.isDark) item.dark else item.light
                             } ?: getDefaultColorScheme(request.isDark)
 
                             val response = DeviceThemeResponse(colorScheme = colorScheme.toSerializable())
@@ -114,7 +114,7 @@ fun Route.deviceRoutes(): KoinComponent {
                         try {
                             call.receiveProtobuf<DeviceHeartbeatRequest>()
                             val token = call.getAuthToken()
-                            val deviceId = token?.let { deviceCertificateState.getDeviceIdByToken(it) }
+                            val deviceId = token?.let { item ->  deviceCertificateState.getDeviceIdByToken(item) }
                             if (deviceId.isNullOrEmpty()) {
                                 LogKit.w("心跳鉴权失败：未找到令牌所属设备")
                                 call.respond(HttpStatusCode.Unauthorized, "无效的认证令牌")
@@ -177,7 +177,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                         deviceName = device.name
                                     )
                                     // 通过ID去重复
-                                    if (deviceState.socketDevices.none { it.id == device.id }) {
+                                    if (deviceState.socketDevices.none { item ->  item.id == device.id }) {
                                         deviceState.socketDevices.add(
                                             device.withCopy(
                                                 connectType = ConnectType.UnConnect,
@@ -231,7 +231,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                 deviceName = device.name
                             )
                             // 通过ID去重复
-                            if (deviceState.socketDevices.none { it.id == device.id }) {
+                            if (deviceState.socketDevices.none { item ->  item.id == device.id }) {
                                 val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
                                 if (deviceData == null) {
                                     database.deviceQueries.insert(

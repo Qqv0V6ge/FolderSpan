@@ -20,10 +20,10 @@ class FabComponent {
             classes = setOf("fab-container")
             buttons.forEach { btn ->
                 button(type = ButtonType.button) {
-                    btn.id?.let { id = it }
+                    btn.id?.let { item ->  id = item }
                     classes = setOf("fab", "ripple")
                     attributes["aria-label"] = btn.ariaLabel
-                    btn.icon?.let { svgIcon(it) }
+                    btn.icon?.let { item ->  svgIcon(item) }
                     span { +btn.label }
                 }
             }

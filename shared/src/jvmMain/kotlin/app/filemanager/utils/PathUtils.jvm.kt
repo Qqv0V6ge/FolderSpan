@@ -52,9 +52,9 @@ actual object PathUtils {
         return try {
             val rootCandidates = linkedMapOf<String, FileStoreInfo>()
 
-            File.listRoots()?.forEach { it.tryAddAsRoot(rootCandidates) }
+            File.listRoots()?.forEach { item ->  item.tryAddAsRoot(rootCandidates) }
 
-            discoverMountedRoots().forEach { it.tryAddAsRoot(rootCandidates) }
+            discoverMountedRoots().forEach { item ->  item.tryAddAsRoot(rootCandidates) }
 
             FileSystems.getDefault().rootDirectories.forEach { rootPath ->
                 runCatching {

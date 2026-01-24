@@ -81,8 +81,8 @@ object DesktopFileDropHandler {
                         fileState.updatePath(targetPath)
                     }
                     true
-                }.onFailure {
-                    LogKit.e("文件拖拽失败", it)
+                }.onFailure { item ->
+                    LogKit.e("文件拖拽失败", item)
                 }.getOrDefault(false)
 
                 dtde.dropComplete(success)
@@ -94,7 +94,7 @@ object DesktopFileDropHandler {
 
         fun registerChildTargets() {
             window.contentPane.components.forEach { component ->
-                if (childDropTargets.none { it.component == component }) {
+                if (childDropTargets.none { item ->  item.component == component }) {
                     childDropTargets += DropTarget(component, DnDConstants.ACTION_COPY, dropListener, true)
                 }
             }

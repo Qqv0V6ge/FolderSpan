@@ -138,7 +138,7 @@ class DeviceRoleScreen : Screen {
                 SearchDialog(
                     title = "搜索角色",
                     query = searchText,
-                    onQueryChange = { searchText = it },
+                    onQueryChange = { item ->  searchText = item },
                     onConfirm = { showSearchDialog = false },
                     onDismissRequest = { showSearchDialog = false },
                     confirmText = "完成",
@@ -262,8 +262,8 @@ class EditRoleScreen(
                             }
 
                             if (permissionIds != oldPermissionIds) {
-                                val addedPermissions = permissionIds.filterNot { oldPermissionIds.contains(it) }
-                                val removedPermissions = oldPermissionIds.filterNot { permissionIds.contains(it) }
+                                val addedPermissions = permissionIds.filterNot { item ->  oldPermissionIds.contains(item) }
+                                val removedPermissions = oldPermissionIds.filterNot { item ->  permissionIds.contains(item) }
                                 for (permissionId in addedPermissions) {
                                     database.deviceRoleDevicePermissionQueries.insert(id, permissionId)
                                         .awaitDatabaseReady()
@@ -275,13 +275,13 @@ class EditRoleScreen(
                                 }
                             }
 
-                            database.deviceRoleQueries.selectById(id).executeAsOneOrNullAwait()?.let {
+                            database.deviceRoleQueries.selectById(id).executeAsOneOrNullAwait()?.let { item ->
                                 onSave(
                                     DeviceRole(
-                                        id = it.id,
-                                        name = it.name,
-                                        comment = it.comment,
-                                        sortOrder = it.sortOrder,
+                                        id = item.id,
+                                        name = item.name,
+                                        comment = item.comment,
+                                        sortOrder = item.sortOrder,
                                         permissionCount = database.deviceRoleDevicePermissionQueries
                                             .queryCountByDeviceRoleId(id)
                                             .executeAsOneAwait()
@@ -296,8 +296,8 @@ class EditRoleScreen(
                     text = { Text("保存") }
                 )
             }
-        ) {
-            BoxWithConstraints(Modifier.padding(it)) {
+        ) { item ->
+            BoxWithConstraints(Modifier.padding(item)) {
                 val columnCount = calculateGridColumnCount(maxWidth, maxHeight)
                 LazyVerticalGrid(columns = GridCells.Fixed(columnCount)) {
                     item(span = { GridItemSpan(columnCount) }) {

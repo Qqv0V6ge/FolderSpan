@@ -78,11 +78,11 @@ internal class ClipboardOpenState(
 
                 else -> {
                     val uniqueOpenPaths = resolvedCandidates
-                        .map { normalizeOpenPath(it.openPath) }
+                        .map { item ->  normalizeOpenPath(item.openPath) }
                         .distinct()
                     if (uniqueOpenPaths.size == 1) {
                         val openPath = resolvedCandidates.first().openPath
-                        val highlightFiles = resolvedCandidates.map { it.fileInfo }
+                        val highlightFiles = resolvedCandidates.map { item ->  item.fileInfo }
                         openPathWithCheckedFiles(highlightFiles, openPath)
                     } else {
                         candidates = resolvedCandidates

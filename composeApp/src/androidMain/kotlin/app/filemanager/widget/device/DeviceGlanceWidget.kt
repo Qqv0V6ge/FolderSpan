@@ -92,7 +92,7 @@ private const val DeviceWidgetPrefsName = "device_widget"
 private val DeviceWidgetTabActionKey = ActionParameters.Key<Int>(DeviceWidgetConstants.SELECTED_TAB_STORAGE_KEY)
 
 private fun defaultTab(snapshot: WidgetSnapshot?): Int {
-    val connected = snapshot?.devices.orEmpty().any { it.connectType == ConnectType.Connect.name }
+    val connected = snapshot?.devices.orEmpty().any { item ->  item.connectType == ConnectType.Connect.name }
     return if (connected) DeviceWidgetTab.Connected.id else DeviceWidgetTab.Unconnected.id
 }
 
@@ -155,8 +155,8 @@ private fun DeviceWidgetContent(
     typography: DeviceWidgetTypography
 ) {
     val devices = snapshot?.devices.orEmpty()
-    val connected = devices.filter { it.connectType == ConnectType.Connect.name }
-    val unconnected = devices.filter { it.connectType != ConnectType.Connect.name }
+    val connected = devices.filter { item ->  item.connectType == ConnectType.Connect.name }
+    val unconnected = devices.filter { item ->  item.connectType != ConnectType.Connect.name }
     val visibleDevices = when (selectedTab) {
         DeviceWidgetTab.Connected -> connected
         DeviceWidgetTab.Unconnected -> unconnected
@@ -370,7 +370,7 @@ private fun DeviceGrid(
     val visibleDevices = if (hasOverflow) devices.take(maxItems - 1) else devices.take(maxItems)
     val hiddenCount = if (hasOverflow) devices.size - visibleDevices.size else 0
     val items = buildList {
-        addAll(visibleDevices.map { DeviceGridItem.Device(it) })
+        addAll(visibleDevices.map { item ->  DeviceGridItem.Device(item) })
         if (hasOverflow) {
             add(DeviceGridItem.More(hiddenCount))
         }
@@ -674,8 +674,8 @@ private fun resolveWidgetColors(themeSnapshot: WidgetThemeSnapshot?): ColorProvi
     val themeMode = themeSnapshot?.themeMode.toThemeMode(ThemeMode.System)
 
     val fromSnapshot = when (themeMode) {
-        ThemeMode.Light -> lightScheme?.let { Material3ColorProviders(it) }
-        ThemeMode.Dark -> darkScheme?.let { Material3ColorProviders(it) }
+        ThemeMode.Light -> lightScheme?.let { item ->  Material3ColorProviders(item) }
+        ThemeMode.Dark -> darkScheme?.let { item ->  Material3ColorProviders(item) }
         ThemeMode.System -> if (lightScheme != null && darkScheme != null) {
             Material3ColorProviders(lightScheme, darkScheme)
         } else {

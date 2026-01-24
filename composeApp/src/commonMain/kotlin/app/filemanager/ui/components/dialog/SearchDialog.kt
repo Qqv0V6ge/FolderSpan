@@ -71,8 +71,8 @@ fun SearchDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
-                label = label?.let { { Text(it) } },
-                placeholder = placeholder?.let { { Text(it) } },
+                label = label?.let { labelText -> { Text(labelText) } },
+                placeholder = placeholder?.let { placeholderText -> { Text(placeholderText) } },
                 leadingIcon = leadingIcon,
                 trailingIcon = {
                     if (showClearButton && query.isNotEmpty()) {

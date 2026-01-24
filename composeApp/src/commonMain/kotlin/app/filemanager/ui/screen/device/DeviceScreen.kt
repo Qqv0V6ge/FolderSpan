@@ -135,18 +135,18 @@ class DeviceScreen : Screen {
                 database.deviceConnectQueries.deleteById(deviceId).awaitDatabaseReady()
 
                 // 从socketDevices列表移除
-                val deviceToRemove = deviceState.socketDevices.find { it.id == deviceId }
-                deviceToRemove?.let { deviceState.socketDevices.remove(it) }
+                val deviceToRemove = deviceState.socketDevices.find { item ->  item.id == deviceId }
+                deviceToRemove?.let { item ->  deviceState.socketDevices.remove(item) }
                 scope.launch {
                     deviceState.remoteDeviceConnections.remove(deviceId)
                 }
 
                 // 从devices列表移除
-                deviceState.devices.removeAll { it.id == deviceId }
+                deviceState.devices.removeAll { item ->  item.id == deviceId }
 
                 // TODO 删除数据
                 // 从shares列表移除
-                deviceState.shares.removeAll { it.id == deviceId }
+                deviceState.shares.removeAll { item ->  item.id == deviceId }
 
                 deviceCertificateState.removeDeviceToken(device.id)
 
@@ -182,7 +182,7 @@ class DeviceScreen : Screen {
             DeviceEditDialog(
                 selectedDevice = selectedDevice!!,
                 editedName = editedName,
-                onEditedNameChange = { editedName = it },
+                onEditedNameChange = { item ->  editedName = item },
                 onDismiss = { showEditDialog = false },
                 onConfirm = { device ->
                     scope.launch {
@@ -193,7 +193,7 @@ class DeviceScreen : Screen {
                         ).awaitDatabaseReady()
 
                         // 更新socketDevices列表中对应设备的名称（如果存在）
-                        val indexSocket = deviceState.socketDevices.indexOfFirst { it.id == device.id }
+                        val indexSocket = deviceState.socketDevices.indexOfFirst { item ->  item.id == device.id }
                         if (indexSocket != -1) {
                             // 使用copy方法创建新实例以保持不可变性，同时更新名称
                             deviceState.socketDevices[indexSocket] =
@@ -201,7 +201,7 @@ class DeviceScreen : Screen {
                         }
 
                         // 更新devices列表中对应设备的名称（如果存在）
-                        val indexDevice = deviceState.devices.indexOfFirst { it.id == device.id }
+                        val indexDevice = deviceState.devices.indexOfFirst { item ->  item.id == device.id }
                         if (indexDevice != -1) {
                             deviceState.devices[indexDevice] = deviceState.devices[indexDevice].copy(name = editedName)
                         }
@@ -218,7 +218,7 @@ class DeviceScreen : Screen {
                         }
 
                         // 更新shares列表中对应设备的名称（如果存在）
-                        val indexShare = deviceState.shares.indexOfFirst { it.id == device.id }
+                        val indexShare = deviceState.shares.indexOfFirst { item ->  item.id == device.id }
                         if (indexShare != -1) {
                             deviceState.shares[indexShare] = deviceState.shares[indexShare].copy(name = editedName)
                         }
@@ -246,7 +246,7 @@ class DeviceScreen : Screen {
             SearchDialog(
                 title = "搜索设备",
                 query = searchQuery,
-                onQueryChange = { searchQuery = it },
+                onQueryChange = { item ->  searchQuery = item },
                 onConfirm = {
                     scope.launch { refreshDevices() }
                     showSearchDialog = false
@@ -397,9 +397,9 @@ class DeviceScreen : Screen {
             text = {
                 TextField(
                     value = editedName,
-                    onValueChange = {
-                        onEditedNameChange(it)
-                        isNameError = it.isBlank()
+                    onValueChange = { item ->
+                        onEditedNameChange(item)
+                        isNameError = item.isBlank()
                     },
                     label = { Text("设备名称") },
                     singleLine = true,

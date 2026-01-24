@@ -36,7 +36,7 @@ actual object LocalNotifier {
             actionId = NotificationActionKeys.ACTION_DEFAULT,
             requestCodeOffset = 0
         )
-        val iconRes = context.applicationInfo.icon.takeIf { it != 0 }
+        val iconRes = context.applicationInfo.icon.takeIf { item ->  item != 0 }
             ?: android.R.drawable.ic_dialog_info
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(iconRes)
@@ -50,8 +50,8 @@ actual object LocalNotifier {
             .setOnlyAlertOnce(true)
 
         if (payloadData.containsKey(RequestNotificationFactory.META_REQUEST_KIND)) {
-            val kind = payloadData[RequestNotificationFactory.META_REQUEST_KIND]?.trim()?.let {
-                runCatching { RequestNotificationKind.valueOf(it) }.getOrNull()
+            val kind = payloadData[RequestNotificationFactory.META_REQUEST_KIND]?.trim()?.let { kindValue ->
+                runCatching { RequestNotificationKind.valueOf(kindValue) }.getOrNull()
             }
             if (kind == RequestNotificationKind.DeviceShare) {
                 val saveIntent = buildPendingIntent(

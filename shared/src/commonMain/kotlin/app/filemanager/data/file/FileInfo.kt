@@ -103,12 +103,12 @@ data class FileSimpleInfo(
         var length = totalChunks
         var isSuccess = true
         return try {
-            FileUtils.readFileChunks(path, MAX_LENGTH.toLong()).collect {
+            FileUtils.readFileChunks(path, MAX_LENGTH.toLong()).collect { item ->
                 if (!shouldContinue()) {
                     throw CancellationException("任务已取消")
                 }
-                if (it.isSuccess) {
-                    val result = it.getOrNull() ?: Pair(0L, byteArrayOf())
+                if (item.isSuccess) {
+                    val result = item.getOrNull() ?: Pair(0L, byteArrayOf())
                     val chunkIndex = result.first
                     val writeResult = FileUtils.writeBytes(
                         destPath,
@@ -195,9 +195,9 @@ data class FileSimpleInfo(
                         true
                     }
                 ).onSuccess { successCount++ }
-                    .onFailure {
-                        if (it is CancellationException) throw it
-                        taskState.putResult(task, targetFilePath, it.message ?: "")
+                    .onFailure { item ->
+                        if (item is CancellationException) throw item
+                        taskState.putResult(task, targetFilePath, item.message ?: "")
                         failureCount++
                     }
                 Result.success(successCount == 1 && failureCount == 0)
@@ -223,19 +223,19 @@ data class FileSimpleInfo(
         }
 
         val grouped = list.sortedWith(
-            compareBy<FileSimpleInfo> { !it.isDirectory }
-                .thenBy { it.path.pathLevel() })
-            .groupBy { it.isDirectory }
+            compareBy<FileSimpleInfo> { item ->  !item.isDirectory }
+                .thenBy { item ->  item.path.pathLevel() })
+            .groupBy { item ->  item.isDirectory }
 
         return try {
             for ((isDir, fileSimpleInfos) in grouped) {
                 ensureRunning()
                 if (isDir) {
-                    for (paths in fileSimpleInfos.map { it.path.replaceFirst(path, destPath) }
+                    for (paths in fileSimpleInfos.map { item ->  item.path.replaceFirst(path, destPath) }
                         .chunked(30)) {
                         ensureRunning()
-                        val count = paths.count {
-                            FileUtils.createFolder(it).getOrDefault(false)
+                        val count = paths.count { item ->
+                            FileUtils.createFolder(item).getOrDefault(false)
                         }
 
                         successCount += count

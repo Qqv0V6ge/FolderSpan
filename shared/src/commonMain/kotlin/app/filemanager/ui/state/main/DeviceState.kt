@@ -131,19 +131,19 @@ class DeviceState : KoinComponent {
         client = client,
         getProbeTargets = {
             withContext(Dispatchers.Main) {
-                socketDevices.map { it.withCopy(httpClient = null) }
+                socketDevices.map { item ->  item.withCopy(httpClient = null) }
             }
         },
         onStale = { staleIds ->
             withContext(Dispatchers.Main) {
-                socketDevices.removeAll { it.id in staleIds }
-                devices.removeAll { it.id in staleIds }
+                socketDevices.removeAll { item ->  item.id in staleIds }
+                devices.removeAll { item ->  item.id in staleIds }
             }
             for (id in staleIds) {
                 heartbeatJobs.remove(id)?.cancel()
             }
         }
-    ).also { it.start() }
+    ).also { item ->  item.start() }
 
     suspend fun scanner(address: List<String>, port: Int) {
         val path = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}scanner_server_cache"
@@ -162,12 +162,12 @@ class DeviceState : KoinComponent {
                 addAll(
                     bytes.decodeToString(0, bytes.size)
                         .split(",")
-                        .map { it.trim() }
-                        .filter { it.isNotEmpty() }
+                        .map { item ->  item.trim() }
+                        .filter { item ->  item.isNotEmpty() }
                 )
             }
             for (host in address) {
-                addAll(host.getSubnetIps().filter { it != host && it !in localIpSet })
+                addAll(host.getSubnetIps().filter { item ->  item != host && item !in localIpSet })
             }
         }
         ipAddresses.removeAll(localIpSet)
@@ -186,9 +186,9 @@ class DeviceState : KoinComponent {
 
                         // ping 失败（异常或空响应）都视为离线：清理可能存在的旧记录
                         val removedIds = withContext(Dispatchers.Main) {
-                            val ids = socketDevices.filter { it.host == ip }.map { it.id }
-                            socketDevices.removeAll { it.host == ip }
-                            devices.removeAll { it.id in ids }
+                            val ids = socketDevices.filter { item ->  item.host == ip }.map { item ->  item.id }
+                            socketDevices.removeAll { item ->  item.host == ip }
+                            devices.removeAll { item ->  item.id in ids }
                             ids
                         }
                         for (id in removedIds) {
@@ -204,8 +204,8 @@ class DeviceState : KoinComponent {
 
         if (localDeviceId.isNotBlank()) {
             withContext(Dispatchers.Main) {
-                socketDevices.removeAll { it.id == localDeviceId }
-                devices.removeAll { it.id == localDeviceId }
+                socketDevices.removeAll { item ->  item.id == localDeviceId }
+                devices.removeAll { item ->  item.id == localDeviceId }
             }
         }
 
@@ -226,7 +226,7 @@ class DeviceState : KoinComponent {
         // 则选择一个与目标 ip 同网段的本机 IPv4 地址作为 host。
         val requestDevice = getSocketDevice().apply {
             if (!host.isSame24Subnet(ip)) {
-                val candidate = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { it.isSame24Subnet(ip) }
+                val candidate = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { item ->  item.isSame24Subnet(ip) }
                 if (candidate != null) host = candidate
             }
         }
@@ -251,9 +251,9 @@ class DeviceState : KoinComponent {
             throw e
         }
 
-        val socketDevice = response.bodyAsBytes().takeIf { it.isNotEmpty() }?.let {
-            ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), it)
-        }?.takeIf { it.id != requestDevice.id }
+        val socketDevice = response.bodyAsBytes().takeIf { item ->  item.isNotEmpty() }?.let { item ->
+            ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), item)
+        }?.takeIf { item ->  item.id != requestDevice.id }
 
         socketDevice?.let { device ->
             device.host = ip
@@ -280,11 +280,11 @@ class DeviceState : KoinComponent {
             // 自动连接
             database.deviceConnectQueries.queryByIdAndCategory(device.id, DeviceCategory.CLIENT)
                 .executeAsOneOrNullAwait()
-                .let {
-                    if (it == null) {
+                .let { item ->
+                    if (item == null) {
                         device.connectType = ConnectType.New
                     }
-                    if (it?.connectionType == DeviceConnectType.AUTO_CONNECT) {
+                    if (item?.connectionType == DeviceConnectType.AUTO_CONNECT) {
                         device.connectType = ConnectType.Loading
                         try {
                             connect(device)
@@ -295,7 +295,7 @@ class DeviceState : KoinComponent {
                 }
             // 更新 UI 相关的可观察集合需要在主线程
             withContext(Dispatchers.Main) {
-                val index = socketDevices.indexOfFirst { it.id == device.id }
+                val index = socketDevices.indexOfFirst { item ->  item.id == device.id }
                 if (index == -1) {
                     socketDevices.add(device)
                 } else {
@@ -321,9 +321,9 @@ class DeviceState : KoinComponent {
         val fileState = inject<FileState>()
         httpRouteClientManager.onCancelConnect {
             // 401 或连接被取消时，移除该设备的连接状态
-            devices.removeAll { it.id == connectDevice.id }
-            val updatedDevices = socketDevices.map {
-                if (it.id == connectDevice.id) it.withCopy(connectType = Fail, httpClient = null) else it
+            devices.removeAll { item ->  item.id == connectDevice.id }
+            val updatedDevices = socketDevices.map { item ->
+                if (item.id == connectDevice.id) item.withCopy(connectType = Fail, httpClient = null) else item
             }
             socketDevices.clear()
             socketDevices.addAll(updatedDevices)
@@ -344,9 +344,9 @@ class DeviceState : KoinComponent {
                 }
             } catch (_: Exception) {
                 // 401 或连接被取消时，移除该设备的连接状态
-                devices.removeAll { it.id == connectDevice.id }
-                val updatedDevices = socketDevices.map {
-                    if (it.id == connectDevice.id) it.withCopy(connectType = Fail, httpClient = null) else it
+                devices.removeAll { item ->  item.id == connectDevice.id }
+                val updatedDevices = socketDevices.map { item ->
+                    if (item.id == connectDevice.id) item.withCopy(connectType = Fail, httpClient = null) else item
                 }
                 socketDevices.clear()
                 socketDevices.addAll(updatedDevices)
@@ -401,7 +401,7 @@ class DeviceState : KoinComponent {
 
     private fun resolveDeviceName(deviceId: String, deviceName: String?): String {
         return deviceName
-            ?: socketDevices.firstOrNull { it.id == deviceId }?.name
+            ?: socketDevices.firstOrNull { item ->  item.id == deviceId }?.name
             ?: deviceId
     }
 
@@ -635,7 +635,7 @@ class DeviceState : KoinComponent {
         val shareState = fileShareState.value
         shareState.sendFileMessage.remove(deviceId)
         val tokensToRemove = shareState.deviceToken
-            .filterValues { it.deviceId == deviceId }
+            .filterValues { item ->  item.deviceId == deviceId }
             .keys
             .toList()
         tokensToRemove.forEach { token ->

@@ -64,8 +64,8 @@ class SocketDeviceSerializer : KSerializer<SocketDevice> {
             pathSeparator = map["pathSeparator"].orEmpty(),
             host = map["host"].orEmpty(),
             port = map["port"]?.toIntOrNull() ?: 0,
-            type = map["type"]?.let { enumValueOf<DeviceType>(it) } ?: DeviceType.JVM,
-            connectType = map["connectType"]?.let { enumValueOf<ConnectType>(it) } ?: ConnectType.New
+            type = map["type"]?.let { item ->  enumValueOf<DeviceType>(item) } ?: DeviceType.JVM,
+            connectType = map["connectType"]?.let { item ->  enumValueOf<ConnectType>(item) } ?: ConnectType.New
         )
     }
 }

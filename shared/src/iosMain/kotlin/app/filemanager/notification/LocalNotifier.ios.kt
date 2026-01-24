@@ -29,7 +29,7 @@ actual object LocalNotifier {
             UNAuthorizationOptionSound or
             UNAuthorizationOptionBadge
         center.requestAuthorizationWithOptions(options) { _, error ->
-            error?.let { logError("请求通知权限失败", it) }
+            error?.let { item ->  logError("请求通知权限失败", item) }
         }
     }
 
@@ -42,7 +42,7 @@ actual object LocalNotifier {
         val content = UNMutableNotificationContent().apply {
             setTitle(title)
             setBody(body)
-            resolveCategory(payloadData)?.let { setCategoryIdentifier(it) }
+            resolveCategory(payloadData)?.let { item ->  setCategoryIdentifier(item) }
             if (payloadData.isNotEmpty()) {
                 @Suppress("UNCHECKED_CAST")
                 setUserInfo(payloadData as Map<Any?, *>)
@@ -51,7 +51,7 @@ actual object LocalNotifier {
         val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(1.0, repeats = false)
         val request = UNNotificationRequest.requestWithIdentifier(id.toString(), content, trigger)
         center.addNotificationRequest(request) { error ->
-            error?.let { logError("添加本地通知失败", it) }
+            error?.let { item ->  logError("添加本地通知失败", item) }
         }
     }
 
@@ -131,8 +131,8 @@ actual object LocalNotifier {
     }
 
     private fun resolveCategory(payload: NotificationPayload): String? {
-        val kind = payload[META_REQUEST_KIND]?.trim()?.let {
-            runCatching { RequestNotificationKind.valueOf(it) }.getOrNull()
+        val kind = payload[META_REQUEST_KIND]?.trim()?.let { kindValue ->
+            runCatching { RequestNotificationKind.valueOf(kindValue) }.getOrNull()
         } ?: return null
         return when (kind) {
             RequestNotificationKind.DeviceConnect -> CATEGORY_DEVICE_CONNECT

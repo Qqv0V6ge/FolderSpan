@@ -90,14 +90,14 @@ actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
     val present = present@{
         val rootController = topViewController() ?: return@present
         val accessedUrls = mutableListOf<NSURL>()
-        shareItems.mapNotNull { it.securityScopedUrl }.forEach { scoped ->
+        shareItems.mapNotNull { item ->  item.securityScopedUrl }.forEach { scoped ->
             val accessed = scoped.startAccessingSecurityScopedResource()
             if (accessed) accessedUrls.add(scoped)
         }
         val activityController = UIActivityViewController(activityItems = itemsToShare, applicationActivities = null)
         activityController.completionWithItemsHandler = { _, _, _, _ ->
             accessedUrls.forEach { url -> url.stopAccessingSecurityScopedResource() }
-            shareItems.mapNotNull { it.tempPath }.forEach { tempPath ->
+            shareItems.mapNotNull { item ->  item.tempPath }.forEach { tempPath ->
                 fileManager.removeItemAtPath(tempPath, error = null)
             }
         }
@@ -160,9 +160,9 @@ private fun topViewController(): UIViewController? {
         .flatMap { scene -> scene.windows.filterIsInstance<UIWindow>() }
     val appWindows = application.windows.filterIsInstance<UIWindow>()
     val windows = sceneWindows + appWindows
-    val keyWindow = activeScenes.mapNotNull { it.keyWindow }.firstOrNull()
+    val keyWindow = activeScenes.mapNotNull { item ->  item.keyWindow }.firstOrNull()
         ?: application.keyWindow
-        ?: windows.firstOrNull { it.isKeyWindow() }
+        ?: windows.firstOrNull { item ->  item.isKeyWindow() }
         ?: windows.firstOrNull()
     var controller = keyWindow?.rootViewController
     while (true) {

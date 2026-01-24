@@ -11,10 +11,10 @@ actual object BookmarkManager : KoinComponent {
     private val database by inject<FileManagerDatabase>()
 
     actual fun getBookmarks(): List<DrawerBookmark> {
-        val allBookmarks = database.fileBookmarkQueries.selectAll().executeAsList().map { it.toDrawerBookmark() }
+        val allBookmarks = database.fileBookmarkQueries.selectAll().executeAsList().map { item ->  item.toDrawerBookmark() }
         if (allBookmarks.isEmpty()) {
             initializeDefaultBookmarks()
-            return database.fileBookmarkQueries.selectAll().executeAsList().map { it.toDrawerBookmark() }
+            return database.fileBookmarkQueries.selectAll().executeAsList().map { item ->  item.toDrawerBookmark() }
         }
         return allBookmarks
     }
@@ -68,7 +68,7 @@ actual object BookmarkManager : KoinComponent {
     ): Result<Boolean> {
         return try {
             val existingBookmark = database.fileBookmarkQueries.selectAll().executeAsList()
-                .find { it.id == id } ?: return Result.failure(Exception("Bookmark not found"))
+                .find { item ->  item.id == id } ?: return Result.failure(Exception("Bookmark not found"))
 
             database.fileBookmarkQueries.updateById(
                 id = id,

@@ -50,7 +50,7 @@ fun AppDrawer() {
     val scope = rememberCoroutineScope()
     val revision = notificationState.revision
     val unreadCount = remember(revision) {
-        notificationState.notifications.count { !it.isRead && it.isRequestNotification() }
+        notificationState.notifications.count { item ->  !item.isRead && item.isRequestNotification() }
     }
     val clipboardOpenState = rememberClipboardOpenState(fileState, scope)
 
@@ -144,7 +144,7 @@ fun AppDrawer() {
                 if (text.isEmpty()) {
                     Pair(true, "请输入IP地址 或 IP地址:端口")
                 } else {
-                    if (allIPAddresses.any { text.indexOf(it) == 0 }) {
+                    if (allIPAddresses.any { item ->  text.indexOf(item) == 0 }) {
                         Pair(true, "禁止使用本地地址")
                     } else {
                         val regex = Regex(
@@ -158,8 +158,8 @@ fun AppDrawer() {
                     }
                 }
             }
-        ) {
-            if (it.isEmpty()) {
+        ) { item ->
+            if (item.isEmpty()) {
                 deviceState.updateDeviceAdd(false)
                 return@TextFieldDialog
             }
@@ -167,22 +167,22 @@ fun AppDrawer() {
             val ip: String
             var port: String? = null
 
-            if (it.startsWith("[")) {
-                val rightBracketIndex = it.indexOf(']')
+            if (item.startsWith("[")) {
+                val rightBracketIndex = item.indexOf(']')
                 if (rightBracketIndex != -1) {
                     // 截取完整的 IPv6 地址部分，如 [2001:db8::1]
-                    ip = it.take(rightBracketIndex + 1)
+                    ip = item.take(rightBracketIndex + 1)
                     // 检查是否存在端口部分
-                    if (rightBracketIndex + 1 < it.length && it[rightBracketIndex + 1] == ':') {
-                        port = it.substring(rightBracketIndex + 2)
+                    if (rightBracketIndex + 1 < item.length && item[rightBracketIndex + 1] == ':') {
+                        port = item.substring(rightBracketIndex + 2)
                     }
                 } else {
                     // 若没有找到 ']'，则默认为整串都是 IP；也可根据需要进行异常处理
-                    ip = it
+                    ip = item
                 }
             } else {
                 // 普通情况（如 IPv4 或不带中括号的 IPv6），用冒号分割
-                val parts = it.split(":")
+                val parts = item.split(":")
                 ip = parts[0]
                 if (parts.size > 1) {
                     port = parts[1]

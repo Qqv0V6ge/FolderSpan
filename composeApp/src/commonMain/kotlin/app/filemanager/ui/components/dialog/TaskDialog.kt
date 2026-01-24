@@ -28,7 +28,7 @@ fun TaskInfoDialog(
     val taskState = koinInject<TaskState>()
     val revision = taskState.revision
     val latestTask = remember(revision, task) {
-        taskState.tasks.firstOrNull { it.key == task.key } ?: task
+        taskState.tasks.firstOrNull { item ->  item.key == task.key } ?: task
     }
 
     AlertDialog(
@@ -113,7 +113,7 @@ private fun FileOperation(task: Task) {
             if (scrollState.value != scrollState.maxValue) {
                 scrollState.scrollToAfterFrame(scrollState.maxValue)
             }
-            val tempTask = taskState.tasks.firstOrNull { it.key == task.key }
+            val tempTask = taskState.tasks.firstOrNull { item ->  item.key == task.key }
 
             if (tempTask == null) {
                 break
@@ -171,11 +171,11 @@ private fun FileOperation(task: Task) {
                         .heightIn(max = 200.dp)
                         .verticalScroll(scrollState)
                 ) {
-                    Text(currentTask.result.map {
-                        if (it.key.isNotEmpty()) {
-                            "${it.key}: ${it.value}"
+                    Text(currentTask.result.map { item ->
+                        if (item.key.isNotEmpty()) {
+                            "${item.key}: ${item.value}"
                         } else {
-                            it.value
+                            item.value
                         }
                     }.joinToString("\n"))
                 }

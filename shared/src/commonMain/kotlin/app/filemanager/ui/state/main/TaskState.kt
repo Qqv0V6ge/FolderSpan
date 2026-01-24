@@ -201,7 +201,7 @@ class TaskState {
         revision++
     }
 
-    private fun findIndexByKey(key: Long): Int = tasks.indexOfFirst { it.key == key }
+    private fun findIndexByKey(key: Long): Int = tasks.indexOfFirst { item ->  item.key == key }
 
     private fun replaceTask(index: Int, newTask: Task): Boolean {
         val current = tasks[index]
@@ -233,7 +233,7 @@ class TaskState {
     }
 
     fun delete(key: Long): Boolean {
-        val removed = tasks.removeAll { it.key == key }
+        val removed = tasks.removeAll { item ->  item.key == key }
         clearSignals(key)
         if (removed) {
             notifyChanged()
@@ -242,7 +242,7 @@ class TaskState {
     }
 
     fun delete(task: Task): Boolean {
-        val removed = tasks.removeAll { it.key == task.key }
+        val removed = tasks.removeAll { item ->  item.key == task.key }
         if (removed) {
             clearSignals(task.key)
             notifyChanged()
@@ -261,21 +261,21 @@ class TaskState {
 
     fun requestPause(task: Task) {
         if (task.status == StatusEnum.LOADING) {
-            pauseKeys.update { it + task.key }
+            pauseKeys.update { item ->  item + task.key }
             updateStatus(task, StatusEnum.PAUSE)
         }
     }
 
     fun requestResume(task: Task) {
         if (pauseKeys.value.contains(task.key)) {
-            pauseKeys.update { it - task.key }
+            pauseKeys.update { item ->  item - task.key }
             updateStatus(task, StatusEnum.LOADING)
         }
     }
 
     fun requestCancel(task: Task, reason: String = "用户取消任务") {
-        cancelKeys.update { it + task.key }
-        pauseKeys.update { it - task.key }
+        cancelKeys.update { item ->  item + task.key }
+        pauseKeys.update { item ->  item - task.key }
         if (reason.isNotEmpty()) {
             putResult(task, "cancel_reason", reason)
         }
@@ -301,8 +301,8 @@ class TaskState {
     }
 
     fun clearSignals(taskKey: Long) {
-        cancelKeys.update { it - taskKey }
-        pauseKeys.update { it - taskKey }
+        cancelKeys.update { item ->  item - taskKey }
+        pauseKeys.update { item ->  item - taskKey }
     }
 
     fun updateProtocol(task: Task, protocol: FileProtocol): Boolean {

@@ -14,7 +14,7 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
 
     private fun generateIv(): ByteArray {
         val size = CryptoParameters.ivSize.coerceAtLeast(1)
-        return ByteArray(size).also { Random.nextBytes(it) }
+        return ByteArray(size).also { item ->  Random.nextBytes(item) }
     }
 
     private fun xor(data: ByteArray, key: ByteArray, iv: ByteArray): ByteArray {

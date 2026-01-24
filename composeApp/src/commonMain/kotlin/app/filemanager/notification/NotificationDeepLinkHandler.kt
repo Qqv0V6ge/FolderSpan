@@ -103,7 +103,7 @@ object NotificationDeepLinkHandler : KoinComponent {
         notificationState.markAsRead(RequestNotificationFactory.notificationIdFor(requestId))
         when (requestInfo.kind) {
             RequestNotificationKind.DeviceConnect -> {
-                val socketDevice = deviceState.socketDevices.firstOrNull { it.id == requestInfo.deviceId }
+                val socketDevice = deviceState.socketDevices.firstOrNull { item ->  item.id == requestInfo.deviceId }
                 if (socketDevice == null) {
                     openNotification(requestId, notificationState, mainState)
                     return
@@ -165,7 +165,7 @@ object NotificationDeepLinkHandler : KoinComponent {
             }
 
             RequestNotificationKind.DeviceShare -> {
-                val socketDevice = deviceState.socketDevices.firstOrNull { it.id == requestInfo.deviceId }
+                val socketDevice = deviceState.socketDevices.firstOrNull { item ->  item.id == requestInfo.deviceId }
                 if (socketDevice == null) {
                     LogKit.w("未找到分享设备: ${requestInfo.deviceId}")
                     return
@@ -221,7 +221,7 @@ object NotificationDeepLinkHandler : KoinComponent {
             openNotification(requestId, notificationState, mainState)
             return
         }
-        val socketDevice = deviceState.socketDevices.firstOrNull { it.id == requestInfo.deviceId }
+        val socketDevice = deviceState.socketDevices.firstOrNull { item ->  item.id == requestInfo.deviceId }
         if (socketDevice == null) {
             openNotification(requestId, notificationState, mainState)
             return

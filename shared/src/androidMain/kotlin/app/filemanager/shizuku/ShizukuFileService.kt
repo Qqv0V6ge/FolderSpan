@@ -212,7 +212,7 @@ class ShizukuFileService : Binder(), IInterface {
         if (!file.exists()) {
             throw FileNotFoundException("文件不存在: $path")
         }
-        return file.toFileSimpleInfo().getOrElse { throw it }
+        return file.toFileSimpleInfo().getOrElse { item ->  throw item }
     }
 
     private fun getFileInDirectory(directory: String, name: String): FileSimpleInfo {
@@ -220,7 +220,7 @@ class ShizukuFileService : Binder(), IInterface {
         if (!target.exists()) {
             throw FileNotFoundException("文件不存在: ${target.absolutePath}")
         }
-        return target.toFileSimpleInfo().getOrElse { throw it }
+        return target.toFileSimpleInfo().getOrElse { item ->  throw item }
     }
 
     private fun getFileInfo(path: String): FileInfo {
@@ -228,7 +228,7 @@ class ShizukuFileService : Binder(), IInterface {
         if (!file.exists()) {
             throw FileNotFoundException("文件不存在: $path")
         }
-        val simple = file.toFileSimpleInfo().getOrElse { throw it }
+        val simple = file.toFileSimpleInfo().getOrElse { item ->  throw item }
         var mode = 0
         var uid = ""
         var gid = ""

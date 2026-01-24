@@ -343,7 +343,7 @@ fun RemoteOpenConfirmDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(
                         checked = dontShowAgain,
-                        onCheckedChange = { dontShowAgain = it }
+                        onCheckedChange = { item ->  dontShowAgain = item }
                     )
                     Spacer(Modifier.width(8.dp))
                     Text("下次不再提示")
@@ -379,7 +379,7 @@ fun FileRenameDialog(
         text = {
             TextField(
                 value = text,
-                onValueChange = { text = it },
+                onValueChange = { item ->  text = item },
                 label = { Text("名称") },
                 isError = verify.first,
                 leadingIcon = { FileIcon(fileInfo) },
@@ -449,7 +449,7 @@ fun TextFieldDialog(
         text = {
             TextField(
                 value = textFieldValue,
-                onValueChange = { textFieldValue = it },
+                onValueChange = { item ->  textFieldValue = item },
                 label = { Text(label) },
                 isError = verify.first,
                 modifier = Modifier.focusRequester(focusRequester),
@@ -537,7 +537,7 @@ fun TextFieldWithTypeDialog(
             Column {
                 TextField(
                     value = textFieldValue,
-                    onValueChange = { textFieldValue = it },
+                    onValueChange = { item ->  textFieldValue = item },
                     label = { Text(label) },
                     isError = verify.first,
                     modifier = Modifier
@@ -641,7 +641,7 @@ fun FileWarningOperationDialog() {
         title = { Text("是否需要替换") },
         text = {
             LazyColumn {
-                val fileOperations = operationState.files.filter { it.isConflict }
+                val fileOperations = operationState.files.filter { item ->  item.isConflict }
 
                 itemsIndexed(fileOperations) { index, file ->
                     Column {
@@ -683,7 +683,7 @@ fun FileWarningOperationDialog() {
                             FileOperationType.entries.forEach { operationType ->
                                 FilterChip(
                                     onClick = {
-                                        operationState.files.indexOf(file).takeIf { it >= 0 }?.let { index ->
+                                        operationState.files.indexOf(file).takeIf { item ->  item >= 0 }?.let { index ->
                                             operationState.files[index] = file.withCopy(type = operationType)
                                         }
                                     },
@@ -718,7 +718,8 @@ fun FileWarningOperationDialog() {
 //                                .toggleable(
 //                                    value = file.isUseAll,
 //                                    onValueChange = {
-//                                        operationState.files.indexOf(file).takeIf { it >= 0 }?.let { index ->
+//                                        operationState.files.indexOf(file).takeIf { currentIndex -> currentIndex >= 0 }
+//                                            ?.let { index ->
 //                                            operationState.files[index] = file.withCopy(
 //                                                isUseAll = !file.isUseAll
 //                                            )

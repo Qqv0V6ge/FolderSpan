@@ -81,7 +81,7 @@ class PermissionSettingsScreen : Screen {
                     .padding(padding),
                 exception = if (permissions.isEmpty()) EmptyDataException() else null
             ) {
-                items(permissions, key = { it.id }) { permission ->
+                items(permissions, key = { item ->  item.id }) { permission ->
                     val status = statusMap[permission.id] ?: PermissionStatus.NotDetermined
                     PermissionListItem(
                         permission = permission,

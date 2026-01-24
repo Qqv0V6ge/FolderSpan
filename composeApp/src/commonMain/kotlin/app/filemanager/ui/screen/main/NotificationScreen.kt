@@ -70,7 +70,7 @@ class NotificationScreen : Screen {
         val revision = notificationState.revision
         val allNotifications = remember(revision) { notificationState.notifications.toList() }
         val notifications = remember(revision) { allNotifications }
-        val hasSelectableNotifications = notifications.any { it.toRequestInfo() == null }
+        val hasSelectableNotifications = notifications.any { item ->  item.toRequestInfo() == null }
 
         LaunchedEffect(pendingOpenRequestId, revision) {
             val requestId = pendingOpenRequestId ?: return@LaunchedEffect
@@ -84,16 +84,16 @@ class NotificationScreen : Screen {
 
         val filteredNotifications = when (selectedFilter) {
             null -> notifications // 全部
-            false -> notifications.filter { !it.isRead } // 未读
-            true -> notifications.filter { it.isRead } // 已读
+            false -> notifications.filter { item ->  !item.isRead } // 未读
+            true -> notifications.filter { item ->  item.isRead } // 已读
         }
-        val selectableNotifications = filteredNotifications.filter { it.toRequestInfo() == null }
+        val selectableNotifications = filteredNotifications.filter { item ->  item.toRequestInfo() == null }
 
-        val unreadCount = notifications.count { !it.isRead }
-        val readCount = notifications.count { it.isRead }
+        val unreadCount = notifications.count { item ->  !item.isRead }
+        val readCount = notifications.count { item ->  item.isRead }
 
         fun resolveSocketDevice(deviceId: String): SocketDevice? {
-            return deviceState.socketDevices.firstOrNull { it.id == deviceId }
+            return deviceState.socketDevices.firstOrNull { item ->  item.id == deviceId }
         }
 
         fun handleRequestAction(info: RequestNotificationInfo, action: RequestAction) {
@@ -220,7 +220,7 @@ class NotificationScreen : Screen {
                                     if (selectedNotifications.size == selectableNotifications.size) {
                                         emptySet()
                                     } else {
-                                        selectableNotifications.map { it.id }.toSet()
+                                        selectableNotifications.map { item ->  item.id }.toSet()
                                     }
                             }) {
                                 Text(if (selectedNotifications.size == selectableNotifications.size) "取消全选" else "全选")
@@ -237,7 +237,7 @@ class NotificationScreen : Screen {
                     ) {
                         // 标记为已读按钮
                         val hasUnread = selectedNotifications.any { id ->
-                            notifications.find { it.id == id }?.isRead == false
+                            notifications.find { item ->  item.id == id }?.isRead == false
                         }
                         if (hasUnread) {
                             FloatingActionButton(
@@ -252,7 +252,7 @@ class NotificationScreen : Screen {
 
                         // 标记为未读按钮
                         val hasRead = selectedNotifications.any { id ->
-                            notifications.find { it.id == id }?.isRead == true
+                            notifications.find { item ->  item.id == id }?.isRead == true
                         }
                         if (hasRead) {
                             FloatingActionButton(
@@ -347,7 +347,7 @@ class NotificationScreen : Screen {
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(filteredNotifications, key = { it.id }) { notification ->
+                        items(filteredNotifications, key = { item ->  item.id }) { notification ->
                             val requestInfo = notification.toRequestInfo()
                             val isSelectable = requestInfo == null
                             NotificationItem(
@@ -406,13 +406,13 @@ class NotificationScreen : Screen {
                     FileSelector(
                         deskType = Local(),
                         openPath = PathUtils.getHomePath(),
-                        defaultCheckedFiles = fileSimpleInfo?.let { listOf(it) } ?: emptyList(),
+                        defaultCheckedFiles = fileSimpleInfo?.let { item ->  listOf(item) } ?: emptyList(),
                         isSingleSelection = true,
                         fileFilterTypes = arrayOf(FileFilterType.Folder),
-                        onFilesSelected = {
+                        onFilesSelected = { item ->
                             fileSimpleInfo = null
-                            if (it.isNotEmpty()) {
-                                fileSimpleInfo = it.last()
+                            if (item.isNotEmpty()) {
+                                fileSimpleInfo = item.last()
                             }
                         }
                     )
@@ -702,7 +702,7 @@ private fun NotificationItem(
                     }
 
                     // 消息内容
-                    val autoRejectHint = requestInfo?.let { buildAutoRejectHint(it, notification.timestamp) }
+                    val autoRejectHint = requestInfo?.let { item ->  buildAutoRejectHint(item, notification.timestamp) }
                     Text(
                         text = notification.message,
                         style = typography.bodyMedium,

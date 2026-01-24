@@ -12,8 +12,8 @@ import kotlin.io.path.name
 private fun splitPathSegments(path: String): List<String> {
     return path
         .split('/', '\\')
-        .map { it.trim() }
-        .filter { it.isNotEmpty() }
+        .map { item ->  item.trim() }
+        .filter { item ->  item.isNotEmpty() }
 }
 
 /**
@@ -38,6 +38,6 @@ actual fun String.parsePath(): List<String> {
         return splitPathSegments(trimmed)
     }
 
-    return runCatching { Paths.get(trimmed).map { it.name } }
+    return runCatching { Paths.get(trimmed).map { item ->  item.name } }
         .getOrElse { splitPathSegments(trimmed) }
 }

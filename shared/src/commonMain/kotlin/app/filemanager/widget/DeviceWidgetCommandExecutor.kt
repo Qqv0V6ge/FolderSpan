@@ -48,17 +48,17 @@ object DeviceWidgetCommandExecutor {
     }
 
     private fun resolveSocketDevice(deviceState: DeviceState, deviceId: String): SocketDevice? {
-        val inMemory = deviceState.socketDevices.firstOrNull { it.id == deviceId }
+        val inMemory = deviceState.socketDevices.firstOrNull { item ->  item.id == deviceId }
         if (inMemory != null) return inMemory
         val snapshotDevice = DeviceWidgetSnapshotRepository.read()
             ?.devices
-            ?.firstOrNull { it.id == deviceId }
+            ?.firstOrNull { item ->  item.id == deviceId }
             ?.toSocketDevice()
         return snapshotDevice
     }
 
     private suspend fun openDevice(device: SocketDevice, deviceState: DeviceState, fileState: FileState) {
-        val target = deviceState.devices.firstOrNull { it.id == device.id } ?: return
+        val target = deviceState.devices.firstOrNull { item ->  item.id == device.id } ?: return
         withContext(Dispatchers.Main) {
             fileState.updateDesk(FileProtocol.Device, target)
         }
@@ -80,7 +80,7 @@ object DeviceWidgetCommandExecutor {
         }
         updateDeviceState(device, deviceState, ConnectType.UnConnect)
         withContext(Dispatchers.Main) {
-            deviceState.devices.remove(deviceState.devices.firstOrNull { it.id == device.id })
+            deviceState.devices.remove(deviceState.devices.firstOrNull { item ->  item.id == device.id })
         }
     }
 
@@ -99,14 +99,14 @@ object DeviceWidgetCommandExecutor {
 
     private suspend fun updateDeviceState(device: SocketDevice, deviceState: DeviceState, connectType: ConnectType) {
         withContext(Dispatchers.Main) {
-            deviceState.devices.removeAll { it.id == device.id }
+            deviceState.devices.removeAll { item ->  item.id == device.id }
 
-            if (deviceState.socketDevices.none { it.id == device.id }) {
+            if (deviceState.socketDevices.none { item ->  item.id == device.id }) {
                 deviceState.socketDevices.add(device)
             }
 
-            val updatedDevices = deviceState.socketDevices.map {
-                if (it.id == device.id) it.withCopy(connectType = connectType) else it
+            val updatedDevices = deviceState.socketDevices.map { item ->
+                if (item.id == device.id) item.withCopy(connectType = connectType) else item
             }
             deviceState.socketDevices.clear()
             deviceState.socketDevices.addAll(updatedDevices)

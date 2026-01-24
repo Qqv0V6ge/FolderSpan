@@ -63,7 +63,7 @@ object WebInMemoryFileStore {
         }))
         for (child in dir.children.values) {
             if (child is DirectoryNode) {
-                traverse(joinPath(normalized, child.name)).collect { emit(it) }
+                traverse(joinPath(normalized, child.name)).collect { item ->  emit(item) }
             }
         }
     }
@@ -73,7 +73,7 @@ object WebInMemoryFileStore {
     fun ensureDirectory(path: String) {
         val normalized = normalizePath(path)
         if (normalized == ROOT_PATH) return
-        val segments = normalized.trim('/').split('/').filter { it.isNotBlank() }
+        val segments = normalized.trim('/').split('/').filter { item ->  item.isNotBlank() }
         var current = root
         for (segment in segments) {
             val existing = current.children[segment]
@@ -97,7 +97,7 @@ object WebInMemoryFileStore {
             return
         }
         val (parentPath, name) = splitPath(normalized)
-        val parent = parentPath?.let { getNode(it) } as? DirectoryNode ?: return
+        val parent = parentPath?.let { item ->  getNode(item) } as? DirectoryNode ?: return
         parent.children.remove(name)
         parent.updatedAt = now()
     }
@@ -108,7 +108,7 @@ object WebInMemoryFileStore {
         if (normalizedRelative.isEmpty()) return
         val fullPath = joinPath(normalizedBase, normalizedRelative)
         val (parentPath, name) = splitPath(fullPath)
-        val parent = parentPath?.let { getOrCreateDirectory(it) } ?: root
+        val parent = parentPath?.let { item ->  getOrCreateDirectory(item) } ?: root
         parent.children.remove(name)
         val timestamp = lastModified ?: now()
         parent.children[name] = FileNode(
@@ -132,14 +132,14 @@ object WebInMemoryFileStore {
 
     private fun removeEntry(path: String) {
         val (parentPath, name) = splitPath(path)
-        val parent = parentPath?.let { getNode(it) } as? DirectoryNode ?: return
+        val parent = parentPath?.let { item ->  getNode(item) } as? DirectoryNode ?: return
         parent.children.remove(name)
     }
 
     private fun getNode(path: String): Node? {
         val normalized = normalizePath(path)
         if (normalized == ROOT_PATH) return root
-        val segments = normalized.trim('/').split('/').filter { it.isNotBlank() }
+        val segments = normalized.trim('/').split('/').filter { item ->  item.isNotBlank() }
         var current: DirectoryNode = root
         for ((index, segment) in segments.withIndex()) {
             val child = current.children[segment] ?: return null
@@ -153,7 +153,7 @@ object WebInMemoryFileStore {
     private fun getOrCreateDirectory(path: String): DirectoryNode {
         val normalized = normalizePath(path)
         if (normalized == ROOT_PATH) return root
-        val segments = normalized.trim('/').split('/').filter { it.isNotBlank() }
+        val segments = normalized.trim('/').split('/').filter { item ->  item.isNotBlank() }
         var current = root
         for (segment in segments) {
             val existing = current.children[segment]

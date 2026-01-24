@@ -141,7 +141,7 @@ class HttpShareRouteClientManager : KoinComponent {
             }
             tempClient.close()
 
-            val (connectType, t) = connectResponse.getOrElse { throw it }
+            val (connectType, t) = connectResponse.getOrElse { item ->  throw item }
             token =
                 if (connectType == DeviceConnectType.APPROVED || connectType == DeviceConnectType.AUTO_CONNECT) t else ""
             LogKit.d("共享连接结果: type=$connectType, tokenLen=${token.length}")
@@ -278,7 +278,7 @@ class HttpShareRouteClientManager : KoinComponent {
         }
 
         val results = resultDeferreds.awaitAll()
-        val failureCount = results.count { it.isFailure || it.getOrDefault(false) != true }
+        val failureCount = results.count { item ->  item.isFailure || item.getOrDefault(false) != true }
         return if (failureCount == 0) {
             AutoSaveResult(true, null)
         } else {
@@ -301,7 +301,7 @@ class HttpShareRouteClientManager : KoinComponent {
         val message = if (success) {
             "来自 $deviceName 的文件已保存到: $savePath"
         } else {
-            val reason = errorMessage?.takeIf { it.isNotBlank() } ?: "保存失败"
+            val reason = errorMessage?.takeIf { item ->  item.isNotBlank() } ?: "保存失败"
             "来自 $deviceName 的文件保存失败: $reason\n保存路径: $savePath"
         }
         val bundle = RequestNotificationFactory.buildCustomNotification(
@@ -324,7 +324,7 @@ class HttpShareRouteClientManager : KoinComponent {
         val message = if (success) {
             "已连接到 $deviceName 的共享内容。"
         } else {
-            val reason = errorMessage?.takeIf { it.isNotBlank() } ?: "连接失败"
+            val reason = errorMessage?.takeIf { item ->  item.isNotBlank() } ?: "连接失败"
             "无法连接到 $deviceName: $reason"
         }
         val bundle = RequestNotificationFactory.buildCustomNotification(
@@ -636,9 +636,9 @@ class HttpShareRouteClientManager : KoinComponent {
         traversePath(srcFileSimpleInfo.path).collect { result ->
             ensureActive()
             if (result.isSuccess) {
-                entries.addAll(result.getOrDefault(emptyList()).map {
-                    it.path = it.path.replaceFirst(srcFileSimpleInfo.path, "")
-                    it
+                entries.addAll(result.getOrDefault(emptyList()).map { item ->
+                    item.path = item.path.replaceFirst(srcFileSimpleInfo.path, "")
+                    item
                 })
             } else {
                 LogKit.w("共享遍历失败: ${result.exceptionOrNull()?.message}")
@@ -696,19 +696,19 @@ class HttpShareRouteClientManager : KoinComponent {
         }
 
         val grouped = entries.sortedWith(
-            compareBy<FileSimpleInfo> { !it.isDirectory }
-                .thenBy { it.path.pathLevel() }
-        ).groupBy { it.isDirectory }
+            compareBy<FileSimpleInfo> { item ->  !item.isDirectory }
+                .thenBy { item ->  item.path.pathLevel() }
+        ).groupBy { item ->  item.isDirectory }
 
         grouped[true]?.let { dirInfos ->
             ensureActive()
             taskState.putResult(task, "", "正在创建文件夹中...")
-            for (destPath in dirInfos.map {
+            for (destPath in dirInfos.map { item ->
                 ensureActive()
                 val path = srcFileSimpleInfo.path.replaceFirst(
                     srcFileSimpleInfo.path,
                     destFileSimpleInfo.path
-                ) + it.path
+                ) + item.path
                 path
             }) {
                 ensureActive()
@@ -874,7 +874,7 @@ class HttpShareRouteClientManager : KoinComponent {
                         true
                     }
                 }
-            }.awaitAll().all { it }
+            }.awaitAll().all { item ->  item }
         }
 
         if (allOk) {

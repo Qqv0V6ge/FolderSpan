@@ -78,7 +78,7 @@ class HttpShareWebSocketSessionHandler(
         payload: WebSocketClientPayload,
         requesterDevice: Device
     ) {
-        val requestedTargetId = payload.deviceId?.takeIf { it.isNotBlank() }
+        val requestedTargetId = payload.deviceId?.takeIf { item ->  item.isNotBlank() }
         if (requestedTargetId != null && requestedTargetId != requesterDevice.id) {
             LogKit.w("跨设备上传请求已被阻止: requester=${requesterDevice.id}, requested=$requestedTargetId")
             session.sendShareMessage(
@@ -214,7 +214,7 @@ class HttpShareWebSocketSessionHandler(
             )
 
             val selfSharedFiles = Pair(SettingsUtils.easyFileShare.getHideFile(), fileShareState.files.toList())
-            val isSelfClient = devices.any { it.isSelf && it.id == device.id }
+            val isSelfClient = devices.any { item ->  item.isSelf && item.id == device.id }
             val sharedForClient = fileShareState.authorizedLinkShareDevices[device] ?: selfSharedFiles
             val filesForSnapshot = if (isSelfClient) selfSharedFiles.childrenOf("/") else sharedForClient.childrenOf("/")
             session.sendShareMessage(
@@ -238,7 +238,7 @@ class HttpShareWebSocketSessionHandler(
             val hasSameHostSessions = connectionsMutex.withLock {
                 connections.remove(session)
                 sessionDeviceMap.remove(session)
-                sessionDeviceMap.values.any { it.id == device.id }
+                sessionDeviceMap.values.any { item ->  item.id == device.id }
             }
             cleanupDeviceEntries(device)
             if (!hasSameHostSessions) {
@@ -315,15 +315,15 @@ class HttpShareWebSocketSessionHandler(
         if (selfDevice.id == deviceId) {
             return selfDevice
         }
-        return fileShareState.authorizedLinkShareDevices.keys.find { it.id == deviceId }
-            ?: fileShareState.pendingLinkShareDevices.find { it.id == deviceId }
-            ?: fileShareState.rejectedLinkShareDevices.find { it.id == deviceId }
+        return fileShareState.authorizedLinkShareDevices.keys.find { item ->  item.id == deviceId }
+            ?: fileShareState.pendingLinkShareDevices.find { item ->  item.id == deviceId }
+            ?: fileShareState.rejectedLinkShareDevices.find { item ->  item.id == deviceId }
     }
 
     private fun sanitizeRelativePath(path: String): String {
         val normalized = path.replace("\\", "/")
         return normalized.split('/')
-            .filter { it.isNotBlank() && it != "." && it != ".." }
+            .filter { item ->  item.isNotBlank() && item != "." && item != ".." }
             .joinToString("/")
     }
 
@@ -345,7 +345,7 @@ class HttpShareWebSocketSessionHandler(
             return
         }
 
-        val isAuthorized = fileShareState.authorizedLinkShareDevices.keys.any { it.id == targetDevice.id }
+        val isAuthorized = fileShareState.authorizedLinkShareDevices.keys.any { item ->  item.id == targetDevice.id }
         if (!isAuthorized) return
 
         val requestKey = ListRequestKey(targetDevice.id, normalizedPath)
@@ -420,7 +420,7 @@ class HttpShareWebSocketSessionHandler(
             val safePath = sanitizeRelativePath(entry.path ?: "")
             if (safePath.isEmpty()) return@mapNotNull null
             val fullPath = "/$safePath"
-            val name = entry.name?.takeIf { it.isNotBlank() } ?: safePath.substringAfterLast('/')
+            val name = entry.name?.takeIf { item ->  item.isNotBlank() } ?: safePath.substringAfterLast('/')
             FileSimpleInfo(
                 name = name,
                 description = "",
@@ -435,7 +435,7 @@ class HttpShareWebSocketSessionHandler(
         }
 
         val children = entries.sortedWith(
-            compareByDescending<FileSimpleInfo> { it.isDirectory }
+            compareByDescending<FileSimpleInfo> { item ->  item.isDirectory }
                 .then(NaturalOrderComparator())
         )
         waiters.forEach { waiter ->
@@ -455,7 +455,7 @@ class HttpShareWebSocketSessionHandler(
 
     private suspend fun requestListFromOwner(ownerDeviceId: String, requestedPath: String): Boolean {
         if (ownerDeviceId.isBlank()) return false
-        val sessionsForOwner = sessionDeviceMap.filterValues { it.id == ownerDeviceId }.keys
+        val sessionsForOwner = sessionDeviceMap.filterValues { item ->  item.id == ownerDeviceId }.keys
         if (sessionsForOwner.isEmpty()) return false
 
         sessionsForOwner.forEach { ownerSession ->
@@ -481,7 +481,7 @@ class HttpShareWebSocketSessionHandler(
         LogKit.d(
             "READ_FILE_RANGE 请求: requester=${requesterDevice.id}, payloadDevice=${payload.deviceId}, path=${payload.path}, start=${payload.start}, end=${payload.end}, chunkSize=${payload.chunkSize}"
         )
-        val targetDeviceId = payload.deviceId?.takeIf { it.isNotBlank() } ?: requesterDevice.id
+        val targetDeviceId = payload.deviceId?.takeIf { item ->  item.isNotBlank() } ?: requesterDevice.id
         val targetDevice = findDeviceById(targetDeviceId)
         if (targetDevice == null) {
             session.sendShareMessage(
@@ -509,12 +509,12 @@ class HttpShareWebSocketSessionHandler(
             ?: payload.fileSize
             ?: payload.size
             ?: (requestedStart + (payload.chunkSize ?: defaultRangeChunkSize))
-        val chunkSize = payload.chunkSize?.takeIf { it > 0 } ?: defaultRangeChunkSize
+        val chunkSize = payload.chunkSize?.takeIf { item ->  item > 0 } ?: defaultRangeChunkSize
         val normalizedPath = normalizeSharedPath(path)
         val isHostDevice = targetDevice.id == getSocketDevice().id
 
         if (!isHostDevice) {
-            val isAuthorized = fileShareState.authorizedLinkShareDevices.keys.any { it.id == targetDevice.id }
+            val isAuthorized = fileShareState.authorizedLinkShareDevices.keys.any { item ->  item.id == targetDevice.id }
             if (!isAuthorized) {
                 session.sendShareMessage(
                     HttpShareWebSocketMessageType.ERROR,
@@ -569,7 +569,7 @@ class HttpShareWebSocketSessionHandler(
         }
 
         val ownerDeviceId = pathOwners[normalizedPath]
-            ?: targetDevice.id.takeUnless { it == getSocketDevice().id }
+            ?: targetDevice.id.takeUnless { item ->  item == getSocketDevice().id }
 
         val forwarded = tryForwardRangeFromOwner(
             ownerDeviceId = ownerDeviceId,
@@ -637,15 +637,15 @@ class HttpShareWebSocketSessionHandler(
             return
         }
 
-        val targetDevice = fileShareState.authorizedLinkShareDevices.keys.find { it.id == deviceId }
+        val targetDevice = fileShareState.authorizedLinkShareDevices.keys.find { item ->  item.id == deviceId }
 
         if (targetDevice != null) {
             handleListPath(session, "/", deviceId)
             LogKit.i("已切换到设备: ${targetDevice.name} (${targetDevice.id})")
         } else {
             LogKit.w("未找到目标设备: $deviceId")
-            val pendingDevice = fileShareState.pendingLinkShareDevices.find { it.id == deviceId }
-            val rejectedDevice = fileShareState.rejectedLinkShareDevices.find { it.id == deviceId }
+            val pendingDevice = fileShareState.pendingLinkShareDevices.find { item ->  item.id == deviceId }
+            val rejectedDevice = fileShareState.rejectedLinkShareDevices.find { item ->  item.id == deviceId }
             val knownDevice = pendingDevice ?: rejectedDevice
 
             session.sendShareMessage(
@@ -816,7 +816,7 @@ class HttpShareWebSocketSessionHandler(
                 }
             }
             .sortedWith(
-                compareByDescending<FileSimpleInfo> { it.isDirectory }
+                compareByDescending<FileSimpleInfo> { item ->  item.isDirectory }
                     .then(NaturalOrderComparator())
             )
     }
@@ -875,7 +875,7 @@ class HttpShareWebSocketSessionHandler(
         chunkSize: Long
     ): Boolean {
         if (ownerDeviceId.isNullOrBlank()) return false
-        val sessionsForOwner = sessionDeviceMap.filterValues { it.id == ownerDeviceId }.keys
+        val sessionsForOwner = sessionDeviceMap.filterValues { item ->  item.id == ownerDeviceId }.keys
         if (sessionsForOwner.isEmpty()) return false
 
         sessionsForOwner.forEach { ownerSession ->
@@ -908,7 +908,7 @@ class HttpShareWebSocketSessionHandler(
         val name = logicalPath.substringAfterLast('/').ifEmpty { logicalPath }
         val now = Clock.System.now().toEpochMilliseconds()
         val updatedList = (shared?.second ?: emptyList()).toMutableList()
-        val idx = updatedList.indexOfFirst { normalizeSharedPath(it.path) == logicalPath }
+        val idx = updatedList.indexOfFirst { item ->  normalizeSharedPath(item.path) == logicalPath }
         val info = FileSimpleInfo(
             name = name,
             description = "",
@@ -929,7 +929,7 @@ class HttpShareWebSocketSessionHandler(
         val allowHidden = shared?.first ?: SettingsUtils.easyFileShare.getHideFile()
         val targetEntry = if (targetDevice.id == getSocketDevice().id) null else targetDevice
         if (targetEntry == null) {
-            fileShareState.files.removeAll { normalizeSharedPath(it.path) == logicalPath }
+            fileShareState.files.removeAll { item ->  normalizeSharedPath(item.path) == logicalPath }
             fileShareState.files.add(info)
         } else {
             fileShareState.authorizedLinkShareDevices[targetEntry] = Pair(allowHidden, updatedList)
@@ -949,9 +949,9 @@ class HttpShareWebSocketSessionHandler(
     private fun resolveUploadedPath(deviceId: String?, logicalPath: String): String? {
         val normalized = normalizeSharedPath(logicalPath)
         if (deviceId != null) {
-            uploadPathMapping[deviceId]?.get(normalized)?.let { return it }
+            uploadPathMapping[deviceId]?.get(normalized)?.let { item ->  return item }
         }
-        return uploadPathMapping.values.firstNotNullOfOrNull { it[normalized] }
+        return uploadPathMapping.values.firstNotNullOfOrNull { item ->  item[normalized] }
     }
 
     private fun buildAbsolutePath(root: String, logicalPath: String): String {
@@ -961,17 +961,17 @@ class HttpShareWebSocketSessionHandler(
     }
 
     private fun cleanupDeviceEntries(device: Device) {
-        removeDeviceState { it.matchesClient(device) }
+        removeDeviceState { item ->  item.matchesClient(device) }
     }
 
     private suspend fun cleanupDeviceFamilyData(device: Device) {
         uploadPathMapping.remove(device.id)
-        pathOwners.entries.removeAll { it.value == device.id }
+        pathOwners.entries.removeAll { item ->  item.value == device.id }
         deviceCryptoStatus.remove(device.id)
         val pending = pendingListMutex.withLock {
-            val entries = pendingListRequests.filterKeys { it.ownerId == device.id }
-            pendingListRequests.keys.removeAll { it.ownerId == device.id }
-            entries.mapValues { it.value.toList() }
+            val entries = pendingListRequests.filterKeys { item ->  item.ownerId == device.id }
+            pendingListRequests.keys.removeAll { item ->  item.ownerId == device.id }
+            entries.mapValues { item ->  item.value.toList() }
         }
         pending.forEach { (key, sessions) ->
             val currentPath = normalizePath(key.path)
@@ -989,16 +989,16 @@ class HttpShareWebSocketSessionHandler(
                 }
             }
         }
-        removeDeviceState { it.id == device.id }
+        removeDeviceState { item ->  item.id == device.id }
     }
 
     private fun removeDeviceState(predicate: (Device) -> Boolean) {
         val authorizedKeys = fileShareState.authorizedLinkShareDevices.keys.filter(predicate)
-        authorizedKeys.forEach { fileShareState.authorizedLinkShareDevices.remove(it) }
+        authorizedKeys.forEach { item ->  fileShareState.authorizedLinkShareDevices.remove(item) }
         fileShareState.removePendingLinkShareDevices(predicate)
         fileShareState.rejectedLinkShareDevices.removeAll(predicate)
         val logKeys = fileShareState.deviceRequestLog.keys.filter(predicate)
-        logKeys.forEach { fileShareState.deviceRequestLog.remove(it) }
+        logKeys.forEach { item ->  fileShareState.deviceRequestLog.remove(item) }
     }
 
     private fun Device.matchesClient(other: Device): Boolean {
@@ -1068,7 +1068,7 @@ class HttpShareWebSocketSessionHandler(
 
     private fun toLogicalPath(filePath: String): String {
         val normalizedFilePath = normalizeSharedPath(filePath)
-        val shareRoots = SettingsUtils.easyFileShare.getSharePaths().map { normalizeSharedPath(it) }
+        val shareRoots = SettingsUtils.easyFileShare.getSharePaths().map { item ->  normalizeSharedPath(item) }
 
         shareRoots.forEach { root ->
             if (normalizedFilePath.startsWith(root)) {
@@ -1095,7 +1095,7 @@ class HttpShareWebSocketSessionHandler(
         val targetId = payload.targetDeviceId ?: payload.deviceId
         if (targetId.isNullOrBlank()) return
         val chunkBytes = decodeBase64ToBytes(payload.data) ?: return
-        val targetSessions = sessionDeviceMap.filterValues { it.id == targetId }.keys
+        val targetSessions = sessionDeviceMap.filterValues { item ->  item.id == targetId }.keys
         if (targetSessions.isEmpty()) {
             LogKit.w("未找到目标设备会话，无法转发文件分片: $targetId")
             return

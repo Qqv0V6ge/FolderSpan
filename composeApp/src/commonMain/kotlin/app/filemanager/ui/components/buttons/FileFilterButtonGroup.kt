@@ -40,23 +40,23 @@ fun FileFilterButtonGroup(
     // 获取所有非目录文件，并根据是否显示隐藏文件进行过滤，然后按mime类型分组，计算每种类型的文件数量
     val extensions =
         fileAndFolder
-            .filter { !it.isDirectory }
-            .filter {
+            .filter { item ->  !item.isDirectory }
+            .filter { item ->
                 if (!isHide) {
-                    !it.isHidden
+                    !item.isHidden
                 } else {
                     true
                 }
             }
-            .groupBy { it.mineType }
+            .groupBy { item ->  item.mineType }
             .mapValues { (_, value) -> value.size }
 
     // 获取文件夹数量，同样根据是否显示隐藏文件进行过滤
     val folderCount = fileAndFolder
-        .filter { it.isDirectory }
-        .count {
+        .filter { item ->  item.isDirectory }
+        .count { item ->
             if (!isHide) {
-                !it.isHidden
+                !item.isHidden
             } else {
                 true
             }
@@ -64,7 +64,7 @@ fun FileFilterButtonGroup(
 
     // 过滤出extensions列表中存在的文件类型
     val filterExtensions = filterFileTypes
-        .filter { filterFileType -> filterFileType.extensions.any { it in extensions.keys } }
+        .filter { filterFileType -> filterFileType.extensions.any { item ->  item in extensions.keys } }
 
     // 使用LazyRow水平显示过滤器按钮
     LazyRow(modifier) {
@@ -91,7 +91,7 @@ fun FileFilterButtonGroup(
             val isSelected = filterFileExtensions.contains(fileFilter.type)
             // 计算当前文件类型的文件总数
             val fileCount = fileFilter.extensions.intersect(extensions.keys).sumOf { key ->
-                extensions.filterKeys { it == key }.values.sum()
+                extensions.filterKeys { item ->  item == key }.values.sum()
             }
 
             FilterChip(

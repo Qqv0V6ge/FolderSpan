@@ -183,13 +183,13 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         if (fileShareState.autoAuthorizeSameDevice.value) {
                             // 若相同 host(id) 已授权，则为当前请求设备自动授权并跳过
                             val sameHostAuthorized = fileShareState.authorizedLinkShareDevices.entries
-                                .firstOrNull { it.key.hasSameHost(clientRequest) }
+                                .firstOrNull { item ->  item.key.hasSameHost(clientRequest) }
                             if (sameHostAuthorized != null) {
                                 // 不替换原有授权，仅为当前设备复制授权，避免重复认证
                                 fileShareState.authorizedLinkShareDevices[clientRequest] = sameHostAuthorized.value
                                 LogKit.i("同 host 自动授权: ${clientRequest.id}")
                                 // 清理等待列表中可能存在的相同 host 设备
-                                val toRemove = fileShareState.pendingLinkShareDevices.filter { it.hasSameHost(clientRequest) }
+                                val toRemove = fileShareState.pendingLinkShareDevices.filter { item ->  item.hasSameHost(clientRequest) }
                                 if (toRemove.isNotEmpty()) {
                                     fileShareState.removePendingLinkShareDevices(toRemove)
                                 }
@@ -273,7 +273,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                             }
                             .map { file -> file.withCopy(path = "/${file.name}".urlPath()) }
                             .sortedWith(
-                                compareByDescending<FileSimpleInfo> { it.isDirectory }
+                                compareByDescending<FileSimpleInfo> { item ->  item.isDirectory }
                                     .then(NaturalOrderComparator())
                             ),
                     )
@@ -293,7 +293,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         )
 
 
-                    val parentFileSimpleInfo = files.second.find { urlPath.indexOf("/${it.name}") == 0 }
+                    val parentFileSimpleInfo = files.second.find { item ->  urlPath.indexOf("/${item.name}") == 0 }
                         ?: return@get call.respondRedirect("/", permanent = false)
 
                     val pathSegments = urlPath.parsePath()
@@ -349,7 +349,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         }
                         .map { file -> file.withCopy(path = "$urlPath/${file.name}".urlPath()) }
                         .sortedWith(
-                            compareByDescending<FileSimpleInfo> { it.isDirectory }
+                            compareByDescending<FileSimpleInfo> { item ->  item.isDirectory }
                                 .then(NaturalOrderComparator())
                         )
 
@@ -480,7 +480,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
             .trimStart('/')
             .trimEnd('/')
             .split('/')
-            .filter { it.isNotEmpty() }
+            .filter { item ->  item.isNotEmpty() }
 
         if (segments.isEmpty()) {
             return listOf(BreadcrumbItem("首页"))

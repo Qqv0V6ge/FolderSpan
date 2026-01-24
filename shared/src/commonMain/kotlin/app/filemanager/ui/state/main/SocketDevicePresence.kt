@@ -39,7 +39,7 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
 
     val requestDevice = selfDevice.apply {
         if (!this.host.isSame24Subnet(targetHost)) {
-            val candidate = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { it.isSame24Subnet(targetHost) }
+            val candidate = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { item ->  item.isSame24Subnet(targetHost) }
             if (candidate != null) this.host = candidate
         }
     }

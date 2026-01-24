@@ -51,8 +51,8 @@ private suspend fun createSchemaWithAwait(driver: SqlDriver) {
     val hasTables = hasUserTables(driver)
     when {
         userVersion == 0L && !hasTables -> {
-            applySchemaStatements(driver, "schema create") {
-                FileManagerDatabase.Schema.create(it)
+            applySchemaStatements(driver, "schema create") { item ->
+                FileManagerDatabase.Schema.create(item)
             }
             setUserVersion(driver, currentVersion)
             LogKit.i("SQLDelight schema created for WASM worker driver at version $currentVersion.")
@@ -64,8 +64,8 @@ private suspend fun createSchemaWithAwait(driver: SqlDriver) {
             setUserVersion(driver, currentVersion)
         }
         userVersion < currentVersion -> {
-            applySchemaStatements(driver, "schema migrate") {
-                FileManagerDatabase.Schema.migrate(it, userVersion, currentVersion)
+            applySchemaStatements(driver, "schema migrate") { item ->
+                FileManagerDatabase.Schema.migrate(item, userVersion, currentVersion)
             }
             setUserVersion(driver, currentVersion)
             LogKit.i(

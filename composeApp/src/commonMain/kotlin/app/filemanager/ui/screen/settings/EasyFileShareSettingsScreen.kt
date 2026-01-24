@@ -431,7 +431,7 @@ class EasyFileShareSettingsScreen : Screen {
 
         if (shouldShowSharePaths && showSharePathSelector) {
             val presetShareFiles = remember(easyFileShareSharePaths) {
-                easyFileShareSharePaths.mapNotNull { FileUtils.getFile(it).getOrNull() }
+                easyFileShareSharePaths.mapNotNull { item ->  FileUtils.getFile(item).getOrNull() }
             }
             var selectedFiles by remember(presetShareFiles) { mutableStateOf(presetShareFiles) }
 
@@ -450,7 +450,7 @@ class EasyFileShareSettingsScreen : Screen {
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            settingsState.setEasyFileShareSharePaths(selectedFiles.map { it.path })
+                            settingsState.setEasyFileShareSharePaths(selectedFiles.map { item ->  item.path })
                             showSharePathSelector = false
                         }
                     ) {

@@ -18,7 +18,7 @@ import kotlin.math.min
 fun localGetFileInfo(path: String): Result<FileInfo> {
     val file = File(path)
     if (!file.exists()) return Result.failure(Exception("找不到文件"))
-    val simple = file.toFileSimpleInfo().getOrElse { return Result.failure(it) }
+    val simple = file.toFileSimpleInfo().getOrElse { item ->  return Result.failure(item) }
     var mode = 0
     var uid = ""
     var gid = ""
@@ -242,8 +242,8 @@ fun remoteWriteBytes(
 ): Result<Boolean> {
     val mode = ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE
     return client.openFile(path, mode).mapCatching { descriptor ->
-        descriptor.use {
-            ParcelFileDescriptor.AutoCloseOutputStream(it).use { stream ->
+        descriptor.use { item ->
+            ParcelFileDescriptor.AutoCloseOutputStream(item).use { stream ->
                 val channel = stream.channel
                 if (fileSize > 0 && channel.size() < fileSize) {
                     channel.position(fileSize - 1)
@@ -277,8 +277,8 @@ fun remoteReadFile(
     client: ShizukuFileServiceClient,
     path: String
 ): Result<ByteArray> = client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { descriptor ->
-    descriptor.use {
-        ParcelFileDescriptor.AutoCloseInputStream(it).use { input ->
+    descriptor.use { item ->
+        ParcelFileDescriptor.AutoCloseInputStream(item).use { input ->
             input.readBytes()
         }
     }
@@ -290,8 +290,8 @@ fun remoteReadFileRange(
     start: Long,
     end: Long
 ): Result<ByteArray> = client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { descriptor ->
-    descriptor.use {
-        ParcelFileDescriptor.AutoCloseInputStream(it).use { input ->
+    descriptor.use { item ->
+        ParcelFileDescriptor.AutoCloseInputStream(item).use { input ->
             val length = end - start
             if (length < 0) throw IllegalArgumentException("无效的范围")
             if (start > 0) input.skip(start)

@@ -20,7 +20,7 @@ internal val isMacAppBundle: Boolean = run {
     val javaHome = System.getProperty("java.home").orEmpty()
     val classPath = System.getProperty("java.class.path").orEmpty()
     val userDir = System.getProperty("user.dir").orEmpty()
-    listOf(javaHome, classPath, userDir).any { it.contains(marker) }
+    listOf(javaHome, classPath, userDir).any { item ->  item.contains(marker) }
 }
 
 

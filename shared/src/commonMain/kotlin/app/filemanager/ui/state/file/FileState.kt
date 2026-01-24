@@ -41,8 +41,8 @@ internal fun buildDiskPathKey(desk: DiskBase): String = when (desk) {
 
 // 优先使用显式覆盖路径，其次使用记忆路径。
 internal fun resolveRememberedPath(pathOverride: String?, rememberedPath: String?): String? {
-    val overridePath = pathOverride?.takeIf { it.isNotBlank() }
-    return overridePath ?: rememberedPath?.takeIf { it.isNotBlank() }
+    val overridePath = pathOverride?.takeIf { item ->  item.isNotBlank() }
+    return overridePath ?: rememberedPath?.takeIf { item ->  item.isNotBlank() }
 }
 
 class FileState : KoinComponent {
@@ -219,7 +219,7 @@ class FileState : KoinComponent {
                 val rootPaths = getRootPaths()
                 if (rootPaths.isNotEmpty()) {
                     val rootPath = if (rememberedPath != null) {
-                        rootPaths.firstOrNull { rememberedPath.startsWith(it.path) } ?: rootPaths.first()
+                        rootPaths.firstOrNull { item ->  rememberedPath.startsWith(item.path) } ?: rootPaths.first()
                     } else {
                         rootPaths.first()
                     }
@@ -259,7 +259,7 @@ class FileState : KoinComponent {
                     return@withContext
                 }
 
-                val homeBookmark = fileBookmarkState.bookmarks.firstOrNull { it.type == DrawerBookmarkType.Home }
+                val homeBookmark = fileBookmarkState.bookmarks.firstOrNull { item ->  item.type == DrawerBookmarkType.Home }
                 if (homeBookmark != null) {
                     updatePath(homeBookmark.path)
                 } else {
@@ -303,12 +303,12 @@ class FileState : KoinComponent {
                 fileAndFolder.addAll(files)
 
                 mainScope.launch {
-                    runCatching { fileFavoriteState.loadFavoritesForCurrentFiles(files.map { it.path }) }
+                    runCatching { fileFavoriteState.loadFavoritesForCurrentFiles(files.map { item ->  item.path }) }
                 }
 
                 if (_autoHighlightPaths.value.isNotEmpty()) {
                     checkedFileSimpleInfo.clear()
-                    checkedFileSimpleInfo.addAll(files.filter { it.path in _autoHighlightPaths.value })
+                    checkedFileSimpleInfo.addAll(files.filter { item ->  item.path in _autoHighlightPaths.value })
                 }
 
                 if (files.isEmpty() && _deskType.value is Share) {
@@ -345,7 +345,7 @@ class FileState : KoinComponent {
                 is Local -> {
                     val roots = PathUtils.getRootPaths().getOrDefault(listOf())
                     if (roots.isNotEmpty() && isFallbackRootPath(_rootPath.value)) {
-                        val preferredRoot = roots.firstOrNull { it.path == fallbackRootPath.path } ?: roots.first()
+                        val preferredRoot = roots.firstOrNull { item ->  item.path == fallbackRootPath.path } ?: roots.first()
                         _rootPath.value = preferredRoot
                     }
                     roots
@@ -523,10 +523,10 @@ class FileState : KoinComponent {
                                     "正在获取需要删除的数据",
                                 )
 
-                                PathUtils.traverse(deleteFileSimpleInfo.path).collect {
+                                PathUtils.traverse(deleteFileSimpleInfo.path).collect { item ->
                                     if (!ensureRunning()) throw CancellationException("task cancelled")
-                                    if (it.isSuccess) {
-                                        val list = (it.getOrNull() ?: emptyList())
+                                    if (item.isSuccess) {
+                                        val list = (item.getOrNull() ?: emptyList())
                                         progressMax += list.size
                                         taskState.putValue(task, "progressMax", progressMax.toString())
 
@@ -554,7 +554,7 @@ class FileState : KoinComponent {
                                 }
                             }
                             // traverse() 只会返回子项，补上目录本身（最后删除）
-                            if (fileInfos.none { it.path == deleteFileSimpleInfo.path }) {
+                            if (fileInfos.none { item ->  item.path == deleteFileSimpleInfo.path }) {
                                 fileInfos.add(deleteFileSimpleInfo)
                                 progressMax++
                             }
@@ -591,8 +591,8 @@ class FileState : KoinComponent {
                         }
 
                         val sortedFiles = fileInfos
-                            .sortedWith(compareBy<FileSimpleInfo> { it.isDirectory }
-                                .thenByDescending { it.path.pathLevel() })
+                            .sortedWith(compareBy<FileSimpleInfo> { item ->  item.isDirectory }
+                                .thenByDescending { item ->  item.path.pathLevel() })
 
                         for (file in sortedFiles) {
                             if (!ensureRunning()) return@taskRun
@@ -638,7 +638,7 @@ class FileState : KoinComponent {
                                 files.first().path,
                             )
                             val deleteResults = withContext(Dispatchers.Default) {
-                                desk.files.delete(files.map { it.path })
+                                desk.files.delete(files.map { item ->  item.path })
                             }
                             if (deleteResults.isSuccess) {
                                 val results = deleteResults.getOrDefault(listOf())
@@ -717,7 +717,7 @@ class FileState : KoinComponent {
                                     }
                             }
                             // traverse() 只会返回子项，补上目录本身（最后删除）
-                            if (fileInfos.none { it.path == deleteFileSimpleInfo.path }) {
+                            if (fileInfos.none { item ->  item.path == deleteFileSimpleInfo.path }) {
                                 fileInfos.add(deleteFileSimpleInfo)
                                 progressMax++
                             }
@@ -756,8 +756,8 @@ class FileState : KoinComponent {
                         }
 
                         val sortedFiles = fileInfos
-                            .sortedWith(compareBy<FileSimpleInfo> { it.isDirectory }
-                                .thenByDescending { it.path.pathLevel() })
+                            .sortedWith(compareBy<FileSimpleInfo> { item ->  item.isDirectory }
+                                .thenByDescending { item ->  item.path.pathLevel() })
 
                         for (chunk in sortedFiles.chunked(50)) {
                             val filter = chunk.filter { file ->
@@ -820,14 +820,14 @@ class FileState : KoinComponent {
     fun applyAutoHighlight(files: Collection<FileSimpleInfo>) {
         checkedFileSimpleInfo.clear()
         checkedFileSimpleInfo.addAll(files)
-        _autoHighlightPaths.value = files.map { it.path }.toSet()
+        _autoHighlightPaths.value = files.map { item ->  item.path }.toSet()
     }
 
     // 清除自动高亮并返回是否发生清理
     fun clearAutoHighlightIfNeeded(): Boolean {
         val autoPaths = _autoHighlightPaths.value
         if (autoPaths.isEmpty()) return false
-        checkedFileSimpleInfo.removeAll { it.path in autoPaths }
+        checkedFileSimpleInfo.removeAll { item ->  item.path in autoPaths }
         _autoHighlightPaths.value = emptySet()
         return true
     }
@@ -875,13 +875,13 @@ class FileState : KoinComponent {
                         ensureRunningOrThrow()
                         var device: Device? = null
                         if (srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Device) {
-                            device = deviceState.devices.firstOrNull { it.id == destFileSimpleInfo.protocolId }
+                            device = deviceState.devices.firstOrNull { item ->  item.id == destFileSimpleInfo.protocolId }
                         }
                         if (
                             (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Local) ||
                             (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Device)
                         ) {
-                            device = deviceState.devices.firstOrNull { it.id == srcFileSimpleInfo.protocolId }
+                            device = deviceState.devices.firstOrNull { item ->  item.id == srcFileSimpleInfo.protocolId }
                         }
 
                     if (device == null) {
@@ -900,7 +900,7 @@ class FileState : KoinComponent {
                 srcFileSimpleInfo.protocol == FileProtocol.Share && destFileSimpleInfo.protocol == FileProtocol.Local -> {
                     ensureRunningOrThrow()
                     val share: Share =
-                        deviceState.shares.firstOrNull { it.id == srcFileSimpleInfo.protocolId }
+                        deviceState.shares.firstOrNull { item ->  item.id == srcFileSimpleInfo.protocolId }
                                 ?: return@withContext Result.failure(
                                     EmptyDataException()
                                 )
@@ -934,7 +934,7 @@ class FileState : KoinComponent {
             )
         )
         // 等待对话框关闭，使用 first 替代 while 循环
-        fileOperationState.isWarningOperationDialog.first { !it }
+        fileOperationState.isWarningOperationDialog.first { item ->  !item }
         if (fileOperationState.files.isEmpty()) return
 
         val fileOperations = mutableListOf<Pair<FileSimpleInfo, FileSimpleInfo>>()
@@ -963,24 +963,24 @@ class FileState : KoinComponent {
                         // 获取相同文件名
                         val files = fileAndFolders
                             .asSequence()
-                            .filter {
-                                if (it.isDirectory) {
+                            .filter { item ->
+                                if (item.isDirectory) {
                                     true
                                 } else {
-                                    !it.isDirectory
+                                    !item.isDirectory
                                 }
                             }
-                            .map {
-                                if (it.isDirectory) {
-                                    it.name
+                            .map { item ->
+                                if (item.isDirectory) {
+                                    item.name
                                 } else {
-                                    it.name.replace(it.mineType, "")
+                                    item.name.replace(item.mineType, "")
                                 }
                             }
-                            .map { fileNameRegex.find(it) }
-                            .filter { it != null }
-                            .map { it!!.value }
-                            .sortedByDescending { it }
+                            .map { item ->  fileNameRegex.find(item) }
+                            .filter { item ->  item != null }
+                            .map { item ->  item!!.value }
+                            .sortedByDescending { item ->  item }
                             .toSet()
 
                         // 只存在一个文件
@@ -1087,7 +1087,7 @@ class FileState : KoinComponent {
             )
         )
         // 等待对话框关闭，使用 first 替代 while 循环
-        fileOperationState.isWarningOperationDialog.first { !it }
+        fileOperationState.isWarningOperationDialog.first { item ->  !item }
         if (fileOperationState.files.isEmpty()) return
 
         val fileOperations = mutableListOf<Pair<FileSimpleInfo, FileSimpleInfo>>()
@@ -1116,24 +1116,24 @@ class FileState : KoinComponent {
                         // 获取相同文件名
                         val files = fileAndFolders
                             .asSequence()
-                            .filter {
-                                if (it.isDirectory) {
+                            .filter { item ->
+                                if (item.isDirectory) {
                                     true
                                 } else {
-                                    !it.isDirectory
+                                    !item.isDirectory
                                 }
                             }
-                            .map {
-                                if (it.isDirectory) {
-                                    it.name
+                            .map { item ->
+                                if (item.isDirectory) {
+                                    item.name
                                 } else {
-                                    it.name.replace(it.mineType, "")
+                                    item.name.replace(item.mineType, "")
                                 }
                             }
-                            .map { fileNameRegex.find(it) }
-                            .filter { it != null }
-                            .map { it!!.value }
-                            .sortedByDescending { it }
+                            .map { item ->  fileNameRegex.find(item) }
+                            .filter { item ->  item != null }
+                            .map { item ->  item!!.value }
+                            .sortedByDescending { item ->  item }
                             .toSet()
 
                         // 只存在一个文件
@@ -1361,12 +1361,12 @@ class FileState : KoinComponent {
             // 文件夹 to 文件夹
             val isConflictFolder = srcFileInfo.isDirectory && destFileInfo.isDirectory && (
                     srcFileInfo.name == destFileInfo.name ||
-                            fileAndFolders.any { it.name == srcFileInfo.name }
+                            fileAndFolders.any { item ->  item.name == srcFileInfo.name }
                     )
             // 文件 to 文件夹
             val isConflictFileFolder = !srcFileInfo.isDirectory && destFileInfo.isDirectory && (
                     srcFileInfo.name == destFileInfo.name ||
-                            fileAndFolders.any { it.name == srcFileInfo.name }
+                            fileAndFolders.any { item ->  item.name == srcFileInfo.name }
                     )
             // 文件 to 文件
             val isConflictFile =
@@ -1380,7 +1380,7 @@ class FileState : KoinComponent {
                     isConflict = isConflict,
                     src = srcFileInfo,
                     dest = if (isConflict)
-                        fileAndFolders.first { it.name == srcFileInfo.name }
+                        fileAndFolders.first { item ->  item.name == srcFileInfo.name }
                     else
                         destFileInfo,
                 )
@@ -1391,7 +1391,7 @@ class FileState : KoinComponent {
             clear()
             addAll(fileOperations)
         }
-        return fileOperations.any { it.isConflict }
+        return fileOperations.any { item ->  item.isConflict }
     }
 
     // 遍历路径并返回文件流

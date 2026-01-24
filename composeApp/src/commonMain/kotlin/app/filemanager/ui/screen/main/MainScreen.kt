@@ -26,8 +26,8 @@ fun MainScreen(screenType: WindowSizeClass) {
         ModalNavigationDrawer(
             drawerState = DrawerState(
                 if (expandDrawer) DrawerValue.Open else DrawerValue.Closed,
-                confirmStateChange = {
-                    mainState.updateExpandDrawer(it == DrawerValue.Open)
+                confirmStateChange = { item ->
+                    mainState.updateExpandDrawer(item == DrawerValue.Open)
                     true
                 },
             ),

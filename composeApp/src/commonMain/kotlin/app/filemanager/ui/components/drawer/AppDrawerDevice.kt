@@ -47,13 +47,13 @@ private fun updateDeviceStateAndConnect(
 ) {
     // 通用的设备状态更新逻辑
     fun updateDeviceConnectType(deviceId: String, newConnectType: ConnectType) {
-        deviceState.devices.removeAll { it.id == deviceId }
-        val updatedDevices = deviceState.socketDevices.map {
-            if (it.id == deviceId) {
+        deviceState.devices.removeAll { item ->  item.id == deviceId }
+        val updatedDevices = deviceState.socketDevices.map { item ->
+            if (item.id == deviceId) {
                 val keepClient = newConnectType == Connect || newConnectType == Loading
-                it.withCopy(connectType = newConnectType, httpClient = if (keepClient) it.httpClient else null)
+                item.withCopy(connectType = newConnectType, httpClient = if (keepClient) item.httpClient else null)
             } else {
-                it
+                item
             }
         }
         deviceState.socketDevices.clear()
@@ -166,7 +166,7 @@ fun AppDrawerDevice() {
         }
     ) {
         if (!isExpandDevice) return@AppDrawerItem
-        for ((index, device) in deviceState.socketDevices.sortedByDescending { it.httpClient != null }.withIndex()) {
+        for ((index, device) in deviceState.socketDevices.sortedByDescending { item ->  item.httpClient != null }.withIndex()) {
             NavigationDrawerItem(
                 icon = {
                     if (device.connectType == Loading) {
@@ -187,7 +187,7 @@ fun AppDrawerDevice() {
                                     if (device.httpClient?.disconnect() == true) {
                                         // 安全地更新设备状态，避免索引越界
                                         updateDeviceStateAndConnect(fileState, deviceState, scope, device, UnConnect)
-                                        deviceState.devices.remove(deviceState.devices.firstOrNull { it.id == device.id })
+                                        deviceState.devices.remove(deviceState.devices.firstOrNull { item ->  item.id == device.id })
                                     }
                                 }
                         )
@@ -223,8 +223,8 @@ fun AppDrawerDevice() {
                         }
 
                         Connect -> {
-                            deviceState.devices.firstOrNull { it.id == device.id }?.let {
-                                fileState.updateDesk(FileProtocol.Device, it)
+                            deviceState.devices.firstOrNull { item ->  item.id == device.id }?.let { item ->
+                                fileState.updateDesk(FileProtocol.Device, item)
                             }
                         }
 

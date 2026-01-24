@@ -85,7 +85,7 @@ data class NotificationDetailScreen(
                 val cachedPath = database.deviceReceiveShareQueries.selectById(requestInfo.deviceId)
                     .executeAsOneOrNullAwait()
                     ?.path
-                    ?.takeIf { it.isNotBlank() }
+                    ?.takeIf { item ->  item.isNotBlank() }
                 shareSavePath = cachedPath ?: PathUtils.getHomePath()
             } else {
                 shareSavePath = null
@@ -93,7 +93,7 @@ data class NotificationDetailScreen(
         }
 
         fun resolveSocketDevice(deviceId: String): SocketDevice? {
-            return deviceState.socketDevices.firstOrNull { it.id == deviceId }
+            return deviceState.socketDevices.firstOrNull { item ->  item.id == deviceId }
         }
 
         fun handleRequestAction(info: RequestNotificationInfo, action: RequestAction) {
@@ -300,13 +300,13 @@ data class NotificationDetailScreen(
                     FileSelector(
                         deskType = Local(),
                         openPath = PathUtils.getHomePath(),
-                        defaultCheckedFiles = fileSimpleInfo?.let { listOf(it) } ?: emptyList(),
+                        defaultCheckedFiles = fileSimpleInfo?.let { item ->  listOf(item) } ?: emptyList(),
                         isSingleSelection = true,
                         fileFilterTypes = arrayOf(FileFilterType.Folder),
-                        onFilesSelected = {
+                        onFilesSelected = { item ->
                             fileSimpleInfo = null
-                            if (it.isNotEmpty()) {
-                                fileSimpleInfo = it.last()
+                            if (item.isNotEmpty()) {
+                                fileSimpleInfo = item.last()
                             }
                         }
                     )
@@ -421,11 +421,11 @@ private fun buildNotificationMessage(
 ): String {
     val lines = mutableListOf(notification.message)
     if (requestInfo?.kind == RequestNotificationKind.DeviceShare) {
-        val resolvedPath = shareSavePath?.takeIf { it.isNotBlank() } ?: PathUtils.getHomePath()
+        val resolvedPath = shareSavePath?.takeIf { item ->  item.isNotBlank() } ?: PathUtils.getHomePath()
         lines.add("保存：使用保存路径 $resolvedPath")
         lines.add("查看：仅打开共享，不会自动保存")
     }
-    val autoRejectHint = requestInfo?.let { buildAutoRejectHint(it, notification.timestamp) }
+    val autoRejectHint = requestInfo?.let { item ->  buildAutoRejectHint(item, notification.timestamp) }
     if (!autoRejectHint.isNullOrBlank()) {
         lines.add(autoRejectHint)
     }

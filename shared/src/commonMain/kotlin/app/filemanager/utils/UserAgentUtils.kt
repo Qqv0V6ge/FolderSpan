@@ -5,8 +5,8 @@ internal fun buildUserAgentDisplayName(userAgent: String, fallback: String = "We
 
     val browser = parseBrowser(userAgent)
     val os = parseOperatingSystem(userAgent)
-    val displayBrowser = browser.takeIf { it.isNotBlank() && it != "Unknown Browser" }
-    val displayOs = os.takeIf { it.isNotBlank() && it != "Unknown OS" }
+    val displayBrowser = browser.takeIf { item ->  item.isNotBlank() && item != "Unknown Browser" }
+    val displayOs = os.takeIf { item ->  item.isNotBlank() && item != "Unknown OS" }
 
     return buildString {
         if (!displayBrowser.isNullOrBlank()) {

@@ -100,7 +100,7 @@ class NotificationState {
 
     fun deleteMultiple(ids: Set<Long>) {
         if (ids.isEmpty()) return
-        if (notificationList.removeAll { it.id in ids }) {
+        if (notificationList.removeAll { item ->  item.id in ids }) {
             incrementRevision()
         }
     }
@@ -118,7 +118,7 @@ class NotificationState {
     }
 
     fun delete(id: Long) {
-        if (notificationList.removeAll { it.id == id }) {
+        if (notificationList.removeAll { item ->  item.id == id }) {
             incrementRevision()
         }
     }
@@ -137,7 +137,7 @@ class NotificationState {
     }
 
     private inline fun updateSingle(id: Long, transform: (Notification) -> Notification) {
-        val index = notificationList.indexOfFirst { it.id == id }
+        val index = notificationList.indexOfFirst { item ->  item.id == id }
         if (index < 0) return
         val current = notificationList[index]
         val updated = transform(current)
@@ -152,7 +152,7 @@ class NotificationState {
     }
 
     fun upsert(notification: Notification) {
-        val index = notificationList.indexOfFirst { it.id == notification.id }
+        val index = notificationList.indexOfFirst { item ->  item.id == notification.id }
         if (index >= 0) {
             if (notificationList[index] != notification) {
                 notificationList[index] = notification
@@ -171,7 +171,7 @@ class NotificationState {
 
     fun findByRequestId(requestId: String): Notification? {
         val targetId = RequestNotificationFactory.notificationIdFor(requestId)
-        return notificationList.firstOrNull { it.id == targetId }
+        return notificationList.firstOrNull { item ->  item.id == targetId }
     }
 
     fun ignoreBanner(id: Long) {

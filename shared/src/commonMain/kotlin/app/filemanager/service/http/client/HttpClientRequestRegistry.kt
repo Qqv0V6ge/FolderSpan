@@ -88,7 +88,7 @@ internal class HttpClientRequestRegistry {
 
         val (job, batchId) = mutex.withLock {
             val entry = requestsById.remove(trimmedId) ?: return false
-            entry.batchId?.let { removeFromBatch(it, trimmedId) }
+            entry.batchId?.let { item ->  removeFromBatch(item, trimmedId) }
             entry.job to entry.batchId
         }
 
@@ -142,18 +142,18 @@ internal class HttpClientRequestRegistry {
             val token = ++nextToken
 
             val existing = requestsById.remove(idToUse)
-            existing?.batchId?.let { removeFromBatch(it, idToUse) }
+            existing?.batchId?.let { item ->  removeFromBatch(item, idToUse) }
 
             requestsById[idToUse] = Entry(token = token, job = job, batchId = batchId)
-            batchId?.trim()?.takeIf { it.isNotEmpty() }?.let { trimmedBatchId ->
+            batchId?.trim()?.takeIf { item ->  item.isNotEmpty() }?.let { trimmedBatchId ->
                 requestIdsByBatch.getOrPut(trimmedBatchId) { mutableSetOf() }.add(idToUse)
             }
 
             RegisterResult(
                 registration = Registration(requestId = idToUse, token = token),
                 replacedJob = existing?.job,
-                replacedCancellation = existing?.let {
-                    HttpClientRequestCancelledException(idToUse, it.batchId, "Replaced by a new request")
+                replacedCancellation = existing?.let { item ->
+                    HttpClientRequestCancelledException(idToUse, item.batchId, "Replaced by a new request")
                 },
             )
         }
@@ -165,7 +165,7 @@ internal class HttpClientRequestRegistry {
             if (entry.token != registration.token) return
 
             requestsById.remove(registration.requestId)
-            entry.batchId?.let { removeFromBatch(it, registration.requestId) }
+            entry.batchId?.let { item ->  removeFromBatch(item, registration.requestId) }
         }
     }
 

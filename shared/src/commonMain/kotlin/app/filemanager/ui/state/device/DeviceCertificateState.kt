@@ -83,7 +83,7 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
      * 通过 token 获取对应的设备ID
      */
     fun getDeviceIdByToken(token: String): String? {
-        return deviceTokens.entries.firstOrNull { it.value == token }?.key
+        return deviceTokens.entries.firstOrNull { item ->  item.value == token }?.key
     }
 
     /**
@@ -92,7 +92,7 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
     fun removeToken(token: String) {
         permissions.remove(token)
         // 反查并清理 deviceId -> token 的映射（若存在）
-        val deviceId = deviceTokens.entries.firstOrNull { it.value == token }?.key
+        val deviceId = deviceTokens.entries.firstOrNull { item ->  item.value == token }?.key
         if (deviceId != null) {
             deviceTokens.remove(deviceId)
         }
@@ -135,25 +135,25 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
         }
 
         val normalizedPath = normalizePermissionPath(path)
-        val firstOrNull = rolePermissions.firstOrNull {
+        val firstOrNull = rolePermissions.firstOrNull { item ->
             val permissionStatus = mapOf(
-                "read" to it.read,
-                "write" to it.write,
-                "remove" to it.remove,
-                "rename" to it.rename,
+                "read" to item.read,
+                "write" to item.write,
+                "remove" to item.remove,
+                "rename" to item.rename,
             )[permission] ?: false
 
             if (!permissionStatus) {
                 return@firstOrNull false
             }
 
-            val permissionPath = normalizePermissionPath(it.path ?: "")
+            val permissionPath = normalizePermissionPath(item.path ?: "")
             if (permissionPath.isEmpty()) {
                 return@firstOrNull false
             }
 
             normalizedPath == permissionPath ||
-                (it.useAll == true && normalizedPath.contains(permissionPath))
+                (item.useAll == true && normalizedPath.contains(permissionPath))
         }
 
         return firstOrNull == null

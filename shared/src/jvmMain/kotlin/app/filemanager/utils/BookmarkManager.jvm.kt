@@ -13,13 +13,13 @@ actual object BookmarkManager : KoinComponent {
 
     actual fun getBookmarks(): List<DrawerBookmark> {
         // 从数据库中读取所有书签
-        val allBookmarks = database.fileBookmarkQueries.selectAll().executeAsList().map { it.toDrawerBookmark() }
+        val allBookmarks = database.fileBookmarkQueries.selectAll().executeAsList().map { item ->  item.toDrawerBookmark() }
 
         // 如果数据库中没有书签，则初始化默认书签
         if (allBookmarks.isEmpty()) {
             initializeDefaultBookmarks()
             // 重新从数据库读取
-            return database.fileBookmarkQueries.selectAll().executeAsList().map { it.toDrawerBookmark() }
+            return database.fileBookmarkQueries.selectAll().executeAsList().map { item ->  item.toDrawerBookmark() }
         }
 
         return allBookmarks
@@ -79,7 +79,7 @@ actual object BookmarkManager : KoinComponent {
         return try {
             // 获取当前书签以保持原有的 sort 值
             val existingBookmark = database.fileBookmarkQueries.selectAll().executeAsList()
-                .find { it.id == id } ?: return Result.failure(Exception("书签不存在"))
+                .find { item ->  item.id == id } ?: return Result.failure(Exception("书签不存在"))
 
             database.fileBookmarkQueries.updateById(
                 id = id,

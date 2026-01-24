@@ -6,7 +6,7 @@ import app.filemanager.db.FileFilter
 object VerificationUtils {
     fun folder(text: String, fileInfos: List<FileSimpleInfo>, ignoreName: List<String> = emptyList()): Pair<Boolean, String> {
         val nameRegex = "[\\\\/:*?\"<>|]".toRegex()
-        val filter = fileInfos.filter { if (ignoreName.contains(it.name)) false else it.name == text }
+        val filter = fileInfos.filter { item ->  if (ignoreName.contains(item.name)) false else item.name == text }
         return if (filter.isNotEmpty()) {
             Pair(true, "“$text”，已存在了。换个名称试试吧！")
         } else if (nameRegex.find(text) != null) {
@@ -18,7 +18,7 @@ object VerificationUtils {
 
     fun file(text: String, fileInfos: List<FileSimpleInfo>, ignoreName: List<String> = emptyList()): Pair<Boolean, String> {
         val nameRegex = "[\\\\/:*?\"<>|]".toRegex()
-        val filter = fileInfos.filter { if (ignoreName.contains(it.name)) false else it.name == text }
+        val filter = fileInfos.filter { item ->  if (ignoreName.contains(item.name)) false else item.name == text }
         return if (text.isEmpty()) {
             Pair(true, "名称不能为空")
         } else if (filter.isNotEmpty()) {
@@ -31,7 +31,7 @@ object VerificationUtils {
     }
 
     fun filterType(text: String, filterFileTypes: List<FileFilter>): Pair<Boolean, String> {
-        val filter = filterFileTypes.filter { it.name == text }
+        val filter = filterFileTypes.filter { item ->  item.name == text }
         return if (filter.isNotEmpty()) {
             Pair(true, "“$text”，已存在了。换个名称试试吧！")
         } else {
@@ -40,7 +40,7 @@ object VerificationUtils {
     }
 
     fun filterExtensions(text: String, extensions: List<String>): Pair<Boolean, String> {
-        val filter = extensions.filter { it.replaceFirst(".", "") == text.replaceFirst(".", "") }
+        val filter = extensions.filter { item ->  item.replaceFirst(".", "") == text.replaceFirst(".", "") }
         return if (filter.isNotEmpty()) {
             Pair(true, "“$text”，已存在了。换个名称试试吧！")
         } else {

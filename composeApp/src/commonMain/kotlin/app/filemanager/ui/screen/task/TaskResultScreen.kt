@@ -39,7 +39,7 @@ class TaskResultScreen(
         val taskState = koinInject<TaskState>()
 
         val revision = taskState.revision
-        val currentTask = remember(revision) { taskState.tasks.firstOrNull { it.key == task.key } }
+        val currentTask = remember(revision) { taskState.tasks.firstOrNull { item ->  item.key == task.key } }
         val displayTask = currentTask ?: task
 
         // 搜索框用于输入目录

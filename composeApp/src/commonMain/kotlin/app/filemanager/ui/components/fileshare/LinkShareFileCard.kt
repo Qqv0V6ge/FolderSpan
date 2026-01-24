@@ -345,13 +345,13 @@ fun FileShareLinkCard(
                     Text("复制")
                 }
                 Spacer(Modifier.weight(1f))
-                FilledIconToggleButton(checked = showAddress, onCheckedChange = {
-                    showAddress = it
+                FilledIconToggleButton(checked = showAddress, onCheckedChange = { item ->
+                    showAddress = item
                 }) {
                     Icon(Icons.Default.MoreVert, null)
                 }
-                FilledIconToggleButton(checked = showSettings, onCheckedChange = {
-                    showSettings = it
+                FilledIconToggleButton(checked = showSettings, onCheckedChange = { item ->
+                    showSettings = item
                 }) {
                     Icon(Icons.Default.Settings, null)
                 }

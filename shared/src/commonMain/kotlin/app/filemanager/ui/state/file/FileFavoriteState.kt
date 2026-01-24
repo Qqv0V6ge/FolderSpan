@@ -75,8 +75,8 @@ class FileFavoriteState : KoinComponent {
                 .queryByPathProtocol(path, FileProtocol.Local)
                 .executeAsOneOrNullAwait()
 
-            favorite?.let {
-                database.fileFavoriteQueries.deleteById(it).awaitDatabaseReady()
+            favorite?.let { item ->
+                database.fileFavoriteQueries.deleteById(item).awaitDatabaseReady()
             }
         }
         // 更新缓存
@@ -109,7 +109,7 @@ class FileFavoriteState : KoinComponent {
         database.fileFavoriteQueries.updateIsFixedById(!favorite.isFixed, favorite.id)
             .awaitDatabaseReady()
         favorites[index] = favorite.copy(isFixed = !favorite.isFixed)
-        favorites.sortByDescending { it.isFixed }
+        favorites.sortByDescending { item ->  item.isFixed }
     }
 
     suspend fun delete(favorite: FileFavorite) {

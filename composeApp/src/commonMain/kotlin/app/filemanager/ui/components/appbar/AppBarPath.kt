@@ -48,7 +48,7 @@ fun AppBarPath() {
     fun splitPath(value: String): List<String> {
         if (value.isBlank()) return emptyList()
         return if (deskType is Share) {
-            value.split(pathSeparator).filter { it.isNotBlank() }
+            value.split(pathSeparator).filter { item ->  item.isNotBlank() }
         } else {
             runCatching { value.parsePath() }.getOrDefault(emptyList())
         }
@@ -96,9 +96,9 @@ fun AppBarPath() {
                             fileState.updatePath(newPath)
                         }
                     },
-                    onSelected = {
+                    onSelected = { selectedPath ->
                         scope.launch(Dispatchers.Default) {
-                            fileState.updatePath(it)
+                            fileState.updatePath(selectedPath)
                         }
                     }
                 )
@@ -220,8 +220,8 @@ fun PathSwitch(
         val fileAndFolder = fileState.getFileAndFolder(path)
         if (fileAndFolder.isSuccess) {
             fileInfos = (fileAndFolder.getOrNull() ?: emptyList())
-                .filter { it.isDirectory }
-                .filter { it.isHidden == fileFilterState.isHideFile.value }
+                .filter { item ->  item.isDirectory }
+                .filter { item ->  item.isHidden == fileFilterState.isHideFile.value }
                 .sortedWith(NaturalOrderComparator())
         }
     }
@@ -233,7 +233,7 @@ fun PathSwitch(
     }
 
     // 尝试按路径命中书签：命中后替换显示名称，并准备左侧图标
-    val matchedBookmark = fileBookMarkState.bookmarks.firstOrNull { it.path == fullPath }
+    val matchedBookmark = fileBookMarkState.bookmarks.firstOrNull { item ->  item.path == fullPath }
     var displayName = name
     if (matchedBookmark?.name != null) {
         displayName = "${matchedBookmark.name}(${name})"

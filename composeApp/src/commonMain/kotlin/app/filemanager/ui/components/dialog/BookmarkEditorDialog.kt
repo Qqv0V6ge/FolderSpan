@@ -38,7 +38,7 @@ fun BookmarkEditorDialog(
     var showFileSelector by remember { mutableStateOf(false) }
 
     val types = remember { enumValues<DrawerBookmarkType>().toList() }
-    val typeLabels = remember { types.associateWith { it.displayName() } }
+    val typeLabels = remember { types.associateWith { item ->  item.displayName() } }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -47,8 +47,8 @@ fun BookmarkEditorDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 TextField(
                     value = path,
-                    onValueChange = {
-                        path = it
+                    onValueChange = { item ->
+                        path = item
                         if (pathError) pathError = false
                     },
                     label = { Text("路径") },
@@ -70,8 +70,8 @@ fun BookmarkEditorDialog(
 
                 TextField(
                     value = name,
-                    onValueChange = {
-                        name = it
+                    onValueChange = { item ->
+                        name = item
                         if (nameError) nameError = false
                     },
                     label = { Text("名称") },
@@ -88,10 +88,10 @@ fun BookmarkEditorDialog(
                 }
 
                 EditableExposedDropdownMenu(
-                    options = types.map { typeLabels[it] ?: it.name },
+                    options = types.map { item ->  typeLabels[item] ?: item.name },
                     value = typeLabels[selectedType] ?: selectedType.name,
                     onValueChange = { label ->
-                        types.firstOrNull { typeLabels[it] == label }?.let { selectedType = it }
+                        types.firstOrNull { item ->  typeLabels[item] == label }?.let { item ->  selectedType = item }
                     },
                     label = { Text("类型") },
                     readOnly = true,
@@ -124,11 +124,11 @@ fun BookmarkEditorDialog(
             onDismiss = { showFileSelector = false },
             onConfirm = { file ->
                 showFileSelector = false
-                file?.let {
-                    path = it.path
+                file?.let { item ->
+                    path = item.path
                     pathError = false
                     if (name.isBlank()) {
-                        name = it.name.ifBlank { it.path }
+                        name = item.name.ifBlank { item.path }
                         nameError = false
                     }
                 }
@@ -154,7 +154,7 @@ fun PathSelectorDialog(
             FileSelector(
                 deskType = deskType,
                 openPath = openPath,
-                defaultCheckedFiles = selected?.let { listOf(it) } ?: emptyList(),
+                defaultCheckedFiles = selected?.let { item ->  listOf(item) } ?: emptyList(),
                 fileFilterTypes = arrayOf(FileFilterType.Folder),
                 onFilesSelected = { choices ->
                     selected = choices.lastOrNull()

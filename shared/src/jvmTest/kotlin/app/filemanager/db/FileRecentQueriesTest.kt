@@ -116,7 +116,7 @@ class FileRecentQueriesTest {
         }
 
         val all = database.fileRecentQueries.selectAll().executeAsListAwait()
-        val paths = all.map { it.path }.toSet()
+        val paths = all.map { item ->  item.path }.toSet()
         assertEquals(300, all.size)
         assertEquals(false, paths.contains("/file-0"))
         assertEquals(true, paths.contains("/file-300"))

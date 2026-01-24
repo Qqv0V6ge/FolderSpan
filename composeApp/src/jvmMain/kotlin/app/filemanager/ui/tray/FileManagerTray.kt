@@ -105,9 +105,9 @@ fun ApplicationScope.FileManagerTray(
         shouldConnect: Boolean = false
     ) {
         fun updateDeviceConnectType(deviceId: String, newConnectType: ConnectType) {
-            deviceState.devices.removeAll { it.id == deviceId }
-            val updatedDevices = deviceState.socketDevices.map {
-                if (it.id == deviceId) it.withCopy(connectType = newConnectType) else it
+            deviceState.devices.removeAll { item ->  item.id == deviceId }
+            val updatedDevices = deviceState.socketDevices.map { item ->
+                if (item.id == deviceId) item.withCopy(connectType = newConnectType) else item
             }
             deviceState.socketDevices.clear()
             deviceState.socketDevices.addAll(updatedDevices)
@@ -144,7 +144,7 @@ fun ApplicationScope.FileManagerTray(
                 }
             }
             Divider()
-            val connectedDevices = deviceState.socketDevices.filter { it.connectType == Connect }
+            val connectedDevices = deviceState.socketDevices.filter { item ->  item.connectType == Connect }
             SubMenu(label = "已连接设备(${connectedDevices.size})") {
                 if (connectedDevices.isEmpty()) {
                     Item(label = "暂无已连接设备", isEnabled = false)
@@ -153,15 +153,15 @@ fun ApplicationScope.FileManagerTray(
                         SubMenu(label = device.name) {
                             Item(label = "打开") {
                                 onOpenApp()
-                                deviceState.devices.firstOrNull { it.id == device.id }?.let {
-                                    fileState.updateDesk(FileProtocol.Device, it)
+                                deviceState.devices.firstOrNull { item ->  item.id == device.id }?.let { item ->
+                                    fileState.updateDesk(FileProtocol.Device, item)
                                 }
                             }
                             Item(label = "断开连接") {
                                 if (device.httpClient?.disconnect() == true) {
                                     updateDeviceStateAndConnect(device, UnConnect)
                                     deviceState.devices.remove(
-                                        deviceState.devices.firstOrNull { it.id == device.id }
+                                        deviceState.devices.firstOrNull { item ->  item.id == device.id }
                                     )
                                 }
                             }
@@ -169,7 +169,7 @@ fun ApplicationScope.FileManagerTray(
                     }
                 }
             }
-            val unconnectedDevices = deviceState.socketDevices.filter { it.connectType != Connect }
+            val unconnectedDevices = deviceState.socketDevices.filter { item ->  item.connectType != Connect }
             SubMenu(label = "未连接设备(${unconnectedDevices.size})") {
                 if (unconnectedDevices.isEmpty()) {
                     Item(label = "暂无未连接设备", isEnabled = false)

@@ -73,7 +73,7 @@ class BookmarkManageScreen : Screen {
         // 直接使用数据库中的 FileBookmark 数据
         val bookmarkItems = bookmarkState.bookmarks
         val bookmarkIds by remember {
-            derivedStateOf { bookmarkItems.map { it.id } }
+            derivedStateOf { bookmarkItems.map { item ->  item.id } }
         }
         LaunchedEffect(bookmarkIds) {
             val existingIds = bookmarkIds.toSet()
@@ -83,9 +83,9 @@ class BookmarkManageScreen : Screen {
             derivedStateOf {
                 val query = searchText.trim()
                 bookmarkItems
-                    .sortedBy { it.sort }
+                    .sortedBy { item ->  item.sort }
                     .filter { bookmark ->
-                        val matchesType = selectedType?.let { bookmark.type == it } ?: true
+                        val matchesType = selectedType?.let { item ->  bookmark.type == item } ?: true
                         val matchesQuery = if (query.isEmpty()) {
                             true
                         } else {
@@ -213,7 +213,7 @@ class BookmarkManageScreen : Screen {
             ) {
                 items(
                     items = if (isSortMode) bookmarkItems else filteredItems,
-                    key = { it.id },
+                    key = { item ->  item.id },
                 ) { bookmark ->
                     ReorderableItem(reorderableLazyListState, key = bookmark.id) {
                         BookmarkListItem(
@@ -301,7 +301,7 @@ class BookmarkManageScreen : Screen {
                 ) {
                     TextField(
                         value = searchText,
-                        onValueChange = { searchText = it },
+                        onValueChange = { item ->  searchText = item },
                         label = { Text("搜索书签") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()

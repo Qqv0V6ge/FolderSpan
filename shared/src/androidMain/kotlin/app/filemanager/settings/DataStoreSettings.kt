@@ -30,7 +30,7 @@ class DataStoreSettings(private val context: Context, private val aead: Aead) : 
 
     override fun clear() {
         runBlocking {
-            dataStore.edit { it.clear() }
+            dataStore.edit { item ->  item.clear() }
         }
     }
 
@@ -78,7 +78,7 @@ class DataStoreSettings(private val context: Context, private val aead: Aead) : 
         return runBlocking {
             val prefKey = stringPreferencesKey(key)
             dataStore.data.map { preferences ->
-                preferences[prefKey]?.let { decrypt(it) } ?: defaultValue
+                preferences[prefKey]?.let { item ->  decrypt(item) } ?: defaultValue
             }.first()
         }
     }
@@ -87,7 +87,7 @@ class DataStoreSettings(private val context: Context, private val aead: Aead) : 
         return runBlocking {
             val prefKey = stringPreferencesKey(key)
             dataStore.data.map { preferences ->
-                preferences[prefKey]?.let { decrypt(it) }
+                preferences[prefKey]?.let { item ->  decrypt(item) }
             }.first()
         }
     }
@@ -142,7 +142,7 @@ class DataStoreSettings(private val context: Context, private val aead: Aead) : 
     override val keys: Set<String>
         get() = runBlocking {
             dataStore.data.map { preferences ->
-                preferences.asMap().keys.map { it.name }.toSet()
+                preferences.asMap().keys.map { item ->  item.name }.toSet()
             }.first()
         }
 

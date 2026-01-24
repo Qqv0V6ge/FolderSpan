@@ -82,7 +82,7 @@ actual object PathUtils {
         suspend fun walk(current: String) {
             val result = getFileAndFolder(current)
             emit(result)
-            val children = result.getOrNull().orEmpty().filter { it.isDirectory }
+            val children = result.getOrNull().orEmpty().filter { item ->  item.isDirectory }
             for (child in children) {
                 walk(child.path)
             }
