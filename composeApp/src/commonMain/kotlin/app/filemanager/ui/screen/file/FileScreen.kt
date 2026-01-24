@@ -146,7 +146,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         state = lazyGridState,
         floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
     ) {
-        items(files, key = { it.path }) {
+        items(files, key = { "${it.protocol}:${it.protocolId}:${it.path}" }) {
             val isSelected = fileState.checkedFileSimpleInfo.contains(it)
             FileCard(
                 file = it,
