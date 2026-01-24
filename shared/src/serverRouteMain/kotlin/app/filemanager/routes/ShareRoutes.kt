@@ -431,7 +431,7 @@ fun Route.shareRoutes(): KoinComponent {
                             call.respondProtobuf(
                                 ShareRequestPollResponse(
                                     status = FileShareStatus.REJECTED,
-                                    message = "已关闭未保存设备分享"
+                                    message = "对方已关闭陌生设备连接"
                                 )
                             )
                             return@post
