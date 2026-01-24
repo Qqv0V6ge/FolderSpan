@@ -29,7 +29,14 @@ class HttpRouteClientManager : KoinComponent {
     lateinit var fileRouteClient: FileRouteClient
     lateinit var pathRouteClient: PathRouteClient
 
-    // 共享的 HttpClient 实例
+    /**
+     * 创建配置好的 HttpClient 实例
+     *
+     * @param baseUrl 服务器基础 URL
+     * @param token 可选的认证令牌，用于 Bearer 鉴权
+     * @param onCancelConnect 当收到 401 未授权响应时的回调函数
+     * @return 配置好的 HttpClient 实例，包含 Protobuf 序列化和鉴权拦截器
+     */
     @OptIn(ExperimentalSerializationApi::class)
     private fun createHttpClient(
         baseUrl: String,
@@ -62,13 +69,26 @@ class HttpRouteClientManager : KoinComponent {
     // 外部取消连接/鉴权失效回调
     private var cancelConnectCallback: (() -> Unit)? = null
 
-    // 提供给外部设置的回调方法（例如 UI 通知或清理逻辑）
+    /**
+     * 设置取消连接时的外部回调函数
+     *
+     * @param callback 取消连接时执行的回调，可用于 UI 通知或业务逻辑清理
+     * @return 当前 HttpRouteClientManager 实例，支持链式调用
+     */
     fun onCancelConnect(callback: () -> Unit): HttpRouteClientManager {
         cancelConnectCallback = callback
         return this
     }
 
-    // 内部触发的回调封装：先执行外部回调，再进行默认清理
+    /**
+     * 处理取消连接的内部逻辑
+     *
+     * 先调用外部设置的回调函数，然后执行默认清理操作：
+     * - 从已连接设备列表中移除该设备
+     * - 更新设备连接状态为未连接
+     * - 清空认证令牌和 httpClient 引用
+     * - 关闭共享的 HttpClient 实例
+     */
     private fun handleCancelConnect() {
         try {
             cancelConnectCallback?.invoke()
@@ -93,6 +113,18 @@ class HttpRouteClientManager : KoinComponent {
         }
     }
 
+    /**
+     * 连接到指定设备
+     *
+     * 执行流程：
+     * 1. 创建临时客户端获取认证令牌
+     * 2. 使用令牌创建带鉴权的 HttpClient
+     * 3. 更新设备连接状态
+     * 4. 初始化各路由客户端（设备、书签、文件、路径）
+     *
+     * @param connectDevice 要连接的设备信息
+     * @throws Exception 当连接失败或认证失败时抛出异常
+     */
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun connect(connectDevice: SocketDevice) {
         val baseUrl = "http://${connectDevice.host.replace("[", "").replace("]", "")}:${connectDevice.port}"
@@ -137,6 +169,11 @@ class HttpRouteClientManager : KoinComponent {
         pathRouteClient = PathRouteClient(sharedHttpClient, this)
     }
 
+    /**
+     * 断开当前连接
+     *
+     * @return 始终返回 true 表示断开操作已执行
+     */
     fun disconnect(): Boolean {
         // 通知外部取消（用于清理 UI 状态、停止心跳等）
         runCatching { cancelConnectCallback?.invoke() }
@@ -145,14 +182,34 @@ class HttpRouteClientManager : KoinComponent {
         return true
     }
 
+    /**
+     * 取消指定的请求
+     *
+     * @param requestId 要取消的请求 ID
+     * @param reason 取消原因，默认为"取消请求"
+     * @return 是否成功取消该请求
+     */
     suspend fun cancelRequest(requestId: String, reason: String = "取消请求"): Boolean {
         return requestRegistry.cancelRequest(requestId, reason)
     }
 
+    /**
+     * 取消指定批次的所有请求
+     *
+     * @param batchId 批次 ID
+     * @param reason 取消原因，默认为"取消请求批次"
+     * @return 成功取消的请求数量
+     */
     suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int {
         return requestRegistry.cancelBatch(batchId, reason)
     }
 
+    /**
+     * 取消所有正在进行的请求
+     *
+     * @param reason 取消原因，默认为"取消所有请求"
+     * @return 成功取消的请求总数
+     */
     suspend fun cancelAllRequests(reason: String = "取消所有请求"): Int {
         return requestRegistry.cancelAll(reason)
     }

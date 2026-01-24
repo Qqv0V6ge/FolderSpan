@@ -98,8 +98,20 @@ class HttpShareRouteClientManager : KoinComponent {
     }
 
     /**
-     * 发起共享连接，向远端请求令牌，并在获批后创建带鉴权的 HttpClient。
-     * @return Pair(连接结果类型, token)
+     * 发起共享连接，向远端请求令牌，并在获批后创建带鉴权的 HttpClient
+     *
+     * 执行流程：
+     * 1. 向服务器发送连接请求获取认证令牌
+     * 2. 根据 action 决定操作类型：查看或自动保存
+     * 3. 如果是自动保存，执行文件传输并发送通知后断开连接
+     * 4. 如果是查看模式，将共享连接添加到桌面
+     *
+     * @param connectDevice 要连接的设备信息
+     * @param requestId 可选的请求 ID，用于追踪
+     * @param batchId 可选的批次 ID，用于批量操作追踪
+     * @param action 操作类型：查看、保存、自动保存或拒绝
+     * @param savePath 保存路径，仅在保存模式下使用
+     * @throws Exception 当连接失败、认证失败或传输失败时抛出异常
      */
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun share(
@@ -204,6 +216,18 @@ class HttpShareRouteClientManager : KoinComponent {
         val message: String?
     )
 
+    /**
+     * 解析自动保存路径
+     *
+     * 优先级：
+     * 1. 使用传入的 preferredPath（如果非空）
+     * 2. 从数据库中读取该设备上次保存的路径
+     * 3. 默认使用用户主目录
+     *
+     * @param deviceId 设备 ID
+     * @param preferredPath 首选保存路径
+     * @return 解析后的保存路径
+     */
     private suspend fun resolveAutoSavePath(deviceId: String, preferredPath: String?): String {
         val trimmedPreferred = preferredPath?.trim().orEmpty()
         if (trimmedPreferred.isNotEmpty()) {
@@ -213,9 +237,19 @@ class HttpShareRouteClientManager : KoinComponent {
             .executeAsOneOrNullAwait()
             ?.path
             .orEmpty()
-        return if (cachedPath.isNotBlank()) cachedPath else PathUtils.getHomePath()
+        return cachedPath.ifBlank { PathUtils.getHomePath() }
     }
 
+    /**
+     * 执行自动保存传输
+     *
+     * 获取共享列表中的所有文件，并依次复制到本地保存路径。
+     * 为每个文件创建任务并注册处理器，完成后根据结果更新任务状态。
+     *
+     * @param connectDevice 连接的设备信息
+     * @param savePath 保存目标路径
+     * @return AutoSaveResult 包含成功状态和错误信息
+     */
     private suspend fun runAutoSaveTransfers(
         connectDevice: SocketDevice,
         savePath: String
@@ -265,7 +299,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 }.getOrElse { failure ->
                     Result.failure(failure)
                 }
-                if (result.isSuccess && result.getOrDefault(false) == true) {
+                if (result.isSuccess && result.getOrDefault(false)) {
                     taskState.delete(task)
                 } else {
                     taskState.updateStatus(task, StatusEnum.FAILURE)
@@ -278,7 +312,7 @@ class HttpShareRouteClientManager : KoinComponent {
         }
 
         val results = resultDeferreds.awaitAll()
-        val failureCount = results.count { item ->  item.isFailure || item.getOrDefault(false) != true }
+        val failureCount = results.count { item -> item.isFailure || !item.getOrDefault(false) }
         return if (failureCount == 0) {
             AutoSaveResult(true, null)
         } else {
@@ -286,6 +320,15 @@ class HttpShareRouteClientManager : KoinComponent {
         }
     }
 
+    /**
+     * 发送共享保存通知
+     *
+     * @param deviceName 设备名称
+     * @param savePath 保存路径
+     * @param isAutoSave 是否为自动保存
+     * @param success 操作是否成功
+     * @param errorMessage 错误信息（仅失败时）
+     */
     private fun postShareSaveNotification(
         deviceName: String,
         savePath: String,
@@ -315,6 +358,13 @@ class HttpShareRouteClientManager : KoinComponent {
         RequestNotificationDispatcher.post(notificationState, bundle)
     }
 
+    /**
+     * 发送共享查看模式连接通知
+     *
+     * @param deviceName 设备名称
+     * @param success 连接是否成功
+     * @param errorMessage 错误信息（仅失败时）
+     */
     private fun postShareViewNotification(
         deviceName: String,
         success: Boolean,
@@ -338,6 +388,14 @@ class HttpShareRouteClientManager : KoinComponent {
         RequestNotificationDispatcher.post(notificationState, bundle)
     }
 
+    /**
+     * 断开共享连接
+     *
+     * 向服务器发送断开通知并关闭 HttpClient。
+     * 采用异步方式执行，不阻塞调用者。
+     *
+     * @return 始终返回 true 表示断开操作已启动
+     */
     fun disconnect(): Boolean {
         LogKit.d("断开共享连接")
         if (::httpClient.isInitialized) {
@@ -352,14 +410,34 @@ class HttpShareRouteClientManager : KoinComponent {
         return true
     }
 
+    /**
+     * 取消指定的请求
+     *
+     * @param requestId 要取消的请求 ID
+     * @param reason 取消原因，默认为"取消请求"
+     * @return 是否成功取消该请求
+     */
     suspend fun cancelRequest(requestId: String, reason: String = "取消请求"): Boolean {
         return requestRegistry.cancelRequest(requestId, reason)
     }
 
+    /**
+     * 取消指定批次的所有请求
+     *
+     * @param batchId 批次 ID
+     * @param reason 取消原因，默认为"取消请求批次"
+     * @return 成功取消的请求数量
+     */
     suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int {
         return requestRegistry.cancelBatch(batchId, reason)
     }
 
+    /**
+     * 取消所有正在进行的请求
+     *
+     * @param reason 取消原因，默认为"取消所有请求"
+     * @return 成功取消的请求总数
+     */
     suspend fun cancelAllRequests(reason: String = "取消所有请求"): Int {
         return requestRegistry.cancelAll(reason)
     }
@@ -367,8 +445,12 @@ class HttpShareRouteClientManager : KoinComponent {
     // ------------ 共享列表 / 遍历 API ------------
 
     /**
-     * 获取共享路径下的文件/文件夹列表（一次性返回）。
+     * 获取共享路径下的文件/文件夹列表（一次性返回）
+     *
      * @param path 共享路径（如 "/" 或 "/Movies"）
+     * @param requestId 可选的请求 ID，用于追踪
+     * @param batchId 可选的批次 ID，用于批量操作追踪
+     * @param replyCallback 回调函数，接收文件列表结果
      */
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun getList(
@@ -424,8 +506,15 @@ class HttpShareRouteClientManager : KoinComponent {
     }
 
     /**
-     * 遍历共享路径，服务端分批流式返回加密二进制数据。
+     * 遍历共享路径，服务端分批流式返回加密二进制数据
+     *
+     * 使用流式传输逐批接收文件信息，适合大量文件的场景。
+     * 每批数据经过解密和反序列化后通过 Flow 返回。
+     *
      * @param path 共享路径
+     * @param requestId 可选的请求 ID，用于追踪
+     * @param batchId 可选的批次 ID，用于批量操作追踪
+     * @return Flow<Result<List<FileSimpleInfo>>> 文件信息流
      */
     @OptIn(ExperimentalSerializationApi::class)
     fun traversePath(
@@ -506,7 +595,16 @@ class HttpShareRouteClientManager : KoinComponent {
     // ------------ 复制辅助（共享 -> 本地） ------------
 
     /**
-     * 读取远端共享文件的字节区间（闭区间 [startOffset, endOffset)）。
+     * 读取远端共享文件的字节区间
+     *
+     * 从服务器读取指定文件的指定字节范围，返回解密后的数据。
+     *
+     * @param path 文件路径
+     * @param startOffset 起始偏移量（包含）
+     * @param endOffset 结束偏移量（不包含）
+     * @param requestId 可选的请求 ID，用于追踪
+     * @param batchId 可选的批次 ID，用于批量操作追踪
+     * @return Result<ByteArray> 包含读取到的字节数据
      */
     @OptIn(ExperimentalSerializationApi::class)
     private suspend fun readBytes(
@@ -537,9 +635,19 @@ class HttpShareRouteClientManager : KoinComponent {
     }
 
     /**
-     * 从共享源复制到本地目标。
-     * - 文件：按分片并发拉取并写入本地
-     * - 文件夹：先拉取结构，创建目录，再并发复制文件
+     * 从共享源复制文件或文件夹到本地目标
+     *
+     * 处理逻辑：
+     * - 单文件：按分片并发拉取并写入本地
+     * - 空文件夹：直接创建目录
+     * - 非空文件夹：先遍历获取结构，创建目录树，再并发复制所有文件
+     *
+     * 支持任务暂停/取消，并将操作记录到历史数据库。
+     *
+     * @param task 任务对象，用于进度跟踪
+     * @param srcFileSimpleInfo 源文件信息
+     * @param destFileSimpleInfo 目标文件信息
+     * @return Result<Boolean> 复制是否成功
      */
     suspend fun copyFile(
         task: Task,
@@ -759,8 +867,17 @@ class HttpShareRouteClientManager : KoinComponent {
     }
 
     /**
-     * 复制单个文件（支持目录模式下的子文件）。
+     * 复制单个文件（支持目录模式下的子文件）
+     *
      * 采用分片读取 + 本地随机写入的方式，分片大小复用 HttpRouteClientManager.MAX_LENGTH。
+     * 使用信号量限制并发数，支持进度回调和速度统计。
+     *
+     * @param task 任务对象，用于进度跟踪
+     * @param srcFileSimpleInfo 源文件根路径信息
+     * @param destFileSimpleInfo 目标文件根路径信息
+     * @param fileSimpleInfo 要复制的文件信息（相对路径）
+     * @param onProgress 可选的进度回调函数，参数为 (当前块数, 总块数)
+     * @return Result<Boolean> 写入是否成功
      */
     private suspend fun writeBytes(
         task: Task,
