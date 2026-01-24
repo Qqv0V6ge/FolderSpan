@@ -15,7 +15,7 @@ actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
     return try {
         shareWithNavigator(data)
         true
-    } catch (e: dynamic) {
+    } catch (_: Throwable) {
         false
     }
 }

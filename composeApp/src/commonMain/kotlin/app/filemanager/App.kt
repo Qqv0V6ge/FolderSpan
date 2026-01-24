@@ -8,25 +8,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import app.filemanager.data.main.DeviceType
+import app.filemanager.crash.installPlatformCrashHandler
 import app.filemanager.notification.NotificationDeepLinkHandler
 import app.filemanager.notification.initializeNotifications
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
+import app.filemanager.ui.components.crash.CrashBoundary
 import app.filemanager.ui.effects.OnAppResumeEffect
+import app.filemanager.ui.screen.crash.CrashScreen
 import app.filemanager.ui.screen.main.MainScreen
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.ColorSchemes
+import app.filemanager.ui.state.main.CrashState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.NotificationState
+import app.filemanager.ui.state.main.toScreenState
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.*
@@ -112,10 +118,18 @@ fun App(
     val mainState = koinInject<MainState>()
     val notificationState = koinInject<NotificationState>()
     val fileShareState = koinInject<FileShareState>()
+    val crashState = koinInject<CrashState>()
     val settings = createSettings()
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
+    val crashInfo by crashState.crashInfo.collectAsState()
+    val restartToken by crashState.restartToken.collectAsState()
     var ignoreFirstResume by remember { mutableStateOf(true) }
+
+    LaunchedEffect(Unit) {
+        installPlatformCrashHandler { crashState.recordCrash(it) }
+    }
+
     FileManagerAppTheme {
         BoxWithConstraints(
             modifier = Modifier
@@ -125,11 +139,22 @@ fun App(
         ) {
             val windowSizeClass = calculateWindowSizeClass(maxWidth, maxHeight)
             mainState.windowSize = windowSizeClass
-            Box(modifier = Modifier.fillMaxSize()) {
-                MainScreen(windowSizeClass)
+            val crashScreenState = crashInfo?.toScreenState()
+            if (crashScreenState != null) {
+                CrashScreen(
+                    state = crashScreenState,
+                    onRestart = { crashState.requestRestart() }
+                )
+            } else {
+                key(restartToken) {
+                    CrashBoundary {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            MainScreen(windowSizeClass)
+                            overlayContent()
+                        }
+                    }
+                }
             }
-
-            overlayContent()
         }
     }
 

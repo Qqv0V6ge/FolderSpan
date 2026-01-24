@@ -26,6 +26,7 @@ val commonScreenModule = module {
     single { TaskState() }
     single { NotificationState() }
     single { DrawerState() }
+    single { CrashState(get()) }
     single { DeviceState() }
     single { NetworkState() }
     single { FileState() }

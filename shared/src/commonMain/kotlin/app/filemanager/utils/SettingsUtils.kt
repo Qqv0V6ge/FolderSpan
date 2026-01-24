@@ -37,6 +37,8 @@ object SettingsUtils {
     const val KEY_CRYPTO_KEY_ALGORITHM = "crypto.keyAlgorithm"
     const val KEY_CRYPTO_KEY_DIGEST_ALGORITHM = "crypto.keyDigestAlgorithm"
     const val KEY_CRYPTO_IV_SIZE = "crypto.ivSize"
+    const val KEY_LAST_CRASH = "app.lastCrash"
+    const val KEY_LAST_SESSION_FOREGROUND = "app.lastSessionForeground"
 
     private lateinit var settings: Settings
 
