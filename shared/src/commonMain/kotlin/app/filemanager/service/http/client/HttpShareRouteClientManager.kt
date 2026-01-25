@@ -173,6 +173,10 @@ class HttpShareRouteClientManager : KoinComponent {
             httpClient = createHttpClient(baseUrl, token)
             LogKit.i("共享连接建立成功: shareId=${connectDevice.id}")
 
+            val share = connectDevice.toShare(this)
+            deviceState.shares.add(share)
+            LogKit.i("共享连接建立成功，已加入桌面: shareId=${share.id}")
+
             if (shouldAutoSave) {
                 val autoSaveResult = runAutoSaveTransfers(connectDevice, resolvedSavePath)
                 postShareSaveNotification(
@@ -182,12 +186,12 @@ class HttpShareRouteClientManager : KoinComponent {
                     success = autoSaveResult.success,
                     errorMessage = autoSaveResult.message
                 )
+                if (disconnect()) {
+                    deviceState.shares.remove(share)
+                }
                 return
             }
 
-            val share = connectDevice.toShare(this)
-            deviceState.shares.add(share)
-            LogKit.i("共享连接建立成功，已加入桌面: shareId=${share.id}")
             fileState.updateDesk(FileProtocol.Share, share)
             postShareViewNotification(connectDevice.name, success = true, errorMessage = null)
         } catch (e: Exception) {
