@@ -6,25 +6,31 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.TimeoutException
+import app.filemanager.getSocketDevice
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.data.TraversePathRequest
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpShareRouteClientManager
+import app.filemanager.service.http.client.ShareNetworkRouteClient
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.Task
+import app.filemanager.ui.state.main.TaskState
+import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.io.IOException
 import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.math.min
 
 @Serializable
 enum class DeviceType(type: String) {
@@ -401,4 +407,124 @@ data class Share(
             Result.failure(e)
         }
     }
+}
+
+class ShareNetwork(
+    name: String,
+    baseUrl: String,
+    password: String = "",
+    userAgent: String = buildShareNetworkUserAgent(),
+) : Network(
+    name = name,
+    pathSeparator = "/",
+    protocol = PROTOCOL,
+    host = baseUrl.trimEnd('/'),
+    username = "",
+    password = password,
+), KoinComponent {
+    private val taskState: TaskState by inject()
+    private val client = ShareNetworkRouteClient(
+        baseUrl = host,
+        password = password,
+        userAgent = userAgent
+    )
+
+    val protocolId: String = buildProtocolId()
+    val baseUrl: String
+        get() = host
+
+    suspend fun getFileList(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<List<FileSimpleInfo>> {
+        return client.getList(path, requestId, batchId)
+            .map { entries -> tagEntries(entries) }
+    }
+
+    suspend fun downloadFile(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        destFileSimpleInfo: FileSimpleInfo,
+    ): Result<Boolean> {
+        if (srcFileSimpleInfo.isDirectory) {
+            return Result.failure(Exception("不支持下载文件夹"))
+        }
+        val cancellation = CancellationException("任务已取消")
+        suspend fun ensureRunning() {
+            if (!taskState.awaitIfPaused(task.key)) {
+                if (taskState.isTaskCancelled(task.key)) {
+                    throw cancellation
+                }
+            }
+            if (taskState.isTaskCancelled(task.key)) {
+                throw cancellation
+            }
+        }
+
+        if (srcFileSimpleInfo.size == 0L) {
+            taskState.putValue(task, "progressMax", "1")
+            taskState.putValue(task, "progressCur", "1")
+            return FileUtils.createFile(destFileSimpleInfo.path)
+        }
+
+        val maxChunkSize = HttpRouteClientManager.MAX_LENGTH
+        val totalChunks = maxOf(1, srcFileSimpleInfo.getChunkCount(maxChunkSize))
+        taskState.putValue(task, "progressMax", totalChunks.toString())
+        taskState.putValue(task, "progressCur", "0")
+        var lastChunk = 0
+
+        return try {
+            client.download(
+                path = srcFileSimpleInfo.path,
+                requestId = task.key.toString(),
+                onChunk = { chunk, offset, _ ->
+                    ensureRunning()
+                    val writeResult = FileUtils.writeBytes(destFileSimpleInfo.path, srcFileSimpleInfo.size, chunk, offset)
+                    if (writeResult.isFailure || writeResult.getOrDefault(false) != true) {
+                        return@download Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                    }
+                    val currentChunk = min(
+                        totalChunks,
+                        ((offset + chunk.size + maxChunkSize - 1) / maxChunkSize).toInt()
+                    )
+                    if (currentChunk != lastChunk) {
+                        lastChunk = currentChunk
+                        taskState.putValue(task, "progressCur", currentChunk.toString())
+                    }
+                    Result.success(Unit)
+                }
+            )
+        } catch (e: CancellationException) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun cancelBatch(batchId: String, reason: String = "取消列表请求"): Int {
+        return client.cancelBatch(batchId, reason)
+    }
+
+    internal fun tagEntries(entries: List<FileSimpleInfo>): List<FileSimpleInfo> {
+        return entries.map { item ->
+            item.withCopy(
+                protocol = FileProtocol.Network,
+                protocolId = protocolId
+            )
+        }
+    }
+
+    companion object {
+        const val PROTOCOL = "LinkShare"
+    }
+}
+
+private fun buildShareNetworkUserAgent(): String {
+    val device = getSocketDevice()
+    val platformHint = when (device.type) {
+        DeviceType.Android -> "Android"
+        DeviceType.IOS -> "iPhone"
+        DeviceType.JVM -> "ktor"
+        DeviceType.JS -> "JavaScript"
+    }
+    return "FileManager/$platformHint (${device.name}; ${device.id})"
 }

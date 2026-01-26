@@ -28,11 +28,40 @@ enum class NetworkProtocol {
     WebDav,
 }
 
-data class Network(
+open class Network(
     override val name: String,
     override val pathSeparator: String,
-    val protocol: String,
-    val host: String,
-    val username: String,
-    val password: String
-) : DiskBase()
+    open val protocol: String,
+    open val host: String,
+    open val username: String,
+    open val password: String
+) : DiskBase() {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is Network) return false
+        return name == other.name &&
+            pathSeparator == other.pathSeparator &&
+            protocol == other.protocol &&
+            host == other.host &&
+            username == other.username &&
+            password == other.password
+    }
+
+    override fun hashCode(): Int {
+        var result = name.hashCode()
+        result = 31 * result + pathSeparator.hashCode()
+        result = 31 * result + protocol.hashCode()
+        result = 31 * result + host.hashCode()
+        result = 31 * result + username.hashCode()
+        result = 31 * result + password.hashCode()
+        return result
+    }
+
+    override fun toString(): String {
+        return "Network(name=$name, pathSeparator=$pathSeparator, protocol=$protocol, host=$host, username=$username, password=$password)"
+    }
+}
+
+fun Network.buildProtocolId(): String {
+    return "network:$protocol:$host:$username"
+}

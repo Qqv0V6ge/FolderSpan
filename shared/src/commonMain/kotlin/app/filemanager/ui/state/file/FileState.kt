@@ -12,6 +12,8 @@ import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.Share
+import app.filemanager.data.main.ShareNetwork
+import app.filemanager.data.main.buildProtocolId
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.pathLevel
@@ -35,7 +37,7 @@ internal fun buildDiskPathKey(desk: DiskBase): String = when (desk) {
     is Local -> "local"
     is Device -> "device:${desk.id}"
     is Share -> "share:${desk.id}"
-    is Network -> "network:${desk.protocol}:${desk.host}:${desk.username}"
+    is Network -> desk.buildProtocolId()
     else -> "disk:${desk.name}"
 }
 
@@ -51,6 +53,7 @@ class FileState : KoinComponent {
     val fileBookmarkState: FileBookmarkState by inject()
     val fileFavoriteState: FileFavoriteState by inject()
     val deviceState: DeviceState by inject()
+    private val networkState: NetworkState by inject()
     private val settingsState: SettingsState by inject()
     private val mainState: MainState by inject()
     val mainScope = MainScope()
@@ -118,6 +121,9 @@ class FileState : KoinComponent {
             }
             is Share -> {
                 runCatching { desk.clientManager.cancelBatch(batchId, "取消列表请求") }
+            }
+            is ShareNetwork -> {
+                runCatching { desk.cancelBatch(batchId, "取消列表请求") }
             }
         }
     }
@@ -284,6 +290,7 @@ class FileState : KoinComponent {
                 is Local -> path.getFileAndFolder()
                 is Device -> desk.paths.getList(path, batchId = buildListRequestBatchId(desk))
                 is Share -> desk.getFileList(path, batchId = buildListRequestBatchId(desk))
+                is ShareNetwork -> desk.getFileList(path, batchId = buildListRequestBatchId(desk))
                 else -> Result.failure(EmptyDataException())
             }
         }
@@ -311,7 +318,7 @@ class FileState : KoinComponent {
                     checkedFileSimpleInfo.addAll(files.filter { item ->  item.path in _autoHighlightPaths.value })
                 }
 
-                if (files.isEmpty() && _deskType.value is Share) {
+                if (files.isEmpty() && (_deskType.value is Share || _deskType.value is ShareNetwork)) {
                     _exception.value = EmptyDataException()
                 }
             }
@@ -352,6 +359,7 @@ class FileState : KoinComponent {
                 }
                 is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
                 is Share -> listOf(PathInfo("/", 0L, 0L))
+                is ShareNetwork -> listOf(PathInfo("/", 0L, 0L))
                 else -> listOf()
             }
         }
@@ -907,9 +915,27 @@ class FileState : KoinComponent {
                         share.copyFile(task, srcFileSimpleInfo, destFileSimpleInfo)
                     }
 
-                    else -> Result.failure(Exception("复制失败"))
+                srcFileSimpleInfo.protocol == FileProtocol.Network && destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                    ensureRunningOrThrow()
+                    val shareNetwork = when (val desk = _deskType.value) {
+                        is ShareNetwork -> if (
+                            srcFileSimpleInfo.protocolId.isBlank() ||
+                            desk.buildProtocolId() == srcFileSimpleInfo.protocolId
+                        ) desk else null
+                        else -> null
+                    } ?: networkState.networks
+                        .filterIsInstance<ShareNetwork>()
+                        .firstOrNull { item ->  item.buildProtocolId() == srcFileSimpleInfo.protocolId }
+                    if (shareNetwork == null) {
+                        Result.failure(EmptyDataException())
+                    } else {
+                        shareNetwork.downloadFile(task, srcFileSimpleInfo, destFileSimpleInfo)
+                    }
                 }
+
+                else -> Result.failure(Exception("复制失败"))
             }
+        }
             if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
             if (taskState.isTaskCancelled(task.key)) throw cancellation
             result
