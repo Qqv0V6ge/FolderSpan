@@ -1,5 +1,6 @@
 package app.filemanager.ui.components.drawer
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -11,7 +12,9 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.http.server.SocketClientIPEnum
@@ -25,7 +28,6 @@ import app.filemanager.ui.screen.main.NotificationScreen
 import app.filemanager.ui.screen.settings.SettingsScreen
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.DrawerState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.TaskState
@@ -38,19 +40,16 @@ import org.koin.compose.koinInject
 @Composable
 fun AppDrawer() {
     val mainState = koinInject<MainState>()
-    val drawerState = koinInject<DrawerState>()
     val taskState = koinInject<TaskState>()
     val deviceState = koinInject<DeviceState>()
     val fileState = koinInject<FileState>()
     val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
 
-    val isExpandNetwork by drawerState.isExpandNetwork.collectAsState()
-
     val scope = rememberCoroutineScope()
     val revision = notificationState.revision
     val unreadCount = remember(revision) {
-        notificationState.notifications.count { item ->  !item.isRead && item.isRequestNotification() }
+        notificationState.notifications.count { item -> !item.isRead && item.isRequestNotification() }
     }
     val clipboardOpenState = rememberClipboardOpenState(fileState, scope)
 
@@ -110,27 +109,8 @@ fun AppDrawer() {
             // 展示文件共享服务状态
             item { AppDrawerFileShare() }
             item { AppDrawerShare() }
-// TODO 3.0版本
-//            item { HorizontalDivider() }
-//            item {
-//                AppDrawerItem(
-//                    "网络",
-//                    actions = {
-//                        Row {
-//                            Icon(Icons.Default.Add, null, Modifier)
-//                            Spacer(Modifier.width(8.dp))
-//                            Icon(
-//                                if (isExpandNetwork) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-//                                null,
-//                                Modifier.clip(RoundedCornerShape(25.dp))
-//                                    .clickable { drawerState.updateExpandNetwork(!isExpandNetwork) }
-//                            )
-//                        }
-//                    }
-//                ) {
-//                }
-//            }
-//            item { HorizontalDivider() }
+            item { AppDrawerNetwork() }
+            item { HorizontalDivider() }
         }
     }
 
@@ -144,7 +124,7 @@ fun AppDrawer() {
                 if (text.isEmpty()) {
                     Pair(true, "请输入IP地址 或 IP地址:端口")
                 } else {
-                    if (allIPAddresses.any { item ->  text.indexOf(item) == 0 }) {
+                    if (allIPAddresses.any { item -> text.indexOf(item) == 0 }) {
                         Pair(true, "禁止使用本地地址")
                     } else {
                         val regex = Regex(
