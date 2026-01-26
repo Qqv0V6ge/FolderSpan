@@ -7,13 +7,7 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
-import app.filemanager.data.main.Device
-import app.filemanager.data.main.DiskBase
-import app.filemanager.data.main.Local
-import app.filemanager.data.main.Network
-import app.filemanager.data.main.Share
-import app.filemanager.data.main.ShareNetwork
-import app.filemanager.data.main.buildProtocolId
+import app.filemanager.data.main.*
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.pathLevel
@@ -43,8 +37,8 @@ internal fun buildDiskPathKey(desk: DiskBase): String = when (desk) {
 
 // 优先使用显式覆盖路径，其次使用记忆路径。
 internal fun resolveRememberedPath(pathOverride: String?, rememberedPath: String?): String? {
-    val overridePath = pathOverride?.takeIf { item ->  item.isNotBlank() }
-    return overridePath ?: rememberedPath?.takeIf { item ->  item.isNotBlank() }
+    val overridePath = pathOverride?.takeIf { item -> item.isNotBlank() }
+    return overridePath ?: rememberedPath?.takeIf { item -> item.isNotBlank() }
 }
 
 class FileState : KoinComponent {
@@ -64,6 +58,7 @@ class FileState : KoinComponent {
         totalSpace = 0L,
         freeSpace = 0L
     )
+
     // 每个磁盘在当前会话中的最后路径缓存。
     private val lastPathsByDisk = mutableMapOf<String, String>()
 
@@ -72,6 +67,7 @@ class FileState : KoinComponent {
 
     private val _rootPath: MutableStateFlow<PathInfo> = MutableStateFlow(fallbackRootPath)
     val rootPath: StateFlow<PathInfo> = _rootPath
+
     // 更新根路径并刷新文件列表
     suspend fun updateRootPath(value: PathInfo) {
         _rootPath.value = value
@@ -80,8 +76,10 @@ class FileState : KoinComponent {
 
     private val _path: MutableStateFlow<String> = MutableStateFlow(homePath)
     val path: StateFlow<String> = _path
+
     // 更新当前路径并处理滚动位置缓存
     suspend fun updatePath(value: String) {
+        println("updatePath: $value")
         cancelListRequestsForDesk(_deskType.value)
         val oldPath = _path.value
         if (oldPath != value) {
@@ -119,9 +117,11 @@ class FileState : KoinComponent {
                     runCatching { manager.cancelBatch(batchId, "取消列表请求") }
                 }
             }
+
             is Share -> {
                 runCatching { desk.clientManager.cancelBatch(batchId, "取消列表请求") }
             }
+
             is ShareNetwork -> {
                 runCatching { desk.cancelBatch(batchId, "取消列表请求") }
             }
@@ -143,6 +143,7 @@ class FileState : KoinComponent {
 
     // 获取目录滚动位置
     fun getScrollPosition(path: String): FileScrollPosition? = scrollPositions[path]
+
     // 清理子路径的滚动位置缓存
     private fun clearScrollPositionsUnder(parentPath: String, separator: String) {
         if (scrollPositions.isEmpty()) return
@@ -195,6 +196,7 @@ class FileState : KoinComponent {
 
     private val _isCreateFolder: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isCreateFolder: StateFlow<Boolean> = _isCreateFolder
+
     // 更新新建文件夹开关
     fun updateCreateFolder(value: Boolean) {
         _isCreateFolder.value = value
@@ -202,6 +204,7 @@ class FileState : KoinComponent {
 
     private val _deskType: MutableStateFlow<DiskBase> = MutableStateFlow(Local())
     val deskType: StateFlow<DiskBase> = _deskType
+
     // 切换桌面类型并刷新路径与主题
     fun updateDesk(
         protocol: FileProtocol,
@@ -225,7 +228,7 @@ class FileState : KoinComponent {
                 val rootPaths = getRootPaths()
                 if (rootPaths.isNotEmpty()) {
                     val rootPath = if (rememberedPath != null) {
-                        rootPaths.firstOrNull { item ->  rememberedPath.startsWith(item.path) } ?: rootPaths.first()
+                        rootPaths.firstOrNull { item -> rememberedPath.startsWith(item.path) } ?: rootPaths.first()
                     } else {
                         rootPaths.first()
                     }
@@ -265,7 +268,13 @@ class FileState : KoinComponent {
                     return@withContext
                 }
 
-                val homeBookmark = fileBookmarkState.bookmarks.firstOrNull { item ->  item.type == DrawerBookmarkType.Home }
+                if (type is ShareNetwork) {
+                    updatePath("/")
+                    return@withContext
+                }
+
+                val homeBookmark =
+                    fileBookmarkState.bookmarks.firstOrNull { item -> item.type == DrawerBookmarkType.Home }
                 if (homeBookmark != null) {
                     updatePath(homeBookmark.path)
                 } else {
@@ -290,7 +299,7 @@ class FileState : KoinComponent {
                 is Local -> path.getFileAndFolder()
                 is Device -> desk.paths.getList(path, batchId = buildListRequestBatchId(desk))
                 is Share -> desk.getFileList(path, batchId = buildListRequestBatchId(desk))
-                is ShareNetwork -> desk.getFileList(path, batchId = buildListRequestBatchId(desk))
+                is ShareNetwork -> desk.getList(path, batchId = buildListRequestBatchId(desk))
                 else -> Result.failure(EmptyDataException())
             }
         }
@@ -310,12 +319,12 @@ class FileState : KoinComponent {
                 fileAndFolder.addAll(files)
 
                 mainScope.launch {
-                    runCatching { fileFavoriteState.loadFavoritesForCurrentFiles(files.map { item ->  item.path }) }
+                    runCatching { fileFavoriteState.loadFavoritesForCurrentFiles(files.map { item -> item.path }) }
                 }
 
                 if (_autoHighlightPaths.value.isNotEmpty()) {
                     checkedFileSimpleInfo.clear()
-                    checkedFileSimpleInfo.addAll(files.filter { item ->  item.path in _autoHighlightPaths.value })
+                    checkedFileSimpleInfo.addAll(files.filter { item -> item.path in _autoHighlightPaths.value })
                 }
 
                 if (files.isEmpty() && (_deskType.value is Share || _deskType.value is ShareNetwork)) {
@@ -341,8 +350,8 @@ class FileState : KoinComponent {
     // 判断当前根路径是否仍是启动阶段的占位值
     private fun isFallbackRootPath(current: PathInfo): Boolean {
         return current.path == fallbackRootPath.path &&
-            current.totalSpace == 0L &&
-            current.freeSpace == 0L
+                current.totalSpace == 0L &&
+                current.freeSpace == 0L
     }
 
     // 获取当前桌面的根路径列表
@@ -352,14 +361,16 @@ class FileState : KoinComponent {
                 is Local -> {
                     val roots = PathUtils.getRootPaths().getOrDefault(listOf())
                     if (roots.isNotEmpty() && isFallbackRootPath(_rootPath.value)) {
-                        val preferredRoot = roots.firstOrNull { item ->  item.path == fallbackRootPath.path } ?: roots.first()
+                        val preferredRoot =
+                            roots.firstOrNull { item -> item.path == fallbackRootPath.path } ?: roots.first()
                         _rootPath.value = preferredRoot
                     }
                     roots
                 }
+
                 is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
                 is Share -> listOf(PathInfo("/", 0L, 0L))
-                is ShareNetwork -> listOf(PathInfo("/", 0L, 0L))
+                is ShareNetwork -> desk.getRootPaths()
                 else -> listOf()
             }
         }
@@ -562,7 +573,7 @@ class FileState : KoinComponent {
                                 }
                             }
                             // traverse() 只会返回子项，补上目录本身（最后删除）
-                            if (fileInfos.none { item ->  item.path == deleteFileSimpleInfo.path }) {
+                            if (fileInfos.none { item -> item.path == deleteFileSimpleInfo.path }) {
                                 fileInfos.add(deleteFileSimpleInfo)
                                 progressMax++
                             }
@@ -599,8 +610,8 @@ class FileState : KoinComponent {
                         }
 
                         val sortedFiles = fileInfos
-                            .sortedWith(compareBy<FileSimpleInfo> { item ->  item.isDirectory }
-                                .thenByDescending { item ->  item.path.pathLevel() })
+                            .sortedWith(compareBy<FileSimpleInfo> { item -> item.isDirectory }
+                                .thenByDescending { item -> item.path.pathLevel() })
 
                         for (file in sortedFiles) {
                             if (!ensureRunning()) return@taskRun
@@ -646,7 +657,7 @@ class FileState : KoinComponent {
                                 files.first().path,
                             )
                             val deleteResults = withContext(Dispatchers.Default) {
-                                desk.files.delete(files.map { item ->  item.path })
+                                desk.files.delete(files.map { item -> item.path })
                             }
                             if (deleteResults.isSuccess) {
                                 val results = deleteResults.getOrDefault(listOf())
@@ -722,10 +733,10 @@ class FileState : KoinComponent {
                                                 }
                                             }
                                         }
-                                    }
+                                }
                             }
                             // traverse() 只会返回子项，补上目录本身（最后删除）
-                            if (fileInfos.none { item ->  item.path == deleteFileSimpleInfo.path }) {
+                            if (fileInfos.none { item -> item.path == deleteFileSimpleInfo.path }) {
                                 fileInfos.add(deleteFileSimpleInfo)
                                 progressMax++
                             }
@@ -764,8 +775,8 @@ class FileState : KoinComponent {
                         }
 
                         val sortedFiles = fileInfos
-                            .sortedWith(compareBy<FileSimpleInfo> { item ->  item.isDirectory }
-                                .thenByDescending { item ->  item.path.pathLevel() })
+                            .sortedWith(compareBy<FileSimpleInfo> { item -> item.isDirectory }
+                                .thenByDescending { item -> item.path.pathLevel() })
 
                         for (chunk in sortedFiles.chunked(50)) {
                             val filter = chunk.filter { file ->
@@ -828,14 +839,14 @@ class FileState : KoinComponent {
     fun applyAutoHighlight(files: Collection<FileSimpleInfo>) {
         checkedFileSimpleInfo.clear()
         checkedFileSimpleInfo.addAll(files)
-        _autoHighlightPaths.value = files.map { item ->  item.path }.toSet()
+        _autoHighlightPaths.value = files.map { item -> item.path }.toSet()
     }
 
     // 清除自动高亮并返回是否发生清理
     fun clearAutoHighlightIfNeeded(): Boolean {
         val autoPaths = _autoHighlightPaths.value
         if (autoPaths.isEmpty()) return false
-        checkedFileSimpleInfo.removeAll { item ->  item.path in autoPaths }
+        checkedFileSimpleInfo.removeAll { item -> item.path in autoPaths }
         _autoHighlightPaths.value = emptySet()
         return true
     }
@@ -849,6 +860,7 @@ class FileState : KoinComponent {
     // 是否在复制文件
     private val _isPasteCopyFile: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isPasteCopyFile: StateFlow<Boolean> = _isPasteCopyFile
+
     // 标记进入复制粘贴模式
     fun copyFile() {
         _isPasteCopyFile.value = true
@@ -861,6 +873,7 @@ class FileState : KoinComponent {
         destFileSimpleInfo: FileSimpleInfo
     ): Result<Boolean> {
         val cancellation = CancellationException("任务已取消")
+
         // 校验任务暂停/取消状态
         suspend fun ensureRunningOrThrow() {
             if (!taskState.awaitIfPaused(task.key)) {
@@ -883,59 +896,61 @@ class FileState : KoinComponent {
                         ensureRunningOrThrow()
                         var device: Device? = null
                         if (srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Device) {
-                            device = deviceState.devices.firstOrNull { item ->  item.id == destFileSimpleInfo.protocolId }
+                            device =
+                                deviceState.devices.firstOrNull { item -> item.id == destFileSimpleInfo.protocolId }
                         }
                         if (
                             (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Local) ||
                             (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Device)
                         ) {
-                            device = deviceState.devices.firstOrNull { item ->  item.id == srcFileSimpleInfo.protocolId }
+                            device = deviceState.devices.firstOrNull { item -> item.id == srcFileSimpleInfo.protocolId }
                         }
 
-                    if (device == null) {
-                        Result.failure(EmptyDataException())
-                    } else {
-                        device.files.copy(task, srcFileSimpleInfo, destFileSimpleInfo)
+                        if (device == null) {
+                            Result.failure(EmptyDataException())
+                        } else {
+                            device.files.copy(task, srcFileSimpleInfo, destFileSimpleInfo)
+                        }
                     }
-                }
 
-                srcFileSimpleInfo.protocol == FileProtocol.SystemShare &&
-                    destFileSimpleInfo.protocol == FileProtocol.Local -> {
-                    ensureRunningOrThrow()
-                    srcFileSimpleInfo.copyToFile(task, destFileSimpleInfo.path, taskState)
-                }
+                    srcFileSimpleInfo.protocol == FileProtocol.SystemShare &&
+                            destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                        ensureRunningOrThrow()
+                        srcFileSimpleInfo.copyToFile(task, destFileSimpleInfo.path, taskState)
+                    }
 
-                srcFileSimpleInfo.protocol == FileProtocol.Share && destFileSimpleInfo.protocol == FileProtocol.Local -> {
-                    ensureRunningOrThrow()
-                    val share: Share =
-                        deviceState.shares.firstOrNull { item ->  item.id == srcFileSimpleInfo.protocolId }
+                    srcFileSimpleInfo.protocol == FileProtocol.Share && destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                        ensureRunningOrThrow()
+                        val share: Share =
+                            deviceState.shares.firstOrNull { item -> item.id == srcFileSimpleInfo.protocolId }
                                 ?: return@withContext Result.failure(
                                     EmptyDataException()
                                 )
                         share.copyFile(task, srcFileSimpleInfo, destFileSimpleInfo)
                     }
 
-                srcFileSimpleInfo.protocol == FileProtocol.Network && destFileSimpleInfo.protocol == FileProtocol.Local -> {
-                    ensureRunningOrThrow()
-                    val shareNetwork = when (val desk = _deskType.value) {
-                        is ShareNetwork -> if (
-                            srcFileSimpleInfo.protocolId.isBlank() ||
-                            desk.buildProtocolId() == srcFileSimpleInfo.protocolId
-                        ) desk else null
-                        else -> null
-                    } ?: networkState.networks
-                        .filterIsInstance<ShareNetwork>()
-                        .firstOrNull { item ->  item.buildProtocolId() == srcFileSimpleInfo.protocolId }
-                    if (shareNetwork == null) {
-                        Result.failure(EmptyDataException())
-                    } else {
-                        shareNetwork.downloadFile(task, srcFileSimpleInfo, destFileSimpleInfo)
-                    }
-                }
+                    srcFileSimpleInfo.protocol == FileProtocol.Network && destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                        ensureRunningOrThrow()
+                        val shareNetwork = when (val desk = _deskType.value) {
+                            is ShareNetwork -> if (
+                                srcFileSimpleInfo.protocolId.isBlank() ||
+                                desk.buildProtocolId() == srcFileSimpleInfo.protocolId
+                            ) desk else null
 
-                else -> Result.failure(Exception("复制失败"))
+                            else -> null
+                        } ?: networkState.networks
+                            .filterIsInstance<ShareNetwork>()
+                            .firstOrNull { item -> item.buildProtocolId() == srcFileSimpleInfo.protocolId }
+                        if (shareNetwork == null) {
+                            Result.failure(EmptyDataException())
+                        } else {
+                            shareNetwork.downloadFile(task, srcFileSimpleInfo, destFileSimpleInfo)
+                        }
+                    }
+
+                    else -> Result.failure(Exception("复制失败"))
+                }
             }
-        }
             if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
             if (taskState.isTaskCancelled(task.key)) throw cancellation
             result
@@ -960,7 +975,7 @@ class FileState : KoinComponent {
             )
         )
         // 等待对话框关闭，使用 first 替代 while 循环
-        fileOperationState.isWarningOperationDialog.first { item ->  !item }
+        fileOperationState.isWarningOperationDialog.first { item -> !item }
         if (fileOperationState.files.isEmpty()) return
 
         val fileOperations = mutableListOf<Pair<FileSimpleInfo, FileSimpleInfo>>()
@@ -1003,10 +1018,10 @@ class FileState : KoinComponent {
                                     item.name.replace(item.mineType, "")
                                 }
                             }
-                            .map { item ->  fileNameRegex.find(item) }
-                            .filter { item ->  item != null }
-                            .map { item ->  item!!.value }
-                            .sortedByDescending { item ->  item }
+                            .map { item -> fileNameRegex.find(item) }
+                            .filter { item -> item != null }
+                            .map { item -> item!!.value }
+                            .sortedByDescending { item -> item }
                             .toSet()
 
                         // 只存在一个文件
@@ -1094,6 +1109,7 @@ class FileState : KoinComponent {
     // 是否在移动文件
     private val _isPasteMoveFile: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isPasteMoveFile: StateFlow<Boolean> = _isPasteMoveFile
+
     // 标记进入移动粘贴模式
     fun moveFile() {
         _isPasteMoveFile.value = true
@@ -1113,7 +1129,7 @@ class FileState : KoinComponent {
             )
         )
         // 等待对话框关闭，使用 first 替代 while 循环
-        fileOperationState.isWarningOperationDialog.first { item ->  !item }
+        fileOperationState.isWarningOperationDialog.first { item -> !item }
         if (fileOperationState.files.isEmpty()) return
 
         val fileOperations = mutableListOf<Pair<FileSimpleInfo, FileSimpleInfo>>()
@@ -1156,10 +1172,10 @@ class FileState : KoinComponent {
                                     item.name.replace(item.mineType, "")
                                 }
                             }
-                            .map { item ->  fileNameRegex.find(item) }
-                            .filter { item ->  item != null }
-                            .map { item ->  item!!.value }
-                            .sortedByDescending { item ->  item }
+                            .map { item -> fileNameRegex.find(item) }
+                            .filter { item -> item != null }
+                            .map { item -> item!!.value }
+                            .sortedByDescending { item -> item }
                             .toSet()
 
                         // 只存在一个文件
@@ -1250,6 +1266,7 @@ class FileState : KoinComponent {
 
     private val _isRenameFile: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isRenameFile: StateFlow<Boolean> = _isRenameFile
+
     // 切换重命名对话框状态
     fun updateRenameFile(status: Boolean) {
         _isRenameFile.value = status
@@ -1257,6 +1274,7 @@ class FileState : KoinComponent {
 
     private val _isViewFile: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isViewFile: StateFlow<Boolean> = _isViewFile
+
     // 切换查看信息对话框状态
     fun updateViewFile(status: Boolean) {
         _isViewFile.value = status
@@ -1270,6 +1288,7 @@ class FileState : KoinComponent {
 
     private val _fileInfo: MutableStateFlow<FileSimpleInfo?> = MutableStateFlow(null)
     val fileInfo: StateFlow<FileSimpleInfo?> = _fileInfo
+
     // 更新当前文件信息对象
     fun updateFileInfo(data: FileSimpleInfo?) {
         _fileInfo.value = data
@@ -1387,12 +1406,12 @@ class FileState : KoinComponent {
             // 文件夹 to 文件夹
             val isConflictFolder = srcFileInfo.isDirectory && destFileInfo.isDirectory && (
                     srcFileInfo.name == destFileInfo.name ||
-                            fileAndFolders.any { item ->  item.name == srcFileInfo.name }
+                            fileAndFolders.any { item -> item.name == srcFileInfo.name }
                     )
             // 文件 to 文件夹
             val isConflictFileFolder = !srcFileInfo.isDirectory && destFileInfo.isDirectory && (
                     srcFileInfo.name == destFileInfo.name ||
-                            fileAndFolders.any { item ->  item.name == srcFileInfo.name }
+                            fileAndFolders.any { item -> item.name == srcFileInfo.name }
                     )
             // 文件 to 文件
             val isConflictFile =
@@ -1406,7 +1425,7 @@ class FileState : KoinComponent {
                     isConflict = isConflict,
                     src = srcFileInfo,
                     dest = if (isConflict)
-                        fileAndFolders.first { item ->  item.name == srcFileInfo.name }
+                        fileAndFolders.first { item -> item.name == srcFileInfo.name }
                     else
                         destFileInfo,
                 )
@@ -1417,7 +1436,7 @@ class FileState : KoinComponent {
             clear()
             addAll(fileOperations)
         }
-        return fileOperations.any { item ->  item.isConflict }
+        return fileOperations.any { item -> item.isConflict }
     }
 
     // 遍历路径并返回文件流
@@ -1439,6 +1458,7 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> FileUtils.getFile(path)
                 is Device -> desk.files.get(path)
+                is ShareNetwork -> desk.getFile(path)
                 else -> Result.failure(Exception("获取失败"))
             }
         }

@@ -21,9 +21,9 @@ import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
-import io.ktor.client.plugins.HttpRequestTimeoutException
-import kotlinx.coroutines.CompletableDeferred
+import io.ktor.client.plugins.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.io.IOException
@@ -433,13 +433,19 @@ class ShareNetwork(
     val baseUrl: String
         get() = host
 
-    suspend fun getFileList(
+    fun getRootPaths(): List<PathInfo> = listOf(PathInfo("/", 0L, 0L))
+
+    suspend fun getList(
         path: String,
         requestId: String? = null,
         batchId: String? = null,
     ): Result<List<FileSimpleInfo>> {
         return client.getList(path, requestId, batchId)
             .map { entries -> tagEntries(entries) }
+    }
+
+    fun getFile(path: String): Result<FileSimpleInfo> {
+        return Result.success(FileSimpleInfo.pathFileSimpleInfo(path))
     }
 
     suspend fun downloadFile(
@@ -480,7 +486,8 @@ class ShareNetwork(
                 requestId = task.key.toString(),
                 onChunk = { chunk, offset, _ ->
                     ensureRunning()
-                    val writeResult = FileUtils.writeBytes(destFileSimpleInfo.path, srcFileSimpleInfo.size, chunk, offset)
+                    val writeResult =
+                        FileUtils.writeBytes(destFileSimpleInfo.path, srcFileSimpleInfo.size, chunk, offset)
                     if (writeResult.isFailure || writeResult.getOrDefault(false) != true) {
                         return@download Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
                     }
