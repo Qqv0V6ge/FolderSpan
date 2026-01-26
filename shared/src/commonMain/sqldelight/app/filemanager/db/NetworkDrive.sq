@@ -1,0 +1,34 @@
+CREATE TABLE NetworkDrive (
+    id              INTEGER NOT NULL CONSTRAINT NetworkDrive_pk PRIMARY KEY AUTOINCREMENT,
+    name            TEXT    NOT NULL,
+    protocol        TEXT    NOT NULL,
+    host            TEXT    NOT NULL,
+    username        TEXT    NOT NULL,
+    password        TEXT    NOT NULL,
+    pathSeparator   TEXT    NOT NULL
+);
+
+insert:
+INSERT INTO NetworkDrive (name, protocol, host, username, password, pathSeparator)
+VALUES (?, ?, ?, ?, ?, ?);
+
+selectAll:
+SELECT *
+FROM NetworkDrive;
+
+deleteById:
+DELETE FROM NetworkDrive
+WHERE id = ?;
+
+updateById:
+UPDATE NetworkDrive
+SET name = ?,
+    protocol = ?,
+    host = ?,
+    username = ?,
+    password = ?,
+    pathSeparator = ?
+WHERE id = ?;
+
+lastInsertRowId:
+SELECT last_insert_rowid();

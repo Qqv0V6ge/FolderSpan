@@ -2,15 +2,157 @@ package app.filemanager.ui.state.main
 
 import androidx.compose.runtime.mutableStateListOf
 import app.filemanager.data.main.Network
+import app.filemanager.data.main.NetworkEntry
+import app.filemanager.data.main.ShareNetwork
+import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.awaitDatabaseReady
+import app.filemanager.utils.executeAsListAwait
+import app.filemanager.utils.executeAsOneAwait
+import app.filemanager.utils.LogKit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-class NetworkState() {
+class NetworkState(private val database: FileManagerDatabase) {
     private val _isNetworkAdd: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isNetworkAdd: StateFlow<Boolean> = _isNetworkAdd
     fun updateNetworkAdd(value: Boolean) {
         _isNetworkAdd.value = value
     }
 
-    val networks = mutableStateListOf<Network>()
+    val entries = mutableStateListOf<NetworkEntry>()
+    val networks: List<Network>
+        get() = entries.map { item ->  item.network }
+
+    private var hasLoaded = false
+    private var nextSessionId = -1L
+
+    private fun nextSessionId(): Long = nextSessionId--
+
+    suspend fun loadPersisted() {
+        if (hasLoaded) return
+        hasLoaded = true
+        val saved = try {
+            withContext(Dispatchers.Default) {
+                database.networkDriveQueries.selectAll().executeAsListAwait()
+            }
+        } catch (e: Exception) {
+            LogKit.w("加载网络磁盘失败: ${e.message}")
+            return
+        }
+        if (saved.isEmpty()) return
+        val newItems = saved.map { item ->
+            val network = if (item.protocol == ShareNetwork.PROTOCOL) {
+                ShareNetwork(
+                    name = item.name,
+                    baseUrl = item.host,
+                    password = item.password
+                )
+            } else {
+                Network(
+                    name = item.name,
+                    pathSeparator = item.pathSeparator.ifBlank { "/" },
+                    protocol = item.protocol,
+                    host = item.host,
+                    username = item.username,
+                    password = item.password
+                )
+            }
+            NetworkEntry(
+                id = item.id,
+                network = network,
+                isPersisted = true
+            )
+        }
+        entries.addAll(newItems)
+    }
+
+    suspend fun addNetwork(network: Network, persist: Boolean) {
+        val entry = if (persist) {
+            val id = insertNetwork(network)
+            if (id != null) {
+                NetworkEntry(id = id, network = network, isPersisted = true)
+            } else {
+                NetworkEntry(id = nextSessionId(), network = network, isPersisted = false)
+            }
+        } else {
+            NetworkEntry(id = nextSessionId(), network = network, isPersisted = false)
+        }
+        entries.add(entry)
+    }
+
+    suspend fun updatePersisted(entry: NetworkEntry, persist: Boolean) {
+        val index = entries.indexOf(entry)
+        if (index < 0) return
+        if (entry.isPersisted == persist) return
+
+        val updated = if (persist) {
+            val id = insertNetwork(entry.network) ?: return
+            entry.copy(id = id, isPersisted = true)
+        } else {
+            deleteNetwork(entry)
+            entry.copy(id = nextSessionId(), isPersisted = false)
+        }
+        entries[index] = updated
+    }
+
+    suspend fun removeEntry(entry: NetworkEntry) {
+        if (entry.isPersisted) {
+            deleteNetwork(entry)
+        }
+        entries.remove(entry)
+    }
+
+    suspend fun updateEntry(entry: NetworkEntry, network: Network) {
+        val index = entries.indexOf(entry)
+        if (index < 0) return
+        if (entry.isPersisted) {
+            try {
+                withContext(Dispatchers.Default) {
+                    database.networkDriveQueries.updateById(
+                        name = network.name,
+                        protocol = network.protocol,
+                        host = network.host,
+                        username = network.username,
+                        password = network.password,
+                        pathSeparator = network.pathSeparator,
+                        id = entry.id
+                    ).awaitDatabaseReady()
+                }
+            } catch (e: Exception) {
+                LogKit.w("更新网络磁盘失败: ${e.message}")
+            }
+        }
+        entries[index] = entry.copy(network = network)
+    }
+
+    private suspend fun insertNetwork(network: Network): Long? {
+        return try {
+            withContext(Dispatchers.Default) {
+                database.networkDriveQueries.insert(
+                    name = network.name,
+                    protocol = network.protocol,
+                    host = network.host,
+                    username = network.username,
+                    password = network.password,
+                    pathSeparator = network.pathSeparator
+                ).awaitDatabaseReady()
+                database.networkDriveQueries.lastInsertRowId().executeAsOneAwait()
+            }
+        } catch (e: Exception) {
+            LogKit.w("保存网络磁盘失败: ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun deleteNetwork(entry: NetworkEntry) {
+        try {
+            withContext(Dispatchers.Default) {
+                database.networkDriveQueries.deleteById(entry.id).awaitDatabaseReady()
+            }
+        } catch (e: Exception) {
+            LogKit.w("删除网络磁盘失败: ${e.message}")
+        }
+    }
 }
