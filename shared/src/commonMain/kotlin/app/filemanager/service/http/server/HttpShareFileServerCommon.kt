@@ -294,7 +294,13 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
 
 
                     val parentFileSimpleInfo = files.second.find { item ->  urlPath.indexOf("/${item.name}") == 0 }
-                        ?: return@get call.respondRedirect("/", permanent = false)
+                    if (parentFileSimpleInfo == null) {
+                        if (call.isApiRequest()) {
+                            return@get call.respond(HttpStatusCode.NotFound, "路径不存在")
+                        } else {
+                            return@get call.respondRedirect("/", permanent = false)
+                        }
+                    }
 
                     val pathSegments = urlPath.parsePath()
                     val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
