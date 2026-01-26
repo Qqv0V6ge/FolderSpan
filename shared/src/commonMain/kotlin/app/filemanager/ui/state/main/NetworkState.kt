@@ -24,6 +24,9 @@ class NetworkState(private val database: FileManagerDatabase) {
     val entries = mutableStateListOf<NetworkEntry>()
     val networks: List<Network>
         get() = entries.map { item ->  item.network }
+    val connectedEntries = mutableStateListOf<NetworkEntry>()
+    val connectedNetworks: List<Network>
+        get() = connectedEntries.map { item ->  item.network }
 
     private var hasLoaded = false
     private var nextSessionId = -1L
@@ -65,6 +68,7 @@ class NetworkState(private val database: FileManagerDatabase) {
                 isPersisted = true
             )
         }
+        println("newItems = $newItems")
         entries.addAll(newItems)
     }
 
@@ -82,6 +86,22 @@ class NetworkState(private val database: FileManagerDatabase) {
         entries.add(entry)
     }
 
+    fun connectEntry(entry: NetworkEntry) {
+        if (connectedEntries.any { item ->  item.network == entry.network }) return
+        connectedEntries.add(entry)
+    }
+
+    private fun updateConnectedEntry(oldEntry: NetworkEntry, newEntry: NetworkEntry) {
+        val index = connectedEntries.indexOfFirst { item ->  item.id == oldEntry.id }
+        if (index >= 0) {
+            connectedEntries[index] = newEntry
+        }
+    }
+
+    private fun removeConnectedEntry(entry: NetworkEntry) {
+        connectedEntries.removeAll { item ->  item.id == entry.id }
+    }
+
     suspend fun updatePersisted(entry: NetworkEntry, persist: Boolean) {
         val index = entries.indexOf(entry)
         if (index < 0) return
@@ -95,6 +115,7 @@ class NetworkState(private val database: FileManagerDatabase) {
             entry.copy(id = nextSessionId(), isPersisted = false)
         }
         entries[index] = updated
+        updateConnectedEntry(entry, updated)
     }
 
     suspend fun removeEntry(entry: NetworkEntry) {
@@ -102,6 +123,7 @@ class NetworkState(private val database: FileManagerDatabase) {
             deleteNetwork(entry)
         }
         entries.remove(entry)
+        removeConnectedEntry(entry)
     }
 
     suspend fun updateEntry(entry: NetworkEntry, network: Network) {
@@ -124,7 +146,9 @@ class NetworkState(private val database: FileManagerDatabase) {
                 LogKit.w("更新网络磁盘失败: ${e.message}")
             }
         }
-        entries[index] = entry.copy(network = network)
+        val updated = entry.copy(network = network)
+        entries[index] = updated
+        updateConnectedEntry(entry, updated)
     }
 
     private suspend fun insertNetwork(network: Network): Long? {

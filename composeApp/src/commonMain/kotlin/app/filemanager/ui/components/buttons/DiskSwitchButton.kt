@@ -37,9 +37,6 @@ fun DiskSwitchButton(
 
     val devices = deviceState.devices
     val shares = deviceState.shares
-    LaunchedEffect(Unit) {
-        networkState.loadPersisted()
-    }
 
     if (
         devices.isEmpty() &&

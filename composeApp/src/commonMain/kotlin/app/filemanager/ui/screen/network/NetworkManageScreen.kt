@@ -1,5 +1,6 @@
 package app.filemanager.ui.screen.network
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +53,7 @@ class NetworkManageScreen : Screen {
         val fileState = koinInject<FileState>()
         val scope = rememberCoroutineScope()
 
+        var pendingConnect by remember { mutableStateOf<NetworkEntry?>(null) }
         var pendingDelete by remember { mutableStateOf<NetworkEntry?>(null) }
         val entries = networkState.entries
         LaunchedEffect(Unit) {
@@ -79,11 +81,15 @@ class NetworkManageScreen : Screen {
                 items(entries) { entry ->
                     val network = entry.network
                     val protocolLabel = formatProtocolLabel(network)
+                    val typeLabel = "网络设备"
                     val statusLabel = if (entry.isPersisted) "已保存" else "未保存"
                     ListItem(
                         headlineContent = { Text(network.name) },
                         supportingContent = {
-                            Text("协议: $protocolLabel  主机: ${network.host}  用户: ${network.username}  $statusLabel")
+                            Text(
+                                "协议类型: $protocolLabel  类型: $typeLabel  " +
+                                    "主机: ${network.host}  用户: ${network.username}  $statusLabel"
+                            )
                         },
                         trailingContent = {
                             Row {
@@ -108,9 +114,35 @@ class NetworkManageScreen : Screen {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
+                            .clickable {
+                                pendingConnect = entry
+                            }
                     )
                 }
             }
+        }
+
+        if (pendingConnect != null) {
+            val entry = pendingConnect!!
+            AlertDialog(
+                onDismissRequest = { pendingConnect = null },
+                title = { Text("连接网络设备") },
+                text = { Text("是否连接 \"${entry.network.name}\"？") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingConnect = null
+                        networkState.connectEntry(entry)
+                        navigator.pop()
+                    }) {
+                        Text("连接")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingConnect = null }) {
+                        Text("取消")
+                    }
+                }
+            )
         }
 
         if (pendingDelete != null) {
