@@ -2,8 +2,10 @@ package app.filemanager.ui.screen.main
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -193,80 +195,87 @@ data class NotificationDetailScreen(
                 modifier = Modifier
                     .padding(paddingValues)
                     .fillMaxSize()
-                    .padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(24.dp)
                 ) {
-                    val iconColor = when (notification.type) {
-                        NotificationType.Info -> colorScheme.primary
-                        NotificationType.Warning -> colorScheme.tertiary
-                        NotificationType.Error -> colorScheme.error
-                        NotificationType.Success -> colorScheme.primary
-                        NotificationType.Promotion -> colorScheme.secondary
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        val iconColor = when (notification.type) {
+                            NotificationType.Info -> colorScheme.primary
+                            NotificationType.Warning -> colorScheme.tertiary
+                            NotificationType.Error -> colorScheme.error
+                            NotificationType.Success -> colorScheme.primary
+                            NotificationType.Promotion -> colorScheme.secondary
+                        }
+
+                        Surface(
+                            modifier = Modifier.size(72.dp),
+                            shape = CircleShape,
+                            color = iconColor.copy(alpha = 0.15f)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Icon(
+                                    imageVector = notification.getIcon(),
+                                    contentDescription = null,
+                                    tint = iconColor,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                            }
+                        }
+
+                        Column {
+                            if (notification.category.isNotEmpty()) {
+                                Text(
+                                    text = notification.category,
+                                    style = typography.labelLarge,
+                                    color = colorScheme.primary
+                                )
+                            }
+                            Text(
+                                text = notification.timestamp.timestampToAdaptiveDateTime(),
+                                style = typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
+
+                    Text(
+                        text = notification.title,
+                        style = typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
+                    )
 
                     Surface(
-                        modifier = Modifier.size(72.dp),
-                        shape = CircleShape,
-                        color = iconColor.copy(alpha = 0.15f)
+                        color = colorScheme.surfaceContainerHighest,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            Icon(
-                                imageVector = notification.getIcon(),
-                                contentDescription = null,
-                                tint = iconColor,
-                                modifier = Modifier.size(40.dp)
-                            )
-                        }
-                    }
-
-                    Column {
-                        if (notification.category.isNotEmpty()) {
-                            Text(
-                                text = notification.category,
-                                style = typography.labelLarge,
-                                color = colorScheme.primary
-                            )
-                        }
                         Text(
-                            text = notification.timestamp.timestampToAdaptiveDateTime(),
-                            style = typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant
+                            text = buildNotificationMessage(notification, requestInfo, shareSavePath),
+                            style = typography.bodyLarge,
+                            modifier = Modifier.padding(16.dp)
                         )
                     }
                 }
-
-                Text(
-                    text = notification.title,
-                    style = typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Surface(
-                    color = colorScheme.surfaceContainerHighest,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = buildNotificationMessage(notification, requestInfo, shareSavePath),
-                        style = typography.bodyLarge,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-
-                Spacer(Modifier.weight(1f))
 
                 if (requestInfo != null) {
                     RequestActionRow(
                         requestInfo = requestInfo,
                         onAction = { info, action -> handleRequestAction(info, action) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 24.dp)
                     )
                 } else {
                     FilledTonalButton(
@@ -278,7 +287,9 @@ data class NotificationDetailScreen(
                             }
                             navigator.pop()
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 24.dp)
                     ) {
                         Icon(
                             if (notification.isRead) Icons.Default.Markunread else Icons.Default.Done,
