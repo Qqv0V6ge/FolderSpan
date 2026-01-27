@@ -28,6 +28,7 @@ import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileRecentState
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.HomeState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskType
 import app.filemanager.utils.VerificationUtils
@@ -40,18 +41,19 @@ import org.koin.compose.koinInject
 @Composable
 fun FileScreen(snackbarHostState: SnackbarHostState) {
     val fileState = koinInject<FileState>()
+    val homeState = koinInject<HomeState>()
     val path by fileState.path.collectAsState()
-    val autoHighlightPaths by fileState.autoHighlightPaths.collectAsState()
+    val autoHighlightPaths by homeState.autoHighlightPaths.collectAsState()
     val isLoading by fileState.isLoading.collectAsState()
     val exception by fileState.exception.collectAsState()
     val deskType by fileState.deskType.collectAsState()
-    val fileInfo by fileState.fileInfo.collectAsState()
-    val isRenameFile by fileState.isRenameFile.collectAsState()
-    val isViewFile by fileState.isViewFile.collectAsState()
-    val isRemoteOpenConfirmDialog by fileState.isRemoteOpenConfirmDialog.collectAsState()
-    val remoteOpenFile by fileState.remoteOpenFile.collectAsState()
-    val isDeviceDropUploadDialog by fileState.isDeviceDropUploadDialog.collectAsState()
-    val deviceDropUploadRequest by fileState.deviceDropUploadRequest.collectAsState()
+    val fileInfo by homeState.fileInfo.collectAsState()
+    val isRenameFile by homeState.isRenameFile.collectAsState()
+    val isViewFile by homeState.isViewFile.collectAsState()
+    val isRemoteOpenConfirmDialog by homeState.isRemoteOpenConfirmDialog.collectAsState()
+    val remoteOpenFile by homeState.remoteOpenFile.collectAsState()
+    val isDeviceDropUploadDialog by homeState.isDeviceDropUploadDialog.collectAsState()
+    val deviceDropUploadRequest by homeState.deviceDropUploadRequest.collectAsState()
 
     val fileFilterState = koinInject<FileFilterState>()
     val updateKey by fileFilterState.updateKey.collectAsState()
@@ -71,7 +73,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
     val displayEntries = if (isLoading && cachedEntries.isNotEmpty()) cachedEntries else currentEntries
     val files = fileFilterState.filter(displayEntries, updateKey)
-    val isSelectionMode = fileState.checkedFileSimpleInfo.isNotEmpty()
+    val isSelectionMode = homeState.checkedFileSimpleInfo.isNotEmpty()
     val hasFloatingActionButton = !isSelectionMode && deskType !is Share
 
     val scope = rememberCoroutineScope()
@@ -83,7 +85,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val hasEntries = displayEntries.isNotEmpty()
     val allEntriesHidden = hasEntries && displayEntries.all { item ->  item.isHidden }
 
-    LaunchedEffect(path, files.size, isLoading, autoHighlightPaths, fileState.checkedFileSimpleInfo.size) {
+    LaunchedEffect(path, files.size, isLoading, autoHighlightPaths, homeState.checkedFileSimpleInfo.size) {
         if (isLoading || files.isEmpty()) return@LaunchedEffect
         val highlightIndex = if (autoHighlightPaths.isNotEmpty()) {
             files.indexOfFirst { item ->  item.path in autoHighlightPaths }
@@ -112,6 +114,11 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
             .collect { (index, offset) ->
                 fileState.updateScrollPosition(path, index, offset)
             }
+    }
+
+    LaunchedEffect(currentEntries, isLoading, autoHighlightPaths) {
+        if (isLoading || autoHighlightPaths.isEmpty()) return@LaunchedEffect
+        homeState.syncAutoHighlightSelection(currentEntries)
     }
 
     LaunchedEffect(path, hasEntries, allEntriesHidden, isHideFile, userOverrideHideFile) {
@@ -150,7 +157,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
     ) {
         items(files, key = { item ->  "${item.protocol}:${item.protocolId}:${item.path}" }) { item ->
-            val isSelected = fileState.checkedFileSimpleInfo.contains(item)
+            val isSelected = homeState.checkedFileSimpleInfo.contains(item)
             FileCard(
                 file = item,
                 isSelected = isSelected,
@@ -158,17 +165,17 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 isFavorite = currentFavorites.contains(item.path),
                 modifier = Modifier,
                 onToggleSelect = {
-                    fileState.clearAutoHighlightIfNeeded()
-                    if (fileState.checkedFileSimpleInfo.contains(item)) {
-                        fileState.checkedFileSimpleInfo.remove(item)
+                    homeState.clearAutoHighlightIfNeeded()
+                    if (homeState.checkedFileSimpleInfo.contains(item)) {
+                        homeState.checkedFileSimpleInfo.remove(item)
                     } else {
-                        fileState.checkedFileSimpleInfo.add(item)
+                        homeState.checkedFileSimpleInfo.add(item)
                     }
                 },
                 onClick = {
-                    val clearedAutoHighlight = fileState.clearAutoHighlightIfNeeded()
-                    if (!clearedAutoHighlight && fileState.checkedFileSimpleInfo.contains(item)) {
-                        fileState.checkedFileSimpleInfo.remove(item)
+                    val clearedAutoHighlight = homeState.clearAutoHighlightIfNeeded()
+                    if (!clearedAutoHighlight && homeState.checkedFileSimpleInfo.contains(item)) {
+                        homeState.checkedFileSimpleInfo.remove(item)
                         return@FileCard
                     }
                     scope.launch(Dispatchers.Default) {
@@ -176,7 +183,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                         if (item.isDirectory) {
                             fileState.updatePath(item.path)
                         } else {
-                            fileState.openFile(item)
+                            homeState.openFile(item)
                         }
                     }
                 },
@@ -211,16 +218,16 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         FileRenameDialog(fileInfo!!, { item ->
             VerificationUtils.folder(item, fileState.fileAndFolder, listOf(fileInfo!!.name))
         }) { item ->
-            fileState.updateRenameFile(false)
+            homeState.updateRenameFile(false)
             if (item.isEmpty()) {
-                fileState.updateFileInfo(null)
+                homeState.updateFileInfo(null)
                 return@FileRenameDialog
             }
             scope.launch(Dispatchers.Default) {
                 fileState.rename(path, fileInfo!!.name, item)
                     .onSuccess {
                         fileFilterState.updateFilerKey()
-                        fileState.updateFileInfo(null)
+                        homeState.updateFileInfo(null)
                     }
                     .onFailure { throwable ->
                         snackbarHostState.showSnackbar(
@@ -234,15 +241,15 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
     if (isViewFile && fileInfo != null) {
         FileInfoDialog(fileInfo!!) {
-            fileState.updateFileInfo(null)
-            fileState.updateViewFile(false)
+            homeState.updateFileInfo(null)
+            homeState.updateViewFile(false)
         }
     }
 
     if (isRemoteOpenConfirmDialog && remoteOpenFile != null) {
         RemoteOpenConfirmDialog(
-            onConfirm = { dontShowAgain -> fileState.confirmRemoteOpen(dontShowAgain, true) },
-            onCancel = { dontShowAgain -> fileState.confirmRemoteOpen(dontShowAgain, false) }
+            onConfirm = { dontShowAgain -> homeState.confirmRemoteOpen(dontShowAgain, true) },
+            onCancel = { dontShowAgain -> homeState.confirmRemoteOpen(dontShowAgain, false) }
         )
     }
 
@@ -250,8 +257,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         DeviceDropUploadConfirmDialog(
             fileCount = deviceDropUploadRequest!!.sourcePaths.size,
             targetPath = deviceDropUploadRequest!!.targetPath,
-            onConfirm = { fileState.confirmDeviceDropUpload(true) },
-            onCancel = { fileState.confirmDeviceDropUpload(false) }
+            onConfirm = { homeState.confirmDeviceDropUpload(true) },
+            onCancel = { homeState.confirmDeviceDropUpload(false) }
         )
     }
 

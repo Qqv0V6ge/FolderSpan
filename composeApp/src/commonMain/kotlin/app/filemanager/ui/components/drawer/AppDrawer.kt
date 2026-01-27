@@ -1,20 +1,12 @@
 package app.filemanager.ui.components.drawer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.http.server.SocketClientIPEnum
@@ -27,10 +19,7 @@ import app.filemanager.ui.screen.file.share.FileShareSettingsScreen
 import app.filemanager.ui.screen.main.NotificationScreen
 import app.filemanager.ui.screen.settings.SettingsScreen
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.MainState
-import app.filemanager.ui.state.main.NotificationState
-import app.filemanager.ui.state.main.TaskState
+import app.filemanager.ui.state.main.*
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,6 +32,7 @@ fun AppDrawer() {
     val taskState = koinInject<TaskState>()
     val deviceState = koinInject<DeviceState>()
     val fileState = koinInject<FileState>()
+    val homeState = koinInject<HomeState>()
     val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
 
@@ -51,7 +41,7 @@ fun AppDrawer() {
     val unreadCount = remember(revision) {
         notificationState.notifications.count { item -> !item.isRead && item.isRequestNotification() }
     }
-    val clipboardOpenState = rememberClipboardOpenState(fileState, scope)
+    val clipboardOpenState = rememberClipboardOpenState(fileState, homeState, scope)
 
     ModalDrawerSheet {
         TopAppBar(

@@ -7,6 +7,7 @@ import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.Local
 import app.filemanager.di.initKoin
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.HomeState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.IosSecurityScopeStore
 import app.filemanager.utils.LogKit
@@ -30,6 +31,7 @@ fun handleIosDocumentOpen(url: NSURL?) {
     initKoin()
     val koin = KoinPlatformTools.defaultContext().get()
     val fileState = koin.get<FileState>()
+    val homeState = koin.get<HomeState>()
 
     openScope.launch {
         val home = PathUtils.getHomePath().trimEnd('/')
@@ -47,7 +49,7 @@ fun handleIosDocumentOpen(url: NSURL?) {
                 ?: PathInfo(home, 0, 0)
 
             fileState.updateRootPath(localRoot)
-            fileState.openPathWithHighlight(sourcePath)
+            homeState.openPathWithHighlight(sourcePath)
             return@launch
         }
 
@@ -59,7 +61,7 @@ fun handleIosDocumentOpen(url: NSURL?) {
             return@launch
         }
 
-        fileState.applyAutoHighlight(listOf(openedFileInfo))
+        homeState.applyAutoHighlight(listOf(openedFileInfo))
         fileState.updatePath(OPEN_IN_PLACE_ROOT)
         fileState.updateRootPath(PathInfo(OPEN_IN_PLACE_ROOT, 0, 0))
     }

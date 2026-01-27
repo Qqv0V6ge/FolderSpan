@@ -34,6 +34,7 @@ import app.filemanager.ui.screen.file.FileScreen
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileOperationState
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.HomeState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.Task
@@ -59,8 +60,9 @@ object HomeScreen : Screen {
         val editPath by mainState.isEditPath.collectAsState()
 
         val fileState = koinInject<FileState>()
+        val homeState = koinInject<HomeState>()
         val path by fileState.path.collectAsState()
-        val isCreateFolder by fileState.isCreateFolder.collectAsState()
+        val isCreateFolder by homeState.isCreateFolder.collectAsState()
         val deskType by fileState.deskType.collectAsState()
 
         val fileOperationState = koinInject<FileOperationState>()
@@ -72,9 +74,9 @@ object HomeScreen : Screen {
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = { HomeBottomBar(snackbarHostState) },
             floatingActionButton = {
-                if (fileState.checkedFileSimpleInfo.isEmpty() && deskType !is Share) {
+                if (homeState.checkedFileSimpleInfo.isEmpty() && deskType !is Share) {
                     ExtendedFloatingActionButton(
-                        onClick = { fileState.updateCreateFolder(true) },
+                        onClick = { homeState.updateCreateFolder(true) },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
                         text = { Text("新增") }
                     )
@@ -98,7 +100,7 @@ object HomeScreen : Screen {
                     }
                 },
                 onConfirm = { name, type ->
-                    fileState.updateCreateFolder(false)
+                    homeState.updateCreateFolder(false)
                     scope.launch(Dispatchers.Default) {
                         when (type) {
                             FileType.FOLDER -> {
@@ -132,7 +134,7 @@ object HomeScreen : Screen {
                     }
                 },
                 onCancel = {
-                    fileState.updateCreateFolder(false)
+                    homeState.updateCreateFolder(false)
                 }
             )
         }
@@ -145,10 +147,10 @@ object HomeScreen : Screen {
                     scope.launch(Dispatchers.Default) {
                         val target = fileState.getFile(item).getOrNull() ?: return@launch
                         if (target.isDirectory) {
-                            fileState.clearAutoHighlightIfNeeded()
+                            homeState.clearAutoHighlightIfNeeded()
                             fileState.updatePath(target.path)
                         } else {
-                            fileState.openPathWithHighlight(target.path)
+                            homeState.openPathWithHighlight(target.path)
                         }
                     }
                 }
@@ -197,12 +199,11 @@ object HomeScreen : Screen {
     fun HomeBottomBar(snackbarHostState: SnackbarHostState) {
         val scope = rememberCoroutineScope()
 
-        val fileOperationState = koinInject<FileOperationState>()
-
         val fileState = koinInject<FileState>()
+        val homeState = koinInject<HomeState>()
         val path by fileState.path.collectAsState()
-        val isPasteCopyFile by fileState.isPasteCopyFile.collectAsState()
-        val isPasteMoveFile by fileState.isPasteMoveFile.collectAsState()
+        val isPasteCopyFile by homeState.isPasteCopyFile.collectAsState()
+        val isPasteMoveFile by homeState.isPasteMoveFile.collectAsState()
         val deskType by fileState.deskType.collectAsState()
         val isShareType = deskType is Share
 
@@ -211,7 +212,7 @@ object HomeScreen : Screen {
 
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var showSelectedFilesSheet by remember { mutableStateOf(false) }
-        val selectedFiles = fileState.checkedFileSimpleInfo
+        val selectedFiles = homeState.checkedFileSimpleInfo
 
         LaunchedEffect(selectedFiles.size) {
             if (selectedFiles.isEmpty() && showSelectedFilesSheet) {
@@ -222,20 +223,20 @@ object HomeScreen : Screen {
             }
         }
 
-        if (fileState.checkedFileSimpleInfo.isNotEmpty()) {
+        if (homeState.checkedFileSimpleInfo.isNotEmpty()) {
             // 用户选择了分享文件，但是没有粘贴文件。
             if (
                 deskType is Local &&
-                fileState.checkedFileSimpleInfo.any { item ->
+                homeState.checkedFileSimpleInfo.any { item ->
                     item.protocol == FileProtocol.Share || item.protocol == FileProtocol.SystemShare
                 }
             ) {
                 BottomAppBar(
                     actions = {
                         IconButton({
-                            if (isPasteCopyFile) fileState.cancelCopyFile()
-                            if (isPasteMoveFile) fileState.cancelMoveFile()
-                            fileState.clearCheckedFiles()
+                            if (isPasteCopyFile) homeState.cancelCopyFile()
+                            if (isPasteMoveFile) homeState.cancelMoveFile()
+                            homeState.clearCheckedFiles()
                         }) {
                             Icon(Icons.Filled.Close, null)
                         }
@@ -245,10 +246,7 @@ object HomeScreen : Screen {
                             onClick = {
                                 scope.launch(Dispatchers.Default) {
                                     val fileSimpleInfo = fileState.getFile(path).getOrNull() ?: return@launch
-                                    fileState.pasteCopyFile(
-                                        fileSimpleInfo,
-                                        fileOperationState,
-                                    )
+                                    homeState.pasteCopyFile(fileSimpleInfo)
                                 }
                             },
                             containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
@@ -263,9 +261,9 @@ object HomeScreen : Screen {
 
             val files = fileFilterState.filter(fileState.fileAndFolder, updateKey)
             val isCheckedAll =
-                fileState.checkedFileSimpleInfo.size == files.count { item ->
-                    fileState.checkedFileSimpleInfo.contains(item)
-                } && fileState.checkedFileSimpleInfo.size == files.size
+                homeState.checkedFileSimpleInfo.size == files.count { item ->
+                    homeState.checkedFileSimpleInfo.contains(item)
+                } && homeState.checkedFileSimpleInfo.size == files.size
             val SelectionRowContainer: @Composable () -> Unit = {
                 Row(
                     modifier = Modifier.padding(16.dp),
@@ -277,11 +275,11 @@ object HomeScreen : Screen {
                             .toggleable(
                                 value = isCheckedAll,
                                 onValueChange = {
-                                    if (isPasteCopyFile) fileState.cancelCopyFile()
-                                    if (isPasteMoveFile) fileState.cancelMoveFile()
-                                    fileState.clearCheckedFiles()
+                                    if (isPasteCopyFile) homeState.cancelCopyFile()
+                                    if (isPasteMoveFile) homeState.cancelMoveFile()
+                                    homeState.clearCheckedFiles()
                                     if (!isCheckedAll) {
-                                        fileState.checkedFileSimpleInfo.addAll(files)
+                                        homeState.checkedFileSimpleInfo.addAll(files)
                                     }
                                 },
                                 role = Role.Checkbox,
@@ -294,7 +292,7 @@ object HomeScreen : Screen {
                         ) {
                             Checkbox(isCheckedAll, onCheckedChange = null)
                             Text(
-                                text = "${fileState.checkedFileSimpleInfo.size}",
+                                text = "${homeState.checkedFileSimpleInfo.size}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -306,10 +304,10 @@ object HomeScreen : Screen {
                                 ) {
                                     if (showSelectedFilesSheet) {
                                         scope.launch {
-                                            if (sheetState.isVisible) {
-                                                sheetState.hide()
-                                            }
-                                            showSelectedFilesSheet = false
+                                    if (sheetState.isVisible) {
+                                        sheetState.hide()
+                                    }
+                                    showSelectedFilesSheet = false
                                         }
                                     } else {
                                         showSelectedFilesSheet = true
@@ -359,7 +357,7 @@ object HomeScreen : Screen {
                                     },
                                     leadingContent = { FileIcon(file) },
                                     trailingContent = {
-                                        IconButton(onClick = { fileState.checkedFileSimpleInfo.remove(file) }) {
+                                        IconButton(onClick = { homeState.checkedFileSimpleInfo.remove(file) }) {
                                             Icon(Icons.Default.Delete, contentDescription = "移除")
                                         }
                                     }
@@ -377,9 +375,9 @@ object HomeScreen : Screen {
                         SelectionRowContainer()
 
                         IconButton({
-                            if (isPasteCopyFile) fileState.cancelCopyFile()
-                            if (isPasteMoveFile) fileState.cancelMoveFile()
-                            fileState.clearCheckedFiles()
+                            if (isPasteCopyFile) homeState.cancelCopyFile()
+                            if (isPasteMoveFile) homeState.cancelMoveFile()
+                            homeState.clearCheckedFiles()
                         }) {
                             Icon(Icons.Filled.Close, null)
                         }
@@ -414,17 +412,12 @@ object HomeScreen : Screen {
                     if (isPasteCopyFile || isPasteMoveFile) {
                         IconButton({
                             scope.launch(Dispatchers.Default) {
-                                val fileSimpleInfo = fileState.getFile(path).getOrNull() ?: return@launch
-                                withContext(Dispatchers.Default) {
-                                    if (isPasteCopyFile) {
-                                        fileState.pasteCopyFile(
-                                            fileSimpleInfo,
-                                            fileOperationState,
-                                        )
-                                    }
-                                    if (isPasteMoveFile) {
-                                        fileState.pasteMoveFile(path, fileOperationState)
-                                    }
+                                if (isPasteCopyFile) {
+                                    val fileSimpleInfo = fileState.getFile(path).getOrNull() ?: return@launch
+                                    homeState.pasteCopyFile(fileSimpleInfo)
+                                }
+                                if (isPasteMoveFile) {
+                                    homeState.pasteMoveFile(path)
                                 }
                             }
                         }) {
@@ -433,9 +426,9 @@ object HomeScreen : Screen {
                     }
 
                     IconButton({
-                        if (isPasteCopyFile) fileState.cancelCopyFile()
-                        if (isPasteMoveFile) fileState.cancelMoveFile()
-                        fileState.clearCheckedFiles()
+                        if (isPasteCopyFile) homeState.cancelCopyFile()
+                        if (isPasteMoveFile) homeState.cancelMoveFile()
+                        homeState.clearCheckedFiles()
                     }) {
                         Icon(Icons.Filled.Close, null)
                     }
@@ -473,7 +466,7 @@ object HomeScreen : Screen {
                 },
                 floatingActionButton = {
                     FloatingActionButton(
-                        onClick = { fileState.updateCreateFolder(true) },
+                        onClick = { homeState.updateCreateFolder(true) },
                         containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
                         elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
                     ) {

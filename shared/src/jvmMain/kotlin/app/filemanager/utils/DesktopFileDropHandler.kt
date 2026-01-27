@@ -4,6 +4,7 @@ import androidx.compose.ui.awt.ComposeWindow
 import app.filemanager.data.main.Device
 import app.filemanager.data.main.Local
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.HomeState
 import java.awt.datatransfer.DataFlavor
 import java.awt.dnd.DnDConstants
 import java.awt.dnd.DropTarget
@@ -28,7 +29,7 @@ object DesktopFileDropHandler {
      * @param fileState 用于更新路径的文件状态实例。
      * @return 在不再需要监听器时调用的清理函数。
      */
-    fun install(window: ComposeWindow, fileState: FileState): () -> Unit {
+    fun install(window: ComposeWindow, fileState: FileState, homeState: HomeState): () -> Unit {
         val dropListener = object : DropTargetAdapter() {
             override fun dragEnter(dtde: DropTargetDragEvent) {
                 if (dtde.isFileDrag()) {
@@ -58,7 +59,8 @@ object DesktopFileDropHandler {
                 dtde.acceptDrop(DnDConstants.ACTION_COPY)
                 val success = runCatching {
                     val files = dtde.transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>
-                    val target = files?.firstOrNull() as? File ?: return@runCatching false
+                        ?: return@runCatching false
+                    val target = files.firstOrNull() as? File ?: return@runCatching false
 
                     fileState.mainScope.launch {
                         val desk = fileState.deskType.value
@@ -80,9 +82,9 @@ object DesktopFileDropHandler {
                             }
 
                             is Device -> {
-                                val sourcePaths = (files as? List<File>).orEmpty()
+                                val sourcePaths = files.filterIsInstance<File>()
                                     .map { item -> item.absolutePath }
-                                fileState.requestDeviceDropUpload(desk.id, fileState.path.value, sourcePaths)
+                                homeState.requestDeviceDropUpload(desk.id, fileState.path.value, sourcePaths)
                             }
 
                             else -> {

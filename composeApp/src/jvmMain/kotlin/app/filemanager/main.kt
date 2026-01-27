@@ -15,6 +15,7 @@ import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.startFileShareService
 import app.filemanager.ui.components.drawer.DeviceConnectNewDialog
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.HomeState
 import app.filemanager.utils.DesktopFileDropHandler
 import app.filemanager.ui.tray.FileManagerTray
 import filemanager.composeapp.generated.resources.Res
@@ -35,6 +36,7 @@ fun main() = application {
     initKoin()
 
     val fileState = remember { GlobalContext.get().get<FileState>() }
+    val homeState = remember { GlobalContext.get().get<HomeState>() }
     var isWindowVisible by remember { mutableStateOf(true) }
     var appWindow: AwtWindow? by remember { mutableStateOf(null) }
     var trayConnectDevice by remember { mutableStateOf<SocketDevice?>(null) }
@@ -75,8 +77,8 @@ fun main() = application {
         }
         window.minimumSize = Dimension(350, 600)
 
-        DisposableEffect(fileState, window) {
-            val dispose = DesktopFileDropHandler.install(window, fileState)
+        DisposableEffect(fileState, homeState, window) {
+            val dispose = DesktopFileDropHandler.install(window, fileState, homeState)
             onDispose { dispose() }
         }
 

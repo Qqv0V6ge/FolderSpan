@@ -30,6 +30,7 @@ val commonScreenModule = module {
     single { DeviceState() }
     single { NetworkState(get()) }
     single { FileState() }
+    single { HomeState() }
     single { FileFilterState() }
     single { FileOperationState() }
     single { FileBookmarkState() }

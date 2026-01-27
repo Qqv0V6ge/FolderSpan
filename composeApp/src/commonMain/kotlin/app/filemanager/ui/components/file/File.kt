@@ -26,9 +26,8 @@ import app.filemanager.extensions.timestampToSyncDate
 import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
-import app.filemanager.ui.state.file.FileOperationState
 import app.filemanager.ui.state.file.FileShareState
-import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.HomeState
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
@@ -284,15 +283,13 @@ fun FileCardMenu(
     val navigator = LocalNavigator.currentOrThrow
     val scope = rememberCoroutineScope()
 
-    val fileState = koinInject<FileState>()
-    val isPasteCopyFile by fileState.isPasteCopyFile.collectAsState()
-    val isPasteMoveFile by fileState.isPasteMoveFile.collectAsState()
-
-    val fileOperationState = koinInject<FileOperationState>()
+    val homeState = koinInject<HomeState>()
+    val isPasteCopyFile by homeState.isPasteCopyFile.collectAsState()
+    val isPasteMoveFile by homeState.isPasteMoveFile.collectAsState()
     val fileFavoriteState = koinInject<FileFavoriteState>()
     val fileShareState = koinInject<FileShareState>()
 
-    val isFileChecked = fileState.checkedFileSimpleInfo.contains(file)
+    val isFileChecked = homeState.checkedFileSimpleInfo.contains(file)
 
     // 从缓存中获取收藏状态,避免每次渲染都查询数据库
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
@@ -302,32 +299,29 @@ fun FileCardMenu(
         paste = (isPasteCopyFile || isPasteMoveFile) && !isFileChecked,
         onPaste = {
             if (isPasteCopyFile) {
-                fileState.pasteCopyFile(
-                    file,
-                    fileOperationState,
-                )
+                homeState.pasteCopyFile(file)
             }
             if (isPasteMoveFile) {
-                fileState.pasteMoveFile(file.path, fileOperationState)
+                homeState.pasteMoveFile(file.path)
             }
         },
         copy = (!isPasteCopyFile && !isPasteMoveFile) && !isFileChecked,
         onCopy = {
-            fileState.checkedFileSimpleInfo.add(file)
-            fileState.copyFile()
+            homeState.checkedFileSimpleInfo.add(file)
+            homeState.copyFile()
         },
         move = (!isPasteCopyFile && !isPasteMoveFile) && !isFileChecked,
         onMove = {
-            fileState.checkedFileSimpleInfo.add(file)
-            fileState.moveFile()
+            homeState.checkedFileSimpleInfo.add(file)
+            homeState.moveFile()
         },
         onDelete = { onRemove() },
         onRename = {
-            fileState.updateFileInfo(file)
-            fileState.updateRenameFile(true)
+            homeState.updateFileInfo(file)
+            homeState.updateRenameFile(true)
         },
         onSetting = {
-            println("需要设置的文件 ${fileState.checkedFileSimpleInfo.toList()}")
+            println("需要设置的文件 ${homeState.checkedFileSimpleInfo.toList()}")
         },
         favoriteStatus = isFavorite,
         onFavorite = {
@@ -340,8 +334,8 @@ fun FileCardMenu(
             navigator.push(FileShareScreen)
         },
         onInfo = {
-            fileState.updateFileInfo(file)
-            fileState.updateViewFile(true)
+            homeState.updateFileInfo(file)
+            homeState.updateViewFile(true)
         },
     )
 }
@@ -350,12 +344,12 @@ fun FileCardMenu(
 fun FileShareMenu(
     file: FileSimpleInfo,
 ) {
-    val fileState = koinInject<FileState>()
+    val homeState = koinInject<HomeState>()
     IconButton({
         // 已经选择后不能再选择。
-        if (fileState.checkedFileSimpleInfo.contains(file)) return@IconButton
-        fileState.checkedFileSimpleInfo.add(file)
-        fileState.copyFile()
+        if (homeState.checkedFileSimpleInfo.contains(file)) return@IconButton
+        homeState.checkedFileSimpleInfo.add(file)
+        homeState.copyFile()
     }) {
         Icon(Icons.Outlined.FileCopy, null)
     }
@@ -365,7 +359,7 @@ fun FileShareMenu(
 fun SystemShareMenu(
     file: FileSimpleInfo,
 ) {
-    val fileState = koinInject<FileState>()
+    val homeState = koinInject<HomeState>()
     val fileShareState = koinInject<FileShareState>()
     val navigator = LocalNavigator.currentOrThrow
 
@@ -374,9 +368,9 @@ fun SystemShareMenu(
         onPaste = {},
         copy = true,
         onCopy = {
-            if (fileState.checkedFileSimpleInfo.contains(file)) return@FileMenu
-            fileState.checkedFileSimpleInfo.add(file)
-            fileState.copyFile()
+            if (homeState.checkedFileSimpleInfo.contains(file)) return@FileMenu
+            homeState.checkedFileSimpleInfo.add(file)
+            homeState.copyFile()
         },
         move = false,
         delete = false,
@@ -398,29 +392,29 @@ fun FileBottomAppMenu(
 ) {
     val navigator = LocalNavigator.currentOrThrow
 
-    val fileState = koinInject<FileState>()
+    val homeState = koinInject<HomeState>()
     val scope = rememberCoroutineScope()
-    val isPasteCopyFile by fileState.isPasteCopyFile.collectAsState()
-    val isPasteMoveFile by fileState.isPasteMoveFile.collectAsState()
+    val isPasteCopyFile by homeState.isPasteCopyFile.collectAsState()
+    val isPasteMoveFile by homeState.isPasteMoveFile.collectAsState()
     val fileFavoriteState = koinInject<FileFavoriteState>()
     val fileShareState = koinInject<FileShareState>()
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
-    val selectedFiles = fileState.checkedFileSimpleInfo
+    val selectedFiles = homeState.checkedFileSimpleInfo
     val isAllFavorite = selectedFiles.isNotEmpty() && selectedFiles.all { item ->  currentFavorites.contains(item.path) }
 
     FileMenu(
         paste = false,
         onPaste = {},
         copy = !isPasteCopyFile && !isPasteMoveFile,
-        onCopy = { fileState.copyFile() },
+        onCopy = { homeState.copyFile() },
         move = !isPasteCopyFile && !isPasteMoveFile,
-        onMove = { fileState.moveFile() },
+        onMove = { homeState.moveFile() },
         delete = true,
-        onDelete = { onRemove(fileState.checkedFileSimpleInfo) },
+        onDelete = { onRemove(homeState.checkedFileSimpleInfo) },
         rename = false,
         setting = true,
         onSetting = {
-            println("需要设置的文件 ${fileState.checkedFileSimpleInfo.toList()}")
+            println("需要设置的文件 ${homeState.checkedFileSimpleInfo.toList()}")
         },
         favoriteStatus = isAllFavorite,
         favorite = true,
@@ -447,7 +441,7 @@ fun FileBottomAppMenu(
         },
         share = true,
         onShare = {
-            fileShareState.updateIncomingFiles(fileState.checkedFileSimpleInfo.toList())
+            fileShareState.updateIncomingFiles(homeState.checkedFileSimpleInfo.toList())
             navigator.push(FileShareScreen)
         },
         info = false,

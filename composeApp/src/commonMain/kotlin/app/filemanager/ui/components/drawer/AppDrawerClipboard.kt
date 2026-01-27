@@ -40,6 +40,7 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Local
 import app.filemanager.extensions.replaceLast
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.HomeState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
@@ -52,6 +53,7 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 @Stable
 internal class ClipboardOpenState(
     private val fileState: FileState,
+    private val homeState: HomeState,
     private val scope: CoroutineScope
 ) {
     var showDialog by mutableStateOf(false)
@@ -105,7 +107,7 @@ internal class ClipboardOpenState(
     }
 
     private fun openPathWithCheckedFiles(files: Collection<FileSimpleInfo>, openPath: String) {
-        fileState.applyAutoHighlight(files)
+        homeState.applyAutoHighlight(files)
         scope.launch(Dispatchers.Default) {
             if (fileState.deskType.value is Local) {
                 fileState.updatePath(openPath)
@@ -148,10 +150,11 @@ internal class ClipboardOpenState(
 @Composable
 internal fun rememberClipboardOpenState(
     fileState: FileState,
+    homeState: HomeState,
     scope: CoroutineScope = rememberCoroutineScope()
 ): ClipboardOpenState {
-    return remember(fileState, scope) {
-        ClipboardOpenState(fileState, scope)
+    return remember(fileState, homeState, scope) {
+        ClipboardOpenState(fileState, homeState, scope)
     }
 }
 
