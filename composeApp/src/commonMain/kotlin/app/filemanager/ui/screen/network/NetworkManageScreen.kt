@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileCopy
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +53,10 @@ import app.filemanager.data.main.ShareNetwork
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.components.dialog.NetworkBatchConnectDialog
+import app.filemanager.ui.components.dialog.NetworkBatchDeleteDialog
+import app.filemanager.ui.components.dialog.NetworkConnectDialog
+import app.filemanager.ui.components.dialog.NetworkDeleteDialog
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.exception.EmptyDataException
@@ -317,53 +320,31 @@ class NetworkManageScreen : Screen {
             }
         }
 
-        if (pendingConnect != null) {
-            val entry = pendingConnect!!
-            AlertDialog(
+        pendingConnect?.let { entry ->
+            NetworkConnectDialog(
+                name = entry.network.name,
                 onDismissRequest = { pendingConnect = null },
-                title = { Text("连接网络设备") },
-                text = { Text("是否连接 \"${entry.network.name}\"？") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        pendingConnect = null
-                        networkState.connectEntry(entry)
-                        navigator.pop()
-                    }) {
-                        Text("连接")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingConnect = null }) {
-                        Text("取消")
-                    }
+                onConfirm = {
+                    pendingConnect = null
+                    networkState.connectEntry(entry)
+                    navigator.pop()
                 }
             )
         }
 
-        if (pendingDelete != null) {
-            val entry = pendingDelete!!
-            AlertDialog(
+        pendingDelete?.let { entry ->
+            NetworkDeleteDialog(
+                name = entry.network.name,
                 onDismissRequest = { pendingDelete = null },
-                title = { Text("确认删除") },
-                text = { Text("确定要删除 \"${entry.network.name}\" 吗？") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        pendingDelete = null
-                        scope.launch {
-                            networkState.removeEntry(entry)
-                            val currentDesk = fileState.deskType.value
-                            if (currentDesk is Network && currentDesk == entry.network) {
-                                fileState.updateDesk(FileProtocol.Local, Local())
-                            }
-                            snackbarHostState.showSnackbar("已删除 \"${entry.network.name}\"")
+                onConfirm = {
+                    pendingDelete = null
+                    scope.launch {
+                        networkState.removeEntry(entry)
+                        val currentDesk = fileState.deskType.value
+                        if (currentDesk is Network && currentDesk == entry.network) {
+                            fileState.updateDesk(FileProtocol.Local, Local())
                         }
-                    }) {
-                        Text("删除")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingDelete = null }) {
-                        Text("取消")
+                        snackbarHostState.showSnackbar("已删除 \"${entry.network.name}\"")
                     }
                 }
             )
@@ -371,62 +352,42 @@ class NetworkManageScreen : Screen {
 
         if (pendingBatchConnect) {
             val selectedEntries = entries.filter { item ->  item.id in selectedEntryIds }
-            AlertDialog(
+            NetworkBatchConnectDialog(
+                count = selectedEntries.size,
                 onDismissRequest = { pendingBatchConnect = false },
-                title = { Text("批量连接") },
-                text = { Text("是否连接已选 ${selectedEntries.size} 项网络设备？") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        pendingBatchConnect = false
-                        selectedEntries.forEach { entry ->
-                            networkState.connectEntry(entry)
-                        }
-                        selectedEntryIds = emptySet()
-                        selectionMode = false
-                        navigator.pop()
-                    }) {
-                        Text("连接")
+                onConfirm = {
+                    pendingBatchConnect = false
+                    selectedEntries.forEach { entry ->
+                        networkState.connectEntry(entry)
                     }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingBatchConnect = false }) {
-                        Text("取消")
-                    }
+                    selectedEntryIds = emptySet()
+                    selectionMode = false
+                    navigator.pop()
                 }
             )
         }
 
         if (pendingBatchDelete) {
             val selectedEntries = entries.filter { item ->  item.id in selectedEntryIds }
-            AlertDialog(
+            NetworkBatchDeleteDialog(
+                count = selectedEntries.size,
                 onDismissRequest = { pendingBatchDelete = false },
-                title = { Text("批量删除") },
-                text = { Text("确定要删除已选 ${selectedEntries.size} 项网络设备吗？") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        pendingBatchDelete = false
-                        scope.launch {
-                            selectedEntries.forEach { entry ->
-                                networkState.removeEntry(entry)
-                            }
-                            val currentDesk = fileState.deskType.value
-                            if (currentDesk is Network) {
-                                val isCurrentRemoved = selectedEntries.any { entry ->  entry.network == currentDesk }
-                                if (isCurrentRemoved) {
-                                    fileState.updateDesk(FileProtocol.Local, Local())
-                                }
-                            }
-                            selectedEntryIds = emptySet()
-                            selectionMode = false
-                            snackbarHostState.showSnackbar("已删除 ${selectedEntries.size} 项")
+                onConfirm = {
+                    pendingBatchDelete = false
+                    scope.launch {
+                        selectedEntries.forEach { entry ->
+                            networkState.removeEntry(entry)
                         }
-                    }) {
-                        Text("删除")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingBatchDelete = false }) {
-                        Text("取消")
+                        val currentDesk = fileState.deskType.value
+                        if (currentDesk is Network) {
+                            val isCurrentRemoved = selectedEntries.any { entry ->  entry.network == currentDesk }
+                            if (isCurrentRemoved) {
+                                fileState.updateDesk(FileProtocol.Local, Local())
+                            }
+                        }
+                        selectedEntryIds = emptySet()
+                        selectionMode = false
+                        snackbarHostState.showSnackbar("已删除 ${selectedEntries.size} 项")
                     }
                 }
             )
