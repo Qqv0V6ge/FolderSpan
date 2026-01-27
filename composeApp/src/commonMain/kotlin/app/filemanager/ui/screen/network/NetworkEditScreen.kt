@@ -2,8 +2,6 @@ package app.filemanager.ui.screen.network
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Done
@@ -25,6 +23,7 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.NetworkEntry
 import app.filemanager.data.main.ShareNetwork
+import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.network.form.NetworkShareForm
 import app.filemanager.ui.screen.network.form.NetworkStandardForm
@@ -121,55 +120,50 @@ class NetworkEditScreen(
                 )
             }
         ) { padding ->
-            when (network) {
-                is ShareNetwork -> {
-                    NetworkShareForm(
-                        name = name,
-                        onNameChange = { name = it },
-                        nameError = nameError,
-                        showNameHint = false,
-                        address = host,
-                        onAddressChange = { host = it },
-                        addressError = shareError,
-                        addressErrorMessage = shareErrorMessage,
-                        resolvedBaseUrl = resolvedBaseUrl,
-                        password = password,
-                        onPasswordChange = { password = it },
-                        passwordLabel = "访问密码",
-                        parsedShare = parsedShare,
-                        showSections = true,
-                        itemSpacing = 16.dp,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding)
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .verticalScroll(rememberScrollState())
-                    )
-                }
+            GridList(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalSpacing = 16.dp,
+                horizontalSpacing = 16.dp
+            ) {
+                when (network) {
+                    is ShareNetwork -> {
+                        NetworkShareForm(
+                            name = name,
+                            onNameChange = { name = it },
+                            nameError = nameError,
+                            showNameHint = false,
+                            address = host,
+                            onAddressChange = { host = it },
+                            addressError = shareError,
+                            addressErrorMessage = shareErrorMessage,
+                            resolvedBaseUrl = resolvedBaseUrl,
+                            password = password,
+                            onPasswordChange = { password = it },
+                            passwordLabel = "访问密码",
+                            parsedShare = parsedShare
+                        )
+                    }
 
-                else -> {
-                    NetworkStandardForm(
-                        name = name,
-                        onNameChange = { name = it },
-                        nameError = nameError,
-                        host = host,
-                        onHostChange = { host = it },
-                        hostError = hostError,
-                        username = username,
-                        onUsernameChange = { username = it },
-                        password = password,
-                        onPasswordChange = { password = it },
-                        pathSeparator = pathSeparator,
-                        onPathSeparatorChange = { pathSeparator = it },
-                        showSections = true,
-                        showPathSeparatorHint = true,
-                        itemSpacing = 16.dp,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(padding)
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                            .verticalScroll(rememberScrollState())
-                    )
+                    else -> {
+                        NetworkStandardForm(
+                            name = name,
+                            onNameChange = { name = it },
+                            nameError = nameError,
+                            host = host,
+                            onHostChange = { host = it },
+                            hostError = hostError,
+                            username = username,
+                            onUsernameChange = { username = it },
+                            password = password,
+                            onPasswordChange = { password = it },
+                            pathSeparator = pathSeparator,
+                            onPathSeparatorChange = { pathSeparator = it },
+                            showPathSeparatorHint = true
+                        )
+                    }
                 }
             }
         }

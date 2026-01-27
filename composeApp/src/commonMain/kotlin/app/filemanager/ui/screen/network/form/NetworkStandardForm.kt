@@ -1,18 +1,14 @@
 package app.filemanager.ui.screen.network.form
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import app.filemanager.ui.screen.network.NetworkEditSectionTitle
 
-@Composable
-internal fun NetworkStandardForm(
+internal fun LazyGridScope.NetworkStandardForm(
     name: String,
     onNameChange: (String) -> Unit,
     nameError: Boolean,
@@ -25,18 +21,12 @@ internal fun NetworkStandardForm(
     onPasswordChange: (String) -> Unit,
     pathSeparator: String,
     onPathSeparatorChange: (String) -> Unit,
-    showSections: Boolean,
     showPathSeparatorHint: Boolean,
-    itemSpacing: Dp = 0.dp,
-    modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(itemSpacing)
-    ) {
-        if (showSections) {
-            NetworkEditSectionTitle("基本信息")
-        }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        NetworkEditSectionTitle("基本信息")
+    }
+    item {
         OutlinedTextField(
             value = name,
             onValueChange = onNameChange,
@@ -45,6 +35,8 @@ internal fun NetworkStandardForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+    item {
         OutlinedTextField(
             value = host,
             onValueChange = onHostChange,
@@ -53,9 +45,11 @@ internal fun NetworkStandardForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        if (showSections) {
-            NetworkEditSectionTitle("认证")
-        }
+    }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        NetworkEditSectionTitle("认证")
+    }
+    item {
         OutlinedTextField(
             value = username,
             onValueChange = onUsernameChange,
@@ -63,6 +57,8 @@ internal fun NetworkStandardForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+    item {
         OutlinedTextField(
             value = password,
             onValueChange = onPasswordChange,
@@ -70,9 +66,11 @@ internal fun NetworkStandardForm(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
-        if (showSections) {
-            NetworkEditSectionTitle("高级")
-        }
+    }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        NetworkEditSectionTitle("高级")
+    }
+    item {
         OutlinedTextField(
             value = pathSeparator,
             onValueChange = onPathSeparatorChange,

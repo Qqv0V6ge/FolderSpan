@@ -1,13 +1,9 @@
 package app.filemanager.ui.screen.network
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Done
@@ -29,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.NetworkProtocol
 import app.filemanager.data.main.ShareNetwork
+import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.network.form.NetworkShareForm
 import app.filemanager.ui.screen.network.form.NetworkStandardForm
@@ -130,21 +127,23 @@ class NetworkAddEntryScreen : Screen {
                 )
             }
         ) { padding ->
-            Column(
+            GridList(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalSpacing = 16.dp,
+                horizontalSpacing = 16.dp
             ) {
-                EditableExposedDropdownMenu(
-                    options = protocolOptions,
-                    value = protocol.label,
-                    onValueChange = { label -> protocol = NetworkAddProtocol.fromLabel(label) },
-                    label = { Text("协议") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    EditableExposedDropdownMenu(
+                        options = protocolOptions,
+                        value = protocol.label,
+                        onValueChange = { label -> protocol = NetworkAddProtocol.fromLabel(label) },
+                        label = { Text("协议") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 when (protocol) {
                     NetworkAddProtocol.Share -> {
@@ -161,10 +160,7 @@ class NetworkAddEntryScreen : Screen {
                             password = sharePassword,
                             onPasswordChange = { sharePassword = it },
                             passwordLabel = "访问密码(可选)",
-                            parsedShare = parsedShare,
-                            showSections = false,
-                            itemSpacing = 8.dp,
-                            modifier = Modifier.fillMaxWidth()
+                            parsedShare = parsedShare
                         )
                     }
 
@@ -182,24 +178,23 @@ class NetworkAddEntryScreen : Screen {
                             onPasswordChange = { networkPassword = it },
                             pathSeparator = networkPathSeparator,
                             onPathSeparatorChange = { networkPathSeparator = it },
-                            showSections = false,
-                            showPathSeparatorHint = false,
-                            itemSpacing = 0.dp,
-                            modifier = Modifier.fillMaxWidth()
+                            showPathSeparatorHint = false
                         )
                     }
                 }
 
-                ListItem(
-                    headlineContent = { Text("保存到数据库") },
-                    trailingContent = {
-                        Switch(
-                            checked = saveToDatabase,
-                            onCheckedChange = { saveToDatabase = it }
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    ListItem(
+                        headlineContent = { Text("保存到数据库") },
+                        trailingContent = {
+                            Switch(
+                                checked = saveToDatabase,
+                                onCheckedChange = { saveToDatabase = it }
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }

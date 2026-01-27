@@ -1,20 +1,17 @@
 package app.filemanager.ui.screen.network.form
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import app.filemanager.ui.screen.network.NetworkEditSectionTitle
 import app.filemanager.utils.ShareNetworkLink
 
-@Composable
-internal fun NetworkShareForm(
+internal fun LazyGridScope.NetworkShareForm(
     name: String,
     onNameChange: (String) -> Unit,
     nameError: Boolean,
@@ -28,9 +25,6 @@ internal fun NetworkShareForm(
     onPasswordChange: (String) -> Unit,
     passwordLabel: String,
     parsedShare: ShareNetworkLink?,
-    showSections: Boolean,
-    itemSpacing: Dp = 8.dp,
-    modifier: Modifier = Modifier,
 ) {
     val nameSupportingText: (@Composable () -> Unit)? =
         if (showNameHint && name.isBlank() && parsedShare != null) {
@@ -45,13 +39,10 @@ internal fun NetworkShareForm(
             null
         }
 
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(itemSpacing)
-    ) {
-        if (showSections) {
-            NetworkEditSectionTitle("基本信息")
-        }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        NetworkEditSectionTitle("基本信息")
+    }
+    item {
         OutlinedTextField(
             value = name,
             onValueChange = onNameChange,
@@ -61,6 +52,8 @@ internal fun NetworkShareForm(
             supportingText = nameSupportingText,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+    item {
         OutlinedTextField(
             value = address,
             onValueChange = onAddressChange,
@@ -76,9 +69,11 @@ internal fun NetworkShareForm(
             },
             modifier = Modifier.fillMaxWidth()
         )
-        if (showSections) {
-            NetworkEditSectionTitle("访问凭证")
-        }
+    }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        NetworkEditSectionTitle("访问凭证")
+    }
+    item {
         OutlinedTextField(
             value = password,
             onValueChange = onPasswordChange,
