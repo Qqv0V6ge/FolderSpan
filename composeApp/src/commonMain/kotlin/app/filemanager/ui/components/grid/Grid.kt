@@ -1,5 +1,6 @@
 package app.filemanager.ui.components.grid
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -38,6 +39,8 @@ fun GridList(
     modifier: Modifier = Modifier,
     state: LazyGridState = rememberLazyGridState(),
     floatingActionButtonPadding: Dp = 0.dp,
+    verticalSpacing: Dp = 0.dp,
+    horizontalSpacing: Dp = 0.dp,
     content: LazyGridScope.() -> Unit
 ) {
     if (isLoading) {
@@ -57,7 +60,12 @@ fun GridList(
 
     BoxWithConstraints(modifier) {
         val columnCount = calculateGridColumnCount(maxWidth, maxHeight)
-        LazyVerticalGrid(columns = GridCells.Fixed(columnCount), state = state) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(columnCount),
+            state = state,
+            verticalArrangement = Arrangement.spacedBy(verticalSpacing),
+            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing)
+        ) {
             content()
             if (floatingActionButtonPadding > 0.dp) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
