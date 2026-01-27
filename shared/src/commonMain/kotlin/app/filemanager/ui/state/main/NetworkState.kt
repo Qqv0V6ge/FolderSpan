@@ -68,7 +68,6 @@ class NetworkState(private val database: FileManagerDatabase) {
                 isPersisted = true
             )
         }
-        println("newItems = $newItems")
         entries.addAll(newItems)
     }
 
