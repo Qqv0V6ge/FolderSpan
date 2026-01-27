@@ -2,6 +2,10 @@ package app.filemanager.ui.screen.file.share
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -217,8 +221,6 @@ object FileShareScreen : Screen {
             }
         }
 
-        val listFabPadding = GridListFabPadding + 56.dp + 12.dp
-
         AppScaffold(
             topBar = {
                 TopAppBar(
@@ -283,10 +285,16 @@ object FileShareScreen : Screen {
                 )
             },
             floatingActionButton = {
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    horizontalArrangement = Arrangement.End,
                 ) {
+                    FloatingActionButton(
+                        onClick = { launchFileSelector() },
+                        content = { Icon(Icons.Default.Add, contentDescription = null) },
+                    )
+                    
+                    Spacer(Modifier.width(12.dp))
+
                     ExtendedFloatingActionButton(
                         onClick = {
                             curLinkDevice = null
@@ -297,11 +305,6 @@ object FileShareScreen : Screen {
                         icon = { Icon(Icons.Default.Share, contentDescription = null) },
                         text = { Text("打开方式") }
                     )
-                    ExtendedFloatingActionButton(
-                        onClick = { launchFileSelector() },
-                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                        text = { Text("添加文件") }
-                    )
                 }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -310,7 +313,7 @@ object FileShareScreen : Screen {
                 val columnCount = calculateGridColumnCount(maxWidth, maxHeight)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(columnCount),
-                    contentPadding = PaddingValues(bottom = listFabPadding)
+                    contentPadding = PaddingValues(bottom = GridListFabPadding)
                 ) {
                     item(span = { GridItemSpan(columnCount) }) {
                         Column {
