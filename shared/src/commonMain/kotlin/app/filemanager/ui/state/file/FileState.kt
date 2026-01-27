@@ -1286,6 +1286,12 @@ class FileState : KoinComponent {
     private val _remoteOpenFile: MutableStateFlow<FileSimpleInfo?> = MutableStateFlow(null)
     val remoteOpenFile: StateFlow<FileSimpleInfo?> = _remoteOpenFile
 
+    private val _isDeviceDropUploadDialog: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    val isDeviceDropUploadDialog: StateFlow<Boolean> = _isDeviceDropUploadDialog
+
+    private val _deviceDropUploadRequest: MutableStateFlow<DeviceDropUploadRequest?> = MutableStateFlow(null)
+    val deviceDropUploadRequest: StateFlow<DeviceDropUploadRequest?> = _deviceDropUploadRequest
+
     private val _fileInfo: MutableStateFlow<FileSimpleInfo?> = MutableStateFlow(null)
     val fileInfo: StateFlow<FileSimpleInfo?> = _fileInfo
 
@@ -1332,6 +1338,93 @@ class FileState : KoinComponent {
     fun clearRemoteOpenRequest() {
         _isRemoteOpenConfirmDialog.value = false
         _remoteOpenFile.value = null
+    }
+
+    fun requestDeviceDropUpload(deviceId: String, targetPath: String, sourcePaths: List<String>) {
+        if (sourcePaths.isEmpty()) return
+        val resolvedPath = targetPath.ifBlank { _rootPath.value.path }
+        _deviceDropUploadRequest.value = DeviceDropUploadRequest(
+            deviceId = deviceId,
+            targetPath = resolvedPath,
+            sourcePaths = sourcePaths
+        )
+        _isDeviceDropUploadDialog.value = true
+    }
+
+    fun confirmDeviceDropUpload(proceed: Boolean) {
+        val request = _deviceDropUploadRequest.value
+        _isDeviceDropUploadDialog.value = false
+        _deviceDropUploadRequest.value = null
+        if (!proceed || request == null) return
+        mainScope.launch {
+            startDeviceDropUpload(request)
+        }
+    }
+
+    private suspend fun startDeviceDropUpload(request: DeviceDropUploadRequest) {
+        val device = deviceState.devices.firstOrNull { item -> item.id == request.deviceId }
+        if (device == null) {
+            LogKit.w("文件拖拽: 设备不存在 (${request.deviceId})")
+            return
+        }
+        val separator = device.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
+        val basePath = if (request.targetPath.endsWith(separator)) {
+            request.targetPath
+        } else {
+            request.targetPath + separator
+        }
+        val sourceFiles = withContext(Dispatchers.Default) {
+            request.sourcePaths.mapNotNull { path ->
+                FileUtils.getFile(path).getOrNull()?.withCopy(
+                    protocol = FileProtocol.Local,
+                    protocolId = ""
+                )
+            }
+        }
+        if (sourceFiles.isEmpty()) return
+        sourceFiles.forEach { src ->
+            val destPath = basePath + src.name
+            val dest = FileSimpleInfo.nullFileSimpleInfo().copy(
+                name = src.name,
+                description = src.description,
+                isDirectory = src.isDirectory,
+                isHidden = src.isHidden,
+                path = destPath,
+                mineType = src.mineType,
+                size = src.size,
+                createdDate = src.createdDate,
+                updatedDate = src.updatedDate,
+                protocol = FileProtocol.Device,
+                protocolId = device.id,
+            )
+            val task = Task(
+                taskType = TaskType.Copy,
+                status = StatusEnum.LOADING,
+                values = mapOf("path" to src.path),
+                protocol = src.protocol,
+                protocolId = src.protocolId,
+            )
+            taskState.addOrUpdate(task)
+            taskState.registerTaskHandler(task) {
+                try {
+                    val result = copyFile(task, src, dest)
+                    if (result.isSuccess && result.getOrDefault(false)) {
+                        taskState.delete(task)
+                        updateFileAndFolder()
+                    } else {
+                        val exception = result.exceptionOrNull()
+                        val message = when (exception) {
+                            is CancellationException -> "任务已取消"
+                            else -> exception?.message ?: "文件复制失败"
+                        }
+                        taskState.putResult(task, dest.path, message)
+                        taskState.updateStatus(task, StatusEnum.FAILURE)
+                    }
+                } finally {
+                    taskState.clearSignals(task.key)
+                }
+            }
+        }
     }
 
     // 读取设置目录并启动远程下载，成功后自动打开
@@ -1468,4 +1561,10 @@ class FileState : KoinComponent {
 data class FileScrollPosition(
     val index: Int,
     val offset: Int
+)
+
+data class DeviceDropUploadRequest(
+    val deviceId: String,
+    val targetPath: String,
+    val sourcePaths: List<String>
 )

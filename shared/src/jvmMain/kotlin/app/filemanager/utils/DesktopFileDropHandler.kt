@@ -1,6 +1,7 @@
 package app.filemanager.utils
 
 import androidx.compose.ui.awt.ComposeWindow
+import app.filemanager.data.main.Device
 import app.filemanager.data.main.Local
 import app.filemanager.ui.state.file.FileState
 import java.awt.datatransfer.DataFlavor
@@ -61,24 +62,33 @@ object DesktopFileDropHandler {
 
                     fileState.mainScope.launch {
                         val desk = fileState.deskType.value
-                        if (desk !is Local) {
-                            LogKit.d("文件拖拽: 当前磁盘类型不支持拖拽打开 (${desk::class.simpleName})")
-                            return@launch
-                        }
+                        when (desk) {
+                            is Local -> {
+                                val targetPath = if (target.isDirectory) {
+                                    target.absolutePath
+                                } else {
+                                    target.parentFile?.absolutePath
+                                }
 
-                        val targetPath = if (target.isDirectory) {
-                            target.absolutePath
-                        } else {
-                            target.parentFile?.absolutePath
-                        }
+                                if (targetPath.isNullOrBlank()) {
+                                    LogKit.d("文件拖拽: 无法识别拖拽目标 ${target.path}")
+                                    return@launch
+                                }
 
-                        if (targetPath.isNullOrBlank()) {
-                            LogKit.d("文件拖拽: 无法识别拖拽目标 ${target.path}")
-                            return@launch
-                        }
+                                LogKit.i("文件拖拽: 打开路径 $targetPath")
+                                fileState.updatePath(targetPath)
+                            }
 
-                        LogKit.i("文件拖拽: 打开路径 $targetPath")
-                        fileState.updatePath(targetPath)
+                            is Device -> {
+                                val sourcePaths = (files as? List<File>).orEmpty()
+                                    .map { item -> item.absolutePath }
+                                fileState.requestDeviceDropUpload(desk.id, fileState.path.value, sourcePaths)
+                            }
+
+                            else -> {
+                                LogKit.d("文件拖拽: 当前磁盘类型不支持拖拽打开 (${desk::class.simpleName})")
+                            }
+                        }
                     }
                     true
                 }.onFailure { item ->

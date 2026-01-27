@@ -363,6 +363,41 @@ fun RemoteOpenConfirmDialog(
     )
 }
 
+@Composable
+fun DeviceDropUploadConfirmDialog(
+    fileCount: Int,
+    targetPath: String,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("复制文件") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("检测到拖拽 $fileCount 项，是否复制到当前目录？")
+                if (targetPath.isNotBlank()) {
+                    Text(
+                        text = targetPath,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("确认")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onCancel) {
+                Text("取消")
+            }
+        }
+    )
+}
+
 // 重命名弹窗
 @Composable
 fun FileRenameDialog(

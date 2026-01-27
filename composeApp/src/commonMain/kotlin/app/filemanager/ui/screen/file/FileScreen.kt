@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Share
+import app.filemanager.ui.components.dialog.DeviceDropUploadConfirmDialog
 import app.filemanager.ui.components.dialog.FileInfoDialog
 import app.filemanager.ui.components.dialog.FileRenameDialog
 import app.filemanager.ui.components.dialog.RemoteOpenConfirmDialog
@@ -49,6 +50,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val isViewFile by fileState.isViewFile.collectAsState()
     val isRemoteOpenConfirmDialog by fileState.isRemoteOpenConfirmDialog.collectAsState()
     val remoteOpenFile by fileState.remoteOpenFile.collectAsState()
+    val isDeviceDropUploadDialog by fileState.isDeviceDropUploadDialog.collectAsState()
+    val deviceDropUploadRequest by fileState.deviceDropUploadRequest.collectAsState()
 
     val fileFilterState = koinInject<FileFilterState>()
     val updateKey by fileFilterState.updateKey.collectAsState()
@@ -240,6 +243,15 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         RemoteOpenConfirmDialog(
             onConfirm = { dontShowAgain -> fileState.confirmRemoteOpen(dontShowAgain, true) },
             onCancel = { dontShowAgain -> fileState.confirmRemoteOpen(dontShowAgain, false) }
+        )
+    }
+
+    if (isDeviceDropUploadDialog && deviceDropUploadRequest != null) {
+        DeviceDropUploadConfirmDialog(
+            fileCount = deviceDropUploadRequest!!.sourcePaths.size,
+            targetPath = deviceDropUploadRequest!!.targetPath,
+            onConfirm = { fileState.confirmDeviceDropUpload(true) },
+            onCancel = { fileState.confirmDeviceDropUpload(false) }
         )
     }
 
