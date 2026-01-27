@@ -1,14 +1,11 @@
 package app.filemanager.ui.screen.network
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Done
@@ -16,8 +13,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,15 +28,16 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.NetworkEntry
 import app.filemanager.data.main.ShareNetwork
+import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-import androidx.compose.runtime.rememberCoroutineScope
 
 class NetworkEditScreen(
     private val entry: NetworkEntry,
@@ -53,8 +49,6 @@ class NetworkEditScreen(
         val networkState = koinInject<NetworkState>()
         val fileState = koinInject<FileState>()
         val scope = rememberCoroutineScope()
-        val colorScheme = MaterialTheme.colorScheme
-
         val network = entry.network
         var name by remember { mutableStateOf(network.name) }
         var host by remember { mutableStateOf(network.host) }
@@ -64,7 +58,6 @@ class NetworkEditScreen(
 
         val nameError = name.isBlank()
         val hostError = host.isBlank()
-        val protocolLabel = formatProtocolLabel(network)
         val isShareNetwork = network is ShareNetwork
         val hostLabel = if (isShareNetwork) "链接地址" else "主机"
 
@@ -116,73 +109,77 @@ class NetworkEditScreen(
                 )
             }
         ) { padding ->
-            Column(
+            GridList(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalSpacing = 16.dp,
+                horizontalSpacing = 16.dp
             ) {
-                ListItem(
-                    colors = ListItemDefaults.colors(
-                        containerColor = colorScheme.surfaceVariant,
-                        headlineColor = colorScheme.onSurfaceVariant,
-                        supportingColor = colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
-                    ),
-                    overlineContent = { Text("协议") },
-                    headlineContent = { Text(protocolLabel) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                SectionTitle("基本信息")
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("名称") },
-                    isError = nameError,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = host,
-                    onValueChange = { host = it },
-                    label = { Text(hostLabel) },
-                    isError = hostError,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                SectionTitle(if (isShareNetwork) "访问凭证" else "认证")
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    label = { Text("用户名") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("密码") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                SectionTitle("高级")
-                OutlinedTextField(
-                    value = pathSeparator,
-                    onValueChange = { pathSeparator = it },
-                    label = { Text("路径分隔符") },
-                    singleLine = true,
-                    supportingText = { Text("默认 /") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(4.dp))
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SectionTitle("基本信息")
+                }
+                item {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text("名称") },
+                        isError = nameError,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = host,
+                        onValueChange = { host = it },
+                        label = { Text(hostLabel) },
+                        isError = hostError,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SectionTitle(if (isShareNetwork) "访问凭证" else "认证")
+                }
+                item {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text("用户名") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("密码") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SectionTitle("高级")
+                }
+                item {
+                    OutlinedTextField(
+                        value = pathSeparator,
+                        onValueChange = { pathSeparator = it },
+                        label = { Text("路径分隔符") },
+                        singleLine = true,
+                        supportingText = { Text("默认 /") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Spacer(Modifier.height(4.dp))
+                }
             }
         }
     }
-}
-
-private fun formatProtocolLabel(network: Network): String {
-    return if (network is ShareNetwork) "链接分享" else network.protocol
 }
 
 @Composable
