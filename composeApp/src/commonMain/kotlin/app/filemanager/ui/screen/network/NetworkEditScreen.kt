@@ -1,10 +1,13 @@
 package app.filemanager.ui.screen.network
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -14,6 +17,8 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -48,6 +53,7 @@ class NetworkEditScreen(
         val networkState = koinInject<NetworkState>()
         val fileState = koinInject<FileState>()
         val scope = rememberCoroutineScope()
+        val colorScheme = MaterialTheme.colorScheme
 
         val network = entry.network
         var name by remember { mutableStateOf(network.name) }
@@ -59,7 +65,8 @@ class NetworkEditScreen(
         val nameError = name.isBlank()
         val hostError = host.isBlank()
         val protocolLabel = formatProtocolLabel(network)
-        val hostLabel = if (network is ShareNetwork) "链接地址" else "主机"
+        val isShareNetwork = network is ShareNetwork
+        val hostLabel = if (isShareNetwork) "链接地址" else "主机"
 
         AppScaffold(
             topBar = {
@@ -77,11 +84,13 @@ class NetworkEditScreen(
                     onClick = {
                         if (nameError || hostError) return@ExtendedFloatingActionButton
                         val separator = pathSeparator.ifBlank { "/" }
-                        val updated = if (network is ShareNetwork) {
+                        val updated = if (isShareNetwork) {
                             ShareNetwork(
                                 name = name.trim(),
                                 baseUrl = host.trim(),
-                                password = password
+                                password = password,
+                                pathSeparator = separator,
+                                username = username.trim()
                             )
                         } else {
                             Network(
@@ -112,13 +121,20 @@ class NetworkEditScreen(
                     .fillMaxSize()
                     .padding(padding)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 ListItem(
-                    headlineContent = { Text("协议") },
-                    supportingContent = { Text(protocolLabel) },
+                    colors = ListItemDefaults.colors(
+                        containerColor = colorScheme.surfaceVariant,
+                        headlineColor = colorScheme.onSurfaceVariant,
+                        supportingColor = colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                    ),
+                    overlineContent = { Text("协议") },
+                    headlineContent = { Text(protocolLabel) },
                     modifier = Modifier.fillMaxWidth()
                 )
+                SectionTitle("基本信息")
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -135,12 +151,12 @@ class NetworkEditScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                SectionTitle(if (isShareNetwork) "访问凭证" else "认证")
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
                     label = { Text("用户名") },
                     singleLine = true,
-                    enabled = network !is ShareNetwork,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -150,14 +166,16 @@ class NetworkEditScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+                SectionTitle("高级")
                 OutlinedTextField(
                     value = pathSeparator,
                     onValueChange = { pathSeparator = it },
                     label = { Text("路径分隔符") },
                     singleLine = true,
-                    enabled = network !is ShareNetwork,
+                    supportingText = { Text("默认 /") },
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(Modifier.height(4.dp))
             }
         }
     }
@@ -165,4 +183,13 @@ class NetworkEditScreen(
 
 private fun formatProtocolLabel(network: Network): String {
     return if (network is ShareNetwork) "链接分享" else network.protocol
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary
+    )
 }

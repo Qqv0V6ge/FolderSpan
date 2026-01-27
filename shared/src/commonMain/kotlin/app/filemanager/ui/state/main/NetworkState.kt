@@ -50,7 +50,9 @@ class NetworkState(private val database: FileManagerDatabase) {
                 ShareNetwork(
                     name = item.name,
                     baseUrl = item.host,
-                    password = item.password
+                    password = item.password,
+                    pathSeparator = item.pathSeparator.ifBlank { "/" },
+                    username = item.username
                 )
             } else {
                 Network(

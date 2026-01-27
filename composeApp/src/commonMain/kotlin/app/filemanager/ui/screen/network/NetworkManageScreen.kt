@@ -2,6 +2,7 @@ package app.filemanager.ui.screen.network
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,8 +16,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -24,6 +30,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -63,6 +71,7 @@ class NetworkManageScreen : Screen {
         val fileState = koinInject<FileState>()
         val scope = rememberCoroutineScope()
         val colorScheme = MaterialTheme.colorScheme
+        val snackbarHostState = remember { SnackbarHostState() }
 
         var selectionMode by remember { mutableStateOf(false) }
         var selectedEntryIds by remember { mutableStateOf(setOf<Long>()) }
@@ -127,6 +136,7 @@ class NetworkManageScreen : Screen {
                     }
                 )
             },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = if (showBatchActions) {
                 {
                     Row(
@@ -227,14 +237,46 @@ class NetworkManageScreen : Screen {
                         },
                         trailingContent = if (!selectionMode) {
                             {
+                                var menuExpanded by remember(entry.id) { mutableStateOf(false) }
                                 Row {
                                     IconButton(onClick = {
                                         navigator.push(NetworkEditScreen(entry))
                                     }) {
                                         Icon(Icons.Default.Edit, contentDescription = "编辑")
                                     }
-                                    IconButton(onClick = { pendingDelete = entry }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "删除")
+                                    Box {
+                                        IconButton(onClick = { menuExpanded = true }) {
+                                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                                        }
+                                        DropdownMenu(
+                                            expanded = menuExpanded,
+                                            onDismissRequest = { menuExpanded = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text("复制") },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    scope.launch {
+                                                        val copied = duplicateNetwork(entry.network)
+                                                        networkState.addNetwork(copied, entry.isPersisted)
+                                                        snackbarHostState.showSnackbar("已复制 \"${copied.name}\"")
+                                                    }
+                                                },
+                                                leadingIcon = {
+                                                    Icon(Icons.Outlined.FileCopy, contentDescription = null)
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("删除") },
+                                                onClick = {
+                                                    menuExpanded = false
+                                                    pendingDelete = entry
+                                                },
+                                                leadingIcon = {
+                                                    Icon(Icons.Outlined.Delete, contentDescription = null)
+                                                }
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -297,6 +339,7 @@ class NetworkManageScreen : Screen {
                             if (currentDesk is Network && currentDesk == entry.network) {
                                 fileState.updateDesk(FileProtocol.Local, Local())
                             }
+                            snackbarHostState.showSnackbar("已删除 \"${entry.network.name}\"")
                         }
                     }) {
                         Text("删除")
@@ -359,6 +402,7 @@ class NetworkManageScreen : Screen {
                             }
                             selectedEntryIds = emptySet()
                             selectionMode = false
+                            snackbarHostState.showSnackbar("已删除 ${selectedEntries.size} 项")
                         }
                     }) {
                         Text("删除")
@@ -376,4 +420,26 @@ class NetworkManageScreen : Screen {
 
 private fun formatProtocolLabel(network: Network): String {
     return if (network is ShareNetwork) "链接分享" else network.protocol
+}
+
+private fun duplicateNetwork(network: Network): Network {
+    val newName = "${network.name} - 复制"
+    return if (network is ShareNetwork) {
+        ShareNetwork(
+            name = newName,
+            baseUrl = network.host,
+            password = network.password,
+            pathSeparator = network.pathSeparator.ifBlank { "/" },
+            username = network.username
+        )
+    } else {
+        Network(
+            name = newName,
+            pathSeparator = network.pathSeparator.ifBlank { "/" },
+            protocol = network.protocol,
+            host = network.host,
+            username = network.username,
+            password = network.password
+        )
+    }
 }

@@ -414,12 +414,14 @@ class ShareNetwork(
     baseUrl: String,
     password: String = "",
     userAgent: String = buildShareNetworkUserAgent(),
+    pathSeparator: String = "/",
+    username: String = "",
 ) : Network(
     name = name,
-    pathSeparator = "/",
+    pathSeparator = pathSeparator.ifBlank { "/" },
     protocol = PROTOCOL,
     host = baseUrl.trimEnd('/'),
-    username = "",
+    username = username,
     password = password,
 ), KoinComponent {
     private val taskState: TaskState by inject()
