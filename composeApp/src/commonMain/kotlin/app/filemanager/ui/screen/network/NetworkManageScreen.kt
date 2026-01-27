@@ -18,12 +18,14 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +57,7 @@ import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.exception.EmptyDataException
+import app.filemanager.ui.screen.network.NetworkAddEntryScreen
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -90,6 +93,7 @@ class NetworkManageScreen : Screen {
             }
         }
         val showBatchActions = selectionMode && selectedEntryIds.isNotEmpty()
+        val showAddAction = !selectionMode
 
         AppScaffold(
             topBar = {
@@ -137,28 +141,40 @@ class NetworkManageScreen : Screen {
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            floatingActionButton = if (showBatchActions) {
-                {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(8.dp)
-                    ) {
-                        FloatingActionButton(
-                            onClick = { pendingBatchConnect = true },
-                            containerColor = colorScheme.primary
+            floatingActionButton = when {
+                showBatchActions -> {
+                    {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(8.dp)
                         ) {
-                            Icon(Icons.Default.Link, "批量连接")
-                        }
-                        FloatingActionButton(
-                            onClick = { pendingBatchDelete = true },
-                            containerColor = colorScheme.error
-                        ) {
-                            Icon(Icons.Default.Delete, "批量删除")
+                            FloatingActionButton(
+                                onClick = { pendingBatchConnect = true },
+                                containerColor = colorScheme.primary
+                            ) {
+                                Icon(Icons.Default.Link, "批量连接")
+                            }
+                            FloatingActionButton(
+                                onClick = { pendingBatchDelete = true },
+                                containerColor = colorScheme.error
+                            ) {
+                                Icon(Icons.Default.Delete, "批量删除")
+                            }
                         }
                     }
                 }
-            } else {
-                null
+
+                showAddAction -> {
+                    {
+                        ExtendedFloatingActionButton(
+                            onClick = { navigator.push(NetworkAddEntryScreen()) },
+                            icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                            text = { Text("新增") }
+                        )
+                    }
+                }
+
+                else -> null
             }
         ) { padding ->
             GridList(
@@ -166,7 +182,7 @@ class NetworkManageScreen : Screen {
                     .fillMaxSize()
                     .padding(padding),
                 exception = if (entries.isEmpty()) EmptyDataException() else null,
-                floatingActionButtonPadding = if (showBatchActions) GridListFabPadding else 0.dp
+                floatingActionButtonPadding = if (showBatchActions || showAddAction) GridListFabPadding else 0.dp
             ) {
                 items(entries) { entry ->
                     val network = entry.network

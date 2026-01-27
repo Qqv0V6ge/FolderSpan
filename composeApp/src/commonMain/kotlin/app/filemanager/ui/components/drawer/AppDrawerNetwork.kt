@@ -29,8 +29,8 @@ import app.filemanager.ui.state.main.DrawerState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.ui.state.main.MainState
+import app.filemanager.ui.screen.network.NetworkAddEntryScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
-import app.filemanager.ui.screen.network.NetworkProtocolSelectScreen
 import org.koin.compose.koinInject
 
 @Composable
@@ -49,7 +49,7 @@ fun AppDrawerNetwork() {
                     Icons.Default.Add,
                     null,
                     Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable { mainState.pushScreen(NetworkProtocolSelectScreen()) }
+                        .clickable { mainState.pushScreen(NetworkAddEntryScreen()) }
                 )
                 Spacer(Modifier.width(8.dp))
                 Icon(

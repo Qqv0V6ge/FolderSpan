@@ -1,11 +1,9 @@
 package app.filemanager.ui.screen.network
 
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Done
@@ -14,7 +12,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -28,14 +25,16 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.NetworkEntry
 import app.filemanager.data.main.ShareNetwork
-import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.screen.network.form.NetworkShareForm
+import app.filemanager.ui.screen.network.form.NetworkStandardForm
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import androidx.compose.runtime.rememberCoroutineScope
+import app.filemanager.utils.parseShareNetworkLink
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -58,8 +57,14 @@ class NetworkEditScreen(
 
         val nameError = name.isBlank()
         val hostError = host.isBlank()
-        val isShareNetwork = network is ShareNetwork
-        val hostLabel = if (isShareNetwork) "链接地址" else "主机"
+        val parsedShare = remember(host) { parseShareNetworkLink(host) }
+        val shareError = host.isBlank() || parsedShare == null
+        val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
+        val shareErrorMessage = when {
+            host.isBlank() -> "链接地址不能为空"
+            parsedShare == null -> "链接地址格式错误"
+            else -> ""
+        }
 
         AppScaffold(
             topBar = {
@@ -75,25 +80,32 @@ class NetworkEditScreen(
             floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = {
-                        if (nameError || hostError) return@ExtendedFloatingActionButton
                         val separator = pathSeparator.ifBlank { "/" }
-                        val updated = if (isShareNetwork) {
-                            ShareNetwork(
-                                name = name.trim(),
-                                baseUrl = host.trim(),
-                                password = password,
-                                pathSeparator = separator,
-                                username = username.trim()
-                            )
-                        } else {
-                            Network(
-                                name = name.trim(),
-                                pathSeparator = separator,
-                                protocol = network.protocol,
-                                host = host.trim(),
-                                username = username.trim(),
-                                password = password
-                            )
+                        val updated = when (network) {
+                            is ShareNetwork -> {
+                                if (nameError) return@ExtendedFloatingActionButton
+                                val link = parsedShare ?: return@ExtendedFloatingActionButton
+                                val resolvedPassword = password.trim().ifBlank { link.password.orEmpty() }
+                                ShareNetwork(
+                                    name = name.trim(),
+                                    baseUrl = link.baseUrl,
+                                    password = resolvedPassword,
+                                    pathSeparator = separator,
+                                    username = username.trim()
+                                )
+                            }
+
+                            else -> {
+                                if (nameError || hostError) return@ExtendedFloatingActionButton
+                                Network(
+                                    name = name.trim(),
+                                    pathSeparator = separator,
+                                    protocol = network.protocol,
+                                    host = host.trim(),
+                                    username = username.trim(),
+                                    password = password
+                                )
+                            }
                         }
                         val isCurrent = fileState.deskType.value === entry.network
                         scope.launch {
@@ -109,73 +121,55 @@ class NetworkEditScreen(
                 )
             }
         ) { padding ->
-            GridList(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalSpacing = 16.dp,
-                horizontalSpacing = 16.dp
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle("基本信息")
-                }
-                item {
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("名称") },
-                        isError = nameError,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+            when (network) {
+                is ShareNetwork -> {
+                    NetworkShareForm(
+                        name = name,
+                        onNameChange = { name = it },
+                        nameError = nameError,
+                        showNameHint = false,
+                        address = host,
+                        onAddressChange = { host = it },
+                        addressError = shareError,
+                        addressErrorMessage = shareErrorMessage,
+                        resolvedBaseUrl = resolvedBaseUrl,
+                        password = password,
+                        onPasswordChange = { password = it },
+                        passwordLabel = "访问密码",
+                        parsedShare = parsedShare,
+                        showSections = true,
+                        itemSpacing = 16.dp,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .verticalScroll(rememberScrollState())
                     )
                 }
-                item {
-                    OutlinedTextField(
-                        value = host,
-                        onValueChange = { host = it },
-                        label = { Text(hostLabel) },
-                        isError = hostError,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+
+                else -> {
+                    NetworkStandardForm(
+                        name = name,
+                        onNameChange = { name = it },
+                        nameError = nameError,
+                        host = host,
+                        onHostChange = { host = it },
+                        hostError = hostError,
+                        username = username,
+                        onUsernameChange = { username = it },
+                        password = password,
+                        onPasswordChange = { password = it },
+                        pathSeparator = pathSeparator,
+                        onPathSeparatorChange = { pathSeparator = it },
+                        showSections = true,
+                        showPathSeparatorHint = true,
+                        itemSpacing = 16.dp,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .verticalScroll(rememberScrollState())
                     )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle(if (isShareNetwork) "访问凭证" else "认证")
-                }
-                item {
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = it },
-                        label = { Text("用户名") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item {
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text("密码") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    SectionTitle("高级")
-                }
-                item {
-                    OutlinedTextField(
-                        value = pathSeparator,
-                        onValueChange = { pathSeparator = it },
-                        label = { Text("路径分隔符") },
-                        singleLine = true,
-                        supportingText = { Text("默认 /") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Spacer(Modifier.height(4.dp))
                 }
             }
         }
@@ -183,7 +177,7 @@ class NetworkEditScreen(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun NetworkEditSectionTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
