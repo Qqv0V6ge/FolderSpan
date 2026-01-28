@@ -57,7 +57,7 @@ class NetworkEditScreen(
 
         val nameError = name.isBlank()
         val hostError = host.isBlank()
-        val parsedShare = remember(host) { parseShareNetworkLink(host) }
+        val parsedShare = remember(host) { parseShareNetworkLink(host, 1204) }
         val shareError = host.isBlank() || parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
         val shareErrorMessage = when {

@@ -3,111 +3,26 @@ package app.filemanager.ui.screen.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.main.ShareNetwork
 import app.filemanager.service.http.server.HttpShareServerMode
 import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.TextFieldDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
-import app.filemanager.utils.parseShareNetworkLink
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-
-@Composable
-private fun ShareNetworkDialog(
-    onDismiss: () -> Unit,
-    onConfirm: (name: String, address: String, password: String) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-
-    val parsed = remember(address) { parseShareNetworkLink(address) }
-    val isError = address.isBlank() || parsed == null
-    val resolvedBaseUrl = parsed?.baseUrl.orEmpty()
-    val errorMessage = when {
-        address.isBlank() -> "链接地址不能为空"
-        parsed == null -> "链接地址格式错误"
-        else -> ""
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("添加链接分享") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("名称") },
-                    supportingText = {
-                        if (name.isBlank() && parsed != null) {
-                            Text("留空将使用 ${parsed.hostLabel}")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it },
-                    label = { Text("链接地址") },
-                    isError = isError,
-                    supportingText = {
-                        if (isError) {
-                            Text(errorMessage, color = MaterialTheme.colorScheme.error)
-                        } else {
-                            Text("将使用 $resolvedBaseUrl")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("访问密码(可选)") },
-                    supportingText = {
-                        if (password.isBlank() && parsed?.password?.isNotBlank() == true) {
-                            Text("检测到链接内密码")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onConfirm(name, address, password) },
-                enabled = !isError
-            ) {
-                Text("确定")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消")
-            }
-        }
-    )
-}
 
 /**
  * 设置 -> 快捷分享（二级页面）
@@ -118,7 +33,6 @@ class EasyFileShareSettingsScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
-        val networkState = koinInject<NetworkState>()
         val snackbarHostState = SnackbarHostState()
         val scope = rememberCoroutineScope()
 
@@ -140,11 +54,7 @@ class EasyFileShareSettingsScreen : Screen {
         var showEditPortDialog = remember { mutableStateOf(false) }
         var showSharePathSelector by remember { mutableStateOf(false) }
         var showServerModeMenu by remember { mutableStateOf(false) }
-        var showAddShareNetworkDialog by remember { mutableStateOf(false) }
         val shouldShowSharePaths = easyFileShareAutoStart || easyFileShareAutoStartOnOpen
-        val shareNetworks by remember {
-            derivedStateOf { networkState.entries.filter { item ->  item.network is ShareNetwork } }
-        }
 
         LaunchedEffect(shouldShowSharePaths) {
             if (!shouldShowSharePaths) {
@@ -236,54 +146,6 @@ class EasyFileShareSettingsScreen : Screen {
                             .padding(vertical = 4.dp)
                             .clickable { showServerModeMenu = true }
                     )
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        text = "链接分享网络磁盘",
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                item {
-                    ListItem(
-                        headlineContent = { Text("添加链接分享地址") },
-                        supportingContent = { Text("添加后可在磁盘切换中直接浏览与下载") },
-                        trailingContent = {
-                            IconButton(onClick = { showAddShareNetworkDialog = true }) {
-                                Icon(Icons.Default.Add, contentDescription = "添加")
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .clickable { showAddShareNetworkDialog = true }
-                    )
-                }
-
-                if (shareNetworks.isNotEmpty()) {
-                    items(shareNetworks.size) { index ->
-                        val entry = shareNetworks[index]
-                        val shareNetwork = entry.network as ShareNetwork
-                        ListItem(
-                            headlineContent = { Text(shareNetwork.name) },
-                            supportingContent = { Text(shareNetwork.baseUrl) },
-                            trailingContent = {
-                                IconButton(onClick = {
-                                    scope.launch {
-                                        networkState.removeEntry(entry)
-                                    }
-                                }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "移除")
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                        )
-                    }
                 }
 
                 // 自动启动开关
@@ -649,39 +511,6 @@ class EasyFileShareSettingsScreen : Screen {
                     }
                 }
             }
-        }
-
-        if (showAddShareNetworkDialog) {
-            ShareNetworkDialog(
-                onDismiss = { showAddShareNetworkDialog = false },
-                onConfirm = { name, address, password ->
-                    val parsed = parseShareNetworkLink(address)
-                    if (parsed == null) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar("链接地址格式错误")
-                        }
-                        return@ShareNetworkDialog
-                    }
-                    val resolvedName = name.trim().ifBlank { parsed.hostLabel }
-                    val resolvedPassword = password.trim().ifBlank { parsed.password.orEmpty() }
-                    val shareNetwork = ShareNetwork(
-                        name = resolvedName,
-                        baseUrl = parsed.baseUrl,
-                        password = resolvedPassword
-                    )
-                    scope.launch {
-                        val duplicated = networkState.entries.filter { item ->
-                            val network = item.network
-                            network is ShareNetwork && network.protocolId == shareNetwork.protocolId
-                        }
-                        duplicated.forEach { item ->
-                            networkState.removeEntry(item)
-                        }
-                        networkState.addNetwork(shareNetwork, persist = false)
-                    }
-                    showAddShareNetworkDialog = false
-                }
-            )
         }
     }
 }

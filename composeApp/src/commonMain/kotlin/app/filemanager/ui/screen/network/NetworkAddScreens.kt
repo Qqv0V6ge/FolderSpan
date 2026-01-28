@@ -66,7 +66,9 @@ class NetworkAddEntryScreen : Screen {
         val nameError = networkName.isBlank()
         val hostError = networkHost.isBlank()
 
-        val parsedShare = remember(shareAddress) { parseShareNetworkLink(shareAddress) }
+        val parsedShare = remember(shareAddress, protocol) {
+            parseShareNetworkLink(shareAddress, protocol.port)
+        }
         val shareError = shareAddress.isBlank() || parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
         val shareErrorMessage = when {
@@ -203,15 +205,15 @@ class NetworkAddEntryScreen : Screen {
     }
 }
 
-private enum class NetworkAddProtocol(val label: String, val protocol: NetworkProtocol?) {
-    FTP("FTP", NetworkProtocol.FTP),
-    SFTP("SFTP", NetworkProtocol.SFTP),
-    WebDav("WebDav", NetworkProtocol.WebDav),
-    Share("链接分享", null);
+private enum class NetworkAddProtocol(val label: String, val protocol: NetworkProtocol?, val port: Int?) {
+    FTP("FTP", NetworkProtocol.FTP, 21),
+    SFTP("SFTP", NetworkProtocol.SFTP, 22),
+    WebDav("WebDav", NetworkProtocol.WebDav, 80),
+    Share("链接分享", null, 1204);
 
     companion object {
         fun fromLabel(label: String): NetworkAddProtocol {
-            return values().firstOrNull { item -> item.label == label } ?: FTP
+            return entries.firstOrNull { item -> item.label == label } ?: FTP
         }
     }
 }
