@@ -1,16 +1,34 @@
 package app.filemanager.service.http.client
 
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.extensions.formatDuration
+import app.filemanager.extensions.formatPercent
+import app.filemanager.extensions.formatSpeed
+import app.filemanager.ui.state.main.Task
+import app.filemanager.ui.state.main.TaskState
+import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.PathUtils
 import io.ktor.client.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.http.decodeURLPart
 import io.ktor.utils.io.*
+import io.ktor.util.date.getTimeMillis
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+import kotlin.math.max
 
 class ShareNetworkRouteClient(
     private val baseUrl: String,
@@ -20,9 +38,15 @@ class ShareNetworkRouteClient(
         expectSuccess = false
     },
     private val json: Json = Json { ignoreUnknownKeys = true },
-) {
+) : KoinComponent {
     internal val requestRegistry = HttpClientRequestRegistry()
+    private val taskState: TaskState by inject()
 
+    /**
+     * 断开链接分享会话，并取消未完成请求。
+     *
+     * @return 是否已触发断开流程。
+     */
     fun disconnect(): Boolean {
         CoroutineScope(Dispatchers.Default).launch {
             runCatching { requestRegistry.cancelAll("链接分享断开") }
@@ -30,6 +54,14 @@ class ShareNetworkRouteClient(
         return true
     }
 
+    /**
+     * 获取指定路径的文件列表（JSON）。
+     *
+     * @param path 目标路径。
+     * @param requestId 请求标识，用于覆盖/取消同 ID 请求。
+     * @param batchId 批次标识，用于批量取消请求。
+     * @return 文件列表结果。
+     */
     suspend fun getList(
         path: String,
         requestId: String? = null,
@@ -56,6 +88,320 @@ class ShareNetworkRouteClient(
         }
     }
 
+    /**
+     * 从链接分享源复制文件/文件夹到本地目标。
+     * - 单文件：分块下载写入本地，更新任务进度与日志。
+     * - 文件夹：遍历目录树，先创建目录，再并发下载文件。
+     *
+     * @param task 任务对象，用于进度追踪与取消控制。
+     * @param srcFileSimpleInfo 源文件/目录信息。
+     * @param destFileSimpleInfo 目标文件/目录信息。
+     * @return 复制是否成功。
+     */
+    suspend fun copyFile(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        destFileSimpleInfo: FileSimpleInfo,
+    ): Result<Boolean> {
+        val cancellation = CancellationException("任务已取消")
+        suspend fun ensureRunning() {
+            if (!taskState.awaitIfPaused(task.key)) {
+                if (taskState.isTaskCancelled(task.key)) {
+                    throw cancellation
+                }
+            }
+            if (taskState.isTaskCancelled(task.key)) {
+                throw cancellation
+            }
+        }
+
+        taskState.putValue(task, "path", destFileSimpleInfo.path)
+
+        if (srcFileSimpleInfo.isDirectory) {
+            return try {
+                coroutineScope {
+                    val batchId = "share-copy:${task.key}"
+                    val rootPath = normalizeSharePath(srcFileSimpleInfo.path)
+                    val pendingDirs = ArrayDeque<String>()
+                    val visitedDirs = mutableSetOf<String>()
+                    val progressMutex = Mutex()
+                    // 生产者-消费者：遍历线程产出文件项，worker 并发下载。
+                    val fileChannel = Channel<ShareNetworkEntry>(capacity = 64)
+                    val parallelism = 16
+                    val progressStep = 20
+                    val progressIntervalMs = 500L
+
+                    var discovered = 0
+                    var processed = 0
+                    var successCount = 0
+                    var failureCount = 0
+                    var emittedMax = 0
+                    var lastMaxUpdateMs = 0L
+
+                    suspend fun updateProgressMax(force: Boolean = false) {
+                        progressMutex.withLock {
+                            val now = getTimeMillis()
+                            if (!force && discovered % progressStep != 0 && now - lastMaxUpdateMs < progressIntervalMs) {
+                                return
+                            }
+                            lastMaxUpdateMs = now
+                            emittedMax = discovered
+                            taskState.putValue(task, "progressMax", discovered.toString())
+                        }
+                    }
+
+                    suspend fun updateProgress(success: Boolean, destPath: String, message: String = "") {
+                        progressMutex.withLock {
+                            processed++
+                            taskState.putValue(task, "path", destPath)
+                            if (success) {
+                                successCount++
+                                if (message.isNotEmpty()) {
+                                    taskState.putResult(task, destPath, message)
+                                } else {
+                                    taskState.removeResult(task, destPath)
+                                }
+                            } else {
+                                failureCount++
+                                val errorText = message.ifEmpty { "复制失败" }
+                                taskState.putResult(task, destPath, errorText)
+                            }
+                            val now = getTimeMillis()
+                            if (processed > emittedMax) {
+                                emittedMax = discovered
+                                lastMaxUpdateMs = now
+                                taskState.putValue(task, "progressMax", emittedMax.toString())
+                            }
+                            taskState.putValue(task, "progressCur", processed.toString())
+                        }
+                    }
+
+                    fun buildEntry(entry: FileSimpleInfo): ShareNetworkEntry? {
+                        val relativeEncoded = buildRelativePath(rootPath, entry.path)
+                        if (relativeEncoded.isBlank() || relativeEncoded == "/") return null
+                        val relativeDecoded =
+                            runCatching { relativeEncoded.decodeURLPart() }.getOrDefault(relativeEncoded)
+                        return ShareNetworkEntry(entry, relativeDecoded)
+                    }
+
+                    pendingDirs.add(rootPath)
+                    visitedDirs.add(rootPath)
+
+                    taskState.putValue(task, "progressCur", "0")
+                    taskState.putValue(task, "progressMax", "0")
+                    taskState.putValue(task, "path", destFileSimpleInfo.path)
+
+                    ensureRunning()
+                    val rootResult = FileUtils.createFolder(destFileSimpleInfo.path)
+                    if (rootResult.isFailure) {
+                        val message = rootResult.exceptionOrNull()?.message.orEmpty()
+                        taskState.putResult(task, destFileSimpleInfo.path, message.ifEmpty { "文件夹创建失败" })
+                        return@coroutineScope Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
+                    }
+
+                    // 与 Share/Device 一致的并发上限（16）。
+                    val workers = List(parallelism) {
+                        launch(Dispatchers.Default) {
+                            for (entry in fileChannel) {
+                                ensureRunning()
+                                val destPath = buildDestPath(destFileSimpleInfo.path, entry.relativePath)
+                                taskState.putValue(task, "path", destPath)
+                                val totalBytes = entry.info.size
+                                val totalBlocks = maxOf(1, entry.info.getChunkCount(HttpRouteClientManager.MAX_LENGTH)).toLong()
+                                val startMs = getTimeMillis()
+                                var lastLogMs = startMs
+                                var doneBlocks = 0L
+                                var doneBytes = 0L
+                                if (totalBytes > 0L) {
+                                    taskState.putResult(task, destPath, "开始下载")
+                                }
+                                val result = if (entry.info.size == 0L) {
+                                    FileUtils.createFile(destPath)
+                                } else {
+                                    writeBytes(
+                                        path = entry.info.path,
+                                        batchId = batchId,
+                                        onChunk = { chunk, offset, _ ->
+                                            ensureRunning()
+                                            val writeResult =
+                                                FileUtils.writeBytes(destPath, entry.info.size, chunk, offset)
+                                            if (writeResult.isFailure || writeResult.getOrDefault(false) != true) {
+                                                return@writeBytes Result.failure(
+                                                    writeResult.exceptionOrNull() ?: Exception("写入失败")
+                                                )
+                                            }
+                                            doneBlocks++
+                                            doneBytes += chunk.size
+                                            val now = getTimeMillis()
+                                            if (now - lastLogMs >= 1000 || doneBlocks == totalBlocks) {
+                                                val elapsed = max(1L, now - startMs)
+                                                val speedBps = (doneBytes * 1000.0) / elapsed
+                                                val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
+                                                val etaMs =
+                                                    if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong()
+                                                    else -1L
+                                                val resultText =
+                                                    "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                                                taskState.putResult(task, destPath, resultText)
+                                                lastLogMs = now
+                                            }
+                                            Result.success(Unit)
+                                        }
+                                    )
+                                }
+                                val success = result.isSuccess && result.getOrDefault(false)
+                                val message = result.exceptionOrNull()?.message.orEmpty()
+                                updateProgress(success, destPath, message)
+                            }
+                        }
+                    }
+
+                    taskState.putResult(task, "", "正在获取需要复制的数据")
+                    while (pendingDirs.isNotEmpty()) {
+                        ensureRunning()
+                        val currentPath = pendingDirs.removeFirst()
+                        val listResult = getList(currentPath, batchId = batchId)
+                        if (listResult.isFailure) {
+                            LogKit.w("链接分享遍历失败: ${listResult.exceptionOrNull()?.message}")
+                            continue
+                        }
+
+                        val list = listResult.getOrDefault(emptyList())
+                        if (list.isEmpty()) continue
+
+                        val dirEntries = mutableListOf<ShareNetworkEntry>()
+                        for (entry in list) {
+                            val normalizedPath = normalizeSharePath(entry.path)
+                            entry.path = normalizedPath
+                            val model = buildEntry(entry) ?: continue
+                            if (entry.isDirectory) {
+                                if (visitedDirs.add(normalizedPath)) {
+                                    discovered++
+                                    updateProgressMax()
+                                    dirEntries.add(model)
+                                }
+                            } else {
+                                discovered++
+                                updateProgressMax()
+                                fileChannel.send(model)
+                            }
+                        }
+
+                        if (dirEntries.isNotEmpty()) {
+                            taskState.putResult(task, "", "正在创建文件夹中...")
+                            for (chunk in dirEntries.chunked(30)) {
+                                for (entry in chunk) {
+                                    ensureRunning()
+                                    val destPath = buildDestPath(destFileSimpleInfo.path, entry.relativePath)
+                                    val result = FileUtils.createFolder(destPath)
+                                    result.fold(
+                                        onSuccess = { created ->
+                                            updateProgress(created, destPath, if (created) "" else "创建失败")
+                                        },
+                                        onFailure = { failure ->
+                                            updateProgress(false, destPath, failure.message.orEmpty())
+                                        }
+                                    )
+                                    pendingDirs.add(entry.info.path)
+                                }
+                            }
+                            taskState.removeResult(task, "")
+                        }
+                    }
+                    taskState.removeResult(task, "")
+
+                    fileChannel.close()
+                    workers.joinAll()
+
+                    if (discovered == 0) {
+                        taskState.putValue(task, "progressMax", "1")
+                        taskState.putValue(task, "progressCur", "1")
+                        return@coroutineScope Result.success(true)
+                    }
+
+                    updateProgressMax(force = true)
+                    taskState.putValue(task, "progressCur", processed.toString())
+                    Result.success(successCount + failureCount == discovered)
+                }
+            } catch (e: CancellationException) {
+                Result.failure(e)
+            }
+        }
+
+        if (srcFileSimpleInfo.size == 0L) {
+            taskState.putValue(task, "progressMax", "1")
+            taskState.putValue(task, "progressCur", "1")
+            return FileUtils.createFile(destFileSimpleInfo.path)
+        }
+
+        val maxChunkSize = HttpRouteClientManager.MAX_LENGTH
+        val totalChunks = maxOf(1, srcFileSimpleInfo.getChunkCount(maxChunkSize))
+        taskState.putValue(task, "progressMax", totalChunks.toString())
+        taskState.putValue(task, "progressCur", "0")
+        val totalBytes = srcFileSimpleInfo.size
+        val startMs = getTimeMillis()
+        var lastLogMs = startMs
+        var doneBlocks = 0L
+        var doneBytes = 0L
+        var lastChunk = 0
+
+        return try {
+            if (totalBytes > 0L) {
+                taskState.putResult(task, destFileSimpleInfo.path, "开始下载")
+            }
+            val result = writeBytes(
+                path = srcFileSimpleInfo.path,
+                requestId = task.key.toString(),
+                onChunk = { chunk, offset, _ ->
+                    ensureRunning()
+                    val writeResult =
+                        FileUtils.writeBytes(destFileSimpleInfo.path, srcFileSimpleInfo.size, chunk, offset)
+                    if (writeResult.isFailure || writeResult.getOrDefault(false) != true) {
+                        return@writeBytes Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                    }
+                    doneBlocks++
+                    doneBytes += chunk.size
+                    val now = getTimeMillis()
+                    if (now - lastLogMs >= 1000 || doneBlocks == totalChunks.toLong()) {
+                        val elapsed = max(1L, now - startMs)
+                        val speedBps = (doneBytes * 1000.0) / elapsed
+                        val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
+                        val etaMs =
+                            if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                        val resultText =
+                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalChunks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                        taskState.putResult(task, destFileSimpleInfo.path, resultText)
+                        lastLogMs = now
+                    }
+                    val currentChunk = minOf(
+                        totalChunks,
+                        ((offset + chunk.size + maxChunkSize - 1) / maxChunkSize).toInt()
+                    )
+                    if (currentChunk != lastChunk) {
+                        lastChunk = currentChunk
+                        taskState.putValue(task, "progressCur", currentChunk.toString())
+                    }
+                    Result.success(Unit)
+                }
+            )
+            if (result.isSuccess && result.getOrDefault(false)) {
+                taskState.removeResult(task, destFileSimpleInfo.path)
+            }
+            result
+        } catch (e: CancellationException) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * 下载指定路径内容并回调分片数据。
+     *
+     * @param path 目标路径。
+     * @param requestId 请求标识，用于覆盖/取消同 ID 请求。
+     * @param batchId 批次标识，用于批量取消请求。
+     * @param onChunk 分片回调：chunk/offset/contentLength。
+     * @return 是否下载成功。
+     */
     suspend fun writeBytes(
         path: String,
         requestId: String? = null,
@@ -93,10 +439,23 @@ class ShareNetworkRouteClient(
         }
     }
 
+    /**
+     * 取消指定批次内的请求。
+     *
+     * @param batchId 批次标识。
+     * @param reason 取消原因。
+     * @return 实际取消的请求数量。
+     */
     suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int {
         return requestRegistry.cancelBatch(batchId, reason)
     }
 
+    /**
+     * 设置链接分享请求的通用参数（路径、UA、密码等）。
+     *
+     * @param path 目标路径。
+     * @return Unit
+     */
     private fun HttpRequestBuilder.applyRequestDefaults(path: String) {
         val normalizedPath = normalizePath(path)
         url.takeFrom(baseUrl)
@@ -108,9 +467,80 @@ class ShareNetworkRouteClient(
         }
     }
 
+    /**
+     * 规范化请求路径，确保以 "/" 开头。
+     *
+     * @param path 原始路径。
+     * @return 规范化后的路径。
+     */
     private fun normalizePath(path: String): String {
         val trimmed = path.trim()
         if (trimmed.isEmpty() || trimmed == "/") return "/"
         return if (trimmed.startsWith("/")) trimmed else "/$trimmed"
+    }
+
+    /**
+     * 内部临时条目，保存原始信息与解码后的相对路径。
+     *
+     * @property info 原始文件信息。
+     * @property relativePath 解码后的相对路径。
+     */
+    private data class ShareNetworkEntry(
+        val info: FileSimpleInfo,
+        val relativePath: String,
+    )
+
+    /**
+     * 规范化分享路径，去除多余 "/" 并保留根目录。
+     *
+     * @param path 原始路径。
+     * @return 规范化后的路径。
+     */
+    private fun normalizeSharePath(path: String): String {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty() || trimmed == "/") return "/"
+        val normalized = if (trimmed.startsWith("/")) trimmed else "/$trimmed"
+        return if (normalized.length > 1) normalized.trimEnd('/') else normalized
+    }
+
+    /**
+     * 计算相对于根目录的路径。
+     *
+     * @param rootPath 根目录路径。
+     * @param fullPath 完整路径。
+     * @return 相对路径（以 "/" 开头）。
+     */
+    private fun buildRelativePath(rootPath: String, fullPath: String): String {
+        val normalizedRoot = normalizeSharePath(rootPath)
+        val normalizedFull = normalizeSharePath(fullPath)
+        val relative = if (normalizedRoot == "/") {
+            normalizedFull
+        } else if (normalizedFull.startsWith(normalizedRoot)) {
+            normalizedFull.removePrefix(normalizedRoot)
+        } else {
+            normalizedFull
+        }
+        if (relative.isEmpty()) return ""
+        return if (relative.startsWith("/")) relative else "/$relative"
+    }
+
+    /**
+     * 将相对路径转换为本地目标路径。
+     *
+     * @param basePath 目标根路径。
+     * @param relativePath 相对路径。
+     * @return 本地目标路径。
+     */
+    private fun buildDestPath(basePath: String, relativePath: String): String {
+        val separator = PathUtils.getPathSeparator()
+        val baseTrimmed = basePath.trimEnd('/', '\\')
+        val normalizedBase = if (baseTrimmed.isEmpty()) separator else baseTrimmed
+        val normalizedRelative = relativePath
+            .trimStart('/', '\\')
+            .replace("/", separator)
+            .replace("\\", separator)
+        if (normalizedRelative.isEmpty()) return normalizedBase
+        val joiner = if (normalizedBase.endsWith(separator)) "" else separator
+        return normalizedBase + joiner + normalizedRelative
     }
 }
