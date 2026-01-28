@@ -454,7 +454,7 @@ class ShareNetwork(
         return Result.success(FileSimpleInfo.pathFileSimpleInfo(path))
     }
 
-    suspend fun downloadFile(
+    suspend fun copyFile(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
@@ -487,7 +487,7 @@ class ShareNetwork(
         var lastChunk = 0
 
         return try {
-            client.download(
+            client.writeBytes(
                 path = srcFileSimpleInfo.path,
                 requestId = task.key.toString(),
                 onChunk = { chunk, offset, _ ->
@@ -495,7 +495,7 @@ class ShareNetwork(
                     val writeResult =
                         FileUtils.writeBytes(destFileSimpleInfo.path, srcFileSimpleInfo.size, chunk, offset)
                     if (writeResult.isFailure || writeResult.getOrDefault(false) != true) {
-                        return@download Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                        return@writeBytes Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
                     }
                     val currentChunk = min(
                         totalChunks,

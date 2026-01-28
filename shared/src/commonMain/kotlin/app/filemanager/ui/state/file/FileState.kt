@@ -884,7 +884,7 @@ class FileState : KoinComponent {
                         if (shareNetwork == null) {
                             Result.failure(EmptyDataException())
                         } else {
-                            shareNetwork.downloadFile(task, srcFileSimpleInfo, destFileSimpleInfo)
+                            shareNetwork.copyFile(task, srcFileSimpleInfo, destFileSimpleInfo)
                         }
                     }
 

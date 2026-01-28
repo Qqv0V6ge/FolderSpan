@@ -44,7 +44,7 @@ class ShareNetworkRouteClientTest {
     }
 
     @Test
-    fun downloadAddsApiHeaderAndPassword() = runBlocking {
+    fun writeBytesAddsApiHeaderAndPassword() = runBlocking {
         var captured = null as io.ktor.client.request.HttpRequestData?
         val engine = MockEngine { request ->
             captured = request
@@ -62,7 +62,7 @@ class ShareNetworkRouteClientTest {
         )
 
         val output = StringBuilder()
-        val result = client.download("/file.txt") { chunk, _, _ ->
+        val result = client.writeBytes("/file.txt") { chunk, _, _ ->
             output.append(chunk.decodeToString())
             Result.success(Unit)
         }

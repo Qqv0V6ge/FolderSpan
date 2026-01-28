@@ -56,7 +56,7 @@ class ShareNetworkRouteClient(
         }
     }
 
-    suspend fun download(
+    suspend fun writeBytes(
         path: String,
         requestId: String? = null,
         batchId: String? = null,
