@@ -435,6 +435,10 @@ class ShareNetwork(
     val baseUrl: String
         get() = host
 
+    fun disconnect(): Boolean {
+        return client.disconnect()
+    }
+
     fun getRootPaths(): List<PathInfo> = listOf(PathInfo("/", 0L, 0L))
 
     suspend fun getList(

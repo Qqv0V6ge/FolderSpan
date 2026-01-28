@@ -37,11 +37,12 @@ fun DiskSwitchButton(
 
     val devices = deviceState.devices
     val shares = deviceState.shares
+    val connectedNetworks = networkState.connectedNetworks
 
     if (
         devices.isEmpty() &&
         shares.isEmpty() &&
-        networkState.networks.isEmpty()
+        connectedNetworks.isEmpty()
     ) return
 
     if (isSmallMode) {
@@ -126,10 +127,10 @@ fun DiskSwitchButton(
                 onDismissRequest = { item ->  expandedShare = item }
             )
         }
-        if (networkState.networks.isNotEmpty()) {
+        if (connectedNetworks.isNotEmpty()) {
             DeskNetworkMenuButton(
                 expandedNetwork,
-                networkState.networks,
+                connectedNetworks,
                 onSelect = { item ->
                     onSelectDesk(FileProtocol.Network, item)
                     expanded = false

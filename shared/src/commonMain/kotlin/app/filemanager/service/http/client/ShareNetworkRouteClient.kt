@@ -7,6 +7,9 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 class ShareNetworkRouteClient(
@@ -19,6 +22,13 @@ class ShareNetworkRouteClient(
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
     internal val requestRegistry = HttpClientRequestRegistry()
+
+    fun disconnect(): Boolean {
+        CoroutineScope(Dispatchers.Default).launch {
+            runCatching { requestRegistry.cancelAll("链接分享断开") }
+        }
+        return true
+    }
 
     suspend fun getList(
         path: String,

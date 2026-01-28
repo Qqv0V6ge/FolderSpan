@@ -4,15 +4,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Badge
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Text
@@ -23,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.main.Local
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.ShareNetwork
 import app.filemanager.ui.state.main.DrawerState
@@ -40,6 +46,8 @@ fun AppDrawerNetwork() {
     val networkState = koinInject<NetworkState>()
     val drawerState = koinInject<DrawerState>()
     val isExpandNetwork by drawerState.isExpandNetwork.collectAsState()
+    val currentDesk by fileState.deskType.collectAsState()
+    val isLoading by fileState.isLoading.collectAsState()
 
     AppDrawerItem(
         "网络",
@@ -72,10 +80,40 @@ fun AppDrawerNetwork() {
         for (entry in networkState.connectedEntries) {
             val network = entry.network
             val protocolLabel = formatProtocolLabel(network)
+            val isConnecting = currentDesk is Network && currentDesk == network && isLoading
             NavigationDrawerItem(
-                icon = { Icon(Icons.Default.Language, contentDescription = null) },
+                icon = {
+                    if (isConnecting) {
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                    } else {
+                        Icon(Icons.Default.Language, contentDescription = null)
+                    }
+                },
                 label = { Text("${network.name} ($protocolLabel)") },
                 selected = false,
+                badge = {
+                    if (isConnecting) {
+                        Badge(
+                            containerColor = MaterialTheme.colorScheme.tertiary
+                        ) { Text("连接中") }
+                    } else {
+                        Icon(
+                            Icons.Default.Close,
+                            "断开连接",
+                            Modifier
+                                .clip(RoundedCornerShape(25.dp))
+                                .clickable {
+                                    if (network is ShareNetwork) {
+                                        network.disconnect()
+                                    }
+                                    networkState.connectedEntries.removeAll { item -> item.id == entry.id }
+                                    if (currentDesk is Network && currentDesk == network) {
+                                        fileState.updateDesk(FileProtocol.Local, Local())
+                                    }
+                                }
+                        )
+                    }
+                },
                 onClick = { fileState.updateDesk(FileProtocol.Network, network) },
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
             )

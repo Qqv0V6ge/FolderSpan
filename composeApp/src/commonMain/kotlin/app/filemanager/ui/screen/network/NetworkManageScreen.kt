@@ -34,6 +34,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -210,7 +211,30 @@ class NetworkManageScreen : Screen {
                             }
                         },
                         onDelete = { pendingDelete = entry },
-                        onConnect = { pendingConnect = entry }
+                        onConnect = {
+                            val isConnected = networkState.connectedEntries.any { item -> item.id == entry.id }
+                            if (isConnected) {
+                                scope.launch {
+                                    val result = snackbarHostState.showSnackbar(
+                                        message = "已连接 \"${entry.network.name}\"",
+                                        actionLabel = "关闭"
+                                    )
+                                    if (result == SnackbarResult.ActionPerformed) {
+                                        val network = entry.network
+                                        if (network is ShareNetwork) {
+                                            network.disconnect()
+                                        }
+                                        networkState.connectedEntries.removeAll { item -> item.id == entry.id }
+                                        val currentDesk = fileState.deskType.value
+                                        if (currentDesk is Network && currentDesk == entry.network) {
+                                            fileState.updateDesk(FileProtocol.Local, Local())
+                                        }
+                                    }
+                                }
+                            } else {
+                                pendingConnect = entry
+                            }
+                        }
                     )
                 }
             }
