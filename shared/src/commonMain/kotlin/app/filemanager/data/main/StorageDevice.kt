@@ -268,13 +268,13 @@ data class Device(
             }
         }
 
-        suspend fun copy(
+        suspend fun copyTo(
             task: Task,
             srcFileSimpleInfo: FileSimpleInfo,
             destFileSimpleInfo: FileSimpleInfo
         ): Result<Boolean> {
             return try {
-                getConnect().pathRouteClient.copyFile(task, srcFileSimpleInfo, destFileSimpleInfo)
+                getConnect().pathRouteClient.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
             } catch (e: Exception) {
                 LogKit.e("设备复制文件失败: ${e.message}", e)
                 Result.failure(e)
@@ -378,13 +378,13 @@ data class Share(
         }
     }
 
-    suspend fun copy(
+    suspend fun copyTo(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> {
         return try {
-            val result = clientManager.copyFile(task, srcFileSimpleInfo, destFileSimpleInfo)
+            val result = clientManager.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
             if (result.isFailure) {
                 val error = result.exceptionOrNull()
                 if (shouldDisconnect(error)) {
@@ -449,12 +449,12 @@ class ShareNetwork(
         return Result.success(FileSimpleInfo.pathFileSimpleInfo(path))
     }
 
-    suspend fun copyFile(
+    suspend fun copyTo(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> {
-        return client.copyFile(task, srcFileSimpleInfo, destFileSimpleInfo)
+        return client.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
     }
 
     suspend fun cancelBatch(batchId: String, reason: String = "取消列表请求"): Int {

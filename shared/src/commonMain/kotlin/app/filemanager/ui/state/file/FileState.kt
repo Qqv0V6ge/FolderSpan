@@ -807,7 +807,7 @@ class FileState : KoinComponent {
 
 
     // 执行复制任务（本地/远程/共享）
-    suspend fun copyFile(
+    suspend fun copyTo(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo
@@ -829,7 +829,7 @@ class FileState : KoinComponent {
             val result = withContext(Dispatchers.Default) {
                 when {
                     srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Local -> {
-                        srcFileSimpleInfo.copyToFile(task, destFileSimpleInfo.path, taskState)
+                        srcFileSimpleInfo.copyTo(task, destFileSimpleInfo.path, taskState)
                     }
 
                     srcFileSimpleInfo.protocol == FileProtocol.Device || destFileSimpleInfo.protocol == FileProtocol.Device -> {
@@ -846,13 +846,13 @@ class FileState : KoinComponent {
                             device = deviceState.devices.firstOrNull { item -> item.id == srcFileSimpleInfo.protocolId }
                         }
 
-                        device?.files?.copy(task, srcFileSimpleInfo, destFileSimpleInfo) ?: Result.failure(EmptyDataException())
+                        device?.files?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo) ?: Result.failure(EmptyDataException())
                     }
 
                     srcFileSimpleInfo.protocol == FileProtocol.SystemShare &&
                             destFileSimpleInfo.protocol == FileProtocol.Local -> {
                         ensureRunningOrThrow()
-                        srcFileSimpleInfo.copyToFile(task, destFileSimpleInfo.path, taskState)
+                        srcFileSimpleInfo.copyTo(task, destFileSimpleInfo.path, taskState)
                     }
 
                     srcFileSimpleInfo.protocol == FileProtocol.Share && destFileSimpleInfo.protocol == FileProtocol.Local -> {
@@ -862,7 +862,7 @@ class FileState : KoinComponent {
                                 ?: return@withContext Result.failure(
                                     EmptyDataException()
                                 )
-                        share.copy(
+                        share.copyTo(
                             task = task,
                             srcFileSimpleInfo = srcFileSimpleInfo,
                             destFileSimpleInfo = destFileSimpleInfo
@@ -881,11 +881,7 @@ class FileState : KoinComponent {
                         } ?: networkState.networks
                             .filterIsInstance<ShareNetwork>()
                             .firstOrNull { item -> item.buildProtocolId() == srcFileSimpleInfo.protocolId }
-                        if (shareNetwork == null) {
-                            Result.failure(EmptyDataException())
-                        } else {
-                            shareNetwork.copyFile(task, srcFileSimpleInfo, destFileSimpleInfo)
-                        }
+                        shareNetwork?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo) ?: Result.failure(EmptyDataException())
                     }
 
                     else -> Result.failure(Exception("复制失败"))
@@ -1022,7 +1018,7 @@ class FileState : KoinComponent {
             taskState.addOrUpdate(task)
             taskState.registerTaskHandler(task) {
                 try {
-                    val result = copyFile(task, operation.first, operation.second)
+                    val result = copyTo(task, operation.first, operation.second)
                     if (result.isSuccess && result.getOrDefault(false)) {
                         taskState.delete(task)
                         updateFileAndFolder()
@@ -1164,7 +1160,7 @@ class FileState : KoinComponent {
             taskState.registerTaskHandler(task) {
                 var shouldClearSignals = true
                 try {
-                    val result = copyFile(task, operation.first, operation.second)
+                    val result = copyTo(task, operation.first, operation.second)
                     if (result.isSuccess && result.getOrDefault(false)) {
                         shouldClearSignals = false
                         deleteFile(task, operation.first)
@@ -1217,7 +1213,7 @@ class FileState : KoinComponent {
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             try {
-                val result = copyFile(task, file, destFileInfo)
+                val result = copyTo(task, file, destFileInfo)
                 if (result.isSuccess && result.getOrDefault(false)) {
                     taskState.delete(task)
                     FileUtils.openFile(targetPath)

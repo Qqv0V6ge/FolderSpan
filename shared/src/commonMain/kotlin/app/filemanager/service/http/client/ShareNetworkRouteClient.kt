@@ -98,7 +98,7 @@ class ShareNetworkRouteClient(
      * @param destFileSimpleInfo 目标文件/目录信息。
      * @return 复制是否成功。
      */
-    suspend fun copyFile(
+    suspend fun copyTo(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,

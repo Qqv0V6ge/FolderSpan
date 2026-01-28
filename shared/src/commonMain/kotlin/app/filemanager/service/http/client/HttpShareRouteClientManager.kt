@@ -292,7 +292,7 @@ class HttpShareRouteClientManager : KoinComponent {
             taskState.addOrUpdate(task)
             taskState.registerTaskHandler(task) {
                 val result = runCatching {
-                    copyFile(
+                    copyTo(
                         task,
                         file,
                         destFileSimpleInfo.copy(
@@ -653,7 +653,7 @@ class HttpShareRouteClientManager : KoinComponent {
      * @param destFileSimpleInfo 目标文件信息
      * @return Result<Boolean> 复制是否成功
      */
-    suspend fun copyFile(
+    suspend fun copyTo(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo

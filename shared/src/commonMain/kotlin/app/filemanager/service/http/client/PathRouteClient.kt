@@ -186,7 +186,7 @@ class PathRouteClient(
         }
     }
 
-    suspend fun copyFile(
+    suspend fun copyTo(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo

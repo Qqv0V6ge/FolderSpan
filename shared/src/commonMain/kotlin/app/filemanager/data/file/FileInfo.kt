@@ -157,7 +157,7 @@ data class FileSimpleInfo(
         return Pair(startOffset, endOffset)
     }
 
-    suspend fun copyToFile(
+    suspend fun copyTo(
         task: Task,
         destPath: String,
         taskState: TaskState
