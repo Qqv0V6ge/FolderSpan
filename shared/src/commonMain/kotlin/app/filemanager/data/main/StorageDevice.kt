@@ -382,7 +382,7 @@ data class Share(
         }
     }
 
-    suspend fun copyFile(
+    suspend fun copy(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
