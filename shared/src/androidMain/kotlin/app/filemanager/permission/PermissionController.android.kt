@@ -13,6 +13,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import app.filemanager.utils.LogKit
 
+private const val PERMISSION_READ_EXTERNAL_STORAGE = "android.permission.READ_EXTERNAL_STORAGE"
+private const val PERMISSION_WRITE_EXTERNAL_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
+
 /**
  * 统一管理通知/存储相关运行时权限与 MANAGE_EXTERNAL_STORAGE 入口。
  */
@@ -102,11 +105,16 @@ class PermissionController(
      */
     private fun requestScopedStoragePermissions(): Boolean {
         val permissions = buildList {
-            add(Manifest.permission.READ_EXTERNAL_STORAGE)
-
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-                // Android 9 及以下仍需可写权限
-                add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.READ_MEDIA_IMAGES)
+                add(Manifest.permission.READ_MEDIA_VIDEO)
+                add(Manifest.permission.READ_MEDIA_AUDIO)
+            } else {
+                add(PERMISSION_READ_EXTERNAL_STORAGE)
+                if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+                    // Android 9 及以下仍需可写权限
+                    add(PERMISSION_WRITE_EXTERNAL_STORAGE)
+                }
             }
         }.distinct()
 

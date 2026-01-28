@@ -19,6 +19,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+private const val PERMISSION_READ_EXTERNAL_STORAGE = "android.permission.READ_EXTERNAL_STORAGE"
+private const val PERMISSION_WRITE_EXTERNAL_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
+
 actual object PlatformPermissionProvider {
     private var requester: AndroidPermissionRequester? = null
 
@@ -273,9 +276,15 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
 }
 
 private fun buildStoragePermissions(): Array<String> = buildList {
-    add(Manifest.permission.READ_EXTERNAL_STORAGE)
-    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-        add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        add(Manifest.permission.READ_MEDIA_IMAGES)
+        add(Manifest.permission.READ_MEDIA_VIDEO)
+        add(Manifest.permission.READ_MEDIA_AUDIO)
+    } else {
+        add(PERMISSION_READ_EXTERNAL_STORAGE)
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            add(PERMISSION_WRITE_EXTERNAL_STORAGE)
+        }
     }
 }.distinct().toTypedArray()
 
@@ -326,19 +335,10 @@ private fun batteryOptimizationSettingsIntent(context: Context): Intent {
 }
 
 private fun storageStatus(context: Context): PermissionStatus {
-    val readGranted = ContextCompat.checkSelfPermission(
-        context,
-        Manifest.permission.READ_EXTERNAL_STORAGE
-    ) == PackageManager.PERMISSION_GRANTED
-    if (!readGranted) return PermissionStatus.Denied
-    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
-        val writeGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.WRITE_EXTERNAL_STORAGE
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!writeGranted) return PermissionStatus.Denied
+    val missing = buildStoragePermissions().any { permission ->
+        ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED
     }
-    return PermissionStatus.Granted
+    return if (missing) PermissionStatus.Denied else PermissionStatus.Granted
 }
 
 private fun notificationStatus(context: Context): PermissionStatus {

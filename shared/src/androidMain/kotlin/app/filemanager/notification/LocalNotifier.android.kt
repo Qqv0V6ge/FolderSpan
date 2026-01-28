@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import app.filemanager.androidContext
+import androidx.core.net.toUri
 
 actual object LocalNotifier {
     private val clickListeners = mutableSetOf<NotificationClickListener>()
@@ -164,7 +165,7 @@ actual object LocalNotifier {
                 putString(key, value)
             }
         })
-        intent.data = Uri.parse("app.filemanager://notification/$id/$actionId")
+        intent.data = "app.filemanager://notification/$id/$actionId".toUri()
         val requestCode = id + requestCodeOffset
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getActivity(context, requestCode, intent, flags)

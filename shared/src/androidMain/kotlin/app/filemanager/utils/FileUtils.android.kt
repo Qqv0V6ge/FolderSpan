@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.io.File
 import java.util.*
+import androidx.core.net.toUri
 
 actual object FileUtils {
 
@@ -47,7 +48,7 @@ actual object FileUtils {
     actual fun openFile(file: String) {
         val context = androidContext()
         if (file.startsWith("content://")) {
-            val uri = Uri.parse(file)
+            val uri = file.toUri()
             val mimeType = context.contentResolver.getType(uri) ?: "*/*"
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, mimeType)
@@ -119,7 +120,7 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             return runCatching {
                 val context = androidContext()
-                val uri = Uri.parse(path)
+                val uri = path.toUri()
                 context.contentResolver.openInputStream(uri)?.use { item ->  item.readBytes() }
                     ?: throw IllegalStateException("无法读取分享文件")
             }.fold(
@@ -137,7 +138,7 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             return runCatching {
                 val context = androidContext()
-                val uri = Uri.parse(path)
+                val uri = path.toUri()
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     if (start > 0) {
                         input.skip(start)
@@ -168,7 +169,7 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             return flow {
                 val context = androidContext()
-                val uri = Uri.parse(path)
+                val uri = path.toUri()
                 val bufferSize = if (chunkSize <= 0) DEFAULT_BUFFER_SIZE else chunkSize.toInt()
                 val input = context.contentResolver.openInputStream(uri)
                 if (input == null) {
@@ -246,7 +247,7 @@ actual object FileUtils {
         return runCatching {
             val context = androidContext()
             val resolver = context.contentResolver
-            val uri = Uri.parse(path)
+            val uri = path.toUri()
             var name = uri.lastPathSegment ?: path
             var size = 0L
             val mimeType = resolver.getType(uri) ?: ""

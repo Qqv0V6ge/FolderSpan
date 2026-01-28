@@ -1,6 +1,5 @@
 package app.filemanager.service
 
-import android.R
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -129,28 +128,15 @@ class BackgroundService : Service() {
             this, 0, notificationIntent, pendingIntentFlags
         )
 
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Android 8.0+ (API 26+) - 需要通知渠道
-            NotificationCompat.Builder(this, channelId)
-                .setContentTitle("文件管理器")
-                .setContentText("正在后台运行")
-                .setSmallIcon(R.drawable.ic_menu_compass)
-                .setContentIntent(pendingIntent)
-                .setOngoing(true)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .setCategory(NotificationCompat.CATEGORY_SERVICE)
-                .build()
-        } else {
-            // Android 7.1 及以下 - 旧版通知
-            NotificationCompat.Builder(this)
-                .setContentTitle("文件管理器")
-                .setContentText("正在后台运行")
-                .setSmallIcon(R.drawable.ic_menu_compass)
-                .setContentIntent(pendingIntent)
-                .setOngoing(true)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .build()
-        }
+        return NotificationCompat.Builder(this, channelId)
+            .setContentTitle("文件管理器")
+            .setContentText("正在后台运行")
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
     }
 
     private fun acquireLocks() {
@@ -161,12 +147,17 @@ class BackgroundService : Service() {
                 "FileManager:FileShareCpu"
             ).apply {
                 setReferenceCounted(false)
-                acquire()
+                acquire(WAKE_LOCK_TIMEOUT_MS)
             }
 
             val wifiManager = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            val wifiMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                WifiManager.WIFI_MODE_FULL
+            }
             wifiLock = wifiManager.createWifiLock(
-                WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                wifiMode,
                 "FileManager:FileShareWifi"
             ).apply {
                 setReferenceCounted(false)
@@ -196,7 +187,7 @@ class BackgroundService : Service() {
     }
 
     companion object {
-        private const val FOREGROUND_SERVICE_TYPE_DATA_SYNC = 1
+        private const val WAKE_LOCK_TIMEOUT_MS = 6 * 60 * 60 * 1000L
         private const val FGS_START_NOT_ALLOWED_EXCEPTION =
             "android.app.ForegroundServiceStartNotAllowedException"
 
@@ -208,11 +199,11 @@ class BackgroundService : Service() {
                     // Android 8.0+ (API 26+) - 必须使用 startForegroundService
                     try {
                         context.startForegroundService(intent)
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
                         // 如果启动前台服务失败，尝试启动普通服务
                         try {
                             context.startService(intent)
-                        } catch (e2: Exception) {
+                        } catch (_: Exception) {
                             // 忽略启动失败
                         }
                     }
@@ -222,13 +213,14 @@ class BackgroundService : Service() {
                     // Android 7.1 及以下 - 使用普通服务启动
                     try {
                         context.startService(intent)
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
                         // 忽略启动失败
                     }
                 }
             }
         }
 
+        @Suppress("unused")
         fun stop(context: Context) {
             val intent = Intent(context, BackgroundService::class.java)
             context.stopService(intent)

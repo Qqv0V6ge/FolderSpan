@@ -2,6 +2,7 @@ package app.filemanager.widget
 
 import android.content.Context
 import app.filemanager.androidContext
+import androidx.core.content.edit
 
 actual object DeviceWidgetSnapshotStorage {
     private const val PREFS_NAME = "device_widget"
@@ -11,11 +12,11 @@ actual object DeviceWidgetSnapshotStorage {
     actual fun readSnapshotJson(): String? = prefs().getString(DeviceWidgetConstants.SNAPSHOT_STORAGE_KEY, null)
 
     actual fun writeSnapshotJson(json: String) {
-        prefs().edit().putString(DeviceWidgetConstants.SNAPSHOT_STORAGE_KEY, json).apply()
+        prefs().edit { putString(DeviceWidgetConstants.SNAPSHOT_STORAGE_KEY, json) }
     }
 
     actual fun clear() {
-        prefs().edit().remove(DeviceWidgetConstants.SNAPSHOT_STORAGE_KEY).apply()
+        prefs().edit { remove(DeviceWidgetConstants.SNAPSHOT_STORAGE_KEY) }
     }
 }
 

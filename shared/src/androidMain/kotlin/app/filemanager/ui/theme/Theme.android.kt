@@ -19,7 +19,9 @@ actual fun SystemAppearance(isDark: Boolean, colorScheme: ColorScheme) {
     LaunchedEffect(isDark, systemBarColor) {
         val window = (view.context as Activity).window
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
         window.statusBarColor = systemBarColor
+        @Suppress("DEPRECATION")
         window.navigationBarColor = systemBarColor
         WindowCompat.getInsetsController(window, window.decorView).apply {
             val lightAppearance = !isDark

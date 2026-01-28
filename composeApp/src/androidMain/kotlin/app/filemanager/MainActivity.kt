@@ -2,7 +2,7 @@ package app.filemanager
 
 import android.app.Application
 import android.content.Intent
-import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -10,31 +10,27 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.net.toUri
 import app.filemanager.di.initKoin
+import app.filemanager.notification.LocalNotifier
 import app.filemanager.permission.PermissionController
+import app.filemanager.permission.PlatformPermissionProvider
 import app.filemanager.service.BackgroundService
 import app.filemanager.share.ShareIntentHandler
 import app.filemanager.shizuku.ShizukuManager
 import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.screen.main.HomeScreen
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.PathUtils
-import app.filemanager.notification.LocalNotifier
-import app.filemanager.permission.PlatformPermissionProvider
-import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.widget.DeviceWidgetCommandExecutor
 import app.filemanager.widget.DeviceWidgetSupport
 import app.filemanager.widget.parseDeviceWidgetCommand
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
-import kotlinx.coroutines.DelicateCoroutinesApi
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.*
 import org.koin.java.KoinJavaComponent.inject
-import kotlin.jvm.java
 
 
 class AndroidApp : Application() {
@@ -129,8 +125,11 @@ class MainActivity : ComponentActivity() {
     private fun handleShortcutIntent(intent: Intent?) {
         val actionMatches = intent?.action == ACTION_OPEN_FILE_SHARE
         val extraMatches = intent?.getBooleanExtra(EXTRA_OPEN_FILE_SHARE, false) == true
-        val shortcutId = intent?.getStringExtra(Intent.EXTRA_SHORTCUT_ID)
-        val shortcutIdMatches = shortcutId == SHORTCUT_ID_OPEN_FILE_SHARE
+        val shortcutIdMatches = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            intent?.getStringExtra(Intent.EXTRA_SHORTCUT_ID) == SHORTCUT_ID_OPEN_FILE_SHARE
+        } else {
+            false
+        }
         if (actionMatches || extraMatches || shortcutIdMatches) {
             mainState.requestOpenScreen(FileShareScreen)
         }
@@ -150,7 +149,7 @@ class MainActivity : ComponentActivity() {
 }
 
 actual fun openUrl(url: String?) {
-    val uri = url?.let { item ->  Uri.parse(item) } ?: return
+    val uri = url?.toUri() ?: return
     val intent = Intent().apply {
         action = Intent.ACTION_VIEW
         data = uri
