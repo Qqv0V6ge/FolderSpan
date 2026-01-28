@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileCopy
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,7 +61,6 @@ import app.filemanager.ui.components.dialog.NetworkDeleteDialog
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.exception.EmptyDataException
-import app.filemanager.ui.screen.network.NetworkAddEntryScreen
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -134,7 +134,7 @@ class NetworkManageScreen : Screen {
                                 selectedEntryIds = if (selectedEntryIds.size == entries.size) {
                                     emptySet()
                                 } else {
-                                    entries.map { item ->  item.id }.toSet()
+                                    entries.map { item -> item.id }.toSet()
                                 }
                             }) {
                                 Text(if (selectedEntryIds.size == entries.size) "取消全选" else "全选")
@@ -157,12 +157,13 @@ class NetworkManageScreen : Screen {
                             ) {
                                 Icon(Icons.Default.Link, "批量连接")
                             }
-                            FloatingActionButton(
+
+                            ExtendedFloatingActionButton(
                                 onClick = { pendingBatchDelete = true },
-                                containerColor = colorScheme.error
-                            ) {
-                                Icon(Icons.Default.Delete, "批量删除")
-                            }
+                                containerColor = colorScheme.error,
+                                icon = { Icon(Icons.Default.Delete, "批量删除") },
+                                text = { Text("批量删除") }
+                            )
                         }
                     }
                 }
@@ -188,133 +189,28 @@ class NetworkManageScreen : Screen {
                 floatingActionButtonPadding = if (showBatchActions || showAddAction) GridListFabPadding else 0.dp
             ) {
                 items(entries) { entry ->
-                    val network = entry.network
-                    val protocolLabel = formatProtocolLabel(network)
-                    val statusLabel = if (entry.isPersisted) "已保存" else "未保存"
-                    val metaLine = "$protocolLabel · $statusLabel"
-                    val hostLine = if (network.username.isBlank()) {
-                        network.host
-                    } else {
-                        "${network.username}@${network.host}"
-                    }
-                    val isSelected = entry.id in selectedEntryIds
-                    ListItem(
-                        colors = ListItemDefaults.colors(
-                            containerColor = if (isSelected) {
-                                colorScheme.secondaryContainer
+                    NetworkItemListContent(
+                        entry = entry,
+                        isSelected = entry.id in selectedEntryIds,
+                        selectionMode = selectionMode,
+                        colorScheme = colorScheme,
+                        onSelectionToggle = {
+                            selectedEntryIds = if (entry.id in selectedEntryIds) {
+                                selectedEntryIds - entry.id
                             } else {
-                                colorScheme.surface
-                            },
-                            headlineColor = if (isSelected) {
-                                colorScheme.onSecondaryContainer
-                            } else {
-                                colorScheme.onSurface
-                            },
-                            supportingColor = if (isSelected) {
-                                colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
-                            } else {
-                                colorScheme.outline
+                                selectedEntryIds + entry.id
                             }
-                        ),
-                        leadingContent = if (selectionMode) {
-                            {
-                                IconButton(onClick = {
-                                    selectedEntryIds = if (isSelected) {
-                                        selectedEntryIds - entry.id
-                                    } else {
-                                        selectedEntryIds + entry.id
-                                    }
-                                }) {
-                                    Icon(
-                                        imageVector = if (isSelected) {
-                                            Icons.Default.CheckCircle
-                                        } else {
-                                            Icons.Default.RadioButtonUnchecked
-                                        },
-                                        contentDescription = if (isSelected) "取消选择" else "选择网络设备"
-                                    )
-                                }
+                        },
+                        onEdit = { navigator.push(NetworkEditScreen(entry)) },
+                        onDuplicate = {
+                            scope.launch {
+                                val copied = duplicateNetwork(entry.network)
+                                networkState.addNetwork(copied, entry.isPersisted)
+                                snackbarHostState.showSnackbar("已复制 \"${copied.name}\"")
                             }
-                        } else {
-                            null
                         },
-                        overlineContent = {
-                            Text(
-                                text = metaLine,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        },
-                        headlineContent = { Text(network.name) },
-                        supportingContent = {
-                            Text(
-                                text = hostLine,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        trailingContent = if (!selectionMode) {
-                            {
-                                var menuExpanded by remember(entry.id) { mutableStateOf(false) }
-                                Row {
-                                    IconButton(onClick = {
-                                        navigator.push(NetworkEditScreen(entry))
-                                    }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "编辑")
-                                    }
-                                    Box {
-                                        IconButton(onClick = { menuExpanded = true }) {
-                                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
-                                        }
-                                        DropdownMenu(
-                                            expanded = menuExpanded,
-                                            onDismissRequest = { menuExpanded = false }
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = { Text("复制") },
-                                                onClick = {
-                                                    menuExpanded = false
-                                                    scope.launch {
-                                                        val copied = duplicateNetwork(entry.network)
-                                                        networkState.addNetwork(copied, entry.isPersisted)
-                                                        snackbarHostState.showSnackbar("已复制 \"${copied.name}\"")
-                                                    }
-                                                },
-                                                leadingIcon = {
-                                                    Icon(Icons.Outlined.FileCopy, contentDescription = null)
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("删除") },
-                                                onClick = {
-                                                    menuExpanded = false
-                                                    pendingDelete = entry
-                                                },
-                                                leadingIcon = {
-                                                    Icon(Icons.Outlined.Delete, contentDescription = null)
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                if (selectionMode) {
-                                    selectedEntryIds = if (isSelected) {
-                                        selectedEntryIds - entry.id
-                                    } else {
-                                        selectedEntryIds + entry.id
-                                    }
-                                } else {
-                                    pendingConnect = entry
-                                }
-                            }
+                        onDelete = { pendingDelete = entry },
+                        onConnect = { pendingConnect = entry }
                     )
                 }
             }
@@ -351,7 +247,7 @@ class NetworkManageScreen : Screen {
         }
 
         if (pendingBatchConnect) {
-            val selectedEntries = entries.filter { item ->  item.id in selectedEntryIds }
+            val selectedEntries = entries.filter { item -> item.id in selectedEntryIds }
             NetworkBatchConnectDialog(
                 count = selectedEntries.size,
                 onDismissRequest = { pendingBatchConnect = false },
@@ -368,7 +264,7 @@ class NetworkManageScreen : Screen {
         }
 
         if (pendingBatchDelete) {
-            val selectedEntries = entries.filter { item ->  item.id in selectedEntryIds }
+            val selectedEntries = entries.filter { item -> item.id in selectedEntryIds }
             NetworkBatchDeleteDialog(
                 count = selectedEntries.size,
                 onDismissRequest = { pendingBatchDelete = false },
@@ -380,7 +276,7 @@ class NetworkManageScreen : Screen {
                         }
                         val currentDesk = fileState.deskType.value
                         if (currentDesk is Network) {
-                            val isCurrentRemoved = selectedEntries.any { entry ->  entry.network == currentDesk }
+                            val isCurrentRemoved = selectedEntries.any { entry -> entry.network == currentDesk }
                             if (isCurrentRemoved) {
                                 fileState.updateDesk(FileProtocol.Local, Local())
                             }
@@ -393,6 +289,132 @@ class NetworkManageScreen : Screen {
             )
         }
     }
+}
+
+@Composable
+private fun NetworkItemListContent(
+    entry: NetworkEntry,
+    isSelected: Boolean,
+    selectionMode: Boolean,
+    colorScheme: ColorScheme,
+    onSelectionToggle: () -> Unit,
+    onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    onConnect: () -> Unit
+) {
+    val network = entry.network
+    val protocolLabel = formatProtocolLabel(network)
+    val statusLabel = if (entry.isPersisted) "已保存" else "未保存"
+    val metaLine = "$protocolLabel · $statusLabel"
+    val hostLine = if (network.username.isBlank()) {
+        network.host
+    } else {
+        "${network.username}@${network.host}"
+    }
+
+    ListItem(
+        colors = ListItemDefaults.colors(
+            containerColor = if (isSelected) {
+                colorScheme.secondaryContainer
+            } else {
+                colorScheme.surface
+            },
+            headlineColor = if (isSelected) {
+                colorScheme.onSecondaryContainer
+            } else {
+                colorScheme.onSurface
+            },
+            supportingColor = if (isSelected) {
+                colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+            } else {
+                colorScheme.outline
+            }
+        ),
+        leadingContent = if (selectionMode) {
+            {
+                IconButton(onClick = onSelectionToggle) {
+                    Icon(
+                        imageVector = if (isSelected) {
+                            Icons.Default.CheckCircle
+                        } else {
+                            Icons.Default.RadioButtonUnchecked
+                        },
+                        contentDescription = if (isSelected) "取消选择" else "选择网络设备"
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        overlineContent = {
+            Text(
+                text = metaLine,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall
+            )
+        },
+        headlineContent = { Text(network.name) },
+        supportingContent = {
+            Text(
+                text = hostLine,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        trailingContent = if (!selectionMode) {
+            {
+                var menuExpanded by remember(entry.id) { mutableStateOf(false) }
+                Row {
+                    IconButton(onClick = onEdit) {
+                        Icon(Icons.Default.Edit, contentDescription = "编辑")
+                    }
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("复制") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDuplicate()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.FileCopy, contentDescription = null)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("删除") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.Delete, contentDescription = null)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            null
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                if (selectionMode) {
+                    onSelectionToggle()
+                } else {
+                    onConnect()
+                }
+            }
+    )
 }
 
 private fun formatProtocolLabel(network: Network): String {

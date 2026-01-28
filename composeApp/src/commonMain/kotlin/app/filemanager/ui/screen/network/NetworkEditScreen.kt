@@ -33,6 +33,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import androidx.compose.runtime.rememberCoroutineScope
+import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.utils.parseShareNetworkLink
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -126,7 +127,8 @@ class NetworkEditScreen(
                     .padding(padding)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalSpacing = 16.dp,
-                horizontalSpacing = 16.dp
+                horizontalSpacing = 16.dp,
+                floatingActionButtonPadding = GridListFabPadding
             ) {
                 when (network) {
                     is ShareNetwork -> {

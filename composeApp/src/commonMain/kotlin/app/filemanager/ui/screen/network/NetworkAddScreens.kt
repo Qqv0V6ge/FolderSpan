@@ -37,6 +37,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import androidx.compose.runtime.rememberCoroutineScope
+import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
 
 class NetworkAddEntryScreen : Screen {
@@ -48,7 +49,7 @@ class NetworkAddEntryScreen : Screen {
         val scope = rememberCoroutineScope()
 
         var protocol by remember { mutableStateOf(NetworkAddProtocol.FTP) }
-        val protocolOptions = remember { NetworkAddProtocol.values().map { item -> item.label } }
+        val protocolOptions = remember { NetworkAddProtocol.entries.map { item -> item.label } }
 
         var networkName by remember { mutableStateOf("") }
         var networkHost by remember { mutableStateOf("") }
@@ -125,7 +126,7 @@ class NetworkAddEntryScreen : Screen {
                     icon = { Icon(Icons.Default.Done, contentDescription = null) },
                     text = { Text("保存") }
                 )
-            }
+            },
         ) { padding ->
             GridList(
                 modifier = Modifier
@@ -133,12 +134,14 @@ class NetworkAddEntryScreen : Screen {
                     .padding(padding)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalSpacing = 16.dp,
-                horizontalSpacing = 16.dp
+                horizontalSpacing = 16.dp,
+                floatingActionButtonPadding = GridListFabPadding
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     EditableExposedDropdownMenu(
                         options = protocolOptions,
                         value = protocol.label,
+                        readOnly = true,
                         onValueChange = { label -> protocol = NetworkAddProtocol.fromLabel(label) },
                         label = { Text("协议") },
                         modifier = Modifier.fillMaxWidth()
