@@ -21,7 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Network
-import app.filemanager.data.main.NetworkEntry
+import app.filemanager.data.main.network.NetworkEntry
 import app.filemanager.data.main.network.NetowrkShare
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
