@@ -168,6 +168,20 @@ keytool -genkeypair \
 
 > 对于 `RATE_LIMIT` / `INVALID_MESSAGE` / `INVALID_ROOM_ID` / `ALREADY_JOINED` 等严重违规，服务端会发送 `error` 后关闭连接。
 
+### 错误码对照表
+
+| code | 说明 | 触发场景 | 是否断开连接 |
+| --- | --- | --- | --- |
+| INVALID_MESSAGE | 消息格式错误或字段缺失 | JSON 解析失败、必填字段缺失、`from.id` 不匹配 | 是 |
+| INVALID_ROOM_ID | 房间号非法 | `roomId` 不是 base64url 256-bit | 是 |
+| ALREADY_JOINED | 重复加入 | 已加入房间后再次 `join` | 是 |
+| NOT_JOINED | 未加入 | 未 `join` 就发送 `offer/answer/ice/leave` | 是 |
+| ROOM_FULL | 房间已满 | 超过 `roomMaxMembers` | 是 |
+| ROOM_NOT_FOUND | 房间不匹配 | 发送消息的 `roomId` 与已加入房间不一致 | 是 |
+| PEER_NOT_FOUND | 目标不存在 | `to.id` 不在房间成员中 | 否 |
+| RATE_LIMIT | 触发限流 | 超过 `rateLimitPerSecond` | 是 |
+| MESSAGE_TOO_LARGE | 消息过大 | 超过 `messageMaxBytes` | 是 |
+
 ## 房间与连接策略
 
 - **加入规则**：首次 `join` 会创建房间。
@@ -185,6 +199,38 @@ keytool -genkeypair \
 5. offerer 发送 `offer`，对端回 `answer`
 6. 双方 `onicecandidate` 发送 `ice`
 7. 收到 `peer-left` 或 WS 断开 → 关闭对应 `PeerConnection`
+
+### 示例客户端握手时序图
+
+```mermaid
+sequenceDiagram
+    participant A as Client A
+    participant S as Signaling Server
+    participant B as Client B
+
+    A->>S: WebSocket Connect (wss://host:port/ws)
+    A->>S: join(roomId, from=A)
+    S-->>A: joined(peers=[])
+
+    B->>S: WebSocket Connect
+    B->>S: join(roomId, from=B)
+    S-->>B: joined(peers=[A])
+    S-->>A: peer-joined(from=B)
+
+    Note over A,B: Offerer rule: lower device id offers
+    A->>S: offer(to=B)
+    S-->>B: offer(from=A)
+    B->>S: answer(to=A)
+    S-->>A: answer(from=B)
+
+    A->>S: ice(to=B)
+    S-->>B: ice(from=A)
+    B->>S: ice(to=A)
+    S-->>A: ice(from=B)
+
+    B->>S: leave
+    S-->>A: peer-left(from=B)
+```
 
 ## 安全与限制
 
