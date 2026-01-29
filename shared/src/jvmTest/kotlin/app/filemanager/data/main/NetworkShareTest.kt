@@ -2,14 +2,14 @@ package app.filemanager.data.main
 
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.network.NetowrkShare
+import app.filemanager.data.main.network.NetworkShare
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class NetowrkShareTest {
+class NetworkShareTest {
     @Test
     fun tagEntriesSetsNetworkProtocolAndId() {
-        val shareNetwork = NetowrkShare(
+        val shareNetwork = NetworkShare(
             name = "LinkShare",
             baseUrl = "http://localhost:8080",
             password = ""

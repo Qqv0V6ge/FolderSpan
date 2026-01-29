@@ -12,11 +12,11 @@ import app.filemanager.service.http.client.ShareNetworkRouteClient
 import app.filemanager.ui.state.main.Task
 import org.koin.core.component.KoinComponent
 
-class NetowrkShare(
+class NetworkShare(
     name: String,
     baseUrl: String,
     password: String = "",
-    userAgent: String = buildNetowrkShareUserAgent(),
+    userAgent: String = buildNetworkShareUserAgent(),
     pathSeparator: String = "/",
     username: String = "",
 ) : Network(
@@ -88,7 +88,7 @@ class NetowrkShare(
     }
 }
 
-private fun buildNetowrkShareUserAgent(): String {
+private fun buildNetworkShareUserAgent(): String {
     val device = getSocketDevice()
     val platformHint = when (device.type) {
         DeviceType.Android -> "Android"

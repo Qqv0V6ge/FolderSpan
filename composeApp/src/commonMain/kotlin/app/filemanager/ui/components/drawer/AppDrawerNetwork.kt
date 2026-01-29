@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.Network
-import app.filemanager.data.main.network.NetowrkShare
+import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.ui.state.main.DrawerState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
@@ -103,7 +103,7 @@ fun AppDrawerNetwork() {
                             Modifier
                                 .clip(RoundedCornerShape(25.dp))
                                 .clickable {
-                                    if (network is NetowrkShare) {
+                                    if (network is NetworkShare) {
                                         network.disconnect()
                                     }
                                     networkState.connectedEntries.removeAll { item -> item.id == entry.id }
@@ -122,5 +122,5 @@ fun AppDrawerNetwork() {
 }
 
 private fun formatProtocolLabel(network: Network): String {
-    return if (network is NetowrkShare) "链接分享" else network.protocol
+    return if (network is NetworkShare) "链接分享" else network.protocol
 }

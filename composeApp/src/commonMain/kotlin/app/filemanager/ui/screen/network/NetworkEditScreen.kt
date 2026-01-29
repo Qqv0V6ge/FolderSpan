@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.network.NetworkEntry
-import app.filemanager.data.main.network.NetowrkShare
+import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.network.form.NetworkShareForm
@@ -82,11 +82,11 @@ class NetworkEditScreen(
                     onClick = {
                         val separator = pathSeparator.ifBlank { "/" }
                         val updated = when (network) {
-                            is NetowrkShare -> {
+                            is NetworkShare -> {
                                 if (nameError) return@ExtendedFloatingActionButton
                                 val link = parsedShare ?: return@ExtendedFloatingActionButton
                                 val resolvedPassword = password.trim().ifBlank { link.password.orEmpty() }
-                                NetowrkShare(
+                                NetworkShare(
                                     name = name.trim(),
                                     baseUrl = link.baseUrl,
                                     password = resolvedPassword,
@@ -131,7 +131,7 @@ class NetworkEditScreen(
                 floatingActionButtonPadding = GridListFabPadding
             ) {
                 when (network) {
-                    is NetowrkShare -> {
+                    is NetworkShare -> {
                         NetworkShareForm(
                             name = name,
                             onNameChange = { name = it },

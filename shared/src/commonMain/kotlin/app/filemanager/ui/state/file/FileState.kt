@@ -9,7 +9,7 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.*
 import app.filemanager.data.main.device.Device
-import app.filemanager.data.main.network.NetowrkShare
+import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.pathLevel
@@ -121,7 +121,7 @@ class FileState : KoinComponent {
                 runCatching { desk.clientManager.cancelBatch(batchId, "取消列表请求") }
             }
 
-            is NetowrkShare -> {
+            is NetworkShare -> {
                 runCatching { desk.cancelBatch(batchId, "取消列表请求") }
             }
         }
@@ -251,7 +251,7 @@ class FileState : KoinComponent {
                     return@withContext
                 }
 
-                if (type is NetowrkShare) {
+                if (type is NetworkShare) {
                     updatePath("/")
                     return@withContext
                 }
@@ -282,7 +282,7 @@ class FileState : KoinComponent {
                 is Local -> path.getFileAndFolder()
                 is Device -> desk.paths.getList(path, batchId = buildListRequestBatchId(desk))
                 is app.filemanager.data.main.share.Share -> desk.getFileList(path, batchId = buildListRequestBatchId(desk))
-                is NetowrkShare -> desk.getList(path, batchId = buildListRequestBatchId(desk))
+                is NetworkShare -> desk.getList(path, batchId = buildListRequestBatchId(desk))
                 else -> Result.failure(EmptyDataException())
             }
         }
@@ -305,7 +305,7 @@ class FileState : KoinComponent {
                     runCatching { fileFavoriteState.loadFavoritesForCurrentFiles(files.map { item -> item.path }) }
                 }
 
-                if (files.isEmpty() && (_deskType.value is app.filemanager.data.main.share.Share || _deskType.value is NetowrkShare)) {
+                if (files.isEmpty() && (_deskType.value is app.filemanager.data.main.share.Share || _deskType.value is NetworkShare)) {
                     _exception.value = EmptyDataException()
                 }
             }
@@ -348,7 +348,7 @@ class FileState : KoinComponent {
 
                 is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
                 is app.filemanager.data.main.share.Share -> listOf(PathInfo("/", 0L, 0L))
-                is NetowrkShare -> desk.getRootPaths()
+                is NetworkShare -> desk.getRootPaths()
                 else -> listOf()
             }
         }
@@ -874,14 +874,14 @@ class FileState : KoinComponent {
                     srcFileSimpleInfo.protocol == FileProtocol.Network && destFileSimpleInfo.protocol == FileProtocol.Local -> {
                         ensureRunningOrThrow()
                         val shareNetwork = when (val desk = _deskType.value) {
-                            is NetowrkShare -> if (
+                            is NetworkShare -> if (
                                 srcFileSimpleInfo.protocolId.isBlank() ||
                                 desk.buildProtocolId() == srcFileSimpleInfo.protocolId
                             ) desk else null
 
                             else -> null
                         } ?: networkState.networks
-                            .filterIsInstance<NetowrkShare>()
+                            .filterIsInstance<NetworkShare>()
                             .firstOrNull { item -> item.buildProtocolId() == srcFileSimpleInfo.protocolId }
                         shareNetwork?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo) ?: Result.failure(EmptyDataException())
                     }
@@ -1299,7 +1299,7 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> FileUtils.getFile(path)
                 is Device -> desk.files.get(path)
-                is NetowrkShare -> desk.getFile(path)
+                is NetworkShare -> desk.getFile(path)
                 else -> Result.failure(Exception("获取失败"))
             }
         }

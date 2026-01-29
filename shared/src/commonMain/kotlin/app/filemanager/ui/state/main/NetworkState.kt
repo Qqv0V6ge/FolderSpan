@@ -3,7 +3,7 @@ package app.filemanager.ui.state.main
 import androidx.compose.runtime.mutableStateListOf
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.network.NetworkEntry
-import app.filemanager.data.main.network.NetowrkShare
+import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
@@ -46,8 +46,8 @@ class NetworkState(private val database: FileManagerDatabase) {
         }
         if (saved.isEmpty()) return
         val newItems = saved.map { item ->
-            val network = if (item.protocol == NetowrkShare.PROTOCOL) {
-                NetowrkShare(
+            val network = if (item.protocol == NetworkShare.PROTOCOL) {
+                NetworkShare(
                     name = item.name,
                     baseUrl = item.host,
                     password = item.password,
