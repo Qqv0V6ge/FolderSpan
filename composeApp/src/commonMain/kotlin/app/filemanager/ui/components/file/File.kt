@@ -15,6 +15,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.filemanager.data.main.DiskBase
+import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.getFileFilterType
@@ -27,6 +29,7 @@ import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileShareState
+import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.HomeState
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -112,11 +115,7 @@ fun FileCard(
         },
         trailingContent = trailingContent ?: {
             if (!isSelectionMode) {
-                when (file.protocol) {
-                    FileProtocol.SystemShare -> SystemShareMenu(file)
-                    FileProtocol.Share -> FileShareMenu(file)
-                    else -> FileCardMenu(file, onRemove)
-                }
+                FileCardMenu(file, onRemove)
             }
         },
         modifier = modifier.clickable(onClick = onClick)
@@ -275,6 +274,36 @@ fun FileIcon(file: FileSimpleInfo) {
     }
 }
 
+private val shareMenuPermission = DiskMenuPermission(copy = true)
+private val systemShareMenuPermission = DiskMenuPermission(copy = true, share = true)
+
+private fun resolveFileMenuPermission(file: FileSimpleInfo, deskType: DiskBase): DiskMenuPermission {
+    return when (file.protocol) {
+        FileProtocol.SystemShare -> systemShareMenuPermission
+        FileProtocol.Share -> shareMenuPermission
+        else -> deskType.menuPermission ?: DiskMenuPermission()
+    }
+}
+
+private fun resolveSelectionMenuPermission(
+    selectedFiles: List<FileSimpleInfo>,
+    deskType: DiskBase
+): DiskMenuPermission {
+    if (selectedFiles.isEmpty()) {
+        return deskType.menuPermission ?: DiskMenuPermission()
+    }
+    val protocol = selectedFiles.first().protocol
+    val allSameProtocol = selectedFiles.all { item -> item.protocol == protocol }
+    if (!allSameProtocol) {
+        return deskType.menuPermission ?: DiskMenuPermission()
+    }
+    return when (protocol) {
+        FileProtocol.SystemShare -> systemShareMenuPermission
+        FileProtocol.Share -> shareMenuPermission
+        else -> deskType.menuPermission ?: DiskMenuPermission()
+    }
+}
+
 @Composable
 fun FileCardMenu(
     file: FileSimpleInfo,
@@ -284,10 +313,12 @@ fun FileCardMenu(
     val scope = rememberCoroutineScope()
 
     val homeState = koinInject<HomeState>()
+    val fileState = koinInject<FileState>()
     val isPasteCopyFile by homeState.isPasteCopyFile.collectAsState()
     val isPasteMoveFile by homeState.isPasteMoveFile.collectAsState()
     val fileFavoriteState = koinInject<FileFavoriteState>()
     val fileShareState = koinInject<FileShareState>()
+    val deskType by fileState.deskType.collectAsState()
 
     val isFileChecked = homeState.checkedFileSimpleInfo.contains(file)
 
@@ -295,8 +326,27 @@ fun FileCardMenu(
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
     val isFavorite = currentFavorites.contains(file.path)
 
+    val basePermission = resolveFileMenuPermission(file, deskType)
+    val applyPasteState = file.protocol != FileProtocol.Share && file.protocol != FileProtocol.SystemShare
+    val menuPermission = DiskMenuPermission(
+        paste = basePermission.paste && applyPasteState && (isPasteCopyFile || isPasteMoveFile) && !isFileChecked,
+        copy = basePermission.copy &&
+            (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
+            !isFileChecked,
+        move = basePermission.move &&
+            (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
+            !isFileChecked,
+        delete = basePermission.delete,
+        rename = basePermission.rename,
+        setting = basePermission.setting,
+        favoriteStatus = isFavorite,
+        favorite = basePermission.favorite,
+        share = basePermission.share,
+        info = basePermission.info,
+    )
+
     FileMenu(
-        paste = (isPasteCopyFile || isPasteMoveFile) && !isFileChecked,
+        permission = menuPermission,
         onPaste = {
             if (isPasteCopyFile) {
                 homeState.pasteCopyFile(file)
@@ -305,12 +355,10 @@ fun FileCardMenu(
                 homeState.pasteMoveFile(file.path)
             }
         },
-        copy = (!isPasteCopyFile && !isPasteMoveFile) && !isFileChecked,
         onCopy = {
             homeState.checkedFileSimpleInfo.add(file)
             homeState.copyFile()
         },
-        move = (!isPasteCopyFile && !isPasteMoveFile) && !isFileChecked,
         onMove = {
             homeState.checkedFileSimpleInfo.add(file)
             homeState.moveFile()
@@ -323,7 +371,6 @@ fun FileCardMenu(
         onSetting = {
             println("需要设置的文件 ${homeState.checkedFileSimpleInfo.toList()}")
         },
-        favoriteStatus = isFavorite,
         onFavorite = {
             scope.launch {
                 fileFavoriteState.toggleFavorite(file)
@@ -341,58 +388,13 @@ fun FileCardMenu(
 }
 
 @Composable
-fun FileShareMenu(
-    file: FileSimpleInfo,
-) {
-    val homeState = koinInject<HomeState>()
-    IconButton({
-        // 已经选择后不能再选择。
-        if (homeState.checkedFileSimpleInfo.contains(file)) return@IconButton
-        homeState.checkedFileSimpleInfo.add(file)
-        homeState.copyFile()
-    }) {
-        Icon(Icons.Outlined.FileCopy, null)
-    }
-}
-
-@Composable
-fun SystemShareMenu(
-    file: FileSimpleInfo,
-) {
-    val homeState = koinInject<HomeState>()
-    val fileShareState = koinInject<FileShareState>()
-    val navigator = LocalNavigator.currentOrThrow
-
-    FileMenu(
-        paste = false,
-        onPaste = {},
-        copy = true,
-        onCopy = {
-            if (homeState.checkedFileSimpleInfo.contains(file)) return@FileMenu
-            homeState.checkedFileSimpleInfo.add(file)
-            homeState.copyFile()
-        },
-        move = false,
-        delete = false,
-        rename = false,
-        setting = false,
-        favorite = false,
-        share = true,
-        onShare = {
-            fileShareState.updateIncomingFiles(listOf(file))
-            navigator.push(FileShareScreen)
-        },
-        info = false,
-    )
-}
-
-@Composable
 fun FileBottomAppMenu(
     onRemove: (List<FileSimpleInfo>) -> Unit,
 ) {
     val navigator = LocalNavigator.currentOrThrow
 
     val homeState = koinInject<HomeState>()
+    val fileState = koinInject<FileState>()
     val scope = rememberCoroutineScope()
     val isPasteCopyFile by homeState.isPasteCopyFile.collectAsState()
     val isPasteMoveFile by homeState.isPasteMoveFile.collectAsState()
@@ -401,23 +403,35 @@ fun FileBottomAppMenu(
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
     val selectedFiles = homeState.checkedFileSimpleInfo
     val isAllFavorite = selectedFiles.isNotEmpty() && selectedFiles.all { item ->  currentFavorites.contains(item.path) }
+    val deskType by fileState.deskType.collectAsState()
+    val basePermission = resolveSelectionMenuPermission(selectedFiles, deskType)
+    val selectionProtocol = selectedFiles.firstOrNull()?.protocol
+    val allSameProtocol = selectionProtocol != null && selectedFiles.all { item -> item.protocol == selectionProtocol }
+    val applyPasteState = !allSameProtocol || (
+        selectionProtocol != FileProtocol.Share && selectionProtocol != FileProtocol.SystemShare
+        )
+    val menuPermission = DiskMenuPermission(
+        paste = false,
+        copy = basePermission.copy && (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)),
+        move = basePermission.move && (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)),
+        delete = basePermission.delete,
+        rename = basePermission.rename,
+        setting = basePermission.setting,
+        favoriteStatus = isAllFavorite,
+        favorite = basePermission.favorite,
+        share = basePermission.share,
+        info = basePermission.info,
+    )
 
     FileMenu(
-        paste = false,
+        permission = menuPermission,
         onPaste = {},
-        copy = !isPasteCopyFile && !isPasteMoveFile,
         onCopy = { homeState.copyFile() },
-        move = !isPasteCopyFile && !isPasteMoveFile,
         onMove = { homeState.moveFile() },
-        delete = true,
         onDelete = { onRemove(homeState.checkedFileSimpleInfo) },
-        rename = false,
-        setting = true,
         onSetting = {
             println("需要设置的文件 ${homeState.checkedFileSimpleInfo.toList()}")
         },
-        favoriteStatus = isAllFavorite,
-        favorite = true,
         onFavorite = {
             val selectedFilesSnapshot = selectedFiles.toList()
             if (selectedFilesSnapshot.isEmpty()) {
@@ -439,40 +453,30 @@ fun FileBottomAppMenu(
                 }
             }
         },
-        share = true,
         onShare = {
             fileShareState.updateIncomingFiles(homeState.checkedFileSimpleInfo.toList())
             navigator.push(FileShareScreen)
         },
-        info = false,
     )
 }
 
 @Preview
 @Composable
 fun FileMenu(
-    paste: Boolean = true,
+    permission: DiskMenuPermission? = null,
     onPaste: suspend () -> Unit = {},
-    copy: Boolean = true,
     onCopy: suspend () -> Unit = {},
-    move: Boolean = true,
     onMove: suspend () -> Unit = {},
-    delete: Boolean = true,
     onDelete: suspend () -> Unit = {},
-    rename: Boolean = true,
     onRename: suspend () -> Unit = {},
-    setting: Boolean = true,
     onSetting: suspend () -> Unit = {},
-    favoriteStatus: Boolean = false,
-    favorite: Boolean = true,
     onFavorite: suspend () -> Unit = {},
-    share: Boolean = true,
     onShare: suspend () -> Unit = {},
-    info: Boolean = true,
     onInfo: suspend () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var expanded by remember { mutableStateOf(false) }
+    val resolvedPermission = permission ?: DiskMenuPermission()
 
     Box(Modifier.wrapContentSize(Alignment.TopStart)) {
         IconButton(onClick = { expanded = true }) {
@@ -486,7 +490,7 @@ fun FileMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            if (paste) {
+            if (resolvedPermission.paste) {
                 DropdownMenuItem(
                     text = { Text("粘贴") },
                     onClick = {
@@ -499,7 +503,7 @@ fun FileMenu(
                 HorizontalDivider()
             }
 
-            if (copy) {
+            if (resolvedPermission.copy) {
                 DropdownMenuItem(
                     text = { Text("复制") },
                     onClick = {
@@ -511,7 +515,7 @@ fun FileMenu(
                     })
             }
 
-            if (move) {
+            if (resolvedPermission.move) {
                 DropdownMenuItem(
                     text = { Text("移动") },
                     onClick = {
@@ -523,7 +527,7 @@ fun FileMenu(
                     })
             }
 
-            if (delete) {
+            if (resolvedPermission.delete) {
                 DropdownMenuItem(
                     text = { Text("删除") },
                     onClick = {
@@ -535,11 +539,11 @@ fun FileMenu(
                     })
             }
 
-            if (rename || setting) {
+            if (resolvedPermission.rename || resolvedPermission.setting) {
                 HorizontalDivider()
             }
 
-            if (rename) {
+            if (resolvedPermission.rename) {
                 DropdownMenuItem(
                     text = { Text("重命名") },
                     onClick = {
@@ -551,7 +555,7 @@ fun FileMenu(
                     })
             }
 
-            if (setting) {
+            if (resolvedPermission.setting) {
                 DropdownMenuItem(
                     text = { Text("设置") },
                     onClick = {
@@ -563,11 +567,11 @@ fun FileMenu(
                     })
             }
 
-            if (favorite || share) {
+            if (resolvedPermission.favorite || resolvedPermission.share) {
                 HorizontalDivider()
             }
 
-            if (favorite) {
+            if (resolvedPermission.favorite) {
                 DropdownMenuItem(
                     text = { Text("收藏") },
                     onClick = {
@@ -576,7 +580,7 @@ fun FileMenu(
                     },
                     leadingIcon = {
                         Icon(
-                            if (favoriteStatus)
+                            if (resolvedPermission.favoriteStatus)
                                 Icons.Outlined.Favorite
                             else
                                 Icons.Outlined.FavoriteBorder,
@@ -585,7 +589,7 @@ fun FileMenu(
                     })
             }
 
-            if (share) {
+            if (resolvedPermission.share) {
                 DropdownMenuItem(
                     text = { Text("分享") },
                     onClick = {
@@ -597,11 +601,11 @@ fun FileMenu(
                     })
             }
 
-            if (info) {
+            if (resolvedPermission.info) {
                 HorizontalDivider()
             }
 
-            if (info) {
+            if (resolvedPermission.info) {
                 DropdownMenuItem(
                     text = { Text("属性") },
                     onClick = {

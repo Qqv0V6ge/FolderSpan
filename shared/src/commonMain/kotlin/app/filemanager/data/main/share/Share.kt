@@ -3,6 +3,7 @@ package app.filemanager.data.main.share
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.device.DeviceType
+import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.TimeoutException
 import app.filemanager.service.http.client.HttpShareRouteClientManager
@@ -24,6 +25,9 @@ data class Share(
     val type: DeviceType,
     val token: String = "",
 ) : app.filemanager.data.main.DiskBase(), KoinComponent {
+    override val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        copy = true
+    )
     private val fileState: FileState by inject()
     private val deviceState: DeviceState by inject()
 

@@ -4,6 +4,7 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.DiskBase
+import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.data.TraversePathRequest
@@ -98,6 +99,17 @@ data class Device(
     val type: DeviceType,
     val token: String,
 ) : DiskBase(), KoinComponent {
+    override val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        paste = true,
+        copy = true,
+        move = true,
+        delete = true,
+        rename = true,
+        setting = true,
+        favorite = true,
+        share = true,
+        info = true,
+    )
 
     private val fileState: FileState by inject()
     private val deviceState: DeviceState by inject()
