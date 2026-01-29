@@ -30,6 +30,7 @@ dependencies {
     implementation(libs.ktor.network.tls)
     implementation(libs.ktor.http)
     implementation(libs.ktor.serialization.kotlinx.protobuf)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.qrcoder)
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlin.test.junit)

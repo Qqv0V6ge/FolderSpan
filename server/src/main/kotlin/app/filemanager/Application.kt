@@ -1,20 +1,37 @@
 package app.filemanager
 
-import io.ktor.server.application.*
-import io.ktor.server.engine.*
-import io.ktor.server.netty.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
+import app.filemanager.signaling.SignalingConfig
+import app.filemanager.signaling.loadKeyStoreBundle
+import app.filemanager.signaling.signalingModule
+import io.ktor.server.application.Application
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.engine.sslConnector
+import io.ktor.server.netty.Netty
 
 fun main() {
-    embeddedServer(Netty, port = SERVER_PORT, host = "0.0.0.0", module = Application::module)
-        .start(wait = true)
+    val config = SignalingConfig.load()
+    val bundle = loadKeyStoreBundle(config.tls)
+    embeddedServer(
+        Netty,
+        configure = {
+            sslConnector(
+                keyStore = bundle.keyStore,
+                keyAlias = bundle.keyAlias,
+                keyStorePassword = { bundle.keyStorePassword },
+                privateKeyPassword = { bundle.privateKeyPassword }
+            ) {
+                host = config.host
+                port = config.port
+            }
+        },
+        module = { module(config) }
+    ).start(wait = true)
+}
+
+internal fun Application.module(config: SignalingConfig) {
+    signalingModule(config)
 }
 
 fun Application.module() {
-    routing {
-        get("/") {
-            call.respondText("Ktor")
-        }
-    }
+    module(SignalingConfig.load())
 }
