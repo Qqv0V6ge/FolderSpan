@@ -9,7 +9,6 @@ data class DiskMenuPermission(
     val delete: Boolean = false,
     val rename: Boolean = false,
     val setting: Boolean = false,
-    val favoriteStatus: Boolean = false,
     val favorite: Boolean = false,
     val share: Boolean = false,
     val info: Boolean = false,

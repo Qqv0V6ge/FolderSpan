@@ -309,7 +309,6 @@ fun FileCardMenu(
         delete = basePermission.delete,
         rename = basePermission.rename,
         setting = basePermission.setting,
-        favoriteStatus = isFavorite,
         favorite = basePermission.favorite,
         share = basePermission.share,
         info = basePermission.info,
@@ -317,6 +316,7 @@ fun FileCardMenu(
 
     FileMenu(
         permission = menuPermission,
+        isFavorite = isFavorite,
         onPaste = {
             if (isPasteCopyFile) {
                 homeState.pasteCopyFile(file)
@@ -387,7 +387,6 @@ fun FileBottomAppMenu(
         delete = basePermission.delete,
         rename = basePermission.rename,
         setting = basePermission.setting,
-        favoriteStatus = isAllFavorite,
         favorite = basePermission.favorite,
         share = basePermission.share,
         info = basePermission.info,
@@ -395,6 +394,7 @@ fun FileBottomAppMenu(
 
     FileMenu(
         permission = menuPermission,
+        isFavorite = isAllFavorite,
         onPaste = {},
         onCopy = { homeState.copyFile() },
         onMove = { homeState.moveFile() },
@@ -434,6 +434,7 @@ fun FileBottomAppMenu(
 @Composable
 fun FileMenu(
     permission: DiskMenuPermission? = null,
+    isFavorite: Boolean = false,
     onPaste: suspend () -> Unit = {},
     onCopy: suspend () -> Unit = {},
     onMove: suspend () -> Unit = {},
@@ -550,7 +551,7 @@ fun FileMenu(
                     },
                     leadingIcon = {
                         Icon(
-                            if (resolvedPermission.favoriteStatus)
+                            if (isFavorite)
                                 Icons.Outlined.Favorite
                             else
                                 Icons.Outlined.FavoriteBorder,
