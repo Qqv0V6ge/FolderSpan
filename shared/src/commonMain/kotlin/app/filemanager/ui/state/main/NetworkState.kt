@@ -2,7 +2,7 @@ package app.filemanager.ui.state.main
 
 import androidx.compose.runtime.mutableStateListOf
 import app.filemanager.data.main.Network
-import app.filemanager.data.main.NetworkEntry
+import app.filemanager.data.main.network.NetworkEntry
 import app.filemanager.data.main.network.NetowrkShare
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.awaitDatabaseReady
