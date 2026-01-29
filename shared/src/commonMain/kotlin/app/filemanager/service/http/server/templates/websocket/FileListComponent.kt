@@ -42,9 +42,9 @@ class FileListComponent {
                             div {
                                 classes = setOf("file-card__icon")
                                 if (file.isDirectory) {
-                                    svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.Folder)
+                                    svgIcon(SvgIcon.Folder)
                                 } else {
-                                    svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.File)
+                                    svgIcon(SvgIcon.File)
                                 }
                             }
 
@@ -70,7 +70,7 @@ class FileListComponent {
                                     button(type = ButtonType.button) {
                                         classes = setOf("file-card__action", "ripple")
                                         attributes["aria-label"] = "更多操作"
-                                        svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.MoreVert)
+                                        svgIcon(SvgIcon.MoreVert)
                                     }
                                     div {
                                         classes = setOf("menu-dropdown")
@@ -87,7 +87,7 @@ class FileListComponent {
                                     button(type = ButtonType.button) {
                                         classes = setOf("file-card__action", "ripple")
                                         attributes["aria-label"] = "更多操作"
-                                        svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.MoreVert)
+                                        svgIcon(SvgIcon.MoreVert)
                                     }
                                     div {
                                         classes = setOf("menu-dropdown")

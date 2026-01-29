@@ -12,7 +12,7 @@ class FabComponent {
         val label: String,
         val ariaLabel: String,
         val id: String? = null,
-        val icon: app.filemanager.service.http.server.templates.SvgIcon? = null
+        val icon: SvgIcon? = null
     )
 
     fun MAIN.render(buttons: List<FabButton>) {

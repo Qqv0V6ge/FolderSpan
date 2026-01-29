@@ -1,6 +1,8 @@
 package app.filemanager.service.http.server.websocket
 
 import app.filemanager.service.http.server.StaticResource
+import app.filemanager.service.http.server.templates.HtmlTemplates
+import app.filemanager.service.http.server.templates.PageAssets
 import app.filemanager.ui.state.file.FileShareState
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -12,14 +14,14 @@ import kotlinx.coroutines.sync.Mutex
 
 class HttpShareWebSocketRoutes(
     private val fileShareState: FileShareState,
-    private val getPageAssets: suspend () -> app.filemanager.service.http.server.templates.PageAssets,
+    private val getPageAssets: suspend () -> PageAssets,
     private val loadStaticResource: suspend (String) -> StaticResource?,
     private val getFaviconResource: () -> StaticResource,
 ) {
     private val connections = mutableSetOf<DefaultWebSocketServerSession>()
     private val connectionsMutex = Mutex()
     private val sessionHandler =
-        _root_ide_package_.app.filemanager.service.http.server.websocket.HttpShareWebSocketSessionHandler(
+        HttpShareWebSocketSessionHandler(
             fileShareState = fileShareState,
             connections = connections,
             connectionsMutex = connectionsMutex
@@ -84,35 +86,35 @@ class HttpShareWebSocketRoutes(
 
             get("/") {
                 when (val authResult = call.resolveLinkShareAuth(fileShareState)) {
-                    is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Invalid -> {
+                    is LinkShareAuthOutcome.Invalid -> {
                         call.respond(HttpStatusCode.Forbidden)
                     }
 
-                    is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Rejected -> {
+                    is LinkShareAuthOutcome.Rejected -> {
                         val pageAssets = getPageAssets()
                         call.respondHtml(status = HttpStatusCode.Forbidden) {
-                            _root_ide_package_.app.filemanager.service.http.server.templates.HtmlTemplates.requestRejectedPage(assets = pageAssets)(this)
+                            HtmlTemplates.requestRejectedPage(assets = pageAssets)(this)
                         }
                     }
 
-                    is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.PasswordRequired -> {
+                    is LinkShareAuthOutcome.PasswordRequired -> {
                         val pageAssets = getPageAssets()
                         call.respondHtml {
-                            _root_ide_package_.app.filemanager.service.http.server.templates.HtmlTemplates.passwordPage("请输入正确密码！", assets = pageAssets)(this)
+                            HtmlTemplates.passwordPage("请输入正确密码！", assets = pageAssets)(this)
                         }
                     }
 
-                    is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Waiting -> {
+                    is LinkShareAuthOutcome.Waiting -> {
                         val pageAssets = getPageAssets()
                         call.respondHtml {
-                            _root_ide_package_.app.filemanager.service.http.server.templates.HtmlTemplates.waitingPage(assets = pageAssets)(this)
+                            HtmlTemplates.waitingPage(assets = pageAssets)(this)
                         }
                     }
 
-                    is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized -> {
+                    is LinkShareAuthOutcome.Authorized -> {
                         val pageAssets = getPageAssets()
                         call.respondHtml {
-                            _root_ide_package_.app.filemanager.service.http.server.templates.HtmlTemplates.webSocketPage(
+                            HtmlTemplates.webSocketPage(
                                 assets = pageAssets,
                                 clientDeviceId = authResult.device.id,
                                 clientDeviceName = authResult.device.name

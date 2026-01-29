@@ -11,9 +11,9 @@ import app.filemanager.service.http.server.templates.websocket.WebSocketTemplate
  */
 object TemplateFactory {
     // 将属性改为公开，这样外部可以直接访问
-    val indexTemplate by lazy { _root_ide_package_.app.filemanager.service.http.server.templates.route.IndexTemplate() }
-    val passwordTemplate by lazy { _root_ide_package_.app.filemanager.service.http.server.templates.route.PasswordTemplate() }
-    val waitingTemplate by lazy { _root_ide_package_.app.filemanager.service.http.server.templates.route.WaitingTemplate() }
-    val requestRejectedTemplate by lazy { _root_ide_package_.app.filemanager.service.http.server.templates.route.RequestRejectedTemplate() }
-    val webSocketTemplate by lazy { _root_ide_package_.app.filemanager.service.http.server.templates.websocket.WebSocketTemplate() }
+    val indexTemplate by lazy { IndexTemplate() }
+    val passwordTemplate by lazy { PasswordTemplate() }
+    val waitingTemplate by lazy { WaitingTemplate() }
+    val requestRejectedTemplate by lazy { RequestRejectedTemplate() }
+    val webSocketTemplate by lazy { WebSocketTemplate() }
 }

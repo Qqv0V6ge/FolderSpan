@@ -2,6 +2,7 @@ package app.filemanager.data.main.share
 
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.exception.AuthorityException
@@ -38,7 +39,7 @@ data class Share(
 
     private fun handleError() {
         deviceState.shares.remove(this)
-        fileState.updateDesk(FileProtocol.Local, _root_ide_package_.app.filemanager.data.main.Local())
+        fileState.updateDesk(FileProtocol.Local, Local())
         LogKit.e("共享会话异常，已回退至本地磁盘")
     }
 

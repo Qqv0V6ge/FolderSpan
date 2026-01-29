@@ -1,16 +1,19 @@
 package app.filemanager.service.http.server.templates.route
 
+import app.filemanager.service.http.server.templates.BaseTemplate
+import app.filemanager.service.http.server.templates.PageAssets
+import app.filemanager.service.http.server.templates.SvgIcon
 import app.filemanager.service.http.server.templates.svgIcon
 import kotlinx.html.*
 
 /**
  * 密码验证页面模板
  */
-class PasswordTemplate : app.filemanager.service.http.server.templates.BaseTemplate() {
+class PasswordTemplate : BaseTemplate() {
     /**
      * 生成密码验证页面
      */
-    fun render(error: String? = null, assets: app.filemanager.service.http.server.templates.PageAssets = _root_ide_package_.app.filemanager.service.http.server.templates.PageAssets()): HTML.() -> Unit = {
+    fun render(error: String? = null, assets: PageAssets = PageAssets()): HTML.() -> Unit = {
         lang = "zh"
         head {
             applyCommonHead("访问验证", assets)
@@ -57,7 +60,7 @@ class PasswordTemplate : app.filemanager.service.http.server.templates.BaseTempl
                             }
                             span {
                                 classes = setOf("text-field__icon")
-                                svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.Lock)
+                                svgIcon(SvgIcon.Lock)
                             }
                             input {
                                 type = InputType.password
@@ -91,7 +94,7 @@ class PasswordTemplate : app.filemanager.service.http.server.templates.BaseTempl
                                 classes = setOf("form-error")
                                 id = "passwordError"
                                 attributes["role"] = "alert"
-                                svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.Info)
+                                svgIcon(SvgIcon.Info)
                                 +error
                             }
                         }
@@ -99,7 +102,7 @@ class PasswordTemplate : app.filemanager.service.http.server.templates.BaseTempl
                         button {
                             type = ButtonType.submit
                             classes = setOf("btn", "btn--primary", "btn--block", "ripple")
-                            svgIcon(_root_ide_package_.app.filemanager.service.http.server.templates.SvgIcon.ChevronRight)
+                            svgIcon(SvgIcon.ChevronRight)
                             span { +"验证访问" }
                         }
                     }

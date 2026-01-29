@@ -79,7 +79,6 @@ class FileState : KoinComponent {
 
     // 更新当前路径并处理滚动位置缓存
     suspend fun updatePath(value: String) {
-        println("updatePath: $value")
         cancelListRequestsForDesk(_deskType.value)
         val oldPath = _path.value
         if (oldPath != value) {

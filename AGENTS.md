@@ -44,6 +44,7 @@ iOS 通过 Xcode 打开 `iosApp/` 并运行。
 - 遵循 Kotlin 标准风格：4 空格缩进，整洁的 import 顺序，表达式保持简洁。
 - 包名使用 `app.filemanager.*` 命名空间；代码放在正确的 source set（`commonMain`、`androidMain`、`iosMain` 等）。
 - 类与 `@Composable` 函数用 `PascalCase`，函数/变量用 `camelCase`，常量用 `UPPER_SNAKE`。
+- 避免“冗余限定符名称”（如 `_root_ide_package_` 或不必要的全限定名）；优先使用合适的 import。
 
 ## 测试指南
 - 公共测试位于 `composeApp/src/commonTest` 与 `shared/src/commonTest`，使用 `kotlin.test`。

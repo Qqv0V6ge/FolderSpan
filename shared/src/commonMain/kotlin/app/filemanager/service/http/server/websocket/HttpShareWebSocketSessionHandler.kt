@@ -35,12 +35,12 @@ class HttpShareWebSocketSessionHandler(
 
     suspend fun handleSession(session: DefaultWebSocketServerSession) {
         when (val authResult = session.call.resolveLinkShareAuth(fileShareState)) {
-            is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Invalid -> {
+            is LinkShareAuthOutcome.Invalid -> {
                 LogKit.w("WebSocket 链接分享设备信息无效: ${authResult.reason}")
                 session.close(CloseReason(CloseReason.Codes.CANNOT_ACCEPT, authResult.reason))
             }
 
-            is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Rejected -> {
+            is LinkShareAuthOutcome.Rejected -> {
                 LogKit.w("WebSocket 链接分享设备请求被拒绝: ${authResult.device}")
                 session.sendShareMessage(
                     HttpShareWebSocketMessageType.REJECTED,
@@ -49,7 +49,7 @@ class HttpShareWebSocketSessionHandler(
                 session.close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "rejected"))
             }
 
-            is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.PasswordRequired -> {
+            is LinkShareAuthOutcome.PasswordRequired -> {
                 LogKit.w("WebSocket 链接分享需要密码: ${authResult.device}")
                 session.sendShareMessage(
                     HttpShareWebSocketMessageType.PASSWORD_REQUIRED,
@@ -58,7 +58,7 @@ class HttpShareWebSocketSessionHandler(
                 session.close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "password required"))
             }
 
-            is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Waiting -> {
+            is LinkShareAuthOutcome.Waiting -> {
                 LogKit.i("WebSocket 链接分享等待授权: ${authResult.device}")
                 session.sendShareMessage(
                     HttpShareWebSocketMessageType.WAITING,
@@ -67,7 +67,7 @@ class HttpShareWebSocketSessionHandler(
                 session.close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, "waiting approval"))
             }
 
-            is app.filemanager.service.http.server.websocket.LinkShareAuthOutcome.Authorized -> {
+            is LinkShareAuthOutcome.Authorized -> {
                 handleAuthorizedSession(session, authResult.device)
             }
         }

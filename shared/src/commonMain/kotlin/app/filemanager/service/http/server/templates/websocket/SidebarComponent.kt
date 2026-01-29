@@ -58,7 +58,7 @@ class SidebarComponent {
                                 span {
                                     classes = setOf("nav-drawer__icon")
                                     attributes["data-part"] = "device-icon"
-                                    unsafe { +_root_ide_package_.app.filemanager.service.http.server.templates.websocket.DeviceIconSvg }
+                                    unsafe { +DeviceIconSvg }
                                 }
                                 span {
                                     classes = setOf("nav-drawer__text")

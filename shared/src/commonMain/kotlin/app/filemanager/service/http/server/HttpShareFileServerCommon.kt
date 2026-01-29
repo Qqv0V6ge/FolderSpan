@@ -12,6 +12,7 @@ import app.filemanager.service.http.server.templates.HtmlTemplates
 import app.filemanager.service.http.server.templates.PageAssets
 import app.filemanager.service.http.server.templates.SvgIcon
 import app.filemanager.service.http.server.templates.ThemeConfigScriptBuilder
+import app.filemanager.service.http.server.templates.svgIconDefinition
 import app.filemanager.service.http.server.templates.route.BreadcrumbItem
 import app.filemanager.service.http.server.websocket.HttpShareWebSocketRoutes
 import app.filemanager.ui.state.file.FileShareState
@@ -422,7 +423,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                 LogKit.e("生成主题配置样式失败: ${error.message}", error)
             }
             .getOrNull()
-        return _root_ide_package_.app.filemanager.service.http.server.templates.PageAssets(
+        return PageAssets(
             inlineStyles = inlineStyles,
             themeConfigCss = themeConfigCss
         )
@@ -493,7 +494,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
         }
 
         val breadcrumbs = mutableListOf<BreadcrumbItem>()
-        breadcrumbs += _root_ide_package_.app.filemanager.service.http.server.templates.route.BreadcrumbItem(
+        breadcrumbs += BreadcrumbItem(
             "首页",
             "/"
         )
@@ -615,7 +616,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
         val darkPrimary = darkScheme.primary.toHex()
 
         val definition =
-            _root_ide_package_.app.filemanager.service.http.server.templates.svgIconDefinition(SvgIcon.Folder)
+            svgIconDefinition(SvgIcon.Folder)
         val svg = if (definition != null) {
             buildString {
                 append("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"")

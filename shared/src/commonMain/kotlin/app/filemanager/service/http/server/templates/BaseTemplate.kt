@@ -10,7 +10,7 @@ abstract class BaseTemplate {
     /**
      * 应用通用的头部元素
      */
-    protected fun HEAD.applyCommonHead(title: String, assets: app.filemanager.service.http.server.templates.PageAssets = _root_ide_package_.app.filemanager.service.http.server.templates.PageAssets()) {
+    protected fun HEAD.applyCommonHead(title: String, assets: PageAssets = PageAssets()) {
         meta { charset = "UTF-8" }
         meta { name = "viewport"; content = "width=device-width, initial-scale=1.0" }
         title { +title }

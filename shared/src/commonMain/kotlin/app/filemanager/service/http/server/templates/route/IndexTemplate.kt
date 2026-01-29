@@ -4,6 +4,8 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.getSocketDevice
 import app.filemanager.service.http.server.templates.BaseTemplate
+import app.filemanager.service.http.server.templates.PageAssets
+import app.filemanager.service.http.server.templates.SvgIcon
 import app.filemanager.service.http.server.templates.svgIcon
 import kotlinx.html.*
 
@@ -24,7 +26,7 @@ class IndexTemplate : BaseTemplate() {
         files: List<FileSimpleInfo> = emptyList(),
         scripts: Map<String, Pair<String, String>> = emptyMap(),
         breadcrumbs: List<BreadcrumbItem> = emptyList(),
-        assets: app.filemanager.service.http.server.templates.PageAssets = _root_ide_package_.app.filemanager.service.http.server.templates.PageAssets()
+        assets: PageAssets = PageAssets()
     ): HTML.() -> Unit = {
         val title = "来自${getSocketDevice().name}的分享"
         lang = "zh"
@@ -76,7 +78,7 @@ class IndexTemplate : BaseTemplate() {
 
                                 span {
                                     classes = setOf("text-field__icon")
-                                    svgIcon(app.filemanager.service.http.server.templates.SvgIcon.Search)
+                                    svgIcon(SvgIcon.Search)
                                 }
 
                                 input {
@@ -127,7 +129,7 @@ class IndexTemplate : BaseTemplate() {
                     span {
                         classes = setOf("breadcrumb-separator")
                         attributes["aria-hidden"] = "true"
-                        svgIcon(app.filemanager.service.http.server.templates.SvgIcon.ChevronRight)
+                        svgIcon(SvgIcon.ChevronRight)
                     }
                 }
 
@@ -139,7 +141,7 @@ class IndexTemplate : BaseTemplate() {
                             attributes["aria-current"] = "page"
                         }
                         if (index == 0) {
-                            svgIcon(app.filemanager.service.http.server.templates.SvgIcon.Home)
+                            svgIcon(SvgIcon.Home)
                         }
                         +item.label
                     }
@@ -150,7 +152,7 @@ class IndexTemplate : BaseTemplate() {
                             attributes["aria-current"] = "page"
                         }
                         if (index == 0) {
-                            svgIcon(app.filemanager.service.http.server.templates.SvgIcon.Home)
+                            svgIcon(SvgIcon.Home)
                         }
                         +item.label
                     }
@@ -172,7 +174,7 @@ class IndexTemplate : BaseTemplate() {
                     classes = setOf("empty-state")
                     attributes["role"] = "status"
                     attributes["aria-live"] = "polite"
-                    svgIcon(app.filemanager.service.http.server.templates.SvgIcon.Info, "icon--xl")
+                    svgIcon(SvgIcon.Info, "icon--xl")
                     p {
                         classes = setOf("text-muted")
                         +"未找到匹配的文件或文件夹"
@@ -192,7 +194,7 @@ class IndexTemplate : BaseTemplate() {
 
                             div {
                                 classes = setOf("file-card__icon")
-                                svgIcon(app.filemanager.service.http.server.templates.SvgIcon.Folder)
+                                svgIcon(SvgIcon.Folder)
                             }
 
                             div {
@@ -211,7 +213,7 @@ class IndexTemplate : BaseTemplate() {
                         span {
                             classes = setOf("file-card__action", "ripple")
                             attributes["aria-hidden"] = "true"
-                            svgIcon(app.filemanager.service.http.server.templates.SvgIcon.ChevronRight)
+                            svgIcon(SvgIcon.ChevronRight)
                         }
                     }
                 } else {
@@ -225,7 +227,7 @@ class IndexTemplate : BaseTemplate() {
 
                             div {
                                 classes = setOf("file-card__icon")
-                                svgIcon(app.filemanager.service.http.server.templates.SvgIcon.File)
+                                svgIcon(SvgIcon.File)
                             }
 
                             div {
@@ -243,7 +245,7 @@ class IndexTemplate : BaseTemplate() {
 
                         div {
                             classes = setOf("file-card__download")
-                            svgIcon(app.filemanager.service.http.server.templates.SvgIcon.Download)
+                            svgIcon(SvgIcon.Download)
                         }
                     }
                 }
@@ -261,7 +263,7 @@ class IndexTemplate : BaseTemplate() {
                 attributes["aria-controls"] = "batchDownloadModal"
                 attributes["aria-haspopup"] = "dialog"
                 attributes["aria-expanded"] = "false"
-                svgIcon(app.filemanager.service.http.server.templates.SvgIcon.Download)
+                svgIcon(SvgIcon.Download)
                 span { +"批量下载" }
             }
         }
