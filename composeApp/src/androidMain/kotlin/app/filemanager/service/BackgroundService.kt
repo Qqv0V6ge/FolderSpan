@@ -18,14 +18,18 @@ import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 class BackgroundService : Service() {
-    private val serviceScope = CoroutineScope(Dispatchers.IO + Job())
+    private val serviceJob = SupervisorJob()
+    private val serviceScope = CoroutineScope(Dispatchers.IO + serviceJob)
     private val notificationId = 1
     private val channelId = "background_service_channel"
     private var cpuWakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private val isStopping = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
@@ -36,7 +40,11 @@ class BackgroundService : Service() {
         acquireLocks()
 
         serviceScope.launch {
-            startFileShareService()
+            try {
+                startFileShareService()
+            } finally {
+                stopForegroundService("文件共享服务结束")
+            }
         }
     }
 
@@ -50,8 +58,18 @@ class BackgroundService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        serviceScope.coroutineContext[Job.Key]?.cancel()
+        serviceJob.cancel()
         releaseLocks()
+    }
+
+    override fun onTimeout(startId: Int) {
+        LogKit.w("前台服务超时，准备停止: startId=$startId")
+        stopForegroundService("前台服务超时")
+    }
+
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        LogKit.w("前台服务超时，准备停止: startId=$startId, fgsType=$fgsType")
+        stopForegroundService("前台服务超时")
     }
 
     private fun createNotificationChannel() {
@@ -184,6 +202,17 @@ class BackgroundService : Service() {
         } finally {
             wifiLock = null
         }
+    }
+
+    private fun stopForegroundService(reason: String) {
+        if (!isStopping.compareAndSet(false, true)) {
+            return
+        }
+        LogKit.i("停止前台服务: $reason")
+        serviceJob.cancel()
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            .onFailure { e -> LogKit.w("停止前台通知失败: ${e.message}", e) }
+        stopSelf()
     }
 
     companion object {

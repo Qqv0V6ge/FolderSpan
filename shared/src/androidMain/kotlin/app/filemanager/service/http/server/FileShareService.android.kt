@@ -9,6 +9,7 @@ import io.ktor.server.application.*
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.*
 import io.ktor.server.routing.*
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.serialization.ExperimentalSerializationApi
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -27,8 +28,8 @@ actual suspend fun startFileShareService() {
     val port = SettingsUtils.fileShare.getPort()
 
     try {
-        LogKit.i("启动文件共享服务 (Netty) 端口 $port")
-        embeddedServer(CIO, port) {
+        LogKit.i("启动文件共享服务 (CIO) 端口 $port")
+        val server = embeddedServer(CIO, port) {
             installCORS()
 
             LogKit.d("注册路由: device, bookmark, path, file, share")
@@ -39,7 +40,13 @@ actual suspend fun startFileShareService() {
                 fileRoutes()
                 shareRoutes()
             }
-        }.start(wait = true)
+        }.start(wait = false)
+
+        try {
+            awaitCancellation()
+        } finally {
+            server.stop(500, 1000)
+        }
     } catch (e: Throwable) {
         LogKit.e("文件共享服务启动失败 (Android): ${e.message}", e)
     }
