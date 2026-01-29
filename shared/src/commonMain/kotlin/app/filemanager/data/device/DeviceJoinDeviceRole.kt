@@ -1,8 +1,8 @@
 package app.filemanager.data.device
 
-import app.filemanager.data.main.DeviceCategory
-import app.filemanager.data.main.DeviceConnectType
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceCategory
+import app.filemanager.data.main.device.DeviceConnectType
+import app.filemanager.data.main.device.DeviceType
 
 data class DeviceJoinDeviceRole(
     val id: String,

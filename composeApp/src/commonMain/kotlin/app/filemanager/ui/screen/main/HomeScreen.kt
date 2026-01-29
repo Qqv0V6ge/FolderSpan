@@ -19,7 +19,7 @@ import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.toIcon
 import app.filemanager.data.main.Local
-import app.filemanager.data.main.Share
+import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.parsePath
 import app.filemanager.ui.components.appbar.AppBarPath
 import app.filemanager.ui.components.dialog.FileType

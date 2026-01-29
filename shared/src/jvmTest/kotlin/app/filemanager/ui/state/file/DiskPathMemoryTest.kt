@@ -1,10 +1,10 @@
 package app.filemanager.ui.state.file
 
-import app.filemanager.data.main.Device
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.Network
-import app.filemanager.data.main.Share
+import app.filemanager.data.main.share.Share
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpShareRouteClientManager
 import kotlin.test.Test

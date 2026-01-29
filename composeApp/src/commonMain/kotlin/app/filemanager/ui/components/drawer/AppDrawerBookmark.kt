@@ -22,8 +22,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.main.Device
-import app.filemanager.data.main.Share
+import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.share.Share
 import app.filemanager.ui.screen.bookmark.BookmarkManageScreen
 import app.filemanager.ui.screen.file.FavoriteScreen
 import app.filemanager.ui.screen.file.RecentScreen

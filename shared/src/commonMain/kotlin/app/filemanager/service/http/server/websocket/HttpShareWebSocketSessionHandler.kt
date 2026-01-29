@@ -1,7 +1,7 @@
 package app.filemanager.service.http.server.websocket
 
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import app.filemanager.getSocketDevice
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.DeviceRequestLogUtils

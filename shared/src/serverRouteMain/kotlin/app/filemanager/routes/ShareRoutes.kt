@@ -3,11 +3,11 @@ package app.filemanager.routes
 import app.filemanager.createSettings
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.DeviceConnectType.APPROVED
-import app.filemanager.data.main.DeviceConnectType.AUTO_CONNECT
-import app.filemanager.data.main.DeviceConnectType.PERMANENTLY_BANNED
-import app.filemanager.data.main.DeviceConnectType.REJECTED
-import app.filemanager.data.main.DeviceConnectType.WAITING
+import app.filemanager.data.main.device.DeviceConnectType.APPROVED
+import app.filemanager.data.main.device.DeviceConnectType.AUTO_CONNECT
+import app.filemanager.data.main.device.DeviceConnectType.PERMANENTLY_BANNED
+import app.filemanager.data.main.device.DeviceConnectType.REJECTED
+import app.filemanager.data.main.device.DeviceConnectType.WAITING
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException

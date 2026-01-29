@@ -2,10 +2,6 @@ package app.filemanager.ui.screen.file.share
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -34,7 +30,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.toIcon
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.timestampToSyncDate

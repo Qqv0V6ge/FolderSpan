@@ -19,7 +19,7 @@ import app.filemanager.data.file.FileFilterSort
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.exception.EmptyDataException

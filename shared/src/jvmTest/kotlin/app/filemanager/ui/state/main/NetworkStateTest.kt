@@ -4,9 +4,9 @@ import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.main.DeviceCategory
-import app.filemanager.data.main.DeviceConnectType
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceCategory
+import app.filemanager.data.main.device.DeviceConnectType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.Network
 import app.filemanager.db.Device
 import app.filemanager.db.DeviceConnect

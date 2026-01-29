@@ -1,6 +1,6 @@
 package app.filemanager.service.data
 
-import app.filemanager.data.main.DeviceConnectType
+import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
 import kotlinx.serialization.ExperimentalSerializationApi

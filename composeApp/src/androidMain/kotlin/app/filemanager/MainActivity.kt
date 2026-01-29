@@ -11,6 +11,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.net.toUri
+import app.filemanager.data.main.share.Share
 import app.filemanager.di.initKoin
 import app.filemanager.notification.LocalNotifier
 import app.filemanager.permission.PermissionController
@@ -67,7 +68,7 @@ class MainActivity : ComponentActivity() {
                 else -> {
                     val currentPath = fileState.path.value
                     val root = when (fileState.deskType.value) {
-                        is app.filemanager.data.main.Share -> "/"
+                        is Share -> "/"
                         else -> fileState.rootPath.value.path
                     }
                     if (currentPath == root) {

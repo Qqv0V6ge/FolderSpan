@@ -1,8 +1,8 @@
 package app.filemanager.service.data
 
-import app.filemanager.data.main.Device
-import app.filemanager.data.main.DeviceType
-import app.filemanager.data.main.Share
+import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.device.DeviceType
+import app.filemanager.data.main.share.Share
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.client.HttpShareRouteClientManager

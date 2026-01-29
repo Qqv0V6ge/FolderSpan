@@ -1,13 +1,11 @@
 package app.filemanager.service.http.server.websocket
 
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import app.filemanager.extensions.getClientDeviceInfo
-import app.filemanager.service.http.server.websocket.hasSameHost
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.SettingsUtils
 import io.ktor.server.application.*
-import io.ktor.server.request.*
 
 fun ApplicationCall.resolveLinkShareAuth(
     fileShareState: FileShareState

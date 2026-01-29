@@ -1,6 +1,6 @@
 package app.filemanager.utils.serializer
 
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.utils.SymmetricCrypto

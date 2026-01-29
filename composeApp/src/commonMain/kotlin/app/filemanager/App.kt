@@ -14,7 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.crash.installPlatformCrashHandler
 import app.filemanager.notification.NotificationDeepLinkHandler
 import app.filemanager.notification.initializeNotifications

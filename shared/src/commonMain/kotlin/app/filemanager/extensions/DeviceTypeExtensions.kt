@@ -6,7 +6,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceType
 
 /**
  * 为设备类型返回对应的图标

@@ -24,7 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.NetworkProtocol
-import app.filemanager.data.main.ShareNetwork
+import app.filemanager.data.main.network.NetowrkShare
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.network.form.NetworkShareForm
@@ -96,7 +96,7 @@ class NetworkAddEntryScreen : Screen {
                                 val link = parsedShare ?: return@ExtendedFloatingActionButton
                                 val resolvedName = shareName.trim().ifBlank { link.hostLabel }
                                 val resolvedPassword = sharePassword.trim().ifBlank { link.password.orEmpty() }
-                                val shareNetwork = ShareNetwork(
+                                val shareNetwork = NetowrkShare(
                                     name = resolvedName,
                                     baseUrl = link.baseUrl,
                                     password = resolvedPassword

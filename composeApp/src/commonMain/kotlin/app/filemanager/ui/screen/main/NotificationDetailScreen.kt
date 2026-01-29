@@ -36,7 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.DeviceConnectType
+import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.Local
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.timestampToAdaptiveDateTime

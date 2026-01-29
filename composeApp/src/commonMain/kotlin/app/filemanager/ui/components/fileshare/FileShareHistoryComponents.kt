@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileShareHistory
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.timestampToSyncDate
 import app.filemanager.extensions.timestampToYMDHM
@@ -334,10 +335,10 @@ private fun sampleFileShareHistory(): FileShareHistory {
         savePath = "/Downloads/report.pdf",
         sourceDeviceId = "device-a",
         sourceDeviceName = "Pixel",
-        sourceDeviceType = app.filemanager.data.main.DeviceType.Android,
+        sourceDeviceType = DeviceType.Android,
         targetDeviceId = "device-b",
         targetDeviceName = "Mac",
-        targetDeviceType = app.filemanager.data.main.DeviceType.JVM
+        targetDeviceType = DeviceType.JVM
     )
 }
 

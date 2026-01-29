@@ -1,7 +1,7 @@
 package app.filemanager.utils
 
 import androidx.compose.ui.awt.ComposeWindow
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.Local
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.HomeState

@@ -1,8 +1,8 @@
 package app.filemanager.routes
 
 import app.filemanager.createSettings
-import app.filemanager.data.main.DeviceCategory
-import app.filemanager.data.main.DeviceConnectType.*
+import app.filemanager.data.main.device.DeviceCategory
+import app.filemanager.data.main.device.DeviceConnectType.*
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
@@ -19,14 +19,11 @@ import app.filemanager.utils.serializer.SocketDeviceSerializer
 import app.filemanager.utils.executeAsOneOrNullAwait
 import io.ktor.http.*
 import io.ktor.server.application.*
-import io.ktor.server.plugins.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject

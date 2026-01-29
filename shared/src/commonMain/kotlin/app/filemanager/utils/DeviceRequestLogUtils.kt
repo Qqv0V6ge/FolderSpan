@@ -1,6 +1,6 @@
 package app.filemanager.utils
 
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

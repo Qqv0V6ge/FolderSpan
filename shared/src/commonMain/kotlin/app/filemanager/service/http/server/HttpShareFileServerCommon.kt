@@ -3,7 +3,7 @@ package app.filemanager.service.http.server
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import app.filemanager.extensions.getClientDeviceInfo
 import app.filemanager.extensions.parsePath
 import app.filemanager.service.http.plugins.installCORS

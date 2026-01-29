@@ -23,7 +23,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.settings.SettingsState

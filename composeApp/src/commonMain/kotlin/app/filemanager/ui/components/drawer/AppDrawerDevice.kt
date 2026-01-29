@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
+import app.filemanager.data.main.device.DeviceCategory
+import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.*
@@ -262,8 +264,8 @@ fun DeviceConnectNewDialog(
         scope.launch {
             database.deviceConnectQueries.insert(
                 id = socketDevice.id,
-                connectionType = if (isAuto) app.filemanager.data.main.DeviceConnectType.AUTO_CONNECT else app.filemanager.data.main.DeviceConnectType.WAITING,
-                category = app.filemanager.data.main.DeviceCategory.CLIENT,
+                connectionType = if (isAuto) DeviceConnectType.AUTO_CONNECT else DeviceConnectType.WAITING,
+                category = DeviceCategory.CLIENT,
                 -1
             ).awaitDatabaseReady()
             // 连接设备并更新状态

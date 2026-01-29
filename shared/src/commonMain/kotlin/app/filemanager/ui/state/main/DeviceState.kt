@@ -4,6 +4,9 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.*
+import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.device.DeviceCategory
+import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.getSubnetIps
 import app.filemanager.extensions.isSame24Subnet
@@ -362,7 +365,7 @@ class DeviceState : KoinComponent {
     }
 
 
-    val shares = mutableStateListOf<Share>()
+    val shares = mutableStateListOf<app.filemanager.data.main.share.Share>()
 
     // Map<设备id, Pair<设备链接类型, 结束倒计时>>
     val shareRequest = mutableStateMapOf<String, Pair<DeviceConnectType, Long>>()

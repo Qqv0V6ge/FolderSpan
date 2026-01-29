@@ -39,10 +39,10 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.toIcon
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
-import app.filemanager.data.main.Share
+import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileRecent
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.replaceLast

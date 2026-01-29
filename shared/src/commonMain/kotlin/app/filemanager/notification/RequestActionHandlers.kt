@@ -1,7 +1,7 @@
 package app.filemanager.notification
 
-import app.filemanager.data.main.DeviceCategory
-import app.filemanager.data.main.DeviceConnectType
+import app.filemanager.data.main.device.DeviceCategory
+import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.ui.state.file.FileShareStatus

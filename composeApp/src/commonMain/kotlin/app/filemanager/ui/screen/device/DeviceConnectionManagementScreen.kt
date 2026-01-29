@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -50,6 +49,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
@@ -394,7 +394,7 @@ class DeviceConnectionManagementScreen(
     @Composable
     private fun ConnectedDeviceListItem(
         name: String,
-        type: app.filemanager.data.main.DeviceType,
+        type: DeviceType,
         onDisconnect: () -> Unit
     ) {
         ListItem(

@@ -11,10 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.main.Device
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.Local
-import app.filemanager.data.main.Share
+import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon

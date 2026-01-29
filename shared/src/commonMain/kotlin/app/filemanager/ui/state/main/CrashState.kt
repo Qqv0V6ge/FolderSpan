@@ -1,7 +1,7 @@
 package app.filemanager.ui.state.main
 
 import app.filemanager.PlatformType
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.utils.SettingsUtils
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow

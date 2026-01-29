@@ -1,7 +1,7 @@
 package app.filemanager.extensions
 
-import app.filemanager.data.main.Device
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.utils.parseBrowser
 import app.filemanager.utils.parseDevice
 import app.filemanager.utils.parseOperatingSystem

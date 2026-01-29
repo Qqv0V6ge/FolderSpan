@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.Share
+import app.filemanager.data.main.share.Share
 import app.filemanager.ui.components.dialog.DeviceDropUploadConfirmDialog
 import app.filemanager.ui.components.dialog.FileInfoDialog
 import app.filemanager.ui.components.dialog.FileRenameDialog

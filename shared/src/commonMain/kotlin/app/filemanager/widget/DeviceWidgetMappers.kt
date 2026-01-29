@@ -1,6 +1,6 @@
 package app.filemanager.widget
 
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager

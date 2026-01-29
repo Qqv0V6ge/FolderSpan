@@ -16,9 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.device.DeviceJoinDeviceRole
-import app.filemanager.data.main.DeviceCategory
-import app.filemanager.data.main.DeviceConnectType
-import app.filemanager.data.main.DeviceConnectType.*
+import app.filemanager.data.main.device.DeviceCategory
+import app.filemanager.data.main.device.DeviceConnectType
+import app.filemanager.data.main.device.DeviceConnectType.*
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.ui.components.dialog.SearchDialog

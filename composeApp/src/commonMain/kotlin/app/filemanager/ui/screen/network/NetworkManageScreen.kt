@@ -51,7 +51,7 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.NetworkEntry
-import app.filemanager.data.main.ShareNetwork
+import app.filemanager.data.main.network.NetowrkShare
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -221,7 +221,7 @@ class NetworkManageScreen : Screen {
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         val network = entry.network
-                                        if (network is ShareNetwork) {
+                                        if (network is NetowrkShare) {
                                             network.disconnect()
                                         }
                                         networkState.connectedEntries.removeAll { item -> item.id == entry.id }
@@ -442,13 +442,13 @@ private fun NetworkItemListContent(
 }
 
 private fun formatProtocolLabel(network: Network): String {
-    return if (network is ShareNetwork) "链接分享" else network.protocol
+    return if (network is NetowrkShare) "链接分享" else network.protocol
 }
 
 private fun duplicateNetwork(network: Network): Network {
     val newName = "${network.name} - 复制"
-    return if (network is ShareNetwork) {
-        ShareNetwork(
+    return if (network is NetowrkShare) {
+        NetowrkShare(
             name = newName,
             baseUrl = network.host,
             password = network.password,

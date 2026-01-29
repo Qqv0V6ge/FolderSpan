@@ -1,6 +1,6 @@
 package app.filemanager.service.http.client
 
-import app.filemanager.data.main.DeviceConnectType
+import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.getSocketDevice
 import app.filemanager.service.data.ConnectType

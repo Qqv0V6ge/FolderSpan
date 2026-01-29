@@ -4,7 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.graphics.vector.ImageVector
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.Local
 import app.filemanager.db.FileBookmark
 import app.filemanager.utils.BookmarkManager

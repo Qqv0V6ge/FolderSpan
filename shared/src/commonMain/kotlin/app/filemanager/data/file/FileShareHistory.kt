@@ -2,7 +2,7 @@
 
 package app.filemanager.data.file
 
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.ui.state.file.FileShareStatus
 import kotlin.time.Instant
 

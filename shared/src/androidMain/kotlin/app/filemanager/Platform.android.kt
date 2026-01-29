@@ -1,7 +1,7 @@
 package app.filemanager
 
 import android.os.Build
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.security.TinkEncryption
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice

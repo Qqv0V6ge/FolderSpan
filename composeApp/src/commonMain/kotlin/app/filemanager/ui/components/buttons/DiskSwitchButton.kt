@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.*
+import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.getIcon
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.NetworkState
@@ -202,7 +204,7 @@ fun DeskDeviceMenuButton(
 fun DeskShareMenuButton(
     expanded: Boolean,
     shares: List<Share>,
-    onSelect: (Share) -> Unit,
+    onSelect: (app.filemanager.data.main.share.Share) -> Unit,
     onDismissRequest: (Boolean) -> Unit,
 ) {
     DiskSwitchMenuButton(

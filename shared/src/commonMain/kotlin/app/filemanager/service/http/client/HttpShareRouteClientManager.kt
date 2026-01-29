@@ -3,7 +3,7 @@ package app.filemanager.service.http.client
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.DeviceConnectType
+import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.formatDuration
 import app.filemanager.extensions.formatPercent

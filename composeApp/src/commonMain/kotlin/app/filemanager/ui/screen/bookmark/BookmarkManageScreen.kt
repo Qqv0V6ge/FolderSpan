@@ -14,7 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.Local
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.grid.GridList

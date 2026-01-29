@@ -9,7 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.ApplicationScope
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.main.Device
+import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.Local
 import app.filemanager.extensions.randomString
 import app.filemanager.openUrl

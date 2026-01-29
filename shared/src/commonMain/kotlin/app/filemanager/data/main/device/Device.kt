@@ -1,29 +1,21 @@
-package app.filemanager.data.main
+package app.filemanager.data.main.device
 
 import app.filemanager.data.file.FileInfo
-import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
-import app.filemanager.exception.AuthorityException
-import app.filemanager.exception.TimeoutException
-import app.filemanager.getSocketDevice
+import app.filemanager.data.main.DiskBase
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.data.TraversePathRequest
 import app.filemanager.service.http.client.HttpRouteClientManager
-import app.filemanager.service.http.client.HttpShareRouteClientManager
-import app.filemanager.service.http.client.ShareNetworkRouteClient
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.utils.LogKit
-import io.ktor.client.plugins.*
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.io.IOException
 import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -317,171 +309,4 @@ data class Device(
             }
         }
     }
-}
-
-data class Share(
-    val id: String,
-    override val name: String,
-    override val pathSeparator: String,
-    val clientManager: HttpShareRouteClientManager,
-    val type: DeviceType,
-    val token: String = "",
-) : DiskBase(), KoinComponent {
-    private val fileState: FileState by inject()
-    private val deviceState: DeviceState by inject()
-
-    private fun handleError() {
-        deviceState.shares.remove(this)
-        fileState.updateDesk(FileProtocol.Local, Local())
-        LogKit.e("共享会话异常，已回退至本地磁盘")
-    }
-
-    private fun shouldDisconnect(error: Throwable?): Boolean {
-        return when (error) {
-            is AuthorityException -> true
-            is TimeoutException -> true
-            is HttpRequestTimeoutException -> true
-            is IOException -> true
-            else -> false
-        }
-    }
-
-    suspend fun getFileList(
-        path: String,
-        requestId: String? = null,
-        batchId: String? = null,
-    ): Result<List<FileSimpleInfo>> {
-        return try {
-            val deferred = CompletableDeferred<Result<List<FileSimpleInfo>>>()
-            clientManager.getList(path, requestId, batchId) { result ->
-                if (!deferred.isCompleted) {
-                    deferred.complete(result)
-                }
-            }
-            val result = deferred.await()
-            if (result.isFailure) {
-                val error = result.exceptionOrNull()
-                if (shouldDisconnect(error)) {
-                    LogKit.e("共享列表返回失败: ${error?.message}", error)
-                    handleError()
-                } else {
-                    LogKit.w("共享列表返回失败: ${error?.message}", error)
-                }
-            }
-            result
-        } catch (e: Exception) {
-            LogKit.e("共享列表请求异常", e)
-            if (shouldDisconnect(e)) {
-                handleError()
-            }
-            Result.failure(e)
-        }
-    }
-
-    suspend fun copyTo(
-        task: Task,
-        srcFileSimpleInfo: FileSimpleInfo,
-        destFileSimpleInfo: FileSimpleInfo,
-    ): Result<Boolean> {
-        return try {
-            val result = clientManager.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
-            if (result.isFailure) {
-                val error = result.exceptionOrNull()
-                if (shouldDisconnect(error)) {
-                    LogKit.e("共享复制失败: ${error?.message}", error)
-                    handleError()
-                } else {
-                    LogKit.w("共享复制失败: ${error?.message}", error)
-                }
-            }
-            result
-        } catch (e: Exception) {
-            LogKit.e("共享复制请求异常", e)
-            if (shouldDisconnect(e)) {
-                handleError()
-            }
-            Result.failure(e)
-        }
-    }
-}
-
-class ShareNetwork(
-    name: String,
-    baseUrl: String,
-    password: String = "",
-    userAgent: String = buildShareNetworkUserAgent(),
-    pathSeparator: String = "/",
-    username: String = "",
-) : Network(
-    name = name,
-    pathSeparator = pathSeparator.ifBlank { "/" },
-    protocol = PROTOCOL,
-    host = baseUrl.trimEnd('/'),
-    username = username,
-    password = password,
-), KoinComponent {
-    private val client = ShareNetworkRouteClient(
-        baseUrl = host,
-        password = password,
-        userAgent = userAgent
-    )
-
-    val protocolId: String = buildProtocolId()
-    val baseUrl: String
-        get() = host
-
-    fun disconnect(): Boolean {
-        return client.disconnect()
-    }
-
-    fun getRootPaths(): List<PathInfo> = listOf(PathInfo("/", 0L, 0L))
-
-    suspend fun getList(
-        path: String,
-        requestId: String? = null,
-        batchId: String? = null,
-    ): Result<List<FileSimpleInfo>> {
-        return client.getList(path, requestId, batchId)
-            .map { entries -> tagEntries(entries) }
-    }
-
-    fun getFile(path: String): Result<FileSimpleInfo> {
-        return Result.success(FileSimpleInfo.pathFileSimpleInfo(path))
-    }
-
-    suspend fun copyTo(
-        task: Task,
-        srcFileSimpleInfo: FileSimpleInfo,
-        destFileSimpleInfo: FileSimpleInfo,
-    ): Result<Boolean> {
-        return client.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
-    }
-
-    suspend fun cancelBatch(batchId: String, reason: String = "取消列表请求"): Int {
-        return client.cancelBatch(batchId, reason)
-    }
-
-    internal fun tagEntries(entries: List<FileSimpleInfo>): List<FileSimpleInfo> {
-        return entries.map { item ->
-            item.withCopy(
-                protocol = FileProtocol.Network,
-                protocolId = protocolId
-            )
-        }
-    }
-
-    companion object {
-        const val PROTOCOL = "LinkShare"
-    }
-}
-
-private fun buildShareNetworkUserAgent(): String {
-    val device = getSocketDevice()
-    val platformHint = when (device.type) {
-        DeviceType.Android -> "Android"
-        DeviceType.IOS -> "iPhone"
-        DeviceType.JVM -> "ktor"
-        DeviceType.JS -> "JavaScript"
-    }
-    return "FileManager/$platformHint (${device.name}; ${device.id})"
 }

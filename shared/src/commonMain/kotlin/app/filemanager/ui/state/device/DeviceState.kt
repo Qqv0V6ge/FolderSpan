@@ -2,9 +2,9 @@ package app.filemanager.ui.state.device
 
 import androidx.compose.runtime.mutableStateListOf
 import app.filemanager.data.device.DeviceJoinDeviceRole
-import app.filemanager.data.main.DeviceCategory
-import app.filemanager.data.main.DeviceConnectType
-import app.filemanager.data.main.DeviceType
+import app.filemanager.data.main.device.DeviceCategory
+import app.filemanager.data.main.device.DeviceConnectType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
