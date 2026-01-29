@@ -860,7 +860,7 @@ class FileState : KoinComponent {
 
                     srcFileSimpleInfo.protocol == FileProtocol.Share && destFileSimpleInfo.protocol == FileProtocol.Local -> {
                         ensureRunningOrThrow()
-                        val share: app.filemanager.data.main.share.Share =
+                        val share: Share =
                             deviceState.shares.firstOrNull { item -> item.id == srcFileSimpleInfo.protocolId }
                                 ?: return@withContext Result.failure(
                                     EmptyDataException()
