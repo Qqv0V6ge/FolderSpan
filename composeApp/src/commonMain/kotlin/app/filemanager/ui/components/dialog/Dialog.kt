@@ -814,6 +814,16 @@ private fun FileWarningDialogItem(newFile: FileSimpleInfo) {
     }
 }
 
+
+@Preview
+@Composable
+private fun FileInfoDialogPreview(){
+    FileInfoDialog(
+        fileInfo = FileSimpleInfo.nullFileSimpleInfo(),
+        onCancel = {}
+    )
+}
+
 @Preview
 @Composable
 private fun RemoteOpenConfirmDialogPreview() {

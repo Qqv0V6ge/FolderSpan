@@ -12,7 +12,11 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.utils.LogKit
 import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
 import kotlinx.io.IOException
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -26,7 +30,8 @@ data class Share(
     val token: String = "",
 ) : app.filemanager.data.main.DiskBase(), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
-        copy = true
+        copy = true,
+        info = true
     )
     private val fileState: FileState by inject()
     private val deviceState: DeviceState by inject()
@@ -102,6 +107,35 @@ data class Share(
                 handleError()
             }
             Result.failure(e)
+        }
+    }
+
+    fun traverse(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Flow<Result<List<FileSimpleInfo>>> = flow {
+        try {
+            clientManager.traversePath(path, requestId, batchId).collect { result ->
+                if (result.isFailure) {
+                    val error = result.exceptionOrNull()
+                    if (shouldDisconnect(error)) {
+                        LogKit.e("共享遍历失败: ${error?.message}", error)
+                        handleError()
+                    } else {
+                        LogKit.w("共享遍历失败: ${error?.message}", error)
+                    }
+                }
+                emit(result)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LogKit.e("共享遍历请求异常", e)
+            if (shouldDisconnect(e)) {
+                handleError()
+            }
+            emit(Result.failure(e))
         }
     }
 }

@@ -10,6 +10,8 @@ import app.filemanager.data.main.buildProtocolId
 import app.filemanager.getSocketDevice
 import app.filemanager.service.http.client.ShareNetworkRouteClient
 import app.filemanager.ui.state.main.Task
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import org.koin.core.component.KoinComponent
 
 class NetworkShare(
@@ -56,6 +58,15 @@ class NetworkShare(
     ): Result<List<FileSimpleInfo>> {
         return client.getList(path, requestId, batchId)
             .map { entries -> tagEntries(entries) }
+    }
+
+    fun traverse(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Flow<Result<List<FileSimpleInfo>>> {
+        return client.traversePath(path, requestId, batchId)
+            .map { result -> result.map { entries -> tagEntries(entries) } }
     }
 
     fun getFile(path: String): Result<FileSimpleInfo> {

@@ -25,6 +25,8 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -85,6 +87,54 @@ class ShareNetworkRouteClient(
                 LogKit.e("链接分享列表异常: ${e.message}", e)
                 Result.failure(e)
             }
+        }
+    }
+
+    /**
+     * 递归遍历指定路径下的所有文件和文件夹。
+     *
+     * @param path 要遍历的目录路径。
+     * @param requestId 可选请求 ID。
+     * @param batchId 可选批次 ID，用于批量取消请求。
+     * @return Flow，发射每个子目录的文件列表。
+     */
+    fun traversePath(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Flow<Result<List<FileSimpleInfo>>> = flow {
+        val rootPath = normalizeSharePath(path)
+        val pending = ArrayDeque<String>()
+        val visited = mutableSetOf<String>()
+
+        pending.add(rootPath)
+        visited.add(rootPath)
+
+        try {
+            while (pending.isNotEmpty()) {
+                val currentPath = pending.removeFirst()
+                val listResult = getList(currentPath, requestId = requestId, batchId = batchId)
+                if (listResult.isFailure) {
+                    emit(Result.failure(listResult.exceptionOrNull() ?: Exception("遍历失败")))
+                    continue
+                }
+
+                val list = listResult.getOrDefault(emptyList())
+                list.forEach { entry ->
+                    if (entry.isDirectory) {
+                        val normalizedPath = normalizeSharePath(entry.path)
+                        if (visited.add(normalizedPath)) {
+                            pending.add(normalizedPath)
+                        }
+                    }
+                }
+                emit(Result.success(list))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LogKit.e("链接分享遍历异常: ${e.message}", e)
+            emit(Result.failure(e))
         }
     }
 

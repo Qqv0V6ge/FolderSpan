@@ -10,6 +10,7 @@ import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.*
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.NetworkShare
+import app.filemanager.data.main.share.Share
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.pathLevel
@@ -1285,6 +1286,8 @@ class FileState : KoinComponent {
         return when (val desk = _deskType.value) {
             is Local -> PathUtils.traverse(path).flowOn(Dispatchers.Default)
             is Device -> desk.paths.traverse(path).flowOn(Dispatchers.Default)
+            is Share-> desk.traverse(path).flowOn(Dispatchers.Default)
+            is NetworkShare-> desk.traverse(path).flowOn(Dispatchers.Default)
             else -> callbackFlow {
                 trySend(Result.failure(Exception("获取失败")))
                 close()
