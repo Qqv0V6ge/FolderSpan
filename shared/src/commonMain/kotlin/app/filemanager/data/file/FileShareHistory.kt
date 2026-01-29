@@ -56,7 +56,7 @@ data class FileShareHistory(
      */
     val transferDirection: String
         get() = if (isOutgoing) "发送到" else "接收自"
-        
+
     companion object {
         /**
          * SQLDelight查询结果映射器
@@ -75,11 +75,16 @@ data class FileShareHistory(
             status: FileShareStatus,
             errorMessage: String?,
             savePath: String?,
-            sourceDeviceName: String,
-            sourceDeviceType: DeviceType,
-            targetDeviceName: String,
-            targetDeviceType: DeviceType
+            sourceDeviceName: String?,
+            sourceDeviceType: DeviceType?,
+            targetDeviceName: String?,
+            targetDeviceType: DeviceType?
         ): FileShareHistory {
+            val resolvedSourceName = if (isOutgoing) "我" else (sourceDeviceName ?: sourceDeviceId)
+            val resolvedSourceType = if (isOutgoing) DeviceType.JS else (sourceDeviceType ?: DeviceType.JS)
+            val resolvedTargetName = if (isOutgoing) (targetDeviceName ?: targetDeviceId) else "我"
+            val resolvedTargetType = if (isOutgoing) (targetDeviceType ?: DeviceType.JS) else DeviceType.JS
+
             return FileShareHistory(
                 id = id,
                 fileName = fileName,
@@ -93,10 +98,10 @@ data class FileShareHistory(
                 status = status,
                 errorMessage = errorMessage,
                 savePath = savePath,
-                sourceDeviceName = sourceDeviceName,
-                sourceDeviceType = sourceDeviceType,
-                targetDeviceName = targetDeviceName,
-                targetDeviceType = targetDeviceType
+                sourceDeviceName = resolvedSourceName,
+                sourceDeviceType = resolvedSourceType,
+                targetDeviceName = resolvedTargetName,
+                targetDeviceType = resolvedTargetType
             )
         }
     }

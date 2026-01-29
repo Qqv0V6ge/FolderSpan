@@ -680,7 +680,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 fileSize = srcFileSimpleInfo.size,
                 isDirectory = srcFileSimpleInfo.isDirectory,
                 sourceDeviceId = srcFileSimpleInfo.protocolId,
-                targetDeviceId = getSocketDevice().id,
+                targetDeviceId = "",
                 isOutgoing = false,
                 status = if (success) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
                 errorMessage = message,

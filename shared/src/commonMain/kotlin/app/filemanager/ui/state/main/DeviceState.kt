@@ -594,7 +594,7 @@ class DeviceState : KoinComponent {
                                         filePath = fileSimpleInfo.path,
                                         fileSize = fileSimpleInfo.size,
                                         isDirectory = fileSimpleInfo.isDirectory,
-                                        sourceDeviceId = getSocketDevice().id,
+                                        sourceDeviceId = "",
                                         targetDeviceId = device.id,
                                         isOutgoing = true,
                                         status = fileShareStatus,
