@@ -274,36 +274,6 @@ fun FileIcon(file: FileSimpleInfo) {
     }
 }
 
-private val shareMenuPermission = DiskMenuPermission(copy = true)
-private val systemShareMenuPermission = DiskMenuPermission(copy = true, share = true)
-
-private fun resolveFileMenuPermission(file: FileSimpleInfo, deskType: DiskBase): DiskMenuPermission {
-    return when (file.protocol) {
-        FileProtocol.SystemShare -> systemShareMenuPermission
-        FileProtocol.Share -> shareMenuPermission
-        else -> deskType.menuPermission ?: DiskMenuPermission()
-    }
-}
-
-private fun resolveSelectionMenuPermission(
-    selectedFiles: List<FileSimpleInfo>,
-    deskType: DiskBase
-): DiskMenuPermission {
-    if (selectedFiles.isEmpty()) {
-        return deskType.menuPermission ?: DiskMenuPermission()
-    }
-    val protocol = selectedFiles.first().protocol
-    val allSameProtocol = selectedFiles.all { item -> item.protocol == protocol }
-    if (!allSameProtocol) {
-        return deskType.menuPermission ?: DiskMenuPermission()
-    }
-    return when (protocol) {
-        FileProtocol.SystemShare -> systemShareMenuPermission
-        FileProtocol.Share -> shareMenuPermission
-        else -> deskType.menuPermission ?: DiskMenuPermission()
-    }
-}
-
 @Composable
 fun FileCardMenu(
     file: FileSimpleInfo,
@@ -326,16 +296,16 @@ fun FileCardMenu(
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
     val isFavorite = currentFavorites.contains(file.path)
 
-    val basePermission = resolveFileMenuPermission(file, deskType)
+    val basePermission = deskType.menuPermission ?: DiskMenuPermission()
     val applyPasteState = file.protocol != FileProtocol.Share && file.protocol != FileProtocol.SystemShare
     val menuPermission = DiskMenuPermission(
         paste = basePermission.paste && applyPasteState && (isPasteCopyFile || isPasteMoveFile) && !isFileChecked,
         copy = basePermission.copy &&
-            (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
-            !isFileChecked,
+                (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
+                !isFileChecked,
         move = basePermission.move &&
-            (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
-            !isFileChecked,
+                (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
+                !isFileChecked,
         delete = basePermission.delete,
         rename = basePermission.rename,
         setting = basePermission.setting,
@@ -402,14 +372,14 @@ fun FileBottomAppMenu(
     val fileShareState = koinInject<FileShareState>()
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
     val selectedFiles = homeState.checkedFileSimpleInfo
-    val isAllFavorite = selectedFiles.isNotEmpty() && selectedFiles.all { item ->  currentFavorites.contains(item.path) }
+    val isAllFavorite = selectedFiles.isNotEmpty() && selectedFiles.all { item -> currentFavorites.contains(item.path) }
     val deskType by fileState.deskType.collectAsState()
-    val basePermission = resolveSelectionMenuPermission(selectedFiles, deskType)
+    val basePermission = deskType.menuPermission ?: DiskMenuPermission()
     val selectionProtocol = selectedFiles.firstOrNull()?.protocol
     val allSameProtocol = selectionProtocol != null && selectedFiles.all { item -> item.protocol == selectionProtocol }
     val applyPasteState = !allSameProtocol || (
-        selectionProtocol != FileProtocol.Share && selectionProtocol != FileProtocol.SystemShare
-        )
+            selectionProtocol != FileProtocol.Share && selectionProtocol != FileProtocol.SystemShare
+            )
     val menuPermission = DiskMenuPermission(
         paste = false,
         copy = basePermission.copy && (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)),
@@ -440,10 +410,10 @@ fun FileBottomAppMenu(
 
             scope.launch {
                 val favorites = fileFavoriteState.currentFavorites.value
-                val shouldRemove = selectedFilesSnapshot.all { item ->  favorites.contains(item.path) }
+                val shouldRemove = selectedFilesSnapshot.all { item -> favorites.contains(item.path) }
 
                 if (shouldRemove) {
-                    selectedFilesSnapshot.forEach { item ->  fileFavoriteState.removeFavorite(item.path) }
+                    selectedFilesSnapshot.forEach { item -> fileFavoriteState.removeFavorite(item.path) }
                 } else {
                     selectedFilesSnapshot.forEach { file ->
                         if (!favorites.contains(file.path)) {

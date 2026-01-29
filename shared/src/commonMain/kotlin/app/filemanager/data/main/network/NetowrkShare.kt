@@ -3,6 +3,7 @@ package app.filemanager.data.main.network
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
+import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.buildProtocolId
@@ -26,6 +27,12 @@ class NetowrkShare(
     username = username,
     password = password,
 ), KoinComponent {
+    override val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        copy = true,
+        favorite = true,
+        info = true,
+    )
+
     private val client = ShareNetworkRouteClient(
         baseUrl = host,
         password = password,

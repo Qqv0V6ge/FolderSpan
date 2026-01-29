@@ -247,7 +247,6 @@ class NetworkManageScreen : Screen {
                 onConfirm = {
                     pendingConnect = null
                     networkState.connectEntry(entry)
-                    navigator.pop()
                 }
             )
         }

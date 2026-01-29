@@ -62,15 +62,15 @@ open class Network(
     open val password: String
 ) : DiskBase() {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
-        paste = true,
-        copy = true,
-        move = true,
-        delete = true,
-        rename = true,
-        setting = true,
-        favorite = true,
-        share = true,
-        info = true,
+        paste = false,
+        copy = false,
+        move = false,
+        delete = false,
+        rename = false,
+        setting = false,
+        favorite = false,
+        share = false,
+        info = false,
     )
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
