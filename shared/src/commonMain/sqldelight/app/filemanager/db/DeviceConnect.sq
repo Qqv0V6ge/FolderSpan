@@ -1,6 +1,6 @@
 -- 导入必要的数据类型
-import app.filemanager.data.main.DeviceConnectType;
-import app.filemanager.data.main.DeviceCategory;
+import app.filemanager.data.main.device.DeviceConnectType;
+import app.filemanager.data.main.device.DeviceCategory;
 
 -- 创建设备连接表
 CREATE TABLE DeviceConnect (

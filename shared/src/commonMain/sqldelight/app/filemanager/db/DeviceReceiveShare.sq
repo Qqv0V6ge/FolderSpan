@@ -1,4 +1,4 @@
-import app.filemanager.data.main.DeviceConnectType;
+import app.filemanager.data.main.device.DeviceConnectType;
 
 -- DeviceReceiveShare: 存储可接收分享的设备信息的表
 CREATE TABLE DeviceReceiveShare (
