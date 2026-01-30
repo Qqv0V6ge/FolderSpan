@@ -3,6 +3,7 @@ package app.filemanager.signaling
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
+import app.filemanager.service.http.client.HttpRouteClientManager
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -102,8 +103,8 @@ internal object SignalingJson {
             put("pathSeparator", device.pathSeparator)
             put("host", device.host)
             put("port", device.port)
-            put("type", device.type.toString())
-            put("connectType", device.connectType.toString())
+            put("type", device.type.name)
+            put("connectType", device.connectType.name)
         }
     }
 
@@ -113,13 +114,9 @@ internal object SignalingJson {
         val name = obj.optionalString("name") ?: ""
         val pathSeparator = obj.optionalString("pathSeparator") ?: "/"
         val host = obj.optionalString("host") ?: ""
-        val port = obj["port"]?.jsonPrimitive?.intOrNull ?: 0
-        val type = obj.optionalString("type")?.let { value ->
-            runCatching { enumValueOf<DeviceType>(value) }.getOrNull()
-        } ?: DeviceType.JVM
-        val connectType = obj.optionalString("connectType")?.let { value ->
-            runCatching { enumValueOf<ConnectType>(value) }.getOrNull()
-        } ?: ConnectType.New
+        val port = obj["port"]?.jsonPrimitive?.intOrNull ?: HttpRouteClientManager.PORT
+        val type = obj.optionalString("type")?.let { parseDeviceType(it) } ?: DeviceType.JVM
+        val connectType = obj.optionalString("connectType")?.let { parseConnectType(it) } ?: ConnectType.New
 
         return SocketDevice(
             id = id,
@@ -177,3 +174,11 @@ private val JsonPrimitive.longOrNull: Long?
     get() = contentOrNull?.toLongOrNull()
 
 private fun nowMs(): Long = System.currentTimeMillis()
+
+private fun parseDeviceType(value: String): DeviceType {
+    return DeviceType.values().firstOrNull { it.name.equals(value, ignoreCase = true) } ?: DeviceType.JVM
+}
+
+private fun parseConnectType(value: String): ConnectType {
+    return ConnectType.values().firstOrNull { it.name.equals(value, ignoreCase = true) } ?: ConnectType.New
+}

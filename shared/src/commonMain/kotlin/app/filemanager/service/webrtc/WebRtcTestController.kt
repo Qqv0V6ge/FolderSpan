@@ -1,5 +1,6 @@
 package app.filemanager.service.webrtc
 
+import app.filemanager.PlatformType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.randomString
 import app.filemanager.extensions.formatFileSize
@@ -9,14 +10,23 @@ import app.filemanager.getSocketDevice
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.math.min
@@ -68,27 +78,95 @@ private data class FileMeta(
     val id: String,
     val name: String,
     val size: Long,
-    val mime: String? = null
+    val mime: String? = null,
+    val streams: Int? = null,
+    val chunkSize: Int? = null
 )
 
 class WebRtcTestController(private val scope: CoroutineScope) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val transferTrackers = mutableMapOf<String, SpeedTracker>()
     private val receiveOrder = ArrayDeque<String>()
+    private val receiveTransfers = mutableMapOf<String, ReceiveTransferState>()
+    private val pendingReceiveBytes = mutableMapOf<String, Long>()
+    private val inboundStreamChannels = mutableMapOf<String, MutableList<WebRtcDataChannel>>()
+    private val receiveMutex = Mutex()
+    private val activeChannels = mutableSetOf<WebRtcDataChannel>()
+    private val maxConcurrentFiles = 3
+    private val minParallelStreams = 2
+    private val maxParallelStreams = 4
+    private val streamOpenTimeoutMs = 8000L
+    private val streamQueueCapacity = 2
+    private val controlLabel = "control"
+    private val legacyLabel = "file"
+    private val streamLabelPrefix = "file:"
+    private val sendSemaphore = Semaphore(maxConcurrentFiles)
+    private val frameKeepAlive: Byte = 0
     private val frameMeta: Byte = 1
     private val frameChunk: Byte = 2
-    private val chunkSize = 256 * 1024L
-    private val bufferedAmountLimit = 16 * 1024 * 1024L
-    private val bufferedAmountDelayMs = 2L
+    private val performanceTuning = ChannelTuning(
+        chunkSize = 256 * 1024L,
+        bufferedAmountLimit = 16 * 1024 * 1024L,
+        bufferedAmountDelayMs = 2L
+    )
+    private val safeTuning = ChannelTuning(
+        chunkSize = 64 * 1024L,
+        bufferedAmountLimit = 4 * 1024 * 1024L,
+        bufferedAmountDelayMs = 5L
+    )
 
     private var peerConnection: WebRtcPeerConnection? = null
-    private var dataChannel: WebRtcDataChannel? = null
+    private var controlChannel: WebRtcDataChannel? = null
+    private var legacyChannel: WebRtcDataChannel? = null
     private var signalingClient: WebRtcSignalingClient? = null
     private var signalingJob: Job? = null
+    private var sendJob: Job? = null
+    private var sendScope: CoroutineScope? = null
     private var currentConfig: WebRtcTestConfig? = null
     private var isOfferer = false
     private var started = false
     private var activeRemoteId: String? = null
+    private var connectionGeneration: Int = 0
+    private var reconnectAttempts: Int = 0
+    private var reconnectJob: Job? = null
+    private var keepAliveJob: Job? = null
+    private var manualDisconnect: Boolean = false
+
+    private data class ChannelTuning(
+        val chunkSize: Long,
+        val bufferedAmountLimit: Long,
+        val bufferedAmountDelayMs: Long
+    )
+
+    private enum class ChannelRole {
+        Control,
+        Legacy,
+        Stream
+    }
+
+    private enum class ChannelOrigin {
+        Local,
+        Remote
+    }
+
+    private data class StreamLabelInfo(
+        val transferId: String,
+        val streamIndex: Int
+    )
+
+    private data class OutgoingChunk(
+        val offset: Long,
+        val data: ByteArray
+    )
+
+    private data class ReceiveTransferState(
+        val id: String,
+        val name: String,
+        val totalBytes: Long,
+        val tracker: SpeedTracker,
+        val striped: Boolean,
+        var receivedBytes: Long = 0L,
+        val mutex: Mutex = Mutex()
+    )
 
     private val _connectionStatus = MutableStateFlow(WebRtcConnectionStatus.Idle)
     val connectionStatus: StateFlow<WebRtcConnectionStatus> = _connectionStatus.asStateFlow()
@@ -106,7 +184,13 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     val suggestedRemoteId: StateFlow<String?> = _suggestedRemoteId.asStateFlow()
 
     fun connect(config: WebRtcTestConfig) {
-        disconnect()
+        connectionGeneration += 1
+        reconnectJob?.cancel()
+        reconnectJob = null
+        reconnectAttempts = 0
+        manualDisconnect = false
+        disconnectInternal(clearConfig = true)
+        resetSendScope()
         currentConfig = config
         if (config.wssUrl.isBlank() || config.roomId.isBlank() || config.localDeviceId.isBlank()) {
             _lastError.value = "连接参数不完整"
@@ -118,13 +202,50 @@ class WebRtcTestController(private val scope: CoroutineScope) {
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
+        LogKit.i(
+            "WebRTC connect: wss=${config.wssUrl} room=${config.roomId} " +
+                "local=${config.localDeviceId} remote=${config.remoteDeviceId} unreliable=${config.unreliableMode}"
+        )
 
         _connectionStatus.value = WebRtcConnectionStatus.Connecting
         isOfferer = config.remoteDeviceId.isNotBlank() && config.localDeviceId < config.remoteDeviceId
         started = false
         activeRemoteId = config.remoteDeviceId.takeIf { it.isNotBlank() }
 
+        setupPeerConnection(config)
+
+        val signaling = WebRtcSignalingClient(config.wssUrl)
+        signalingClient = signaling
+        signaling.connect(scope)
+
+        signalingJob = signaling.messages.onEach { message ->
+            handleSignal(message)
+        }.launchIn(scope)
+
+        scope.launch {
+            sendSignaling(
+                SignalingMessage(
+                    type = "join",
+                    roomId = config.roomId,
+                    from = resolveLocalDevice(config),
+                    ts = nowMs()
+                )
+            )
+        }
+    }
+
+    fun disconnect() {
+        manualDisconnect = true
+        reconnectJob?.cancel()
+        reconnectJob = null
+        reconnectAttempts = 0
+        connectionGeneration += 1
+        disconnectInternal(clearConfig = true)
+    }
+
+    private fun setupPeerConnection(config: WebRtcTestConfig) {
         val pc = WebRtcPeerConnection()
+        val generation = connectionGeneration
         peerConnection = pc
 
         pc.onIceCandidate.onEach { candidate ->
@@ -155,10 +276,24 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         }.launchIn(scope)
 
         pc.onDataChannel.onEach { channel ->
-            attachDataChannel(channel)
+            if (generation != connectionGeneration) return@onEach
+            attachDataChannel(channel, generation, ChannelOrigin.Remote)
         }.launchIn(scope)
 
         pc.onConnectionStateChange.onEach { state ->
+            if (generation != connectionGeneration) return@onEach
+            if (state == WebRtcPeerConnectionState.Disconnected ||
+                state == WebRtcPeerConnectionState.Failed ||
+                state == WebRtcPeerConnectionState.Closed
+            ) {
+                LogKit.w(
+                    "WebRTC PeerConnection state: $state " +
+                        "remote=${activeRemoteId ?: config.remoteDeviceId} " +
+                        "dc=${controlChannel?.state ?: legacyChannel?.state}"
+                )
+            } else {
+                LogKit.i("WebRTC PeerConnection state: $state")
+            }
             _connectionStatus.value = when (state) {
                 WebRtcPeerConnectionState.New,
                 WebRtcPeerConnectionState.Connecting -> WebRtcConnectionStatus.Connecting
@@ -168,46 +303,38 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                 WebRtcPeerConnectionState.Closed -> WebRtcConnectionStatus.Disconnected
             }
         }.launchIn(scope)
-
-        val signaling = WebRtcSignalingClient(config.wssUrl)
-        signalingClient = signaling
-        signaling.connect(scope)
-
-        signalingJob = signaling.messages.onEach { message ->
-            handleSignal(message)
-        }.launchIn(scope)
-
-        scope.launch {
-            sendSignaling(
-                SignalingMessage(
-                    type = "join",
-                    roomId = config.roomId,
-                    from = resolveLocalDevice(config),
-                    ts = nowMs()
-                )
-            )
-        }
     }
 
-    fun disconnect() {
+    private fun disconnectInternal(clearConfig: Boolean) {
         signalingJob?.cancel()
         signalingJob = null
+        keepAliveJob?.cancel()
+        keepAliveJob = null
+        sendJob?.cancel()
+        sendJob = null
+        sendScope = null
         val client = signalingClient
-        val channel = dataChannel
         val pc = peerConnection
+        val channels = activeChannels.toList()
         signalingClient = null
-        dataChannel = null
+        controlChannel = null
+        legacyChannel = null
         peerConnection = null
+        activeChannels.clear()
+        inboundStreamChannels.clear()
         scope.launch {
             client?.close()
         }
-        channel?.close()
+        channels.forEach { channel -> runCatching { channel.close() } }
         pc?.close()
         receiveOrder.clear()
-        transferTrackers.clear()
+        receiveTransfers.clear()
+        pendingReceiveBytes.clear()
         _transfers.value = emptyMap()
         _lastError.value = null
-        currentConfig = null
+        if (clearConfig) {
+            currentConfig = null
+        }
         started = false
         activeRemoteId = null
         _availablePeers.value = emptyList()
@@ -215,35 +342,449 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         _connectionStatus.value = WebRtcConnectionStatus.Idle
     }
 
+    private fun resetSendScope() {
+        sendJob?.cancel()
+        sendJob = SupervisorJob()
+        sendScope = CoroutineScope(scope.coroutineContext + sendJob!!)
+    }
+
     fun sendFiles(files: List<FileSimpleInfo>) {
         if (files.isEmpty()) return
-        val channel = dataChannel
-        if (channel == null || channel.state != WebRtcDataChannelState.Open) {
-            _lastError.value = "数据通道未打开"
+        val control = controlChannel
+        val legacy = legacyChannel
+        val generation = connectionGeneration
+        val senderScope = sendScope
+        if (senderScope == null) {
+            _lastError.value = "连接未就绪"
             return
         }
-
-        scope.launch(Dispatchers.Default) {
-            files.forEach { file ->
-                sendFile(channel, file)
+        when {
+            control != null && control.state == WebRtcDataChannelState.Open -> {
+                files.forEach { file ->
+                    if (sendSemaphore.availablePermits == 0) {
+                        LogKit.w("Queue transfer: ${file.name} (concurrency limit)")
+                    }
+                    senderScope.launch(Dispatchers.Default) {
+                        sendSemaphore.withPermit {
+                            sendFileParallel(file, generation)
+                        }
+                    }
+                }
+            }
+            legacy != null && legacy.state == WebRtcDataChannelState.Open -> {
+                senderScope.launch(Dispatchers.Default) {
+                    files.forEach { file ->
+                        sendFileLegacy(legacy, file)
+                    }
+                }
+            }
+            else -> {
+                _lastError.value = "数据通道未打开"
+                LogKit.w(
+                    "Send files blocked: control=${control?.state} legacy=${legacy?.state} " +
+                        "pc=${_connectionStatus.value}"
+                )
             }
         }
     }
 
     fun sendRandomData(sizeBytes: Long) {
         if (sizeBytes <= 0L) return
-        val channel = dataChannel
-        if (channel == null || channel.state != WebRtcDataChannelState.Open) {
-            _lastError.value = "数据通道未打开"
+        val control = controlChannel
+        val legacy = legacyChannel
+        val generation = connectionGeneration
+        val senderScope = sendScope
+        if (senderScope == null) {
+            _lastError.value = "连接未就绪"
             return
         }
-
-        scope.launch(Dispatchers.Default) {
-            sendRandomPayload(channel, sizeBytes)
+        when {
+            control != null && control.state == WebRtcDataChannelState.Open -> {
+                if (sendSemaphore.availablePermits == 0) {
+                    LogKit.w("Queue transfer: random-$sizeBytes (concurrency limit)")
+                }
+                senderScope.launch(Dispatchers.Default) {
+                    sendSemaphore.withPermit {
+                        sendRandomPayloadParallel(sizeBytes, generation)
+                    }
+                }
+            }
+            legacy != null && legacy.state == WebRtcDataChannelState.Open -> {
+                senderScope.launch(Dispatchers.Default) {
+                    sendRandomPayloadLegacy(legacy, sizeBytes)
+                }
+            }
+            else -> {
+                _lastError.value = "数据通道未打开"
+            }
         }
     }
 
-    private suspend fun sendFile(channel: WebRtcDataChannel, file: FileSimpleInfo) {
+    private suspend fun sendFileParallel(file: FileSimpleInfo, generation: Int) {
+        if (file.isDirectory) {
+            updateTransfer(
+                TransferProgress(
+                    id = "${file.path}-${nowMs()}",
+                    name = file.name,
+                    totalBytes = 0L,
+                    transferredBytes = 0L,
+                    speedBytesPerSec = 0L,
+                    direction = TransferDirection.Send,
+                    status = TransferStatus.Failed,
+                    errorMessage = "暂不支持目录发送"
+                )
+            )
+            return
+        }
+        val config = currentConfig ?: return
+        val pc = peerConnection ?: return
+        val control = controlChannel
+        if (control == null || control.state != WebRtcDataChannelState.Open || generation != connectionGeneration) {
+            _lastError.value = "控制通道未就绪"
+            return
+        }
+
+        val transferId = 12.randomString(includeSpecial = false)
+        val tracker = SpeedTracker(::nowMs)
+        val lock = Mutex()
+        val tuning = resolveTuning()
+        val streamCount = resolveStreamCount()
+        val ordered = !config.unreliableMode
+        val maxRetransmits = if (config.unreliableMode) 0 else null
+
+        updateTransfer(
+            TransferProgress(
+                id = transferId,
+                name = file.name,
+                totalBytes = file.size,
+                transferredBytes = 0L,
+                speedBytesPerSec = 0L,
+                direction = TransferDirection.Send,
+                status = TransferStatus.InProgress
+            )
+        )
+
+        val channels = createStreamChannels(
+            pc = pc,
+            transferId = transferId,
+            streamCount = streamCount,
+            ordered = ordered,
+            maxRetransmits = maxRetransmits,
+            generation = generation
+        )
+        if (channels.isEmpty()) {
+            markTransferFailed(transferId, "创建数据通道失败")
+            return
+        }
+        val openChannels = awaitChannelsOpen(channels, streamOpenTimeoutMs)
+        LogKit.i(
+            "Stream channels ready: transferId=$transferId requested=$streamCount open=${openChannels.size}"
+        )
+        if (openChannels.size < minParallelStreams) {
+            closeChannels(channels)
+            markTransferFailed(transferId, "数据通道未打开")
+            return
+        }
+
+        val meta = FileMeta(
+            id = transferId,
+            name = file.name,
+            size = file.size,
+            mime = file.mineType,
+            streams = openChannels.size,
+            chunkSize = tuning.chunkSize.toInt()
+        )
+        val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
+        if (!control.send(wrapFrame(frameMeta, metaPayload))) {
+            closeChannels(channels)
+            markTransferFailed(transferId, "发送文件信息失败")
+            return
+        }
+
+        if (file.size == 0L) {
+            closeChannels(channels)
+            markTransferCompleted(transferId, 0L)
+            return
+        }
+
+        LogKit.i("Transfer start: id=$transferId name=${file.name} streams=${openChannels.size}")
+
+        try {
+            val sentBytes = sendStripedTransfer(
+                transferId = transferId,
+                name = file.name,
+                totalBytes = file.size,
+                channels = openChannels,
+                tuning = tuning,
+                generation = generation,
+                tracker = tracker,
+                lock = lock
+            ) { emit ->
+                val chunks = FileUtils.readFileChunks(file.path, tuning.chunkSize)
+                chunks.collect { result ->
+                    if (result.isFailure) {
+                        throw IllegalStateException("读取文件失败")
+                    }
+                    val (index, data) = result.getOrNull() ?: return@collect
+                    val offset = index * tuning.chunkSize
+                    emit(offset, data)
+                }
+            }
+            if (sentBytes >= file.size) {
+                markTransferCompleted(transferId, sentBytes)
+            }
+        } catch (e: Throwable) {
+            if (_transfers.value[transferId]?.status != TransferStatus.Failed) {
+                markTransferFailed(transferId, e.message ?: "发送失败")
+            }
+        } finally {
+            closeChannels(channels)
+        }
+    }
+
+    private suspend fun sendRandomPayloadParallel(sizeBytes: Long, generation: Int) {
+        val config = currentConfig ?: return
+        val pc = peerConnection ?: return
+        val control = controlChannel
+        if (control == null || control.state != WebRtcDataChannelState.Open || generation != connectionGeneration) {
+            _lastError.value = "控制通道未就绪"
+            return
+        }
+
+        val transferId = 12.randomString(includeSpecial = false)
+        val tracker = SpeedTracker(::nowMs)
+        val lock = Mutex()
+        val tuning = resolveTuning()
+        val streamCount = resolveStreamCount()
+        val ordered = !config.unreliableMode
+        val maxRetransmits = if (config.unreliableMode) 0 else null
+        val displaySize = sizeBytes.formatFileSize()
+
+        updateTransfer(
+            TransferProgress(
+                id = transferId,
+                name = "随机数据 $displaySize",
+                totalBytes = sizeBytes,
+                transferredBytes = 0L,
+                speedBytesPerSec = 0L,
+                direction = TransferDirection.Send,
+                status = TransferStatus.InProgress
+            )
+        )
+
+        val channels = createStreamChannels(
+            pc = pc,
+            transferId = transferId,
+            streamCount = streamCount,
+            ordered = ordered,
+            maxRetransmits = maxRetransmits,
+            generation = generation
+        )
+        if (channels.isEmpty()) {
+            markTransferFailed(transferId, "创建数据通道失败")
+            return
+        }
+        val openChannels = awaitChannelsOpen(channels, streamOpenTimeoutMs)
+        LogKit.i(
+            "Stream channels ready: transferId=$transferId requested=$streamCount open=${openChannels.size}"
+        )
+        if (openChannels.size < minParallelStreams) {
+            closeChannels(channels)
+            markTransferFailed(transferId, "数据通道未打开")
+            return
+        }
+
+        val meta = FileMeta(
+            id = transferId,
+            name = "random-$displaySize",
+            size = sizeBytes,
+            mime = "application/octet-stream",
+            streams = openChannels.size,
+            chunkSize = tuning.chunkSize.toInt()
+        )
+        val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
+        if (!control.send(wrapFrame(frameMeta, metaPayload))) {
+            closeChannels(channels)
+            markTransferFailed(transferId, "发送文件信息失败")
+            return
+        }
+
+        if (sizeBytes == 0L) {
+            closeChannels(channels)
+            markTransferCompleted(transferId, 0L)
+            return
+        }
+
+        try {
+            val random = Random.Default
+            val sentBytes = sendStripedTransfer(
+                transferId = transferId,
+                name = "随机数据 $displaySize",
+                totalBytes = sizeBytes,
+                channels = openChannels,
+                tuning = tuning,
+                generation = generation,
+                tracker = tracker,
+                lock = lock
+            ) { emit ->
+                var sent = 0L
+                while (sent < sizeBytes) {
+                    val remaining = sizeBytes - sent
+                    val chunkBytes = min(tuning.chunkSize, remaining).toInt()
+                    val payload = ByteArray(chunkBytes)
+                    random.nextBytes(payload)
+                    emit(sent, payload)
+                    sent += chunkBytes
+                }
+            }
+            if (sentBytes >= sizeBytes) {
+                markTransferCompleted(transferId, sentBytes)
+            }
+        } catch (e: Throwable) {
+            if (_transfers.value[transferId]?.status != TransferStatus.Failed) {
+                markTransferFailed(transferId, e.message ?: "发送失败")
+            }
+        } finally {
+            closeChannels(channels)
+        }
+    }
+
+    private suspend fun sendStripedTransfer(
+        transferId: String,
+        name: String,
+        totalBytes: Long,
+        channels: List<WebRtcDataChannel>,
+        tuning: ChannelTuning,
+        generation: Int,
+        tracker: SpeedTracker,
+        lock: Mutex,
+        chunkProducer: suspend (suspend (Long, ByteArray) -> Unit) -> Unit
+    ): Long = coroutineScope {
+        var sentBytes = 0L
+        val queues = channels.map { Channel<OutgoingChunk>(streamQueueCapacity) }
+        val workers = channels.mapIndexed { index, channel ->
+            launch(Dispatchers.Default) {
+                for (chunk in queues[index]) {
+                    if (generation != connectionGeneration) {
+                        throw IllegalStateException("连接已重置")
+                    }
+                    waitForBufferedAmount(channel, tuning)
+                    if (channel.state != WebRtcDataChannelState.Open) {
+                        throw IllegalStateException("数据通道已关闭")
+                    }
+                    val payload = WebRtcChunkCodec.encode(
+                        transferId = transferId,
+                        streamIndex = index,
+                        offset = chunk.offset,
+                        payload = chunk.data
+                    )
+                    if (!channel.send(wrapFrame(frameChunk, payload))) {
+                        throw IllegalStateException("发送数据失败")
+                    }
+                    val (currentBytes, speed) = lock.withLock {
+                        sentBytes += chunk.data.size
+                        val rate = tracker.update(sentBytes)
+                        sentBytes to rate
+                    }
+                    updateTransfer(
+                        TransferProgress(
+                            id = transferId,
+                            name = name,
+                            totalBytes = totalBytes,
+                            transferredBytes = currentBytes,
+                            speedBytesPerSec = speed,
+                            direction = TransferDirection.Send,
+                            status = TransferStatus.InProgress
+                        )
+                    )
+                }
+            }
+        }
+        var nextStream = 0
+        try {
+            chunkProducer { offset, data ->
+                val index = nextStream
+                nextStream = (nextStream + 1) % queues.size
+                queues[index].send(OutgoingChunk(offset, data))
+            }
+        } finally {
+            queues.forEach { it.close() }
+        }
+        workers.forEach { it.join() }
+        sentBytes
+    }
+
+    private fun resolveStreamCount(): Int {
+        val localType = PlatformType.name
+        val remoteType = resolveRemoteType()
+        val useSafe = localType.equals("Android", true) ||
+            localType.equals("IOS", true) ||
+            remoteType.equals("Android", true) ||
+            remoteType.equals("IOS", true)
+        val preferred = if (useSafe) minParallelStreams else maxParallelStreams
+        return preferred.coerceIn(minParallelStreams, maxParallelStreams)
+    }
+
+    private fun createStreamChannels(
+        pc: WebRtcPeerConnection,
+        transferId: String,
+        streamCount: Int,
+        ordered: Boolean,
+        maxRetransmits: Int?,
+        generation: Int
+    ): List<WebRtcDataChannel> {
+        val channels = mutableListOf<WebRtcDataChannel>()
+        repeat(streamCount) { index ->
+            val label = "$streamLabelPrefix$transferId:$index"
+            val channel = pc.createDataChannel(
+                label = label,
+                ordered = ordered,
+                maxRetransmits = maxRetransmits
+            )
+            if (channel != null) {
+                LogKit.d("Create stream channel: label=$label")
+                attachDataChannel(channel, generation, ChannelOrigin.Local)
+                channels.add(channel)
+            } else {
+                LogKit.w("Create stream channel failed: label=$label")
+            }
+        }
+        return channels
+    }
+
+    private suspend fun awaitChannelsOpen(
+        channels: List<WebRtcDataChannel>,
+        timeoutMs: Long
+    ): List<WebRtcDataChannel> {
+        val openChannels = mutableListOf<WebRtcDataChannel>()
+        for (channel in channels) {
+            val opened = awaitChannelOpen(channel, timeoutMs)
+            if (opened) {
+                openChannels.add(channel)
+            }
+        }
+        return openChannels
+    }
+
+    private suspend fun awaitChannelOpen(
+        channel: WebRtcDataChannel,
+        timeoutMs: Long
+    ): Boolean {
+        if (channel.state == WebRtcDataChannelState.Open) return true
+        val opened = withTimeoutOrNull(timeoutMs) {
+            channel.onOpen.first()
+            true
+        } ?: false
+        return opened && channel.state == WebRtcDataChannelState.Open
+    }
+
+    private fun closeChannels(channels: List<WebRtcDataChannel>) {
+        channels.forEach { channel ->
+            runCatching { channel.close() }
+        }
+    }
+
+    private suspend fun sendFileLegacy(channel: WebRtcDataChannel, file: FileSimpleInfo) {
         if (file.isDirectory) {
             updateTransfer(
                 TransferProgress(
@@ -262,7 +803,6 @@ class WebRtcTestController(private val scope: CoroutineScope) {
 
         val transferId = 12.randomString(includeSpecial = false)
         val tracker = SpeedTracker(::nowMs)
-        transferTrackers[transferId] = tracker
 
         updateTransfer(
             TransferProgress(
@@ -285,6 +825,10 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
         if (!channel.send(wrapFrame(frameMeta, metaPayload))) {
             markTransferFailed(transferId, "发送文件信息失败")
+            LogKit.w(
+                "Send meta failed: transferId=$transferId file=${file.name} " +
+                    "state=${channel.state} buffered=${channel.bufferedAmount} pc=${_connectionStatus.value}"
+            )
             return
         }
 
@@ -294,7 +838,8 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         }
 
         var sentBytes = 0L
-        val chunks = FileUtils.readFileChunks(file.path, chunkSize)
+        val tuning = resolveTuning()
+        val chunks = FileUtils.readFileChunks(file.path, tuning.chunkSize)
         try {
             chunks.collect { result ->
                 if (result.isFailure) {
@@ -302,13 +847,22 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                     throw IllegalStateException("读取文件失败")
                 }
                 val (_, data) = result.getOrNull() ?: return@collect
-                waitForBufferedAmount(channel)
+                waitForBufferedAmount(channel, tuning)
                 if (channel.state != WebRtcDataChannelState.Open) {
                     markTransferFailed(transferId, "数据通道已关闭")
+                    LogKit.w(
+                        "Channel closed during send: transferId=$transferId sent=$sentBytes/${file.size} " +
+                            "state=${channel.state} buffered=${channel.bufferedAmount} pc=${_connectionStatus.value}"
+                    )
                     throw IllegalStateException("数据通道已关闭")
                 }
                 if (!channel.send(wrapFrame(frameChunk, data))) {
                     markTransferFailed(transferId, "发送数据失败")
+                    LogKit.w(
+                        "Send chunk failed: transferId=$transferId sent=$sentBytes/${file.size} " +
+                            "chunk=${data.size} state=${channel.state} buffered=${channel.bufferedAmount} " +
+                            "pc=${_connectionStatus.value}"
+                    )
                     throw IllegalStateException("发送数据失败")
                 }
                 sentBytes += data.size
@@ -334,12 +888,12 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         }
     }
 
-    private suspend fun sendRandomPayload(channel: WebRtcDataChannel, sizeBytes: Long) {
+    private suspend fun sendRandomPayloadLegacy(channel: WebRtcDataChannel, sizeBytes: Long) {
         val transferId = 12.randomString(includeSpecial = false)
         val tracker = SpeedTracker(::nowMs)
-        transferTrackers[transferId] = tracker
         val random = Random.Default
-        val buffer = ByteArray(chunkSize.toInt())
+        val tuning = resolveTuning()
+        val buffer = ByteArray(tuning.chunkSize.toInt())
 
         val displaySize = sizeBytes.formatFileSize()
         updateTransfer(
@@ -369,7 +923,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         var sentBytes = 0L
         while (sentBytes < sizeBytes) {
             val remaining = sizeBytes - sentBytes
-            val chunkBytes = min(chunkSize, remaining).toInt()
+            val chunkBytes = min(tuning.chunkSize, remaining).toInt()
             val payload = if (chunkBytes == buffer.size) {
                 random.nextBytes(buffer)
                 buffer
@@ -378,7 +932,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                 random.nextBytes(tail)
                 tail
             }
-            waitForBufferedAmount(channel)
+            waitForBufferedAmount(channel, tuning)
             if (channel.state != WebRtcDataChannelState.Open) {
                 markTransferFailed(transferId, "数据通道已关闭")
                 return
@@ -405,73 +959,289 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         markTransferCompleted(transferId, sentBytes)
     }
 
-    private fun attachDataChannel(channel: WebRtcDataChannel) {
-        dataChannel = channel
+    private fun attachDataChannel(channel: WebRtcDataChannel, generation: Int, origin: ChannelOrigin) {
+        val role = resolveChannelRole(channel.label)
+        if (role == ChannelRole.Control) {
+            if (controlChannel != null && controlChannel != channel) {
+                LogKit.w("Duplicate control channel ignored: label=${channel.label}")
+                runCatching { channel.close() }
+                return
+            }
+            controlChannel = channel
+        } else if (role == ChannelRole.Legacy) {
+            legacyChannel = channel
+        } else if (role == ChannelRole.Stream && origin == ChannelOrigin.Remote) {
+            val info = parseStreamLabel(channel.label)
+            if (info != null) {
+                inboundStreamChannels.getOrPut(info.transferId) { mutableListOf() }.add(channel)
+            }
+        }
+        activeChannels.add(channel)
+        LogKit.i("DataChannel attached: label=${channel.label} role=$role origin=$origin state=${channel.state}")
         channel.onOpen.onEach {
-            _connectionStatus.value = WebRtcConnectionStatus.Connected
+            if (generation != connectionGeneration) return@onEach
+            val tuning = resolveTuning()
+            LogKit.i(
+                "DataChannel open: label=${channel.label} role=$role buffered=${channel.bufferedAmount}"
+            )
+            if (role == ChannelRole.Control || (role == ChannelRole.Legacy && controlChannel == null)) {
+                LogKit.i(
+                    "DataChannel tuning: chunk=${tuning.chunkSize} " +
+                        "bufferedLimit=${tuning.bufferedAmountLimit} " +
+                        "delay=${tuning.bufferedAmountDelayMs}ms " +
+                        "local=${PlatformType.name} remote=${resolveRemoteType() ?: "unknown"}"
+                )
+                reconnectAttempts = 0
+                _connectionStatus.value = WebRtcConnectionStatus.Connected
+                startKeepAlive(channel, generation)
+            }
         }.launchIn(scope)
         channel.onClose.onEach {
-            _connectionStatus.value = WebRtcConnectionStatus.Disconnected
+            if (generation != connectionGeneration) return@onEach
+            activeChannels.remove(channel)
+            if (role == ChannelRole.Control && controlChannel == channel) {
+                controlChannel = null
+            }
+            if (role == ChannelRole.Legacy && legacyChannel == channel) {
+                legacyChannel = null
+            }
+            if (role == ChannelRole.Stream) {
+                handleStreamClosed(channel.label)
+            }
+            LogKit.w(
+                "DataChannel closed: label=${channel.label} role=$role buffered=${channel.bufferedAmount} " +
+                    "pc=${_connectionStatus.value} remote=${activeRemoteId ?: currentConfig?.remoteDeviceId}"
+            )
+            if (role == ChannelRole.Control || (role == ChannelRole.Legacy && controlChannel == null)) {
+                _connectionStatus.value = WebRtcConnectionStatus.Disconnected
+                stopKeepAlive()
+                scheduleReconnect("DataChannel closed")
+            }
         }.launchIn(scope)
         channel.onMessage.onEach { data ->
-            handleIncomingData(data)
+            if (generation != connectionGeneration) return@onEach
+            handleIncomingData(data, role, channel.label)
         }.launchIn(scope)
     }
 
-    private fun handleIncomingData(payload: ByteArray) {
+    private suspend fun handleIncomingData(payload: ByteArray, role: ChannelRole, label: String) {
         if (payload.isEmpty()) return
         val type = payload[0]
         when (type) {
-            frameMeta -> {
-                val body = payload.copyOfRange(1, payload.size)
-                val meta = runCatching {
-                    json.decodeFromString(FileMeta.serializer(), body.decodeToString())
-                }.getOrNull() ?: return
-                transferTrackers[meta.id] = SpeedTracker(::nowMs)
-                receiveOrder.add(meta.id)
-                updateTransfer(
-                    TransferProgress(
-                        id = meta.id,
-                        name = meta.name,
-                        totalBytes = meta.size,
-                        transferredBytes = 0L,
-                        speedBytesPerSec = 0L,
-                        direction = TransferDirection.Receive,
-                        status = TransferStatus.InProgress
-                    )
-                )
-                if (meta.size == 0L) {
-                    markTransferCompleted(meta.id, 0L)
-                    receiveOrder.remove(meta.id)
-                }
-            }
+            frameKeepAlive -> return
+            frameMeta -> handleMetaFrame(payload)
+            frameChunk -> handleChunkFrame(payload, role, label)
+        }
+    }
 
-            frameChunk -> {
-                val bodySize = payload.size - 1
-                if (bodySize <= 0) return
-                val currentId = receiveOrder.firstOrNull() ?: return
-                val current = _transfers.value[currentId] ?: return
-                val receivedBytes = current.transferredBytes + bodySize
-                val speed = transferTrackers[currentId]?.update(receivedBytes) ?: 0L
-                updateTransfer(
-                    current.copy(
-                        transferredBytes = receivedBytes,
-                        speedBytesPerSec = speed,
-                        status = TransferStatus.InProgress
-                    )
-                )
-                if (receivedBytes >= current.totalBytes) {
-                    markTransferCompleted(currentId, receivedBytes)
-                    if (receiveOrder.isNotEmpty()) {
-                        receiveOrder.removeFirst()
-                    }
+    private suspend fun handleMetaFrame(payload: ByteArray) {
+        val body = payload.copyOfRange(1, payload.size)
+        val meta = runCatching {
+            json.decodeFromString(FileMeta.serializer(), body.decodeToString())
+        }.getOrNull() ?: return
+        val state = receiveMutex.withLock {
+            if (receiveTransfers.containsKey(meta.id)) {
+                return@withLock null
+            }
+            val tracker = SpeedTracker(::nowMs)
+            val striped = meta.streams != null
+            val pending = pendingReceiveBytes.remove(meta.id) ?: 0L
+            val receivedBytes = pending.coerceAtMost(meta.size)
+            val newState = ReceiveTransferState(
+                id = meta.id,
+                name = meta.name,
+                totalBytes = meta.size,
+                tracker = tracker,
+                striped = striped,
+                receivedBytes = receivedBytes
+            )
+            receiveTransfers[meta.id] = newState
+            if (!striped) {
+                receiveOrder.add(meta.id)
+            }
+            newState
+        } ?: return
+        val (receivedBytes, speed) = state.mutex.withLock {
+            val rate = state.tracker.update(state.receivedBytes)
+            state.receivedBytes to rate
+        }
+        updateTransfer(
+            TransferProgress(
+                id = meta.id,
+                name = meta.name,
+                totalBytes = meta.size,
+                transferredBytes = receivedBytes,
+                speedBytesPerSec = speed,
+                direction = TransferDirection.Receive,
+                status = TransferStatus.InProgress
+            )
+        )
+        if (meta.size == 0L || receivedBytes >= meta.size) {
+            markTransferCompleted(meta.id, receivedBytes)
+            closeInboundStreams(meta.id)
+            receiveMutex.withLock {
+                receiveTransfers.remove(meta.id)
+                receiveOrder.remove(meta.id)
+            }
+        }
+    }
+
+    private suspend fun handleChunkFrame(payload: ByteArray, role: ChannelRole, label: String) {
+        val body = payload.copyOfRange(1, payload.size)
+        val decoded = WebRtcChunkCodec.decode(body)
+        val knownTransfer = if (decoded != null) {
+            receiveMutex.withLock {
+                receiveTransfers.containsKey(decoded.transferId) || pendingReceiveBytes.containsKey(decoded.transferId)
+            }
+        } else {
+            false
+        }
+        if (decoded != null && (role == ChannelRole.Stream || knownTransfer)) {
+            handleStripedChunk(decoded)
+            return
+        }
+        if (role == ChannelRole.Stream) {
+            LogKit.w("Striped chunk decode failed: label=$label")
+            return
+        }
+        handleLegacyChunk(body.size)
+    }
+
+    private suspend fun handleStripedChunk(chunk: WebRtcChunkCodec.DecodedChunk) {
+        val state = receiveMutex.withLock { receiveTransfers[chunk.transferId] }
+        if (state == null) {
+            receiveMutex.withLock {
+                val pending = pendingReceiveBytes[chunk.transferId] ?: 0L
+                pendingReceiveBytes[chunk.transferId] = pending + chunk.payload.size
+            }
+            return
+        }
+        val (receivedBytes, speed) = state.mutex.withLock {
+            state.receivedBytes += chunk.payload.size
+            val rate = state.tracker.update(state.receivedBytes)
+            state.receivedBytes to rate
+        }
+        updateTransfer(
+            TransferProgress(
+                id = state.id,
+                name = state.name,
+                totalBytes = state.totalBytes,
+                transferredBytes = receivedBytes,
+                speedBytesPerSec = speed,
+                direction = TransferDirection.Receive,
+                status = TransferStatus.InProgress
+            )
+        )
+        if (receivedBytes >= state.totalBytes) {
+            markTransferCompleted(state.id, receivedBytes)
+            closeInboundStreams(state.id)
+            receiveMutex.withLock {
+                receiveTransfers.remove(state.id)
+                receiveOrder.remove(state.id)
+            }
+        }
+    }
+
+    private suspend fun handleLegacyChunk(bodySize: Int) {
+        if (bodySize <= 0) return
+        val currentId = receiveMutex.withLock { receiveOrder.firstOrNull() } ?: return
+        val state = receiveMutex.withLock { receiveTransfers[currentId] } ?: return
+        val (receivedBytes, speed) = state.mutex.withLock {
+            state.receivedBytes += bodySize
+            val rate = state.tracker.update(state.receivedBytes)
+            state.receivedBytes to rate
+        }
+        updateTransfer(
+            TransferProgress(
+                id = state.id,
+                name = state.name,
+                totalBytes = state.totalBytes,
+                transferredBytes = receivedBytes,
+                speedBytesPerSec = speed,
+                direction = TransferDirection.Receive,
+                status = TransferStatus.InProgress
+            )
+        )
+        if (receivedBytes >= state.totalBytes) {
+            markTransferCompleted(state.id, receivedBytes)
+            receiveMutex.withLock {
+                receiveTransfers.remove(state.id)
+                if (receiveOrder.isNotEmpty()) {
+                    receiveOrder.removeFirst()
                 }
             }
         }
     }
 
+    private fun resolveChannelRole(label: String): ChannelRole {
+        return when {
+            label == controlLabel -> ChannelRole.Control
+            label == legacyLabel -> ChannelRole.Legacy
+            label.startsWith(streamLabelPrefix) -> ChannelRole.Stream
+            else -> ChannelRole.Stream
+        }
+    }
+
+    private fun parseStreamLabel(label: String): StreamLabelInfo? {
+        if (!label.startsWith(streamLabelPrefix)) return null
+        val parts = label.split(":")
+        if (parts.size < 3) return null
+        val transferId = parts[1]
+        val streamIndex = parts[2].toIntOrNull() ?: return null
+        return StreamLabelInfo(transferId = transferId, streamIndex = streamIndex)
+    }
+
+    private suspend fun handleStreamClosed(label: String) {
+        val info = parseStreamLabel(label) ?: return
+        receiveMutex.withLock {
+            inboundStreamChannels[info.transferId]?.let { list ->
+                list.removeAll { it.label == label }
+                if (list.isEmpty()) {
+                    inboundStreamChannels.remove(info.transferId)
+                }
+            }
+        }
+        val state = receiveMutex.withLock { receiveTransfers[info.transferId] } ?: return
+        val incomplete = state.mutex.withLock { state.receivedBytes < state.totalBytes }
+        if (incomplete) {
+            markTransferFailed(info.transferId, "数据通道已关闭")
+            receiveMutex.withLock {
+                receiveTransfers.remove(info.transferId)
+                receiveOrder.remove(info.transferId)
+            }
+            closeInboundStreams(info.transferId)
+        }
+    }
+
+    private suspend fun closeInboundStreams(transferId: String) {
+        val channels = receiveMutex.withLock { inboundStreamChannels.remove(transferId) } ?: return
+        channels.forEach { channel ->
+            runCatching { channel.close() }
+        }
+    }
+
+    private fun startKeepAlive(channel: WebRtcDataChannel, generation: Int) {
+        stopKeepAlive()
+        keepAliveJob = scope.launch(Dispatchers.Default) {
+            val ping = byteArrayOf(frameKeepAlive)
+            while (generation == connectionGeneration && channel.state == WebRtcDataChannelState.Open) {
+                channel.send(ping)
+                kotlinx.coroutines.delay(5000L)
+            }
+        }
+    }
+
+    private fun stopKeepAlive() {
+        keepAliveJob?.cancel()
+        keepAliveJob = null
+    }
+
     private fun handleSignal(message: SignalingMessage) {
         val config = currentConfig ?: return
+        LogKit.d(
+            "Signal recv: type=${message.type} from=${message.from?.id} to=${message.to?.id} " +
+                "room=${message.roomId}"
+        )
         when (message.type) {
             "joined" -> {
                 val peers = message.peers.orEmpty()
@@ -551,6 +1321,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                     updatePeers(config.localDeviceId, listOf(SignalingDevice(id = fromId)), removeOnly = true)
                     if (fromId == activeRemoteId || fromId == config.remoteDeviceId) {
                         _connectionStatus.value = WebRtcConnectionStatus.Disconnected
+                        stopKeepAlive()
                     }
                 }
             }
@@ -628,14 +1399,16 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         val config = currentConfig ?: return
         started = true
         val pc = peerConnection ?: return
-        val useUnreliable = config.unreliableMode
+        val generation = connectionGeneration
         val channel = pc.createDataChannel(
-            label = "file",
-            ordered = !useUnreliable,
-            maxRetransmits = if (useUnreliable) 0 else null
+            label = controlLabel,
+            ordered = true,
+            maxRetransmits = null
         )
         if (channel != null) {
-            attachDataChannel(channel)
+            attachDataChannel(channel, generation, ChannelOrigin.Local)
+        } else {
+            LogKit.w("Create control channel failed")
         }
         scope.launch {
             val offer = pc.createOffer()
@@ -657,7 +1430,65 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         runCatching {
             signalingClient?.send(message)
         }.onFailure { error ->
-            LogKit.w("发送信令失败: ${error.message}")
+            LogKit.w("发送信令失败: type=${message.type} to=${message.to?.id} ${error.message}")
+        }
+    }
+
+    private fun softReconnect(reason: String) {
+        if (manualDisconnect) return
+        val config = currentConfig ?: return
+        stopKeepAlive()
+        sendJob?.cancel()
+        sendJob = null
+        sendScope = null
+        val channels = activeChannels.toList()
+        val pc = peerConnection
+        controlChannel = null
+        legacyChannel = null
+        peerConnection = null
+        activeChannels.clear()
+        inboundStreamChannels.clear()
+        receiveOrder.clear()
+        receiveTransfers.clear()
+        pendingReceiveBytes.clear()
+        channels.forEach { channel -> runCatching { channel.close() } }
+        pc?.close()
+        connectionGeneration += 1
+        started = false
+        activeRemoteId = config.remoteDeviceId.takeIf { it.isNotBlank() }
+        isOfferer = config.remoteDeviceId.isNotBlank() && config.localDeviceId < config.remoteDeviceId
+        _connectionStatus.value = WebRtcConnectionStatus.Connecting
+        LogKit.i("WebRTC soft reconnect: $reason")
+        setupPeerConnection(config)
+        resetSendScope()
+        if (isOfferer && isRemoteAvailable()) {
+            startOfferIfNeeded()
+        }
+    }
+
+    private fun isRemoteAvailable(): Boolean {
+        val config = currentConfig ?: return false
+        val remoteId = config.remoteDeviceId.takeIf { it.isNotBlank() } ?: activeRemoteId
+        if (remoteId.isNullOrBlank()) return true
+        return _availablePeers.value.any { it.id == remoteId }
+    }
+
+    private fun scheduleReconnect(reason: String) {
+        if (manualDisconnect) return
+        if (reconnectJob?.isActive == true) return
+        val attempt = reconnectAttempts + 1
+        val delayMs = (1000L shl reconnectAttempts.coerceAtMost(5)).coerceAtMost(30000L)
+        reconnectAttempts = attempt.coerceAtMost(10)
+        LogKit.w("Schedule WebRTC reconnect in ${delayMs}ms (attempt=$attempt): $reason")
+        reconnectJob = scope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            if (manualDisconnect) return@launch
+            if (!isRemoteAvailable()) {
+                LogKit.w("Skip WebRTC reconnect: remote not available")
+                return@launch
+            }
+            LogKit.i("WebRTC reconnecting (attempt=$attempt)")
+            softReconnect(reason)
         }
     }
 
@@ -698,12 +1529,31 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         return buffer
     }
 
-    private suspend fun waitForBufferedAmount(channel: WebRtcDataChannel) {
+    private suspend fun waitForBufferedAmount(
+        channel: WebRtcDataChannel,
+        tuning: ChannelTuning
+    ) {
         while (channel.state == WebRtcDataChannelState.Open &&
-            channel.bufferedAmount > bufferedAmountLimit
+            channel.bufferedAmount > tuning.bufferedAmountLimit
         ) {
-            kotlinx.coroutines.delay(bufferedAmountDelayMs)
+            kotlinx.coroutines.delay(tuning.bufferedAmountDelayMs)
         }
+    }
+
+    private fun resolveTuning(): ChannelTuning {
+        val localType = PlatformType.name
+        val remoteType = resolveRemoteType()
+        val useSafe = localType.equals("Android", true) ||
+            localType.equals("IOS", true) ||
+            remoteType.equals("Android", true) ||
+            remoteType.equals("IOS", true)
+        return if (useSafe) safeTuning else performanceTuning
+    }
+
+    private fun resolveRemoteType(): String? {
+        val remoteId = activeRemoteId ?: currentConfig?.remoteDeviceId
+        if (remoteId.isNullOrBlank()) return null
+        return _availablePeers.value.firstOrNull { it.id == remoteId }?.type
     }
 
     private fun resolveLocalDevice(config: WebRtcTestConfig): SignalingDevice {

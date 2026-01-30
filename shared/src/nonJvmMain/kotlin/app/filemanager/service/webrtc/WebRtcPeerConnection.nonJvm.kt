@@ -15,14 +15,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private class NonJvmDataChannel(private val channel: DataChannel) : WebRtcDataChannel {
+    private val safeLabel: String = runCatching { channel.label }.getOrDefault("unknown")
+
     override val label: String
-        get() = channel.label
+        get() = safeLabel
 
     override val state: WebRtcDataChannelState
-        get() = channel.readyState.toWebRtcState()
+        get() = runCatching { channel.readyState.toWebRtcState() }
+            .getOrElse { WebRtcDataChannelState.Closed }
 
     override val bufferedAmount: Long
-        get() = channel.bufferedAmount
+        get() = runCatching { channel.bufferedAmount }.getOrDefault(0L)
 
     override val onOpen: Flow<Unit>
         get() = channel.onOpen
@@ -36,7 +39,7 @@ private class NonJvmDataChannel(private val channel: DataChannel) : WebRtcDataCh
     override fun send(data: ByteArray): Boolean = channel.send(data)
 
     override fun close() {
-        channel.close()
+        runCatching { channel.close() }
     }
 }
 
