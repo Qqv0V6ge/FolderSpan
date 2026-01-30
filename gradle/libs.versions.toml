@@ -42,6 +42,8 @@ shizuku = "13.1.5"
 sqldelight = "2.2.1"
 tink = "1.20.0"
 voyager = "1.1.0-beta03"
+webrtc-java = "0.14.0"
+webrtc-kmp = "0.125.11"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -93,6 +95,7 @@ ktor-client-js = { module = "io.ktor:ktor-client-js", version.ref = "ktor" }
 ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+ktor-client-websockets = { module = "io.ktor:ktor-client-websockets", version.ref = "ktor" }
 ktor-network-tls = { module = "io.ktor:ktor-network-tls-certificates", version.ref = "ktor" }
 ktor-server-html-builder = { module = "io.ktor:ktor-server-html-builder", version.ref = "ktor" }
 ktor-http = { module = "io.ktor:ktor-http", version.ref = "ktor" }
@@ -116,6 +119,8 @@ reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reo
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "material-kolor" }
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
+webrtc-java = { module = "dev.onvoid.webrtc:webrtc-java", version.ref = "webrtc-java" }
+webrtc-kmp = { module = "com.shepeliev:webrtc-kmp", version.ref = "webrtc-kmp" }
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }

@@ -40,6 +40,11 @@ class SettingsScreen : Screen {
                 onClick = { navigator.push(FileShareSettingsScreen()) }
             ),
             SettingItem(
+                title = "WebRTC 测试",
+                subtitle = "数据通道文件收发测试",
+                onClick = { navigator.push(WebRtcTestSettingsScreen()) }
+            ),
+            SettingItem(
                 title = "快捷分享",
                 subtitle = "配置快捷分享服务设置",
                 onClick = { navigator.push(EasyFileShareSettingsScreen()) }

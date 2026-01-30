@@ -58,6 +58,8 @@ kotlin {
         val commonMain = getByName("commonMain")
         val androidMain = getByName("androidMain")
         val jvmMain = getByName("jvmMain")
+        val jsMain = getByName("jsMain")
+        val wasmJsMain = getByName("wasmJsMain")
         val iosMain = maybeCreate("iosMain")
 //        val iosX64Main = getByName("iosX64Main")
         val iosArm64Main = getByName("iosArm64Main")
@@ -66,10 +68,17 @@ kotlin {
         val serverRouteMain = maybeCreate("serverRouteMain").apply {
             dependsOn(commonMain)
         }
+        val nonJvmMain = maybeCreate("nonJvmMain").apply {
+            dependsOn(commonMain)
+        }
 
+        androidMain.dependsOn(nonJvmMain)
         androidMain.dependsOn(serverRouteMain)
         jvmMain.dependsOn(serverRouteMain)
+        iosMain.dependsOn(nonJvmMain)
         iosMain.dependsOn(serverRouteMain)
+        jsMain.dependsOn(nonJvmMain)
+        wasmJsMain.dependsOn(nonJvmMain)
 //        iosX64Main.dependsOn(iosMain)
         iosArm64Main.dependsOn(iosMain)
         iosSimulatorArm64Main.dependsOn(iosMain)
@@ -98,6 +107,7 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.protobuf)
+            implementation(libs.ktor.client.websockets)
             implementation(libs.ktor.server.core)
             implementation(libs.ktor.server.cors)
             implementation(libs.ktor.server.html.builder)
@@ -116,6 +126,9 @@ kotlin {
             implementation(libs.reorderable)
             implementation(libs.material.kolor)
 
+        }
+        nonJvmMain.dependencies {
+            implementation(libs.webrtc.kmp)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -173,6 +186,7 @@ kotlin {
             implementation(libs.knotify)
             implementation(libs.sqldelight.driver.adapters)
             implementation(libs.sqldelight.driver.sqlite)
+            implementation(libs.webrtc.java)
         }
         jvmTest.dependencies {
             implementation(libs.koin.test)

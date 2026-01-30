@@ -31,6 +31,10 @@ import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_PORT
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_LOCAL_DEVICE_ID
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_REMOTE_DEVICE_ID
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_ROOM_ID
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_WSS_URL
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -158,6 +162,24 @@ class SettingsState(private val settings: Settings) {
 
     private val _cryptoIvSize = MutableStateFlow(settings.getInt(KEY_CRYPTO_IV_SIZE, 16))
     val cryptoIvSize = _cryptoIvSize.asStateFlow()
+
+    private val _webrtcTestWssUrl =
+        MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_WSS_URL, "wss://localhost:8443/ws"))
+    val webrtcTestWssUrl = _webrtcTestWssUrl.asStateFlow()
+
+    private val _webrtcTestRoomId = MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_ROOM_ID, ""))
+    val webrtcTestRoomId = _webrtcTestRoomId.asStateFlow()
+
+    private val _webrtcTestLocalDeviceId = MutableStateFlow(
+        settings.getString(
+            KEY_WEBRTC_TEST_LOCAL_DEVICE_ID,
+            settings.getString(KEY_DEVICE_ID, "")
+        )
+    )
+    val webrtcTestLocalDeviceId = _webrtcTestLocalDeviceId.asStateFlow()
+
+    private val _webrtcTestRemoteDeviceId = MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_REMOTE_DEVICE_ID, ""))
+    val webrtcTestRemoteDeviceId = _webrtcTestRemoteDeviceId.asStateFlow()
 
     // 保存设备名称
     fun setDeviceName(value: String) {
@@ -337,6 +359,26 @@ class SettingsState(private val settings: Settings) {
     fun setCryptoIvSize(ivSize: Int) {
         settings.putInt(KEY_CRYPTO_IV_SIZE, ivSize)
         _cryptoIvSize.value = ivSize
+    }
+
+    fun setWebRtcTestWssUrl(value: String) {
+        settings.putString(KEY_WEBRTC_TEST_WSS_URL, value)
+        _webrtcTestWssUrl.value = value
+    }
+
+    fun setWebRtcTestRoomId(value: String) {
+        settings.putString(KEY_WEBRTC_TEST_ROOM_ID, value)
+        _webrtcTestRoomId.value = value
+    }
+
+    fun setWebRtcTestLocalDeviceId(value: String) {
+        settings.putString(KEY_WEBRTC_TEST_LOCAL_DEVICE_ID, value)
+        _webrtcTestLocalDeviceId.value = value
+    }
+
+    fun setWebRtcTestRemoteDeviceId(value: String) {
+        settings.putString(KEY_WEBRTC_TEST_REMOTE_DEVICE_ID, value)
+        _webrtcTestRemoteDeviceId.value = value
     }
 
     // 解析分享路径配置

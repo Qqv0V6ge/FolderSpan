@@ -39,6 +39,10 @@ object SettingsUtils {
     const val KEY_CRYPTO_IV_SIZE = "crypto.ivSize"
     const val KEY_LAST_CRASH = "app.lastCrash"
     const val KEY_LAST_SESSION_FOREGROUND = "app.lastSessionForeground"
+    const val KEY_WEBRTC_TEST_WSS_URL = "webrtc.test.wssUrl"
+    const val KEY_WEBRTC_TEST_ROOM_ID = "webrtc.test.roomId"
+    const val KEY_WEBRTC_TEST_LOCAL_DEVICE_ID = "webrtc.test.localDeviceId"
+    const val KEY_WEBRTC_TEST_REMOTE_DEVICE_ID = "webrtc.test.remoteDeviceId"
 
     private lateinit var settings: Settings
 
