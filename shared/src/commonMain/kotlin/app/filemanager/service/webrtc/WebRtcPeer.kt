@@ -37,6 +37,7 @@ enum class WebRtcPeerConnectionState {
 interface WebRtcDataChannel {
     val label: String
     val state: WebRtcDataChannelState
+    val bufferedAmount: Long
     val onOpen: Flow<Unit>
     val onClose: Flow<Unit>
     val onMessage: Flow<ByteArray>
@@ -56,6 +57,10 @@ expect class WebRtcPeerConnection() {
     suspend fun setRemoteDescription(description: WebRtcSessionDescription)
     suspend fun addIceCandidate(candidate: WebRtcIceCandidate)
 
-    fun createDataChannel(label: String): WebRtcDataChannel?
+    fun createDataChannel(
+        label: String,
+        ordered: Boolean = true,
+        maxRetransmits: Int? = null
+    ): WebRtcDataChannel?
     fun close()
 }

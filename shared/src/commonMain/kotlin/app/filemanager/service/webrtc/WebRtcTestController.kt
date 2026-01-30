@@ -2,6 +2,7 @@ package app.filemanager.service.webrtc
 
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.randomString
+import app.filemanager.extensions.formatFileSize
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.getSocketDevice
@@ -18,6 +19,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.math.min
+import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -25,7 +28,8 @@ data class WebRtcTestConfig(
     val wssUrl: String,
     val roomId: String,
     val localDeviceId: String,
-    val remoteDeviceId: String
+    val remoteDeviceId: String,
+    val unreliableMode: Boolean
 )
 
 enum class WebRtcConnectionStatus {
@@ -73,7 +77,9 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     private val receiveOrder = ArrayDeque<String>()
     private val frameMeta: Byte = 1
     private val frameChunk: Byte = 2
-    private val chunkSize = 16 * 1024L
+    private val chunkSize = 256 * 1024L
+    private val bufferedAmountLimit = 16 * 1024 * 1024L
+    private val bufferedAmountDelayMs = 2L
 
     private var peerConnection: WebRtcPeerConnection? = null
     private var dataChannel: WebRtcDataChannel? = null
@@ -82,6 +88,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     private var currentConfig: WebRtcTestConfig? = null
     private var isOfferer = false
     private var started = false
+    private var activeRemoteId: String? = null
 
     private val _connectionStatus = MutableStateFlow(WebRtcConnectionStatus.Idle)
     val connectionStatus: StateFlow<WebRtcConnectionStatus> = _connectionStatus.asStateFlow()
@@ -92,32 +99,51 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
+    private val _availablePeers = MutableStateFlow<List<SignalingDevice>>(emptyList())
+    val availablePeers: StateFlow<List<SignalingDevice>> = _availablePeers.asStateFlow()
+
+    private val _suggestedRemoteId = MutableStateFlow<String?>(null)
+    val suggestedRemoteId: StateFlow<String?> = _suggestedRemoteId.asStateFlow()
+
     fun connect(config: WebRtcTestConfig) {
         disconnect()
         currentConfig = config
-        if (config.wssUrl.isBlank() || config.roomId.isBlank() ||
-            config.localDeviceId.isBlank() || config.remoteDeviceId.isBlank()
-        ) {
+        if (config.wssUrl.isBlank() || config.roomId.isBlank() || config.localDeviceId.isBlank()) {
             _lastError.value = "连接参数不完整"
+            _connectionStatus.value = WebRtcConnectionStatus.Error
+            return
+        }
+        if (!isValidRoomId(config.roomId)) {
+            _lastError.value = "Room ID 无效（需 base64url 256-bit）"
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
 
         _connectionStatus.value = WebRtcConnectionStatus.Connecting
-        isOfferer = config.localDeviceId < config.remoteDeviceId
+        isOfferer = config.remoteDeviceId.isNotBlank() && config.localDeviceId < config.remoteDeviceId
         started = false
+        activeRemoteId = config.remoteDeviceId.takeIf { it.isNotBlank() }
 
         val pc = WebRtcPeerConnection()
         peerConnection = pc
 
         pc.onIceCandidate.onEach { candidate ->
+            if (candidate.candidate.isBlank()) {
+                return@onEach
+            }
+            val targetId = activeRemoteId?.takeIf { it.isNotBlank() }
+                ?: config.remoteDeviceId.takeIf { it.isNotBlank() }
+            if (targetId.isNullOrBlank()) {
+                LogKit.w("ICE 发送失败：远端 Device ID 为空")
+                return@onEach
+            }
             val local = resolveLocalDevice(config)
             sendSignaling(
                 SignalingMessage(
                     type = "ice",
                     roomId = config.roomId,
                     from = local,
-                    to = SignalingDevice(id = config.remoteDeviceId),
+                    to = SignalingDevice(id = targetId),
                     candidate = SignalingIceCandidate(
                         sdpMid = candidate.sdpMid,
                         sdpMLineIndex = candidate.sdpMLineIndex,
@@ -166,20 +192,26 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     fun disconnect() {
         signalingJob?.cancel()
         signalingJob = null
-        scope.launch {
-            signalingClient?.close()
-        }
+        val client = signalingClient
+        val channel = dataChannel
+        val pc = peerConnection
         signalingClient = null
-        dataChannel?.close()
         dataChannel = null
-        peerConnection?.close()
         peerConnection = null
+        scope.launch {
+            client?.close()
+        }
+        channel?.close()
+        pc?.close()
         receiveOrder.clear()
         transferTrackers.clear()
         _transfers.value = emptyMap()
         _lastError.value = null
         currentConfig = null
         started = false
+        activeRemoteId = null
+        _availablePeers.value = emptyList()
+        _suggestedRemoteId.value = null
         _connectionStatus.value = WebRtcConnectionStatus.Idle
     }
 
@@ -195,6 +227,19 @@ class WebRtcTestController(private val scope: CoroutineScope) {
             files.forEach { file ->
                 sendFile(channel, file)
             }
+        }
+    }
+
+    fun sendRandomData(sizeBytes: Long) {
+        if (sizeBytes <= 0L) return
+        val channel = dataChannel
+        if (channel == null || channel.state != WebRtcDataChannelState.Open) {
+            _lastError.value = "数据通道未打开"
+            return
+        }
+
+        scope.launch(Dispatchers.Default) {
+            sendRandomPayload(channel, sizeBytes)
         }
     }
 
@@ -257,6 +302,11 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                     throw IllegalStateException("读取文件失败")
                 }
                 val (_, data) = result.getOrNull() ?: return@collect
+                waitForBufferedAmount(channel)
+                if (channel.state != WebRtcDataChannelState.Open) {
+                    markTransferFailed(transferId, "数据通道已关闭")
+                    throw IllegalStateException("数据通道已关闭")
+                }
                 if (!channel.send(wrapFrame(frameChunk, data))) {
                     markTransferFailed(transferId, "发送数据失败")
                     throw IllegalStateException("发送数据失败")
@@ -284,6 +334,77 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         }
     }
 
+    private suspend fun sendRandomPayload(channel: WebRtcDataChannel, sizeBytes: Long) {
+        val transferId = 12.randomString(includeSpecial = false)
+        val tracker = SpeedTracker(::nowMs)
+        transferTrackers[transferId] = tracker
+        val random = Random.Default
+        val buffer = ByteArray(chunkSize.toInt())
+
+        val displaySize = sizeBytes.formatFileSize()
+        updateTransfer(
+            TransferProgress(
+                id = transferId,
+                name = "随机数据 $displaySize",
+                totalBytes = sizeBytes,
+                transferredBytes = 0L,
+                speedBytesPerSec = 0L,
+                direction = TransferDirection.Send,
+                status = TransferStatus.InProgress
+            )
+        )
+
+        val meta = FileMeta(
+            id = transferId,
+            name = "random-$displaySize",
+            size = sizeBytes,
+            mime = "application/octet-stream"
+        )
+        val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
+        if (!channel.send(wrapFrame(frameMeta, metaPayload))) {
+            markTransferFailed(transferId, "发送文件信息失败")
+            return
+        }
+
+        var sentBytes = 0L
+        while (sentBytes < sizeBytes) {
+            val remaining = sizeBytes - sentBytes
+            val chunkBytes = min(chunkSize, remaining).toInt()
+            val payload = if (chunkBytes == buffer.size) {
+                random.nextBytes(buffer)
+                buffer
+            } else {
+                val tail = ByteArray(chunkBytes)
+                random.nextBytes(tail)
+                tail
+            }
+            waitForBufferedAmount(channel)
+            if (channel.state != WebRtcDataChannelState.Open) {
+                markTransferFailed(transferId, "数据通道已关闭")
+                return
+            }
+            if (!channel.send(wrapFrame(frameChunk, payload))) {
+                markTransferFailed(transferId, "发送数据失败")
+                return
+            }
+            sentBytes += chunkBytes
+            val speed = tracker.update(sentBytes)
+            updateTransfer(
+                TransferProgress(
+                    id = transferId,
+                    name = "随机数据 $displaySize",
+                    totalBytes = sizeBytes,
+                    transferredBytes = sentBytes,
+                    speedBytesPerSec = speed,
+                    direction = TransferDirection.Send,
+                    status = TransferStatus.InProgress
+                )
+            )
+        }
+
+        markTransferCompleted(transferId, sentBytes)
+    }
+
     private fun attachDataChannel(channel: WebRtcDataChannel) {
         dataChannel = channel
         channel.onOpen.onEach {
@@ -300,9 +421,9 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     private fun handleIncomingData(payload: ByteArray) {
         if (payload.isEmpty()) return
         val type = payload[0]
-        val body = payload.copyOfRange(1, payload.size)
         when (type) {
             frameMeta -> {
+                val body = payload.copyOfRange(1, payload.size)
                 val meta = runCatching {
                     json.decodeFromString(FileMeta.serializer(), body.decodeToString())
                 }.getOrNull() ?: return
@@ -326,9 +447,11 @@ class WebRtcTestController(private val scope: CoroutineScope) {
             }
 
             frameChunk -> {
+                val bodySize = payload.size - 1
+                if (bodySize <= 0) return
                 val currentId = receiveOrder.firstOrNull() ?: return
                 val current = _transfers.value[currentId] ?: return
-                val receivedBytes = current.transferredBytes + body.size
+                val receivedBytes = current.transferredBytes + bodySize
                 val speed = transferTrackers[currentId]?.update(receivedBytes) ?: 0L
                 updateTransfer(
                     current.copy(
@@ -352,19 +475,26 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         when (message.type) {
             "joined" -> {
                 val peers = message.peers.orEmpty()
-                if (isOfferer && peers.any { it.id == config.remoteDeviceId }) {
+                updatePeers(config.localDeviceId, peers)
+                if (isOfferer && config.remoteDeviceId.isNotBlank() && peers.any { it.id == config.remoteDeviceId }) {
                     startOfferIfNeeded()
                 }
             }
 
             "peer-joined" -> {
-                if (isOfferer && message.from?.id == config.remoteDeviceId) {
+                message.from?.let { peer ->
+                    updatePeers(config.localDeviceId, listOf(peer), appendOnly = true)
+                }
+                if (isOfferer && config.remoteDeviceId.isNotBlank() && message.from?.id == config.remoteDeviceId) {
                     startOfferIfNeeded()
                 }
             }
 
             "offer" -> {
                 val sdp = message.sdp ?: return
+                val fromId = message.from?.id ?: return
+                if (!matchesRemote(fromId)) return
+                ensureRemoteSelected(fromId)
                 scope.launch {
                     val pc = peerConnection ?: return@launch
                     pc.setRemoteDescription(WebRtcSessionDescription(WebRtcSdpType.Offer, sdp))
@@ -375,7 +505,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                             type = "answer",
                             roomId = config.roomId,
                             from = resolveLocalDevice(config),
-                            to = SignalingDevice(id = config.remoteDeviceId),
+                            to = SignalingDevice(id = fromId),
                             sdp = answer.sdp,
                             ts = nowMs()
                         )
@@ -385,6 +515,10 @@ class WebRtcTestController(private val scope: CoroutineScope) {
 
             "answer" -> {
                 val sdp = message.sdp ?: return
+                message.from?.id?.let { fromId ->
+                    if (!matchesRemote(fromId)) return
+                    ensureRemoteSelected(fromId)
+                }
                 scope.launch {
                     peerConnection?.setRemoteDescription(WebRtcSessionDescription(WebRtcSdpType.Answer, sdp))
                 }
@@ -392,20 +526,32 @@ class WebRtcTestController(private val scope: CoroutineScope) {
 
             "ice" -> {
                 val candidate = message.candidate ?: return
+                if (candidate.candidate.isBlank()) return
+                message.from?.id?.let { fromId ->
+                    if (!matchesRemote(fromId)) return
+                    ensureRemoteSelected(fromId)
+                }
                 scope.launch {
-                    peerConnection?.addIceCandidate(
-                        WebRtcIceCandidate(
-                            sdpMid = candidate.sdpMid,
-                            sdpMLineIndex = candidate.sdpMLineIndex,
-                            candidate = candidate.candidate
+                    runCatching {
+                        peerConnection?.addIceCandidate(
+                            WebRtcIceCandidate(
+                                sdpMid = candidate.sdpMid,
+                                sdpMLineIndex = candidate.sdpMLineIndex,
+                                candidate = candidate.candidate
+                            )
                         )
-                    )
+                    }.onFailure { error ->
+                        LogKit.w("添加 ICE 失败: ${error.message}")
+                    }
                 }
             }
 
             "peer-left" -> {
-                if (message.from?.id == config.remoteDeviceId) {
-                    _connectionStatus.value = WebRtcConnectionStatus.Disconnected
+                message.from?.id?.let { fromId ->
+                    updatePeers(config.localDeviceId, listOf(SignalingDevice(id = fromId)), removeOnly = true)
+                    if (fromId == activeRemoteId || fromId == config.remoteDeviceId) {
+                        _connectionStatus.value = WebRtcConnectionStatus.Disconnected
+                    }
                 }
             }
 
@@ -416,12 +562,78 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         }
     }
 
+    fun updateRemoteDeviceId(remoteId: String) {
+        applyRemoteSelection(remoteId)
+        if (remoteId.isNotBlank() && isOfferer && _availablePeers.value.any { it.id == remoteId }) {
+            startOfferIfNeeded()
+        }
+    }
+
+    private fun matchesRemote(remoteId: String): Boolean {
+        val active = activeRemoteId
+        val configId = currentConfig?.remoteDeviceId.orEmpty()
+        return active.isNullOrBlank() || active == remoteId || configId.isBlank() || configId == remoteId
+    }
+
+    private fun ensureRemoteSelected(remoteId: String) {
+        if (remoteId.isBlank()) return
+        applyRemoteSelection(remoteId, emitSuggestion = true)
+    }
+
+    private fun applyRemoteSelection(remoteId: String, emitSuggestion: Boolean = false) {
+        val config = currentConfig ?: return
+        activeRemoteId = remoteId
+        if (config.remoteDeviceId != remoteId) {
+            currentConfig = config.copy(remoteDeviceId = remoteId)
+        }
+        isOfferer = remoteId.isNotBlank() && config.localDeviceId < remoteId
+        if (emitSuggestion) {
+            _suggestedRemoteId.value = remoteId
+        }
+    }
+
+    private fun updatePeers(
+        localId: String,
+        peers: List<SignalingDevice>,
+        appendOnly: Boolean = false,
+        removeOnly: Boolean = false
+    ) {
+        val filtered = peers.filter { it.id.isNotBlank() && it.id != localId }
+        if (filtered.isEmpty()) {
+            if (!appendOnly && !removeOnly) {
+                _availablePeers.value = emptyList()
+            }
+            return
+        }
+        val current = _availablePeers.value.toMutableList()
+        when {
+            removeOnly -> {
+                filtered.forEach { peer -> current.removeAll { it.id == peer.id } }
+            }
+            appendOnly -> {
+                filtered.forEach { peer ->
+                    if (current.none { it.id == peer.id }) current.add(peer)
+                }
+            }
+            else -> {
+                current.clear()
+                current.addAll(filtered.distinctBy { it.id })
+            }
+        }
+        _availablePeers.value = current
+    }
+
     private fun startOfferIfNeeded() {
         if (started) return
         val config = currentConfig ?: return
         started = true
         val pc = peerConnection ?: return
-        val channel = pc.createDataChannel("file")
+        val useUnreliable = config.unreliableMode
+        val channel = pc.createDataChannel(
+            label = "file",
+            ordered = !useUnreliable,
+            maxRetransmits = if (useUnreliable) 0 else null
+        )
         if (channel != null) {
             attachDataChannel(channel)
         }
@@ -484,6 +696,14 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         buffer[0] = type
         payload.copyInto(buffer, 1)
         return buffer
+    }
+
+    private suspend fun waitForBufferedAmount(channel: WebRtcDataChannel) {
+        while (channel.state == WebRtcDataChannelState.Open &&
+            channel.bufferedAmount > bufferedAmountLimit
+        ) {
+            kotlinx.coroutines.delay(bufferedAmountDelayMs)
+        }
     }
 
     private fun resolveLocalDevice(config: WebRtcTestConfig): SignalingDevice {

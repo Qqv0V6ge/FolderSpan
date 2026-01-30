@@ -16,7 +16,7 @@ private val configJson = Json { ignoreUnknownKeys = true }
 internal data class SignalingConfig(
     val host: String,
     val port: Int,
-    val tls: TlsConfig,
+    val tls: TlsConfig?,
     val limits: LimitsConfig,
     val heartbeat: HeartbeatConfig,
 ) {
@@ -29,20 +29,26 @@ internal data class SignalingConfig(
                 throw IllegalStateException("Failed to read config file: $configPath", e)
             }
             val root = configJson.parseToJsonElement(content).jsonObject
-            val tlsObject = root.requireObject("tls")
+            val tlsObject = root.optionalObject("tls")
             val limitsObject = root.requireObject("limits")
             val heartbeatObject = root.requireObject("heartbeat")
 
             val configDir = configPath.parent ?: Paths.get(".")
+            val tlsEnabled = tlsObject?.optionalBoolean("enabled") ?: (tlsObject != null)
 
             return SignalingConfig(
                 host = root.requireString("host"),
                 port = root.requireInt("port"),
-                tls = TlsConfig(
-                    keystorePath = configDir.resolve(tlsObject.requireString("keystorePath")).normalize(),
-                    keystorePassword = tlsObject.requireString("keystorePassword"),
-                    privateKeyPassword = tlsObject.optionalString("privateKeyPassword")
-                ),
+                tls = if (tlsEnabled) {
+                    val tlsConfig = tlsObject ?: error("Missing tls config")
+                    TlsConfig(
+                        keystorePath = configDir.resolve(tlsConfig.requireString("keystorePath")).normalize(),
+                        keystorePassword = tlsConfig.requireString("keystorePassword"),
+                        privateKeyPassword = tlsConfig.optionalString("privateKeyPassword")
+                    )
+                } else {
+                    null
+                },
                 limits = LimitsConfig(
                     roomMaxMembers = limitsObject.requireInt("roomMaxMembers"),
                     roomIdleTimeoutMs = limitsObject.requireLong("roomIdleTimeoutMs"),
@@ -122,6 +128,20 @@ private fun JsonObject.requireLong(key: String): Long {
 private fun JsonObject.requireObject(key: String): JsonObject {
     val element: JsonElement = get(key) ?: error("Missing object: $key")
     return element.jsonObject
+}
+
+private fun JsonObject.optionalObject(key: String): JsonObject? {
+    return get(key)?.jsonObject
+}
+
+private fun JsonObject.optionalBoolean(key: String): Boolean? {
+    return get(key)?.jsonPrimitive?.contentOrNull?.trim()?.lowercase()?.let { raw ->
+        when (raw) {
+            "true" -> true
+            "false" -> false
+            else -> null
+        }
+    }
 }
 
 private val JsonPrimitive.intOrNull: Int?

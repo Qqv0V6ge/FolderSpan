@@ -21,6 +21,9 @@ private class NonJvmDataChannel(private val channel: DataChannel) : WebRtcDataCh
     override val state: WebRtcDataChannelState
         get() = channel.readyState.toWebRtcState()
 
+    override val bufferedAmount: Long
+        get() = channel.bufferedAmount
+
     override val onOpen: Flow<Unit>
         get() = channel.onOpen
 
@@ -79,8 +82,17 @@ actual class WebRtcPeerConnection {
         )
     }
 
-    actual fun createDataChannel(label: String): WebRtcDataChannel? {
-        return peerConnection.createDataChannel(label)?.let { NonJvmDataChannel(it) }
+    actual fun createDataChannel(
+        label: String,
+        ordered: Boolean,
+        maxRetransmits: Int?
+    ): WebRtcDataChannel? {
+        val retransmits = maxRetransmits ?: -1
+        return peerConnection.createDataChannel(
+            label = label,
+            ordered = ordered,
+            maxRetransmits = retransmits
+        )?.let { NonJvmDataChannel(it) }
     }
 
     actual fun close() {

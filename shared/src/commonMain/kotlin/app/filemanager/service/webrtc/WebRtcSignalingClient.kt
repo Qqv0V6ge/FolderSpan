@@ -6,6 +6,7 @@ import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -28,42 +29,71 @@ class WebRtcSignalingClient(private val wssUrl: String) {
 
     fun connect(scope: CoroutineScope) {
         if (job != null) return
+        LogKit.i("WebRTC信令连接中: $wssUrl")
         job = scope.launch {
-            client.webSocket(urlString = wssUrl) {
-                val sender = launch {
-                    for (text in outgoingReceiver) {
-                        send(Frame.Text(text))
-                    }
-                }
-                try {
-                    for (frame in incoming) {
-                        if (frame is Frame.Text) {
-                            val payload = frame.readText()
-                            runCatching {
-                                json.decodeFromString(SignalingMessage.serializer(), payload)
-                            }.onSuccess { message ->
-                                _messages.tryEmit(message)
-                            }.onFailure { error ->
-                                LogKit.w("解析信令消息失败: ${error.message}")
-                            }
+            try {
+                client.webSocket(urlString = wssUrl) {
+                    LogKit.i("WebRTC信令已连接: $wssUrl")
+                    val sender = launch {
+                        for (text in outgoingReceiver) {
+                            send(Frame.Text(text))
                         }
                     }
-                } finally {
-                    sender.cancel()
+                    try {
+                        for (frame in incoming) {
+                            if (frame is Frame.Text) {
+                                val payload = frame.readText()
+                                runCatching {
+                                    json.decodeFromString(SignalingMessage.serializer(), payload)
+                                }.onSuccess { message ->
+                                    LogKit.d("WebRTC信令接收: ${summarize(message)} payloadLen=${payload.length}")
+                                    _messages.tryEmit(message)
+                                }.onFailure { error ->
+                                    LogKit.w("解析信令消息失败: ${error.message} payloadLen=${payload.length}")
+                                }
+                            }
+                        }
+                    } catch (error: Throwable) {
+                        LogKit.w("WebRTC信令接收循环异常: ${error.message}", error)
+                    } finally {
+                        sender.cancel()
+                    }
                 }
+            } catch (error: Throwable) {
+                if (error is CancellationException) {
+                    LogKit.i("WebRTC信令连接已取消: ${error.message}")
+                } else {
+                    LogKit.e("WebRTC信令连接失败: ${error.message}", error)
+                }
+            } finally {
+                LogKit.i("WebRTC信令连接结束: $wssUrl")
             }
         }
     }
 
     suspend fun send(message: SignalingMessage) {
         val payload = json.encodeToString(SignalingMessage.serializer(), message)
+        LogKit.d("WebRTC信令发送: ${summarize(message)} payloadLen=${payload.length}")
         outgoing.send(payload)
     }
 
     suspend fun close() {
+        LogKit.i("WebRTC信令主动关闭: $wssUrl")
         job?.cancel()
         job = null
         outgoing.close()
         client.close()
+    }
+
+    private fun summarize(message: SignalingMessage): String {
+        val fromId = message.from?.id ?: "-"
+        val toId = message.to?.id ?: "-"
+        val room = message.roomId ?: "-"
+        val sdpLen = message.sdp?.length ?: 0
+        val candidate = message.candidate?.let {
+            "candidate(mid=${it.sdpMid}, index=${it.sdpMLineIndex}, len=${it.candidate.length})"
+        } ?: "candidate=-"
+        val peersCount = message.peers?.size ?: 0
+        return "type=${message.type} room=$room from=$fromId to=$toId sdpLen=$sdpLen peers=$peersCount $candidate"
     }
 }

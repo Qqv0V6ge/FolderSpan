@@ -1,11 +1,11 @@
-# WebRTC 信令服务器（WSS）
+# WebRTC 信令服务器（WS/WSS）
 
-本模块提供基于 Ktor 的 WebRTC 信令服务，只使用 WebSocket 作为信令通道，所有客户端通过 `wss://<host>:<port>/ws` 连接。服务端只做房间管理、消息路由与轻量状态维护，不保存 SDP/ICE。
+本模块提供基于 Ktor 的 WebRTC 信令服务，只使用 WebSocket 作为信令通道，客户端通过 `ws://<host>:<port>/ws` 或 `wss://<host>:<port>/ws` 连接。服务端只做房间管理、消息路由与轻量状态维护，不保存 SDP/ICE。
 
 ## 快速开始
 
-### 1) 准备 TLS 证书
-必须使用 TLS（WSS）。以下示例生成本地自签名证书（PKCS12）：
+### 1) 准备 TLS 证书（可选）
+如需使用 WSS，准备 TLS 证书。以下示例生成本地自签名证书（PKCS12）：
 
 ```bash
 keytool -genkeypair \
@@ -21,13 +21,15 @@ keytool -genkeypair \
 > `server/keystore.p12` 已加入 `.gitignore`，不会提交到仓库。
 
 ### 2) 配置 `server/config.json`
-服务启动时从 `server/config.json` 读取配置（运行目录在 `server/` 时也可使用 `config.json`）。
+服务启动时从 `server/config.json` 读取配置（运行目录在 `server/` 时也可使用 `config.json`）。  
+如需 **关闭 TLS 使用 WS**，将 `tls.enabled` 设为 `false` 或移除 `tls` 配置块。
 
 ```json
 {
   "host": "0.0.0.0",
   "port": 8443,
   "tls": {
+    "enabled": true,
     "keystorePath": "keystore.p12",
     "keystorePassword": "changeit",
     "privateKeyPassword": "changeit"
@@ -46,7 +48,7 @@ keytool -genkeypair \
 ```
 
 - `tls.keystorePath` 支持 JKS/PKCS12；路径相对于 `server/config.json` 所在目录。
-- TLS 缺失或无效会导致服务拒绝启动。
+- 关闭 TLS 时使用 `ws://` 连接，**不安全**，仅建议本地/内网测试。
 
 ### 3) 启动
 
@@ -54,7 +56,7 @@ keytool -genkeypair \
 ./gradlew :server:run
 ```
 
-服务启动后，使用：`wss://<host>:<port>/ws` 连接。
+服务启动后，使用：`ws://<host>:<port>/ws` 或 `wss://<host>:<port>/ws` 连接。
 
 ## 协议总览
 

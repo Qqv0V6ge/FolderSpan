@@ -61,6 +61,9 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
     override val state: WebRtcDataChannelState
         get() = channel.state.toWebRtcState()
 
+    override val bufferedAmount: Long
+        get() = channel.bufferedAmount
+
     override val onOpen: Flow<Unit>
         get() = _onOpen.asSharedFlow()
 
@@ -156,8 +159,17 @@ actual class WebRtcPeerConnection {
         )
     }
 
-    actual fun createDataChannel(label: String): WebRtcDataChannel? {
-        val init = RTCDataChannelInit().apply { ordered = true }
+    actual fun createDataChannel(
+        label: String,
+        ordered: Boolean,
+        maxRetransmits: Int?
+    ): WebRtcDataChannel? {
+        val init = RTCDataChannelInit().apply {
+            this.ordered = ordered
+            if (maxRetransmits != null) {
+                this.maxRetransmits = maxRetransmits
+            }
+        }
         return JvmDataChannel(peerConnection.createDataChannel(label, init))
     }
 

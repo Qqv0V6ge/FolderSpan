@@ -12,6 +12,27 @@ plugins {
 
 val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
+val webrtcJavaVersion = libs.versions.webrtc.java.get()
+
+fun webrtcJvmClassifier(): String? {
+    val osName = System.getProperty("os.name").lowercase()
+    val arch = System.getProperty("os.arch").lowercase()
+    return when {
+        osName.contains("mac") -> {
+            if (arch.contains("aarch64") || arch.contains("arm64")) "macos-aarch64" else "macos-x86_64"
+        }
+        osName.contains("linux") -> {
+            when {
+                arch.contains("aarch64") || arch.contains("arm64") -> "linux-aarch64"
+                arch.contains("arm") -> "linux-aarch32"
+                arch.contains("x86_64") || arch.contains("amd64") -> "linux-x86_64"
+                else -> null
+            }
+        }
+        osName.contains("windows") -> "windows-x86_64"
+        else -> null
+    }
+}
 
 configurations.all {
     resolutionStrategy {
@@ -187,6 +208,9 @@ kotlin {
             implementation(libs.sqldelight.driver.adapters)
             implementation(libs.sqldelight.driver.sqlite)
             implementation(libs.webrtc.java)
+            webrtcJvmClassifier()?.let { classifier ->
+                implementation("dev.onvoid.webrtc:webrtc-java:$webrtcJavaVersion:$classifier")
+            }
         }
         jvmTest.dependencies {
             implementation(libs.koin.test)
