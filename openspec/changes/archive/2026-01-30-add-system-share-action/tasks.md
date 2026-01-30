@@ -8,6 +8,6 @@
 - [x] 1.7 Surface unsupported share via snackbar in common UI
 
 ## 2. Validation
-- [ ] 2.1 Manual: system share uses checked items; empty selection shares all
-- [ ] 2.2 Manual: system share can include a folder without compression
-- [ ] 2.3 Manual: web target uses Web Share API when available
+- [x] 2.1 Manual: system share uses checked items; empty selection shares all
+- [x] 2.2 Manual: system share can include a folder without compression
+- [x] 2.3 Manual: web target uses Web Share API when available
