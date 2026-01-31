@@ -1,26 +1,11 @@
 package app.filemanager.ui.components.drawer
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Badge
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,12 +16,12 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.network.NetworkShare
-import app.filemanager.ui.state.main.DrawerState
-import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.NetworkState
-import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.screen.network.NetworkAddEntryScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
+import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.DrawerState
+import app.filemanager.ui.state.main.MainState
+import app.filemanager.ui.state.main.NetworkState
 import org.koin.compose.koinInject
 
 @Composable
@@ -103,9 +88,7 @@ fun AppDrawerNetwork() {
                             Modifier
                                 .clip(RoundedCornerShape(25.dp))
                                 .clickable {
-                                    if (network is NetworkShare) {
-                                        network.disconnect()
-                                    }
+                                    network.disconnect()
                                     networkState.connectedEntries.removeAll { item -> item.id == entry.id }
                                     if (currentDesk is Network && currentDesk == network) {
                                         fileState.updateDesk(FileProtocol.Local, Local())

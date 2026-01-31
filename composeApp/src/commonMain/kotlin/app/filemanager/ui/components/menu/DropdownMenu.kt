@@ -22,6 +22,8 @@ fun EditableExposedDropdownMenu(
     modifier: Modifier = Modifier.fillMaxWidth(),
     enabled: Boolean = true,
     readOnly: Boolean = false,
+    optionEnabled: (String) -> Boolean = { true },
+    optionContent: @Composable (String) -> Unit = { Text(it) },
     textStyle: TextStyle = LocalTextStyle.current,
     label: @Composable (() -> Unit)? = null,
     placeholder: @Composable (() -> Unit)? = null,
@@ -79,12 +81,15 @@ fun EditableExposedDropdownMenu(
                 onDismissRequest = { expanded = false },
             ) {
                 options.forEach { selectionOption ->
+                    val isOptionEnabled = optionEnabled(selectionOption)
                     DropdownMenuItem(
-                        text = { Text(selectionOption) },
+                        text = { optionContent(selectionOption) },
                         onClick = {
+                            if (!isOptionEnabled) return@DropdownMenuItem
                             onValueChange(selectionOption)
                             expanded = false
                         },
+                        enabled = isOptionEnabled,
                         contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                     )
                 }

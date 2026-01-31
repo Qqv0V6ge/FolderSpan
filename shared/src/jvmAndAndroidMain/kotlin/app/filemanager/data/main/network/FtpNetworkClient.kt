@@ -1,0 +1,153 @@
+package app.filemanager.data.main.network
+
+import app.filemanager.data.main.Network
+import app.filemanager.utils.LogKit
+import app.filemanager.utils.NetworkHostUtils
+import org.apache.commons.net.ftp.*
+import java.io.ByteArrayInputStream
+import java.io.FileInputStream
+import java.io.FileOutputStream
+
+internal class FtpNetworkClient(private val network: Network) : NetworkClient {
+    private fun <T> withClient(block: (FTPClient) -> T): Result<T> {
+        val ftpExtras = network.extras.ftp
+        val client: FTPClient = if (ftpExtras.ftpsEnabled) FTPSClient() else FTPClient()
+        val resolved = NetworkHostUtils.resolveHostPort(network.host, 21)
+        val host = resolved.host
+        val port = resolved.port ?: 21
+        LogKit.i("FTP 连接: $host:$port passive=${ftpExtras.passiveMode} ftps=${ftpExtras.ftpsEnabled}")
+        return try {
+            client.controlEncoding = "UTF-8"
+            client.connect(host, port)
+            if (!FTPReply.isPositiveCompletion(client.replyCode)) {
+                throw IllegalStateException(client.replyString)
+            }
+            val username = network.username.ifBlank { "anonymous" }
+            val password = network.password
+            if (!client.login(username, password)) {
+                throw IllegalStateException("FTP 登录失败")
+            }
+            LogKit.i("FTP 已连接: $host:$port")
+            if (ftpExtras.passiveMode) {
+                client.enterLocalPassiveMode()
+            } else {
+                client.enterLocalActiveMode()
+            }
+            client.setFileType(FTP.BINARY_FILE_TYPE)
+            if (client is FTPSClient) {
+                client.execPBSZ(0)
+                client.execPROT("P")
+            }
+            Result.success(block(client))
+        } catch (e: Exception) {
+            LogKit.w("FTP 操作失败: ${e.message}", e)
+            Result.failure(e)
+        } finally {
+            if (client.isConnected) {
+                runCatching { client.logout() }
+                runCatching { client.disconnect() }
+            }
+        }
+    }
+
+    override suspend fun list(
+        path: String,
+        requestId: String?,
+        batchId: String?
+    ): Result<List<NetworkFileEntry>> {
+        return withClient { client ->
+            val target = normalizePath(path)
+            val files = client.listFiles(target) ?: emptyArray()
+            val entries = files.filterNot { it.name == "." || it.name == ".." }
+                .map { file ->
+                    NetworkFileEntry(
+                        name = file.name,
+                        path = joinPath(target, file),
+                        isDirectory = file.isDirectory,
+                        size = if (file.isDirectory) (file.size - 40) / 20 else file.size,
+                        createdDate = file.timestamp?.time?.time ?: 0L,
+                        updatedDate = file.timestamp?.time?.time ?: 0L,
+                        isHidden = file.name.startsWith(".")
+                    )
+                }
+            LogKit.i("FTP 列表: $target count=${entries.size}")
+            entries
+        }
+    }
+
+    override suspend fun download(
+        remotePath: String,
+        localPath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit
+    ): Result<Boolean> {
+        return withClient { client ->
+            FileOutputStream(localPath).use { output ->
+                val success = client.retrieveFile(normalizePath(remotePath), output)
+                if (!success) {
+                    throw IllegalStateException("FTP 下载失败: ${client.replyString}")
+                }
+            }
+            onProgress(size, size)
+            true
+        }
+    }
+
+    override suspend fun upload(
+        localPath: String,
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit
+    ): Result<Boolean> {
+        return withClient { client ->
+            FileInputStream(localPath).use { input ->
+                val success = client.storeFile(normalizePath(remotePath), input)
+                if (!success) {
+                    throw IllegalStateException("FTP 上传失败: ${client.replyString}")
+                }
+            }
+            onProgress(size, size)
+            true
+        }
+    }
+
+    override suspend fun rename(path: String, newPath: String): Result<Boolean> {
+        return withClient { client ->
+            client.rename(normalizePath(path), normalizePath(newPath))
+        }
+    }
+
+    override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
+        return withClient { client ->
+            if (isDirectory) {
+                client.removeDirectory(normalizePath(path))
+            } else {
+                client.deleteFile(normalizePath(path))
+            }
+        }
+    }
+
+    override suspend fun createFolder(path: String): Result<Boolean> {
+        return withClient { client ->
+            client.makeDirectory(normalizePath(path))
+        }
+    }
+
+    override suspend fun createFile(path: String): Result<Boolean> {
+        return withClient { client ->
+            val empty = ByteArrayInputStream(ByteArray(0))
+            client.storeFile(normalizePath(path), empty)
+        }
+    }
+
+    private fun normalizePath(path: String): String {
+        if (path.isBlank()) return network.pathSeparator
+        return path
+    }
+
+    private fun joinPath(base: String, file: FTPFile): String {
+        val separator = network.pathSeparator
+        val normalized = if (base.endsWith(separator)) base else base + separator
+        return normalized + file.name
+    }
+}

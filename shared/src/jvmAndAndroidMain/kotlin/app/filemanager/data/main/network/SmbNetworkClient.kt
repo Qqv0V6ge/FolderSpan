@@ -1,0 +1,210 @@
+package app.filemanager.data.main.network
+
+import app.filemanager.data.main.Network
+import app.filemanager.utils.LogKit
+import app.filemanager.utils.NetworkHostUtils
+import com.hierynomus.msdtyp.AccessMask
+import com.hierynomus.msfscc.FileAttributes
+import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.share.DiskShare
+import com.hierynomus.mssmb2.SMB2CreateDisposition
+import com.hierynomus.mssmb2.SMB2CreateOptions
+import com.hierynomus.mssmb2.SMB2ShareAccess
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.util.EnumSet
+
+internal class SmbNetworkClient(private val network: Network) : NetworkClient {
+    private fun <T> withShare(block: (DiskShare) -> T): Result<T> {
+        val client = SMBClient()
+        var connection: com.hierynomus.smbj.connection.Connection? = null
+        var session: com.hierynomus.smbj.session.Session? = null
+        var share: DiskShare? = null
+        val resolved = NetworkHostUtils.resolveHostPort(network.host, 445)
+        val host = resolved.host
+        val port = resolved.port ?: 445
+        val smbExtras = network.extras.smb
+        val shareNamePreview = smbExtras.share.ifBlank { "<empty>" }
+        val domainPreview = smbExtras.domain.ifBlank { "default" }
+        LogKit.i("SMB 连接: $host:$port share=$shareNamePreview domain=$domainPreview user=${network.username}")
+        return try {
+            connection = client.connect(host, port)
+            val domain = smbExtras.domain.ifBlank { null }
+            val auth = AuthenticationContext(network.username, network.password.toCharArray(), domain)
+            session = connection.authenticate(auth)
+            val shareName = smbExtras.share.ifBlank { throw IllegalStateException("SMB 共享名不能为空") }
+            share = session.connectShare(shareName) as DiskShare
+            LogKit.i("SMB 已连接: $host:$port share=$shareName")
+            Result.success(block(share))
+        } catch (e: Exception) {
+            LogKit.w("SMB 操作失败: ${e.message}", e)
+            Result.failure(e)
+        } finally {
+            runCatching { share?.close() }
+            runCatching { session?.close() }
+            runCatching { connection?.close() }
+            runCatching { client.close() }
+        }
+    }
+
+    override suspend fun list(
+        path: String,
+        requestId: String?,
+        batchId: String?
+    ): Result<List<NetworkFileEntry>> {
+        return withShare { share ->
+            val target = normalizePath(path)
+            val entries = share.list(target)
+            val files = entries.filterNot { it.fileName == "." || it.fileName == ".." }
+                .map { entry ->
+                    println(entry.endOfFile)
+                    val attrs = entry.fileAttributes
+                    val isDir = attrs and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
+                    val isHidden = attrs and FileAttributes.FILE_ATTRIBUTE_HIDDEN.value != 0L
+                    NetworkFileEntry(
+                        name = entry.fileName,
+                        path = joinPath(path, entry.fileName),
+                        isDirectory = isDir,
+                        size = if (isDir) -1 else entry.endOfFile,
+                        createdDate = entry.lastWriteTime.toEpochMillis(),
+                        updatedDate = entry.lastWriteTime.toEpochMillis(),
+                        isHidden = isHidden
+                    )
+                }
+            LogKit.i("SMB 列表: $target count=${files.size}")
+            files
+        }
+    }
+
+    override suspend fun download(
+        remotePath: String,
+        localPath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit
+    ): Result<Boolean> {
+        return withShare { share ->
+            val file = share.openFile(
+                normalizePath(remotePath),
+                EnumSet.of(AccessMask.GENERIC_READ),
+                null,
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OPEN,
+                EnumSet.noneOf(SMB2CreateOptions::class.java)
+            )
+            file.use { opened ->
+                opened.inputStream.use { input ->
+                    FileOutputStream(localPath).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+            }
+            onProgress(size, size)
+            true
+        }
+    }
+
+    override suspend fun upload(
+        localPath: String,
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit
+    ): Result<Boolean> {
+        return withShare { share ->
+            val file = share.openFile(
+                normalizePath(remotePath),
+                EnumSet.of(AccessMask.GENERIC_WRITE),
+                EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OVERWRITE_IF,
+                EnumSet.noneOf(SMB2CreateOptions::class.java)
+            )
+            file.use { opened ->
+                FileInputStream(localPath).use { input ->
+                    opened.outputStream.use { output ->
+                        input.copyTo(output)
+                    }
+                }
+            }
+            onProgress(size, size)
+            true
+        }
+    }
+
+    override suspend fun rename(path: String, newPath: String): Result<Boolean> {
+        return withShare { share ->
+            val normalized = normalizePath(path)
+            val target = normalizePath(newPath)
+            if (share.folderExists(normalized)) {
+                share.openDirectory(
+                    normalized,
+                    EnumSet.of(AccessMask.GENERIC_WRITE),
+                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_DIRECTORY),
+                    SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OPEN,
+                    EnumSet.of(SMB2CreateOptions.FILE_DIRECTORY_FILE)
+                ).use { dir ->
+                    dir.rename(target)
+                }
+            } else {
+                share.openFile(
+                    normalized,
+                    EnumSet.of(AccessMask.GENERIC_WRITE),
+                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                    SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OPEN,
+                    EnumSet.noneOf(SMB2CreateOptions::class.java)
+                ).use { file ->
+                    file.rename(target)
+                }
+            }
+            true
+        }
+    }
+
+    override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
+        return withShare { share ->
+            if (isDirectory) {
+                share.rmdir(normalizePath(path), true)
+            } else {
+                share.rm(normalizePath(path))
+            }
+            true
+        }
+    }
+
+    override suspend fun createFolder(path: String): Result<Boolean> {
+        return withShare { share ->
+            share.mkdir(normalizePath(path))
+            true
+        }
+    }
+
+    override suspend fun createFile(path: String): Result<Boolean> {
+        return withShare { share ->
+            val file = share.openFile(
+                normalizePath(path),
+                EnumSet.of(AccessMask.GENERIC_WRITE),
+                EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OVERWRITE_IF,
+                EnumSet.noneOf(SMB2CreateOptions::class.java)
+            )
+            file.use { }
+            true
+        }
+    }
+
+    private fun normalizePath(path: String): String {
+        if (path.isBlank()) return ""
+        val normalized = path.replace("/", "\\")
+        val trimmed = normalized.trim('\\')
+        return trimmed
+    }
+
+    private fun joinPath(base: String, name: String): String {
+        val separator = network.pathSeparator
+        val normalized = if (base.endsWith(separator)) base else base + separator
+        return normalized + name
+    }
+}

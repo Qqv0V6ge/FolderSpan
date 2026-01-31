@@ -4,25 +4,22 @@ import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.main.Network
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
-import app.filemanager.data.main.Network
-import app.filemanager.db.Device
-import app.filemanager.db.DeviceConnect
-import app.filemanager.db.DeviceReceiveShare
-import app.filemanager.db.FileBookmark
-import app.filemanager.db.FileFavorite
-import app.filemanager.db.FileFilter
-import app.filemanager.db.FileManagerDatabase
-import app.filemanager.db.FileRecent
-import app.filemanager.db.ShareHistory
+import app.filemanager.data.main.network.FtpDriveExtras
+import app.filemanager.data.main.network.NetworkDriveExtras
+import app.filemanager.data.main.network.SftpDriveExtras
+import app.filemanager.db.*
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.utils.DatabaseReady
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.protobuf.ProtoBuf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -33,10 +30,19 @@ class NetworkStateTest {
         database.networkDriveQueries.insert(
             name = "Test",
             protocol = "FTP",
-            host = "127.0.0.1",
+            host = "127.0.0.1:21",
             username = "user",
             password = "pass",
-            pathSeparator = "/"
+            pathSeparator = "/",
+            pinned = 0L,
+            extras = encodeExtras(
+                NetworkDriveExtras(
+                    ftp = FtpDriveExtras(
+                        passiveMode = true,
+                        ftpsEnabled = false
+                    )
+                )
+            )
         ).awaitDatabaseReady()
 
         val state = NetworkState(database)
@@ -46,8 +52,9 @@ class NetworkStateTest {
         val entry = state.entries.single()
         val network = entry.network
         assertEquals("FTP", network.protocol)
-        assertEquals("127.0.0.1", network.host)
+        assertEquals("127.0.0.1:21", network.host)
         assertEquals("/", network.pathSeparator)
+        assertEquals(true, network.extras.ftp.passiveMode)
         assertEquals(true, entry.isPersisted)
     }
 
@@ -59,9 +66,15 @@ class NetworkStateTest {
             name = "Session",
             pathSeparator = "/",
             protocol = "FTP",
-            host = "10.0.0.1",
+            host = "10.0.0.1:21",
             username = "user",
-            password = "pass"
+            password = "pass",
+            extras = NetworkDriveExtras(
+                ftp = FtpDriveExtras(
+                    passiveMode = true,
+                    ftpsEnabled = false
+                )
+            )
         )
 
         state.addNetwork(sessionOnly, persist = false)
@@ -72,9 +85,15 @@ class NetworkStateTest {
             name = "Saved",
             pathSeparator = "/",
             protocol = "SFTP",
-            host = "10.0.0.2",
+            host = "10.0.0.2:22",
             username = "user2",
-            password = "pass2"
+            password = "pass2",
+            extras = NetworkDriveExtras(
+                sftp = SftpDriveExtras(
+                    privateKey = "key",
+                    knownHosts = "known"
+                )
+            )
         )
         state.addNetwork(persisted, persist = true)
 
@@ -92,9 +111,15 @@ class NetworkStateTest {
             name = "Toggle",
             pathSeparator = "/",
             protocol = "FTP",
-            host = "10.0.0.3",
+            host = "10.0.0.3:21",
             username = "user3",
-            password = "pass3"
+            password = "pass3",
+            extras = NetworkDriveExtras(
+                ftp = FtpDriveExtras(
+                    passiveMode = true,
+                    ftpsEnabled = false
+                )
+            )
         )
 
         state.addNetwork(network, persist = false)
@@ -117,9 +142,15 @@ class NetworkStateTest {
             name = "Delete",
             pathSeparator = "/",
             protocol = "FTP",
-            host = "10.0.0.4",
+            host = "10.0.0.4:21",
             username = "user4",
-            password = "pass4"
+            password = "pass4",
+            extras = NetworkDriveExtras(
+                ftp = FtpDriveExtras(
+                    passiveMode = true,
+                    ftpsEnabled = false
+                )
+            )
         )
 
         state.addNetwork(network, persist = true)
@@ -138,9 +169,15 @@ class NetworkStateTest {
             name = "Old",
             pathSeparator = "/",
             protocol = "FTP",
-            host = "10.0.0.5",
+            host = "10.0.0.5:21",
             username = "user5",
-            password = "pass5"
+            password = "pass5",
+            extras = NetworkDriveExtras(
+                ftp = FtpDriveExtras(
+                    passiveMode = true,
+                    ftpsEnabled = false
+                )
+            )
         )
         state.addNetwork(network, persist = true)
         val entry = state.entries.single()
@@ -149,9 +186,15 @@ class NetworkStateTest {
             name = "New",
             pathSeparator = "/",
             protocol = "FTP",
-            host = "10.0.0.6",
+            host = "10.0.0.6:21",
             username = "user6",
-            password = "pass6"
+            password = "pass6",
+            extras = NetworkDriveExtras(
+                ftp = FtpDriveExtras(
+                    passiveMode = true,
+                    ftpsEnabled = false
+                )
+            )
         )
         state.updateEntry(entry, updated)
 
@@ -163,6 +206,11 @@ class NetworkStateTest {
         assertEquals("pass6", saved.single().password)
         assertEquals("New", state.entries.single().network.name)
     }
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+private fun encodeExtras(extras: NetworkDriveExtras): ByteArray {
+    return ProtoBuf.encodeToByteArray(NetworkDriveExtras.serializer(), extras)
 }
 
 private fun createInMemoryDatabase(): FileManagerDatabase {

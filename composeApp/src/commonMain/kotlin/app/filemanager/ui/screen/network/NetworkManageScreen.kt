@@ -50,7 +50,9 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.Network
+import app.filemanager.data.main.NetworkProtocol
 import app.filemanager.data.main.network.NetworkEntry
+import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
@@ -221,9 +223,7 @@ class NetworkManageScreen : Screen {
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
                                         val network = entry.network
-                                        if (network is NetworkShare) {
-                                            network.disconnect()
-                                        }
+                                        network.disconnect()
                                         networkState.connectedEntries.removeAll { item -> item.id == entry.id }
                                         val currentDesk = fileState.deskType.value
                                         if (currentDesk is Network && currentDesk == entry.network) {
@@ -446,22 +446,28 @@ private fun formatProtocolLabel(network: Network): String {
 
 private fun duplicateNetwork(network: Network): Network {
     val newName = "${network.name} - 复制"
+    val separator = network.pathSeparator.ifBlank {
+        if (network.protocol == NetworkProtocol.SMB.name) "\\" else "/"
+    }
     return if (network is NetworkShare) {
         NetworkShare(
             name = newName,
             baseUrl = network.host,
             password = network.password,
-            pathSeparator = network.pathSeparator.ifBlank { "/" },
-            username = network.username
+            pathSeparator = separator,
+            username = network.username,
+            pinned = network.pinned
         )
     } else {
         Network(
             name = newName,
-            pathSeparator = network.pathSeparator.ifBlank { "/" },
+            pathSeparator = separator,
             protocol = network.protocol,
             host = network.host,
             username = network.username,
-            password = network.password
+            password = network.password,
+            pinned = network.pinned,
+            extras = network.extras
         )
     }
 }

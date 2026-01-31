@@ -9,7 +9,7 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.*
 import app.filemanager.data.main.device.Device
-import app.filemanager.data.main.network.NetworkShare
+import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.share.Share
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder
@@ -32,7 +32,7 @@ import org.koin.core.component.inject
 internal fun buildDiskPathKey(desk: DiskBase): String = when (desk) {
     is Local -> "local"
     is Device -> "device:${desk.id}"
-    is app.filemanager.data.main.share.Share -> "share:${desk.id}"
+    is Share -> "share:${desk.id}"
     is Network -> desk.buildProtocolId()
     else -> "disk:${desk.name}"
 }
@@ -117,11 +117,11 @@ class FileState : KoinComponent {
                 }
             }
 
-            is app.filemanager.data.main.share.Share -> {
+            is Share -> {
                 runCatching { desk.clientManager.cancelBatch(batchId, "取消列表请求") }
             }
 
-            is NetworkShare -> {
+            is NetworkAccess -> {
                 runCatching { desk.cancelBatch(batchId, "取消列表请求") }
             }
         }
@@ -246,13 +246,15 @@ class FileState : KoinComponent {
                     return@withContext
                 }
 
-                if (type is app.filemanager.data.main.share.Share) {
+                if (type is Share) {
                     updatePath("/")
                     return@withContext
                 }
 
-                if (type is NetworkShare) {
-                    updatePath("/")
+                if (type is NetworkAccess) {
+                    val fallbackRoot = if (type is Network) type.pathSeparator else "/"
+                    val rootPath = type.getRootPaths().firstOrNull()?.path ?: fallbackRoot
+                    updatePath(rootPath)
                     return@withContext
                 }
 
@@ -281,8 +283,8 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> path.getFileAndFolder()
                 is Device -> desk.paths.getList(path, batchId = buildListRequestBatchId(desk))
-                is app.filemanager.data.main.share.Share -> desk.getFileList(path, batchId = buildListRequestBatchId(desk))
-                is NetworkShare -> desk.getList(path, batchId = buildListRequestBatchId(desk))
+                is Share -> desk.getFileList(path, batchId = buildListRequestBatchId(desk))
+                is NetworkAccess -> desk.getList(path, batchId = buildListRequestBatchId(desk))
                 else -> Result.failure(EmptyDataException())
             }
         }
@@ -305,7 +307,7 @@ class FileState : KoinComponent {
                     runCatching { fileFavoriteState.loadFavoritesForCurrentFiles(files.map { item -> item.path }) }
                 }
 
-                if (files.isEmpty() && (_deskType.value is app.filemanager.data.main.share.Share || _deskType.value is NetworkShare)) {
+                if (files.isEmpty() && (_deskType.value is Share || _deskType.value is NetworkAccess)) {
                     _exception.value = EmptyDataException()
                 }
             }
@@ -347,8 +349,8 @@ class FileState : KoinComponent {
                 }
 
                 is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
-                is app.filemanager.data.main.share.Share -> listOf(PathInfo("/", 0L, 0L))
-                is NetworkShare -> desk.getRootPaths()
+                is Share -> listOf(PathInfo("/", 0L, 0L))
+                is NetworkAccess -> desk.getRootPaths()
                 else -> listOf()
             }
         }
@@ -380,6 +382,8 @@ class FileState : KoinComponent {
                     )
                 }
 
+                is NetworkAccess -> desk.rename(path, oldName, newName)
+
                 else -> Result.failure(Exception("修改失败"))
             }
         }
@@ -400,6 +404,8 @@ class FileState : KoinComponent {
                     )
                 }
 
+                is NetworkAccess -> desk.createFolder(path, name)
+
                 else -> Result.failure(Exception("创建文件夹失败"))
             }
         }
@@ -419,6 +425,8 @@ class FileState : KoinComponent {
                         onFailure = { throwable -> Result.failure(throwable) }
                     )
                 }
+
+                is NetworkAccess -> desk.createFile(path, name)
 
                 else -> Result.failure(Exception("创建文件失败"))
             }
@@ -784,6 +792,116 @@ class FileState : KoinComponent {
                         return@taskRun
                     }
 
+                    is NetworkAccess -> {
+                        LogKit.d("网络删除模式: ${(desk as? Network)?.name ?: "Network"}")
+                        taskState.updateProtocol(task, FileProtocol.Network)
+                        taskState.updateProtocolId(task, desk.protocolId)
+                        val separator = if (desk is Network) desk.pathSeparator else "/"
+
+                        suspend fun deleteFileInternal(
+                            file: FileSimpleInfo,
+                            onFailure: () -> Unit
+                        ) {
+                            if (!ensureRunning()) throw CancellationException("task cancelled")
+                            taskState.putResult(task, "", file.path)
+                            val deleteResult = desk.delete(file.path, file.isDirectory)
+                            if (deleteResult.isSuccess && deleteResult.getOrDefault(false)) {
+                                successCount++
+                            } else {
+                                failureCount++
+                                onFailure()
+                                LogKit.e("网络删除失败: ${file.path}", deleteResult.exceptionOrNull())
+                                taskState.putResult(
+                                    task,
+                                    file.path,
+                                    deleteResult.exceptionOrNull()?.message ?: ""
+                                )
+                            }
+                            taskState.putValue(task, "progressCur", successCount.toString())
+                        }
+
+                        if (deleteFileSimpleInfo.isDirectory) {
+                            taskState.putResult(task, "", "正在获取需要删除的数据")
+                            withContext(Dispatchers.Default) {
+                                desk.traverse(deleteFileSimpleInfo.path).collect { result ->
+                                    if (!ensureRunning()) throw CancellationException("task cancelled")
+                                    if (result.isSuccess) {
+                                        val list = result.getOrNull() ?: emptyList()
+                                        progressMax += list.size
+                                        taskState.putValue(task, "progressMax", progressMax.toString())
+                                        for ((isDir, list) in list.groupBy { item -> item.isDirectory }) {
+                                            if (isDir) {
+                                                fileInfos.addAll(list)
+                                            } else {
+                                                for (file in list) {
+                                                    deleteFileInternal(
+                                                        file = file,
+                                                        onFailure = {
+                                                            deleteFailureFilePaths.add(
+                                                                file.path.replaceLast(
+                                                                    "$separator${file.name}",
+                                                                    ""
+                                                                )
+                                                            )
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if (fileInfos.none { item -> item.path == deleteFileSimpleInfo.path }) {
+                                fileInfos.add(deleteFileSimpleInfo)
+                                progressMax++
+                            }
+                        } else {
+                            fileInfos.add(deleteFileSimpleInfo)
+                            progressMax++
+                        }
+
+                        if (!ensureRunning()) return@taskRun
+                        taskState.putValue(task, "progressMax", progressMax.toString())
+
+                        if (fileInfos.size == 1) {
+                            val target = fileInfos.first()
+                            val deleteResult = desk.delete(target.path, target.isDirectory)
+                            if (deleteResult.isSuccess && deleteResult.getOrDefault(false)) {
+                                taskState.delete(task)
+                            } else {
+                                taskState.updateStatus(task, StatusEnum.FAILURE)
+                            }
+                            updateFileAndFolder()
+                            return@taskRun
+                        }
+
+                        val sortedFiles = fileInfos
+                            .sortedWith(compareBy<FileSimpleInfo> { item -> item.isDirectory }
+                                .thenByDescending { item -> item.path.pathLevel() })
+
+                        for (file in sortedFiles) {
+                            if (!ensureRunning()) return@taskRun
+                            if (file.isDirectory && shouldSkipDirectory(
+                                    file.path,
+                                    separator,
+                                    deleteFailureFilePaths
+                                )
+                            ) {
+                                continue
+                            }
+                            deleteFileInternal(file, onFailure = { deleteFailureFilePaths.add(file.path) })
+                        }
+
+                        val isSuccess = progressMax == successCount && failureCount == 0
+                        if (isSuccess) {
+                            taskState.delete(task)
+                        } else {
+                            taskState.updateStatus(task, StatusEnum.FAILURE)
+                        }
+                        updateFileAndFolder()
+                        return@taskRun
+                    }
+
                     else -> {
                         LogKit.e("删除失败: 不支持的磁盘类型")
                         taskState.updateStatus(task, StatusEnum.FAILURE)
@@ -873,17 +991,31 @@ class FileState : KoinComponent {
 
                     srcFileSimpleInfo.protocol == FileProtocol.Network && destFileSimpleInfo.protocol == FileProtocol.Local -> {
                         ensureRunningOrThrow()
-                        val shareNetwork = when (val desk = _deskType.value) {
-                            is NetworkShare -> if (
+                        val networkAccess = when (val desk = _deskType.value) {
+                            is NetworkAccess -> if (
                                 srcFileSimpleInfo.protocolId.isBlank() ||
-                                desk.buildProtocolId() == srcFileSimpleInfo.protocolId
+                                desk.protocolId == srcFileSimpleInfo.protocolId
                             ) desk else null
 
                             else -> null
                         } ?: networkState.networks
-                            .filterIsInstance<NetworkShare>()
-                            .firstOrNull { item -> item.buildProtocolId() == srcFileSimpleInfo.protocolId }
-                        shareNetwork?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo) ?: Result.failure(EmptyDataException())
+                            .firstOrNull { item -> item.protocolId == srcFileSimpleInfo.protocolId }
+                        networkAccess?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
+                            ?: Result.failure(EmptyDataException())
+                    }
+
+                    srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Network -> {
+                        ensureRunningOrThrow()
+                        val networkAccess = when (val desk = _deskType.value) {
+                            is NetworkAccess -> if (
+                                destFileSimpleInfo.protocolId.isBlank() ||
+                                desk.protocolId == destFileSimpleInfo.protocolId
+                            ) desk else null
+                            else -> null
+                        } ?: networkState.networks
+                            .firstOrNull { item -> item.protocolId == destFileSimpleInfo.protocolId }
+                        networkAccess?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
+                            ?: Result.failure(EmptyDataException())
                     }
 
                     else -> Result.failure(Exception("复制失败"))
@@ -1286,7 +1418,7 @@ class FileState : KoinComponent {
             is Local -> PathUtils.traverse(path).flowOn(Dispatchers.Default)
             is Device -> desk.paths.traverse(path).flowOn(Dispatchers.Default)
             is Share-> desk.traverse(path).flowOn(Dispatchers.Default)
-            is NetworkShare-> desk.traverse(path).flowOn(Dispatchers.Default)
+            is NetworkAccess-> desk.traverse(path).flowOn(Dispatchers.Default)
             else -> callbackFlow {
                 trySend(Result.failure(Exception("获取失败")))
                 close()
@@ -1301,7 +1433,7 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> FileUtils.getFile(path)
                 is Device -> desk.files.get(path)
-                is NetworkShare -> desk.getFile(path)
+                is NetworkAccess -> desk.getFile(path)
                 else -> Result.failure(Exception("获取失败"))
             }
         }

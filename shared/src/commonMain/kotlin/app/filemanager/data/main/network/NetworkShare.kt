@@ -7,6 +7,7 @@ import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.buildProtocolId
+import app.filemanager.exception.NetworkUnsupportedException
 import app.filemanager.getSocketDevice
 import app.filemanager.service.http.client.ShareNetworkRouteClient
 import app.filemanager.ui.state.main.Task
@@ -21,6 +22,7 @@ class NetworkShare(
     userAgent: String = buildNetworkShareUserAgent(),
     pathSeparator: String = "/",
     username: String = "",
+    pinned: Boolean = false,
 ) : Network(
     name = name,
     pathSeparator = pathSeparator.ifBlank { "/" },
@@ -28,6 +30,7 @@ class NetworkShare(
     host = baseUrl.trimEnd('/'),
     username = username,
     password = password,
+    pinned = pinned,
 ), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         copy = true,
@@ -41,39 +44,39 @@ class NetworkShare(
         userAgent = userAgent
     )
 
-    val protocolId: String = buildProtocolId()
+    override val protocolId: String = buildProtocolId()
     val baseUrl: String
         get() = host
 
-    fun disconnect(): Boolean {
+    override fun disconnect(): Boolean {
         return client.disconnect()
     }
 
-    fun getRootPaths(): List<PathInfo> = listOf(PathInfo("/", 0L, 0L))
+    override fun getRootPaths(): List<PathInfo> = listOf(PathInfo("/", 0L, 0L))
 
-    suspend fun getList(
+    override suspend fun getList(
         path: String,
-        requestId: String? = null,
-        batchId: String? = null,
+        requestId: String?,
+        batchId: String?,
     ): Result<List<FileSimpleInfo>> {
         return client.getList(path, requestId, batchId)
             .map { entries -> tagEntries(entries) }
     }
 
-    fun traverse(
+    override fun traverse(
         path: String,
-        requestId: String? = null,
-        batchId: String? = null,
+        requestId: String?,
+        batchId: String?,
     ): Flow<Result<List<FileSimpleInfo>>> {
         return client.traversePath(path, requestId, batchId)
             .map { result -> result.map { entries -> tagEntries(entries) } }
     }
 
-    fun getFile(path: String): Result<FileSimpleInfo> {
+    override fun getFile(path: String): Result<FileSimpleInfo> {
         return Result.success(FileSimpleInfo.pathFileSimpleInfo(path))
     }
 
-    suspend fun copyTo(
+    override suspend fun copyTo(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
@@ -81,8 +84,24 @@ class NetworkShare(
         return client.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
     }
 
-    suspend fun cancelBatch(batchId: String, reason: String = "取消列表请求"): Int {
+    override suspend fun cancelBatch(batchId: String, reason: String): Int {
         return client.cancelBatch(batchId, reason)
+    }
+
+    override suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
+        return Result.failure(NetworkUnsupportedException("LinkShare 不支持重命名"))
+    }
+
+    override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
+        return Result.failure(NetworkUnsupportedException("LinkShare 不支持删除"))
+    }
+
+    override suspend fun createFolder(path: String, name: String): Result<Boolean> {
+        return Result.failure(NetworkUnsupportedException("LinkShare 不支持创建文件夹"))
+    }
+
+    override suspend fun createFile(path: String, name: String): Result<Boolean> {
+        return Result.failure(NetworkUnsupportedException("LinkShare 不支持创建文件"))
     }
 
     internal fun tagEntries(entries: List<FileSimpleInfo>): List<FileSimpleInfo> {

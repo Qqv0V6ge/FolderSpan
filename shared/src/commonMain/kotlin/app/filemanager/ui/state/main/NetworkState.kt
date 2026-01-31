@@ -2,19 +2,26 @@ package app.filemanager.ui.state.main
 
 import androidx.compose.runtime.mutableStateListOf
 import app.filemanager.data.main.Network
+import app.filemanager.data.main.network.NetworkDriveExtras
 import app.filemanager.data.main.network.NetworkEntry
 import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.LogKit
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneAwait
-import app.filemanager.utils.LogKit
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.protobuf.ProtoBuf
 
 class NetworkState(private val database: FileManagerDatabase) {
+    private fun defaultPathSeparator(protocol: String): String {
+        return if (protocol == "SMB") "\\" else "/"
+    }
+
     private val _isNetworkAdd: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isNetworkAdd: StateFlow<Boolean> = _isNetworkAdd
     fun updateNetworkAdd(value: Boolean) {
@@ -23,10 +30,10 @@ class NetworkState(private val database: FileManagerDatabase) {
 
     val entries = mutableStateListOf<NetworkEntry>()
     val networks: List<Network>
-        get() = entries.map { item ->  item.network }
+        get() = entries.map { item -> item.network }
     val connectedEntries = mutableStateListOf<NetworkEntry>()
     val connectedNetworks: List<Network>
-        get() = connectedEntries.map { item ->  item.network }
+        get() = connectedEntries.map { item -> item.network }
 
     private var hasLoaded = false
     private var nextSessionId = -1L
@@ -46,22 +53,26 @@ class NetworkState(private val database: FileManagerDatabase) {
         }
         if (saved.isEmpty()) return
         val newItems = saved.map { item ->
+            val extras = decodeExtras(item.extras)
             val network = if (item.protocol == NetworkShare.PROTOCOL) {
                 NetworkShare(
                     name = item.name,
                     baseUrl = item.host,
                     password = item.password,
                     pathSeparator = item.pathSeparator.ifBlank { "/" },
-                    username = item.username
+                    username = item.username,
+                    pinned = item.pinned != 0L,
                 )
             } else {
                 Network(
                     name = item.name,
-                    pathSeparator = item.pathSeparator.ifBlank { "/" },
+                    pathSeparator = item.pathSeparator.ifBlank { defaultPathSeparator(item.protocol) },
                     protocol = item.protocol,
                     host = item.host,
                     username = item.username,
-                    password = item.password
+                    password = item.password,
+                    pinned = item.pinned != 0L,
+                    extras = extras
                 )
             }
             NetworkEntry(
@@ -88,19 +99,19 @@ class NetworkState(private val database: FileManagerDatabase) {
     }
 
     fun connectEntry(entry: NetworkEntry) {
-        if (connectedEntries.any { item ->  item.network == entry.network }) return
+        if (connectedEntries.any { item -> item.network == entry.network }) return
         connectedEntries.add(entry)
     }
 
     private fun updateConnectedEntry(oldEntry: NetworkEntry, newEntry: NetworkEntry) {
-        val index = connectedEntries.indexOfFirst { item ->  item.id == oldEntry.id }
+        val index = connectedEntries.indexOfFirst { item -> item.id == oldEntry.id }
         if (index >= 0) {
             connectedEntries[index] = newEntry
         }
     }
 
     private fun removeConnectedEntry(entry: NetworkEntry) {
-        connectedEntries.removeAll { item ->  item.id == entry.id }
+        connectedEntries.removeAll { item -> item.id == entry.id }
     }
 
     suspend fun updatePersisted(entry: NetworkEntry, persist: Boolean) {
@@ -140,6 +151,8 @@ class NetworkState(private val database: FileManagerDatabase) {
                         username = network.username,
                         password = network.password,
                         pathSeparator = network.pathSeparator,
+                        pinned = if (network.pinned) 1L else 0L,
+                        extras = encodeExtras(network),
                         id = entry.id
                     ).awaitDatabaseReady()
                 }
@@ -161,7 +174,9 @@ class NetworkState(private val database: FileManagerDatabase) {
                     host = network.host,
                     username = network.username,
                     password = network.password,
-                    pathSeparator = network.pathSeparator
+                    pathSeparator = network.pathSeparator,
+                    pinned = if (network.pinned) 1L else 0L,
+                    extras = encodeExtras(network)
                 ).awaitDatabaseReady()
                 database.networkDriveQueries.lastInsertRowId().executeAsOneAwait()
             }
@@ -178,6 +193,26 @@ class NetworkState(private val database: FileManagerDatabase) {
             }
         } catch (e: Exception) {
             LogKit.w("删除网络磁盘失败: ${e.message}")
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun encodeExtras(network: Network): ByteArray {
+        val extras = network.extras
+        return if (extras == NetworkDriveExtras()) {
+            ByteArray(0)
+        } else {
+            ProtoBuf.encodeToByteArray(NetworkDriveExtras.serializer(), extras)
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun decodeExtras(bytes: ByteArray): NetworkDriveExtras {
+        if (bytes.isEmpty()) return NetworkDriveExtras()
+        return runCatching {
+            ProtoBuf.decodeFromByteArray(NetworkDriveExtras.serializer(), bytes)
+        }.getOrElse {
+            NetworkDriveExtras()
         }
     }
 }

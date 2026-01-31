@@ -1,0 +1,34 @@
+package app.filemanager.data.main.network
+
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoNumber
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class NetworkDriveExtras(
+    @ProtoNumber(1) val ftp: FtpDriveExtras = FtpDriveExtras(),
+    @ProtoNumber(2) val sftp: SftpDriveExtras = SftpDriveExtras(),
+    @ProtoNumber(3) val smb: SmbDriveExtras = SmbDriveExtras(),
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class FtpDriveExtras(
+    @ProtoNumber(1) val passiveMode: Boolean = true,
+    @ProtoNumber(2) val ftpsEnabled: Boolean = false,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class SftpDriveExtras(
+    @ProtoNumber(1) val privateKey: String = "",
+    @ProtoNumber(2) val knownHosts: String = "",
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class SmbDriveExtras(
+    @ProtoNumber(1) val share: String = "",
+    @ProtoNumber(2) val domain: String = "",
+)

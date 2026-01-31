@@ -5,6 +5,8 @@ import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.network.NetworkDriveExtras
+import app.filemanager.data.main.network.SmbDriveExtras
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpShareRouteClientManager
 import kotlin.test.Test
@@ -34,9 +36,14 @@ class DiskPathMemoryTest {
             name = "NAS",
             pathSeparator = "/",
             protocol = "SMB",
-            host = "192.168.0.2",
+            host = "192.168.0.2:445",
             username = "user",
-            password = "secret"
+            password = "secret",
+            extras = NetworkDriveExtras(
+                smb = SmbDriveExtras(
+                    share = "public"
+                )
+            )
         )
 
         // 本地、设备、分享键包含可识别标识
@@ -45,7 +52,7 @@ class DiskPathMemoryTest {
         assertEquals("share:share-1", buildDiskPathKey(share))
         val networkKey = buildDiskPathKey(network)
         // 网络键不包含密码
-        assertEquals("network:SMB:192.168.0.2:user", networkKey)
+        assertEquals("network:SMB:192.168.0.2:445:user:public", networkKey)
         assertFalse(networkKey.contains("secret"))
     }
 

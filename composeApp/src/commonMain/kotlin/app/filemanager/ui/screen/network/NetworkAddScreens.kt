@@ -1,17 +1,26 @@
 package app.filemanager.ui.screen.network
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -22,19 +31,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.filemanager.PlatformType
 import app.filemanager.data.main.Network
 import app.filemanager.data.main.NetworkProtocol
 import app.filemanager.data.main.network.NetworkShare
+import app.filemanager.data.main.network.FtpDriveExtras
+import app.filemanager.data.main.network.NetworkDriveExtras
+import app.filemanager.data.main.network.SftpDriveExtras
+import app.filemanager.data.main.network.SmbDriveExtras
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.screen.network.form.NetworkFtpForm
 import app.filemanager.ui.screen.network.form.NetworkShareForm
+import app.filemanager.ui.screen.network.form.NetworkSftpForm
+import app.filemanager.ui.screen.network.form.NetworkSmbForm
 import app.filemanager.ui.screen.network.form.NetworkStandardForm
 import app.filemanager.ui.state.main.NetworkState
+import app.filemanager.utils.parseNetworkAddress
 import app.filemanager.utils.parseShareNetworkLink
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import androidx.compose.runtime.rememberCoroutineScope
 import app.filemanager.ui.components.grid.GridListFabPadding
@@ -47,8 +68,13 @@ class NetworkAddEntryScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val networkState = koinInject<NetworkState>()
         val scope = rememberCoroutineScope()
+        val snackbarHostState = remember { SnackbarHostState() }
 
-        var protocol by remember { mutableStateOf(NetworkAddProtocol.FTP) }
+        val isWebPlatform = remember { PlatformType == DeviceType.JS }
+        val initialProtocol = remember {
+            if (isWebPlatform) NetworkAddProtocol.Share else NetworkAddProtocol.FTP
+        }
+        var protocol by remember { mutableStateOf(initialProtocol) }
         val protocolOptions = remember { NetworkAddProtocol.entries.map { item -> item.label } }
 
         var networkName by remember { mutableStateOf("") }
@@ -56,18 +82,40 @@ class NetworkAddEntryScreen : Screen {
         var networkUsername by remember { mutableStateOf("") }
         var networkPassword by remember { mutableStateOf("") }
         var networkPathSeparator by remember { mutableStateOf("/") }
+        var smbPathSeparator by remember { mutableStateOf("\\") }
+
+        var ftpPassiveMode by remember { mutableStateOf(true) }
+        var ftpFtpsEnabled by remember { mutableStateOf(false) }
+
+        var sftpPrivateKey by remember { mutableStateOf("") }
+        var sftpKnownHosts by remember { mutableStateOf("") }
+
+        var smbShareName by remember { mutableStateOf("") }
+        var smbDomain by remember { mutableStateOf("") }
 
         var shareName by remember { mutableStateOf("") }
         var shareAddress by remember { mutableStateOf("") }
         var sharePassword by remember { mutableStateOf("") }
 
         var saveToDatabase by remember { mutableStateOf(true) }
+        var isTesting by remember { mutableStateOf(false) }
 
         val nameError = networkName.isBlank()
-        val hostError = networkHost.isBlank()
+        val hostEmpty = networkHost.isBlank()
+        val smbShareError = smbShareName.isBlank()
+        val hostError = hostEmpty
 
         val parsedShare = remember(shareAddress, protocol) {
             parseShareNetworkLink(shareAddress, protocol.port)
+        }
+        val ftpParsedHost = remember(networkHost, protocol) {
+            if (protocol == NetworkAddProtocol.FTP) parseNetworkAddress(networkHost, 21) else null
+        }
+        val sftpParsedHost = remember(networkHost, protocol) {
+            if (protocol == NetworkAddProtocol.SFTP) parseNetworkAddress(networkHost, 22) else null
+        }
+        val smbParsedHost = remember(networkHost, protocol) {
+            if (protocol == NetworkAddProtocol.SMB) parseNetworkAddress(networkHost, 445) else null
         }
         val shareError = shareAddress.isBlank() || parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
@@ -75,6 +123,261 @@ class NetworkAddEntryScreen : Screen {
             shareAddress.isBlank() -> "链接地址不能为空"
             parsedShare == null -> "链接地址格式错误"
             else -> ""
+        }
+        val ftpHostError = hostEmpty || ftpParsedHost == null
+        val sftpHostError = hostEmpty || sftpParsedHost == null
+        val smbHostError = hostEmpty || smbParsedHost == null
+        val ftpHostErrorMessage = when {
+            hostEmpty -> "链接地址不能为空"
+            ftpParsedHost == null -> "链接地址格式错误"
+            else -> ""
+        }
+        val sftpHostErrorMessage = when {
+            hostEmpty -> "链接地址不能为空"
+            sftpParsedHost == null -> "链接地址格式错误"
+            else -> ""
+        }
+        val smbHostErrorMessage = when {
+            hostEmpty -> "链接地址不能为空"
+            smbParsedHost == null -> "链接地址格式错误"
+            else -> ""
+        }
+        val protocolSupported = !isWebPlatform || protocol.isWebSupported
+        val canSave = protocolSupported && when (protocol) {
+            NetworkAddProtocol.Share -> !shareError && shareAddress.isNotBlank()
+            NetworkAddProtocol.FTP -> !(nameError || ftpHostError)
+            NetworkAddProtocol.SFTP -> !(nameError || sftpHostError)
+            NetworkAddProtocol.SMB -> !(nameError || smbHostError || smbShareError)
+            NetworkAddProtocol.WebDav -> !(nameError || hostEmpty)
+        }
+        val canTest = protocolSupported && when (protocol) {
+            NetworkAddProtocol.Share -> !shareError
+            NetworkAddProtocol.FTP -> !ftpHostError
+            NetworkAddProtocol.SFTP -> !sftpHostError
+            NetworkAddProtocol.SMB -> !(smbHostError || smbShareError)
+            NetworkAddProtocol.WebDav -> !hostEmpty
+        }
+        val showWebUnsupportedHint = isWebPlatform
+        val fabContainerColor = if (canSave) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        }
+        val fabContentColor = if (canSave) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+        val testContainerColor = if (canTest) {
+            MaterialTheme.colorScheme.secondary
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        }
+        val testContentColor = if (canTest) {
+            MaterialTheme.colorScheme.onSecondary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+
+        val handleSaveClick: () -> Unit = save@{
+            if (!canSave) return@save
+            when (protocol) {
+                NetworkAddProtocol.Share -> {
+                    val link = parsedShare ?: return@save
+                    val resolvedName = shareName.trim().ifBlank { link.hostLabel }
+                    val resolvedPassword = sharePassword.trim().ifBlank { link.password.orEmpty() }
+                    val shareNetwork = NetworkShare(
+                        name = resolvedName,
+                        baseUrl = link.baseUrl,
+                        password = resolvedPassword
+                    )
+                    scope.launch {
+                        networkState.addNetwork(shareNetwork, saveToDatabase)
+                        navigator.pop()
+                    }
+                }
+
+                NetworkAddProtocol.FTP -> {
+                    val parsedHost = ftpParsedHost ?: return@save
+                    if (nameError || ftpHostError) return@save
+                    val separator = networkPathSeparator.ifBlank { "/" }
+                    val network = Network(
+                        name = networkName.trim(),
+                        pathSeparator = separator,
+                        protocol = NetworkProtocol.FTP.name,
+                        host = parsedHost.normalizedHost,
+                        username = networkUsername.trim(),
+                        password = networkPassword,
+                        extras = NetworkDriveExtras(
+                            ftp = FtpDriveExtras(
+                                passiveMode = ftpPassiveMode,
+                                ftpsEnabled = ftpFtpsEnabled
+                            )
+                        )
+                    )
+                    scope.launch {
+                        networkState.addNetwork(network, saveToDatabase)
+                        navigator.pop()
+                    }
+                }
+
+                NetworkAddProtocol.SFTP -> {
+                    val parsedHost = sftpParsedHost ?: return@save
+                    if (nameError || sftpHostError) return@save
+                    val separator = networkPathSeparator.ifBlank { "/" }
+                    val network = Network(
+                        name = networkName.trim(),
+                        pathSeparator = separator,
+                        protocol = NetworkProtocol.SFTP.name,
+                        host = parsedHost.normalizedHost,
+                        username = networkUsername.trim(),
+                        password = networkPassword,
+                        extras = NetworkDriveExtras(
+                            sftp = SftpDriveExtras(
+                                privateKey = sftpPrivateKey,
+                                knownHosts = sftpKnownHosts
+                            )
+                        )
+                    )
+                    scope.launch {
+                        networkState.addNetwork(network, saveToDatabase)
+                        navigator.pop()
+                    }
+                }
+
+                NetworkAddProtocol.SMB -> {
+                    val parsedHost = smbParsedHost ?: return@save
+                    if (nameError || smbHostError || smbShareError) return@save
+                    val separator = smbPathSeparator.ifBlank { "\\" }
+                    val network = Network(
+                        name = networkName.trim(),
+                        pathSeparator = separator,
+                        protocol = NetworkProtocol.SMB.name,
+                        host = parsedHost.normalizedHost,
+                        username = networkUsername.trim(),
+                        password = networkPassword,
+                        extras = NetworkDriveExtras(
+                            smb = SmbDriveExtras(
+                                share = smbShareName.trim(),
+                                domain = smbDomain.trim()
+                            )
+                        )
+                    )
+                    scope.launch {
+                        networkState.addNetwork(network, saveToDatabase)
+                        navigator.pop()
+                    }
+                }
+
+                NetworkAddProtocol.WebDav -> {
+                    if (nameError || hostError) return@save
+                    val separator = networkPathSeparator.ifBlank { "/" }
+                    val network = Network(
+                        name = networkName.trim(),
+                        pathSeparator = separator,
+                        protocol = NetworkProtocol.WebDav.name,
+                        host = networkHost.trim(),
+                        username = networkUsername.trim(),
+                        password = networkPassword
+                    )
+                    scope.launch {
+                        networkState.addNetwork(network, saveToDatabase)
+                        navigator.pop()
+                    }
+                }
+            }
+        }
+
+        val handleTestClick: () -> Unit = test@{
+            if (!canTest || isTesting) return@test
+            val testNetwork = when (protocol) {
+                NetworkAddProtocol.Share -> {
+                    val link = parsedShare ?: return@test
+                    NetworkShare(
+                        name = shareName.trim().ifBlank { "临时连接" },
+                        baseUrl = link.baseUrl,
+                        password = sharePassword.trim().ifBlank { link.password.orEmpty() }
+                    )
+                }
+                NetworkAddProtocol.FTP -> {
+                    val parsedHost = ftpParsedHost ?: return@test
+                    Network(
+                        name = networkName.trim().ifBlank { "临时连接" },
+                        pathSeparator = networkPathSeparator.ifBlank { "/" },
+                        protocol = NetworkProtocol.FTP.name,
+                        host = parsedHost.normalizedHost,
+                        username = networkUsername.trim(),
+                        password = networkPassword,
+                        extras = NetworkDriveExtras(
+                            ftp = FtpDriveExtras(
+                                passiveMode = ftpPassiveMode,
+                                ftpsEnabled = ftpFtpsEnabled
+                            )
+                        )
+                    )
+                }
+                NetworkAddProtocol.SFTP -> {
+                    val parsedHost = sftpParsedHost ?: return@test
+                    Network(
+                        name = networkName.trim().ifBlank { "临时连接" },
+                        pathSeparator = networkPathSeparator.ifBlank { "/" },
+                        protocol = NetworkProtocol.SFTP.name,
+                        host = parsedHost.normalizedHost,
+                        username = networkUsername.trim(),
+                        password = networkPassword,
+                        extras = NetworkDriveExtras(
+                            sftp = SftpDriveExtras(
+                                privateKey = sftpPrivateKey,
+                                knownHosts = sftpKnownHosts
+                            )
+                        )
+                    )
+                }
+                NetworkAddProtocol.SMB -> {
+                    val parsedHost = smbParsedHost ?: return@test
+                    Network(
+                        name = networkName.trim().ifBlank { "临时连接" },
+                        pathSeparator = smbPathSeparator.ifBlank { "\\" },
+                        protocol = NetworkProtocol.SMB.name,
+                        host = parsedHost.normalizedHost,
+                        username = networkUsername.trim(),
+                        password = networkPassword,
+                        extras = NetworkDriveExtras(
+                            smb = SmbDriveExtras(
+                                share = smbShareName.trim(),
+                                domain = smbDomain.trim()
+                            )
+                        )
+                    )
+                }
+                NetworkAddProtocol.WebDav -> {
+                    Network(
+                        name = networkName.trim().ifBlank { "临时连接" },
+                        pathSeparator = networkPathSeparator.ifBlank { "/" },
+                        protocol = NetworkProtocol.WebDav.name,
+                        host = networkHost.trim(),
+                        username = networkUsername.trim(),
+                        password = networkPassword
+                    )
+                }
+            }
+            scope.launch {
+                isTesting = true
+                val rootPath = testNetwork.getRootPaths().firstOrNull()?.path
+                    ?: testNetwork.pathSeparator
+                val result = withContext(Dispatchers.Default) {
+                    testNetwork.getList(rootPath)
+                }
+                testNetwork.disconnect()
+                val message = if (result.isSuccess) {
+                    "连接成功"
+                } else {
+                    val reason = result.exceptionOrNull()?.message?.ifBlank { null }
+                    reason?.let { "连接失败：$it" } ?: "连接失败"
+                }
+                snackbarHostState.showSnackbar(message)
+                isTesting = false
+            }
         }
 
         AppScaffold(
@@ -88,46 +391,36 @@ class NetworkAddEntryScreen : Screen {
                     }
                 )
             },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        when (protocol) {
-                            NetworkAddProtocol.Share -> {
-                                val link = parsedShare ?: return@ExtendedFloatingActionButton
-                                val resolvedName = shareName.trim().ifBlank { link.hostLabel }
-                                val resolvedPassword = sharePassword.trim().ifBlank { link.password.orEmpty() }
-                                val shareNetwork = NetworkShare(
-                                    name = resolvedName,
-                                    baseUrl = link.baseUrl,
-                                    password = resolvedPassword
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(8.dp)
+                ) {
+                    FloatingActionButton(
+                        onClick = handleSaveClick,
+                        containerColor = fabContainerColor,
+                        contentColor = fabContentColor
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "保存")
+                    }
+                    ExtendedFloatingActionButton(
+                        onClick = handleTestClick,
+                        icon = {
+                            if (isTesting) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.padding(2.dp).size(18.dp),
+                                    strokeWidth = 2.dp
                                 )
-                                scope.launch {
-                                    networkState.addNetwork(shareNetwork, saveToDatabase)
-                                }
-                                navigator.pop()
+                            } else {
+                                Icon(Icons.Default.Link, contentDescription = null)
                             }
-
-                            else -> {
-                                if (nameError || hostError) return@ExtendedFloatingActionButton
-                                val separator = networkPathSeparator.ifBlank { "/" }
-                                val network = Network(
-                                    name = networkName.trim(),
-                                    pathSeparator = separator,
-                                    protocol = protocol.protocol?.name.orEmpty(),
-                                    host = networkHost.trim(),
-                                    username = networkUsername.trim(),
-                                    password = networkPassword
-                                )
-                                scope.launch {
-                                    networkState.addNetwork(network, saveToDatabase)
-                                }
-                                navigator.pop()
-                            }
-                        }
-                    },
-                    icon = { Icon(Icons.Default.Done, contentDescription = null) },
-                    text = { Text("保存") }
-                )
+                        },
+                        text = { Text(if (isTesting) "测试中…" else "测试连接") },
+                        containerColor = testContainerColor,
+                        contentColor = testContentColor
+                    )
+                }
             },
         ) { padding ->
             GridList(
@@ -146,8 +439,27 @@ class NetworkAddEntryScreen : Screen {
                         readOnly = true,
                         onValueChange = { label -> protocol = NetworkAddProtocol.fromLabel(label) },
                         label = { Text("协议") },
+                        optionEnabled = { label ->
+                            !isWebPlatform || NetworkAddProtocol.fromLabel(label).isWebSupported
+                        },
+                        optionContent = { label ->
+                            val option = NetworkAddProtocol.fromLabel(label)
+                            if (isWebPlatform && !option.isWebSupported) {
+                                Text("${option.label}（不支持）")
+                            } else {
+                                Text(option.label)
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+                if (showWebUnsupportedHint) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = "Web 平台暂不支持 FTP / SFTP / SMB",
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
+                        )
+                    }
                 }
 
                 when (protocol) {
@@ -169,7 +481,83 @@ class NetworkAddEntryScreen : Screen {
                         )
                     }
 
-                    else -> {
+                    NetworkAddProtocol.FTP -> {
+                        val resolvedAddress = ftpParsedHost?.displayAddress.orEmpty()
+                        NetworkFtpForm(
+                            name = networkName,
+                            onNameChange = { networkName = it },
+                            nameError = nameError,
+                            host = networkHost,
+                            onHostChange = { networkHost = it },
+                            hostError = ftpHostError,
+                            hostErrorMessage = ftpHostErrorMessage,
+                            resolvedBaseUrl = resolvedAddress,
+                            username = networkUsername,
+                            onUsernameChange = { networkUsername = it },
+                            password = networkPassword,
+                            onPasswordChange = { networkPassword = it },
+                            pathSeparator = networkPathSeparator,
+                            onPathSeparatorChange = { networkPathSeparator = it },
+                            pathSeparatorHint = null,
+                            passiveMode = ftpPassiveMode,
+                            onPassiveModeChange = { ftpPassiveMode = it },
+                            ftpsEnabled = ftpFtpsEnabled,
+                            onFtpsEnabledChange = { ftpFtpsEnabled = it }
+                        )
+                    }
+
+                    NetworkAddProtocol.SFTP -> {
+                        val resolvedAddress = sftpParsedHost?.displayAddress.orEmpty()
+                        NetworkSftpForm(
+                            name = networkName,
+                            onNameChange = { networkName = it },
+                            nameError = nameError,
+                            host = networkHost,
+                            onHostChange = { networkHost = it },
+                            hostError = sftpHostError,
+                            hostErrorMessage = sftpHostErrorMessage,
+                            resolvedBaseUrl = resolvedAddress,
+                            username = networkUsername,
+                            onUsernameChange = { networkUsername = it },
+                            password = networkPassword,
+                            onPasswordChange = { networkPassword = it },
+                            pathSeparator = networkPathSeparator,
+                            onPathSeparatorChange = { networkPathSeparator = it },
+                            pathSeparatorHint = null,
+                            privateKey = sftpPrivateKey,
+                            onPrivateKeyChange = { sftpPrivateKey = it },
+                            knownHosts = sftpKnownHosts,
+                            onKnownHostsChange = { sftpKnownHosts = it }
+                        )
+                    }
+
+                    NetworkAddProtocol.SMB -> {
+                        val resolvedAddress = smbParsedHost?.displayAddress.orEmpty()
+                        NetworkSmbForm(
+                            name = networkName,
+                            onNameChange = { networkName = it },
+                            nameError = nameError,
+                            host = networkHost,
+                            onHostChange = { networkHost = it },
+                            hostError = smbHostError,
+                            hostErrorMessage = smbHostErrorMessage,
+                            resolvedBaseUrl = resolvedAddress,
+                            username = networkUsername,
+                            onUsernameChange = { networkUsername = it },
+                            password = networkPassword,
+                            onPasswordChange = { networkPassword = it },
+                            pathSeparator = smbPathSeparator,
+                            onPathSeparatorChange = { smbPathSeparator = it },
+                            pathSeparatorHint = "默认 \\\\",
+                            shareName = smbShareName,
+                            onShareNameChange = { smbShareName = it },
+                            shareNameError = smbShareError,
+                            domain = smbDomain,
+                            onDomainChange = { smbDomain = it }
+                        )
+                    }
+
+                    NetworkAddProtocol.WebDav -> {
                         NetworkStandardForm(
                             name = networkName,
                             onNameChange = { networkName = it },
@@ -183,7 +571,7 @@ class NetworkAddEntryScreen : Screen {
                             onPasswordChange = { networkPassword = it },
                             pathSeparator = networkPathSeparator,
                             onPathSeparatorChange = { networkPathSeparator = it },
-                            showPathSeparatorHint = false
+                            pathSeparatorHint = null
                         )
                     }
                 }
@@ -205,11 +593,17 @@ class NetworkAddEntryScreen : Screen {
     }
 }
 
-private enum class NetworkAddProtocol(val label: String, val protocol: NetworkProtocol?, val port: Int?) {
-    FTP("FTP", NetworkProtocol.FTP, 21),
-    SFTP("SFTP", NetworkProtocol.SFTP, 22),
-    WebDav("WebDav", NetworkProtocol.WebDav, 80),
-    Share("链接分享", null, 1204);
+private enum class NetworkAddProtocol(
+    val label: String,
+    val protocol: NetworkProtocol?,
+    val port: Int?,
+    val isWebSupported: Boolean,
+) {
+    FTP("FTP", NetworkProtocol.FTP, 21, false),
+    SFTP("SFTP", NetworkProtocol.SFTP, 22, false),
+    SMB("SMB", NetworkProtocol.SMB, 445, false),
+    WebDav("WebDav", NetworkProtocol.WebDav, 80, true),
+    Share("链接分享", null, 1204, true);
 
     companion object {
         fun fromLabel(label: String): NetworkAddProtocol {

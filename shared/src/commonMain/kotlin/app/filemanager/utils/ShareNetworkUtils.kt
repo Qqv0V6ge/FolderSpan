@@ -8,6 +8,12 @@ data class ShareNetworkLink(
     val hostLabel: String,
 )
 
+data class NetworkAddress(
+    val normalizedHost: String,
+    val displayAddress: String,
+    val hostLabel: String,
+)
+
 fun parseShareNetworkLink(input: String, defaultPort: Int? = null): ShareNetworkLink? {
     val trimmed = input.trim()
     if (trimmed.isEmpty()) return null
@@ -46,4 +52,77 @@ fun parseShareNetworkLink(input: String, defaultPort: Int? = null): ShareNetwork
         password = password,
         hostLabel = hostLabel,
     )
+}
+
+fun parseNetworkAddress(input: String, defaultPort: Int? = null): NetworkAddress? {
+    val trimmed = input.trim()
+    if (trimmed.isEmpty()) return null
+
+    val withoutFragment = trimmed.substringBefore("#")
+    val withoutQuery = withoutFragment.substringBefore("?")
+
+    val uncPrefix = "\\\\"
+    if (withoutQuery.startsWith(uncPrefix)) {
+        val hostPart = withoutQuery.removePrefix(uncPrefix)
+            .substringBefore("\\")
+            .substringBefore("/")
+        val normalized = normalizeHostPort(hostPart, defaultPort) ?: return null
+        return NetworkAddress(
+            normalizedHost = normalized,
+            displayAddress = normalized,
+            hostLabel = normalized,
+        )
+    }
+
+    val schemeIndex = withoutQuery.indexOf("://")
+    if (schemeIndex > 0) {
+        val scheme = withoutQuery.substring(0, schemeIndex)
+        val remainder = withoutQuery.substring(schemeIndex + 3)
+        val hostPart = remainder.substringBefore("/").substringBefore("\\")
+        val normalized = normalizeHostPort(hostPart, defaultPort) ?: return null
+        return NetworkAddress(
+            normalizedHost = normalized,
+            displayAddress = "$scheme://$normalized",
+            hostLabel = normalized,
+        )
+    }
+
+    val hostPart = withoutQuery.substringBefore("/").substringBefore("\\")
+    val normalized = normalizeHostPort(hostPart, defaultPort) ?: return null
+    return NetworkAddress(
+        normalizedHost = normalized,
+        displayAddress = normalized,
+        hostLabel = normalized,
+    )
+}
+
+private fun normalizeHostPort(hostPart: String, defaultPort: Int? = null): String? {
+    val trimmedHost = hostPart.trim()
+    if (trimmedHost.isEmpty()) return null
+
+    val invalidPort = hasInvalidPortSuffix(trimmedHost)
+    if (invalidPort) return null
+
+    val parsed = NetworkHostUtils.splitHostPort(trimmedHost)
+    val resolvedPort = parsed.port ?: defaultPort
+    return NetworkHostUtils.combineHostPort(parsed.host, resolvedPort)
+}
+
+private fun hasInvalidPortSuffix(value: String): Boolean {
+    if (value.startsWith("[")) {
+        val end = value.indexOf(']')
+        if (end < 0) return false
+        val portPart = if (end + 1 < value.length && value[end + 1] == ':') {
+            value.substring(end + 2)
+        } else {
+            ""
+        }
+        return portPart.isNotEmpty() && portPart.toIntOrNull() == null
+    }
+    val lastColon = value.lastIndexOf(':')
+    if (lastColon <= 0) return false
+    val isIpv6 = value.count { it == ':' } > 1
+    if (isIpv6) return false
+    val portPart = value.substring(lastColon + 1)
+    return portPart.isNotEmpty() && portPart.toIntOrNull() == null
 }

@@ -1,0 +1,15 @@
+package app.filemanager.data.main.network
+
+import app.filemanager.data.main.Network
+import app.filemanager.data.main.NetworkProtocol
+
+actual object NetworkClientFactory {
+    actual fun create(network: Network): NetworkClient {
+        return when (network.protocol) {
+            NetworkProtocol.FTP.name -> FtpNetworkClient(network)
+            NetworkProtocol.SFTP.name -> SftpNetworkClient(network)
+            NetworkProtocol.SMB.name -> SmbNetworkClient(network)
+            else -> UnsupportedNetworkClient("${network.protocol} 暂不支持")
+        }
+    }
+}

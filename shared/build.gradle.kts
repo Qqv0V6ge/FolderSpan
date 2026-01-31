@@ -51,22 +51,28 @@ kotlin {
             jvmTarget.set(JvmTarget.JVM_11)
         }
     }
-    
+
     val iosArm64Target = iosArm64()
     val iosSimulatorArm64Target = iosSimulatorArm64()
 
     listOf(iosArm64Target, iosSimulatorArm64Target).forEach { iosTarget ->
         iosTarget.binaries.all {
-            linkerOpts("-lsqlite3")
+            linkerOpts("-lsqlite3", "-lcurl", "-lssh2", "-lsmb2")
+        }
+        iosTarget.compilations.getByName("main").cinterops {
+            val base = project.file("src/iosMain/cinterop")
+            val libcurl by creating { defFile(base.resolve("libcurl.def")) }
+            val libssh2 by creating { defFile(base.resolve("libssh2.def")) }
+            val libsmb2 by creating { defFile(base.resolve("libsmb2.def")) }
         }
     }
 
     jvm()
-    
+
     js {
         browser()
     }
-    
+
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         browser()
@@ -74,7 +80,7 @@ kotlin {
             freeCompilerArgs.add("-Xwasm-use-new-exception-proposal")
         }
     }
-    
+
     sourceSets {
         val commonMain = getByName("commonMain")
         val androidMain = getByName("androidMain")
@@ -82,6 +88,9 @@ kotlin {
         val jsMain = getByName("jsMain")
         val wasmJsMain = getByName("wasmJsMain")
         val iosMain = maybeCreate("iosMain")
+        val jvmAndAndroidMain = maybeCreate("jvmAndAndroidMain").apply {
+            dependsOn(commonMain)
+        }
 //        val iosX64Main = getByName("iosX64Main")
         val iosArm64Main = getByName("iosArm64Main")
         val iosSimulatorArm64Main = getByName("iosSimulatorArm64Main")
@@ -94,8 +103,10 @@ kotlin {
         }
 
         androidMain.dependsOn(nonJvmMain)
+        androidMain.dependsOn(jvmAndAndroidMain)
         androidMain.dependsOn(serverRouteMain)
         jvmMain.dependsOn(serverRouteMain)
+        jvmMain.dependsOn(jvmAndAndroidMain)
         iosMain.dependsOn(nonJvmMain)
         iosMain.dependsOn(serverRouteMain)
         jsMain.dependsOn(nonJvmMain)
@@ -147,6 +158,12 @@ kotlin {
             implementation(libs.reorderable)
             implementation(libs.material.kolor)
 
+        }
+        jvmAndAndroidMain.dependencies {
+            implementation(libs.commons.net)
+            implementation(libs.apache.sshd.core)
+            implementation(libs.apache.sshd.sftp)
+            implementation(libs.smbj)
         }
         nonJvmMain.dependencies {
             implementation(libs.webrtc.kmp)
