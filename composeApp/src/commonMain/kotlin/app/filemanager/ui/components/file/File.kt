@@ -15,12 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.main.DiskBase
-import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.getFileFilterType
 import app.filemanager.data.file.toIcon
+import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.db.FileFavorite
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.getFilterByExtension
@@ -35,8 +34,8 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
 import org.jetbrains.compose.ui.tooling.preview.Preview
+import org.koin.compose.koinInject
 
 
 @Composable
@@ -86,12 +85,15 @@ fun FileCard(
                     Spacer(Modifier.width(12.dp))
                 }
 
-                if (file.isDirectory) {
-                    Text("${file.size}项", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Text(file.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
+                if (file.size >= 0) {
+                    if (file.isDirectory) {
+                        Text("${file.size}项", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text(file.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
+                    }
+
+                    Spacer(Modifier.width(8.dp))
                 }
-                Spacer(Modifier.width(8.dp))
                 Text(
                     file.createdDate.timestampToSyncDate(),
                     style = MaterialTheme.typography.bodySmall,
@@ -161,12 +163,15 @@ fun FileFavoriteCard(
 //                Spacer(Modifier.width(8.dp))
 //                Text(favorite.userGroup, style = MaterialTheme.typography.bodySmall)
 //                Spacer(Modifier.width(8.dp))
-                if (favorite.isDirectory) {
-                    Text("${favorite.size}项", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    Text(favorite.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
+                if (favorite.size >= 0) {
+                    if (favorite.isDirectory) {
+                        Text("${favorite.size}项", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text(favorite.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
+                    }
+
+                    Spacer(Modifier.width(8.dp))
                 }
-                Spacer(Modifier.width(8.dp))
                 Text(favorite.createdDate.timestampToSyncDate(), style = MaterialTheme.typography.bodySmall)
             }
         },
