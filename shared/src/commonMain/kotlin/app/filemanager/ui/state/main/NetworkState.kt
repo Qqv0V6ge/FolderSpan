@@ -7,6 +7,7 @@ import app.filemanager.data.main.network.NetworkEntry
 import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.SymmetricCrypto
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneAwait
@@ -54,11 +55,12 @@ class NetworkState(private val database: FileManagerDatabase) {
         if (saved.isEmpty()) return
         val newItems = saved.map { item ->
             val extras = decodeExtras(item.extras)
+            val password = decodePassword(item.password)
             val network = if (item.protocol == NetworkShare.PROTOCOL) {
                 NetworkShare(
                     name = item.name,
                     baseUrl = item.host,
-                    password = item.password,
+                    password = password,
                     pathSeparator = item.pathSeparator.ifBlank { "/" },
                     username = item.username,
                     pinned = item.pinned != 0L,
@@ -70,7 +72,7 @@ class NetworkState(private val database: FileManagerDatabase) {
                     protocol = item.protocol,
                     host = item.host,
                     username = item.username,
-                    password = item.password,
+                    password = password,
                     pinned = item.pinned != 0L,
                     extras = extras
                 )
@@ -149,7 +151,7 @@ class NetworkState(private val database: FileManagerDatabase) {
                         protocol = network.protocol,
                         host = network.host,
                         username = network.username,
-                        password = network.password,
+                        password = encodePassword(network.password),
                         pathSeparator = network.pathSeparator,
                         pinned = if (network.pinned) 1L else 0L,
                         extras = encodeExtras(network),
@@ -173,7 +175,7 @@ class NetworkState(private val database: FileManagerDatabase) {
                     protocol = network.protocol,
                     host = network.host,
                     username = network.username,
-                    password = network.password,
+                    password = encodePassword(network.password),
                     pathSeparator = network.pathSeparator,
                     pinned = if (network.pinned) 1L else 0L,
                     extras = encodeExtras(network)
@@ -202,17 +204,25 @@ class NetworkState(private val database: FileManagerDatabase) {
         return if (extras == NetworkDriveExtras()) {
             ByteArray(0)
         } else {
-            ProtoBuf.encodeToByteArray(NetworkDriveExtras.serializer(), extras)
+            val plain = ProtoBuf.encodeToByteArray(NetworkDriveExtras.serializer(), extras)
+            SymmetricCrypto.encrypt(plain)
         }
     }
 
     @OptIn(ExperimentalSerializationApi::class)
     private fun decodeExtras(bytes: ByteArray): NetworkDriveExtras {
         if (bytes.isEmpty()) return NetworkDriveExtras()
-        return runCatching {
-            ProtoBuf.decodeFromByteArray(NetworkDriveExtras.serializer(), bytes)
-        }.getOrElse {
-            NetworkDriveExtras()
-        }
+        val decrypted = SymmetricCrypto.decrypt(bytes)
+        return ProtoBuf.decodeFromByteArray(NetworkDriveExtras.serializer(), decrypted)
+    }
+
+    private fun encodePassword(password: String): String {
+        if (password.isBlank()) return ""
+        return SymmetricCrypto.encrypt(password)
+    }
+
+    private fun decodePassword(password: String): String {
+        if (password.isBlank()) return ""
+        return SymmetricCrypto.decrypt(password)
     }
 }

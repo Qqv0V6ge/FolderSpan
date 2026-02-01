@@ -12,9 +12,12 @@ import app.filemanager.data.main.network.FtpDriveExtras
 import app.filemanager.data.main.network.NetworkDriveExtras
 import app.filemanager.data.main.network.SftpDriveExtras
 import app.filemanager.db.*
+import app.filemanager.createSettings
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.utils.DatabaseReady
+import app.filemanager.utils.SettingsUtils
+import app.filemanager.utils.SymmetricCrypto
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import kotlinx.coroutines.runBlocking
@@ -32,7 +35,7 @@ class NetworkStateTest {
             protocol = "FTP",
             host = "127.0.0.1:21",
             username = "user",
-            password = "pass",
+            password = encryptPassword("pass"),
             pathSeparator = "/",
             pinned = 0L,
             extras = encodeExtras(
@@ -201,19 +204,29 @@ class NetworkStateTest {
         val saved = database.networkDriveQueries.selectAll().executeAsListAwait()
         assertEquals(1, saved.size)
         assertEquals("New", saved.single().name)
-        assertEquals("10.0.0.6", saved.single().host)
+        assertEquals("10.0.0.6:21", saved.single().host)
         assertEquals("user6", saved.single().username)
-        assertEquals("pass6", saved.single().password)
+        assertEquals("pass6", decryptPassword(saved.single().password))
         assertEquals("New", state.entries.single().network.name)
     }
 }
 
 @OptIn(ExperimentalSerializationApi::class)
 private fun encodeExtras(extras: NetworkDriveExtras): ByteArray {
-    return ProtoBuf.encodeToByteArray(NetworkDriveExtras.serializer(), extras)
+    val plain = ProtoBuf.encodeToByteArray(NetworkDriveExtras.serializer(), extras)
+    return SymmetricCrypto.encrypt(plain)
+}
+
+private fun encryptPassword(password: String): String {
+    return SymmetricCrypto.encrypt(password)
+}
+
+private fun decryptPassword(password: String): String {
+    return SymmetricCrypto.decrypt(password)
 }
 
 private fun createInMemoryDatabase(): FileManagerDatabase {
+    SettingsUtils.init(createSettings())
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
     FileManagerDatabase.Schema.create(driver)
     DatabaseReady.markReady()
