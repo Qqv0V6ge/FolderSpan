@@ -24,7 +24,7 @@ import io.ktor.http.Url
 import io.ktor.http.decodeURLPart
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
-import kotlinx.datetime.Instant
+import kotlin.time.Instant
 
 internal class WebDavNetworkClient(
     private val network: Network,
@@ -286,7 +286,7 @@ internal class WebDavNetworkClient(
         val basePath = baseUrl.encodedPath.trimEnd('/')
         val combinedPath = when {
             basePath.isBlank() || basePath == "/" -> encodedPath
-            encodedPath == "/" -> basePath + "/"
+            encodedPath == "/" -> "$basePath/"
             else -> basePath + encodedPath
         }
         val base = baseUrlString(baseUrl)
@@ -353,7 +353,7 @@ internal class WebDavNetworkClient(
                 name = name,
                 path = displayPath,
                 isDirectory = isDirectory,
-                size = if (isDirectory) 0L else size,
+                size = if (isDirectory) -1 else size,
                 createdDate = createdDate,
                 updatedDate = if (updatedDate != 0L) updatedDate else createdDate,
                 isHidden = name.startsWith(".")
@@ -408,8 +408,8 @@ internal class WebDavNetworkClient(
 
     private fun extractTagValue(xml: String, tag: String): String? {
         val escaped = Regex.escape(tag)
-        val pattern = "<\\s*(?:\\w+:)?$escaped\\b[^>]*>(.*?)</\\s*(?:\\w+:)?$escaped\\b>"
-        return pattern.toRegex(setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        val pattern = "(?is)<\\s*(?:\\w+:)?$escaped\\b[^>]*>(.*?)</\\s*(?:\\w+:)?$escaped\\b>"
+        return pattern.toRegex()
             .find(xml)
             ?.groupValues
             ?.getOrNull(1)
@@ -433,9 +433,8 @@ internal class WebDavNetworkClient(
     }
 
     private companion object {
-        private const val PROPFIND_BODY = """
-<?xml version=\"1.0\" encoding=\"utf-8\"?>
-<d:propfind xmlns:d=\"DAV:\">
+        private const val PROPFIND_BODY = """<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:">
   <d:prop>
     <d:displayname />
     <d:resourcetype />
@@ -446,8 +445,7 @@ internal class WebDavNetworkClient(
 </d:propfind>
 """
         private val RESPONSE_REGEX = Regex(
-            "<\\s*(?:\\w+:)?response\\b[^>]*>(.*?)</\\s*(?:\\w+:)?response\\b>",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+            "(?is)<\\s*(?:\\w+:)?response\\b[^>]*>(.*?)</\\s*(?:\\w+:)?response\\b>"
         )
         private val COLLECTION_REGEX = Regex(
             "<\\s*(?:\\w+:)?collection\\b",
