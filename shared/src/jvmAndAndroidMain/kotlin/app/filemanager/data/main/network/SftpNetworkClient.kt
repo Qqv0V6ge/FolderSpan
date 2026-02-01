@@ -4,23 +4,23 @@ import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import org.apache.sshd.client.SshClient
 import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier
-import org.apache.sshd.client.keyverifier.KnownHostsServerKeyVerifier
-import org.apache.sshd.common.keyprovider.FileKeyPairProvider
+import org.apache.sshd.client.keyverifier.ServerKeyVerifier
+import org.apache.sshd.client.config.hosts.KnownHostEntry
+import org.apache.sshd.common.NamedResource
+import org.apache.sshd.common.config.keys.KeyUtils
 import org.apache.sshd.sftp.client.SftpClient
 import org.apache.sshd.sftp.client.SftpClientFactory
+import org.apache.sshd.common.util.security.SecurityUtils
+import java.io.ByteArrayInputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.nio.file.Files
-import java.nio.file.Path
-import kotlin.io.path.writeText
+import kotlin.time.Instant
 
 internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     private fun <T> withClient(block: (SftpClient) -> T): Result<T> {
         val client = SshClient.setUpDefaultClient()
         var session: org.apache.sshd.client.session.ClientSession? = null
         var sftp: SftpClient? = null
-        var knownHostsPath: Path? = null
-        var privateKeyPath: Path? = null
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 22)
         val host = resolved.host
         val port = resolved.port ?: 22
@@ -31,12 +31,13 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         return try {
             client.start()
             if (sftpExtras.knownHosts.isNotBlank()) {
-                knownHostsPath = Files.createTempFile("known_hosts", ".tmp")
-                knownHostsPath!!.writeText(sftpExtras.knownHosts)
-                client.serverKeyVerifier = KnownHostsServerKeyVerifier(
-                    AcceptAllServerKeyVerifier.INSTANCE,
-                    knownHostsPath
-                )
+                val entries = loadKnownHostEntries(sftpExtras.knownHosts)
+                if (entries.isNotEmpty()) {
+                    client.serverKeyVerifier = buildKnownHostsVerifier(entries, host, port)
+                } else {
+                    LogKit.w("SFTP known_hosts 解析失败，回退为接受所有主机")
+                    client.serverKeyVerifier = AcceptAllServerKeyVerifier.INSTANCE
+                }
             } else {
                 client.serverKeyVerifier = AcceptAllServerKeyVerifier.INSTANCE
             }
@@ -45,10 +46,8 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 .session
 
             if (sftpExtras.privateKey.isNotBlank()) {
-                privateKeyPath = Files.createTempFile("sftp_key", ".key")
-                privateKeyPath!!.writeText(sftpExtras.privateKey)
-                val provider = FileKeyPairProvider(privateKeyPath)
-                provider.loadKeys(null).forEach { keyPair ->
+                val keyPairs = loadPrivateKeyPairs(sftpExtras.privateKey, session)
+                keyPairs.forEach { keyPair ->
                     session!!.addPublicKeyIdentity(keyPair)
                 }
             } else {
@@ -66,8 +65,6 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
             runCatching { sftp?.close() }
             runCatching { session?.close() }
             runCatching { client.stop() }
-            runCatching { knownHostsPath?.toFile()?.delete() }
-            runCatching { privateKeyPath?.toFile()?.delete() }
         }
     }
 
@@ -82,7 +79,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 .filterNot { entry -> entry.filename == "." || entry.filename == ".." }
                 .map { entry ->
                     val attrs = entry.attributes
-                    val modified = attrs.modifyTime?.toMillis() ?: 0L
+                    val modified = parseFileTime(attrs.modifyTime)
                     NetworkFileEntry(
                         name = entry.filename,
                         path = joinPath(target, entry.filename),
@@ -172,5 +169,50 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     private fun joinPath(base: String, name: String): String {
         val normalized = if (base.endsWith("/")) base else "$base/"
         return normalized + name
+    }
+
+    private fun loadKnownHostEntries(knownHosts: String): List<KnownHostEntry> {
+        val content = knownHosts.trim()
+        if (content.isBlank()) return emptyList()
+        return runCatching {
+            ByteArrayInputStream(content.toByteArray())
+                .use { KnownHostEntry.readKnownHostEntries(it, true) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun buildKnownHostsVerifier(
+        entries: List<KnownHostEntry>,
+        host: String,
+        port: Int
+    ): ServerKeyVerifier {
+        return ServerKeyVerifier { session, _, key ->
+            val matching = entries.filter { entry -> entry.isHostMatch(host, port) }
+            if (matching.isEmpty()) {
+                return@ServerKeyVerifier true
+            }
+            matching.any { entry ->
+                val keyEntry = entry.keyEntry ?: return@any false
+                val resolved = runCatching { keyEntry.resolvePublicKey(session, null) }.getOrNull()
+                resolved != null && KeyUtils.compareKeys(resolved, key)
+            }
+        }
+    }
+
+    private fun loadPrivateKeyPairs(
+        privateKey: String,
+        session: org.apache.sshd.client.session.ClientSession?
+    ): Iterable<java.security.KeyPair> {
+        val content = privateKey.trim()
+        if (content.isBlank()) return emptyList()
+        val resource = NamedResource.ofName("sftp-private-key")
+        return ByteArrayInputStream(content.toByteArray())
+            .use { SecurityUtils.loadKeyPairIdentities(session, resource, it, null) }
+    }
+
+    private fun parseFileTime(fileTime: Any?): Long {
+        if (fileTime == null) return 0L
+        val text = fileTime.toString().trim()
+        if (text.isEmpty()) return 0L
+        return runCatching { Instant.parse(text).toEpochMilliseconds() }.getOrDefault(0L)
     }
 }
