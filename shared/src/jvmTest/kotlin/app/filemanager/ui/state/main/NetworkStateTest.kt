@@ -2,24 +2,20 @@ package app.filemanager.ui.state.main
 
 import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.filemanager.createSettings
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.main.Network
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.network.FtpDriveExtras
+import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkDriveExtras
 import app.filemanager.data.main.network.SftpDriveExtras
 import app.filemanager.db.*
-import app.filemanager.createSettings
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
-import app.filemanager.utils.DatabaseReady
-import app.filemanager.utils.SettingsUtils
-import app.filemanager.utils.SymmetricCrypto
-import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.executeAsListAwait
+import app.filemanager.utils.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf

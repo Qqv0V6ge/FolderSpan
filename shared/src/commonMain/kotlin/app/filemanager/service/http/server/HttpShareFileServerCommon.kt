@@ -283,7 +283,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                 get("/{...}") {
                     val clientRequest = call.attributes.getOrNull(LINK_SHARE_DEVICE_KEY) ?: call.getClientDeviceInfo()!!
                     val urlPath = call.request.path().decodeURLPart()
-                    LogKit.i("链接分享请求 GET ${urlPath} 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
+                    LogKit.i("链接分享请求 GET $urlPath 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
                     fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }
                         .addPath(urlPath)
 

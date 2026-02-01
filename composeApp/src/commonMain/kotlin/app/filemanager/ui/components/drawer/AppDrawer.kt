@@ -91,16 +91,10 @@ fun AppDrawer() {
             item { HorizontalDivider() }
             item { AppDrawerDevice() }
             item { HorizontalDivider() }
-            // 展示当前连接设备ui和Task一样
-            if (deviceState.remoteDeviceConnections.isNotEmpty()) {
-                item { AppDrawerConnectedDevice() }
-                item { HorizontalDivider() }
-            }
             // 展示文件共享服务状态
             item { AppDrawerFileShare() }
             item { AppDrawerShare() }
             item { AppDrawerNetwork() }
-            item { HorizontalDivider() }
         }
     }
 

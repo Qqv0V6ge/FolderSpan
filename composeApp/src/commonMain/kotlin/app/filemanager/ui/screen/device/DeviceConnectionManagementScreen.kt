@@ -214,8 +214,8 @@ class DeviceConnectionManagementScreen(
                         .padding(horizontal = 16.dp)
                 ) {
                     listOf(
-                        DeviceConnectionManagementTab.Devices to "设备",
-                        DeviceConnectionManagementTab.Connected to "连接设备"
+                        DeviceConnectionManagementTab.Devices to "我访问对方",
+                        DeviceConnectionManagementTab.Connected to "对方访问我"
                     ).forEachIndexed { index, (value, label) ->
                         SegmentedButton(
                             selected = tab == value,
