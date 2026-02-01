@@ -1,16 +1,12 @@
 package app.filemanager.ui.state.main
 
 import androidx.compose.runtime.mutableStateListOf
-import app.filemanager.data.main.Network
+import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkDriveExtras
 import app.filemanager.data.main.network.NetworkEntry
 import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.utils.LogKit
-import app.filemanager.utils.SymmetricCrypto
-import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.executeAsListAwait
-import app.filemanager.utils.executeAsOneAwait
+import app.filemanager.utils.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

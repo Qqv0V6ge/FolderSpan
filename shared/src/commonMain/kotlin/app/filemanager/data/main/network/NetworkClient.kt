@@ -1,6 +1,5 @@
 package app.filemanager.data.main.network
 
-import app.filemanager.data.main.Network
 import app.filemanager.exception.NetworkUnsupportedException
 
 // Protocol-level client interface.

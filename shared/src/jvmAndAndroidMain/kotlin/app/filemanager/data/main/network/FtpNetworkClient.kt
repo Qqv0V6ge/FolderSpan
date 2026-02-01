@@ -1,6 +1,5 @@
 package app.filemanager.data.main.network
 
-import app.filemanager.data.main.Network
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import org.apache.commons.net.ftp.*

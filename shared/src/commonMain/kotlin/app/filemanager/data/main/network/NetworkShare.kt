@@ -5,8 +5,6 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.data.main.device.DeviceType
-import app.filemanager.data.main.Network
-import app.filemanager.data.main.buildProtocolId
 import app.filemanager.exception.NetworkUnsupportedException
 import app.filemanager.getSocketDevice
 import app.filemanager.service.http.client.ShareNetworkRouteClient

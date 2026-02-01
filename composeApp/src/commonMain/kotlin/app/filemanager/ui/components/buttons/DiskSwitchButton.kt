@@ -13,14 +13,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.main.*
+import app.filemanager.data.main.DiskBase
+import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.network.Network
+import app.filemanager.data.main.network.NetworkProtocol
 import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.getIcon
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.NetworkState
-import org.koin.compose.koinInject
 import org.jetbrains.compose.ui.tooling.preview.Preview
+import org.koin.compose.koinInject
 
 
 @Composable
@@ -115,7 +118,7 @@ fun DiskSwitchButton(
                     onSelectDesk(FileProtocol.Device, item)
                     expanded = false
                 },
-                onDismissRequest = { item ->  expandedDevice = item }
+                onDismissRequest = { item -> expandedDevice = item }
             )
         }
         if (shares.isNotEmpty()) {
@@ -126,7 +129,7 @@ fun DiskSwitchButton(
                     onSelectDesk(FileProtocol.Share, item)
                     expanded = false
                 },
-                onDismissRequest = { item ->  expandedShare = item }
+                onDismissRequest = { item -> expandedShare = item }
             )
         }
         if (connectedNetworks.isNotEmpty()) {
@@ -137,7 +140,7 @@ fun DiskSwitchButton(
                     onSelectDesk(FileProtocol.Network, item)
                     expanded = false
                 },
-                onDismissRequest = { item ->  expandedNetwork = item }
+                onDismissRequest = { item -> expandedNetwork = item }
             )
         }
     }

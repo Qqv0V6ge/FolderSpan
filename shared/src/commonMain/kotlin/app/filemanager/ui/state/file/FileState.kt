@@ -9,7 +9,9 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.*
 import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkAccess
+import app.filemanager.data.main.network.buildProtocolId
 import app.filemanager.data.main.share.Share
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder

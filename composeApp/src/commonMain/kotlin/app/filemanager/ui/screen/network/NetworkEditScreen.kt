@@ -1,57 +1,33 @@
 package app.filemanager.ui.screen.network
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.main.Network
-import app.filemanager.data.main.NetworkProtocol
-import app.filemanager.data.main.network.NetworkEntry
-import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.data.main.network.FtpDriveExtras
+import app.filemanager.data.main.network.Network
+import app.filemanager.data.main.network.NetworkEntry
+import app.filemanager.data.main.network.NetworkProtocol
+import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.data.main.network.SftpDriveExtras
 import app.filemanager.data.main.network.SmbDriveExtras
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.ui.screen.network.form.NetworkFtpForm
-import app.filemanager.ui.screen.network.form.NetworkShareForm
-import app.filemanager.ui.screen.network.form.NetworkSftpForm
-import app.filemanager.ui.screen.network.form.NetworkSmbForm
-import app.filemanager.ui.screen.network.form.NetworkStandardForm
+import app.filemanager.ui.screen.network.form.*
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
+import app.filemanager.utils.parseNetworkAddress
+import app.filemanager.utils.parseShareNetworkLink
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import androidx.compose.runtime.rememberCoroutineScope
-import app.filemanager.ui.components.grid.GridListFabPadding
-import app.filemanager.utils.parseNetworkAddress
-import app.filemanager.utils.parseShareNetworkLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -136,7 +112,7 @@ class NetworkEditScreen(
             else -> hostEmpty
         }
         val canSaveStandard = !nameError && !hostError &&
-            (!requiresSmbShare || !smbShareError)
+                (!requiresSmbShare || !smbShareError)
         val canSave = when (network) {
             is NetworkShare -> !shareError && name.isNotBlank()
             else -> canSaveStandard
@@ -144,7 +120,7 @@ class NetworkEditScreen(
         val canTest = when (network) {
             is NetworkShare -> !shareError
             else -> !hostError &&
-                (!requiresSmbShare || !smbShareError)
+                    (!requiresSmbShare || !smbShareError)
         }
         val fabContainerColor = if (canSave) {
             MaterialTheme.colorScheme.primary
@@ -195,18 +171,21 @@ class NetworkEditScreen(
                                 ftpsEnabled = ftpsEnabled
                             )
                         )
+
                         NetworkProtocol.SFTP.name -> currentExtras.copy(
                             sftp = SftpDriveExtras(
                                 privateKey = privateKey,
                                 knownHosts = knownHosts
                             )
                         )
+
                         NetworkProtocol.SMB.name -> currentExtras.copy(
                             smb = SmbDriveExtras(
                                 share = smbShare.trim(),
                                 domain = smbDomain.trim()
                             )
                         )
+
                         else -> currentExtras
                     }
                     val resolvedHost = when (protocolName) {
@@ -250,6 +229,7 @@ class NetworkEditScreen(
                         pinned = network.pinned
                     )
                 }
+
                 else -> {
                     val updatedExtras = when (protocolName) {
                         NetworkProtocol.FTP.name -> currentExtras.copy(
@@ -258,18 +238,21 @@ class NetworkEditScreen(
                                 ftpsEnabled = ftpsEnabled
                             )
                         )
+
                         NetworkProtocol.SFTP.name -> currentExtras.copy(
                             sftp = SftpDriveExtras(
                                 privateKey = privateKey,
                                 knownHosts = knownHosts
                             )
                         )
+
                         NetworkProtocol.SMB.name -> currentExtras.copy(
                             smb = SmbDriveExtras(
                                 share = smbShare.trim(),
                                 domain = smbDomain.trim()
                             )
                         )
+
                         else -> currentExtras
                     }
                     val resolvedHost = when (protocolName) {
@@ -294,7 +277,7 @@ class NetworkEditScreen(
                 isTesting = true
                 val rootPath = testNetwork.getRootPaths().firstOrNull()?.path
                     ?: testNetwork.pathSeparator
-                val result = withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.Default) {
                     testNetwork.getList(rootPath)
                 }
                 testNetwork.disconnect()
@@ -383,76 +366,76 @@ class NetworkEditScreen(
                     else -> {
                         when (protocolName) {
                             NetworkProtocol.FTP.name -> {
-                            NetworkFtpForm(
-                                name = name,
-                                onNameChange = { name = it },
-                                nameError = nameError,
-                                host = host,
-                                onHostChange = { host = it },
-                                hostError = hostError,
-                                hostErrorMessage = ftpHostErrorMessage,
-                                resolvedBaseUrl = ftpParsedHost?.displayAddress.orEmpty(),
-                                username = username,
-                                onUsernameChange = { username = it },
-                                password = password,
-                                onPasswordChange = { password = it },
-                                pathSeparator = pathSeparator,
-                                onPathSeparatorChange = { pathSeparator = it },
-                                pathSeparatorHint = pathSeparatorHint,
-                                passiveMode = passiveMode,
-                                onPassiveModeChange = { passiveMode = it },
-                                ftpsEnabled = ftpsEnabled,
-                                onFtpsEnabledChange = { ftpsEnabled = it }
-                            )
+                                NetworkFtpForm(
+                                    name = name,
+                                    onNameChange = { name = it },
+                                    nameError = nameError,
+                                    host = host,
+                                    onHostChange = { host = it },
+                                    hostError = hostError,
+                                    hostErrorMessage = ftpHostErrorMessage,
+                                    resolvedBaseUrl = ftpParsedHost?.displayAddress.orEmpty(),
+                                    username = username,
+                                    onUsernameChange = { username = it },
+                                    password = password,
+                                    onPasswordChange = { password = it },
+                                    pathSeparator = pathSeparator,
+                                    onPathSeparatorChange = { pathSeparator = it },
+                                    pathSeparatorHint = pathSeparatorHint,
+                                    passiveMode = passiveMode,
+                                    onPassiveModeChange = { passiveMode = it },
+                                    ftpsEnabled = ftpsEnabled,
+                                    onFtpsEnabledChange = { ftpsEnabled = it }
+                                )
                             }
 
                             NetworkProtocol.SFTP.name -> {
-                            NetworkSftpForm(
-                                name = name,
-                                onNameChange = { name = it },
-                                nameError = nameError,
-                                host = host,
-                                onHostChange = { host = it },
-                                hostError = hostError,
-                                hostErrorMessage = sftpHostErrorMessage,
-                                resolvedBaseUrl = sftpParsedHost?.displayAddress.orEmpty(),
-                                username = username,
-                                onUsernameChange = { username = it },
-                                password = password,
-                                onPasswordChange = { password = it },
-                                pathSeparator = pathSeparator,
-                                onPathSeparatorChange = { pathSeparator = it },
-                                pathSeparatorHint = pathSeparatorHint,
-                                privateKey = privateKey,
-                                onPrivateKeyChange = { privateKey = it },
-                                knownHosts = knownHosts,
-                                onKnownHostsChange = { knownHosts = it }
-                            )
+                                NetworkSftpForm(
+                                    name = name,
+                                    onNameChange = { name = it },
+                                    nameError = nameError,
+                                    host = host,
+                                    onHostChange = { host = it },
+                                    hostError = hostError,
+                                    hostErrorMessage = sftpHostErrorMessage,
+                                    resolvedBaseUrl = sftpParsedHost?.displayAddress.orEmpty(),
+                                    username = username,
+                                    onUsernameChange = { username = it },
+                                    password = password,
+                                    onPasswordChange = { password = it },
+                                    pathSeparator = pathSeparator,
+                                    onPathSeparatorChange = { pathSeparator = it },
+                                    pathSeparatorHint = pathSeparatorHint,
+                                    privateKey = privateKey,
+                                    onPrivateKeyChange = { privateKey = it },
+                                    knownHosts = knownHosts,
+                                    onKnownHostsChange = { knownHosts = it }
+                                )
                             }
 
                             NetworkProtocol.SMB.name -> {
-                            NetworkSmbForm(
-                                name = name,
-                                onNameChange = { name = it },
-                                nameError = nameError,
-                                host = host,
-                                onHostChange = { host = it },
-                                hostError = hostError,
-                                hostErrorMessage = smbHostErrorMessage,
-                                resolvedBaseUrl = smbParsedHost?.displayAddress.orEmpty(),
-                                username = username,
-                                onUsernameChange = { username = it },
-                                password = password,
-                                onPasswordChange = { password = it },
-                                pathSeparator = pathSeparator,
-                                onPathSeparatorChange = { pathSeparator = it },
-                                pathSeparatorHint = pathSeparatorHint,
-                                shareName = smbShare,
-                                onShareNameChange = { smbShare = it },
-                                shareNameError = smbShareError,
-                                domain = smbDomain,
-                                onDomainChange = { smbDomain = it }
-                            )
+                                NetworkSmbForm(
+                                    name = name,
+                                    onNameChange = { name = it },
+                                    nameError = nameError,
+                                    host = host,
+                                    onHostChange = { host = it },
+                                    hostError = hostError,
+                                    hostErrorMessage = smbHostErrorMessage,
+                                    resolvedBaseUrl = smbParsedHost?.displayAddress.orEmpty(),
+                                    username = username,
+                                    onUsernameChange = { username = it },
+                                    password = password,
+                                    onPasswordChange = { password = it },
+                                    pathSeparator = pathSeparator,
+                                    onPathSeparatorChange = { pathSeparator = it },
+                                    pathSeparatorHint = pathSeparatorHint,
+                                    shareName = smbShare,
+                                    onShareNameChange = { smbShare = it },
+                                    shareNameError = smbShareError,
+                                    domain = smbDomain,
+                                    onDomainChange = { smbDomain = it }
+                                )
                             }
 
                             else -> {

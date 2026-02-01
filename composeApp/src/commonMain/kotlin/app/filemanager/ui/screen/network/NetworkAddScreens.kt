@@ -32,8 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
-import app.filemanager.data.main.Network
-import app.filemanager.data.main.NetworkProtocol
 import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.data.main.network.FtpDriveExtras
 import app.filemanager.data.main.network.NetworkDriveExtras
@@ -58,6 +56,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import androidx.compose.runtime.rememberCoroutineScope
+import app.filemanager.data.main.network.Network
+import app.filemanager.data.main.network.NetworkProtocol
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
 

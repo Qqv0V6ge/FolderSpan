@@ -1,19 +1,18 @@
 package app.filemanager.data.main.network
 
-import app.filemanager.data.main.Network
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
-import com.hierynomus.smbj.SMBClient
-import com.hierynomus.smbj.auth.AuthenticationContext
-import com.hierynomus.smbj.share.DiskShare
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2ShareAccess
+import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.share.DiskShare
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.util.EnumSet
+import java.util.*
 
 internal class SmbNetworkClient(private val network: Network) : NetworkClient {
     private fun <T> withShare(block: (DiskShare) -> T): Result<T> {

@@ -14,7 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
-import app.filemanager.data.main.Network
+import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.ui.screen.network.NetworkAddEntryScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
