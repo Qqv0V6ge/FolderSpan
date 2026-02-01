@@ -137,6 +137,7 @@ kotlin {
             implementation(libs.sqldelight.driver.adapters)
 
             implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.auth)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.protobuf)
             implementation(libs.ktor.client.websockets)

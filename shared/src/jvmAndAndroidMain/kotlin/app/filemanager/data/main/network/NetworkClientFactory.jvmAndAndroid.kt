@@ -6,6 +6,7 @@ actual object NetworkClientFactory {
             NetworkProtocol.FTP.name -> FtpNetworkClient(network)
             NetworkProtocol.SFTP.name -> SftpNetworkClient(network)
             NetworkProtocol.SMB.name -> SmbNetworkClient(network)
+            NetworkProtocol.WebDav.name -> WebDavNetworkClient(network)
             else -> UnsupportedNetworkClient("${network.protocol} 暂不支持")
         }
     }

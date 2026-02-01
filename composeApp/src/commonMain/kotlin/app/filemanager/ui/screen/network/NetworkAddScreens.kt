@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -37,6 +38,8 @@ import app.filemanager.data.main.network.FtpDriveExtras
 import app.filemanager.data.main.network.NetworkDriveExtras
 import app.filemanager.data.main.network.SftpDriveExtras
 import app.filemanager.data.main.network.SmbDriveExtras
+import app.filemanager.data.main.network.WebDavAuthType
+import app.filemanager.data.main.network.WebDavDriveExtras
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -44,10 +47,12 @@ import app.filemanager.ui.screen.network.form.NetworkFtpForm
 import app.filemanager.ui.screen.network.form.NetworkShareForm
 import app.filemanager.ui.screen.network.form.NetworkSftpForm
 import app.filemanager.ui.screen.network.form.NetworkSmbForm
-import app.filemanager.ui.screen.network.form.NetworkStandardForm
+import app.filemanager.ui.screen.network.form.NetworkWebDavForm
+import app.filemanager.ui.screen.network.form.WebDavHeaderEntry
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.utils.parseNetworkAddress
 import app.filemanager.utils.parseShareNetworkLink
+import app.filemanager.utils.parseWebDavBaseUrl
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -93,6 +98,12 @@ class NetworkAddEntryScreen : Screen {
         var smbShareName by remember { mutableStateOf("") }
         var smbDomain by remember { mutableStateOf("") }
 
+        var webDavAuthType by remember { mutableStateOf(WebDavAuthType.Basic) }
+        var webDavToken by remember { mutableStateOf("") }
+        var webDavTokenHeaderName by remember { mutableStateOf("Authorization") }
+        var webDavTokenPrefix by remember { mutableStateOf("Bearer") }
+        val webDavHeaders = remember { mutableStateListOf<WebDavHeaderEntry>() }
+
         var shareName by remember { mutableStateOf("") }
         var shareAddress by remember { mutableStateOf("") }
         var sharePassword by remember { mutableStateOf("") }
@@ -103,8 +114,6 @@ class NetworkAddEntryScreen : Screen {
         val nameError = networkName.isBlank()
         val hostEmpty = networkHost.isBlank()
         val smbShareError = smbShareName.isBlank()
-        val hostError = hostEmpty
-
         val parsedShare = remember(shareAddress, protocol) {
             parseShareNetworkLink(shareAddress, protocol.port)
         }
@@ -117,6 +126,9 @@ class NetworkAddEntryScreen : Screen {
         val smbParsedHost = remember(networkHost, protocol) {
             if (protocol == NetworkAddProtocol.SMB) parseNetworkAddress(networkHost, 445) else null
         }
+        val webDavParsedHost = remember(networkHost, protocol) {
+            if (protocol == NetworkAddProtocol.WebDav) parseWebDavBaseUrl(networkHost) else null
+        }
         val shareError = shareAddress.isBlank() || parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
         val shareErrorMessage = when {
@@ -127,6 +139,7 @@ class NetworkAddEntryScreen : Screen {
         val ftpHostError = hostEmpty || ftpParsedHost == null
         val sftpHostError = hostEmpty || sftpParsedHost == null
         val smbHostError = hostEmpty || smbParsedHost == null
+        val webDavHostError = hostEmpty || webDavParsedHost == null
         val ftpHostErrorMessage = when {
             hostEmpty -> "链接地址不能为空"
             ftpParsedHost == null -> "链接地址格式错误"
@@ -142,20 +155,25 @@ class NetworkAddEntryScreen : Screen {
             smbParsedHost == null -> "链接地址格式错误"
             else -> ""
         }
+        val webDavHostErrorMessage = when {
+            hostEmpty -> "链接地址不能为空"
+            webDavParsedHost == null -> "链接地址格式错误"
+            else -> ""
+        }
         val protocolSupported = !isWebPlatform || protocol.isWebSupported
         val canSave = protocolSupported && when (protocol) {
             NetworkAddProtocol.Share -> !shareError && shareAddress.isNotBlank()
             NetworkAddProtocol.FTP -> !(nameError || ftpHostError)
             NetworkAddProtocol.SFTP -> !(nameError || sftpHostError)
             NetworkAddProtocol.SMB -> !(nameError || smbHostError || smbShareError)
-            NetworkAddProtocol.WebDav -> !(nameError || hostEmpty)
+            NetworkAddProtocol.WebDav -> !(nameError || webDavHostError)
         }
         val canTest = protocolSupported && when (protocol) {
             NetworkAddProtocol.Share -> !shareError
             NetworkAddProtocol.FTP -> !ftpHostError
             NetworkAddProtocol.SFTP -> !sftpHostError
             NetworkAddProtocol.SMB -> !(smbHostError || smbShareError)
-            NetworkAddProtocol.WebDav -> !hostEmpty
+            NetworkAddProtocol.WebDav -> !webDavHostError
         }
         val showWebUnsupportedHint = isWebPlatform
         val fabContainerColor = if (canSave) {
@@ -270,15 +288,25 @@ class NetworkAddEntryScreen : Screen {
                 }
 
                 NetworkAddProtocol.WebDav -> {
-                    if (nameError || hostError) return@save
+                    if (nameError || webDavHostError) return@save
                     val separator = networkPathSeparator.ifBlank { "/" }
+                    val resolvedHost = webDavParsedHost?.normalizedBaseUrl ?: networkHost.trim()
                     val network = Network(
                         name = networkName.trim(),
                         pathSeparator = separator,
                         protocol = NetworkProtocol.WebDav.name,
-                        host = networkHost.trim(),
+                        host = resolvedHost,
                         username = networkUsername.trim(),
-                        password = networkPassword
+                        password = networkPassword,
+                        extras = NetworkDriveExtras(
+                            webdav = WebDavDriveExtras(
+                                authType = webDavAuthType,
+                                token = webDavToken,
+                                tokenHeaderName = webDavTokenHeaderName.trim().ifBlank { "Authorization" },
+                                tokenPrefix = webDavTokenPrefix,
+                                headers = webDavHeaders.toHeaderMap()
+                            )
+                        )
                     )
                     scope.launch {
                         networkState.addNetwork(network, saveToDatabase)
@@ -351,13 +379,23 @@ class NetworkAddEntryScreen : Screen {
                     )
                 }
                 NetworkAddProtocol.WebDav -> {
+                    val resolvedHost = webDavParsedHost?.normalizedBaseUrl ?: networkHost.trim()
                     Network(
                         name = networkName.trim().ifBlank { "临时连接" },
                         pathSeparator = networkPathSeparator.ifBlank { "/" },
                         protocol = NetworkProtocol.WebDav.name,
-                        host = networkHost.trim(),
+                        host = resolvedHost,
                         username = networkUsername.trim(),
-                        password = networkPassword
+                        password = networkPassword,
+                        extras = NetworkDriveExtras(
+                            webdav = WebDavDriveExtras(
+                                authType = webDavAuthType,
+                                token = webDavToken,
+                                tokenHeaderName = webDavTokenHeaderName.trim().ifBlank { "Authorization" },
+                                tokenPrefix = webDavTokenPrefix,
+                                headers = webDavHeaders.toHeaderMap()
+                            )
+                        )
                     )
                 }
             }
@@ -558,20 +596,41 @@ class NetworkAddEntryScreen : Screen {
                     }
 
                     NetworkAddProtocol.WebDav -> {
-                        NetworkStandardForm(
+                        NetworkWebDavForm(
                             name = networkName,
                             onNameChange = { networkName = it },
                             nameError = nameError,
                             host = networkHost,
                             onHostChange = { networkHost = it },
-                            hostError = hostError,
+                            hostError = webDavHostError,
+                            hostErrorMessage = webDavHostErrorMessage,
+                            resolvedBaseUrl = webDavParsedHost?.displayAddress.orEmpty(),
+                            authType = webDavAuthType,
+                            onAuthTypeChange = { webDavAuthType = it },
                             username = networkUsername,
                             onUsernameChange = { networkUsername = it },
                             password = networkPassword,
                             onPasswordChange = { networkPassword = it },
+                            token = webDavToken,
+                            onTokenChange = { webDavToken = it },
+                            tokenHeaderName = webDavTokenHeaderName,
+                            onTokenHeaderNameChange = { webDavTokenHeaderName = it },
+                            tokenPrefix = webDavTokenPrefix,
+                            onTokenPrefixChange = { webDavTokenPrefix = it },
                             pathSeparator = networkPathSeparator,
                             onPathSeparatorChange = { networkPathSeparator = it },
-                            pathSeparatorHint = null
+                            pathSeparatorHint = null,
+                            headers = webDavHeaders,
+                            onHeaderKeyChange = { index, value ->
+                                webDavHeaders[index] = webDavHeaders[index].copy(key = value)
+                            },
+                            onHeaderValueChange = { index, value ->
+                                webDavHeaders[index] = webDavHeaders[index].copy(value = value)
+                            },
+                            onAddHeader = { webDavHeaders.add(WebDavHeaderEntry("", "")) },
+                            onRemoveHeader = { index ->
+                                if (index in webDavHeaders.indices) webDavHeaders.removeAt(index)
+                            }
                         )
                     }
                 }
@@ -610,4 +669,15 @@ private enum class NetworkAddProtocol(
             return entries.firstOrNull { item -> item.label == label } ?: FTP
         }
     }
+}
+
+private fun List<WebDavHeaderEntry>.toHeaderMap(): Map<String, String> {
+    val result = LinkedHashMap<String, String>()
+    for (entry in this) {
+        val key = entry.key.trim()
+        if (key.isNotEmpty()) {
+            result[key] = entry.value
+        }
+    }
+    return result
 }

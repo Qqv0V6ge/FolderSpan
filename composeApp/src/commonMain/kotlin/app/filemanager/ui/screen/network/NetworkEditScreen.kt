@@ -10,13 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.main.network.FtpDriveExtras
-import app.filemanager.data.main.network.Network
-import app.filemanager.data.main.network.NetworkEntry
-import app.filemanager.data.main.network.NetworkProtocol
-import app.filemanager.data.main.network.NetworkShare
-import app.filemanager.data.main.network.SftpDriveExtras
-import app.filemanager.data.main.network.SmbDriveExtras
+import app.filemanager.data.main.network.*
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -25,6 +19,7 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.utils.parseNetworkAddress
 import app.filemanager.utils.parseShareNetworkLink
+import app.filemanager.utils.parseWebDavBaseUrl
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -65,6 +60,17 @@ class NetworkEditScreen(
         var knownHosts by remember { mutableStateOf(currentExtras.sftp.knownHosts) }
         var smbShare by remember { mutableStateOf(currentExtras.smb.share) }
         var smbDomain by remember { mutableStateOf(currentExtras.smb.domain) }
+        var webDavAuthType by remember { mutableStateOf(currentExtras.webdav.authType) }
+        var webDavToken by remember { mutableStateOf(currentExtras.webdav.token) }
+        var webDavTokenHeaderName by remember { mutableStateOf(currentExtras.webdav.tokenHeaderName) }
+        var webDavTokenPrefix by remember { mutableStateOf(currentExtras.webdav.tokenPrefix) }
+        val webDavHeaders = remember(network) {
+            mutableStateListOf<WebDavHeaderEntry>().apply {
+                currentExtras.webdav.headers.forEach { (key, value) ->
+                    add(WebDavHeaderEntry(key, value))
+                }
+            }
+        }
 
         val nameError = name.isBlank()
         val hostEmpty = host.isBlank()
@@ -79,6 +85,9 @@ class NetworkEditScreen(
         val smbParsedHost = remember(host, protocolName) {
             if (protocolName == NetworkProtocol.SMB.name) parseNetworkAddress(host, 445) else null
         }
+        val webDavParsedHost = remember(host, protocolName) {
+            if (protocolName == NetworkProtocol.WebDav.name) parseWebDavBaseUrl(host) else null
+        }
         val shareError = hostEmpty || parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
         val shareErrorMessage = when {
@@ -89,6 +98,7 @@ class NetworkEditScreen(
         val ftpHostError = hostEmpty || ftpParsedHost == null
         val sftpHostError = hostEmpty || sftpParsedHost == null
         val smbHostError = hostEmpty || smbParsedHost == null
+        val webDavHostError = hostEmpty || webDavParsedHost == null
         val ftpHostErrorMessage = when {
             hostEmpty -> "链接地址不能为空"
             ftpParsedHost == null -> "链接地址格式错误"
@@ -104,11 +114,17 @@ class NetworkEditScreen(
             smbParsedHost == null -> "链接地址格式错误"
             else -> ""
         }
+        val webDavHostErrorMessage = when {
+            hostEmpty -> "链接地址不能为空"
+            webDavParsedHost == null -> "链接地址格式错误"
+            else -> ""
+        }
         val requiresSmbShare = protocolName == NetworkProtocol.SMB.name
         val hostError = when (protocolName) {
             NetworkProtocol.FTP.name -> ftpHostError
             NetworkProtocol.SFTP.name -> sftpHostError
             NetworkProtocol.SMB.name -> smbHostError
+            NetworkProtocol.WebDav.name -> webDavHostError
             else -> hostEmpty
         }
         val canSaveStandard = !nameError && !hostError &&
@@ -186,12 +202,23 @@ class NetworkEditScreen(
                             )
                         )
 
+                        NetworkProtocol.WebDav.name -> currentExtras.copy(
+                            webdav = WebDavDriveExtras(
+                                authType = webDavAuthType,
+                                token = webDavToken,
+                                tokenHeaderName = webDavTokenHeaderName.trim().ifBlank { "Authorization" },
+                                tokenPrefix = webDavTokenPrefix,
+                                headers = webDavHeaders.toHeaderMap()
+                            )
+                        )
+
                         else -> currentExtras
                     }
                     val resolvedHost = when (protocolName) {
                         NetworkProtocol.FTP.name -> ftpParsedHost?.normalizedHost ?: host.trim()
                         NetworkProtocol.SFTP.name -> sftpParsedHost?.normalizedHost ?: host.trim()
                         NetworkProtocol.SMB.name -> smbParsedHost?.normalizedHost ?: host.trim()
+                        NetworkProtocol.WebDav.name -> webDavParsedHost?.normalizedBaseUrl ?: host.trim()
                         else -> host.trim()
                     }
                     Network(
@@ -438,6 +465,45 @@ class NetworkEditScreen(
                                 )
                             }
 
+                            NetworkProtocol.WebDav.name -> {
+                                NetworkWebDavForm(
+                                    name = name,
+                                    onNameChange = { name = it },
+                                    nameError = nameError,
+                                    host = host,
+                                    onHostChange = { host = it },
+                                    hostError = hostError,
+                                    hostErrorMessage = webDavHostErrorMessage,
+                                    resolvedBaseUrl = webDavParsedHost?.displayAddress.orEmpty(),
+                                    authType = webDavAuthType,
+                                    onAuthTypeChange = { webDavAuthType = it },
+                                    username = username,
+                                    onUsernameChange = { username = it },
+                                    password = password,
+                                    onPasswordChange = { password = it },
+                                    token = webDavToken,
+                                    onTokenChange = { webDavToken = it },
+                                    tokenHeaderName = webDavTokenHeaderName,
+                                    onTokenHeaderNameChange = { webDavTokenHeaderName = it },
+                                    tokenPrefix = webDavTokenPrefix,
+                                    onTokenPrefixChange = { webDavTokenPrefix = it },
+                                    pathSeparator = pathSeparator,
+                                    onPathSeparatorChange = { pathSeparator = it },
+                                    pathSeparatorHint = pathSeparatorHint,
+                                    headers = webDavHeaders,
+                                    onHeaderKeyChange = { index, value ->
+                                        webDavHeaders[index] = webDavHeaders[index].copy(key = value)
+                                    },
+                                    onHeaderValueChange = { index, value ->
+                                        webDavHeaders[index] = webDavHeaders[index].copy(value = value)
+                                    },
+                                    onAddHeader = { webDavHeaders.add(WebDavHeaderEntry("", "")) },
+                                    onRemoveHeader = { index ->
+                                        if (index in webDavHeaders.indices) webDavHeaders.removeAt(index)
+                                    }
+                                )
+                            }
+
                             else -> {
                                 NetworkStandardForm(
                                     name = name,
@@ -471,4 +537,15 @@ internal fun NetworkEditSectionTitle(text: String) {
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary
     )
+}
+
+private fun List<WebDavHeaderEntry>.toHeaderMap(): Map<String, String> {
+    val result = LinkedHashMap<String, String>()
+    for (entry in this) {
+        val key = entry.key.trim()
+        if (key.isNotEmpty()) {
+            result[key] = entry.value
+        }
+    }
+    return result
 }

@@ -1,6 +1,12 @@
 package app.filemanager.utils
 
 import io.ktor.http.decodeURLQueryComponent
+import io.ktor.http.Url
+
+data class WebDavBaseUrl(
+    val normalizedBaseUrl: String,
+    val displayAddress: String,
+)
 
 data class ShareNetworkLink(
     val baseUrl: String,
@@ -93,6 +99,19 @@ fun parseNetworkAddress(input: String, defaultPort: Int? = null): NetworkAddress
         normalizedHost = normalized,
         displayAddress = normalized,
         hostLabel = normalized,
+    )
+}
+
+fun parseWebDavBaseUrl(input: String): WebDavBaseUrl? {
+    val trimmed = input.trim()
+    if (trimmed.isEmpty()) return null
+    val url = runCatching { Url(trimmed) }.getOrNull() ?: return null
+    val scheme = url.protocol.name.lowercase()
+    if (scheme != "http" && scheme != "https") return null
+    val normalized = url.toString().trimEnd('/')
+    return WebDavBaseUrl(
+        normalizedBaseUrl = normalized,
+        displayAddress = normalized,
     )
 }
 

@@ -4,14 +4,15 @@
 
 ## 1. 支持的协议与平台
 
-- **协议**：FTP、SFTP、SMB（LinkShare 已实现；WebDav 先不管）。
+- **协议**：FTP、SFTP、SMB、WebDav（LinkShare 已实现）。
 - **平台支持**：
-  - JS / WASM：**不支持** FTP / SFTP / SMB（协议列表里可显示但禁用，并提示不支持）。
+- JS / WASM：**不支持** FTP / SFTP / SMB（协议列表里可显示但禁用，并提示不支持）；**支持 WebDav**。
   - Android / JVM / iOS：**支持**。
-- **iOS 实现方式**：统一采用 CInterop 方案：
+- **iOS 实现方式**：FTP/SFTP/SMB 统一采用 CInterop 方案：
   - FTP：`libcurl`
   - SFTP：`libssh2`
   - SMB：`libsmb2`
+  - WebDav：Ktor HTTP 客户端
 
 ## 2. 功能能力（协议最低要求）
 
@@ -28,7 +29,7 @@
 ### 3.1 公共字段（NetworkDrive 表 + Network 模型）
 - `name`
 - `protocol`
-- `host`（**包含端口**，例如 `192.168.0.10:445`）
+- `host`（**包含端口**，例如 `192.168.0.10:445`；WebDav 使用完整 base URL）
 - `username`
 - `password`
 - `pathSeparator`
@@ -46,6 +47,7 @@
 - `FtpDriveExtras(passiveMode, ftpsEnabled)`
 - `SftpDriveExtras(privateKey, knownHosts)`
 - `SmbDriveExtras(share, domain)`
+- `WebDavDriveExtras(authType, token, tokenHeaderName, tokenPrefix, headers)`
 
 新增协议时：
 - 在 `NetworkDriveExtras` 中追加分组数据类
@@ -59,7 +61,8 @@
   - `host:port`
   - `scheme://host:port`
   - `\\host\share`（SMB）
-- **保存**：使用解析后的 `normalizedHost` 作为 `Network.host`。
+- **WebDav 例外**：使用完整 URL（含 scheme + 可选 path），不使用 `parseNetworkAddress`。
+- **保存**：使用解析后的 `normalizedHost` 作为 `Network.host`（WebDav 保存规范化后的 base URL）。
 - **显示**：地址框提示使用 `displayAddress`。
 - **提示**：地址不合法时显示“链接地址格式错误”。
 
@@ -115,15 +118,15 @@ OutlinedTextField(
 
 1. **协议定义**：在 `NetworkProtocol` 中新增协议类型（若需要）。
 2. **扩展字段**：在 `NetworkDriveExtras` 中新增分组数据类，并分配 `@ProtoNumber`。
-3. **地址解析**：新增协议默认端口 + 使用 `parseNetworkAddress`。
+3. **地址解析**：新增协议默认端口 + 使用 `parseNetworkAddress`（WebDav 使用完整 URL，不走该方法）。
 4. **UI 表单**：新增协议表单（使用通用地址输入样式 + 支持提示）。
 5. **NetworkClient**：实现 `list / download / upload / rename / delete / createFolder / createFile`。
 6. **平台实现**：
    - JVM/Android：纯 Kotlin/Java 库实现
-   - iOS：CInterop（必要时增加 `.def`）
+   - iOS：CInterop（必要时增加 `.def`），WebDav 使用 Ktor
 7. **日志**：所有核心操作输出 `LogKit`。
 8. **持久化**：`password`/`extras` 必须加密保存。
-9. **Web 平台**：列表显示但禁用，提示不支持。
+9. **Web 平台**：FTP/SFTP/SMB 列表显示但禁用，WebDav 可用。
 
 ---
 
