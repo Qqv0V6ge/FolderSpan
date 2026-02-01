@@ -407,8 +407,9 @@ internal class WebDavNetworkClient(
     }
 
     private fun extractTagValue(xml: String, tag: String): String? {
-        return String.format(TAG_REGEX, tag, tag)
-            .toRegex(setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        val escaped = Regex.escape(tag)
+        val pattern = "<\\s*(?:\\w+:)?$escaped\\b[^>]*>(.*?)</\\s*(?:\\w+:)?$escaped\\b>"
+        return pattern.toRegex(setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
             .find(xml)
             ?.groupValues
             ?.getOrNull(1)
@@ -452,6 +453,5 @@ internal class WebDavNetworkClient(
             "<\\s*(?:\\w+:)?collection\\b",
             setOf(RegexOption.IGNORE_CASE)
         )
-        private const val TAG_REGEX = "<\\s*(?:\\w+:)?%s\\b[^>]*>(.*?)</\\s*(?:\\w+:)?%s\\b>"
     }
 }

@@ -2,7 +2,7 @@
 
 package app.filemanager.data.main.network
 
-import app.filemanager.data.main.Network
+import app.filemanager.data.main.network.Network
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.IosSecurityScopeStore
 import app.filemanager.utils.NetworkHostUtils
@@ -15,7 +15,6 @@ import kotlinx.cinterop.asStableRef
 import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
-import platform.curl.CURL
 import platform.curl.CURL_GLOBAL_DEFAULT
 import platform.curl.CURLE_OK
 import platform.curl.CURLUSESSL_ALL
@@ -78,7 +77,8 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(localPath) {
-            val file = fopen(localPath, "wb") ?: return@withSecurityScopeIfNeeded Result.failure(Exception("无法写入本地文件"))
+            val file =
+                fopen(localPath, "wb") ?: return@withSecurityScopeIfNeeded Result.failure(Exception("无法写入本地文件"))
             try {
                 withCurl("下载", buildUrl(remotePath)) { curl ->
                     curl_easy_setopt(curl, CURLOPT_WRITEDATA, file)
@@ -103,7 +103,8 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(localPath) {
-            val file = fopen(localPath, "rb") ?: return@withSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
+            val file =
+                fopen(localPath, "rb") ?: return@withSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
             try {
                 withCurl("上传", buildUrl(remotePath)) { curl ->
                     curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L)
@@ -143,15 +144,15 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
 
     override suspend fun createFile(path: String): Result<Boolean> {
         return withCurl("创建文件", buildUrl(path)) { curl ->
-                curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L)
-                curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE, 0L)
-                curl_easy_setopt(curl, CURLOPT_READFUNCTION, staticCFunction(::curlEmptyReadCallback))
-                val res = curl_easy_perform(curl)
-                if (res != CURLE_OK) {
-                    Result.failure(Exception("FTP 创建文件失败: ${curlError(res)}"))
-                } else {
-                    Result.success(true)
-                }
+            curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L)
+            curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE, 0L)
+            curl_easy_setopt(curl, CURLOPT_READFUNCTION, staticCFunction(::curlEmptyReadCallback))
+            val res = curl_easy_perform(curl)
+            if (res != CURLE_OK) {
+                Result.failure(Exception("FTP 创建文件失败: ${curlError(res)}"))
+            } else {
+                Result.success(true)
+            }
         }
     }
 
@@ -202,10 +203,10 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun <T> withCurl(label: String, url: String, block: (CPointer<CURL>) -> Result<T>): Result<T> {
+    private fun <T> withCurl(label: String, url: String, block: (COpaquePointer) -> Result<T>): Result<T> {
         LogKit.i("FTP $label: $url")
-        val globalInit = curl_global_init(CURL_GLOBAL_DEFAULT)
-        if (globalInit != 0) {
+        val globalInit = curl_global_init(CURL_GLOBAL_DEFAULT.toLong())
+        if (globalInit != CURLE_OK) {
             LogKit.w("FTP 初始化失败: $label")
             return Result.failure(Exception("初始化 FTP 客户端失败"))
         }
@@ -232,7 +233,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun configureCommon(curl: CPointer<CURL>, url: String) {
+    private fun configureCommon(curl: COpaquePointer, url: String) {
         val ftpExtras = network.extras.ftp
         curl_easy_setopt(curl, CURLOPT_URL, url)
         val username = network.username.ifBlank { "anonymous" }
@@ -349,7 +350,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }.getOrDefault(0L)
     }
 
-    private fun curlError(code: Int): String {
+    private fun curlError(code: UInt): String {
         return curl_easy_strerror(code)?.toKString() ?: "Unknown error"
     }
 }

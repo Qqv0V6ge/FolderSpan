@@ -2,7 +2,7 @@
 
 package app.filemanager.data.main.network
 
-import app.filemanager.data.main.Network
+import app.filemanager.data.main.network.Network
 import app.filemanager.utils.IosSecurityScopeStore
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
@@ -11,17 +11,22 @@ import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
+import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.refTo
+import kotlinx.cinterop.set
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
 import platform.Foundation.NSFileManager
-import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
-import platform.Foundation.NSUTF8StringEncoding
 import platform.libssh2.LIBSSH2_FXF_CREAT
 import platform.libssh2.LIBSSH2_FXF_READ
 import platform.libssh2.LIBSSH2_FXF_TRUNC
@@ -35,6 +40,7 @@ import platform.libssh2.LIBSSH2_SFTP_ATTRIBUTES
 import platform.libssh2.LIBSSH2_SFTP_ATTR_ACMODTIME
 import platform.libssh2.LIBSSH2_SFTP_ATTR_SIZE
 import platform.libssh2.LIBSSH2_SFTP_OPENFILE
+import platform.libssh2.LIBSSH2_SFTP_OPENDIR
 import platform.libssh2.LIBSSH2_SFTP_RENAME_OVERWRITE
 import platform.libssh2.LIBSSH2_SFTP_S_IFDIR
 import platform.libssh2.LIBSSH2_SFTP_S_IFMT
@@ -51,11 +57,10 @@ import platform.libssh2.libssh2_session_hostkey
 import platform.libssh2.libssh2_session_init_ex
 import platform.libssh2.libssh2_session_last_error
 import platform.libssh2.libssh2_session_set_blocking
-import platform.libssh2.libssh2_sftp_close
+import platform.libssh2.libssh2_sftp_close_handle
 import platform.libssh2.libssh2_sftp_init
 import platform.libssh2.libssh2_sftp_mkdir_ex
 import platform.libssh2.libssh2_sftp_open_ex
-import platform.libssh2.libssh2_sftp_opendir
 import platform.libssh2.libssh2_sftp_read
 import platform.libssh2.libssh2_sftp_readdir_ex
 import platform.libssh2.libssh2_sftp_rename_ex
@@ -92,19 +97,27 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     ): Result<List<NetworkFileEntry>> {
         return withSftp { sftp ->
             val target = normalizePath(path)
-            val handle = libssh2_sftp_opendir(sftp, target) ?: return@withSftp Result.failure(Exception("打开目录失败"))
+            val handle = libssh2_sftp_open_ex(
+                sftp,
+                target,
+                target.encodeToByteArray().size.toUInt(),
+                0uL,
+                0L,
+                LIBSSH2_SFTP_OPENDIR
+            ) ?: return@withSftp Result.failure(Exception("打开目录失败"))
             val entries = mutableListOf<NetworkFileEntry>()
             memScoped {
                 val attrs = alloc<LIBSSH2_SFTP_ATTRIBUTES>()
                 val nameBuf = allocArray<ByteVar>(1024)
                 val longBuf = allocArray<ByteVar>(1024)
+                val bufSize = 1024UL
                 while (true) {
                     val rc = libssh2_sftp_readdir_ex(
                         handle,
                         nameBuf,
-                        1024u,
+                        bufSize,
                         longBuf,
-                        1024u,
+                        bufSize,
                         attrs.ptr
                     )
                     if (rc <= 0) break
@@ -137,7 +150,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     )
                 }
             }
-            libssh2_sftp_close(handle)
+            libssh2_sftp_close_handle(handle)
             LogKit.i("SFTP 列表: $target count=${entries.size}")
             Result.success(entries)
         }
@@ -162,7 +175,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 ) ?: return@withSecurityScopeIfNeeded Result.failure(Exception("打开远程文件失败"))
                 val fd = open(localPath, O_WRONLY or O_CREAT or O_TRUNC, 420)
                 if (fd < 0) {
-                    libssh2_sftp_close(handle)
+                    libssh2_sftp_close_handle(handle)
                     return@withSecurityScopeIfNeeded Result.failure(posixError("无法创建本地文件"))
                 }
                 val buffer = ByteArray(8192)
@@ -192,7 +205,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     }
                 } finally {
                     close(fd)
-                    libssh2_sftp_close(handle)
+                    libssh2_sftp_close_handle(handle)
                 }
                 onProgress(size, size)
                 Result.success(true)
@@ -219,7 +232,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 ) ?: return@withSecurityScopeIfNeeded Result.failure(Exception("打开远程文件失败"))
                 val fd = open(localPath, O_RDONLY)
                 if (fd < 0) {
-                    libssh2_sftp_close(handle)
+                    libssh2_sftp_close_handle(handle)
                     return@withSecurityScopeIfNeeded Result.failure(posixError("无法读取本地文件"))
                 }
                 val buffer = ByteArray(8192)
@@ -245,7 +258,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     }
                 } finally {
                     close(fd)
-                    libssh2_sftp_close(handle)
+                    libssh2_sftp_close_handle(handle)
                 }
                 onProgress(size, size)
                 Result.success(true)
@@ -305,7 +318,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 0L,
                 LIBSSH2_SFTP_OPENFILE
             ) ?: return@withSftp Result.failure(Exception("SFTP 创建文件失败"))
-            libssh2_sftp_close(handle)
+            libssh2_sftp_close_handle(handle)
             Result.success(true)
         }
     }
@@ -357,9 +370,10 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     val keyType = alloc<IntVar>()
                     val hostKey = libssh2_session_hostkey(session, keyLen.ptr, keyType.ptr)
                         ?: return Result.failure(Exception("获取主机密钥失败"))
+                    val hostCstr = host.cstr
                     val check = libssh2_knownhost_checkp(
                         knownHosts,
-                        host,
+                        hostCstr,
                         port,
                         hostKey,
                         keyLen.value,
@@ -470,7 +484,19 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         val tempDir = NSTemporaryDirectory()
         val fileName = "${prefix}_${NSUUID().UUIDString}"
         val fullPath = if (tempDir.endsWith("/")) tempDir + fileName else "$tempDir/$fileName"
-        (content as NSString).writeToFile(fullPath, true, NSUTF8StringEncoding, null)
+        val fd = open(fullPath, O_WRONLY or O_CREAT or O_TRUNC, 384)
+        if (fd >= 0) {
+            val bytes = content.encodeToByteArray()
+            bytes.usePinned { pinned ->
+                var offset = 0
+                while (offset < bytes.size) {
+                    val written = write(fd, pinned.addressOf(offset), (bytes.size - offset).toULong())
+                    if (written <= 0) break
+                    offset += written.toInt()
+                }
+            }
+            close(fd)
+        }
         return fullPath
     }
 

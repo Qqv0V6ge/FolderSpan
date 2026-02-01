@@ -2,12 +2,14 @@
 
 package app.filemanager.data.main.network
 
-import app.filemanager.data.main.Network
+import app.filemanager.data.main.network.Network
 import app.filemanager.utils.IosSecurityScopeStore
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
+import cnames.structs.smb2_context
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.pointed
 import kotlinx.cinterop.refTo
 import kotlinx.cinterop.toKString
 import platform.posix.O_CREAT
@@ -90,9 +92,10 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                     return@withSecurityScopeIfNeeded Result.failure(Exception("无法创建本地文件"))
                 }
                 val buffer = ByteArray(8192)
+                val uBuffer = buffer.asUByteArray()
                 try {
                     while (true) {
-                        val readCount = smb2_read(ctx, fh, buffer.refTo(0), buffer.size.toUInt())
+                        val readCount = smb2_read(ctx, fh, uBuffer.refTo(0), buffer.size.toUInt())
                         if (readCount == 0) break
                         if (readCount < 0) {
                             return@withSecurityScopeIfNeeded Result.failure(Exception(smbError(ctx)))
@@ -137,6 +140,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                     return@withSecurityScopeIfNeeded Result.failure(Exception("无法读取本地文件"))
                 }
                 val buffer = ByteArray(8192)
+                val uBuffer = buffer.asUByteArray()
                 try {
                     while (true) {
                         val readCount = read(fd, buffer.refTo(0), buffer.size.toULong())
@@ -149,7 +153,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                             val written = smb2_write(
                                 ctx,
                                 fh,
-                                buffer.refTo(offset),
+                                uBuffer.refTo(offset),
                                 (readCount.toInt() - offset).toUInt()
                             )
                             if (written < 0) {
@@ -203,7 +207,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun <T> withShare(block: (CPointer<platform.smb2.smb2_context>) -> Result<T>): Result<T> {
+    private fun <T> withShare(block: (CPointer<smb2_context>) -> Result<T>): Result<T> {
         val ctx = smb2_init_context() ?: return Result.failure(Exception("初始化 SMB 失败"))
         try {
             val resolved = NetworkHostUtils.resolveHostPort(network.host, 445)
@@ -245,7 +249,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
         return normalized + name
     }
 
-    private fun smbError(ctx: CPointer<platform.smb2.smb2_context>): String {
+    private fun smbError(ctx: CPointer<smb2_context>): String {
         return smb2_get_error(ctx)?.toKString() ?: "SMB 操作失败"
     }
 }

@@ -14,6 +14,125 @@ val kotlinVersion = libs.versions.kotlin.get()
 val sqlDelightVersion = libs.versions.sqldelight.get()
 val webrtcJavaVersion = libs.versions.webrtc.java.get()
 
+data class IosNativeOpts(
+    val compilerOpts: List<String>,
+    val linkerOpts: List<String>,
+    val frameworkNames: List<String>
+)
+
+val iosNativeLibsRootDefault = (findProperty("iosNativeLibsRoot") as String?)
+    ?: System.getenv("IOS_NATIVE_LIBS_ROOT")
+
+fun resolveIosNativeLibsRoot(targetName: String): String? {
+    val propName = "iosNativeLibsRoot" + targetName.replaceFirstChar { it.uppercase() }
+    val envName = when (targetName) {
+        "iosArm64" -> "IOS_NATIVE_LIBS_ROOT_IOS_ARM64"
+        "iosSimulatorArm64" -> "IOS_NATIVE_LIBS_ROOT_IOS_SIMULATOR_ARM64"
+        else -> null
+    }
+    return (findProperty(propName) as String?)
+        ?: envName?.let { System.getenv(it) }
+        ?: iosNativeLibsRootDefault
+}
+
+fun resolveIosNativeXcframeworksRoot(targetName: String): String? {
+    val propName = "iosNativeXcframeworksRoot" + targetName.replaceFirstChar { it.uppercase() }
+    val envName = when (targetName) {
+        "iosArm64" -> "IOS_NATIVE_XCFRAMEWORKS_ROOT_IOS_ARM64"
+        "iosSimulatorArm64" -> "IOS_NATIVE_XCFRAMEWORKS_ROOT_IOS_SIMULATOR_ARM64"
+        else -> null
+    }
+    return (findProperty(propName) as String?)
+        ?: envName?.let { System.getenv(it) }
+        ?: (findProperty("iosNativeXcframeworksRoot") as String?)
+        ?: System.getenv("IOS_NATIVE_XCFRAMEWORKS_ROOT")
+}
+
+fun collectXcframeworks(root: File): List<File> {
+    return if (root.name.endsWith(".xcframework")) {
+        listOf(root)
+    } else {
+        root.listFiles()
+            ?.filter { it.isDirectory && it.name.endsWith(".xcframework") }
+            ?: emptyList()
+    }
+}
+
+fun selectXcframeworkSlice(xcframework: File, targetName: String): File? {
+    val slices = xcframework.listFiles()?.filter { it.isDirectory } ?: return null
+    val simulatorSlices = slices.filter { it.name.contains("simulator") }
+    val deviceSlices = slices.filterNot { it.name.contains("simulator") }
+    val targetSlices = if (targetName == "iosSimulatorArm64") simulatorSlices else deviceSlices
+    if (targetSlices.isEmpty()) return null
+    return targetSlices.firstOrNull { it.name.contains("arm64") } ?: targetSlices.first()
+}
+
+fun xcframeworkSliceDirs(targetName: String): List<File> {
+    val roots = mutableListOf<String?>()
+    val xcRoot = resolveIosNativeXcframeworksRoot(targetName)
+    if (xcRoot != null) roots.add(xcRoot)
+    val fallbackRoot = resolveIosNativeLibsRoot(targetName)
+    if (fallbackRoot != null && fallbackRoot != xcRoot) roots.add(fallbackRoot)
+    val rootFiles = roots.filterNotNull()
+        .map { file(it) }
+        .filter { it.exists() }
+    val xcframeworks = rootFiles.flatMap { collectXcframeworks(it) }
+    return xcframeworks.mapNotNull { selectXcframeworkSlice(it, targetName) }
+}
+
+fun iosNativeOptsFor(targetName: String): IosNativeOpts {
+    val root = resolveIosNativeLibsRoot(targetName)
+    val includeDir = root?.let { file("$it/include") }
+    val libDir = root?.let { file("$it/lib") }
+    val compilerOpts = mutableListOf<String>()
+    val linkerOpts = mutableListOf<String>()
+    val frameworkNames = mutableSetOf<String>()
+
+    includeDir?.takeIf { it.exists() }?.let { compilerOpts.add("-I${it.absolutePath}") }
+    libDir?.takeIf { it.exists() }?.let { linkerOpts.add("-L${it.absolutePath}") }
+
+    val sliceDirs = xcframeworkSliceDirs(targetName)
+    sliceDirs.forEach { slice ->
+        val headerCandidates = listOf(
+            slice.resolve("Headers"),
+            slice.resolve("headers"),
+            slice.resolve("include"),
+            slice.resolve("Include")
+        )
+        headerCandidates.filter { it.exists() }.forEach { headersDir ->
+            compilerOpts.add("-I${headersDir.absolutePath}")
+        }
+        val containsStaticLib = slice.listFiles()?.any { it.isFile && (it.extension == "a" || it.extension == "dylib") } == true
+        if (containsStaticLib) {
+            linkerOpts.add("-L${slice.absolutePath}")
+        }
+        val frameworks = slice.listFiles()
+            ?.filter { it.isDirectory && it.name.endsWith(".framework") }
+            ?: emptyList()
+        if (frameworks.isNotEmpty()) {
+            linkerOpts.add("-F${slice.absolutePath}")
+            frameworks.forEach { framework ->
+                frameworkNames.add(framework.nameWithoutExtension)
+                val fwHeaders = framework.resolve("Headers")
+                if (fwHeaders.exists()) {
+                    compilerOpts.add("-I${fwHeaders.absolutePath}")
+                }
+            }
+        }
+    }
+    if (root != null && (compilerOpts.isEmpty() || linkerOpts.isEmpty())) {
+        logger.warn(
+            "iosNativeLibsRoot is set to '$root' for target '$targetName' but 'include/' or 'lib/' " +
+                "was not found. Expected headers (curl/libssh2/libsmb2) under include/ and libs under lib/."
+        )
+    }
+    return IosNativeOpts(
+        compilerOpts = compilerOpts.distinct(),
+        linkerOpts = linkerOpts.distinct(),
+        frameworkNames = frameworkNames.toList()
+    )
+}
+
 fun webrtcJvmClassifier(): String? {
     val osName = System.getProperty("os.name").lowercase()
     val arch = System.getProperty("os.arch").lowercase()
@@ -56,14 +175,49 @@ kotlin {
     val iosSimulatorArm64Target = iosSimulatorArm64()
 
     listOf(iosArm64Target, iosSimulatorArm64Target).forEach { iosTarget ->
+        val nativeOpts = iosNativeOptsFor(iosTarget.name)
+        val nativeCompilerOpts = nativeOpts.compilerOpts
+        val nativeLinkerOpts = nativeOpts.linkerOpts
+        val frameworkNames = nativeOpts.frameworkNames
         iosTarget.binaries.all {
-            linkerOpts("-lsqlite3", "-lcurl", "-lssh2", "-lsmb2")
+            val baseLinkerOpts = mutableListOf(
+                "-lsqlite3",
+                "-lcurl",
+                "-lssh2",
+                "-lsmb2",
+                "-lssl",
+                "-lcrypto",
+                "-lz"
+            )
+            val frameworkToLibFlag = mapOf(
+                "libcurl" to "-lcurl",
+                "libssh2" to "-lssh2",
+                "libsmb2" to "-lsmb2"
+            )
+            frameworkNames.forEach { framework ->
+                frameworkToLibFlag[framework]?.let { baseLinkerOpts.remove(it) }
+            }
+            val frameworkLinkerOpts = frameworkNames.flatMap { listOf("-framework", it) }
+            linkerOpts(*(baseLinkerOpts + frameworkLinkerOpts + nativeLinkerOpts).toTypedArray())
         }
         iosTarget.compilations.getByName("main").cinterops {
             val base = project.file("src/iosMain/cinterop")
-            val libcurl by creating { defFile(base.resolve("libcurl.def")) }
-            val libssh2 by creating { defFile(base.resolve("libssh2.def")) }
-            val libsmb2 by creating { defFile(base.resolve("libsmb2.def")) }
+            val libcurl by creating {
+                defFile(base.resolve("libcurl.def"))
+                if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
+                if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
+            }
+            val libssh2 by creating {
+                defFile(base.resolve("libssh2.def"))
+                if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
+                if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
+            }
+            val libsmb2 by creating {
+                defFile(base.resolve("libsmb2.def"))
+                compilerOpts("-I${base.absolutePath}")
+                if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
+                if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
+            }
         }
     }
 
