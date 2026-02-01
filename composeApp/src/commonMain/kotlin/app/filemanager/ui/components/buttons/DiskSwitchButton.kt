@@ -1,5 +1,7 @@
 package app.filemanager.ui.components.buttons
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.wrapContentSize
@@ -11,6 +13,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.DiskBase
@@ -22,6 +27,10 @@ import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.getIcon
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.NetworkState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.koinInject
 
@@ -32,6 +41,7 @@ fun DiskSwitchButton(
     isSmallMode: Boolean = false,
     onSelectDesk: (FileProtocol, DiskBase) -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     var expanded by remember { mutableStateOf(false) }
     var expandedDevice by remember { mutableStateOf(false) }
     var expandedShare by remember { mutableStateOf(false) }
@@ -44,6 +54,101 @@ fun DiskSwitchButton(
     val shares = deviceState.shares
     val connectedNetworks = networkState.connectedNetworks
 
+    var lastDeskType by remember { mutableStateOf<DiskBase?>(null) }
+    var currentDeskType by remember { mutableStateOf(deskType) }
+    var suppressClick by remember { mutableStateOf(false) }
+    var suppressResetJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(deskType) {
+        if (currentDeskType != deskType) {
+            lastDeskType = currentDeskType
+            currentDeskType = deskType
+        }
+    }
+
+    fun isSameDesk(previous: DiskBase, current: DiskBase): Boolean {
+        return when {
+            previous is Local && current is Local -> true
+            previous is Device && current is Device -> previous.id == current.id
+            previous is Share && current is Share -> previous.id == current.id
+            previous is Network && current is Network -> previous.protocolId == current.protocolId
+            else -> false
+        }
+    }
+
+    fun resolvePreviousDesk(): Pair<FileProtocol, DiskBase>? {
+        val previous = lastDeskType ?: return null
+        if (isSameDesk(previous, deskType)) return null
+        return when (previous) {
+            is Local -> FileProtocol.Local to previous
+            is Device -> devices.firstOrNull { item -> item.id == previous.id }?.let { item ->
+                FileProtocol.Device to item
+            }
+
+            is Share -> shares.firstOrNull { item -> item.id == previous.id }?.let { item ->
+                FileProtocol.Share to item
+            }
+
+            is Network -> connectedNetworks.firstOrNull { item -> item.protocolId == previous.protocolId }?.let { item ->
+                FileProtocol.Network to item
+            }
+
+            else -> null
+        }
+    }
+
+    fun suppressNextClick() {
+        suppressResetJob?.cancel()
+        suppressClick = true
+    }
+
+    fun handleLongPress() {
+        suppressNextClick()
+        val target = resolvePreviousDesk() ?: return
+        onSelectDesk(target.first, target.second)
+        expanded = false
+        expandedDevice = false
+        expandedShare = false
+        expandedNetwork = false
+    }
+
+    fun toggleMenu() {
+        if (suppressClick) {
+            suppressClick = false
+            return
+        }
+        expanded = !expanded
+    }
+
+    val longPressModifier = Modifier.pointerInput(lastDeskType, deskType) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val up = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                var change = down
+                while (change.pressed) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    change = event.changes.firstOrNull { item -> item.id == down.id } ?: continue
+                    if (change.changedToUpIgnoreConsumed()) return@withTimeoutOrNull change
+                }
+                change
+            }
+            if (up == null) {
+                handleLongPress()
+                var change = down
+                while (change.pressed) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    change = event.changes.firstOrNull { item -> item.id == down.id } ?: continue
+                    if (change.changedToUpIgnoreConsumed()) break
+                }
+                suppressResetJob?.cancel()
+                suppressResetJob = scope.launch {
+                    delay(50)
+                    suppressClick = false
+                }
+            }
+        }
+    }
+
     if (
         devices.isEmpty() &&
         shares.isEmpty() &&
@@ -53,9 +158,8 @@ fun DiskSwitchButton(
     if (isSmallMode) {
         // Small mode - 只显示图标
         FilledIconButton(
-            onClick = {
-                expanded = !expanded
-            }
+            modifier = longPressModifier,
+            onClick = { toggleMenu() },
         ) {
             Icon(
                 imageVector = when (deskType) {
@@ -72,6 +176,7 @@ fun DiskSwitchButton(
         // Normal mode - 显示完整的 FilterChip
         FilterChip(
             selected = true,
+            modifier = longPressModifier,
             label = {
                 if (deskType is Share) {
                     Text("来自${deskType.name}的分享")
@@ -90,9 +195,7 @@ fun DiskSwitchButton(
                     null
                 )
             },
-            onClick = {
-                expanded = !expanded
-            }
+            onClick = { toggleMenu() },
         )
     }
 
