@@ -47,9 +47,6 @@ internal fun LazyGridScope.NetworkWebDavForm(
     onTokenHeaderNameChange: (String) -> Unit,
     tokenPrefix: String,
     onTokenPrefixChange: (String) -> Unit,
-    pathSeparator: String,
-    onPathSeparatorChange: (String) -> Unit,
-    pathSeparatorHint: String? = null,
     headers: List<WebDavHeaderEntry>,
     onHeaderKeyChange: (Int, String) -> Unit,
     onHeaderValueChange: (Int, String) -> Unit,
@@ -191,20 +188,6 @@ internal fun LazyGridScope.NetworkWebDavForm(
             Icon(Icons.Default.Add, contentDescription = null)
             Text("添加 Header")
         }
-    }
-
-    item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("高级")
-    }
-    item {
-        OutlinedTextField(
-            value = pathSeparator,
-            onValueChange = onPathSeparatorChange,
-            label = { Text("路径分隔符") },
-            singleLine = true,
-            supportingText = pathSeparatorHint?.let { hint -> { Text(hint) } },
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 

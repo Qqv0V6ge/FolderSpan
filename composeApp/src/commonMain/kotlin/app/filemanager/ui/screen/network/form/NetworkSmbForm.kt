@@ -21,9 +21,6 @@ internal fun LazyGridScope.NetworkSmbForm(
     onUsernameChange: (String) -> Unit,
     password: String,
     onPasswordChange: (String) -> Unit,
-    pathSeparator: String,
-    onPathSeparatorChange: (String) -> Unit,
-    pathSeparatorHint: String? = null,
     shareName: String,
     onShareNameChange: (String) -> Unit,
     shareNameError: Boolean,
@@ -42,10 +39,7 @@ internal fun LazyGridScope.NetworkSmbForm(
         username = username,
         onUsernameChange = onUsernameChange,
         password = password,
-        onPasswordChange = onPasswordChange,
-        pathSeparator = pathSeparator,
-        onPathSeparatorChange = onPathSeparatorChange,
-        pathSeparatorHint = pathSeparatorHint
+        onPasswordChange = onPasswordChange
     )
 
     item(span = { GridItemSpan(maxLineSpan) }) {

@@ -86,8 +86,6 @@ class NetworkAddEntryScreen : Screen {
         var networkHost by remember { mutableStateOf("") }
         var networkUsername by remember { mutableStateOf("") }
         var networkPassword by remember { mutableStateOf("") }
-        var networkPathSeparator by remember { mutableStateOf("/") }
-        var smbPathSeparator by remember { mutableStateOf("\\") }
 
         var ftpPassiveMode by remember { mutableStateOf(true) }
         var ftpFtpsEnabled by remember { mutableStateOf(false) }
@@ -218,10 +216,9 @@ class NetworkAddEntryScreen : Screen {
                 NetworkAddProtocol.FTP -> {
                     val parsedHost = ftpParsedHost ?: return@save
                     if (nameError || ftpHostError) return@save
-                    val separator = networkPathSeparator.ifBlank { "/" }
                     val network = Network(
                         name = networkName.trim(),
-                        pathSeparator = separator,
+                        pathSeparator = "/",
                         protocol = NetworkProtocol.FTP.name,
                         host = parsedHost.normalizedHost,
                         username = networkUsername.trim(),
@@ -242,10 +239,9 @@ class NetworkAddEntryScreen : Screen {
                 NetworkAddProtocol.SFTP -> {
                     val parsedHost = sftpParsedHost ?: return@save
                     if (nameError || sftpHostError) return@save
-                    val separator = networkPathSeparator.ifBlank { "/" }
                     val network = Network(
                         name = networkName.trim(),
-                        pathSeparator = separator,
+                        pathSeparator = "/",
                         protocol = NetworkProtocol.SFTP.name,
                         host = parsedHost.normalizedHost,
                         username = networkUsername.trim(),
@@ -266,10 +262,9 @@ class NetworkAddEntryScreen : Screen {
                 NetworkAddProtocol.SMB -> {
                     val parsedHost = smbParsedHost ?: return@save
                     if (nameError || smbHostError || smbShareError) return@save
-                    val separator = smbPathSeparator.ifBlank { "\\" }
                     val network = Network(
                         name = networkName.trim(),
-                        pathSeparator = separator,
+                        pathSeparator = "\\",
                         protocol = NetworkProtocol.SMB.name,
                         host = parsedHost.normalizedHost,
                         username = networkUsername.trim(),
@@ -289,11 +284,10 @@ class NetworkAddEntryScreen : Screen {
 
                 NetworkAddProtocol.WebDav -> {
                     if (nameError || webDavHostError) return@save
-                    val separator = networkPathSeparator.ifBlank { "/" }
                     val resolvedHost = webDavParsedHost?.normalizedBaseUrl ?: networkHost.trim()
                     val network = Network(
                         name = networkName.trim(),
-                        pathSeparator = separator,
+                        pathSeparator = "/",
                         protocol = NetworkProtocol.WebDav.name,
                         host = resolvedHost,
                         username = networkUsername.trim(),
@@ -331,7 +325,7 @@ class NetworkAddEntryScreen : Screen {
                     val parsedHost = ftpParsedHost ?: return@test
                     Network(
                         name = networkName.trim().ifBlank { "临时连接" },
-                        pathSeparator = networkPathSeparator.ifBlank { "/" },
+                        pathSeparator = "/",
                         protocol = NetworkProtocol.FTP.name,
                         host = parsedHost.normalizedHost,
                         username = networkUsername.trim(),
@@ -348,7 +342,7 @@ class NetworkAddEntryScreen : Screen {
                     val parsedHost = sftpParsedHost ?: return@test
                     Network(
                         name = networkName.trim().ifBlank { "临时连接" },
-                        pathSeparator = networkPathSeparator.ifBlank { "/" },
+                        pathSeparator = "/",
                         protocol = NetworkProtocol.SFTP.name,
                         host = parsedHost.normalizedHost,
                         username = networkUsername.trim(),
@@ -365,7 +359,7 @@ class NetworkAddEntryScreen : Screen {
                     val parsedHost = smbParsedHost ?: return@test
                     Network(
                         name = networkName.trim().ifBlank { "临时连接" },
-                        pathSeparator = smbPathSeparator.ifBlank { "\\" },
+                        pathSeparator = "\\",
                         protocol = NetworkProtocol.SMB.name,
                         host = parsedHost.normalizedHost,
                         username = networkUsername.trim(),
@@ -382,7 +376,7 @@ class NetworkAddEntryScreen : Screen {
                     val resolvedHost = webDavParsedHost?.normalizedBaseUrl ?: networkHost.trim()
                     Network(
                         name = networkName.trim().ifBlank { "临时连接" },
-                        pathSeparator = networkPathSeparator.ifBlank { "/" },
+                        pathSeparator = "/",
                         protocol = NetworkProtocol.WebDav.name,
                         host = resolvedHost,
                         username = networkUsername.trim(),
@@ -534,9 +528,6 @@ class NetworkAddEntryScreen : Screen {
                             onUsernameChange = { networkUsername = it },
                             password = networkPassword,
                             onPasswordChange = { networkPassword = it },
-                            pathSeparator = networkPathSeparator,
-                            onPathSeparatorChange = { networkPathSeparator = it },
-                            pathSeparatorHint = null,
                             passiveMode = ftpPassiveMode,
                             onPassiveModeChange = { ftpPassiveMode = it },
                             ftpsEnabled = ftpFtpsEnabled,
@@ -559,9 +550,6 @@ class NetworkAddEntryScreen : Screen {
                             onUsernameChange = { networkUsername = it },
                             password = networkPassword,
                             onPasswordChange = { networkPassword = it },
-                            pathSeparator = networkPathSeparator,
-                            onPathSeparatorChange = { networkPathSeparator = it },
-                            pathSeparatorHint = null,
                             privateKey = sftpPrivateKey,
                             onPrivateKeyChange = { sftpPrivateKey = it },
                             knownHosts = sftpKnownHosts,
@@ -584,9 +572,6 @@ class NetworkAddEntryScreen : Screen {
                             onUsernameChange = { networkUsername = it },
                             password = networkPassword,
                             onPasswordChange = { networkPassword = it },
-                            pathSeparator = smbPathSeparator,
-                            onPathSeparatorChange = { smbPathSeparator = it },
-                            pathSeparatorHint = "默认 \\\\",
                             shareName = smbShareName,
                             onShareNameChange = { smbShareName = it },
                             shareNameError = smbShareError,
@@ -617,9 +602,6 @@ class NetworkAddEntryScreen : Screen {
                             onTokenHeaderNameChange = { webDavTokenHeaderName = it },
                             tokenPrefix = webDavTokenPrefix,
                             onTokenPrefixChange = { webDavTokenPrefix = it },
-                            pathSeparator = networkPathSeparator,
-                            onPathSeparatorChange = { networkPathSeparator = it },
-                            pathSeparatorHint = null,
                             headers = webDavHeaders,
                             onHeaderKeyChange = { index, value ->
                                 webDavHeaders[index] = webDavHeaders[index].copy(key = value)

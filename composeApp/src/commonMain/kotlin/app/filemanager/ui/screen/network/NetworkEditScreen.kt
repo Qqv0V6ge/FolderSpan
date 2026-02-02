@@ -49,10 +49,6 @@ class NetworkEditScreen(
         val defaultSeparator = remember(protocolName) {
             if (protocolName == NetworkProtocol.SMB.name) "\\" else "/"
         }
-        val pathSeparatorHint = remember(protocolName) {
-            if (protocolName == NetworkProtocol.SMB.name) "默认 \\\\" else "默认 /"
-        }
-        var pathSeparator by remember { mutableStateOf(network.pathSeparator.ifBlank { defaultSeparator }) }
 
         var passiveMode by remember { mutableStateOf(currentExtras.ftp.passiveMode) }
         var ftpsEnabled by remember { mutableStateOf(currentExtras.ftp.ftpsEnabled) }
@@ -162,7 +158,7 @@ class NetworkEditScreen(
 
         val handleSaveClick: () -> Unit = save@{
             if (!canSave) return@save
-            val separator = pathSeparator.ifBlank { defaultSeparator }
+            val separator = network.pathSeparator.ifBlank { defaultSeparator }
             val updated = when (network) {
                 is NetworkShare -> {
                     if (nameError) return@save
@@ -245,6 +241,7 @@ class NetworkEditScreen(
 
         val handleTestClick: () -> Unit = test@{
             if (!canTest || isTesting) return@test
+            val separator = network.pathSeparator.ifBlank { defaultSeparator }
             val testNetwork = when (network) {
                 is NetworkShare -> {
                     val link = parsedShare ?: return@test
@@ -252,7 +249,7 @@ class NetworkEditScreen(
                         name = name.trim().ifBlank { "临时连接" },
                         baseUrl = link.baseUrl,
                         password = password.trim().ifBlank { link.password.orEmpty() },
-                        pathSeparator = pathSeparator,
+                        pathSeparator = separator,
                         pinned = network.pinned
                     )
                 }
@@ -290,7 +287,7 @@ class NetworkEditScreen(
                     }
                     Network(
                         name = name.trim().ifBlank { "临时连接" },
-                        pathSeparator = pathSeparator.ifBlank { defaultSeparator },
+                        pathSeparator = separator,
                         protocol = network.protocol,
                         host = resolvedHost,
                         username = username.trim(),
@@ -406,9 +403,6 @@ class NetworkEditScreen(
                                     onUsernameChange = { username = it },
                                     password = password,
                                     onPasswordChange = { password = it },
-                                    pathSeparator = pathSeparator,
-                                    onPathSeparatorChange = { pathSeparator = it },
-                                    pathSeparatorHint = pathSeparatorHint,
                                     passiveMode = passiveMode,
                                     onPassiveModeChange = { passiveMode = it },
                                     ftpsEnabled = ftpsEnabled,
@@ -430,9 +424,6 @@ class NetworkEditScreen(
                                     onUsernameChange = { username = it },
                                     password = password,
                                     onPasswordChange = { password = it },
-                                    pathSeparator = pathSeparator,
-                                    onPathSeparatorChange = { pathSeparator = it },
-                                    pathSeparatorHint = pathSeparatorHint,
                                     privateKey = privateKey,
                                     onPrivateKeyChange = { privateKey = it },
                                     knownHosts = knownHosts,
@@ -454,9 +445,6 @@ class NetworkEditScreen(
                                     onUsernameChange = { username = it },
                                     password = password,
                                     onPasswordChange = { password = it },
-                                    pathSeparator = pathSeparator,
-                                    onPathSeparatorChange = { pathSeparator = it },
-                                    pathSeparatorHint = pathSeparatorHint,
                                     shareName = smbShare,
                                     onShareNameChange = { smbShare = it },
                                     shareNameError = smbShareError,
@@ -487,9 +475,6 @@ class NetworkEditScreen(
                                     onTokenHeaderNameChange = { webDavTokenHeaderName = it },
                                     tokenPrefix = webDavTokenPrefix,
                                     onTokenPrefixChange = { webDavTokenPrefix = it },
-                                    pathSeparator = pathSeparator,
-                                    onPathSeparatorChange = { pathSeparator = it },
-                                    pathSeparatorHint = pathSeparatorHint,
                                     headers = webDavHeaders,
                                     onHeaderKeyChange = { index, value ->
                                         webDavHeaders[index] = webDavHeaders[index].copy(key = value)
@@ -515,10 +500,7 @@ class NetworkEditScreen(
                                     username = username,
                                     onUsernameChange = { username = it },
                                     password = password,
-                                    onPasswordChange = { password = it },
-                                    pathSeparator = pathSeparator,
-                                    onPathSeparatorChange = { pathSeparator = it },
-                                    pathSeparatorHint = pathSeparatorHint
+                                    onPasswordChange = { password = it }
                                 )
                             }
                         }

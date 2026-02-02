@@ -20,9 +20,6 @@ internal fun LazyGridScope.NetworkStandardForm(
     onUsernameChange: (String) -> Unit,
     password: String,
     onPasswordChange: (String) -> Unit,
-    pathSeparator: String,
-    onPathSeparatorChange: (String) -> Unit,
-    pathSeparatorHint: String? = null,
     resolvedBaseUrl: String = "",
     hostErrorMessage: String = "链接地址不能为空",
 ) {
@@ -75,19 +72,6 @@ internal fun LazyGridScope.NetworkStandardForm(
             onValueChange = onPasswordChange,
             label = { Text("密码") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-    item(span = { GridItemSpan(maxLineSpan) }) {
-        NetworkEditSectionTitle("高级")
-    }
-    item {
-        OutlinedTextField(
-            value = pathSeparator,
-            onValueChange = onPathSeparatorChange,
-            label = { Text("路径分隔符") },
-            singleLine = true,
-            supportingText = pathSeparatorHint?.let { hint -> { Text(hint) } },
             modifier = Modifier.fillMaxWidth()
         )
     }

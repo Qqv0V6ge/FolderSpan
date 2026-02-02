@@ -21,9 +21,6 @@ internal fun LazyGridScope.NetworkSftpForm(
     onUsernameChange: (String) -> Unit,
     password: String,
     onPasswordChange: (String) -> Unit,
-    pathSeparator: String,
-    onPathSeparatorChange: (String) -> Unit,
-    pathSeparatorHint: String? = null,
     privateKey: String,
     onPrivateKeyChange: (String) -> Unit,
     knownHosts: String,
@@ -41,10 +38,7 @@ internal fun LazyGridScope.NetworkSftpForm(
         username = username,
         onUsernameChange = onUsernameChange,
         password = password,
-        onPasswordChange = onPasswordChange,
-        pathSeparator = pathSeparator,
-        onPathSeparatorChange = onPathSeparatorChange,
-        pathSeparatorHint = pathSeparatorHint
+        onPasswordChange = onPasswordChange
     )
 
     item(span = { GridItemSpan(maxLineSpan) }) {
