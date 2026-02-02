@@ -31,7 +31,7 @@ val commonScreenModule = module {
     single { NetworkState(get()) }
     single { FileState() }
     single { HomeState() }
-    single { FileFilterState() }
+    single { FileFilterState(get()) }
     single { FileOperationState() }
     single { FileBookmarkState() }
     single { FileFavoriteState() }

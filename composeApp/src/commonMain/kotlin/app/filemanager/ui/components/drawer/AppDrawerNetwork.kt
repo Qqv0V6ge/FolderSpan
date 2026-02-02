@@ -33,6 +33,12 @@ fun AppDrawerNetwork() {
     val isExpandNetwork by drawerState.isExpandNetwork.collectAsState()
     val currentDesk by fileState.deskType.collectAsState()
     val isLoading by fileState.isLoading.collectAsState()
+    val pinnedEntries = networkState.entries
+        .filter { entry ->
+            entry.network.pinned &&
+                networkState.connectedEntries.none { connected -> connected.id == entry.id }
+        }
+        .sortedBy { entry -> entry.network.name.lowercase() }
 
     AppDrawerItem(
         "网络",
@@ -100,6 +106,20 @@ fun AppDrawerNetwork() {
                 onClick = { fileState.updateDesk(FileProtocol.Network, network) },
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
             )
+        }
+        if (pinnedEntries.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            for (entry in pinnedEntries) {
+                val network = entry.network
+                val protocolLabel = formatProtocolLabel(network)
+                NavigationDrawerItem(
+                    icon = { Icon(Icons.Default.Language, contentDescription = null) },
+                    label = { Text("${network.name} ($protocolLabel)") },
+                    selected = false,
+                    onClick = { fileState.updateDesk(FileProtocol.Network, network) },
+                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                )
+            }
         }
     }
 }

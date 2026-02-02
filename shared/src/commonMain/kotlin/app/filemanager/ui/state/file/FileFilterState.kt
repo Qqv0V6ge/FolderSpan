@@ -6,10 +6,12 @@ import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.db.FileFilter
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.extensions.filter
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneAwait
+import com.russhwolf.settings.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +21,7 @@ import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
-class FileFilterState : KoinComponent {
+class FileFilterState(private val settings: Settings) : KoinComponent {
     private val database by inject<FileManagerDatabase>()
     private val scope = MainScope()
 
@@ -50,10 +52,13 @@ class FileFilterState : KoinComponent {
         _updateKey.value++
     }
 
-    private val _sortType: MutableStateFlow<FileFilterSort> = MutableStateFlow(FileFilterSort.NameAsc)
+    private val _sortType: MutableStateFlow<FileFilterSort> = MutableStateFlow(loadSortType())
     val sortType: StateFlow<FileFilterSort> = _sortType
-    fun updateSortType(value: FileFilterSort) {
+    fun updateSortType(value: FileFilterSort, persist: Boolean = true) {
         _sortType.value = value
+        if (persist) {
+            settings.putString(SettingsUtils.KEY_FILE_FILTER_SORT, value.name)
+        }
         _updateKey.value++
     }
 
@@ -61,10 +66,14 @@ class FileFilterState : KoinComponent {
     val filterFileExtensions = mutableStateListOf<FileFilterType>()
 
     // 是否显示隐藏文件
-    private val _isHideFile: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    private val _isHideFile: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_FILE_FILTER_SHOW_HIDDEN, false))
     val isHideFile: StateFlow<Boolean> = _isHideFile
-    fun updateHideFile(value: Boolean) {
+    fun updateHideFile(value: Boolean, persist: Boolean = true) {
         _isHideFile.value = value
+        if (persist) {
+            settings.putBoolean(SettingsUtils.KEY_FILE_FILTER_SHOW_HIDDEN, value)
+        }
         _updateKey.value++
     }
 
@@ -115,5 +124,10 @@ class FileFilterState : KoinComponent {
             filterFileTypes.clear()
             filterFileTypes.addAll(filters)
         }
+    }
+
+    private fun loadSortType(): FileFilterSort {
+        val raw = settings.getString(SettingsUtils.KEY_FILE_FILTER_SORT, FileFilterSort.NameAsc.name)
+        return runCatching { FileFilterSort.valueOf(raw) }.getOrDefault(FileFilterSort.NameAsc)
     }
 }

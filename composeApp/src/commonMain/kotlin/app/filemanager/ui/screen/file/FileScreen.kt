@@ -126,12 +126,12 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
         if (allEntriesHidden) {
             if (!isHideFile) {
-                fileFilterState.updateHideFile(true)
+                fileFilterState.updateHideFile(true, persist = false)
                 autoShowHiddenApplied = true
             }
         } else {
             if (autoShowHiddenApplied && isHideFile) {
-                fileFilterState.updateHideFile(false)
+                fileFilterState.updateHideFile(false, persist = false)
             }
             autoShowHiddenApplied = false
         }

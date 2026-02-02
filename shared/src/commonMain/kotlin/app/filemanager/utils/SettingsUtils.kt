@@ -28,6 +28,8 @@ object SettingsUtils {
     const val KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE = "easyFileShare.allowDeviceShare"
     const val KEY_REMOTE_OPEN_CONFIRM = "file.remoteOpenConfirm"
     const val KEY_REMOTE_OPEN_DOWNLOAD_DIR = "file.remoteOpenDownloadDir"
+    const val KEY_FILE_FILTER_SHOW_HIDDEN = "file.filter.showHidden"
+    const val KEY_FILE_FILTER_SORT = "file.filter.sort"
     const val KEY_APPEARANCE_THEME_MODE = "appearance.themeMode"
     const val KEY_APPEARANCE_DYNAMIC_COLOR = "appearance.dynamicColor"
     const val KEY_APPEARANCE_CUSTOM_COLOR_ENABLED = "appearance.customColor.enabled"
@@ -43,6 +45,7 @@ object SettingsUtils {
     const val KEY_WEBRTC_TEST_ROOM_ID = "webrtc.test.roomId"
     const val KEY_WEBRTC_TEST_LOCAL_DEVICE_ID = "webrtc.test.localDeviceId"
     const val KEY_WEBRTC_TEST_REMOTE_DEVICE_ID = "webrtc.test.remoteDeviceId"
+    const val KEY_NETWORK_FILTER_PROTOCOL = "network.filter.protocol"
 
     private lateinit var settings: Settings
 

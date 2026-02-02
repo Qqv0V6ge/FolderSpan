@@ -5,14 +5,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.filemanager.createSettings
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.network.Network
@@ -29,6 +33,7 @@ import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
+import app.filemanager.utils.SettingsUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -45,14 +50,67 @@ class NetworkManageScreen : Screen {
         val scope = rememberCoroutineScope()
         val colorScheme = MaterialTheme.colorScheme
         val snackbarHostState = remember { SnackbarHostState() }
+        val settings = remember { createSettings() }
+        val filterSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
         var selectionMode by remember { mutableStateOf(false) }
         var selectedEntryIds by remember { mutableStateOf(setOf<Long>()) }
+        var filterDialogOpen by remember { mutableStateOf(false) }
+        var filterQuery by remember { mutableStateOf("") }
+        var filterByName by remember { mutableStateOf(true) }
+        var filterByHost by remember { mutableStateOf(true) }
+        var protocolFilter by remember {
+            val stored = settings.getString(
+                SettingsUtils.KEY_NETWORK_FILTER_PROTOCOL,
+                NetworkProtocolFilter.All.name
+            )
+            mutableStateOf(
+                runCatching { NetworkProtocolFilter.valueOf(stored) }
+                    .getOrDefault(NetworkProtocolFilter.All)
+            )
+        }
+        var protocolMenuExpanded by remember { mutableStateOf(false) }
+        var sortMenuExpanded by remember { mutableStateOf(false) }
+        var sortOption by remember { mutableStateOf(NetworkSortOption.Name) }
+        var sortAscending by remember { mutableStateOf(true) }
         var pendingConnect by remember { mutableStateOf<NetworkEntry?>(null) }
         var pendingDelete by remember { mutableStateOf<NetworkEntry?>(null) }
         var pendingBatchConnect by remember { mutableStateOf(false) }
         var pendingBatchDelete by remember { mutableStateOf(false) }
-        val entries = networkState.entries
+        var pendingBatchPin by remember { mutableStateOf(false) }
+        val normalizedQuery = filterQuery.trim()
+        val filteredEntries = networkState.entries.filter { entry ->
+            val protocolMatch = when (protocolFilter) {
+                NetworkProtocolFilter.All -> true
+                else -> entry.network.protocol == protocolFilter.protocol
+            }
+            if (normalizedQuery.isBlank()) {
+                protocolMatch
+            } else {
+                val nameMatch = filterByName &&
+                    entry.network.name.contains(normalizedQuery, ignoreCase = true)
+                val hostMatch = filterByHost &&
+                    entry.network.host.contains(normalizedQuery, ignoreCase = true)
+                protocolMatch && (nameMatch || hostMatch)
+            }
+        }
+        val entries = filteredEntries.sortedWith(
+            compareByDescending<NetworkEntry> { it.network.pinned }.then(
+                if (sortAscending) {
+                    when (sortOption) {
+                        NetworkSortOption.Name -> compareBy { it.network.name.lowercase() }
+                        NetworkSortOption.Host -> compareBy { it.network.host.lowercase() }
+                        NetworkSortOption.Protocol -> compareBy { it.network.protocol.lowercase() }
+                    }
+                } else {
+                    when (sortOption) {
+                        NetworkSortOption.Name -> compareByDescending { it.network.name.lowercase() }
+                        NetworkSortOption.Host -> compareByDescending { it.network.host.lowercase() }
+                        NetworkSortOption.Protocol -> compareByDescending { it.network.protocol.lowercase() }
+                    }
+                }
+            )
+        )
         LaunchedEffect(Unit) {
             networkState.loadPersisted()
         }
@@ -64,6 +122,26 @@ class NetworkManageScreen : Screen {
         }
         val showBatchActions = selectionMode && selectedEntryIds.isNotEmpty()
         val showAddAction = !selectionMode
+        fun disconnectEntry(entry: NetworkEntry) {
+            val network = entry.network
+            network.disconnect()
+            networkState.connectedEntries.removeAll { item -> item.id == entry.id }
+            val currentDesk = fileState.deskType.value
+            if (currentDesk is Network && currentDesk == entry.network) {
+                fileState.updateDesk(FileProtocol.Local, Local())
+            }
+        }
+        fun togglePinned(entry: NetworkEntry) {
+            val network = entry.network
+            val updated = copyNetworkWithPinned(network, !network.pinned)
+            scope.launch {
+                networkState.updateEntry(entry, updated)
+            }
+        }
+        fun updateProtocolFilter(value: NetworkProtocolFilter) {
+            protocolFilter = value
+            settings.putString(SettingsUtils.KEY_NETWORK_FILTER_PROTOCOL, value.name)
+        }
 
         AppScaffold(
             topBar = {
@@ -91,6 +169,66 @@ class NetworkManageScreen : Screen {
                         }
                     },
                     actions = {
+                        if (!selectionMode) {
+                            IconButton(onClick = { filterDialogOpen = true }) {
+                                Icon(Icons.Default.Search, contentDescription = "搜索")
+                            }
+                            Box {
+                                IconButton(onClick = { sortMenuExpanded = true }) {
+                                    Icon(Icons.AutoMirrored.Default.Sort, contentDescription = "排序")
+                                }
+                                DropdownMenu(
+                                    expanded = sortMenuExpanded,
+                                    onDismissRequest = { sortMenuExpanded = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("名称") },
+                                        onClick = {
+                                            val isCurrent = sortOption == NetworkSortOption.Name
+                                            sortOption = NetworkSortOption.Name
+                                            sortAscending = if (isCurrent) !sortAscending else true
+                                        },
+                                        trailingIcon = {
+                                            if (sortOption == NetworkSortOption.Name) {
+                                                val modifier =
+                                                    if (sortAscending) Modifier.rotate(270f) else Modifier.rotate(90f)
+                                                Icon(Icons.Default.SwitchLeft, null, modifier)
+                                            }
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Host") },
+                                        onClick = {
+                                            val isCurrent = sortOption == NetworkSortOption.Host
+                                            sortOption = NetworkSortOption.Host
+                                            sortAscending = if (isCurrent) !sortAscending else true
+                                        },
+                                        trailingIcon = {
+                                            if (sortOption == NetworkSortOption.Host) {
+                                                val modifier =
+                                                    if (sortAscending) Modifier.rotate(270f) else Modifier.rotate(90f)
+                                                Icon(Icons.Default.SwitchLeft, null, modifier)
+                                            }
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("协议") },
+                                        onClick = {
+                                            val isCurrent = sortOption == NetworkSortOption.Protocol
+                                            sortOption = NetworkSortOption.Protocol
+                                            sortAscending = if (isCurrent) !sortAscending else true
+                                        },
+                                        trailingIcon = {
+                                            if (sortOption == NetworkSortOption.Protocol) {
+                                                val modifier =
+                                                    if (sortAscending) Modifier.rotate(270f) else Modifier.rotate(90f)
+                                                Icon(Icons.Default.SwitchLeft, null, modifier)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
                         if (!selectionMode && entries.isNotEmpty()) {
                             IconButton(onClick = { selectionMode = true }) {
                                 Icon(Icons.Default.Checklist, contentDescription = "批量操作")
@@ -123,6 +261,13 @@ class NetworkManageScreen : Screen {
                                 containerColor = colorScheme.primary
                             ) {
                                 Icon(Icons.Default.Link, "批量连接")
+                            }
+
+                            FloatingActionButton(
+                                onClick = { pendingBatchPin = true },
+                                containerColor = colorScheme.secondary
+                            ) {
+                                Icon(Icons.Default.PushPin, "批量置顶")
                             }
 
                             ExtendedFloatingActionButton(
@@ -168,6 +313,7 @@ class NetworkManageScreen : Screen {
                                 selectedEntryIds + entry.id
                             }
                         },
+                        isConnected = networkState.connectedEntries.any { item -> item.id == entry.id },
                         onEdit = { navigator.push(NetworkEditScreen(entry)) },
                         onDuplicate = {
                             scope.launch {
@@ -186,17 +332,21 @@ class NetworkManageScreen : Screen {
                                         actionLabel = "关闭"
                                     )
                                     if (result == SnackbarResult.ActionPerformed) {
-                                        val network = entry.network
-                                        network.disconnect()
-                                        networkState.connectedEntries.removeAll { item -> item.id == entry.id }
-                                        val currentDesk = fileState.deskType.value
-                                        if (currentDesk is Network && currentDesk == entry.network) {
-                                            fileState.updateDesk(FileProtocol.Local, Local())
-                                        }
+                                        disconnectEntry(entry)
                                     }
                                 }
                             } else {
                                 pendingConnect = entry
+                            }
+                        },
+                        onDisconnect = { disconnectEntry(entry) },
+                        onTogglePinned = { togglePinned(entry) },
+                        onPersist = {
+                            if (!entry.isPersisted) {
+                                scope.launch {
+                                    networkState.updatePersisted(entry, true)
+                                    snackbarHostState.showSnackbar("已保存 \"${entry.network.name}\"")
+                                }
                             }
                         }
                     )
@@ -275,6 +425,136 @@ class NetworkManageScreen : Screen {
                 }
             )
         }
+
+        if (pendingBatchPin) {
+            val selectedEntries = entries.filter { item -> item.id in selectedEntryIds }
+            AlertDialog(
+                onDismissRequest = { pendingBatchPin = false },
+                title = { Text("批量置顶") },
+                text = { Text("是否置顶已选 ${selectedEntries.size} 项网络设备？") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            pendingBatchPin = false
+                            scope.launch {
+                                selectedEntries.forEach { entry ->
+                                    val network = entry.network
+                                    if (!network.pinned) {
+                                        val updated = copyNetworkWithPinned(network, true)
+                                        networkState.updateEntry(entry, updated)
+                                    }
+                                }
+                                selectedEntryIds = emptySet()
+                                selectionMode = false
+                                snackbarHostState.showSnackbar("已置顶 ${selectedEntries.size} 项")
+                            }
+                        }
+                    ) {
+                        Text("置顶")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingBatchPin = false }) {
+                        Text("取消")
+                    }
+                }
+            )
+        }
+
+        if (filterDialogOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { filterDialogOpen = false },
+                sheetState = filterSheetState
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("过滤", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        label = { Text("关键词") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("匹配字段", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = filterByName,
+                            onClick = {
+                                if (filterByName && !filterByHost) return@FilterChip
+                                filterByName = !filterByName
+                            },
+                            label = { Text("名称") }
+                        )
+                        FilterChip(
+                            selected = filterByHost,
+                            onClick = {
+                                if (filterByHost && !filterByName) return@FilterChip
+                                filterByHost = !filterByHost
+                            },
+                            label = { Text("Host") }
+                        )
+                    }
+                    Text("协议", style = MaterialTheme.typography.labelMedium)
+                    ExposedDropdownMenuBox(
+                        expanded = protocolMenuExpanded,
+                        onExpandedChange = { protocolMenuExpanded = !protocolMenuExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = protocolFilter.label,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("协议") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(
+                                    expanded = protocolMenuExpanded
+                                )
+                            },
+                            modifier = Modifier
+                                .menuAnchor()
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = protocolMenuExpanded,
+                            onDismissRequest = { protocolMenuExpanded = false }
+                        ) {
+                            NetworkProtocolFilter.values().forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    onClick = {
+                                        protocolMenuExpanded = false
+                                        updateProtocolFilter(option)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = {
+                                filterQuery = ""
+                                filterByName = true
+                                filterByHost = true
+                                updateProtocolFilter(NetworkProtocolFilter.All)
+                            }
+                        ) {
+                            Text("重置")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        TextButton(onClick = { filterDialogOpen = false }) {
+                            Text("关闭")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -285,15 +565,19 @@ private fun NetworkItemListContent(
     selectionMode: Boolean,
     colorScheme: ColorScheme,
     onSelectionToggle: () -> Unit,
+    isConnected: Boolean,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
-    onConnect: () -> Unit
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onTogglePinned: () -> Unit,
+    onPersist: () -> Unit
 ) {
     val network = entry.network
     val protocolLabel = formatProtocolLabel(network)
-    val statusLabel = if (entry.isPersisted) "已保存" else "未保存"
-    val metaLine = "$protocolLabel · $statusLabel"
+    val metaLine = protocolLabel
+    val isPinned = network.pinned
     val hostLine = if (network.username.isBlank()) {
         network.host
     } else {
@@ -302,20 +586,18 @@ private fun NetworkItemListContent(
 
     ListItem(
         colors = ListItemDefaults.colors(
-            containerColor = if (isSelected) {
-                colorScheme.secondaryContainer
-            } else {
-                colorScheme.surface
+            containerColor = when {
+                isSelected -> colorScheme.secondaryContainer
+                isPinned -> colorScheme.secondaryContainer
+                else -> colorScheme.surface
             },
-            headlineColor = if (isSelected) {
-                colorScheme.onSecondaryContainer
-            } else {
-                colorScheme.onSurface
+            headlineColor = when {
+                isSelected || isPinned -> colorScheme.onSecondaryContainer
+                else -> colorScheme.onSurface
             },
-            supportingColor = if (isSelected) {
-                colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
-            } else {
-                colorScheme.outline
+            supportingColor = when {
+                isSelected || isPinned -> colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                else -> colorScheme.outline
             }
         ),
         leadingContent = if (selectionMode) {
@@ -335,12 +617,32 @@ private fun NetworkItemListContent(
             null
         },
         overlineContent = {
-            Text(
-                text = metaLine,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelSmall
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = metaLine,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall
+                )
+                if (network.pinned) {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = "置顶",
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                if (!entry.isPersisted) {
+                    Text(
+                        text = "未保存",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colorScheme.tertiary
+                    )
+                }
+            }
         },
         headlineContent = { Text(network.name) },
         supportingContent = {
@@ -354,8 +656,25 @@ private fun NetworkItemListContent(
             {
                 var menuExpanded by remember(entry.id) { mutableStateOf(false) }
                 Row {
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Default.Edit, contentDescription = "编辑")
+                    if (isConnected) {
+                        IconButton(
+                            onClick = onDisconnect,
+                            colors = IconButtonDefaults.iconButtonColors(
+                                contentColor = colorScheme.error
+                            )
+                        ) {
+                            Icon(Icons.Default.LinkOff, contentDescription = "断开连接")
+                        }
+                    }
+                    if (!entry.isPersisted) {
+                        IconButton(
+                            onClick = onPersist,
+                            colors = IconButtonDefaults.iconButtonColors(
+                                contentColor = colorScheme.primary
+                            )
+                        ) {
+                            Icon(Icons.Default.Save, contentDescription = "保存")
+                        }
                     }
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
@@ -365,6 +684,26 @@ private fun NetworkItemListContent(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
+                            DropdownMenuItem(
+                                text = { Text(if (network.pinned) "取消置顶" else "置顶") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onTogglePinned()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.PushPin, contentDescription = null)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("编辑") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEdit()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.Edit, contentDescription = null)
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text("复制") },
                                 onClick = {
@@ -434,4 +773,46 @@ private fun duplicateNetwork(network: Network): Network {
             extras = network.extras
         )
     }
+}
+
+private fun copyNetworkWithPinned(network: Network, pinned: Boolean): Network {
+    val separator = network.pathSeparator.ifBlank {
+        if (network.protocol == NetworkProtocol.SMB.name) "\\" else "/"
+    }
+    return if (network is NetworkShare) {
+        NetworkShare(
+            name = network.name,
+            baseUrl = network.host,
+            password = network.password,
+            pathSeparator = separator,
+            username = network.username,
+            pinned = pinned
+        )
+    } else {
+        Network(
+            name = network.name,
+            pathSeparator = separator,
+            protocol = network.protocol,
+            host = network.host,
+            username = network.username,
+            password = network.password,
+            pinned = pinned,
+            extras = network.extras
+        )
+    }
+}
+
+private enum class NetworkProtocolFilter(val label: String, val protocol: String?) {
+    All("全部", null),
+    FTP("FTP", NetworkProtocol.FTP.name),
+    SFTP("SFTP", NetworkProtocol.SFTP.name),
+    SMB("SMB", NetworkProtocol.SMB.name),
+    WebDav("WebDav", NetworkProtocol.WebDav.name),
+    LinkShare("LinkShare", NetworkShare.PROTOCOL)
+}
+
+private enum class NetworkSortOption {
+    Name,
+    Host,
+    Protocol
 }
