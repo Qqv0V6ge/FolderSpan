@@ -69,7 +69,7 @@ open class Network(
     }
 
     private fun joinPath(parent: String, name: String): String {
-        val normalizedParent = if (parent.isBlank()) pathSeparator else parent
+        val normalizedParent = parent.ifBlank { pathSeparator }
         return if (normalizedParent.endsWith(pathSeparator)) {
             normalizedParent + name
         } else {
