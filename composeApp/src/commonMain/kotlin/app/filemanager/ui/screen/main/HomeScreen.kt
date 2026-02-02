@@ -34,18 +34,13 @@ import app.filemanager.ui.screen.file.FileScreen
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileOperationState
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.HomeState
-import app.filemanager.ui.state.main.MainState
-import app.filemanager.ui.state.main.NotificationState
-import app.filemanager.ui.state.main.Task
-import app.filemanager.ui.state.main.TaskType
+import app.filemanager.ui.state.main.*
 import app.filemanager.utils.VerificationUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 object HomeScreen : Screen {
@@ -170,7 +165,7 @@ object HomeScreen : Screen {
         val notificationState = koinInject<NotificationState>()
         val revision = notificationState.revision
         val unreadCount = remember(revision) {
-            notificationState.notifications.count { item ->  !item.isRead && item.isRequestNotification() }
+            notificationState.notifications.count { item -> !item.isRead && item.isRequestNotification() }
         }
 
         TopAppBar(
@@ -199,13 +194,22 @@ object HomeScreen : Screen {
     fun HomeBottomBar(snackbarHostState: SnackbarHostState) {
         val scope = rememberCoroutineScope()
 
-        val fileState = koinInject<FileState>()
         val homeState = koinInject<HomeState>()
+
+        if (homeState.checkedFileSimpleInfo.isEmpty()) {
+            return
+        }
+
+        val fileState = koinInject<FileState>()
         val path by fileState.path.collectAsState()
         val isPasteCopyFile by homeState.isPasteCopyFile.collectAsState()
         val isPasteMoveFile by homeState.isPasteMoveFile.collectAsState()
         val deskType by fileState.deskType.collectAsState()
         val isShareType = deskType is Share
+        val basePermission = deskType.menuPermission ?: app.filemanager.data.main.DiskMenuPermission()
+        val canPasteIntoCurrent = basePermission.paste
+        val canCopyFromCurrent = basePermission.copy
+        val hasMenuPermission = basePermission.hasAnyPermission()
 
         val fileFilterState = koinInject<FileFilterState>()
         val updateKey by fileFilterState.updateKey.collectAsState()
@@ -223,166 +227,166 @@ object HomeScreen : Screen {
             }
         }
 
-        if (homeState.checkedFileSimpleInfo.isNotEmpty()) {
-            // 用户选择了分享文件，但是没有粘贴文件。
-            if (
-                deskType is Local &&
-                homeState.checkedFileSimpleInfo.any { item ->
-                    item.protocol == FileProtocol.Share || item.protocol == FileProtocol.SystemShare
+        // 用户选择了分享文件，但是没有粘贴文件。
+        if (
+            deskType is Local &&
+            homeState.checkedFileSimpleInfo.any { item ->
+                item.protocol == FileProtocol.Share || item.protocol == FileProtocol.SystemShare
+            }
+        ) {
+            BottomAppBar(
+                actions = {
+                    IconButton({
+                        if (isPasteCopyFile) homeState.cancelCopyFile()
+                        if (isPasteMoveFile) homeState.cancelMoveFile()
+                        homeState.clearCheckedFiles()
+                    }) {
+                        Icon(Icons.Filled.Close, null)
+                    }
+                },
+                floatingActionButton = {
+                    FloatingActionButton(
+                        onClick = {
+                            scope.launch(Dispatchers.Default) {
+                                val fileSimpleInfo = fileState.getFile(path).getOrNull() ?: return@launch
+                                homeState.pasteCopyFile(fileSimpleInfo)
+                            }
+                        },
+                        containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
+                        elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
+                    ) {
+                        Icon(Icons.Filled.ContentPaste, null)
+                    }
                 }
+            )
+            return
+        }
+
+        val files = fileFilterState.filter(fileState.fileAndFolder, updateKey)
+        val isCheckedAll =
+            homeState.checkedFileSimpleInfo.size == files.count { item ->
+                homeState.checkedFileSimpleInfo.contains(item)
+            } && homeState.checkedFileSimpleInfo.size == files.size
+        val SelectionRowContainer: @Composable () -> Unit = {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                BottomAppBar(
-                    actions = {
-                        IconButton({
-                            if (isPasteCopyFile) homeState.cancelCopyFile()
-                            if (isPasteMoveFile) homeState.cancelMoveFile()
-                            homeState.clearCheckedFiles()
-                        }) {
-                            Icon(Icons.Filled.Close, null)
-                        }
-                    },
-                    floatingActionButton = {
-                        FloatingActionButton(
-                            onClick = {
-                                scope.launch(Dispatchers.Default) {
-                                    val fileSimpleInfo = fileState.getFile(path).getOrNull() ?: return@launch
-                                    homeState.pasteCopyFile(fileSimpleInfo)
+                Box(
+                    modifier = Modifier
+                        .toggleable(
+                            value = isCheckedAll,
+                            onValueChange = {
+                                if (isPasteCopyFile) homeState.cancelCopyFile()
+                                if (isPasteMoveFile) homeState.cancelMoveFile()
+                                homeState.clearCheckedFiles()
+                                if (!isCheckedAll) {
+                                    homeState.checkedFileSimpleInfo.addAll(files)
                                 }
                             },
-                            containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
-                            elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
-                        ) {
-                            Icon(Icons.Filled.ContentPaste, null)
-                        }
-                    }
-                )
-                return
-            }
-
-            val files = fileFilterState.filter(fileState.fileAndFolder, updateKey)
-            val isCheckedAll =
-                homeState.checkedFileSimpleInfo.size == files.count { item ->
-                    homeState.checkedFileSimpleInfo.contains(item)
-                } && homeState.checkedFileSimpleInfo.size == files.size
-            val SelectionRowContainer: @Composable () -> Unit = {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            role = Role.Checkbox,
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .toggleable(
-                                value = isCheckedAll,
-                                onValueChange = {
-                                    if (isPasteCopyFile) homeState.cancelCopyFile()
-                                    if (isPasteMoveFile) homeState.cancelMoveFile()
-                                    homeState.clearCheckedFiles()
-                                    if (!isCheckedAll) {
-                                        homeState.checkedFileSimpleInfo.addAll(files)
-                                    }
-                                },
-                                role = Role.Checkbox,
-                            ),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Checkbox(isCheckedAll, onCheckedChange = null)
-                            Text(
-                                text = "${homeState.checkedFileSimpleInfo.size}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        Checkbox(isCheckedAll, onCheckedChange = null)
+                        Text(
+                            text = "${homeState.checkedFileSimpleInfo.size}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
 
-                            Icon(
-                                imageVector = Icons.Default.ExpandLess,
-                                modifier = Modifier.clickable(
-                                    enabled = selectedFiles.isNotEmpty()
-                                ) {
-                                    if (showSelectedFilesSheet) {
-                                        scope.launch {
-                                    if (sheetState.isVisible) {
-                                        sheetState.hide()
-                                    }
-                                    showSelectedFilesSheet = false
+                        Icon(
+                            imageVector = Icons.Default.ExpandLess,
+                            modifier = Modifier.clickable(
+                                enabled = selectedFiles.isNotEmpty()
+                            ) {
+                                if (showSelectedFilesSheet) {
+                                    scope.launch {
+                                        if (sheetState.isVisible) {
+                                            sheetState.hide()
                                         }
-                                    } else {
-                                        showSelectedFilesSheet = true
+                                        showSelectedFilesSheet = false
+                                    }
+                                } else {
+                                    showSelectedFilesSheet = true
+                                }
+                            },
+                            contentDescription = null
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showSelectedFilesSheet) {
+            ModalBottomSheet(
+                onDismissRequest = {
+                    scope.launch {
+                        if (sheetState.isVisible) {
+                            sheetState.hide()
+                        }
+                        showSelectedFilesSheet = false
+                    }
+                },
+                sheetState = sheetState
+            ) {
+                Column(Modifier.fillMaxWidth()) {
+                    Text(text = "已选择 ${selectedFiles.size} 项", modifier = Modifier.padding(horizontal = 16.dp))
+                    Spacer(Modifier.height(16.dp))
+                    LazyColumn(modifier = Modifier.fillMaxWidth()) {
+                        items(
+                            items = selectedFiles,
+                            key = { item -> item.path }
+                        ) { file ->
+                            ListItem(
+                                modifier = Modifier.fillMaxWidth(),
+                                headlineContent = { Text(file.name.ifEmpty { file.path }) },
+                                supportingContent = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        file.protocol.toIcon()
+
+                                        if (file.name.isNotEmpty()) {
+                                            Text(
+                                                text = file.path,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
                                     }
                                 },
-                                contentDescription = null
+                                leadingContent = { FileIcon(file) },
+                                trailingContent = {
+                                    IconButton(onClick = { homeState.checkedFileSimpleInfo.remove(file) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "移除")
+                                    }
+                                }
                             )
                         }
                     }
                 }
             }
+        }
 
-            if (showSelectedFilesSheet) {
-                ModalBottomSheet(
-                    onDismissRequest = {
-                        scope.launch {
-                            if (sheetState.isVisible) {
-                                sheetState.hide()
-                            }
-                            showSelectedFilesSheet = false
-                        }
-                    },
-                    sheetState = sheetState
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(text = "已选择 ${selectedFiles.size} 项", modifier = Modifier.padding(horizontal = 16.dp))
-                        Spacer(Modifier.height(16.dp))
-                        LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                            items(
-                                items = selectedFiles,
-                                key = { item ->  item.path }
-                            ) { file ->
-                                ListItem(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    headlineContent = { Text(file.name.ifEmpty { file.path }) },
-                                    supportingContent = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            file.protocol.toIcon()
+        // 用户选择了分享文件
+        if (isShareType) {
+            BottomAppBar(
+                actions = {
+                    SelectionRowContainer()
 
-                                            if (file.name.isNotEmpty()) {
-                                                Text(
-                                                    text = file.path,
-                                                    style = MaterialTheme.typography.bodySmall
-                                                )
-                                            }
-                                        }
-                                    },
-                                    leadingContent = { FileIcon(file) },
-                                    trailingContent = {
-                                        IconButton(onClick = { homeState.checkedFileSimpleInfo.remove(file) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "移除")
-                                        }
-                                    }
-                                )
-                            }
-                        }
+                    IconButton({
+                        if (isPasteCopyFile) homeState.cancelCopyFile()
+                        if (isPasteMoveFile) homeState.cancelMoveFile()
+                        homeState.clearCheckedFiles()
+                    }) {
+                        Icon(Icons.Filled.Close, null)
                     }
-                }
-            }
-
-            // 用户选择了分享文件
-            if (isShareType) {
-                BottomAppBar(
-                    actions = {
-                        SelectionRowContainer()
-
-                        IconButton({
-                            if (isPasteCopyFile) homeState.cancelCopyFile()
-                            if (isPasteMoveFile) homeState.cancelMoveFile()
-                            homeState.clearCheckedFiles()
-                        }) {
-                            Icon(Icons.Filled.Close, null)
-                        }
-                    },
-                    floatingActionButton = {
+                },
+                floatingActionButton = {
+                    if (canCopyFromCurrent) {
                         ExtendedFloatingActionButton(
                             onClick = {
                                 fileState.updateDesk(FileProtocol.Local, Local())
@@ -399,17 +403,19 @@ object HomeScreen : Screen {
                             containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
                             elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
                         )
-                    },
-                )
-                return
-            }
+                    }
+                },
+            )
+            return
+        }
 
 
-            BottomAppBar(
-                actions = {
-                    SelectionRowContainer()
+        BottomAppBar(
+            actions = {
+                SelectionRowContainer()
 
-                    if (isPasteCopyFile || isPasteMoveFile) {
+                if (isPasteCopyFile || isPasteMoveFile) {
+                    if (canPasteIntoCurrent) {
                         IconButton({
                             scope.launch(Dispatchers.Default) {
                                 if (isPasteCopyFile) {
@@ -424,56 +430,62 @@ object HomeScreen : Screen {
                             Icon(Icons.Filled.ContentPaste, null)
                         }
                     }
+                }
 
-                    IconButton({
-                        if (isPasteCopyFile) homeState.cancelCopyFile()
-                        if (isPasteMoveFile) homeState.cancelMoveFile()
-                        homeState.clearCheckedFiles()
-                    }) {
-                        Icon(Icons.Filled.Close, null)
-                    }
+                IconButton({
+                    if (isPasteCopyFile) homeState.cancelCopyFile()
+                    if (isPasteMoveFile) homeState.cancelMoveFile()
+                    homeState.clearCheckedFiles()
+                }) {
+                    Icon(Icons.Filled.Close, null)
+                }
 
-                    Spacer(Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
 
-                    FileBottomAppMenu(
-                        onRemove = { paths ->
-                            scope.launch(Dispatchers.Default) {
-                                when (snackbarHostState.showSnackbar(
-                                    message = "确认要删除选择文件或文件夹吗？",
-                                    actionLabel = "删除",
-                                    withDismissAction = true,
-                                    duration = SnackbarDuration.Short
-                                )) {
-                                    SnackbarResult.Dismissed -> {}
-                                    SnackbarResult.ActionPerformed -> {
-                                        for (item in paths) {
-                                            fileState.deleteFile(
-                                                Task(
-                                                    taskType = TaskType.Delete,
-                                                    status = StatusEnum.LOADING,
-                                                    values = mapOf("path" to item.path)
-                                                ),
-                                                item,
-                                            )
-                                        }
+                if (!hasMenuPermission) {
+                    Spacer(Modifier.width(8.dp))
+                    return@BottomAppBar
+                }
+
+                FileBottomAppMenu(
+                    onRemove = { paths ->
+                        scope.launch(Dispatchers.Default) {
+                            when (snackbarHostState.showSnackbar(
+                                message = "确认要删除选择文件或文件夹吗？",
+                                actionLabel = "删除",
+                                withDismissAction = true,
+                                duration = SnackbarDuration.Short
+                            )) {
+                                SnackbarResult.Dismissed -> {}
+                                SnackbarResult.ActionPerformed -> {
+                                    for (item in paths) {
+                                        fileState.deleteFile(
+                                            Task(
+                                                taskType = TaskType.Delete,
+                                                status = StatusEnum.LOADING,
+                                                values = mapOf("path" to item.path)
+                                            ),
+                                            item,
+                                        )
                                     }
                                 }
                             }
                         }
-                    )
-
-                    Spacer(Modifier.width(8.dp))
-                },
-                floatingActionButton = {
-                    FloatingActionButton(
-                        onClick = { homeState.updateCreateFolder(true) },
-                        containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
-                        elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
-                    ) {
-                        Icon(Icons.Filled.Add, null)
                     }
+                )
+
+                Spacer(Modifier.width(8.dp))
+            },
+            floatingActionButton = {
+                if (!basePermission.setting) return@BottomAppBar
+                FloatingActionButton(
+                    onClick = { homeState.updateCreateFolder(true) },
+                    containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
+                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
+                ) {
+                    Icon(Icons.Filled.Add, null)
                 }
-            )
-        }
+            }
+        )
     }
 }

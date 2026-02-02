@@ -318,6 +318,7 @@ fun FileCardMenu(
         share = basePermission.share,
         info = basePermission.info,
     )
+    if (!menuPermission.hasAnyPermission()) return
 
     FileMenu(
         permission = menuPermission,
@@ -396,6 +397,7 @@ fun FileBottomAppMenu(
         share = basePermission.share,
         info = basePermission.info,
     )
+    if (!menuPermission.hasAnyPermission()) return
 
     FileMenu(
         permission = menuPermission,

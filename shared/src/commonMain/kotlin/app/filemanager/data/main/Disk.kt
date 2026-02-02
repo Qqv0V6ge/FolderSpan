@@ -1,17 +1,6 @@
 package app.filemanager.data.main
 
-import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.file.PathInfo
-import app.filemanager.data.main.network.NetworkAccess
-import app.filemanager.data.main.network.NetworkClientFactory
-import app.filemanager.data.main.network.NetworkDriveExtras
-import app.filemanager.data.main.network.NetworkFileEntry
-import app.filemanager.ui.state.main.Task
-import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 
 data class DiskMenuPermission(
     val paste: Boolean = false,
@@ -23,7 +12,11 @@ data class DiskMenuPermission(
     val favorite: Boolean = false,
     val share: Boolean = false,
     val info: Boolean = false,
-)
+) {
+    fun hasAnyPermission(): Boolean {
+        return paste || copy || move || delete || rename || setting || favorite || share || info
+    }
+}
 
 abstract class DiskBase {
     abstract val name: String
