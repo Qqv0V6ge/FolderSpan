@@ -69,7 +69,6 @@ class NetworkManageScreen : Screen {
                     .getOrDefault(NetworkProtocolFilter.All)
             )
         }
-        var protocolMenuExpanded by remember { mutableStateOf(false) }
         var sortMenuExpanded by remember { mutableStateOf(false) }
         var sortOption by remember { mutableStateOf(NetworkSortOption.Name) }
         var sortAscending by remember { mutableStateOf(true) }
@@ -249,48 +248,16 @@ class NetworkManageScreen : Screen {
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            floatingActionButton = when {
-                showBatchActions -> {
-                    {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(8.dp)
-                        ) {
-                            FloatingActionButton(
-                                onClick = { pendingBatchConnect = true },
-                                containerColor = colorScheme.primary
-                            ) {
-                                Icon(Icons.Default.Link, "批量连接")
-                            }
-
-                            FloatingActionButton(
-                                onClick = { pendingBatchPin = true },
-                                containerColor = colorScheme.secondary
-                            ) {
-                                Icon(Icons.Default.PushPin, "批量置顶")
-                            }
-
-                            ExtendedFloatingActionButton(
-                                onClick = { pendingBatchDelete = true },
-                                containerColor = colorScheme.error,
-                                icon = { Icon(Icons.Default.Delete, "批量删除") },
-                                text = { Text("批量删除") }
-                            )
-                        }
-                    }
+            floatingActionButton = {
+                when {
+                    showBatchActions -> BatchActionsFab(
+                        colorScheme = colorScheme,
+                        onBatchConnect = { pendingBatchConnect = true },
+                        onBatchPin = { pendingBatchPin = true },
+                        onBatchDelete = { pendingBatchDelete = true }
+                    )
+                    showAddAction -> AddEntryFab(onClick = { navigator.push(NetworkAddEntryScreen()) })
                 }
-
-                showAddAction -> {
-                    {
-                        ExtendedFloatingActionButton(
-                            onClick = { navigator.push(NetworkAddEntryScreen()) },
-                            icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                            text = { Text("新增") }
-                        )
-                    }
-                }
-
-                else -> null
             }
         ) { padding ->
             GridList(
@@ -428,132 +395,46 @@ class NetworkManageScreen : Screen {
 
         if (pendingBatchPin) {
             val selectedEntries = entries.filter { item -> item.id in selectedEntryIds }
-            AlertDialog(
+            NetworkBatchPinDialog(
+                count = selectedEntries.size,
                 onDismissRequest = { pendingBatchPin = false },
-                title = { Text("批量置顶") },
-                text = { Text("是否置顶已选 ${selectedEntries.size} 项网络设备？") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            pendingBatchPin = false
-                            scope.launch {
-                                selectedEntries.forEach { entry ->
-                                    val network = entry.network
-                                    if (!network.pinned) {
-                                        val updated = copyNetworkWithPinned(network, true)
-                                        networkState.updateEntry(entry, updated)
-                                    }
-                                }
-                                selectedEntryIds = emptySet()
-                                selectionMode = false
-                                snackbarHostState.showSnackbar("已置顶 ${selectedEntries.size} 项")
+                onConfirm = {
+                    pendingBatchPin = false
+                    scope.launch {
+                        selectedEntries.forEach { entry ->
+                            val network = entry.network
+                            if (!network.pinned) {
+                                val updated = copyNetworkWithPinned(network, true)
+                                networkState.updateEntry(entry, updated)
                             }
                         }
-                    ) {
-                        Text("置顶")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingBatchPin = false }) {
-                        Text("取消")
+                        selectedEntryIds = emptySet()
+                        selectionMode = false
+                        snackbarHostState.showSnackbar("已置顶 ${selectedEntries.size} 项")
                     }
                 }
             )
         }
 
         if (filterDialogOpen) {
-            ModalBottomSheet(
+            NetworkFilterSheet(
+                sheetState = filterSheetState,
+                filterQuery = filterQuery,
+                onFilterQueryChange = { filterQuery = it },
+                filterByName = filterByName,
+                onFilterByNameChange = { filterByName = it },
+                filterByHost = filterByHost,
+                onFilterByHostChange = { filterByHost = it },
+                protocolFilter = protocolFilter,
+                onProtocolFilterChange = { updateProtocolFilter(it) },
                 onDismissRequest = { filterDialogOpen = false },
-                sheetState = filterSheetState
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("过滤", style = MaterialTheme.typography.titleMedium)
-                    OutlinedTextField(
-                        value = filterQuery,
-                        onValueChange = { filterQuery = it },
-                        label = { Text("关键词") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text("匹配字段", style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = filterByName,
-                            onClick = {
-                                if (filterByName && !filterByHost) return@FilterChip
-                                filterByName = !filterByName
-                            },
-                            label = { Text("名称") }
-                        )
-                        FilterChip(
-                            selected = filterByHost,
-                            onClick = {
-                                if (filterByHost && !filterByName) return@FilterChip
-                                filterByHost = !filterByHost
-                            },
-                            label = { Text("Host") }
-                        )
-                    }
-                    Text("协议", style = MaterialTheme.typography.labelMedium)
-                    ExposedDropdownMenuBox(
-                        expanded = protocolMenuExpanded,
-                        onExpandedChange = { protocolMenuExpanded = !protocolMenuExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = protocolFilter.label,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("协议") },
-                            trailingIcon = {
-                                ExposedDropdownMenuDefaults.TrailingIcon(
-                                    expanded = protocolMenuExpanded
-                                )
-                            },
-                            modifier = Modifier
-                                .menuAnchor()
-                                .fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = protocolMenuExpanded,
-                            onDismissRequest = { protocolMenuExpanded = false }
-                        ) {
-                            NetworkProtocolFilter.values().forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.label) },
-                                    onClick = {
-                                        protocolMenuExpanded = false
-                                        updateProtocolFilter(option)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(
-                            onClick = {
-                                filterQuery = ""
-                                filterByName = true
-                                filterByHost = true
-                                updateProtocolFilter(NetworkProtocolFilter.All)
-                            }
-                        ) {
-                            Text("重置")
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = { filterDialogOpen = false }) {
-                            Text("关闭")
-                        }
-                    }
+                onReset = {
+                    filterQuery = ""
+                    filterByName = true
+                    filterByHost = true
+                    updateProtocolFilter(NetworkProtocolFilter.All)
                 }
-            }
+            )
         }
     }
 }
@@ -815,4 +696,170 @@ private enum class NetworkSortOption {
     Name,
     Host,
     Protocol
+}
+
+@Composable
+private fun BatchActionsFab(
+    colorScheme: ColorScheme,
+    onBatchConnect: () -> Unit,
+    onBatchPin: () -> Unit,
+    onBatchDelete: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(8.dp)
+    ) {
+        FloatingActionButton(
+            onClick = onBatchConnect,
+            containerColor = colorScheme.primary
+        ) {
+            Icon(Icons.Default.Link, "批量连接")
+        }
+        FloatingActionButton(
+            onClick = onBatchPin,
+            containerColor = colorScheme.secondary
+        ) {
+            Icon(Icons.Default.PushPin, "批量置顶")
+        }
+        ExtendedFloatingActionButton(
+            onClick = onBatchDelete,
+            containerColor = colorScheme.error,
+            icon = { Icon(Icons.Default.Delete, "批量删除") },
+            text = { Text("批量删除") }
+        )
+    }
+}
+
+@Composable
+private fun AddEntryFab(onClick: () -> Unit) {
+    ExtendedFloatingActionButton(
+        onClick = onClick,
+        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+        text = { Text("新增") }
+    )
+}
+
+@Composable
+private fun NetworkBatchPinDialog(
+    count: Int,
+    onDismissRequest: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text("批量置顶") },
+        text = { Text("是否置顶已选 $count 项网络设备？") },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("置顶")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text("取消")
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NetworkFilterSheet(
+    sheetState: SheetState,
+    filterQuery: String,
+    onFilterQueryChange: (String) -> Unit,
+    filterByName: Boolean,
+    onFilterByNameChange: (Boolean) -> Unit,
+    filterByHost: Boolean,
+    onFilterByHostChange: (Boolean) -> Unit,
+    protocolFilter: NetworkProtocolFilter,
+    onProtocolFilterChange: (NetworkProtocolFilter) -> Unit,
+    onDismissRequest: () -> Unit,
+    onReset: () -> Unit
+) {
+    var protocolMenuExpanded by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("过滤", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = onFilterQueryChange,
+                label = { Text("关键词") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("匹配字段", style = MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = filterByName,
+                    onClick = {
+                        if (filterByName && !filterByHost) return@FilterChip
+                        onFilterByNameChange(!filterByName)
+                    },
+                    label = { Text("名称") }
+                )
+                FilterChip(
+                    selected = filterByHost,
+                    onClick = {
+                        if (filterByHost && !filterByName) return@FilterChip
+                        onFilterByHostChange(!filterByHost)
+                    },
+                    label = { Text("Host") }
+                )
+            }
+            Text("协议", style = MaterialTheme.typography.labelMedium)
+            ExposedDropdownMenuBox(
+                expanded = protocolMenuExpanded,
+                onExpandedChange = { protocolMenuExpanded = !protocolMenuExpanded }
+            ) {
+                OutlinedTextField(
+                    value = protocolFilter.label,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("协议") },
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = protocolMenuExpanded)
+                    },
+                    modifier = Modifier
+                        .menuAnchor()
+                        .fillMaxWidth()
+                )
+                ExposedDropdownMenu(
+                    expanded = protocolMenuExpanded,
+                    onDismissRequest = { protocolMenuExpanded = false }
+                ) {
+                    NetworkProtocolFilter.entries.forEach { option ->
+                        DropdownMenuItem(
+                            text = { Text(option.label) },
+                            onClick = {
+                                protocolMenuExpanded = false
+                                onProtocolFilterChange(option)
+                            }
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onReset) {
+                    Text("重置")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(onClick = onDismissRequest) {
+                    Text("关闭")
+                }
+            }
+        }
+    }
 }
