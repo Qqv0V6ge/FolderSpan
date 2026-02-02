@@ -18,6 +18,7 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
+import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.*
@@ -38,6 +39,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
 // 通用的设备状态更新函数
 private fun updateDeviceStateAndConnect(
     fileState: FileState,
@@ -49,7 +51,7 @@ private fun updateDeviceStateAndConnect(
 ) {
     // 通用的设备状态更新逻辑
     fun updateDeviceConnectType(deviceId: String, newConnectType: ConnectType) {
-        deviceState.devices.removeAll { item ->  item.id == deviceId }
+        deviceState.devices.removeAll { item -> item.id == deviceId }
         val updatedDevices = deviceState.socketDevices.map { item ->
             if (item.id == deviceId) {
                 val keepClient = newConnectType == Connect || newConnectType == Loading
@@ -168,7 +170,8 @@ fun AppDrawerDevice() {
         }
     ) {
         if (!isExpandDevice) return@AppDrawerItem
-        for ((index, device) in deviceState.socketDevices.sortedByDescending { item ->  item.httpClient != null }.withIndex()) {
+        for ((index, device) in deviceState.socketDevices.sortedByDescending { item -> item.httpClient != null }
+            .withIndex()) {
             NavigationDrawerItem(
                 icon = {
                     if (device.connectType == Loading) {
@@ -189,7 +192,7 @@ fun AppDrawerDevice() {
                                     if (device.httpClient?.disconnect() == true) {
                                         // 安全地更新设备状态，避免索引越界
                                         updateDeviceStateAndConnect(fileState, deviceState, scope, device, UnConnect)
-                                        deviceState.devices.remove(deviceState.devices.firstOrNull { item ->  item.id == device.id })
+                                        deviceState.devices.remove(deviceState.devices.firstOrNull { item -> item.id == device.id })
                                     }
                                 }
                         )
@@ -225,7 +228,7 @@ fun AppDrawerDevice() {
                         }
 
                         Connect -> {
-                            deviceState.devices.firstOrNull { item ->  item.id == device.id }?.let { item ->
+                            deviceState.devices.firstOrNull { item -> item.id == device.id }?.let { item ->
                                 fileState.updateDesk(FileProtocol.Device, item)
                             }
                         }
@@ -255,7 +258,7 @@ fun DeviceConnectNewDialog(
     socketDevice: SocketDevice,
     onCancel: () -> Unit
 ) {
-    val database = koinInject<app.filemanager.db.FileManagerDatabase>()
+    val database = koinInject<FileManagerDatabase>()
     val fileState = koinInject<FileState>()
     val deviceState = koinInject<DeviceState>()
     val scope = rememberCoroutineScope()

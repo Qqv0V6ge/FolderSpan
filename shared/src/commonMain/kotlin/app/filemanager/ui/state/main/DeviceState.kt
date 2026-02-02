@@ -3,24 +3,21 @@ package app.filemanager.ui.state.main
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.main.*
+import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
+import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.getSubnetIps
 import app.filemanager.extensions.isSame24Subnet
 import app.filemanager.getSocketDevice
-import app.filemanager.notification.NotificationFactoryConfig
-import app.filemanager.notification.DeviceShareRequestAction
-import app.filemanager.notification.RequestNotificationDispatcher
-import app.filemanager.notification.RequestNotificationFactory
-import app.filemanager.notification.RequestNotificationKind
+import app.filemanager.notification.*
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.Fail
-import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.data.ShareRequestPollRequest
 import app.filemanager.service.data.ShareRequestPollResponse
+import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.service.http.client.HttpShareRouteClientManager
@@ -30,24 +27,19 @@ import app.filemanager.service.http.server.getLocalIpv4Set
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.utils.CryptoProtoBuf
-import app.filemanager.utils.FileUtils
-import app.filemanager.utils.LogKit
-import app.filemanager.utils.PathUtils
-import app.filemanager.utils.awaitDatabaseReady
+import app.filemanager.utils.*
+import app.filemanager.utils.serializer.SocketDeviceSerializer
 import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import app.filemanager.utils.executeAsOneOrNullAwait
+import io.ktor.utils.io.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
-import app.filemanager.utils.serializer.SocketDeviceSerializer
-import io.ktor.utils.io.core.toByteArray
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
@@ -134,19 +126,19 @@ class DeviceState : KoinComponent {
         client = client,
         getProbeTargets = {
             withContext(Dispatchers.Main) {
-                socketDevices.map { item ->  item.withCopy(httpClient = null) }
+                socketDevices.map { item -> item.withCopy(httpClient = null) }
             }
         },
         onStale = { staleIds ->
             withContext(Dispatchers.Main) {
-                socketDevices.removeAll { item ->  item.id in staleIds }
-                devices.removeAll { item ->  item.id in staleIds }
+                socketDevices.removeAll { item -> item.id in staleIds }
+                devices.removeAll { item -> item.id in staleIds }
             }
             for (id in staleIds) {
                 heartbeatJobs.remove(id)?.cancel()
             }
         }
-    ).also { item ->  item.start() }
+    ).also { item -> item.start() }
 
     suspend fun scanner(address: List<String>, port: Int) {
         val path = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}scanner_server_cache"
@@ -165,12 +157,12 @@ class DeviceState : KoinComponent {
                 addAll(
                     bytes.decodeToString(0, bytes.size)
                         .split(",")
-                        .map { item ->  item.trim() }
-                        .filter { item ->  item.isNotEmpty() }
+                        .map { item -> item.trim() }
+                        .filter { item -> item.isNotEmpty() }
                 )
             }
             for (host in address) {
-                addAll(host.getSubnetIps().filter { item ->  item != host && item !in localIpSet })
+                addAll(host.getSubnetIps().filter { item -> item != host && item !in localIpSet })
             }
         }
         ipAddresses.removeAll(localIpSet)
@@ -189,9 +181,9 @@ class DeviceState : KoinComponent {
 
                         // ping 失败（异常或空响应）都视为离线：清理可能存在的旧记录
                         val removedIds = withContext(Dispatchers.Main) {
-                            val ids = socketDevices.filter { item ->  item.host == ip }.map { item ->  item.id }
-                            socketDevices.removeAll { item ->  item.host == ip }
-                            devices.removeAll { item ->  item.id in ids }
+                            val ids = socketDevices.filter { item -> item.host == ip }.map { item -> item.id }
+                            socketDevices.removeAll { item -> item.host == ip }
+                            devices.removeAll { item -> item.id in ids }
                             ids
                         }
                         for (id in removedIds) {
@@ -207,8 +199,8 @@ class DeviceState : KoinComponent {
 
         if (localDeviceId.isNotBlank()) {
             withContext(Dispatchers.Main) {
-                socketDevices.removeAll { item ->  item.id == localDeviceId }
-                devices.removeAll { item ->  item.id == localDeviceId }
+                socketDevices.removeAll { item -> item.id == localDeviceId }
+                devices.removeAll { item -> item.id == localDeviceId }
             }
         }
 
@@ -229,7 +221,8 @@ class DeviceState : KoinComponent {
         // 则选择一个与目标 ip 同网段的本机 IPv4 地址作为 host。
         val requestDevice = getSocketDevice().apply {
             if (!host.isSame24Subnet(ip)) {
-                val candidate = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { item ->  item.isSame24Subnet(ip) }
+                val candidate =
+                    getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { item -> item.isSame24Subnet(ip) }
                 if (candidate != null) host = candidate
             }
         }
@@ -254,9 +247,9 @@ class DeviceState : KoinComponent {
             throw e
         }
 
-        val socketDevice = response.bodyAsBytes().takeIf { item ->  item.isNotEmpty() }?.let { item ->
+        val socketDevice = response.bodyAsBytes().takeIf { item -> item.isNotEmpty() }?.let { item ->
             ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), item)
-        }?.takeIf { item ->  item.id != requestDevice.id }
+        }?.takeIf { item -> item.id != requestDevice.id }
 
         socketDevice?.let { device ->
             device.host = ip
@@ -298,13 +291,14 @@ class DeviceState : KoinComponent {
                 }
             // 更新 UI 相关的可观察集合需要在主线程
             withContext(Dispatchers.Main) {
-                val index = socketDevices.indexOfFirst { item ->  item.id == device.id }
+                val index = socketDevices.indexOfFirst { item -> item.id == device.id }
                 if (index == -1) {
                     socketDevices.add(device)
                 } else {
                     val existing = socketDevices[index]
-                    val keepConnection = (existing.connectType == ConnectType.Connect || existing.connectType == ConnectType.Loading) &&
-                        existing.httpClient != null
+                    val keepConnection =
+                        (existing.connectType == ConnectType.Connect || existing.connectType == ConnectType.Loading) &&
+                                existing.httpClient != null
                     val mergedConnectType = if (keepConnection) existing.connectType else device.connectType
                     socketDevices[index] = device.withCopy(
                         connectType = mergedConnectType,
@@ -324,7 +318,7 @@ class DeviceState : KoinComponent {
         val fileState = inject<FileState>()
         httpRouteClientManager.onCancelConnect {
             // 401 或连接被取消时，移除该设备的连接状态
-            devices.removeAll { item ->  item.id == connectDevice.id }
+            devices.removeAll { item -> item.id == connectDevice.id }
             val updatedDevices = socketDevices.map { item ->
                 if (item.id == connectDevice.id) item.withCopy(connectType = Fail, httpClient = null) else item
             }
@@ -347,7 +341,7 @@ class DeviceState : KoinComponent {
                 }
             } catch (_: Exception) {
                 // 401 或连接被取消时，移除该设备的连接状态
-                devices.removeAll { item ->  item.id == connectDevice.id }
+                devices.removeAll { item -> item.id == connectDevice.id }
                 val updatedDevices = socketDevices.map { item ->
                     if (item.id == connectDevice.id) item.withCopy(connectType = Fail, httpClient = null) else item
                 }
@@ -365,7 +359,7 @@ class DeviceState : KoinComponent {
     }
 
 
-    val shares = mutableStateListOf<app.filemanager.data.main.share.Share>()
+    val shares = mutableStateListOf<Share>()
 
     // Map<设备id, Pair<设备链接类型, 结束倒计时>>
     val shareRequest = mutableStateMapOf<String, Pair<DeviceConnectType, Long>>()
@@ -404,7 +398,7 @@ class DeviceState : KoinComponent {
 
     private fun resolveDeviceName(deviceId: String, deviceName: String?): String {
         return deviceName
-            ?: socketDevices.firstOrNull { item ->  item.id == deviceId }?.name
+            ?: socketDevices.firstOrNull { item -> item.id == deviceId }?.name
             ?: deviceId
     }
 
@@ -575,6 +569,7 @@ class DeviceState : KoinComponent {
                                 fileShareState.value.sendFileMessage[device.id] = responseMessage
                             }
                         }
+
                         FileShareStatus.COMPLETED -> {
                             if (!completedOnce) {
                                 LogKit.i("共享短轮询完成，允许对方连接: deviceId=${device.id}")
@@ -638,7 +633,7 @@ class DeviceState : KoinComponent {
         val shareState = fileShareState.value
         shareState.sendFileMessage.remove(deviceId)
         val tokensToRemove = shareState.deviceToken
-            .filterValues { item ->  item.deviceId == deviceId }
+            .filterValues { item -> item.deviceId == deviceId }
             .keys
             .toList()
         tokensToRemove.forEach { token ->

@@ -6,17 +6,18 @@ import app.filemanager.data.main.device.DeviceConnectType.*
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
+import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
-import app.filemanager.plugins.*
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
 import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.theme.getDefaultColorScheme
 import app.filemanager.ui.theme.toSerializable
 import app.filemanager.utils.LogKit
-import app.filemanager.utils.serializer.SocketDeviceSerializer
 import app.filemanager.utils.executeAsOneOrNullAwait
+import app.filemanager.utils.serializer.SocketDeviceSerializer
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.request.*
@@ -37,7 +38,7 @@ fun Route.deviceRoutes(): KoinComponent {
         private val database by inject<FileManagerDatabase>()
         private val deviceState by inject<DeviceState>()
         private val deviceCertificateState by inject<DeviceCertificateState>()
-        private val mainState by inject<app.filemanager.ui.state.main.MainState>()
+        private val mainState by inject<MainState>()
         private val cleanupScope = CoroutineScope(Dispatchers.Default)
 
         init {
@@ -69,7 +70,7 @@ fun Route.deviceRoutes(): KoinComponent {
                 }
                 LogKit.d("收到设备 Ping: id=${device.id}, name=${device.name}, host=${device.host}:${device.port}")
                 // 通过ID去重复
-                if (deviceState.socketDevices.none { item ->  item.id == device.id }) {
+                if (deviceState.socketDevices.none { item -> item.id == device.id }) {
                     deviceState.socketDevices.add(
                         device.withCopy(
                             connectType = ConnectType.UnConnect,
@@ -111,7 +112,7 @@ fun Route.deviceRoutes(): KoinComponent {
                         try {
                             call.receiveProtobuf<DeviceHeartbeatRequest>()
                             val token = call.getAuthToken()
-                            val deviceId = token?.let { item ->  deviceCertificateState.getDeviceIdByToken(item) }
+                            val deviceId = token?.let { item -> deviceCertificateState.getDeviceIdByToken(item) }
                             if (deviceId.isNullOrEmpty()) {
                                 LogKit.w("心跳鉴权失败：未找到令牌所属设备")
                                 call.respond(HttpStatusCode.Unauthorized, "无效的认证令牌")
@@ -160,7 +161,8 @@ fun Route.deviceRoutes(): KoinComponent {
                                         queriedDevice.roleId,
                                         requestFingerprint
                                     )
-                                    deviceState.remoteDeviceConnections[device.id] = Clock.System.now().toEpochMilliseconds()
+                                    deviceState.remoteDeviceConnections[device.id] =
+                                        Clock.System.now().toEpochMilliseconds()
                                     call.respondProtobuf(DeviceConnectResponse(APPROVED, randomString))
                                     return@post
                                 }
@@ -174,7 +176,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                         deviceName = device.name
                                     )
                                     // 通过ID去重复
-                                    if (deviceState.socketDevices.none { item ->  item.id == device.id }) {
+                                    if (deviceState.socketDevices.none { item -> item.id == device.id }) {
                                         deviceState.socketDevices.add(
                                             device.withCopy(
                                                 connectType = ConnectType.UnConnect,
@@ -228,7 +230,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                 deviceName = device.name
                             )
                             // 通过ID去重复
-                            if (deviceState.socketDevices.none { item ->  item.id == device.id }) {
+                            if (deviceState.socketDevices.none { item -> item.id == device.id }) {
                                 val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
                                 if (deviceData == null) {
                                     database.deviceQueries.insert(
@@ -271,7 +273,8 @@ fun Route.deviceRoutes(): KoinComponent {
                                         roleId,
                                         requestFingerprint
                                     )
-                                    deviceState.remoteDeviceConnections[device.id] = Clock.System.now().toEpochMilliseconds()
+                                    deviceState.remoteDeviceConnections[device.id] =
+                                        Clock.System.now().toEpochMilliseconds()
                                     DeviceConnectResponse(APPROVED, randomString)
                                 }
                                 LogKit.d("设备 ${device.id} 连接结果: ${result.connectType}")

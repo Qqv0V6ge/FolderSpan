@@ -6,18 +6,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.network.Network
+import app.filemanager.data.main.network.NetworkEntry
 import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.ui.components.dialog.NetworkConnectDialog
 import app.filemanager.ui.screen.network.NetworkAddEntryScreen
@@ -37,11 +33,11 @@ fun AppDrawerNetwork() {
     val isExpandNetwork by drawerState.isExpandNetwork.collectAsState()
     val currentDesk by fileState.deskType.collectAsState()
     val isLoading by fileState.isLoading.collectAsState()
-    var pendingConnect by remember { mutableStateOf<app.filemanager.data.main.network.NetworkEntry?>(null) }
+    var pendingConnect by remember { mutableStateOf<NetworkEntry?>(null) }
     val pinnedEntries = networkState.entries
         .filter { entry ->
             entry.network.pinned &&
-                networkState.connectedEntries.none { connected -> connected.id == entry.id }
+                    networkState.connectedEntries.none { connected -> connected.id == entry.id }
         }
         .sortedBy { entry -> entry.network.name.lowercase() }
 

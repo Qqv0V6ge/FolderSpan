@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.toIcon
+import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.parsePath
@@ -206,7 +207,7 @@ object HomeScreen : Screen {
         val isPasteMoveFile by homeState.isPasteMoveFile.collectAsState()
         val deskType by fileState.deskType.collectAsState()
         val isShareType = deskType is Share
-        val basePermission = deskType.menuPermission ?: app.filemanager.data.main.DiskMenuPermission()
+        val basePermission = deskType.menuPermission ?: DiskMenuPermission()
         val canPasteIntoCurrent = basePermission.paste
         val canCopyFromCurrent = basePermission.copy
         val hasMenuPermission = basePermission.hasAnyPermission()

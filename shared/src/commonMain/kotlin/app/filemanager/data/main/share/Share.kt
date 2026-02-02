@@ -2,9 +2,10 @@ package app.filemanager.data.main.share
 
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.main.DiskBase
+import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.DeviceType
-import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.TimeoutException
 import app.filemanager.service.http.client.HttpShareRouteClientManager
@@ -12,11 +13,10 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.utils.LogKit
-import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.io.IOException
 import org.koin.core.component.KoinComponent
@@ -29,7 +29,7 @@ data class Share(
     val clientManager: HttpShareRouteClientManager,
     val type: DeviceType,
     val token: String = "",
-) : app.filemanager.data.main.DiskBase(), KoinComponent {
+) : DiskBase(), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         copy = true,
         info = true

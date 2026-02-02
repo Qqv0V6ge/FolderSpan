@@ -30,7 +30,6 @@ import app.filemanager.ui.state.main.NetworkState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.koinInject
 
@@ -89,9 +88,10 @@ fun DiskSwitchButton(
                 FileProtocol.Share to item
             }
 
-            is Network -> connectedNetworks.firstOrNull { item -> item.protocolId == previous.protocolId }?.let { item ->
-                FileProtocol.Network to item
-            }
+            is Network -> connectedNetworks.firstOrNull { item -> item.protocolId == previous.protocolId }
+                ?.let { item ->
+                    FileProtocol.Network to item
+                }
 
             else -> null
         }
@@ -310,7 +310,7 @@ fun DeskDeviceMenuButton(
 fun DeskShareMenuButton(
     expanded: Boolean,
     shares: List<Share>,
-    onSelect: (app.filemanager.data.main.share.Share) -> Unit,
+    onSelect: (Share) -> Unit,
     onDismissRequest: (Boolean) -> Unit,
 ) {
     DiskSwitchMenuButton(
