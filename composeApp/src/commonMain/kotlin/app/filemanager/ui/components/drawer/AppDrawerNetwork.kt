@@ -9,6 +9,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
@@ -16,6 +19,7 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkShare
+import app.filemanager.ui.components.dialog.NetworkConnectDialog
 import app.filemanager.ui.screen.network.NetworkAddEntryScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
 import app.filemanager.ui.state.file.FileState
@@ -33,6 +37,7 @@ fun AppDrawerNetwork() {
     val isExpandNetwork by drawerState.isExpandNetwork.collectAsState()
     val currentDesk by fileState.deskType.collectAsState()
     val isLoading by fileState.isLoading.collectAsState()
+    var pendingConnect by remember { mutableStateOf<app.filemanager.data.main.network.NetworkEntry?>(null) }
     val pinnedEntries = networkState.entries
         .filter { entry ->
             entry.network.pinned &&
@@ -116,11 +121,30 @@ fun AppDrawerNetwork() {
                     icon = { Icon(Icons.Default.Language, contentDescription = null) },
                     label = { Text("${network.name} ($protocolLabel)") },
                     selected = false,
-                    onClick = { fileState.updateDesk(FileProtocol.Network, network) },
+                    onClick = {
+                        val isConnected = networkState.connectedEntries.any { item -> item.id == entry.id }
+                        if (isConnected) {
+                            fileState.updateDesk(FileProtocol.Network, network)
+                        } else {
+                            pendingConnect = entry
+                        }
+                    },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
             }
         }
+    }
+
+    pendingConnect?.let { entry ->
+        NetworkConnectDialog(
+            name = entry.network.name,
+            onDismissRequest = { pendingConnect = null },
+            onConfirm = {
+                pendingConnect = null
+                networkState.connectEntry(entry)
+                fileState.updateDesk(FileProtocol.Network, entry.network)
+            }
+        )
     }
 }
 
