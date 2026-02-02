@@ -1,8 +1,5 @@
 package app.filemanager.data.main.network
 
-import app.filemanager.data.main.Network
-import app.filemanager.data.main.NetworkProtocol
-
 actual object NetworkClientFactory {
     actual fun create(network: Network): NetworkClient {
         return when (network.protocol) {
