@@ -98,7 +98,18 @@ open class Network(
         requestId: String?,
         batchId: String?,
     ): Flow<Result<List<FileSimpleInfo>>> = flow {
-        emit(getList(path, requestId, batchId))
+        suspend fun walk(currentPath: String) {
+            val listResult = getList(currentPath, requestId, batchId)
+            emit(listResult)
+            val entries = listResult.getOrNull() ?: return
+            for (entry in entries) {
+                if (entry.isDirectory) {
+                    walk(entry.path)
+                }
+            }
+        }
+
+        walk(path)
     }
 
     override fun getRootPaths(): List<PathInfo> {

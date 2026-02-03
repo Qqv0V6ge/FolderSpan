@@ -110,9 +110,6 @@ class NetworkManageScreen : Screen {
                 }
             )
         )
-        LaunchedEffect(Unit) {
-            networkState.loadPersisted()
-        }
         LaunchedEffect(entries.size, selectionMode) {
             if (selectionMode && entries.isEmpty()) {
                 selectionMode = false

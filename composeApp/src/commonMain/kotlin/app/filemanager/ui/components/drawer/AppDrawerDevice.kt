@@ -33,6 +33,7 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.DrawerState
 import app.filemanager.ui.state.main.MainState
+import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.awaitDatabaseReady
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +88,7 @@ fun AppDrawerDevice() {
     val isExpandDevice by drawerState.isExpandDevice.collectAsState()
 
     val deviceState = koinInject<DeviceState>()
+    val networkState = koinInject<NetworkState>()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
 
     val infiniteTransition = rememberInfiniteTransition()
@@ -103,6 +105,10 @@ fun AppDrawerDevice() {
     )
 
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        networkState.loadPersisted()
+    }
 
     var socketDevice by remember {
         mutableStateOf<SocketDevice?>(null)
