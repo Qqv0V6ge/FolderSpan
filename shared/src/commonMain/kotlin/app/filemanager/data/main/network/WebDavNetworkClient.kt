@@ -3,27 +3,12 @@ package app.filemanager.data.main.network
 import app.filemanager.service.http.client.createNoProxyHttpClient
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
-import io.ktor.client.HttpClient
-import io.ktor.client.plugins.auth.Auth
-import io.ktor.client.plugins.auth.providers.BasicAuthCredentials
-import io.ktor.client.plugins.auth.providers.DigestAuthCredentials
-import io.ktor.client.plugins.auth.providers.basic
-import io.ktor.client.plugins.auth.providers.digest
-import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.accept
-import io.ktor.client.request.request
-import io.ktor.client.request.setBody
-import io.ktor.client.request.url
-import io.ktor.client.statement.bodyAsBytes
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
-import io.ktor.http.DEFAULT_PORT
-import io.ktor.http.Url
-import io.ktor.http.decodeURLPart
-import io.ktor.http.encodeURLPathPart
-import io.ktor.http.isSuccess
+import io.ktor.client.*
+import io.ktor.client.plugins.auth.*
+import io.ktor.client.plugins.auth.providers.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
 import kotlin.time.Instant
 
 internal class WebDavNetworkClient(
@@ -48,6 +33,7 @@ internal class WebDavNetworkClient(
                         }
                         sendWithoutRequest { true }
                     }
+
                     WebDavAuthType.Digest -> digest {
                         credentials {
                             DigestAuthCredentials(
@@ -56,6 +42,7 @@ internal class WebDavNetworkClient(
                             )
                         }
                     }
+
                     WebDavAuthType.Token -> Unit
                 }
             }
@@ -353,7 +340,7 @@ internal class WebDavNetworkClient(
                 name = name,
                 path = displayPath,
                 isDirectory = isDirectory,
-                size = size,
+                size = if (isDirectory) -1 else size,
                 createdDate = createdDate,
                 updatedDate = if (updatedDate != 0L) updatedDate else createdDate,
                 isHidden = name.startsWith(".")
