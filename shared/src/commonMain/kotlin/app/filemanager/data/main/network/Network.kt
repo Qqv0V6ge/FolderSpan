@@ -29,17 +29,24 @@ open class Network(
     open val pinned: Boolean = false,
     open val extras: NetworkDriveExtras = NetworkDriveExtras(),
 ) : DiskBase(), NetworkAccess {
-    override val menuPermission: DiskMenuPermission = DiskMenuPermission(
-        paste = false,
-        copy = false,
-        move = false,
-        delete = false,
-        rename = false,
-        setting = false,
-        favorite = false,
-        share = false,
-        info = false,
-    )
+    override val menuPermission: DiskMenuPermission
+        get() = when (protocol) {
+            NetworkProtocol.FTP.name,
+            NetworkProtocol.SFTP.name,
+            NetworkProtocol.SMB.name,
+            NetworkProtocol.WebDav.name -> DiskMenuPermission(
+                paste = true,
+                copy = true,
+                move = true,
+                delete = true,
+                rename = true,
+                setting = false,
+                favorite = true,
+                share = false,
+                info = true,
+            )
+            else -> DiskMenuPermission()
+        }
 
     private val client by lazy { NetworkClientFactory.create(this) }
     override val protocolId: String
