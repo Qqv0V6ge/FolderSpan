@@ -46,6 +46,10 @@ object SettingsUtils {
     const val KEY_WEBRTC_TEST_LOCAL_DEVICE_ID = "webrtc.test.localDeviceId"
     const val KEY_WEBRTC_TEST_REMOTE_DEVICE_ID = "webrtc.test.remoteDeviceId"
     const val KEY_NETWORK_FILTER_PROTOCOL = "network.filter.protocol"
+    const val KEY_DRAWER_EXPAND_BOOKMARK = "drawer.expand.bookmark"
+    const val KEY_DRAWER_EXPAND_DEVICE = "drawer.expand.device"
+    const val KEY_DRAWER_EXPAND_SHARE = "drawer.expand.share"
+    const val KEY_DRAWER_EXPAND_NETWORK = "drawer.expand.network"
 
     private lateinit var settings: Settings
 

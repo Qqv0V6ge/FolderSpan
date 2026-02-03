@@ -1,31 +1,45 @@
 package app.filemanager.ui.state.main
 
+import app.filemanager.utils.SettingsUtils
+import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.koin.core.component.KoinComponent
 
-class DrawerState : KoinComponent {
-    private val _isExpandBookmark: MutableStateFlow<Boolean> = MutableStateFlow(true)
+class DrawerState(private val settings: Settings) : KoinComponent {
+    private val _isExpandBookmark: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_BOOKMARK, true))
     val isExpandBookmark: StateFlow<Boolean> = _isExpandBookmark
     fun updateExpandBookmark(value: Boolean) {
+        if (_isExpandBookmark.value == value) return
         _isExpandBookmark.value = value
+        settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_BOOKMARK, value)
     }
 
-    private val _isExpandDevice: MutableStateFlow<Boolean> = MutableStateFlow(true)
+    private val _isExpandDevice: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_DEVICE, true))
     val isExpandDevice: StateFlow<Boolean> = _isExpandDevice
     fun updateExpandDevice(value: Boolean) {
+        if (_isExpandDevice.value == value) return
         _isExpandDevice.value = value
+        settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_DEVICE, value)
     }
 
-    private val _isExpandShare: MutableStateFlow<Boolean> = MutableStateFlow(true)
+    private val _isExpandShare: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_SHARE, true))
     val isExpandShare: StateFlow<Boolean> = _isExpandShare
     fun updateExpandShare(value: Boolean) {
+        if (_isExpandShare.value == value) return
         _isExpandShare.value = value
+        settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_SHARE, value)
     }
 
-    private val _isExpandNetwork: MutableStateFlow<Boolean> = MutableStateFlow(true)
+    private val _isExpandNetwork: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_NETWORK, true))
     val isExpandNetwork: StateFlow<Boolean> = _isExpandNetwork
     fun updateExpandNetwork(value: Boolean) {
+        if (_isExpandNetwork.value == value) return
         _isExpandNetwork.value = value
+        settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_NETWORK, value)
     }
 }
