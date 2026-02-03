@@ -26,6 +26,7 @@ import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.dialog.NetworkBatchConnectDialog
 import app.filemanager.ui.components.dialog.NetworkBatchDeleteDialog
+import app.filemanager.ui.components.dialog.NetworkBatchPinDialog
 import app.filemanager.ui.components.dialog.NetworkConnectDialog
 import app.filemanager.ui.components.dialog.NetworkDeleteDialog
 import app.filemanager.ui.components.grid.GridList
@@ -77,47 +78,61 @@ class NetworkManageScreen : Screen {
         var pendingBatchConnect by remember { mutableStateOf(false) }
         var pendingBatchDelete by remember { mutableStateOf(false) }
         var pendingBatchPin by remember { mutableStateOf(false) }
-        val normalizedQuery = filterQuery.trim()
-        val filteredEntries = networkState.entries.filter { entry ->
-            val protocolMatch = when (protocolFilter) {
-                NetworkProtocolFilter.All -> true
-                else -> entry.network.protocol == protocolFilter.protocol
-            }
-            if (normalizedQuery.isBlank()) {
-                protocolMatch
-            } else {
-                val nameMatch = filterByName &&
-                    entry.network.name.contains(normalizedQuery, ignoreCase = true)
-                val hostMatch = filterByHost &&
-                    entry.network.host.contains(normalizedQuery, ignoreCase = true)
-                protocolMatch && (nameMatch || hostMatch)
-            }
-        }
-        val entries = filteredEntries.sortedWith(
-            compareByDescending<NetworkEntry> { it.network.pinned }.then(
-                if (sortAscending) {
-                    when (sortOption) {
-                        NetworkSortOption.Name -> compareBy { it.network.name.lowercase() }
-                        NetworkSortOption.Host -> compareBy { it.network.host.lowercase() }
-                        NetworkSortOption.Protocol -> compareBy { it.network.protocol.lowercase() }
+        val normalizedQuery by remember { derivedStateOf { filterQuery.trim() } }
+        val filteredEntries by remember {
+            derivedStateOf {
+                networkState.entries.filter { entry ->
+                    val protocolMatch = when (protocolFilter) {
+                        NetworkProtocolFilter.All -> true
+                        else -> entry.network.protocol == protocolFilter.protocol
                     }
-                } else {
-                    when (sortOption) {
-                        NetworkSortOption.Name -> compareByDescending { it.network.name.lowercase() }
-                        NetworkSortOption.Host -> compareByDescending { it.network.host.lowercase() }
-                        NetworkSortOption.Protocol -> compareByDescending { it.network.protocol.lowercase() }
+                    if (normalizedQuery.isBlank()) {
+                        protocolMatch
+                    } else {
+                        val nameMatch = filterByName &&
+                            entry.network.name.contains(normalizedQuery, ignoreCase = true)
+                        val hostMatch = filterByHost &&
+                            entry.network.host.contains(normalizedQuery, ignoreCase = true)
+                        protocolMatch && (nameMatch || hostMatch)
                     }
                 }
-            )
-        )
+            }
+        }
+        val entries by remember {
+            derivedStateOf {
+                filteredEntries.sortedWith(
+                    compareByDescending<NetworkEntry> { it.network.pinned }.then(
+                        if (sortAscending) {
+                            when (sortOption) {
+                                NetworkSortOption.Name -> compareBy { it.network.name.lowercase() }
+                                NetworkSortOption.Host -> compareBy { it.network.host.lowercase() }
+                                NetworkSortOption.Protocol -> compareBy { it.network.protocol.lowercase() }
+                            }
+                        } else {
+                            when (sortOption) {
+                                NetworkSortOption.Name -> compareByDescending { it.network.name.lowercase() }
+                                NetworkSortOption.Host -> compareByDescending { it.network.host.lowercase() }
+                                NetworkSortOption.Protocol -> compareByDescending { it.network.protocol.lowercase() }
+                            }
+                        }
+                    )
+                )
+            }
+        }
         LaunchedEffect(entries.size, selectionMode) {
             if (selectionMode && entries.isEmpty()) {
                 selectionMode = false
                 selectedEntryIds = emptySet()
             }
         }
-        val showBatchActions = selectionMode && selectedEntryIds.isNotEmpty()
-        val showAddAction = !selectionMode
+        val selectedEntries by remember {
+            derivedStateOf { entries.filter { item -> item.id in selectedEntryIds } }
+        }
+        val connectedIds by remember {
+            derivedStateOf { networkState.connectedEntries.map { item -> item.id }.toSet() }
+        }
+        val showBatchActions by remember { derivedStateOf { selectionMode && selectedEntryIds.isNotEmpty() } }
+        val showAddAction by remember { derivedStateOf { !selectionMode } }
         fun disconnectEntry(entry: NetworkEntry) {
             val network = entry.network
             network.disconnect()
@@ -269,7 +284,6 @@ class NetworkManageScreen : Screen {
                         entry = entry,
                         isSelected = entry.id in selectedEntryIds,
                         selectionMode = selectionMode,
-                        colorScheme = colorScheme,
                         onSelectionToggle = {
                             selectedEntryIds = if (entry.id in selectedEntryIds) {
                                 selectedEntryIds - entry.id
@@ -277,7 +291,7 @@ class NetworkManageScreen : Screen {
                                 selectedEntryIds + entry.id
                             }
                         },
-                        isConnected = networkState.connectedEntries.any { item -> item.id == entry.id },
+                        isConnected = entry.id in connectedIds,
                         onEdit = { navigator.push(NetworkEditScreen(entry)) },
                         onDuplicate = {
                             scope.launch {
@@ -287,8 +301,8 @@ class NetworkManageScreen : Screen {
                             }
                         },
                         onDelete = { pendingDelete = entry },
-                        onConnect = {
-                            val isConnected = networkState.connectedEntries.any { item -> item.id == entry.id }
+                        onClick = {
+                            val isConnected = entry.id in connectedIds
                             if (isConnected) {
                                 scope.launch {
                                     val result = snackbarHostState.showSnackbar(
@@ -348,7 +362,6 @@ class NetworkManageScreen : Screen {
         }
 
         if (pendingBatchConnect) {
-            val selectedEntries = entries.filter { item -> item.id in selectedEntryIds }
             NetworkBatchConnectDialog(
                 count = selectedEntries.size,
                 onDismissRequest = { pendingBatchConnect = false },
@@ -365,7 +378,6 @@ class NetworkManageScreen : Screen {
         }
 
         if (pendingBatchDelete) {
-            val selectedEntries = entries.filter { item -> item.id in selectedEntryIds }
             NetworkBatchDeleteDialog(
                 count = selectedEntries.size,
                 onDismissRequest = { pendingBatchDelete = false },
@@ -391,7 +403,6 @@ class NetworkManageScreen : Screen {
         }
 
         if (pendingBatchPin) {
-            val selectedEntries = entries.filter { item -> item.id in selectedEntryIds }
             NetworkBatchPinDialog(
                 count = selectedEntries.size,
                 onDismissRequest = { pendingBatchPin = false },
@@ -441,40 +452,37 @@ private fun NetworkItemListContent(
     entry: NetworkEntry,
     isSelected: Boolean,
     selectionMode: Boolean,
-    colorScheme: ColorScheme,
     onSelectionToggle: () -> Unit,
     isConnected: Boolean,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
-    onConnect: () -> Unit,
+    onClick: () -> Unit,
     onDisconnect: () -> Unit,
     onTogglePinned: () -> Unit,
     onPersist: () -> Unit
 ) {
     val network = entry.network
     val protocolLabel = formatProtocolLabel(network)
-    val metaLine = protocolLabel
-    val isPinned = network.pinned
     val hostLine = if (network.username.isBlank()) {
         network.host
     } else {
         "${network.username}@${network.host}"
     }
+    val colorScheme = MaterialTheme.colorScheme
 
     ListItem(
         colors = ListItemDefaults.colors(
             containerColor = when {
-                isSelected -> colorScheme.secondaryContainer
-                isPinned -> colorScheme.secondaryContainer
+                isSelected || network.pinned -> colorScheme.secondaryContainer
                 else -> colorScheme.surface
             },
             headlineColor = when {
-                isSelected || isPinned -> colorScheme.onSecondaryContainer
+                isSelected || network.pinned -> colorScheme.onSecondaryContainer
                 else -> colorScheme.onSurface
             },
             supportingColor = when {
-                isSelected || isPinned -> colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                isSelected || network.pinned -> colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                 else -> colorScheme.outline
             }
         ),
@@ -500,7 +508,7 @@ private fun NetworkItemListContent(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = metaLine,
+                    text = protocolLabel,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelSmall
@@ -611,13 +619,7 @@ private fun NetworkItemListContent(
         },
         modifier = Modifier
             .fillMaxWidth()
-            .clickable {
-                if (selectionMode) {
-                    onSelectionToggle()
-                } else {
-                    onConnect()
-                }
-            }
+            .clickable(onClick = if (selectionMode) onSelectionToggle else onClick)
     )
 }
 
@@ -733,29 +735,6 @@ private fun AddEntryFab(onClick: () -> Unit) {
         onClick = onClick,
         icon = { Icon(Icons.Default.Add, contentDescription = null) },
         text = { Text("新增") }
-    )
-}
-
-@Composable
-private fun NetworkBatchPinDialog(
-    count: Int,
-    onDismissRequest: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        title = { Text("批量置顶") },
-        text = { Text("是否置顶已选 $count 项网络设备？") },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("置顶")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text("取消")
-            }
-        }
     )
 }
 

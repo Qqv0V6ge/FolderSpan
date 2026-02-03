@@ -96,3 +96,26 @@ fun NetworkBatchDeleteDialog(
         }
     )
 }
+
+@Composable
+fun NetworkBatchPinDialog(
+    count: Int,
+    onDismissRequest: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text("批量置顶") },
+        text = { Text("是否置顶已选 $count 项网络设备？") },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text("置顶")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text("取消")
+            }
+        }
+    )
+}
