@@ -8,6 +8,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import app.filemanager.ui.components.fields.PasswordOutlinedTextField
 import app.filemanager.ui.screen.network.NetworkEditSectionTitle
 import app.filemanager.utils.ShareNetworkLink
 
@@ -74,7 +75,7 @@ internal fun LazyGridScope.NetworkShareForm(
         NetworkEditSectionTitle("访问凭证")
     }
     item {
-        OutlinedTextField(
+        PasswordOutlinedTextField(
             value = password,
             onValueChange = onPasswordChange,
             label = { Text(passwordLabel) },

@@ -18,6 +18,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.network.WebDavAuthType
+import app.filemanager.ui.components.fields.PasswordOutlinedTextField
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
 import app.filemanager.ui.screen.network.NetworkEditSectionTitle
 
@@ -112,7 +113,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
             )
         }
         item {
-            OutlinedTextField(
+            PasswordOutlinedTextField(
                 value = password,
                 onValueChange = onPasswordChange,
                 label = { Text("密码") },
