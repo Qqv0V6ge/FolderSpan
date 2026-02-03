@@ -57,7 +57,6 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             val entries = share.list(target)
             val files = entries.filterNot { it.fileName == "." || it.fileName == ".." }
                 .map { entry ->
-                    println(entry.endOfFile)
                     val attrs = entry.fileAttributes
                     val isDir = attrs and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
                     val isHidden = attrs and FileAttributes.FILE_ATTRIBUTE_HIDDEN.value != 0L
