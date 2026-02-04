@@ -107,7 +107,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                         name = entry.filename,
                         path = joinPath(target, entry.filename),
                         isDirectory = attrs.isDirectory,
-                        size = if (attrs.isDirectory) (attrs.size - 40) / 20 else attrs.size,
+                        size = if (attrs.isDirectory) -1L else attrs.size,
                         createdDate = modified,
                         updatedDate = modified,
                         isHidden = entry.filename.startsWith(".")
