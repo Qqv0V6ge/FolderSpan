@@ -318,6 +318,7 @@ kotlin {
             implementation(libs.commons.net)
             implementation(libs.apache.sshd.core)
             implementation(libs.apache.sshd.sftp)
+            implementation(libs.bouncycastle.bcprov)
             implementation(libs.smbj)
         }
         nonJvmMain.dependencies {

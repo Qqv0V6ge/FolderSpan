@@ -1,5 +1,7 @@
 package app.filemanager.data.main.network
 
+import app.filemanager.PlatformType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import org.apache.sshd.client.SshClient
@@ -14,11 +16,14 @@ import org.apache.sshd.common.util.security.SecurityUtils
 import java.io.ByteArrayInputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.security.Security
 import kotlin.time.Instant
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 
 internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     private fun <T> withClient(block: (SftpClient) -> T): Result<T> {
-        val client = SshClient.setUpDefaultClient()
+        ensureBouncyCastleProvider()
+        var client: SshClient? = null
         var session: org.apache.sshd.client.session.ClientSession? = null
         var sftp: SftpClient? = null
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 22)
@@ -29,6 +34,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
         LogKit.i("SFTP 连接: $host:$port user=${network.username} auth=$authHint $knownHostsHint")
         return try {
+            client = SshClient.setUpDefaultClient()
             client.start()
             if (sftpExtras.knownHosts.isNotBlank()) {
                 val entries = loadKnownHostEntries(sftpExtras.knownHosts)
@@ -58,13 +64,30 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
             sftp = SftpClientFactory.instance().createSftpClient(session)
             LogKit.i("SFTP 已连接: $host:$port")
             Result.success(block(sftp!!))
+        } catch (e: ExceptionInInitializerError) {
+            LogKit.w("SFTP 初始化失败: ${e.cause?.message ?: e.message}", e)
+            Result.failure(e)
         } catch (e: Exception) {
             LogKit.w("SFTP 操作失败: ${e.message}", e)
             Result.failure(e)
         } finally {
             runCatching { sftp?.close() }
             runCatching { session?.close() }
-            runCatching { client.stop() }
+            runCatching { client?.stop() }
+        }
+    }
+
+    private fun ensureBouncyCastleProvider() {
+        if (PlatformType != DeviceType.Android) return
+        val existing = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME)
+        if (existing != null && existing.javaClass.name == BouncyCastleProvider::class.java.name) {
+            return
+        }
+        runCatching { Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME) }
+        runCatching {
+            Security.insertProviderAt(BouncyCastleProvider(), 1)
+        }.onFailure { error ->
+            LogKit.w("SFTP 注入 BouncyCastle 失败: ${error.message}", error)
         }
     }
 
