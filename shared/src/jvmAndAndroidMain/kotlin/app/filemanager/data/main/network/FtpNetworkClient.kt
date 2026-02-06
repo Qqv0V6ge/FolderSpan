@@ -63,7 +63,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                         name = file.name,
                         path = joinPath(target, file),
                         isDirectory = file.isDirectory,
-                        size = if (file.isDirectory) (file.size - 40) / 20 else file.size,
+                        size = if (file.isDirectory) -1 else file.size,
                         createdDate = file.timestamp?.time?.time ?: 0L,
                         updatedDate = file.timestamp?.time?.time ?: 0L,
                         isHidden = file.name.startsWith(".")
