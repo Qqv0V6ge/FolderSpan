@@ -45,7 +45,10 @@ import platform.curl.curl_slist_append
 import platform.curl.curl_slist_free_all
 import platform.posix.fclose
 import platform.posix.fopen
+import platform.posix.fread
+import platform.posix.fwrite
 import platform.posix.size_t
+import platform.posix.FILE
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
@@ -81,13 +84,19 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 fopen(localPath, "wb") ?: return@withSecurityScopeIfNeeded Result.failure(Exception("无法写入本地文件"))
             try {
                 withCurl("下载", buildUrl(remotePath)) { curl ->
-                    curl_easy_setopt(curl, CURLOPT_WRITEDATA, file)
-                    val res = curl_easy_perform(curl)
-                    if (res != CURLE_OK) {
-                        Result.failure(Exception("FTP 下载失败: ${curlError(res)}"))
-                    } else {
-                        onProgress(size, size)
-                        Result.success(true)
+                    val context = CurlTransferContext(file, size, onProgress)
+                    val ref = StableRef.create(context)
+                    try {
+                        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, staticCFunction(::curlWriteFileCallback))
+                        curl_easy_setopt(curl, CURLOPT_WRITEDATA, ref.asCPointer())
+                        val res = curl_easy_perform(curl)
+                        if (res != CURLE_OK) {
+                            Result.failure(Exception("FTP 下载失败: ${curlError(res)}"))
+                        } else {
+                            Result.success(true)
+                        }
+                    } finally {
+                        ref.dispose()
                     }
                 }
             } finally {
@@ -108,14 +117,20 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             try {
                 withCurl("上传", buildUrl(remotePath)) { curl ->
                     curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L)
-                    curl_easy_setopt(curl, CURLOPT_READDATA, file)
                     curl_easy_setopt(curl, CURLOPT_INFILESIZE_LARGE, size)
-                    val res = curl_easy_perform(curl)
-                    if (res != CURLE_OK) {
-                        Result.failure(Exception("FTP 上传失败: ${curlError(res)}"))
-                    } else {
-                        onProgress(size, size)
-                        Result.success(true)
+                    val context = CurlTransferContext(file, size, onProgress)
+                    val ref = StableRef.create(context)
+                    try {
+                        curl_easy_setopt(curl, CURLOPT_READFUNCTION, staticCFunction(::curlReadFileCallback))
+                        curl_easy_setopt(curl, CURLOPT_READDATA, ref.asCPointer())
+                        val res = curl_easy_perform(curl)
+                        if (res != CURLE_OK) {
+                            Result.failure(Exception("FTP 上传失败: ${curlError(res)}"))
+                        } else {
+                            Result.success(true)
+                        }
+                    } finally {
+                        ref.dispose()
                     }
                 }
             } finally {
@@ -367,6 +382,48 @@ private class CurlBuffer {
     }
 
     fun asString(): String = data.decodeToString()
+}
+
+private class CurlTransferContext(
+    val file: CPointer<FILE>,
+    val totalBytes: Long,
+    val onProgress: (Long, Long) -> Unit
+) {
+    var doneBytes: Long = 0L
+}
+
+private fun curlWriteFileCallback(
+    buffer: CPointer<ByteVar>?,
+    size: size_t,
+    nmemb: size_t,
+    userData: COpaquePointer?
+): size_t {
+    if (buffer == null || userData == null) return 0UL
+    val context = userData.asStableRef<CurlTransferContext>().get()
+    val written = fwrite(buffer, size, nmemb, context.file)
+    if (written > 0UL) {
+        context.doneBytes += (written * size).toLong()
+        val totalBytes = if (context.totalBytes > 0L) context.totalBytes else context.doneBytes
+        context.onProgress(context.doneBytes, totalBytes)
+    }
+    return written
+}
+
+private fun curlReadFileCallback(
+    buffer: CPointer<ByteVar>?,
+    size: size_t,
+    nmemb: size_t,
+    userData: COpaquePointer?
+): size_t {
+    if (buffer == null || userData == null) return 0UL
+    val context = userData.asStableRef<CurlTransferContext>().get()
+    val read = fread(buffer, size, nmemb, context.file)
+    if (read > 0UL) {
+        context.doneBytes += (read * size).toLong()
+        val totalBytes = if (context.totalBytes > 0L) context.totalBytes else context.doneBytes
+        context.onProgress(context.doneBytes, totalBytes)
+    }
+    return read
 }
 
 private fun curlWriteCallback(

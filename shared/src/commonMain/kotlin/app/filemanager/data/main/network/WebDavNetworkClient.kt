@@ -9,7 +9,14 @@ import io.ktor.client.plugins.auth.providers.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.http.content.OutgoingContent
 import kotlin.time.Instant
+import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.flow.collect
+
+private const val WEBDAV_STREAM_BUFFER_SIZE = 64 * 1024
+private const val WEBDAV_CHUNK_SIZE = 1024L * 1024L
 
 internal class WebDavNetworkClient(
     private val network: Network,
@@ -105,12 +112,28 @@ internal class WebDavNetworkClient(
                 LogKit.w("WebDav 下载失败: HTTP ${response.status.value} $body")
                 return Result.failure(Exception(body))
             }
-            val bytes = response.bodyAsBytes()
-            val writeResult = FileUtils.writeBytes(localPath, bytes.size.toLong(), bytes, 0L)
-            if (writeResult.isFailure) {
-                return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+            val createResult = FileUtils.createFile(localPath)
+            if (createResult.isFailure) {
+                return Result.failure(createResult.exceptionOrNull() ?: Exception("创建文件失败"))
             }
-            onProgress(size, size)
+            val channel = response.bodyAsChannel()
+            val buffer = ByteArray(WEBDAV_STREAM_BUFFER_SIZE)
+            var offset = 0L
+            while (!channel.isClosedForRead) {
+                val read = channel.readAvailable(buffer, 0, buffer.size)
+                if (read <= 0) break
+                val chunk = buffer.copyOf(read)
+                val fileSize = maxOf(size, offset + read)
+                val writeResult = FileUtils.writeBytes(localPath, fileSize, chunk, offset)
+                if (writeResult.isFailure) {
+                    return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                }
+                offset += read
+                val total = if (size > 0L) size else offset
+                onProgress(offset, total)
+            }
+            val total = if (size > 0L) size else offset
+            onProgress(offset, total)
             LogKit.i("WebDav 下载成功: $target")
             Result.success(true)
         } catch (e: Exception) {
@@ -129,20 +152,36 @@ internal class WebDavNetworkClient(
         LogKit.i("WebDav 上传开始: $target")
         val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
         return try {
-            val bytes = FileUtils.readFile(localPath).getOrThrow()
             val response = client.request {
                 method = HttpMethod.Put
                 url(buildUrl(baseUrlValue, target))
                 headers.append(HttpHeaders.ContentType, ContentType.Application.OctetStream.toString())
                 applyWebDavHeaders(this)
-                setBody(bytes)
+                setBody(object : OutgoingContent.WriteChannelContent() {
+                    override val contentLength: Long? = size.takeIf { it > 0L }
+
+                    override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
+                        var doneBytes = 0L
+                        FileUtils.readFileChunks(localPath, WEBDAV_CHUNK_SIZE).collect { result ->
+                            val chunk = result.getOrElse { error ->
+                                throw error
+                            }.second
+                            if (chunk.isEmpty()) return@collect
+                            channel.writeFully(chunk)
+                            doneBytes += chunk.size
+                            val total = if (size > 0L) size else doneBytes
+                            onProgress(doneBytes, total)
+                        }
+                        val total = if (size > 0L) size else doneBytes
+                        onProgress(doneBytes, total)
+                    }
+                })
             }
             if (!response.status.isSuccess()) {
                 val body = response.bodyAsText()
                 LogKit.w("WebDav 上传失败: HTTP ${response.status.value} $body")
                 return Result.failure(Exception(body))
             }
-            onProgress(size, size)
             LogKit.i("WebDav 上传成功: $target")
             Result.success(true)
         } catch (e: Exception) {

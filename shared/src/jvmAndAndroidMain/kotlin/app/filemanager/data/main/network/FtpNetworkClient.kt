@@ -82,12 +82,12 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     ): Result<Boolean> {
         return withClient { client ->
             FileOutputStream(localPath).use { output ->
-                val success = client.retrieveFile(normalizePath(remotePath), output)
+                val progressOutput = ProgressOutputStream(output, size, onProgress)
+                val success = client.retrieveFile(normalizePath(remotePath), progressOutput)
                 if (!success) {
                     throw IllegalStateException("FTP 下载失败: ${client.replyString}")
                 }
             }
-            onProgress(size, size)
             true
         }
     }
@@ -100,12 +100,12 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     ): Result<Boolean> {
         return withClient { client ->
             FileInputStream(localPath).use { input ->
-                val success = client.storeFile(normalizePath(remotePath), input)
+                val progressInput = ProgressInputStream(input, size, onProgress)
+                val success = client.storeFile(normalizePath(remotePath), progressInput)
                 if (!success) {
                     throw IllegalStateException("FTP 上传失败: ${client.replyString}")
                 }
             }
-            onProgress(size, size)
             true
         }
     }
@@ -148,5 +148,53 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         val separator = network.pathSeparator
         val normalized = if (base.endsWith(separator)) base else base + separator
         return normalized + file.name
+    }
+}
+
+private class ProgressInputStream(
+    input: FileInputStream,
+    private val totalBytes: Long,
+    private val onProgress: (Long, Long) -> Unit
+) : java.io.FilterInputStream(input) {
+    private var doneBytes = 0L
+
+    override fun read(): Int {
+        val result = super.read()
+        if (result >= 0) {
+            doneBytes++
+            onProgress(doneBytes, totalBytes)
+        }
+        return result
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        val read = super.read(b, off, len)
+        if (read > 0) {
+            doneBytes += read
+            onProgress(doneBytes, totalBytes)
+        }
+        return read
+    }
+}
+
+private class ProgressOutputStream(
+    output: FileOutputStream,
+    private val totalBytes: Long,
+    private val onProgress: (Long, Long) -> Unit
+) : java.io.FilterOutputStream(output) {
+    private var doneBytes = 0L
+
+    override fun write(b: Int) {
+        out.write(b)
+        doneBytes++
+        onProgress(doneBytes, totalBytes)
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        out.write(b, off, len)
+        if (len > 0) {
+            doneBytes += len
+            onProgress(doneBytes, totalBytes)
+        }
     }
 }

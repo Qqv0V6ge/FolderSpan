@@ -93,6 +93,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                 }
                 val buffer = ByteArray(8192)
                 val uBuffer = buffer.asUByteArray()
+                var doneBytes = 0L
                 try {
                     while (true) {
                         val readCount = smb2_read(ctx, fh, uBuffer.refTo(0), buffer.size.toUInt())
@@ -112,12 +113,13 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                             }
                             offset += written.toInt()
                         }
+                        doneBytes += readCount.toLong()
+                        onProgress(doneBytes, size)
                     }
                 } finally {
                     close(fd)
                     smb2_close(ctx, fh)
                 }
-                onProgress(size, size)
                 Result.success(true)
             }
         }
@@ -141,6 +143,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                 }
                 val buffer = ByteArray(8192)
                 val uBuffer = buffer.asUByteArray()
+                var doneBytes = 0L
                 try {
                     while (true) {
                         val readCount = read(fd, buffer.refTo(0), buffer.size.toULong())
@@ -160,13 +163,14 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                                 return@withSecurityScopeIfNeeded Result.failure(Exception(smbError(ctx)))
                             }
                             offset += written
+                            doneBytes += written.toLong()
+                            onProgress(doneBytes, size)
                         }
                     }
                 } finally {
                     close(fd)
                     smb2_close(ctx, fh)
                 }
-                onProgress(size, size)
                 Result.success(true)
             }
         }

@@ -179,6 +179,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     return@withSecurityScopeIfNeeded Result.failure(posixError("无法创建本地文件"))
                 }
                 val buffer = ByteArray(8192)
+                var doneBytes = 0L
                 try {
                     while (true) {
                         val readCount = libssh2_sftp_read(
@@ -202,12 +203,13 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                             }
                             offset += written.toInt()
                         }
+                        doneBytes += readCount
+                        onProgress(doneBytes, size)
                     }
                 } finally {
                     close(fd)
                     libssh2_sftp_close_handle(handle)
                 }
-                onProgress(size, size)
                 Result.success(true)
             }
         }
@@ -236,6 +238,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     return@withSecurityScopeIfNeeded Result.failure(posixError("无法读取本地文件"))
                 }
                 val buffer = ByteArray(8192)
+                var doneBytes = 0L
                 try {
                     while (true) {
                         val readCount = read(fd, buffer.refTo(0), buffer.size.toULong())
@@ -254,13 +257,14 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                                 return@withSecurityScopeIfNeeded Result.failure(Exception("SFTP 上传失败"))
                             }
                             offset += written.toInt()
+                            doneBytes += written
+                            onProgress(doneBytes, size)
                         }
                     }
                 } finally {
                     close(fd)
                     libssh2_sftp_close_handle(handle)
                 }
-                onProgress(size, size)
                 Result.success(true)
             }
         }

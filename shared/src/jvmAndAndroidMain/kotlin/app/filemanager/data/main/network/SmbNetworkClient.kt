@@ -93,11 +93,10 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             file.use { opened ->
                 opened.inputStream.use { input ->
                     FileOutputStream(localPath).use { output ->
-                        input.copyTo(output)
+                        copyStreamWithProgress(input, output, size, onProgress)
                     }
                 }
             }
-            onProgress(size, size)
             true
         }
     }
@@ -120,11 +119,10 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             file.use { opened ->
                 FileInputStream(localPath).use { input ->
                     opened.outputStream.use { output ->
-                        input.copyTo(output)
+                        copyStreamWithProgress(input, output, size, onProgress)
                     }
                 }
             }
-            onProgress(size, size)
             true
         }
     }

@@ -1,5 +1,5 @@
 [versions]
-agp = "8.12.3"
+agp = "8.13.2"
 android-compile-sdk = "36"
 android-min-sdk = "24"
 android-target-sdk = "36"

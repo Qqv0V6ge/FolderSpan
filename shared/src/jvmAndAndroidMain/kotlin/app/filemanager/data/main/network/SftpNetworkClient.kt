@@ -127,10 +127,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         return withClient { client ->
             client.read(normalizePath(remotePath)).use { input ->
                 FileOutputStream(localPath).use { output ->
-                    input.copyTo(output)
+                    copyStreamWithProgress(input, output, size, onProgress)
                 }
             }
-            onProgress(size, size)
             true
         }
     }
@@ -144,10 +143,9 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         return withClient { client ->
             client.write(normalizePath(remotePath)).use { output ->
                 FileInputStream(localPath).use { input ->
-                    input.copyTo(output)
+                    copyStreamWithProgress(input, output, size, onProgress)
                 }
             }
-            onProgress(size, size)
             true
         }
     }
