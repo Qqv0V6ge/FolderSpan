@@ -45,6 +45,16 @@ internal fun resolveRememberedPath(pathOverride: String?, rememberedPath: String
     return overridePath ?: rememberedPath?.takeIf { item -> item.isNotBlank() }
 }
 
+internal fun resolveFavoriteContext(desk: DiskBase): Pair<FileProtocol, String> {
+    return when (desk) {
+        is Local -> FileProtocol.Local to ""
+        is Device -> FileProtocol.Device to desk.id
+        is Share -> FileProtocol.Share to desk.id
+        is NetworkAccess -> FileProtocol.Network to desk.protocolId
+        else -> FileProtocol.Local to ""
+    }
+}
+
 class FileState : KoinComponent {
     val taskState: TaskState by inject()
     val fileBookmarkState: FileBookmarkState by inject()
@@ -306,7 +316,14 @@ class FileState : KoinComponent {
                 fileAndFolder.addAll(files)
 
                 mainScope.launch {
-                    runCatching { fileFavoriteState.loadFavoritesForCurrentFiles(files.map { item -> item.path }) }
+                    val (protocol, protocolId) = resolveFavoriteContext(_deskType.value)
+                    runCatching {
+                        fileFavoriteState.loadFavoritesForCurrentFiles(
+                            protocol,
+                            protocolId,
+                            files.map { item -> item.path }
+                        )
+                    }
                 }
 
                 if (files.isEmpty() && (_deskType.value is Share || _deskType.value is NetworkAccess)) {

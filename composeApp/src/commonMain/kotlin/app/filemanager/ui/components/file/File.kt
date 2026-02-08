@@ -158,21 +158,32 @@ fun FileFavoriteCard(
     ListItem(
         headlineContent = { if (favorite.name.isNotEmpty()) Text(favorite.name) },
         supportingContent = {
-            Row {
-//                Text(favorite.user, style = MaterialTheme.typography.bodySmall)
-//                Spacer(Modifier.width(8.dp))
-//                Text(favorite.userGroup, style = MaterialTheme.typography.bodySmall)
-//                Spacer(Modifier.width(8.dp))
-                if (favorite.size >= 0) {
-                    if (favorite.isDirectory) {
-                        Text("${favorite.size}项", style = MaterialTheme.typography.bodySmall)
-                    } else {
-                        Text(favorite.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
-                    }
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+//                    Text(favorite.user, style = MaterialTheme.typography.bodySmall)
+//                    Spacer(Modifier.width(8.dp))
+//                    Text(favorite.userGroup, style = MaterialTheme.typography.bodySmall)
+//                    Spacer(Modifier.width(8.dp))
+                    if (favorite.size >= 0) {
+                        if (favorite.isDirectory) {
+                            Text("${favorite.size}项", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text(favorite.size.formatFileSize(), style = MaterialTheme.typography.bodySmall)
+                        }
 
-                    Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(favorite.createdDate.timestampToSyncDate(), style = MaterialTheme.typography.bodySmall)
                 }
-                Text(favorite.createdDate.timestampToSyncDate(), style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    favorite.protocol.toIcon()
+                    Text(
+                        favorite.path,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        color = supportingColor
+                    )
+                }
             }
         },
         colors = ListItemDefaults.colors(
@@ -420,7 +431,7 @@ fun FileBottomAppMenu(
                 val shouldRemove = selectedFilesSnapshot.all { item -> favorites.contains(item.path) }
 
                 if (shouldRemove) {
-                    selectedFilesSnapshot.forEach { item -> fileFavoriteState.removeFavorite(item.path) }
+                    selectedFilesSnapshot.forEach { item -> fileFavoriteState.removeFavorite(item) }
                 } else {
                     selectedFilesSnapshot.forEach { file ->
                         if (!favorites.contains(file.path)) {

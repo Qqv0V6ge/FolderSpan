@@ -11,10 +11,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.DiskBase
+import app.filemanager.data.main.Local
+import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.network.NetworkAccess
+import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileFavorite
 import app.filemanager.exception.EmptyDataException
+import app.filemanager.extensions.replaceLast
+import app.filemanager.notification.DeviceShareRequestAction
+import app.filemanager.service.data.ConnectType
+import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.file.FileFavoriteCard
 import app.filemanager.ui.components.file.FileSelector
@@ -23,12 +32,16 @@ import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
+import app.filemanager.ui.state.main.NetworkState
+import app.filemanager.utils.FileUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 class FavoriteScreen : Screen {
@@ -48,6 +61,8 @@ class FavoriteScreen : Screen {
         val fileState = koinInject<FileState>()
         val deskType by fileState.deskType.collectAsState()
         val currentPath by fileState.path.collectAsState()
+        val deviceState = koinInject<DeviceState>()
+        val networkState = koinInject<NetworkState>()
 
         var searchText by rememberSaveable { mutableStateOf("") }
         var showSearchDialog by remember { mutableStateOf(false) }
@@ -72,6 +87,154 @@ class FavoriteScreen : Screen {
                 selectedIds.add(favorite.id)
                 if (!isSelectionMode) {
                     isSelectionMode = true
+                }
+            }
+        }
+
+        fun isSameDesk(target: DiskBase): Boolean {
+            val desk = fileState.deskType.value
+            return when {
+                desk is Local && target is Local -> true
+                desk is Device && target is Device -> desk.id == target.id
+                desk is Share && target is Share -> desk.id == target.id
+                desk is NetworkAccess && target is NetworkAccess -> desk.protocolId == target.protocolId
+                else -> desk == target
+            }
+        }
+
+        fun updateDeviceConnectType(deviceId: String, newConnectType: ConnectType) {
+            deviceState.devices.removeAll { item -> item.id == deviceId }
+            val updatedDevices = deviceState.socketDevices.map { item ->
+                if (item.id == deviceId) {
+                    val keepClient = newConnectType == ConnectType.Connect || newConnectType == ConnectType.Loading
+                    item.withCopy(connectType = newConnectType, httpClient = if (keepClient) item.httpClient else null)
+                } else {
+                    item
+                }
+            }
+            deviceState.socketDevices.clear()
+            deviceState.socketDevices.addAll(updatedDevices)
+        }
+
+        suspend fun openEntry(
+            protocol: FileProtocol,
+            protocolId: String?,
+            path: String,
+            name: String,
+            isDirectory: Boolean
+        ) {
+            val targetPath = if (isDirectory) {
+                path
+            } else {
+                path.replaceLast(name, "")
+            }
+
+            suspend fun openOnDesk(targetDesk: DiskBase) {
+                if (isSameDesk(targetDesk)) {
+                    fileState.updatePath(targetPath)
+                } else {
+                    fileState.updateDesk(protocol, targetDesk, pathOverride = targetPath)
+                }
+
+                if (!isDirectory) {
+                    withContext(Dispatchers.Default) {
+                        FileUtils.openFile(path)
+                    }
+                }
+                navigator.pop()
+            }
+
+            when (protocol) {
+                FileProtocol.Local, FileProtocol.SystemShare -> {
+                    openOnDesk(Local())
+                }
+
+                FileProtocol.Device -> {
+                    val resolvedId = protocolId.orEmpty()
+                    if (resolvedId.isBlank()) {
+                        snackbarHostState.showSnackbar("目标不可用")
+                        return
+                    }
+                    val connected = deviceState.devices.firstOrNull { item -> item.id == resolvedId }
+                    if (connected != null) {
+                        openOnDesk(connected)
+                        return
+                    }
+                    val socketDevice = deviceState.socketDevices.firstOrNull { item -> item.id == resolvedId }
+                    if (socketDevice == null) {
+                        snackbarHostState.showSnackbar("目标不可用")
+                        return
+                    }
+                    updateDeviceConnectType(socketDevice.id, ConnectType.Loading)
+                    val target = try {
+                        deviceState.connect(socketDevice)
+                        deviceState.devices.firstOrNull { item -> item.id == resolvedId }
+                    } catch (_: Exception) {
+                        updateDeviceConnectType(socketDevice.id, ConnectType.Fail)
+                        snackbarHostState.showSnackbar("目标不可用")
+                        return
+                    }
+                    if (target == null) {
+                        snackbarHostState.showSnackbar("目标不可用")
+                        return
+                    }
+                    openOnDesk(target)
+                }
+
+                FileProtocol.Share -> {
+                    val resolvedId = protocolId.orEmpty()
+                    if (resolvedId.isBlank()) {
+                        snackbarHostState.showSnackbar("目标不可用")
+                        return
+                    }
+                    val connected = deviceState.shares.firstOrNull { item -> item.id == resolvedId }
+                    if (connected != null) {
+                        openOnDesk(connected)
+                        return
+                    }
+                    val socketDevice = deviceState.socketDevices.firstOrNull { item -> item.id == resolvedId }
+                    if (socketDevice == null) {
+                        snackbarHostState.showSnackbar("目标不可用")
+                        return
+                    }
+                    val share = try {
+                        withContext(Dispatchers.Default) {
+                            HttpShareRouteClientManager().share(
+                                socketDevice,
+                                action = DeviceShareRequestAction.View
+                            )
+                        }
+                        deviceState.shares.firstOrNull { item -> item.id == resolvedId }
+                    } catch (_: Exception) {
+                        snackbarHostState.showSnackbar("目标不可用")
+                        return
+                    }
+                    if (share == null) {
+                        snackbarHostState.showSnackbar("目标不可用")
+                        return
+                    }
+                    openOnDesk(share)
+                }
+
+                FileProtocol.Network -> {
+                    val resolvedId = protocolId.orEmpty()
+                    if (resolvedId.isBlank()) {
+                        snackbarHostState.showSnackbar("目标不可用")
+                        return
+                    }
+                    networkState.loadPersisted()
+                    val connectedEntry =
+                        networkState.connectedEntries.firstOrNull { item -> item.network.protocolId == resolvedId }
+                    val entry = connectedEntry
+                        ?: networkState.entries.firstOrNull { item -> item.network.protocolId == resolvedId }
+                    if (entry == null) {
+                        snackbarHostState.showSnackbar("目标不可用")
+                        return
+                    }
+                    if (connectedEntry == null) {
+                        networkState.connectEntry(entry)
+                    }
+                    openOnDesk(entry.network)
                 }
             }
         }
@@ -245,14 +408,15 @@ class FavoriteScreen : Screen {
                             if (isSelectionMode) {
                                 toggleSelection(favorite)
                             } else {
-                                scope.launch(Dispatchers.Default) {
-                                    var path = favorite.path
-                                    if (!favorite.isDirectory) {
-                                        path = path.replace(favorite.name, "")
-                                    }
-                                    fileState.updatePath(path)
+                                scope.launch {
+                                    openEntry(
+                                        protocol = favorite.protocol,
+                                        protocolId = favorite.protocolId,
+                                        path = favorite.path,
+                                        name = favorite.name,
+                                        isDirectory = favorite.isDirectory
+                                    )
                                 }
-                                navigator.pop()
                             }
                         },
                         onFixed = { scope.launch { fileFavoriteState.updateFixed(favorite) } },
@@ -296,8 +460,20 @@ class FavoriteScreen : Screen {
                         showAddDialog = false
                         if (selectedFiles.isEmpty()) return@FavoritePickerDialog
                         scope.launch {
-                            val existingPaths = fileFavoriteState.favorites.map { item ->  item.path }.toSet()
-                            val newFiles = selectedFiles.filter { item ->  item.path !in existingPaths }
+                            fun buildFavoriteKey(
+                                protocol: FileProtocol,
+                                protocolId: String?,
+                                path: String
+                            ): String {
+                                return "${protocol.name}:${protocolId.orEmpty()}:$path"
+                            }
+
+                            val existingKeys = fileFavoriteState.favorites.map { item ->
+                                buildFavoriteKey(item.protocol, item.protocolId, item.path)
+                            }.toSet()
+                            val newFiles = selectedFiles.filter { item ->
+                                buildFavoriteKey(item.protocol, item.protocolId, item.path) !in existingKeys
+                            }
                             val skippedCount = selectedFiles.size - newFiles.size
 
                             if (newFiles.isEmpty()) {
