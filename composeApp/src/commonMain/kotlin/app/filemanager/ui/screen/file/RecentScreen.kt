@@ -2,36 +2,45 @@ package app.filemanager.ui.screen.file
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,9 +56,13 @@ import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileRecent
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.replaceLast
+import app.filemanager.extensions.timestampToYearMonthDay
 import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.http.client.HttpShareRouteClientManager
+import app.filemanager.ui.components.filter.FilterOptionChip
+import app.filemanager.ui.components.filter.FilterSectionCard
+import app.filemanager.ui.components.filter.FilterSheetFrame
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.components.file.FileIcon
 import app.filemanager.ui.components.grid.GridList
@@ -65,9 +78,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import kotlin.time.Clock
 
 class RecentScreen : Screen {
-    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -83,13 +97,73 @@ class RecentScreen : Screen {
         val recents by fileRecentState.recents.collectAsState()
 
         val selectedIds = remember { mutableStateListOf<Long>() }
+        var showFilterSheet by remember { mutableStateOf(false) }
+        val selectedProtocols = remember { mutableStateListOf<FileProtocol>() }
+        var entryTypeFilter by rememberSaveable { mutableStateOf(EntryTypeFilter.All) }
+        var timeFilter by rememberSaveable { mutableStateOf(RecentTimeFilter.All) }
+        var searchText by rememberSaveable { mutableStateOf("") }
+
+        fun resetFilter() {
+            selectedProtocols.clear()
+            entryTypeFilter = EntryTypeFilter.All
+            timeFilter = RecentTimeFilter.All
+            searchText = ""
+        }
+
+        fun matchesEntryType(recent: FileRecent): Boolean {
+            return when (entryTypeFilter) {
+                EntryTypeFilter.All -> true
+                EntryTypeFilter.FileOnly -> !recent.isDirectory
+                EntryTypeFilter.FolderOnly -> recent.isDirectory
+            }
+        }
+
+        fun matchesTimeFilter(recent: FileRecent, nowMs: Long): Boolean {
+            return when (timeFilter) {
+                RecentTimeFilter.All -> true
+                RecentTimeFilter.Today -> {
+                    recent.lastAccessed.timestampToYearMonthDay() == nowMs.timestampToYearMonthDay()
+                }
+
+                RecentTimeFilter.Last7Days -> {
+                    recent.lastAccessed >= nowMs - 7L * 24 * 60 * 60 * 1000
+                }
+
+                RecentTimeFilter.Last30Days -> {
+                    recent.lastAccessed >= nowMs - 30L * 24 * 60 * 60 * 1000
+                }
+            }
+        }
+
+        val query = searchText.trim()
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        val filteredRecents = recents
+            .asSequence()
+            .filter { recent -> selectedProtocols.isEmpty() || recent.protocol in selectedProtocols }
+            .filter(::matchesEntryType)
+            .filter { recent -> matchesTimeFilter(recent, nowMs) }
+            .filter { recent ->
+                if (query.isEmpty()) {
+                    true
+                } else {
+                    recent.name.contains(query, ignoreCase = true) ||
+                            recent.path.contains(query, ignoreCase = true)
+                }
+            }
+            .toList()
+        val activeFilterCount =
+            (if (selectedProtocols.isEmpty()) 0 else 1) +
+                    (if (entryTypeFilter == EntryTypeFilter.All) 0 else 1) +
+                    (if (timeFilter == RecentTimeFilter.All) 0 else 1) +
+                    (if (query.isEmpty()) 0 else 1)
+        val hasActiveFilter = activeFilterCount > 0
 
         LaunchedEffect(Unit) {
             fileRecentState.loadAll()
         }
 
-        LaunchedEffect(recents) {
-            val availableIds = recents.map { item ->  item.id }.toSet()
+        LaunchedEffect(filteredRecents) {
+            val availableIds = filteredRecents.map { item -> item.id }.toSet()
             selectedIds.removeAll { item ->  item !in availableIds }
         }
 
@@ -306,19 +380,29 @@ class RecentScreen : Screen {
                     },
                     actions = {
                         if (isSelectionMode) {
-                            TextButton(
+                            IconButton(
                                 onClick = { confirmDeleteSelected() },
                                 enabled = selectedIds.isNotEmpty()
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("删除记录")
+                                Icon(Icons.Default.Delete, contentDescription = "删除记录")
                             }
-                        } else if (recents.isNotEmpty()) {
-                            TextButton(onClick = { confirmClearAll() }) {
-                                Icon(Icons.Default.Delete, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("清空记录")
+                        } else {
+                            if (hasActiveFilter) {
+                                FilledTonalIconButton(onClick = { showFilterSheet = true }) {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = "搜索与筛选，当前${activeFilterCount}个条件"
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = { showFilterSheet = true }) {
+                                    Icon(Icons.Default.Search, contentDescription = "搜索与筛选")
+                                }
+                            }
+                            if (recents.isNotEmpty()) {
+                                IconButton(onClick = { confirmClearAll() }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "清空记录")
+                                }
                             }
                         }
                     }
@@ -329,10 +413,10 @@ class RecentScreen : Screen {
             val isSelectionMode = selectedIds.isNotEmpty()
             GridList(
                 modifier = Modifier.padding(paddingValues),
-                exception = if (recents.isEmpty()) EmptyDataException() else null
+                exception = if (filteredRecents.isEmpty()) EmptyDataException() else null
             ) {
-                if (recents.isEmpty()) return@GridList
-                items(recents, key = { item ->  item.id }) { recent ->
+                if (filteredRecents.isEmpty()) return@GridList
+                items(filteredRecents, key = { item ->  item.id }) { recent ->
                     val file = recent.toFileSimpleInfo()
                     val isSelected = recent.id in selectedIds
                     val containerColor =
@@ -382,6 +466,81 @@ class RecentScreen : Screen {
                                 onLongClick = { toggleSelection(recent) }
                             )
                     )
+                }
+            }
+
+            if (showFilterSheet) {
+                ModalBottomSheet(
+                    onDismissRequest = { showFilterSheet = false }
+                ) {
+                    FilterSheetFrame(
+                        activeFilterCount = activeFilterCount,
+                        searchQuery = searchText,
+                        onSearchQueryChange = { value -> searchText = value },
+                        searchPlaceholder = "搜索名称或路径",
+                        onReset = { resetFilter() },
+                        onApply = { showFilterSheet = false }
+                    ) {
+                        FilterSectionCard(
+                            title = "协议",
+                            icon = Icons.Default.Storage
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                supportedFilterProtocols.forEach { protocol ->
+                                    FilterOptionChip(
+                                        selected = protocol in selectedProtocols,
+                                        label = protocol.filterLabel(),
+                                        onClick = {
+                                            if (protocol in selectedProtocols) {
+                                                selectedProtocols.remove(protocol)
+                                            } else {
+                                                selectedProtocols.add(protocol)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        FilterSectionCard(
+                            title = "文件类型",
+                            icon = Icons.Default.Folder
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                EntryTypeFilter.entries.forEach { filter ->
+                                    FilterOptionChip(
+                                        selected = entryTypeFilter == filter,
+                                        label = filter.label(),
+                                        onClick = { entryTypeFilter = filter }
+                                    )
+                                }
+                            }
+                        }
+
+                        FilterSectionCard(
+                            title = "时间范围",
+                            icon = Icons.Default.Schedule
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                RecentTimeFilter.entries.forEach { filter ->
+                                    FilterOptionChip(
+                                        selected = timeFilter == filter,
+                                        label = filter.label(),
+                                        onClick = { timeFilter = filter }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -1,6 +1,9 @@
 package app.filemanager.ui.screen.file
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -9,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
@@ -24,7 +26,9 @@ import app.filemanager.extensions.replaceLast
 import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.http.client.HttpShareRouteClientManager
-import app.filemanager.ui.components.dialog.SearchDialog
+import app.filemanager.ui.components.filter.FilterOptionChip
+import app.filemanager.ui.components.filter.FilterSectionCard
+import app.filemanager.ui.components.filter.FilterSheetFrame
 import app.filemanager.ui.components.file.FileFavoriteCard
 import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.components.grid.GridList
@@ -45,7 +49,7 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 class FavoriteScreen : Screen {
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -65,12 +69,65 @@ class FavoriteScreen : Screen {
         val networkState = koinInject<NetworkState>()
 
         var searchText by rememberSaveable { mutableStateOf("") }
-        var showSearchDialog by remember { mutableStateOf(false) }
         var showAddDialog by remember { mutableStateOf(false) }
+        var showFilterSheet by remember { mutableStateOf(false) }
         var isSelectionMode by remember { mutableStateOf(false) }
         val selectedIds = remember { mutableStateListOf<Long>() }
+        val selectedProtocols = remember { mutableStateListOf<FileProtocol>() }
+        var entryTypeFilter by rememberSaveable { mutableStateOf(EntryTypeFilter.All) }
+        var pinFilter by rememberSaveable { mutableStateOf(FavoritePinFilter.All) }
 
         val snackbarHostState = remember { SnackbarHostState() }
+
+        fun resetFilter() {
+            selectedProtocols.clear()
+            entryTypeFilter = EntryTypeFilter.All
+            pinFilter = FavoritePinFilter.All
+            searchText = ""
+        }
+
+        fun matchesEntryType(favorite: FileFavorite): Boolean {
+            return when (entryTypeFilter) {
+                EntryTypeFilter.All -> true
+                EntryTypeFilter.FileOnly -> !favorite.isDirectory
+                EntryTypeFilter.FolderOnly -> favorite.isDirectory
+            }
+        }
+
+        fun matchesPin(favorite: FileFavorite): Boolean {
+            return when (pinFilter) {
+                FavoritePinFilter.All -> true
+                FavoritePinFilter.Pinned -> favorite.isFixed
+                FavoritePinFilter.Unpinned -> !favorite.isFixed
+            }
+        }
+
+        val query = searchText.trim()
+        val filteredFavorites = fileFavoriteState.favorites
+            .asSequence()
+            .filter { favorite -> selectedProtocols.isEmpty() || favorite.protocol in selectedProtocols }
+            .filter(::matchesEntryType)
+            .filter(::matchesPin)
+            .filter { favorite ->
+                if (query.isEmpty()) {
+                    true
+                } else {
+                    favorite.name.contains(query, ignoreCase = true) ||
+                            favorite.path.contains(query, ignoreCase = true)
+                }
+            }
+            .sortedWith(
+                compareByDescending<FileFavorite> { item -> item.isFixed }
+                    .thenByDescending { item -> item.isDirectory }
+                    .thenBy { item -> item.name.lowercase() }
+            )
+            .toList()
+        val activeFilterCount =
+            (if (selectedProtocols.isEmpty()) 0 else 1) +
+                    (if (entryTypeFilter == EntryTypeFilter.All) 0 else 1) +
+                    (if (pinFilter == FavoritePinFilter.All) 0 else 1) +
+                    (if (query.isEmpty()) 0 else 1)
+        val hasActiveFilter = activeFilterCount > 0
 
         fun clearSelection() {
             selectedIds.clear()
@@ -309,8 +366,8 @@ class FavoriteScreen : Screen {
             }
         }
 
-        LaunchedEffect(fileFavoriteState.favorites) {
-            val availableIds = fileFavoriteState.favorites.map { item ->  item.id }.toSet()
+        LaunchedEffect(filteredFavorites) {
+            val availableIds = filteredFavorites.map { item -> item.id }.toSet()
             val removed = selectedIds.removeAll { item ->  item !in availableIds }
             if (removed && selectedIds.isEmpty()) {
                 clearSelection()
@@ -349,17 +406,17 @@ class FavoriteScreen : Screen {
                                 Icon(Icons.Default.Delete, contentDescription = "批量删除")
                             }
                         } else {
-                            IconToggleButton(
-                                checked = searchText.isNotBlank(),
-                                onCheckedChange = { showSearchDialog = true },
-                                colors = IconButtonDefaults.iconToggleButtonColors(
-                                    containerColor = Color.Transparent,
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                            ) {
-                                Icon(Icons.Default.Search, contentDescription = "搜索收藏")
+                            if (hasActiveFilter) {
+                                FilledTonalIconButton(onClick = { showFilterSheet = true }) {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = "搜索与筛选收藏，当前${activeFilterCount}个条件"
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = { showFilterSheet = true }) {
+                                    Icon(Icons.Default.Search, contentDescription = "搜索与筛选收藏")
+                                }
                             }
                         }
                     }
@@ -376,25 +433,6 @@ class FavoriteScreen : Screen {
                 }
             }
         ) { item ->
-            val favorites = fileFavoriteState.favorites
-            val query = searchText.trim()
-            val filteredFavorites = favorites
-                .asSequence()
-                .filter { favorite ->
-                    if (query.isEmpty()) {
-                        true
-                    } else {
-                        favorite.name.contains(query, ignoreCase = true) ||
-                                favorite.path.contains(query, ignoreCase = true)
-                    }
-                }
-                .sortedWith(
-                    compareByDescending<FileFavorite> { item ->  item.isFixed }
-                        .thenByDescending { item ->  item.isDirectory }
-                        .thenBy { item ->  item.name.lowercase() }
-                )
-                .toList()
-
             GridList(
                 modifier = Modifier.padding(item),
                 exception = if (filteredFavorites.isEmpty()) EmptyDataException() else null,
@@ -428,27 +466,79 @@ class FavoriteScreen : Screen {
                 }
             }
 
-            if (showSearchDialog) {
-                SearchDialog(
-                    title = "搜索收藏",
-                    query = searchText,
-                    onQueryChange = { item ->  searchText = item },
-                    onConfirm = {
-                        searchText = searchText.trim()
-                        showSearchDialog = false
-                    },
-                    onDismissRequest = { showSearchDialog = false },
-                    confirmText = "搜索",
-                    dismissText = "重置",
-                    onDismissButtonClick = {
-                        searchText = ""
-                        showSearchDialog = false
-                    },
-                    label = "名称或路径",
-                    leadingIcon = null,
-                    onClear = { searchText = "" },
-                    syncQueryOnShow = true
-                )
+            if (showFilterSheet) {
+                ModalBottomSheet(
+                    onDismissRequest = { showFilterSheet = false }
+                ) {
+                    FilterSheetFrame(
+                        activeFilterCount = activeFilterCount,
+                        searchQuery = searchText,
+                        onSearchQueryChange = { value -> searchText = value },
+                        searchPlaceholder = "搜索名称或路径",
+                        onReset = { resetFilter() },
+                        onApply = { showFilterSheet = false }
+                    ) {
+                        FilterSectionCard(
+                            title = "协议",
+                            icon = Icons.Default.Storage
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                supportedFilterProtocols.forEach { protocol ->
+                                    FilterOptionChip(
+                                        selected = protocol in selectedProtocols,
+                                        label = protocol.filterLabel(),
+                                        onClick = {
+                                            if (protocol in selectedProtocols) {
+                                                selectedProtocols.remove(protocol)
+                                            } else {
+                                                selectedProtocols.add(protocol)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        FilterSectionCard(
+                            title = "文件类型",
+                            icon = Icons.Default.Folder
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                EntryTypeFilter.entries.forEach { filter ->
+                                    FilterOptionChip(
+                                        selected = entryTypeFilter == filter,
+                                        label = filter.label(),
+                                        onClick = { entryTypeFilter = filter }
+                                    )
+                                }
+                            }
+                        }
+
+                        FilterSectionCard(
+                            title = "置顶状态",
+                            icon = Icons.Default.PushPin
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FavoritePinFilter.entries.forEach { filter ->
+                                    FilterOptionChip(
+                                        selected = pinFilter == filter,
+                                        label = filter.label(),
+                                        onClick = { pinFilter = filter }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (showAddDialog) {
