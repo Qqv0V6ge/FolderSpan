@@ -30,7 +30,11 @@ class FileFavoriteState : KoinComponent {
     /**
      * 批量查询文件列表的收藏状态
      */
-    suspend fun loadFavoritesForCurrentFiles(paths: List<String>) {
+    suspend fun loadFavoritesForCurrentFiles(
+        protocol: FileProtocol,
+        protocolId: String,
+        paths: List<String>
+    ) {
         if (paths.isEmpty()) {
             _currentFavorites.value = emptySet()
             return
@@ -38,7 +42,7 @@ class FileFavoriteState : KoinComponent {
 
         withContext(Dispatchers.Default) {
             val favoritePaths = database.fileFavoriteQueries
-                .queryPathsInList(FileProtocol.Local, paths)
+                .queryPathsInList(protocol, protocolId, paths)
                 .executeAsListAwait()
             _currentFavorites.value = favoritePaths.toSet()
         }
@@ -58,8 +62,8 @@ class FileFavoriteState : KoinComponent {
                 size = file.size,
                 createdDate = file.createdDate,
                 updatedDate = file.updatedDate,
-                protocol = FileProtocol.Local,
-                protocolId = ""
+                protocol = file.protocol,
+                protocolId = file.protocolId
             ).awaitDatabaseReady()
         }
         // 更新缓存
@@ -69,10 +73,10 @@ class FileFavoriteState : KoinComponent {
     /**
      * 移除收藏
      */
-    suspend fun removeFavorite(path: String) {
+    suspend fun removeFavorite(file: FileSimpleInfo) {
         withContext(Dispatchers.Default) {
             val favorite = database.fileFavoriteQueries
-                .queryByPathProtocol(path, FileProtocol.Local)
+                .queryByPathProtocol(file.path, file.protocol, file.protocolId)
                 .executeAsOneOrNullAwait()
 
             favorite?.let { item ->
@@ -80,7 +84,7 @@ class FileFavoriteState : KoinComponent {
             }
         }
         // 更新缓存
-        _currentFavorites.value -= path
+        _currentFavorites.value -= file.path
     }
 
     /**
@@ -88,7 +92,7 @@ class FileFavoriteState : KoinComponent {
      */
     suspend fun toggleFavorite(file: FileSimpleInfo) {
         if (_currentFavorites.value.contains(file.path)) {
-            removeFavorite(file.path)
+            removeFavorite(file)
         } else {
             addFavorite(file)
         }

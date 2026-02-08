@@ -42,16 +42,21 @@ import app.filemanager.data.file.toIcon
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
+import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileRecent
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.replaceLast
+import app.filemanager.notification.DeviceShareRequestAction
+import app.filemanager.service.data.ConnectType
+import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.components.file.FileIcon
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.state.file.FileRecentState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.utils.FileUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -71,9 +76,9 @@ class RecentScreen : Screen {
         val snackbarHostState = remember { SnackbarHostState() }
 
         val fileState = koinInject<FileState>()
-        val currentDesk by fileState.deskType.collectAsState()
 
         val deviceState = koinInject<DeviceState>()
+        val networkState = koinInject<NetworkState>()
         val fileRecentState = koinInject<FileRecentState>()
         val recents by fileRecentState.recents.collectAsState()
 
@@ -89,23 +94,28 @@ class RecentScreen : Screen {
         }
 
         fun isSameDesk(target: DiskBase): Boolean {
-            val desk = currentDesk
+            val desk = fileState.deskType.value
             return when {
                 desk is Local && target is Local -> true
                 desk is Device && target is Device -> desk.id == target.id
                 desk is Share && target is Share -> desk.id == target.id
+                desk is NetworkAccess && target is NetworkAccess -> desk.protocolId == target.protocolId
                 else -> desk == target
             }
         }
 
-        fun resolveDesk(recent: FileRecent): DiskBase? {
-            return when (recent.protocol) {
-                FileProtocol.Local -> Local()
-                FileProtocol.Device -> deviceState.devices.firstOrNull { item ->  item.id == recent.protocolId }
-                FileProtocol.Share -> deviceState.shares.firstOrNull { item ->  item.id == recent.protocolId }
-                FileProtocol.SystemShare -> Local()
-                FileProtocol.Network -> null
+        fun updateDeviceConnectType(deviceId: String, newConnectType: ConnectType) {
+            deviceState.devices.removeAll { item -> item.id == deviceId }
+            val updatedDevices = deviceState.socketDevices.map { item ->
+                if (item.id == deviceId) {
+                    val keepClient = newConnectType == ConnectType.Connect || newConnectType == ConnectType.Loading
+                    item.withCopy(connectType = newConnectType, httpClient = if (keepClient) item.httpClient else null)
+                } else {
+                    item
+                }
             }
+            deviceState.socketDevices.clear()
+            deviceState.socketDevices.addAll(updatedDevices)
         }
 
         fun clearSelection() {
@@ -152,30 +162,120 @@ class RecentScreen : Screen {
 
         fun openRecent(recent: FileRecent) {
             scope.launch {
-                val targetDesk = resolveDesk(recent)
-                if (targetDesk == null) {
-                    snackbarHostState.showSnackbar("无法打开：目标位置不可用")
-                    return@launch
-                }
-
                 val targetPath = if (recent.isDirectory) {
                     recent.path
                 } else {
                     recent.path.replaceLast(recent.name, "")
                 }
 
-                if (isSameDesk(targetDesk)) {
-                    fileState.updatePath(targetPath)
-                } else {
-                    fileState.updateDesk(recent.protocol, targetDesk, pathOverride = targetPath)
+                suspend fun openOnDesk(targetDesk: DiskBase) {
+                    if (isSameDesk(targetDesk)) {
+                        fileState.updatePath(targetPath)
+                    } else {
+                        fileState.updateDesk(recent.protocol, targetDesk, pathOverride = targetPath)
+                    }
+
+                    if (!recent.isDirectory) {
+                        withContext(Dispatchers.Default) {
+                            FileUtils.openFile(recent.path)
+                        }
+                    }
+                    navigator.pop()
                 }
 
-                if (!recent.isDirectory) {
-                    withContext(Dispatchers.Default) {
-                        FileUtils.openFile(recent.path)
+                when (recent.protocol) {
+                    FileProtocol.Local, FileProtocol.SystemShare -> {
+                        openOnDesk(Local())
+                    }
+
+                    FileProtocol.Device -> {
+                        val resolvedId = recent.protocolId
+                        if (resolvedId.isBlank()) {
+                            snackbarHostState.showSnackbar("目标不可用")
+                            return@launch
+                        }
+                        val connected = deviceState.devices.firstOrNull { item -> item.id == resolvedId }
+                        if (connected != null) {
+                            openOnDesk(connected)
+                            return@launch
+                        }
+                        val socketDevice = deviceState.socketDevices.firstOrNull { item -> item.id == resolvedId }
+                        if (socketDevice == null) {
+                            snackbarHostState.showSnackbar("目标不可用")
+                            return@launch
+                        }
+                        updateDeviceConnectType(socketDevice.id, ConnectType.Loading)
+                        val target = try {
+                            deviceState.connect(socketDevice)
+                            deviceState.devices.firstOrNull { item -> item.id == resolvedId }
+                        } catch (_: Exception) {
+                            updateDeviceConnectType(socketDevice.id, ConnectType.Fail)
+                            snackbarHostState.showSnackbar("目标不可用")
+                            return@launch
+                        }
+                        if (target == null) {
+                            snackbarHostState.showSnackbar("目标不可用")
+                            return@launch
+                        }
+                        openOnDesk(target)
+                    }
+
+                    FileProtocol.Share -> {
+                        val resolvedId = recent.protocolId
+                        if (resolvedId.isBlank()) {
+                            snackbarHostState.showSnackbar("目标不可用")
+                            return@launch
+                        }
+                        val connected = deviceState.shares.firstOrNull { item -> item.id == resolvedId }
+                        if (connected != null) {
+                            openOnDesk(connected)
+                            return@launch
+                        }
+                        val socketDevice = deviceState.socketDevices.firstOrNull { item -> item.id == resolvedId }
+                        if (socketDevice == null) {
+                            snackbarHostState.showSnackbar("目标不可用")
+                            return@launch
+                        }
+                        val share = try {
+                            withContext(Dispatchers.Default) {
+                                HttpShareRouteClientManager().share(
+                                    socketDevice,
+                                    action = DeviceShareRequestAction.View
+                                )
+                            }
+                            deviceState.shares.firstOrNull { item -> item.id == resolvedId }
+                        } catch (_: Exception) {
+                            snackbarHostState.showSnackbar("目标不可用")
+                            return@launch
+                        }
+                        if (share == null) {
+                            snackbarHostState.showSnackbar("目标不可用")
+                            return@launch
+                        }
+                        openOnDesk(share)
+                    }
+
+                    FileProtocol.Network -> {
+                        val resolvedId = recent.protocolId
+                        if (resolvedId.isBlank()) {
+                            snackbarHostState.showSnackbar("目标不可用")
+                            return@launch
+                        }
+                        networkState.loadPersisted()
+                        val connectedEntry =
+                            networkState.connectedEntries.firstOrNull { item -> item.network.protocolId == resolvedId }
+                        val entry = connectedEntry
+                            ?: networkState.entries.firstOrNull { item -> item.network.protocolId == resolvedId }
+                        if (entry == null) {
+                            snackbarHostState.showSnackbar("目标不可用")
+                            return@launch
+                        }
+                        if (connectedEntry == null) {
+                            networkState.connectEntry(entry)
+                        }
+                        openOnDesk(entry.network)
                     }
                 }
-                navigator.pop()
             }
         }
 

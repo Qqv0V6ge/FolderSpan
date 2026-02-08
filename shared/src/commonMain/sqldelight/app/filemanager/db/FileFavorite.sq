@@ -38,8 +38,16 @@ SELECT * FROM  FileFavorite ORDER BY isFixed DESC, name LIMIT :start, :end;
 
 queryByPathProtocol:
 -- 根据路径和协议查询 FileFavorite 表中的记录 id
-SELECT id FROM FileFavorite WHERE path = :path AND protocol = :protocol;
+SELECT id
+FROM FileFavorite
+WHERE path = :path
+  AND protocol = :protocol
+  AND ifnull(protocolId, '') = :protocolId;
 
 queryPathsInList:
 -- 批量查询指定路径列表中被收藏的路径
-SELECT path FROM FileFavorite WHERE protocol = :protocol AND path IN ?;
+SELECT path
+FROM FileFavorite
+WHERE protocol = :protocol
+  AND ifnull(protocolId, '') = :protocolId
+  AND path IN ?;
