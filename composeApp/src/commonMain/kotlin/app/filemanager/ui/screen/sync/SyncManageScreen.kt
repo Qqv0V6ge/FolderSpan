@@ -2,6 +2,7 @@ package app.filemanager.ui.screen.sync
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,31 +15,38 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.filemanager.extensions.timestampToYMDHM
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -49,6 +57,7 @@ import app.filemanager.ui.state.main.SyncTask
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 object SyncManageScreen : Screen {
@@ -57,20 +66,10 @@ object SyncManageScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val syncState = koinInject<SyncState>()
-        val revision = syncState.revision
         val snackbarHostState = remember { SnackbarHostState() }
+        val scope = rememberCoroutineScope()
 
-        val tasks = remember(revision) {
-            syncState.tasks.toList().sortedByDescending { item -> item.updatedAt }
-        }
-        var selectedTaskId by remember { mutableStateOf<Long?>(null) }
-        val selectedTask = remember(selectedTaskId, revision) {
-            selectedTaskId?.let { item -> syncState.getTask(item) }
-        }
-        val selectedRecords = remember(selectedTaskId, revision) {
-            selectedTaskId?.let { item -> syncState.recordsFor(item) }.orEmpty()
-        }
-
+        val tasks = syncState.tasks.toList().sortedByDescending { item -> item.updatedAt }
         AppScaffold(
             topBar = {
                 TopAppBar(
@@ -79,12 +78,14 @@ object SyncManageScreen : Screen {
                         IconButton(onClick = { navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
                         }
-                    },
-                    actions = {
-                        IconButton(onClick = { navigator.push(SyncEditScreen()) }) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                        }
                     }
+                )
+            },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = { navigator.push(SyncEditScreen()) },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("新增任务") },
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -92,7 +93,8 @@ object SyncManageScreen : Screen {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues)
+                    .padding(paddingValues),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 GridList(
                     modifier = Modifier
@@ -103,28 +105,47 @@ object SyncManageScreen : Screen {
                     items(tasks, key = { item -> item.id }) { task ->
                         SyncTaskCard(
                             task = task,
-                            selected = selectedTaskId == task.id,
-                            onClick = { selectedTaskId = task.id },
-                            onRun = { syncState.runNow(task.id) },
-                            onToggle = { syncState.updateEnabled(task.id, !task.enabled) },
-                            onEdit = { navigator.push(SyncEditScreen(task.id)) },
-                            onDuplicate = { syncState.duplicateTask(task.id) },
-                            onDelete = {
-                                if (selectedTaskId == task.id) {
-                                    selectedTaskId = null
+                            onClick = { navigator.push(SyncRunDetailScreen(task.id)) },
+                            onViewDetail = { navigator.push(SyncRunDetailScreen(task.id)) },
+                            onRun = {
+                                syncState.runNow(task.id)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("已开始执行：${task.name.ifBlank { "未命名同步" }}")
                                 }
-                                syncState.deleteTask(task.id)
+                            },
+                            onToggle = {
+                                val nextEnabled = !task.enabled
+                                syncState.updateEnabled(task.id, nextEnabled)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (nextEnabled) "已启用任务" else "已暂停任务"
+                                    )
+                                }
+                            },
+                            onEdit = { navigator.push(SyncEditScreen(task.id)) },
+                            onDuplicate = {
+                                syncState.duplicateTask(task.id)
+                                scope.launch {
+                                    snackbarHostState.showSnackbar("已复制任务")
+                                }
+                            },
+                            onDelete = {
+                                scope.launch {
+                                    val snackbarResult = snackbarHostState.showSnackbar(
+                                        message = "确认删除任务：${task.name.ifBlank { "未命名同步" }}？",
+                                        actionLabel = "删除",
+                                        withDismissAction = true,
+                                    )
+                                    if (snackbarResult == SnackbarResult.ActionPerformed) {
+                                        syncState.deleteTask(task.id)
+                                        snackbarHostState.showSnackbar(
+                                            "已删除任务：${task.name.ifBlank { "未命名同步" }}"
+                                        )
+                                    }
+                                }
                             }
                         )
                     }
-                }
-
-                if (selectedTask != null) {
-                    SyncRunPanel(
-                        task = selectedTask,
-                        records = selectedRecords,
-                        onRetry = { runId -> syncState.retryFailedItems(selectedTask.id, runId) },
-                    )
                 }
             }
         }
@@ -134,15 +155,166 @@ object SyncManageScreen : Screen {
 @Composable
 private fun SyncTaskCard(
     task: SyncTask,
-    selected: Boolean,
     onClick: () -> Unit,
+    onViewDetail: () -> Unit,
     onRun: () -> Unit,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val statusText = when (task.lastStatus) {
+    val statusText = statusLabel(task.lastStatus)
+    val scheduleText = when (task.scheduleType) {
+        SyncScheduleType.Manual -> "手动"
+        SyncScheduleType.Interval -> "每 ${task.intervalMinutes} 分钟"
+    }
+    val sourceLabel = endpointText(task.sourceType.name, task.sourceRef, task.sourcePath)
+    val targetLabel = endpointText(task.targetType.name, task.targetRef, task.targetPath)
+    var menuExpanded by remember(task.id) { mutableStateOf(false) }
+    val statusTint = when (task.lastStatus) {
+        SyncRunStatus.Success -> MaterialTheme.colorScheme.primary
+        SyncRunStatus.Failure -> MaterialTheme.colorScheme.error
+        SyncRunStatus.PartialSuccess -> MaterialTheme.colorScheme.tertiary
+        SyncRunStatus.Running,
+        SyncRunStatus.Queued,
+        -> MaterialTheme.colorScheme.tertiary
+
+        SyncRunStatus.Canceled,
+        SyncRunStatus.Idle,
+        -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = task.name.ifBlank { "未命名同步" },
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "$sourceLabel → $targetLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = statusTint,
+                    maxLines = 1,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = scheduleText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FilledTonalIconButton(onClick = onRun) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "立即执行")
+                    }
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("详情") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onViewDetail()
+                                },
+                                leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("编辑") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEdit()
+                                },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (task.enabled) "暂停" else "启用") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onToggle()
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        if (task.enabled) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = null
+                                    )
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("复制") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDuplicate()
+                                },
+                                leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("删除") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun statusLabel(status: SyncRunStatus): String {
+    return when (status) {
         SyncRunStatus.Idle -> "空闲"
         SyncRunStatus.Queued -> "排队中"
         SyncRunStatus.Running -> "执行中"
@@ -151,176 +323,13 @@ private fun SyncTaskCard(
         SyncRunStatus.Failure -> "失败"
         SyncRunStatus.Canceled -> "已取消"
     }
-    val scheduleText = when (task.scheduleType) {
-        SyncScheduleType.Manual -> "手动"
-        SyncScheduleType.Interval -> "每 ${task.intervalMinutes} 分钟"
-    }
-    val sourceLabel = endpointText(task.sourceType.name, task.sourceRef, task.sourcePath)
-    val targetLabel = endpointText(task.targetType.name, task.targetRef, task.targetPath)
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surface
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = task.name.ifBlank { "未命名同步" },
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                AssistChip(
-                    onClick = { },
-                    label = {
-                        Text(
-                            if (task.enabled) "$statusText / 启用" else "$statusText / 暂停"
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                )
-            }
-            Text(
-                text = "$sourceLabel → $targetLabel",
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(14.dp))
-                Text(
-                    text = scheduleText,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                val lastRunText = if (task.lastRunAt > 0) {
-                    task.lastRunAt.timestampToYMDHM()
-                } else {
-                    "未运行"
-                }
-                Text(
-                    text = "上次: $lastRunText",
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (task.lastMessage.isNotBlank()) {
-                Text(
-                    text = task.lastMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                IconButton(onClick = onRun) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = "立即执行")
-                }
-                IconButton(onClick = onToggle) {
-                    Icon(
-                        if (task.enabled) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = "启停"
-                    )
-                }
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Default.Sync, contentDescription = "编辑")
-                }
-                IconButton(onClick = onDuplicate) {
-                    Icon(Icons.Default.ContentCopy, contentDescription = "复制")
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Default.Delete, contentDescription = "删除")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SyncRunPanel(
-    task: SyncTask,
-    records: List<app.filemanager.ui.state.main.SyncRunRecord>,
-    onRetry: (Long) -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "运行详情 · ${task.name.ifBlank { "未命名同步" }}",
-                style = MaterialTheme.typography.titleMedium,
-            )
-            if (records.isEmpty()) {
-                Text("暂无运行记录", style = MaterialTheme.typography.bodySmall)
-                return@Column
-            }
-            val latest = records.first()
-            Text(
-                text = "状态: ${latest.status}，成功 ${latest.successCount}/${latest.totalCount}，失败 ${latest.failureCount}",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Text(
-                text = "开始: ${latest.startedAt.timestampToYMDHM()}，结束: ${latest.endedAt.timestampToYMDHM()}",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            latest.items.take(5).forEach { item ->
-                Text(
-                    text = "${if (item.success) "✓" else "✗"} ${item.path} ${item.message}",
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (latest.failureCount > 0) {
-                AssistChip(
-                    onClick = { onRetry(latest.runId) },
-                    label = { Text("重试失败项") },
-                    leadingIcon = {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                )
-            }
-        }
-    }
 }
 
 private fun endpointText(type: String, ref: String, path: String): String {
     val endpoint = when (type) {
-        "Local" -> "Local"
-        "Device" -> "Device(${ref.ifBlank { "?" }})"
-        "Network" -> "Network(${ref.ifBlank { "?" }})"
+        "Local" -> "本地"
+        "Device" -> "设备(${ref.ifBlank { "?" }})"
+        "Network" -> "网络(${ref.ifBlank { "?" }})"
         else -> type
     }
     return "$endpoint:$path"

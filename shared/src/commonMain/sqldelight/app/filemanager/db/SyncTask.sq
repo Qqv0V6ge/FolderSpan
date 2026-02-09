@@ -132,3 +132,18 @@ WHERE id = ?;
 
 lastInsertRowId:
 SELECT last_insert_rowid();
+
+selectInsertedIdFallback:
+SELECT id
+FROM SyncTask
+WHERE createdAt = :createdAt
+  AND updatedAt = :updatedAt
+  AND name = :name
+  AND sourceProtocol = :sourceProtocol
+  AND sourceProtocolId = :sourceProtocolId
+  AND sourcePath = :sourcePath
+  AND targetProtocol = :targetProtocol
+  AND targetProtocolId = :targetProtocolId
+  AND targetPath = :targetPath
+ORDER BY id DESC
+LIMIT 1;

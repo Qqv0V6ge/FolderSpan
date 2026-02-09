@@ -10,6 +10,9 @@ import app.filemanager.data.main.device.DeviceType
 import app.filemanager.db.*
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
+import app.filemanager.ui.state.main.SyncConflictPolicy
+import app.filemanager.ui.state.main.SyncScheduleType
+import app.filemanager.ui.state.main.SyncRunStatus
 
 val driverAdapter = object : ColumnAdapter<DeviceType, String> {
     override fun decode(databaseValue: String): DeviceType = DeviceType.valueOf(databaseValue)
@@ -49,6 +52,18 @@ val fileShareStatusAdapter = object : ColumnAdapter<FileShareStatus, String> {
     override fun decode(databaseValue: String): FileShareStatus = FileShareStatus.valueOf(databaseValue)
     override fun encode(value: FileShareStatus): String = value.name
 }
+val syncConflictPolicyAdapter = object : ColumnAdapter<SyncConflictPolicy, String> {
+    override fun decode(databaseValue: String): SyncConflictPolicy = SyncConflictPolicy.valueOf(databaseValue)
+    override fun encode(value: SyncConflictPolicy): String = value.name
+}
+val syncScheduleTypeAdapter = object : ColumnAdapter<SyncScheduleType, String> {
+    override fun decode(databaseValue: String): SyncScheduleType = SyncScheduleType.valueOf(databaseValue)
+    override fun encode(value: SyncScheduleType): String = value.name
+}
+val syncRunStatusAdapter = object : ColumnAdapter<SyncRunStatus, String> {
+    override fun decode(databaseValue: String): SyncRunStatus = SyncRunStatus.valueOf(databaseValue)
+    override fun encode(value: SyncRunStatus): String = value.name
+}
 
 expect class DriverFactory() {
     fun createDriver(): SqlDriver
@@ -85,6 +100,13 @@ fun createDatabase(driverFactory: DriverFactory): FileManagerDatabase {
         ),
         ShareHistoryAdapter = ShareHistory.Adapter(
             statusAdapter = fileShareStatusAdapter,
+        ),
+        SyncTaskAdapter = SyncTask.Adapter(
+            sourceProtocolAdapter = fileProtocolAdapter,
+            targetProtocolAdapter = fileProtocolAdapter,
+            conflictPolicyAdapter = syncConflictPolicyAdapter,
+            scheduleTypeAdapter = syncScheduleTypeAdapter,
+            lastStatusAdapter = syncRunStatusAdapter,
         ),
     )
 

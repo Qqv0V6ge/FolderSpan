@@ -42,4 +42,13 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         _isExpandNetwork.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_NETWORK, value)
     }
+
+    private val _isExpandSync: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_SYNC, true))
+    val isExpandSync: StateFlow<Boolean> = _isExpandSync
+    fun updateExpandSync(value: Boolean) {
+        if (_isExpandSync.value == value) return
+        _isExpandSync.value = value
+        settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_SYNC, value)
+    }
 }

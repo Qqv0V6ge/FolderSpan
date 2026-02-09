@@ -9,6 +9,9 @@ import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
+import app.filemanager.ui.state.main.SyncConflictPolicy
+import app.filemanager.ui.state.main.SyncScheduleType
+import app.filemanager.ui.state.main.SyncRunStatus
 import app.filemanager.utils.DatabaseReady
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
@@ -235,6 +238,13 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         ShareHistoryAdapter = ShareHistory.Adapter(
             statusAdapter = fileShareStatusAdapter,
         ),
+        SyncTaskAdapter = SyncTask.Adapter(
+            sourceProtocolAdapter = fileProtocolAdapter,
+            targetProtocolAdapter = fileProtocolAdapter,
+            conflictPolicyAdapter = syncConflictPolicyAdapter,
+            scheduleTypeAdapter = syncScheduleTypeAdapter,
+            lastStatusAdapter = syncRunStatusAdapter,
+        ),
     )
 }
 
@@ -283,4 +293,19 @@ private val listOfStringsAdapter = object : ColumnAdapter<List<String>, String> 
 private val fileShareStatusAdapter = object : ColumnAdapter<FileShareStatus, String> {
     override fun decode(databaseValue: String): FileShareStatus = FileShareStatus.valueOf(databaseValue)
     override fun encode(value: FileShareStatus): String = value.name
+}
+
+private val syncConflictPolicyAdapter = object : ColumnAdapter<SyncConflictPolicy, String> {
+    override fun decode(databaseValue: String): SyncConflictPolicy = SyncConflictPolicy.valueOf(databaseValue)
+    override fun encode(value: SyncConflictPolicy): String = value.name
+}
+
+private val syncScheduleTypeAdapter = object : ColumnAdapter<SyncScheduleType, String> {
+    override fun decode(databaseValue: String): SyncScheduleType = SyncScheduleType.valueOf(databaseValue)
+    override fun encode(value: SyncScheduleType): String = value.name
+}
+
+private val syncRunStatusAdapter = object : ColumnAdapter<SyncRunStatus, String> {
+    override fun decode(databaseValue: String): SyncRunStatus = SyncRunStatus.valueOf(databaseValue)
+    override fun encode(value: SyncRunStatus): String = value.name
 }

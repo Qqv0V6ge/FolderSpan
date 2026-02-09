@@ -1,26 +1,27 @@
 package app.filemanager.ui.screen.sync
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,6 +37,7 @@ import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.screen.network.NetworkEditSectionTitle
 import app.filemanager.ui.state.main.SyncConflictPolicy
 import app.filemanager.ui.state.main.SyncEndpoint
 import app.filemanager.ui.state.main.SyncEndpointType
@@ -44,6 +47,7 @@ import app.filemanager.ui.state.main.SyncTask
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 class SyncEditScreen(
@@ -54,6 +58,7 @@ class SyncEditScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val syncState = koinInject<SyncState>()
+        val coroutineScope = rememberCoroutineScope()
         val revision = syncState.revision
         val snackbarHostState = remember { SnackbarHostState() }
 
@@ -155,45 +160,56 @@ class SyncEditScreen(
                         IconButton(onClick = { navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
                         }
-                    },
-                    actions = {
-                        IconButton(
-                            onClick = {
-                                val retryLimit = retryLimitText.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                                val timeout = timeoutText.toIntOrNull()?.coerceAtLeast(1) ?: 600
-                                val concurrency = concurrencyText.toIntOrNull()?.coerceAtLeast(1) ?: 1
-                                val interval = intervalMinutesText.toLongOrNull()?.coerceAtLeast(1L) ?: 15L
+                    }
+                )
+            },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    text = { Text("保存") },
+                    icon = { Icon(Icons.Default.Check, contentDescription = null) },
+                    onClick = {
+                        if (validationError != null) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar(validationError)
+                            }
+                            return@ExtendedFloatingActionButton
+                        }
+                        coroutineScope.launch {
+                            val retryLimit = retryLimitText.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                            val timeout = timeoutText.toIntOrNull()?.coerceAtLeast(1) ?: 600
+                            val concurrency = concurrencyText.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                            val interval = intervalMinutesText.toLongOrNull()?.coerceAtLeast(1L) ?: 15L
 
-                                val task = SyncTask(
-                                    id = template.id,
-                                    name = name.trim(),
-                                    enabled = enabled,
-                                    sourceType = sourceType,
-                                    sourceRef = sourceRef,
-                                    sourcePath = sourcePath.trim(),
-                                    targetType = targetType,
-                                    targetRef = targetRef,
-                                    targetPath = targetPath.trim(),
-                                    includeSubdirectories = includeSubdirectories,
-                                    includeEmptyDirectories = includeEmptyDirectories,
-                                    filterRaw = filterRaw.trim(),
-                                    conflictPolicy = conflictPolicy,
-                                    retryLimit = retryLimit,
-                                    timeoutSeconds = timeout,
-                                    concurrency = concurrency,
-                                    scheduleType = scheduleType,
-                                    intervalMinutes = interval,
-                                    cron = cron.trim(),
-                                    createdAt = template.createdAt,
+                            val task = SyncTask(
+                                id = template.id,
+                                name = name.trim(),
+                                enabled = enabled,
+                                sourceType = sourceType,
+                                sourceRef = sourceRef,
+                                sourcePath = sourcePath.trim(),
+                                targetType = targetType,
+                                targetRef = targetRef,
+                                targetPath = targetPath.trim(),
+                                includeSubdirectories = includeSubdirectories,
+                                includeEmptyDirectories = includeEmptyDirectories,
+                                filterRaw = filterRaw.trim(),
+                                conflictPolicy = conflictPolicy,
+                                retryLimit = retryLimit,
+                                timeoutSeconds = timeout,
+                                concurrency = concurrency,
+                                scheduleType = scheduleType,
+                                intervalMinutes = interval,
+                                cron = cron.trim(),
+                                createdAt = template.createdAt,
+                            )
+                            val result = syncState.createOrUpdateTask(task)
+                            if (result.isSuccess) {
+                                navigator.pop()
+                            } else {
+                                snackbarHostState.showSnackbar(
+                                    result.exceptionOrNull()?.message ?: "保存失败"
                                 )
-                                val result = syncState.createOrUpdateTask(task)
-                                if (result.isSuccess) {
-                                    navigator.pop()
-                                }
-                            },
-                            enabled = validationError == null,
-                        ) {
-                            Icon(Icons.Default.Check, contentDescription = null)
+                            }
                         }
                     }
                 )
@@ -202,249 +218,268 @@ class SyncEditScreen(
         ) { paddingValues ->
             GridList(
                 modifier = Modifier
+                    .fillMaxSize()
                     .padding(paddingValues)
-                    .fillMaxWidth(),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalSpacing = 16.dp,
+                horizontalSpacing = 16.dp,
                 floatingActionButtonPadding = GridListFabPadding,
             ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    NetworkEditSectionTitle("基础")
+                }
                 item {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { item -> name = item },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("任务名称") },
+                        supportingText = {
+                            if (validationError != null) {
+                                Text(validationError, color = MaterialTheme.colorScheme.error)
+                            }
+                        },
+                        isError = validationError != null,
+                        singleLine = true,
+                    )
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        ElevatedCard(
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text("基础", style = MaterialTheme.typography.titleMedium)
-                                TextField(
-                                    value = name,
-                                    onValueChange = { item -> name = item },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("任务名称") },
-                                    supportingText = {
-                                        if (validationError != null) {
-                                            Text(validationError)
-                                        }
-                                    },
-                                    isError = validationError != null,
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("启用任务")
-                                    Switch(checked = enabled, onCheckedChange = { item -> enabled = item })
-                                }
-                            }
-                        }
+                        Text("启用任务")
+                        Switch(checked = enabled, onCheckedChange = { item -> enabled = item })
+                    }
+                }
 
-                        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text("来源")
-                                EditableExposedDropdownMenu(
-                                    options = SyncEndpointType.entries.map { labelForType(it) },
-                                    value = labelForType(sourceType),
-                                    onValueChange = { selected ->
-                                        sourceType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
-                                            ?: sourceType
-                                    },
-                                    readOnly = true,
-                                    label = { Text("来源类型") },
-                                )
-                                if (sourceType != SyncEndpointType.Local) {
-                                    if (sourceOptions.isEmpty()) {
-                                        Text(
-                                            text = "暂无可用来源端点（需支持读取）",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    } else {
-                                        EditableExposedDropdownMenu(
-                                            options = sourceOptions.map { item -> item.label },
-                                            value = selectedRefLabel(sourceType, sourceRef, requireReadable = true),
-                                            onValueChange = { selected ->
-                                                sourceRef = sourceOptions.firstOrNull { item -> item.label == selected }
-                                                    ?.ref
-                                                    .orEmpty()
-                                            },
-                                            readOnly = true,
-                                            label = { Text("来源端点") },
-                                        )
-                                    }
-                                }
-                                TextField(
-                                    value = sourcePath,
-                                    onValueChange = { item -> sourcePath = item },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("来源路径") },
-                                )
-                            }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    NetworkEditSectionTitle("来源")
+                }
+                item {
+                    EditableExposedDropdownMenu(
+                        options = SyncEndpointType.entries.map { labelForType(it) },
+                        value = labelForType(sourceType),
+                        onValueChange = { selected ->
+                            sourceType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
+                                ?: sourceType
+                        },
+                        readOnly = true,
+                        label = { Text("来源类型") },
+                    )
+                }
+                if (sourceType != SyncEndpointType.Local) {
+                    if (sourceOptions.isEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = "暂无可用来源端点（需支持读取）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-
-                        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text("目标")
-                                EditableExposedDropdownMenu(
-                                    options = SyncEndpointType.entries.map { labelForType(it) },
-                                    value = labelForType(targetType),
-                                    onValueChange = { selected ->
-                                        targetType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
-                                            ?: targetType
-                                    },
-                                    readOnly = true,
-                                    label = { Text("目标类型") },
-                                )
-                                if (targetType != SyncEndpointType.Local) {
-                                    if (targetOptions.isEmpty()) {
-                                        Text(
-                                            text = "暂无可用目标端点（需支持写入）",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    } else {
-                                        EditableExposedDropdownMenu(
-                                            options = targetOptions.map { item -> item.label },
-                                            value = selectedRefLabel(targetType, targetRef, requireReadable = false),
-                                            onValueChange = { selected ->
-                                                targetRef = targetOptions.firstOrNull { item -> item.label == selected }
-                                                    ?.ref
-                                                    .orEmpty()
-                                            },
-                                            readOnly = true,
-                                            label = { Text("目标端点") },
-                                        )
-                                    }
-                                }
-                                TextField(
-                                    value = targetPath,
-                                    onValueChange = { item -> targetPath = item },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("目标路径") },
-                                )
-                            }
-                        }
-
-                        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text("策略")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    SyncConflictPolicy.entries.forEach { policy ->
-                                        FilterChip(
-                                            selected = conflictPolicy == policy,
-                                            onClick = { conflictPolicy = policy },
-                                            label = {
-                                                Text(
-                                                    when (policy) {
-                                                        SyncConflictPolicy.Replace -> "覆盖"
-                                                        SyncConflictPolicy.Skip -> "跳过"
-                                                        SyncConflictPolicy.Rename -> "重命名"
-                                                    }
-                                                )
-                                            }
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("包含子目录")
-                                    Switch(
-                                        checked = includeSubdirectories,
-                                        onCheckedChange = { item -> includeSubdirectories = item }
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("同步空目录")
-                                    Switch(
-                                        checked = includeEmptyDirectories,
-                                        onCheckedChange = { item -> includeEmptyDirectories = item }
-                                    )
-                                }
-                                TextField(
-                                    value = filterRaw,
-                                    onValueChange = { item -> filterRaw = item },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("过滤规则") },
-                                    supportingText = { Text("例如: *.tmp,*.log") }
-                                )
-                            }
-                        }
-
-                        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text("调度")
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(
-                                        selected = scheduleType == SyncScheduleType.Manual,
-                                        onClick = { scheduleType = SyncScheduleType.Manual },
-                                        label = { Text("手动") },
-                                        leadingIcon = {
-                                            Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        }
-                                    )
-                                    FilterChip(
-                                        selected = scheduleType == SyncScheduleType.Interval,
-                                        onClick = { scheduleType = SyncScheduleType.Interval },
-                                        label = { Text("间隔") },
-                                        leadingIcon = {
-                                            Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        }
-                                    )
-                                }
-                                if (scheduleType == SyncScheduleType.Interval) {
-                                    TextField(
-                                        value = intervalMinutesText,
-                                        onValueChange = { item -> intervalMinutesText = item },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        label = { Text("间隔分钟") },
-                                    )
-                                    TextField(
-                                        value = cron,
-                                        onValueChange = { item -> cron = item },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        label = { Text("Cron(预留)") },
-                                    )
-                                }
-                                TextField(
-                                    value = retryLimitText,
-                                    onValueChange = { item -> retryLimitText = item },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("重试次数") },
-                                )
-                                TextField(
-                                    value = timeoutText,
-                                    onValueChange = { item -> timeoutText = item },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("超时(秒)") },
-                                )
-                                TextField(
-                                    value = concurrencyText,
-                                    onValueChange = { item -> concurrencyText = item },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = { Text("并发") },
-                                )
-                            }
+                    } else {
+                        item {
+                            EditableExposedDropdownMenu(
+                                options = sourceOptions.map { item -> item.label },
+                                value = selectedRefLabel(sourceType, sourceRef, requireReadable = true),
+                                onValueChange = { selected ->
+                                    sourceRef = sourceOptions.firstOrNull { item -> item.label == selected }
+                                        ?.ref
+                                        .orEmpty()
+                                },
+                                readOnly = true,
+                                label = { Text("来源端点") },
+                            )
                         }
                     }
+                }
+                item {
+                    OutlinedTextField(
+                        value = sourcePath,
+                        onValueChange = { item -> sourcePath = item },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("来源路径") },
+                        singleLine = true,
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    NetworkEditSectionTitle("目标")
+                }
+                item {
+                    EditableExposedDropdownMenu(
+                        options = SyncEndpointType.entries.map { labelForType(it) },
+                        value = labelForType(targetType),
+                        onValueChange = { selected ->
+                            targetType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
+                                ?: targetType
+                        },
+                        readOnly = true,
+                        label = { Text("目标类型") },
+                    )
+                }
+                if (targetType != SyncEndpointType.Local) {
+                    if (targetOptions.isEmpty()) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = "暂无可用目标端点（需支持写入）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        item {
+                            EditableExposedDropdownMenu(
+                                options = targetOptions.map { item -> item.label },
+                                value = selectedRefLabel(targetType, targetRef, requireReadable = false),
+                                onValueChange = { selected ->
+                                    targetRef = targetOptions.firstOrNull { item -> item.label == selected }
+                                        ?.ref
+                                        .orEmpty()
+                                },
+                                readOnly = true,
+                                label = { Text("目标端点") },
+                            )
+                        }
+                    }
+                }
+                item {
+                    OutlinedTextField(
+                        value = targetPath,
+                        onValueChange = { item -> targetPath = item },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("目标路径") },
+                        singleLine = true,
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    NetworkEditSectionTitle("策略")
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SyncConflictPolicy.entries.forEach { policy ->
+                            FilterChip(
+                                selected = conflictPolicy == policy,
+                                onClick = { conflictPolicy = policy },
+                                label = {
+                                    Text(
+                                        when (policy) {
+                                            SyncConflictPolicy.Replace -> "覆盖"
+                                            SyncConflictPolicy.Skip -> "跳过"
+                                            SyncConflictPolicy.Rename -> "重命名"
+                                        }
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("包含子目录")
+                        Switch(
+                            checked = includeSubdirectories,
+                            onCheckedChange = { item -> includeSubdirectories = item }
+                        )
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("同步空目录")
+                        Switch(
+                            checked = includeEmptyDirectories,
+                            onCheckedChange = { item -> includeEmptyDirectories = item }
+                        )
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedTextField(
+                        value = filterRaw,
+                        onValueChange = { item -> filterRaw = item },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("过滤规则") },
+                        minLines = 3,
+                        maxLines = 8,
+                        supportingText = { Text("每行一个规则，例如: *.tmp\n*.log") }
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    NetworkEditSectionTitle("调度")
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = scheduleType == SyncScheduleType.Manual,
+                            onClick = { scheduleType = SyncScheduleType.Manual },
+                            label = { Text("手动") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        )
+                        FilterChip(
+                            selected = scheduleType == SyncScheduleType.Interval,
+                            onClick = { scheduleType = SyncScheduleType.Interval },
+                            label = { Text("间隔") },
+                            leadingIcon = {
+                                Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        )
+                    }
+                }
+                if (scheduleType == SyncScheduleType.Interval) {
+                    item {
+                        OutlinedTextField(
+                            value = intervalMinutesText,
+                            onValueChange = { item -> intervalMinutesText = item },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("间隔分钟") },
+                            singleLine = true,
+                        )
+                    }
+                    item {
+                        OutlinedTextField(
+                            value = cron,
+                            onValueChange = { item -> cron = item },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Cron(预留)") },
+                            singleLine = true,
+                        )
+                    }
+                }
+                item {
+                    OutlinedTextField(
+                        value = retryLimitText,
+                        onValueChange = { item -> retryLimitText = item },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("重试次数") },
+                        singleLine = true,
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = timeoutText,
+                        onValueChange = { item -> timeoutText = item },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("超时(秒)") },
+                        singleLine = true,
+                    )
+                }
+                item {
+                    OutlinedTextField(
+                        value = concurrencyText,
+                        onValueChange = { item -> concurrencyText = item },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("并发") },
+                        singleLine = true,
+                    )
                 }
             }
         }
