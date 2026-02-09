@@ -95,6 +95,7 @@ fun AppDrawer() {
             item { AppDrawerFileShare() }
             item { AppDrawerShare() }
             item { AppDrawerNetwork() }
+            item { AppDrawerSync() }
         }
     }
 

@@ -1,0 +1,134 @@
+import app.filemanager.data.file.FileProtocol;
+import app.filemanager.ui.state.main.SyncConflictPolicy;
+import app.filemanager.ui.state.main.SyncScheduleType;
+import app.filemanager.ui.state.main.SyncRunStatus;
+import kotlin.Boolean;
+
+CREATE TABLE SyncTask (
+    id                      INTEGER                             NOT NULL CONSTRAINT SyncTask_pk PRIMARY KEY AUTOINCREMENT,
+    name                    TEXT                                NOT NULL,
+    enabled                 INTEGER     AS Boolean              NOT NULL DEFAULT 1,
+
+    sourceProtocol          TEXT        AS FileProtocol         NOT NULL,
+    sourceProtocolId        TEXT                                NOT NULL DEFAULT '',
+    sourcePath              TEXT                                NOT NULL,
+
+    targetProtocol          TEXT        AS FileProtocol         NOT NULL,
+    targetProtocolId        TEXT                                NOT NULL DEFAULT '',
+    targetPath              TEXT                                NOT NULL,
+
+    includeSubdirectories   INTEGER     AS Boolean              NOT NULL DEFAULT 1,
+    includeEmptyDirectories INTEGER     AS Boolean              NOT NULL DEFAULT 1,
+    filterRaw               TEXT                                NOT NULL DEFAULT '',
+    conflictPolicy          TEXT        AS SyncConflictPolicy   NOT NULL DEFAULT 'Replace',
+
+    retryLimit              INTEGER                             NOT NULL DEFAULT 1,
+    timeoutSeconds          INTEGER                             NOT NULL DEFAULT 600,
+    concurrency             INTEGER                             NOT NULL DEFAULT 1,
+
+    scheduleType            TEXT        AS SyncScheduleType     NOT NULL DEFAULT 'Manual',
+    intervalMinutes         INTEGER                             NOT NULL DEFAULT 0,
+    cron                    TEXT                                NOT NULL DEFAULT '',
+
+    lastRunAt               INTEGER                             NOT NULL DEFAULT 0,
+    nextRunAt               INTEGER                             NOT NULL DEFAULT 0,
+    lastStatus              TEXT        AS SyncRunStatus        NOT NULL DEFAULT 'Idle',
+    lastMessage             TEXT                                NOT NULL DEFAULT '',
+
+    createdAt               INTEGER                             NOT NULL,
+    updatedAt               INTEGER                             NOT NULL
+);
+
+CREATE INDEX SyncTask_schedule_idx
+    ON SyncTask (enabled, scheduleType, nextRunAt);
+
+CREATE INDEX SyncTask_updatedAt_idx
+    ON SyncTask (updatedAt DESC);
+
+CREATE INDEX SyncTask_source_idx
+    ON SyncTask (sourceProtocol, sourceProtocolId);
+
+CREATE INDEX SyncTask_target_idx
+    ON SyncTask (targetProtocol, targetProtocolId);
+
+insert:
+INSERT INTO SyncTask (
+    name, enabled,
+    sourceProtocol, sourceProtocolId, sourcePath,
+    targetProtocol, targetProtocolId, targetPath,
+    includeSubdirectories, includeEmptyDirectories, filterRaw, conflictPolicy,
+    retryLimit, timeoutSeconds, concurrency,
+    scheduleType, intervalMinutes, cron,
+    lastRunAt, nextRunAt, lastStatus, lastMessage,
+    createdAt, updatedAt
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateById:
+UPDATE SyncTask
+SET name = ?,
+    enabled = ?,
+    sourceProtocol = ?,
+    sourceProtocolId = ?,
+    sourcePath = ?,
+    targetProtocol = ?,
+    targetProtocolId = ?,
+    targetPath = ?,
+    includeSubdirectories = ?,
+    includeEmptyDirectories = ?,
+    filterRaw = ?,
+    conflictPolicy = ?,
+    retryLimit = ?,
+    timeoutSeconds = ?,
+    concurrency = ?,
+    scheduleType = ?,
+    intervalMinutes = ?,
+    cron = ?,
+    lastRunAt = ?,
+    nextRunAt = ?,
+    lastStatus = ?,
+    lastMessage = ?,
+    createdAt = ?,
+    updatedAt = ?
+WHERE id = ?;
+
+updateRuntimeById:
+UPDATE SyncTask
+SET lastRunAt = ?,
+    nextRunAt = ?,
+    lastStatus = ?,
+    lastMessage = ?,
+    updatedAt = ?
+WHERE id = ?;
+
+updateEnabledById:
+UPDATE SyncTask
+SET enabled = ?,
+    updatedAt = ?
+WHERE id = ?;
+
+selectAll:
+SELECT *
+FROM SyncTask
+ORDER BY updatedAt DESC, id DESC;
+
+selectById:
+SELECT *
+FROM SyncTask
+WHERE id = ?;
+
+selectDueInterval:
+SELECT *
+FROM SyncTask
+WHERE enabled = 1
+  AND scheduleType = 'Interval'
+  AND nextRunAt > 0
+  AND nextRunAt <= :now
+ORDER BY nextRunAt ASC;
+
+deleteById:
+DELETE FROM SyncTask
+WHERE id = ?;
+
+lastInsertRowId:
+SELECT last_insert_rowid();
