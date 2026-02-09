@@ -319,3 +319,9 @@ tasks.withType<AbstractJLinkTask>().configureEach {
 tasks.matching { item ->  item.name.startsWith("copyTestComposeResourcesForIos") }.configureEach {
     dependsOn("libresGenerateResources")
 }
+
+tasks.matching { item ->
+    item.name.startsWith("process") && item.name.endsWith("NavigationResources")
+}.configureEach {
+    dependsOn("libresGenerateImages")
+}

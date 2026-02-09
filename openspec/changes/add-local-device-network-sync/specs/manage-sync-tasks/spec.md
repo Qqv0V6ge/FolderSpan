@@ -46,7 +46,26 @@ The page SHALL validate required fields, connectivity, and permission/auth readi
 
 ### Requirement: Sync management list and operations
 The `Sync Management` page SHALL list sync tasks with name, source-target pair, enabled state, last run, next run, and latest result.
-The page SHALL support run now, pause/resume, edit, duplicate config, and delete actions.
+The page SHALL provide list filtering by keyword, source type, target type, task enabled state, run status, and schedule type.
+The page SHALL support sorting by update time, task name, and latest run status.
+The page SHALL support both single-item operations (run now, pause/resume, edit, duplicate config, delete) and batch operations (run, pause/resume, delete) through selection mode.
+
+#### Scenario: Filter tasks by run status
+- **WHEN** the user filters to `Running`
+- **THEN** the list shows only tasks in queued or running states
+
+#### Scenario: Filter tasks by endpoint type
+- **WHEN** the user filters source type to `Device` and target type to `Network`
+- **THEN** the list shows only tasks whose source is device and target is network
+
+#### Scenario: Sort tasks by status
+- **WHEN** the user selects sort field `Status`
+- **THEN** tasks are ordered by latest run status according to configured direction
+
+#### Scenario: Batch pause selected tasks
+- **WHEN** the user selects multiple enabled tasks and runs batch pause
+- **THEN** all selected tasks are updated to disabled
+- **AND** future schedule triggers are skipped until resumed
 
 #### Scenario: Run task now
 - **WHEN** the user selects Run Now for an enabled sync task
