@@ -1,4 +1,4 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
 
 package app.filemanager.data.main.network
 
@@ -11,9 +11,16 @@ import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.StableRef
 import kotlinx.cinterop.asStableRef
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.readBytes
+import kotlinx.cinterop.cstr
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
+import platform.CoreFoundation.CFStringConvertEncodingToNSStringEncoding
+import platform.CoreFoundation.kCFStringEncodingGB_18030_2000
 import platform.curl.CURL_GLOBAL_DEFAULT
 import platform.curl.CURLE_OK
 import platform.curl.CURLOPT_CUSTOMREQUEST
@@ -40,6 +47,11 @@ import platform.curl.curl_global_init
 import platform.curl.curl_slist
 import platform.curl.curl_slist_append
 import platform.curl.curl_slist_free_all
+import platform.Foundation.NSData
+import platform.Foundation.NSString
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.create
+import platform.Foundation.dataUsingEncoding
 import platform.posix.fclose
 import platform.posix.fopen
 import platform.posix.fread
@@ -49,6 +61,8 @@ import platform.posix.FILE
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
 
 internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     override suspend fun list(
@@ -171,11 +185,89 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     private fun fetchListing(path: String, useMlsd: Boolean): Result<String> {
         val targetPath = path.trimEnd('/')
         val listingPath = if (targetPath.isBlank()) "" else "$targetPath/"
+        val hasNonAsciiPath = listingPath.any { it.code > 0x7F }
+
+        val primary = fetchListingOnce(
+            path = listingPath,
+            useMlsd = useMlsd,
+            urlPathMode = UrlPathMode.UTF8_PERCENT,
+            warnOnFailure = !useMlsd && !hasNonAsciiPath
+        )
+        if (primary.isSuccess) {
+            return primary
+        }
+
+        var lastResult = primary
+        var lastErrorMessage = primary.exceptionOrNull()?.message.orEmpty()
+
+        if (hasNonAsciiPath && shouldRetryWithFallback(lastErrorMessage)) {
+            val gb18030Url = buildUrl(listingPath, urlPathMode = UrlPathMode.GB18030_PERCENT)
+            LogKit.i("FTP 列表重试(GB18030 URL): $gb18030Url")
+            val gb18030Retry = fetchListingOnce(
+                path = listingPath,
+                useMlsd = useMlsd,
+                urlPathMode = UrlPathMode.GB18030_PERCENT,
+                warnOnFailure = false
+            )
+            if (gb18030Retry.isSuccess) {
+                return gb18030Retry
+            }
+            lastResult = gb18030Retry
+            lastErrorMessage = gb18030Retry.exceptionOrNull()?.message.orEmpty()
+        }
+
+        if (hasNonAsciiPath && shouldRetryWithFallback(lastErrorMessage)) {
+            val rawUrl = buildUrl(listingPath, urlPathMode = UrlPathMode.RAW_UNICODE)
+            LogKit.i("FTP 列表重试(原始路径URL): $rawUrl")
+            val rawPathRetry = fetchListingOnce(
+                path = listingPath,
+                useMlsd = useMlsd,
+                urlPathMode = UrlPathMode.RAW_UNICODE,
+                warnOnFailure = false
+            )
+            if (rawPathRetry.isSuccess) {
+                return rawPathRetry
+            }
+            lastResult = rawPathRetry
+            lastErrorMessage = rawPathRetry.exceptionOrNull()?.message.orEmpty()
+        }
+
+        val cwdPath = listingPath.trim('/')
+        if (hasNonAsciiPath && cwdPath.isNotBlank() && shouldRetryWithFallback(lastErrorMessage)) {
+            LogKit.i("FTP 列表重试(CWD): $cwdPath")
+            val cwdRetry = fetchListingViaCwd(
+                path = cwdPath,
+                useMlsd = useMlsd,
+                warnOnFailure = false
+            )
+            if (cwdRetry.isSuccess) {
+                return cwdRetry
+            }
+            lastResult = cwdRetry
+            lastErrorMessage = cwdRetry.exceptionOrNull()?.message.orEmpty()
+        }
+
+        if (!useMlsd && hasNonAsciiPath) {
+            LogKit.w("FTP 列表(LIST) 失败: $lastErrorMessage")
+        }
+        return lastResult
+    }
+
+    private fun fetchListingOnce(
+        path: String,
+        useMlsd: Boolean,
+        urlPathMode: UrlPathMode,
+        warnOnFailure: Boolean
+    ): Result<String> {
         val buffer = CurlBuffer()
         val ref = StableRef.create(buffer)
         var quoteList: CPointer<curl_slist>? = null
         return try {
-            withCurl(if (useMlsd) "列表(MLSD)" else "列表(LIST)", buildUrl(listingPath)) { curl ->
+            withCurl(
+                if (useMlsd) "列表(MLSD)" else "列表(LIST)",
+                buildUrl(path, urlPathMode = urlPathMode),
+                warnOnFailure = warnOnFailure
+            ) { curl ->
                 quoteList = curl_slist_append(quoteList, "*OPTS UTF8 ON")
                 if (quoteList != null) {
                     curl_easy_setopt(curl, CURLOPT_QUOTE, quoteList)
@@ -202,6 +294,62 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
+    private fun fetchListingViaCwd(path: String, useMlsd: Boolean, warnOnFailure: Boolean): Result<String> {
+        val buffer = CurlBuffer()
+        val ref = StableRef.create(buffer)
+        var quoteList: CPointer<curl_slist>? = null
+        return try {
+            withCurl(
+                if (useMlsd) "列表(MLSD,CWD)" else "列表(LIST,CWD)",
+                buildUrl(""),
+                warnOnFailure = warnOnFailure
+            ) { curl ->
+                quoteList = curl_slist_append(quoteList, "*OPTS UTF8 ON")
+                path.split('/')
+                    .filter { it.isNotEmpty() }
+                    .forEach { segment ->
+                        quoteList = curl_slist_append(quoteList, "CWD $segment")
+                    }
+                if (quoteList != null) {
+                    curl_easy_setopt(curl, CURLOPT_QUOTE, quoteList)
+                }
+                curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, staticCFunction(::curlWriteCallback))
+                curl_easy_setopt(curl, CURLOPT_WRITEDATA, ref.asCPointer())
+                if (useMlsd) {
+                    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "MLSD")
+                } else {
+                    curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, "LIST")
+                }
+                val res = curl_easy_perform(curl)
+                if (res != CURLE_OK) {
+                    Result.failure(Exception("FTP 列表失败: ${curlError(res)}"))
+                } else {
+                    Result.success(buffer.asString())
+                }
+            }
+        } finally {
+            if (quoteList != null) {
+                curl_slist_free_all(quoteList)
+            }
+            ref.dispose()
+        }
+    }
+
+    private fun shouldRetryWithFallback(message: String): Boolean {
+        val lower = message.lowercase()
+        return lower.contains("access denied") ||
+            lower.contains("remote file not found") ||
+            lower.contains("could not retrieve") ||
+            lower.contains("retr failed") ||
+            lower.contains("quote command returned error")
+    }
+
+    private enum class UrlPathMode {
+        UTF8_PERCENT,
+        GB18030_PERCENT,
+        RAW_UNICODE,
+    }
+
     private fun performQuote(commands: List<String>): Result<Boolean> {
         var slist: CPointer<curl_slist>? = null
         return try {
@@ -225,7 +373,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun <T> withCurl(label: String, url: String, block: (COpaquePointer) -> Result<T>): Result<T> {
+    private fun <T> withCurl(label: String, url: String, warnOnFailure: Boolean = true, block: (COpaquePointer) -> Result<T>): Result<T> {
         LogKit.i("FTP $label: $url")
         val globalInit = curl_global_init(CURL_GLOBAL_DEFAULT.toLong())
         if (globalInit != CURLE_OK) {
@@ -246,7 +394,10 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             if (result.isSuccess) {
                 LogKit.i("FTP $label 成功: ${network.host}")
             } else {
-                LogKit.w("FTP $label 失败: ${result.exceptionOrNull()?.message}")
+                val message = "FTP $label 失败: ${result.exceptionOrNull()?.message}"
+                if (warnOnFailure) {
+                    LogKit.w(message)
+                }
             }
             result
         } finally {
@@ -268,17 +419,69 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun buildUrl(path: String): String {
+    private fun buildUrl(path: String, urlPathMode: UrlPathMode = UrlPathMode.UTF8_PERCENT): String {
         val scheme = if (network.extras.ftp.ftpsEnabled) "ftps" else "ftp"
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 21)
         val port = resolved.port ?: 21
         val hostPort = NetworkHostUtils.combineHostPort(resolved.host, port)
         val normalized = normalizePath(path)
-        return if (normalized.isBlank()) {
-            "$scheme://$hostPort/"
-        } else {
-            "$scheme://$hostPort/$normalized"
+        if (normalized.isBlank()) {
+            return "$scheme://$hostPort/"
         }
+        val encoded = encodePathForUrl(normalized, urlPathMode)
+        return "$scheme://$hostPort/$encoded"
+    }
+
+    private fun encodePathForUrl(path: String, urlPathMode: UrlPathMode): String {
+        val builder = StringBuilder(path.length)
+        path.forEach { ch ->
+            if (ch == '/' || isUnreservedPathChar(ch)) {
+                builder.append(ch)
+                return@forEach
+            }
+            if (urlPathMode == UrlPathMode.RAW_UNICODE && ch.code > 0x7F) {
+                builder.append(ch)
+                return@forEach
+            }
+
+            val bytes = when {
+                urlPathMode == UrlPathMode.GB18030_PERCENT && ch.code > 0x7F -> {
+                    encodeStringToByteArray(ch.toString(), gb18030Encoding()) ?: ch.toString().encodeToByteArray()
+                }
+                else -> ch.toString().encodeToByteArray()
+            }
+            appendPercentEncoded(builder, bytes)
+        }
+        return builder.toString()
+    }
+
+    private fun appendPercentEncoded(builder: StringBuilder, bytes: ByteArray) {
+        bytes.forEach { byte ->
+            val value = byte.toInt() and 0xFF
+            val hex = value.toString(16).uppercase().padStart(2, '0')
+            builder.append('%').append(hex)
+        }
+    }
+
+    private fun encodeStringToByteArray(value: String, encoding: ULong): ByteArray? {
+        if (value.isEmpty()) return ByteArray(0)
+        return memScoped {
+            val nsValue = NSString.create(cString = value.cstr.getPointer(this), encoding = NSUTF8StringEncoding) ?: return@memScoped null
+            val data = nsValue.dataUsingEncoding(encoding) ?: return@memScoped null
+            val length = data.length().toInt()
+            if (length <= 0) return@memScoped ByteArray(0)
+            val pointer = data.bytes() ?: return@memScoped null
+            pointer.reinterpret<ByteVar>().readBytes(length)
+        }
+    }
+
+    private fun gb18030Encoding(): ULong {
+        return CFStringConvertEncodingToNSStringEncoding(kCFStringEncodingGB_18030_2000.toUInt())
+    }
+
+    private fun isUnreservedPathChar(ch: Char): Boolean {
+        return ((ch in 'a'..'z') || (ch in 'A'..'Z') || (ch in '0'..'9')) ||
+            ch == '-' || ch == '_' || ch == '.' || ch == '~' || ch == '%'
     }
 
     private fun normalizePath(path: String): String {
@@ -336,25 +539,160 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     private fun parseList(lines: List<String>, basePath: String): List<NetworkFileEntry> {
         val entries = mutableListOf<NetworkFileEntry>()
         for (line in lines) {
-            if (line.startsWith("total")) continue
-            val parts = line.split(Regex("\\s+"))
-            if (parts.size < 2) continue
-            val name = parts.lastOrNull()?.trim().orEmpty()
-            if (name.isEmpty() || name == "." || name == "..") continue
-            val isDir = line.firstOrNull() == 'd'
+            if (line.startsWith("total", ignoreCase = true)) continue
+
+            val unixParts = line.split(Regex("\\s+"), limit = 9)
+            if (unixParts.size >= 9 && unixParts[0].isNotEmpty()) {
+                val kind = unixParts[0].first()
+                if (kind in setOf('d', '-', 'l', 'b', 'c', 's', 'p')) {
+                    val rawName = unixParts[8].trim()
+                    val name = rawName.substringBefore(" -> ").trim()
+                    if (name.isNotEmpty() && name != "." && name != "..") {
+                        val isDir = kind == 'd'
+                        val size = if (isDir) -1L else (unixParts.getOrNull(4)?.toLongOrNull() ?: 0L)
+                        val modified = parseUnixListTime(
+                            monthToken = unixParts.getOrNull(5).orEmpty(),
+                            dayToken = unixParts.getOrNull(6).orEmpty(),
+                            yearOrTimeToken = unixParts.getOrNull(7).orEmpty()
+                        )
+                        entries.add(
+                            NetworkFileEntry(
+                                name = name,
+                                path = joinPath(basePath, name),
+                                isDirectory = isDir,
+                                size = size,
+                                createdDate = modified,
+                                updatedDate = modified,
+                                isHidden = name.startsWith(".")
+                            )
+                        )
+                        continue
+                    }
+                }
+            }
+
+            val dosParts = line.split(Regex("\\s+"), limit = 4)
+            if (dosParts.size >= 4) {
+                val marker = dosParts[2]
+                val name = dosParts[3].trim()
+                if (name.isNotEmpty() && name != "." && name != "..") {
+                    val isDir = marker.equals("<DIR>", ignoreCase = true)
+                    val size = if (isDir) -1L else marker.replace(",", "").toLongOrNull()
+                    if (isDir || size != null) {
+                        val modified = parseDosListTime(
+                            dateToken = dosParts[0],
+                            timeToken = dosParts[1]
+                        )
+                        entries.add(
+                            NetworkFileEntry(
+                                name = name,
+                                path = joinPath(basePath, name),
+                                isDirectory = isDir,
+                                size = size ?: 0L,
+                                createdDate = modified,
+                                updatedDate = modified,
+                                isHidden = name.startsWith(".")
+                            )
+                        )
+                        continue
+                    }
+                }
+            }
+
+            val fallbackName = line.substringAfterLast(' ').trim()
+            if (fallbackName.isEmpty() || fallbackName == "." || fallbackName == "..") continue
+            val fallbackIsDir = line.firstOrNull() == 'd'
             entries.add(
                 NetworkFileEntry(
-                    name = name,
-                    path = joinPath(basePath, name),
-                    isDirectory = isDir,
-                    size = if (isDir) 0L else 0L,
+                    name = fallbackName,
+                    path = joinPath(basePath, fallbackName),
+                    isDirectory = fallbackIsDir,
+                    size = if (fallbackIsDir) -1L else 0L,
                     createdDate = 0L,
                     updatedDate = 0L,
-                    isHidden = name.startsWith(".")
+                    isHidden = fallbackName.startsWith(".")
                 )
             )
         }
         return entries
+    }
+
+    private fun parseUnixListTime(monthToken: String, dayToken: String, yearOrTimeToken: String): Long {
+        val month = monthFromToken(monthToken) ?: return 0L
+        val day = dayToken.toIntOrNull() ?: return 0L
+        val timeZone = TimeZone.currentSystemDefault()
+        return runCatching {
+            if (yearOrTimeToken.contains(':')) {
+                val timeParts = yearOrTimeToken.split(':', limit = 2)
+                val hour = timeParts.getOrNull(0)?.toIntOrNull() ?: return@runCatching 0L
+                val minute = timeParts.getOrNull(1)?.toIntOrNull() ?: return@runCatching 0L
+                val nowInstant = Clock.System.now()
+                val nowLocal = nowInstant.toLocalDateTime(timeZone)
+                var year = nowLocal.year
+                var localDateTime = LocalDateTime(year, month, day, hour, minute, 0)
+                var instant = localDateTime.toInstant(timeZone)
+                if (instant.toEpochMilliseconds() - nowInstant.toEpochMilliseconds() > ONE_DAY_MILLIS) {
+                    year -= 1
+                    localDateTime = LocalDateTime(year, month, day, hour, minute, 0)
+                    instant = localDateTime.toInstant(timeZone)
+                }
+                instant.toEpochMilliseconds()
+            } else {
+                val year = yearOrTimeToken.toIntOrNull() ?: return@runCatching 0L
+                LocalDateTime(year, month, day, 0, 0, 0)
+                    .toInstant(timeZone)
+                    .toEpochMilliseconds()
+            }
+        }.getOrDefault(0L)
+    }
+
+    private fun parseDosListTime(dateToken: String, timeToken: String): Long {
+        val dateParts = dateToken.replace('/', '-').split('-', limit = 3)
+        if (dateParts.size != 3) return 0L
+        val month = dateParts[0].toIntOrNull() ?: return 0L
+        val day = dateParts[1].toIntOrNull() ?: return 0L
+        var year = dateParts[2].toIntOrNull() ?: return 0L
+        if (year < 100) {
+            year += if (year >= 70) 1900 else 2000
+        }
+
+        val upper = timeToken.trim().uppercase()
+        val isAm = upper.endsWith("AM")
+        val isPm = upper.endsWith("PM")
+        val raw = upper.removeSuffix("AM").removeSuffix("PM")
+        val parts = raw.split(':', limit = 2)
+        var hour = parts.getOrNull(0)?.toIntOrNull() ?: return 0L
+        val minute = parts.getOrNull(1)?.toIntOrNull() ?: return 0L
+        if (isPm && hour in 1..11) hour += 12
+        if (isAm && hour == 12) hour = 0
+
+        return runCatching {
+            LocalDateTime(year, month, day, hour, minute, 0)
+                .toInstant(TimeZone.currentSystemDefault())
+                .toEpochMilliseconds()
+        }.getOrDefault(0L)
+    }
+
+    private fun monthFromToken(token: String): Int? {
+        return when (token.trim().take(3).lowercase()) {
+            "jan" -> 1
+            "feb" -> 2
+            "mar" -> 3
+            "apr" -> 4
+            "may" -> 5
+            "jun" -> 6
+            "jul" -> 7
+            "aug" -> 8
+            "sep" -> 9
+            "oct" -> 10
+            "nov" -> 11
+            "dec" -> 12
+            else -> null
+        }
+    }
+
+    private companion object {
+        const val ONE_DAY_MILLIS = 24L * 60L * 60L * 1000L
     }
 
     private fun parseMlsdTime(value: String): Long {
@@ -388,7 +726,39 @@ private class CurlBuffer {
         data = merged
     }
 
-    fun asString(): String = data.decodeToString()
+    fun asString(): String {
+        val utf8 = data.decodeWithEncoding(NSUTF8StringEncoding)
+        val gb18030Encoding = CFStringConvertEncodingToNSStringEncoding(kCFStringEncodingGB_18030_2000.toUInt())
+        val gb18030 = data.decodeWithEncoding(gb18030Encoding)
+
+        if (utf8 != null && !utf8.contains(REPLACEMENT_CHAR)) {
+            return utf8
+        }
+        if (gb18030 != null && !gb18030.contains(REPLACEMENT_CHAR)) {
+            return gb18030
+        }
+
+        return when {
+            gb18030 != null && utf8 != null -> if (replacementCount(gb18030) <= replacementCount(utf8)) gb18030 else utf8
+            gb18030 != null -> gb18030
+            utf8 != null -> utf8
+            else -> data.decodeToString()
+        }
+    }
+
+    private fun ByteArray.decodeWithEncoding(encoding: ULong): String? {
+        if (isEmpty()) return ""
+        return usePinned { pinned ->
+            val nsData = NSData.Companion.create(bytes = pinned.addressOf(0), length = size.toULong())
+            NSString.Companion.create(data = nsData, encoding = encoding)?.toString()
+        }
+    }
+
+    private fun replacementCount(value: String): Int = value.count { it == REPLACEMENT_CHAR }
+
+    private companion object {
+        const val REPLACEMENT_CHAR: Char = '\uFFFD'
+    }
 }
 
 private class CurlTransferContext(
