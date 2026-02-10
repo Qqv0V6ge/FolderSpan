@@ -18,4 +18,5 @@ captures
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
 iosApp/DerivedData/
+iosApp/Pods/
 server/keystore.p12
