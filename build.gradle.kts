@@ -9,6 +9,7 @@ plugins {
     alias(libs.plugins.build.config) apply false
     alias(libs.plugins.aboutlibraries) apply false
     alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.native.cocoapods) apply false
     alias(libs.plugins.kotlinx.serialization) apply false
     alias(libs.plugins.libres) apply false
     alias(libs.plugins.multiplatform) apply false

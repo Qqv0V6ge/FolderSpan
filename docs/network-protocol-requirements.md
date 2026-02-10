@@ -8,10 +8,10 @@
 - **平台支持**：
 - JS / WASM：**不支持** FTP / SFTP / SMB（协议列表里可显示但禁用，并提示不支持）；**支持 WebDav**。
   - Android / JVM / iOS：**支持**。
-- **iOS 实现方式**：FTP/SFTP/SMB 统一采用 CInterop 方案：
-  - FTP：`libcurl`
-  - SFTP：`libssh2`
-  - SMB：`libsmb2`
+- **iOS 实现方式**：
+  - FTP：`libcurl`（CInterop）
+  - SFTP：`libssh2`（CInterop）
+  - SMB：`libsmb2`（CInterop）
   - WebDav：Ktor HTTP 客户端
 
 ## 2. 功能能力（协议最低要求）
@@ -123,7 +123,7 @@ OutlinedTextField(
 5. **NetworkClient**：实现 `list / download / upload / rename / delete / createFolder / createFile`。
 6. **平台实现**：
    - JVM/Android：纯 Kotlin/Java 库实现
-   - iOS：CInterop（必要时增加 `.def`），WebDav 使用 Ktor
+   - iOS：FTP/SFTP/SMB 使用 CInterop（必要时增加 `.def`），WebDav 使用 Ktor
 7. **日志**：所有核心操作输出 `LogKit`。
 8. **持久化**：`password`/`extras` 必须加密保存。
 9. **Web 平台**：FTP/SFTP/SMB 列表显示但禁用，WebDav 可用。

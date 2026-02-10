@@ -63,7 +63,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                         name = name,
                         path = joinPath(path, name),
                         isDirectory = isDir,
-                        size = if (isDir) 0L else stat.smb2_size.toLong(),
+                        size = if (isDir) -1L else stat.smb2_size.toLong(),
                         createdDate = mtime,
                         updatedDate = mtime,
                         isHidden = name.startsWith(".")
@@ -213,6 +213,11 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
 
     private fun <T> withShare(block: (CPointer<smb2_context>) -> Result<T>): Result<T> {
         val ctx = smb2_init_context() ?: return Result.failure(Exception("初始化 SMB 失败"))
+        detectSmbStub(ctx)?.let { message ->
+            smb2_destroy_context(ctx)
+            LogKit.w(message)
+            return Result.failure(IllegalStateException(message))
+        }
         try {
             val resolved = NetworkHostUtils.resolveHostPort(network.host, 445)
             val host = resolved.host
@@ -240,6 +245,12 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             smb2_disconnect_share(ctx)
             smb2_destroy_context(ctx)
         }
+    }
+
+    private fun detectSmbStub(ctx: CPointer<smb2_context>): String? {
+        val marker = smb2_get_error(ctx)?.toKString().orEmpty()
+        if (!marker.contains("stub", ignoreCase = true)) return null
+        return "检测到 iOS libsmb2 是 stub 占位库，请替换 ~/ios-native-xcframeworks/libsmb2.xcframework 为真实 iOS 构建产物"
     }
 
     private fun normalizePath(path: String): String {

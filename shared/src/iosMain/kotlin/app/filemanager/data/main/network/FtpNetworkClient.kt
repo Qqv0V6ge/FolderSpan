@@ -2,7 +2,6 @@
 
 package app.filemanager.data.main.network
 
-import app.filemanager.data.main.network.Network
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.IosSecurityScopeStore
 import app.filemanager.utils.NetworkHostUtils
@@ -17,8 +16,6 @@ import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
 import platform.curl.CURL_GLOBAL_DEFAULT
 import platform.curl.CURLE_OK
-import platform.curl.CURLUSESSL_ALL
-import platform.curl.CURLUSESSL_NONE
 import platform.curl.CURLOPT_CUSTOMREQUEST
 import platform.curl.CURLOPT_FTPPORT
 import platform.curl.CURLOPT_INFILESIZE_LARGE
@@ -172,10 +169,17 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     private fun fetchListing(path: String, useMlsd: Boolean): Result<String> {
+        val targetPath = path.trimEnd('/')
+        val listingPath = if (targetPath.isBlank()) "" else "$targetPath/"
         val buffer = CurlBuffer()
         val ref = StableRef.create(buffer)
+        var quoteList: CPointer<curl_slist>? = null
         return try {
-            withCurl(if (useMlsd) "列表(MLSD)" else "列表(LIST)", buildUrl(path)) { curl ->
+            withCurl(if (useMlsd) "列表(MLSD)" else "列表(LIST)", buildUrl(listingPath)) { curl ->
+                quoteList = curl_slist_append(quoteList, "*OPTS UTF8 ON")
+                if (quoteList != null) {
+                    curl_easy_setopt(curl, CURLOPT_QUOTE, quoteList)
+                }
                 curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, staticCFunction(::curlWriteCallback))
                 curl_easy_setopt(curl, CURLOPT_WRITEDATA, ref.asCPointer())
                 if (useMlsd) {
@@ -191,6 +195,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 }
             }
         } finally {
+            if (quoteList != null) {
+                curl_slist_free_all(quoteList)
+            }
             ref.dispose()
         }
     }
@@ -254,7 +261,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         val username = network.username.ifBlank { "anonymous" }
         curl_easy_setopt(curl, CURLOPT_USERNAME, username)
         curl_easy_setopt(curl, CURLOPT_PASSWORD, network.password)
-        val sslMode = if (ftpExtras.ftpsEnabled) CURLUSESSL_ALL else CURLUSESSL_NONE
+        val sslMode = if (ftpExtras.ftpsEnabled) 3L else 0L
         curl_easy_setopt(curl, CURLOPT_USE_SSL, sslMode)
         if (!ftpExtras.passiveMode) {
             curl_easy_setopt(curl, CURLOPT_FTPPORT, "-")
@@ -309,7 +316,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 }.toMap()
             val type = facts["type"]?.lowercase().orEmpty()
             val isDir = type == "dir" || type == "cdir" || type == "pdir"
-            val size = if (isDir) 0L else (facts["size"]?.toLongOrNull() ?: 0L)
+            val size = if (isDir) -1L else (facts["size"]?.toLongOrNull() ?: 0L)
             val modified = facts["modify"]?.let { parseMlsdTime(it) } ?: 0L
             entries.add(
                 NetworkFileEntry(

@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.multiplatform)
+    alias(libs.plugins.kotlin.native.cocoapods)
     alias(libs.plugins.compose)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.android.library)
@@ -20,8 +21,25 @@ data class IosNativeOpts(
     val frameworkNames: List<String>
 )
 
+data class NativeHeaderRequirement(
+    val name: String,
+    val headers: List<String>
+)
+
+val iosHeaderRequirements = listOf(
+    NativeHeaderRequirement("libcurl", listOf("curl/curl.h")),
+    NativeHeaderRequirement("libssh2", listOf("libssh2.h", "libssh2_sftp.h")),
+    NativeHeaderRequirement("libsmb2", listOf("smb2/smb2.h", "smb2/libsmb2.h"))
+)
+
 val iosNativeLibsRootDefault = (findProperty("iosNativeLibsRoot") as String?)
     ?: System.getenv("IOS_NATIVE_LIBS_ROOT")
+
+val iosNativeXcframeworksRootDefault = (findProperty("iosNativeXcframeworksRoot") as String?)
+    ?: System.getenv("IOS_NATIVE_XCFRAMEWORKS_ROOT")
+    ?: file("${System.getProperty("user.home")}/ios-native-xcframeworks")
+        .takeIf { it.exists() }
+        ?.absolutePath
 
 fun resolveIosNativeLibsRoot(targetName: String): String? {
     val propName = "iosNativeLibsRoot" + targetName.replaceFirstChar { it.uppercase() }
@@ -44,8 +62,7 @@ fun resolveIosNativeXcframeworksRoot(targetName: String): String? {
     }
     return (findProperty(propName) as String?)
         ?: envName?.let { System.getenv(it) }
-        ?: (findProperty("iosNativeXcframeworksRoot") as String?)
-        ?: System.getenv("IOS_NATIVE_XCFRAMEWORKS_ROOT")
+        ?: iosNativeXcframeworksRootDefault
 }
 
 fun collectXcframeworks(root: File): List<File> {
@@ -123,7 +140,7 @@ fun iosNativeOptsFor(targetName: String): IosNativeOpts {
     if (root != null && (compilerOpts.isEmpty() || linkerOpts.isEmpty())) {
         logger.warn(
             "iosNativeLibsRoot is set to '$root' for target '$targetName' but 'include/' or 'lib/' " +
-                "was not found. Expected headers (curl/libssh2/libsmb2) under include/ and libs under lib/."
+                "was not found. Expected headers (libssh2/libsmb2) under include/ and libs under lib/."
         )
     }
     return IosNativeOpts(
@@ -131,6 +148,106 @@ fun iosNativeOptsFor(targetName: String): IosNativeOpts {
         linkerOpts = linkerOpts.distinct(),
         frameworkNames = frameworkNames.toList()
     )
+}
+
+fun includeDirsFromCompilerOpts(compilerOpts: List<String>): List<File> {
+    return compilerOpts
+        .filter { it.startsWith("-I") }
+        .mapNotNull { opt ->
+            val path = opt.removePrefix("-I").trim()
+            path.takeIf { it.isNotEmpty() }
+        }
+        .map { file(it) }
+        .filter { it.exists() }
+}
+
+fun resolveMacSdkIncludeDir(): File? {
+    val sdkRoots = listOf(
+        file("/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs"),
+        file("/Library/Developer/CommandLineTools/SDKs")
+    )
+    return sdkRoots
+        .asSequence()
+        .filter { it.exists() && it.isDirectory }
+        .flatMap { sdkRoot ->
+            sdkRoot.listFiles()
+                ?.asSequence()
+                ?.filter { it.isDirectory && it.name.startsWith("MacOSX") && it.name.endsWith(".sdk") }
+                ?: emptySequence()
+        }
+        .mapNotNull { sdkDir ->
+            sdkDir.resolve("usr/include").takeIf { it.exists() }
+        }
+        .firstOrNull()
+}
+
+fun fallbackIosInteropIncludeDirs(): List<File> {
+    val fallbackDirs = mutableListOf(
+        file("/opt/homebrew/include"),
+        file("/usr/local/include")
+    )
+    resolveMacSdkIncludeDir()?.let { fallbackDirs.add(it) }
+    return fallbackDirs
+        .filter { it.exists() }
+        .distinctBy { it.absolutePath }
+}
+
+fun missingHeaders(includeDirs: List<File>, headers: List<String>): List<String> {
+    return headers.filter { header ->
+        includeDirs.none { includeDir -> includeDir.resolve(header).exists() }
+    }
+}
+
+fun iosNativeLibsRootPropertyFor(targetName: String): String =
+    "iosNativeLibsRoot" + targetName.replaceFirstChar { it.uppercase() }
+
+fun iosNativeXcframeworksPropertyFor(targetName: String): String =
+    "iosNativeXcframeworksRoot" + targetName.replaceFirstChar { it.uppercase() }
+
+fun iosNativeLibsRootEnvFor(targetName: String): String? = when (targetName) {
+    "iosArm64" -> "IOS_NATIVE_LIBS_ROOT_IOS_ARM64"
+    "iosSimulatorArm64" -> "IOS_NATIVE_LIBS_ROOT_IOS_SIMULATOR_ARM64"
+    else -> null
+}
+
+fun iosNativeXcframeworksEnvFor(targetName: String): String? = when (targetName) {
+    "iosArm64" -> "IOS_NATIVE_XCFRAMEWORKS_ROOT_IOS_ARM64"
+    "iosSimulatorArm64" -> "IOS_NATIVE_XCFRAMEWORKS_ROOT_IOS_SIMULATOR_ARM64"
+    else -> null
+}
+
+fun taskNamesLowercase(): List<String> = gradle.startParameter.taskNames.map { it.lowercase() }
+
+fun shouldValidateIosNativeDeps(taskNames: List<String>): Boolean {
+    if (taskNames.isEmpty()) return false
+    return taskNames.any { taskName ->
+        taskName.contains("ios") ||
+            taskName.contains("xcode") ||
+            taskName.contains("appleframework")
+    }
+}
+
+fun requestedIosTargets(taskNames: List<String>): Set<String> {
+    val targets = mutableSetOf<String>()
+    taskNames.forEach { taskName ->
+        when {
+            taskName.contains("iossimulatorarm64") -> targets.add("iosSimulatorArm64")
+            taskName.contains("iosarm64") -> targets.add("iosArm64")
+        }
+    }
+    return targets
+}
+
+fun requestedCinteropLibs(taskNames: List<String>): Set<String> {
+    val libs = mutableSetOf<String>()
+    taskNames.forEach { taskName ->
+        when {
+            taskName.contains("cinteroplibcurl") -> libs.add("libcurl")
+            taskName.contains("cinteroplibssh2") -> libs.add("libssh2")
+            taskName.contains("cinteroplibsmb2") -> libs.add("libsmb2")
+        }
+    }
+    return libs
 }
 
 fun webrtcJvmClassifier(): String? {
@@ -171,14 +288,79 @@ kotlin {
         }
     }
 
+    cocoapods {
+        summary = "Shared module for FileManager"
+        homepage = "https://example.com/filemanager"
+        version = "1.0.0"
+        ios.deploymentTarget = "14.0"
+
+        framework {
+            baseName = "shared"
+            isStatic = true
+        }
+    }
+
     val iosArm64Target = iosArm64()
     val iosSimulatorArm64Target = iosSimulatorArm64()
+
+    val taskNamesLowercase = taskNamesLowercase()
+    val validateIosNativeDeps = shouldValidateIosNativeDeps(taskNamesLowercase)
+    val requestedTargets = requestedIosTargets(taskNamesLowercase)
+    val requestedLibs = requestedCinteropLibs(taskNamesLowercase)
 
     listOf(iosArm64Target, iosSimulatorArm64Target).forEach { iosTarget ->
         val nativeOpts = iosNativeOptsFor(iosTarget.name)
         val nativeCompilerOpts = nativeOpts.compilerOpts
         val nativeLinkerOpts = nativeOpts.linkerOpts
         val frameworkNames = nativeOpts.frameworkNames
+        val fallbackIncludeDirs = fallbackIosInteropIncludeDirs()
+        val fallbackCompilerOpts = fallbackIncludeDirs.map { "-I${it.absolutePath}" }
+        val allInteropIncludeDirs = (
+            includeDirsFromCompilerOpts(nativeCompilerOpts) +
+                fallbackIncludeDirs
+            ).distinctBy { it.absolutePath }
+
+        val shouldValidateTarget =
+            validateIosNativeDeps && (requestedTargets.isEmpty() || requestedTargets.contains(iosTarget.name))
+
+        if (shouldValidateTarget) {
+            val requirementsToValidate = if (requestedLibs.isEmpty()) {
+                iosHeaderRequirements
+            } else {
+                iosHeaderRequirements.filter { requestedLibs.contains(it.name) }
+            }
+
+            val missingByLib = requirementsToValidate.mapNotNull { requirement ->
+                val missing = missingHeaders(allInteropIncludeDirs, requirement.headers)
+                if (missing.isEmpty()) {
+                    null
+                } else {
+                    "${requirement.name}: ${missing.joinToString(", ")}"
+                }
+            }
+            if (missingByLib.isNotEmpty()) {
+                throw GradleException(
+                    buildString {
+                        appendLine("Missing iOS native headers for target '${iosTarget.name}'.")
+                        appendLine("Unresolved headers: ${missingByLib.joinToString(" | ")}")
+                        appendLine("Please provide iOS native dependencies via one of:")
+                        appendLine("- -P${iosNativeLibsRootPropertyFor(iosTarget.name)}=/path/to/root")
+                        iosNativeLibsRootEnvFor(iosTarget.name)?.let { envName ->
+                            appendLine("- $envName=/path/to/root")
+                        }
+                        appendLine("- -P${iosNativeXcframeworksPropertyFor(iosTarget.name)}=/path/to/xcframeworks")
+                        iosNativeXcframeworksEnvFor(iosTarget.name)?.let { envName ->
+                            appendLine("- $envName=/path/to/xcframeworks")
+                        }
+                        appendLine()
+                        appendLine("Expected layout for root mode: include/(headers) and lib/(*.a/*.dylib).")
+                        appendLine("Detected include search dirs:")
+                        allInteropIncludeDirs.forEach { dir -> appendLine("  - ${dir.absolutePath}") }
+                    }
+                )
+            }
+        }
+
         iosTarget.binaries.all {
             val baseLinkerOpts = mutableListOf(
                 "-lsqlite3",
@@ -205,17 +387,20 @@ kotlin {
             val libcurl by creating {
                 defFile(base.resolve("libcurl.def"))
                 if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
+                if (fallbackCompilerOpts.isNotEmpty()) compilerOpts(*fallbackCompilerOpts.toTypedArray())
                 if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
             }
             val libssh2 by creating {
                 defFile(base.resolve("libssh2.def"))
                 if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
+                if (fallbackCompilerOpts.isNotEmpty()) compilerOpts(*fallbackCompilerOpts.toTypedArray())
                 if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
             }
             val libsmb2 by creating {
                 defFile(base.resolve("libsmb2.def"))
                 compilerOpts("-I${base.absolutePath}")
                 if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
+                if (fallbackCompilerOpts.isNotEmpty()) compilerOpts(*fallbackCompilerOpts.toTypedArray())
                 if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
             }
         }

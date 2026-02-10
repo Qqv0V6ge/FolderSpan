@@ -36,6 +36,7 @@ import platform.libssh2.LIBSSH2_KNOWNHOST_FILE_OPENSSH
 import platform.libssh2.LIBSSH2_KNOWNHOST_KEYENC_RAW
 import platform.libssh2.LIBSSH2_KNOWNHOST_TYPE_PLAIN
 import platform.libssh2.LIBSSH2_SFTP
+import platform.libssh2.LIBSSH2_SESSION
 import platform.libssh2.LIBSSH2_SFTP_ATTRIBUTES
 import platform.libssh2.LIBSSH2_SFTP_ATTR_ACMODTIME
 import platform.libssh2.LIBSSH2_SFTP_ATTR_SIZE
@@ -126,7 +127,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     if (name == "." || name == "..") continue
                     val isDir = (attrs.permissions.toInt() and LIBSSH2_SFTP_S_IFMT) == LIBSSH2_SFTP_S_IFDIR
                     val size = if (isDir) {
-                        0L
+                        -1L
                     } else if (attrs.flags.toInt() and LIBSSH2_SFTP_ATTR_SIZE != 0) {
                         attrs.filesize.toLong()
                     } else {
@@ -329,7 +330,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
 
     private fun <T> withSftp(block: (CPointer<LIBSSH2_SFTP>) -> Result<T>): Result<T> {
         var socketFd = -1
-        var session: CPointer<platform.libssh2.LIBSSH2_SESSION>? = null
+        var session: CPointer<LIBSSH2_SESSION>? = null
         var sftp: CPointer<LIBSSH2_SFTP>? = null
         var knownHosts: CPointer<platform.libssh2.LIBSSH2_KNOWNHOSTS>? = null
         var knownHostsPath: String? = null
@@ -351,6 +352,10 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
             }
             session = libssh2_session_init_ex(null, null, null, null)
                 ?: return Result.failure(Exception("初始化 SFTP 会话失败"))
+            detectLibssh2Stub(session)?.let { message ->
+                LogKit.w(message)
+                return Result.failure(IllegalStateException(message))
+            }
             libssh2_session_set_blocking(session, 1)
             if (libssh2_session_handshake(session, socketFd) != 0) {
                 return Result.failure(Exception(sessionError(session, "SFTP 握手失败")))
@@ -464,7 +469,13 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         -1
     }
 
-    private fun sessionError(session: CPointer<platform.libssh2.LIBSSH2_SESSION>?, fallback: String): String {
+    private fun detectLibssh2Stub(session: CPointer<LIBSSH2_SESSION>?): String? {
+        val marker = sessionError(session, "").trim()
+        if (!marker.contains("stub", ignoreCase = true)) return null
+        return "检测到 iOS libssh2 是 stub 占位库，请替换 ~/ios-native-xcframeworks/libssh2.xcframework 为真实 iOS 构建产物"
+    }
+
+    private fun sessionError(session: CPointer<LIBSSH2_SESSION>?, fallback: String): String {
         if (session == null) return fallback
         return memScoped {
             val errorPtr = alloc<CPointerVar<ByteVar>>()
