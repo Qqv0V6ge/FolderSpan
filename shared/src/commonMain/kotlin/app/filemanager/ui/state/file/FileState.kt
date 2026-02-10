@@ -27,6 +27,7 @@ import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.*
+import kotlin.time.Clock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -1049,6 +1050,175 @@ class FileState : KoinComponent {
             taskState.clearSignals(task.key)
             Result.failure(cancel)
         }
+    }
+
+    /**
+     * 在不切换当前 UI 磁盘上下文的情况下，执行跨端复制。
+     * 用于同步任务场景：来源/目标端点由调用方显式提供。
+     */
+    suspend fun runCopyAcrossEndpoints(
+        task: Task,
+        src: FileSimpleInfo,
+        dest: FileSimpleInfo,
+        sourceDesk: DiskBase,
+        targetDesk: DiskBase,
+    ): Result<Boolean> {
+        suspend fun resolveNetworkAccess(
+            desk: DiskBase,
+            protocolId: String,
+        ): NetworkAccess? {
+            if (desk is NetworkAccess && (protocolId.isBlank() || desk.protocolId == protocolId)) {
+                return desk
+            }
+            return networkState.networks.firstOrNull { item -> item.protocolId == protocolId }
+        }
+
+        val cancellation = CancellationException("任务已取消")
+
+        suspend fun ensureRunningOrThrow() {
+            if (!taskState.awaitIfPaused(task.key)) {
+                throw cancellation
+            }
+            if (taskState.isTaskCancelled(task.key)) {
+                throw cancellation
+            }
+        }
+
+        return try {
+            ensureRunningOrThrow()
+            val result = withContext(Dispatchers.Default) {
+                when {
+                    src.protocol == FileProtocol.Local && dest.protocol == FileProtocol.Local -> {
+                        src.copyTo(task, dest.path, taskState)
+                    }
+
+                    src.protocol == FileProtocol.Device || dest.protocol == FileProtocol.Device -> {
+                        ensureRunningOrThrow()
+                        val device: Device? = when {
+                            src.protocol == FileProtocol.Device -> {
+                                (sourceDesk as? Device)
+                                    ?: deviceState.devices.firstOrNull { item -> item.id == src.protocolId }
+                            }
+
+                            dest.protocol == FileProtocol.Device -> {
+                                (targetDesk as? Device)
+                                    ?: deviceState.devices.firstOrNull { item -> item.id == dest.protocolId }
+                            }
+
+                            else -> null
+                        }
+                        device?.files?.copyTo(task, src, dest) ?: Result.failure(EmptyDataException())
+                    }
+
+                    src.protocol == FileProtocol.SystemShare && dest.protocol == FileProtocol.Local -> {
+                        ensureRunningOrThrow()
+                        src.copyTo(task, dest.path, taskState)
+                    }
+
+                    src.protocol == FileProtocol.Share && dest.protocol == FileProtocol.Local -> {
+                        ensureRunningOrThrow()
+                        val share: Share =
+                            deviceState.shares.firstOrNull { item -> item.id == src.protocolId }
+                                ?: return@withContext Result.failure(EmptyDataException())
+                        share.copyTo(task = task, srcFileSimpleInfo = src, destFileSimpleInfo = dest)
+                    }
+
+                    src.protocol == FileProtocol.Network && dest.protocol == FileProtocol.Local -> {
+                        ensureRunningOrThrow()
+                        val networkAccess = resolveNetworkAccess(sourceDesk, src.protocolId)
+                        networkAccess?.copyTo(task, src, dest) ?: Result.failure(EmptyDataException())
+                    }
+
+                    src.protocol == FileProtocol.Local && dest.protocol == FileProtocol.Network -> {
+                        ensureRunningOrThrow()
+                        val networkAccess = resolveNetworkAccess(targetDesk, dest.protocolId)
+                        networkAccess?.copyTo(task, src, dest) ?: Result.failure(EmptyDataException())
+                    }
+
+                    src.protocol == FileProtocol.Network && dest.protocol == FileProtocol.Device -> {
+                        ensureRunningOrThrow()
+                        val networkAccess = resolveNetworkAccess(sourceDesk, src.protocolId)
+                            ?: return@withContext Result.failure(EmptyDataException())
+                        val tempPath = buildSyncTempPath(src.name)
+                        val tempInfo = FileSimpleInfo.nullFileSimpleInfo().copy(
+                            name = src.name,
+                            description = src.description,
+                            isDirectory = src.isDirectory,
+                            isHidden = src.isHidden,
+                            path = tempPath,
+                            mineType = src.mineType,
+                            size = src.size,
+                            createdDate = src.createdDate,
+                            updatedDate = src.updatedDate,
+                            protocol = FileProtocol.Local,
+                            protocolId = "",
+                        )
+                        val downloadResult = networkAccess.copyTo(task, src, tempInfo)
+                        if (downloadResult.isFailure || !downloadResult.getOrDefault(false)) {
+                            return@withContext downloadResult
+                        }
+                        val device: Device = (targetDesk as? Device)
+                            ?: deviceState.devices.firstOrNull { item -> item.id == dest.protocolId }
+                            ?: return@withContext Result.failure(EmptyDataException())
+                        try {
+                            device.files.copyTo(task, tempInfo, dest)
+                        } finally {
+                            runCatching { FileUtils.deleteFile(tempPath) }
+                        }
+                    }
+
+                    src.protocol == FileProtocol.Device && dest.protocol == FileProtocol.Network -> {
+                        ensureRunningOrThrow()
+                        val device: Device = (sourceDesk as? Device)
+                            ?: deviceState.devices.firstOrNull { item -> item.id == src.protocolId }
+                            ?: return@withContext Result.failure(EmptyDataException())
+                        val tempPath = buildSyncTempPath(src.name)
+                        val tempInfo = FileSimpleInfo.nullFileSimpleInfo().copy(
+                            name = src.name,
+                            description = src.description,
+                            isDirectory = src.isDirectory,
+                            isHidden = src.isHidden,
+                            path = tempPath,
+                            mineType = src.mineType,
+                            size = src.size,
+                            createdDate = src.createdDate,
+                            updatedDate = src.updatedDate,
+                            protocol = FileProtocol.Local,
+                            protocolId = "",
+                        )
+                        val downloadResult = device.files.copyTo(task, src, tempInfo)
+                        if (downloadResult.isFailure || !downloadResult.getOrDefault(false)) {
+                            return@withContext downloadResult
+                        }
+                        val networkAccess = resolveNetworkAccess(targetDesk, dest.protocolId)
+                            ?: return@withContext Result.failure(EmptyDataException())
+                        try {
+                            networkAccess.copyTo(task, tempInfo, dest)
+                        } finally {
+                            runCatching { FileUtils.deleteFile(tempPath) }
+                        }
+                    }
+
+                    else -> Result.failure(Exception("复制失败"))
+                }
+            }
+            if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
+            if (taskState.isTaskCancelled(task.key)) throw cancellation
+            result
+        } catch (cancel: CancellationException) {
+            taskState.putResult(task, dest.path, cancel.message ?: "任务已取消")
+            taskState.updateStatus(task, StatusEnum.FAILURE)
+            taskState.clearSignals(task.key)
+            Result.failure(cancel)
+        }
+    }
+
+    private fun buildSyncTempPath(name: String): String {
+        val separator = PathUtils.getPathSeparator()
+        val directory = PathUtils.getCachePath().trimEnd('/', '\\') + separator + "sync-stage"
+        PathUtils.createDirectoryIfNotExists(directory)
+        val safeName = name.ifBlank { "sync-item" }
+        return directory + separator + "${Clock.System.now().toEpochMilliseconds()}-$safeName"
     }
 
     // 执行复制粘贴并处理冲突

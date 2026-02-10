@@ -50,6 +50,7 @@ object SettingsUtils {
     const val KEY_DRAWER_EXPAND_DEVICE = "drawer.expand.device"
     const val KEY_DRAWER_EXPAND_SHARE = "drawer.expand.share"
     const val KEY_DRAWER_EXPAND_NETWORK = "drawer.expand.network"
+    const val KEY_DRAWER_EXPAND_SYNC = "drawer.expand.sync"
 
     private lateinit var settings: Settings
 
