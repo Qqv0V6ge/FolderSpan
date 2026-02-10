@@ -13,11 +13,22 @@ data class NetworkDriveExtras(
     @ProtoNumber(4) val webdav: WebDavDriveExtras = WebDavDriveExtras(),
 )
 
+@Serializable
+enum class FtpPathEncoding {
+    Auto,
+    Utf8,
+    Gb18030,
+    ShiftJis,
+    Cp949,
+    Windows1251,
+}
+
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class FtpDriveExtras(
     @ProtoNumber(1) val passiveMode: Boolean = true,
     @ProtoNumber(2) val ftpsEnabled: Boolean = false,
+    @ProtoNumber(3) val pathEncoding: FtpPathEncoding = FtpPathEncoding.Auto,
 )
 
 @OptIn(ExperimentalSerializationApi::class)

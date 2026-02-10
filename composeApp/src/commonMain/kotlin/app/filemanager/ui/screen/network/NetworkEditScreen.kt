@@ -52,6 +52,7 @@ class NetworkEditScreen(
 
         var passiveMode by remember { mutableStateOf(currentExtras.ftp.passiveMode) }
         var ftpsEnabled by remember { mutableStateOf(currentExtras.ftp.ftpsEnabled) }
+        var ftpPathEncoding by remember { mutableStateOf(currentExtras.ftp.pathEncoding) }
         var privateKey by remember { mutableStateOf(currentExtras.sftp.privateKey) }
         var knownHosts by remember { mutableStateOf(currentExtras.sftp.knownHosts) }
         var smbShare by remember { mutableStateOf(currentExtras.smb.share) }
@@ -180,7 +181,8 @@ class NetworkEditScreen(
                         NetworkProtocol.FTP.name -> currentExtras.copy(
                             ftp = FtpDriveExtras(
                                 passiveMode = passiveMode,
-                                ftpsEnabled = ftpsEnabled
+                                ftpsEnabled = ftpsEnabled,
+                                pathEncoding = ftpPathEncoding
                             )
                         )
 
@@ -259,7 +261,8 @@ class NetworkEditScreen(
                         NetworkProtocol.FTP.name -> currentExtras.copy(
                             ftp = FtpDriveExtras(
                                 passiveMode = passiveMode,
-                                ftpsEnabled = ftpsEnabled
+                                ftpsEnabled = ftpsEnabled,
+                                pathEncoding = ftpPathEncoding
                             )
                         )
 
@@ -406,7 +409,9 @@ class NetworkEditScreen(
                                     passiveMode = passiveMode,
                                     onPassiveModeChange = { passiveMode = it },
                                     ftpsEnabled = ftpsEnabled,
-                                    onFtpsEnabledChange = { ftpsEnabled = it }
+                                    onFtpsEnabledChange = { ftpsEnabled = it },
+                                    pathEncoding = ftpPathEncoding,
+                                    onPathEncodingChange = { ftpPathEncoding = it }
                                 )
                             }
 

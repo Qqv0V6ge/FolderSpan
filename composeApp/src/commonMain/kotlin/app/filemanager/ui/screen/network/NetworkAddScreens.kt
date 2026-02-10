@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
 import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.data.main.network.FtpDriveExtras
+import app.filemanager.data.main.network.FtpPathEncoding
 import app.filemanager.data.main.network.NetworkDriveExtras
 import app.filemanager.data.main.network.SftpDriveExtras
 import app.filemanager.data.main.network.SmbDriveExtras
@@ -89,6 +90,7 @@ class NetworkAddEntryScreen : Screen {
 
         var ftpPassiveMode by remember { mutableStateOf(true) }
         var ftpFtpsEnabled by remember { mutableStateOf(false) }
+        var ftpPathEncoding by remember { mutableStateOf(FtpPathEncoding.Auto) }
 
         var sftpPrivateKey by remember { mutableStateOf("") }
         var sftpKnownHosts by remember { mutableStateOf("") }
@@ -226,7 +228,8 @@ class NetworkAddEntryScreen : Screen {
                         extras = NetworkDriveExtras(
                             ftp = FtpDriveExtras(
                                 passiveMode = ftpPassiveMode,
-                                ftpsEnabled = ftpFtpsEnabled
+                                ftpsEnabled = ftpFtpsEnabled,
+                                pathEncoding = ftpPathEncoding
                             )
                         )
                     )
@@ -333,7 +336,8 @@ class NetworkAddEntryScreen : Screen {
                         extras = NetworkDriveExtras(
                             ftp = FtpDriveExtras(
                                 passiveMode = ftpPassiveMode,
-                                ftpsEnabled = ftpFtpsEnabled
+                                ftpsEnabled = ftpFtpsEnabled,
+                                pathEncoding = ftpPathEncoding
                             )
                         )
                     )
@@ -531,7 +535,9 @@ class NetworkAddEntryScreen : Screen {
                             passiveMode = ftpPassiveMode,
                             onPassiveModeChange = { ftpPassiveMode = it },
                             ftpsEnabled = ftpFtpsEnabled,
-                            onFtpsEnabledChange = { ftpFtpsEnabled = it }
+                            onFtpsEnabledChange = { ftpFtpsEnabled = it },
+                            pathEncoding = ftpPathEncoding,
+                            onPathEncodingChange = { ftpPathEncoding = it }
                         )
                     }
 

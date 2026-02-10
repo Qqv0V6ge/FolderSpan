@@ -21,6 +21,9 @@ import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
 import platform.CoreFoundation.CFStringConvertEncodingToNSStringEncoding
 import platform.CoreFoundation.kCFStringEncodingGB_18030_2000
+import platform.CoreFoundation.kCFStringEncodingShiftJIS
+import platform.CoreFoundation.kCFStringEncodingDOSKorean
+import platform.CoreFoundation.kCFStringEncodingWindowsCyrillic
 import platform.curl.CURL_GLOBAL_DEFAULT
 import platform.curl.CURLE_OK
 import platform.curl.CURLOPT_CUSTOMREQUEST
@@ -186,11 +189,12 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         val targetPath = path.trimEnd('/')
         val listingPath = if (targetPath.isBlank()) "" else "$targetPath/"
         val hasNonAsciiPath = listingPath.any { it.code > 0x7F }
+        val preferredMode = network.extras.ftp.pathEncoding.toUrlPathMode()
 
         val primary = fetchListingOnce(
             path = listingPath,
             useMlsd = useMlsd,
-            urlPathMode = UrlPathMode.UTF8_PERCENT,
+            urlPathMode = preferredMode,
             warnOnFailure = !useMlsd && !hasNonAsciiPath
         )
         if (primary.isSuccess) {
@@ -200,36 +204,22 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         var lastResult = primary
         var lastErrorMessage = primary.exceptionOrNull()?.message.orEmpty()
 
-        if (hasNonAsciiPath && shouldRetryWithFallback(lastErrorMessage)) {
-            val gb18030Url = buildUrl(listingPath, urlPathMode = UrlPathMode.GB18030_PERCENT)
-            LogKit.i("FTP 列表重试(GB18030 URL): $gb18030Url")
-            val gb18030Retry = fetchListingOnce(
+        retryUrlPathModes(preferredMode, hasNonAsciiPath).forEach { mode ->
+            if (!shouldRetryWithFallback(lastErrorMessage)) {
+                return@forEach
+            }
+            LogKit.i("FTP 列表重试(${mode.retryLabel()}): ${buildUrl(listingPath, urlPathMode = mode)}")
+            val retried = fetchListingOnce(
                 path = listingPath,
                 useMlsd = useMlsd,
-                urlPathMode = UrlPathMode.GB18030_PERCENT,
+                urlPathMode = mode,
                 warnOnFailure = false
             )
-            if (gb18030Retry.isSuccess) {
-                return gb18030Retry
+            if (retried.isSuccess) {
+                return retried
             }
-            lastResult = gb18030Retry
-            lastErrorMessage = gb18030Retry.exceptionOrNull()?.message.orEmpty()
-        }
-
-        if (hasNonAsciiPath && shouldRetryWithFallback(lastErrorMessage)) {
-            val rawUrl = buildUrl(listingPath, urlPathMode = UrlPathMode.RAW_UNICODE)
-            LogKit.i("FTP 列表重试(原始路径URL): $rawUrl")
-            val rawPathRetry = fetchListingOnce(
-                path = listingPath,
-                useMlsd = useMlsd,
-                urlPathMode = UrlPathMode.RAW_UNICODE,
-                warnOnFailure = false
-            )
-            if (rawPathRetry.isSuccess) {
-                return rawPathRetry
-            }
-            lastResult = rawPathRetry
-            lastErrorMessage = rawPathRetry.exceptionOrNull()?.message.orEmpty()
+            lastResult = retried
+            lastErrorMessage = retried.exceptionOrNull()?.message.orEmpty()
         }
 
         val cwdPath = listingPath.trim('/')
@@ -253,6 +243,63 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         return lastResult
     }
 
+    private fun retryUrlPathModes(preferredMode: UrlPathMode, hasNonAsciiPath: Boolean): List<UrlPathMode> {
+        if (!hasNonAsciiPath) return emptyList()
+        val candidates = when (preferredMode) {
+            UrlPathMode.UTF8_PERCENT -> listOf(
+                UrlPathMode.GB18030_PERCENT,
+                UrlPathMode.SHIFT_JIS_PERCENT,
+                UrlPathMode.CP949_PERCENT,
+                UrlPathMode.WINDOWS_1251_PERCENT,
+                UrlPathMode.RAW_UNICODE
+            )
+
+            UrlPathMode.GB18030_PERCENT,
+            UrlPathMode.SHIFT_JIS_PERCENT,
+            UrlPathMode.CP949_PERCENT,
+            UrlPathMode.WINDOWS_1251_PERCENT -> listOf(
+                UrlPathMode.UTF8_PERCENT,
+                UrlPathMode.RAW_UNICODE
+            )
+
+            UrlPathMode.RAW_UNICODE -> listOf(UrlPathMode.UTF8_PERCENT)
+        }
+        val seen = LinkedHashSet<UrlPathMode>()
+        val ordered = mutableListOf<UrlPathMode>()
+        candidates.forEach { mode ->
+            if (mode != preferredMode && seen.add(mode)) {
+                ordered.add(mode)
+            }
+        }
+        return ordered
+    }
+
+    private fun UrlPathMode.shouldSendUtf8Option(): Boolean {
+        return this == UrlPathMode.UTF8_PERCENT || this == UrlPathMode.RAW_UNICODE
+    }
+
+    private fun UrlPathMode.retryLabel(): String {
+        return when (this) {
+            UrlPathMode.UTF8_PERCENT -> "UTF-8 URL"
+            UrlPathMode.GB18030_PERCENT -> "GB18030 URL"
+            UrlPathMode.SHIFT_JIS_PERCENT -> "Shift_JIS URL"
+            UrlPathMode.CP949_PERCENT -> "CP949 URL"
+            UrlPathMode.WINDOWS_1251_PERCENT -> "Windows-1251 URL"
+            UrlPathMode.RAW_UNICODE -> "原始路径URL"
+        }
+    }
+
+    private fun FtpPathEncoding.toUrlPathMode(): UrlPathMode {
+        return when (this) {
+            FtpPathEncoding.Auto -> UrlPathMode.UTF8_PERCENT
+            FtpPathEncoding.Utf8 -> UrlPathMode.UTF8_PERCENT
+            FtpPathEncoding.Gb18030 -> UrlPathMode.GB18030_PERCENT
+            FtpPathEncoding.ShiftJis -> UrlPathMode.SHIFT_JIS_PERCENT
+            FtpPathEncoding.Cp949 -> UrlPathMode.CP949_PERCENT
+            FtpPathEncoding.Windows1251 -> UrlPathMode.WINDOWS_1251_PERCENT
+        }
+    }
+
     private fun fetchListingOnce(
         path: String,
         useMlsd: Boolean,
@@ -268,7 +315,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 buildUrl(path, urlPathMode = urlPathMode),
                 warnOnFailure = warnOnFailure
             ) { curl ->
-                quoteList = curl_slist_append(quoteList, "*OPTS UTF8 ON")
+                if (urlPathMode.shouldSendUtf8Option()) {
+                    quoteList = curl_slist_append(quoteList, "*OPTS UTF8 ON")
+                }
                 if (quoteList != null) {
                     curl_easy_setopt(curl, CURLOPT_QUOTE, quoteList)
                 }
@@ -304,7 +353,6 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 buildUrl(""),
                 warnOnFailure = warnOnFailure
             ) { curl ->
-                quoteList = curl_slist_append(quoteList, "*OPTS UTF8 ON")
                 path.split('/')
                     .filter { it.isNotEmpty() }
                     .forEach { segment ->
@@ -347,6 +395,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     private enum class UrlPathMode {
         UTF8_PERCENT,
         GB18030_PERCENT,
+        SHIFT_JIS_PERCENT,
+        CP949_PERCENT,
+        WINDOWS_1251_PERCENT,
         RAW_UNICODE,
     }
 
@@ -419,7 +470,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun buildUrl(path: String, urlPathMode: UrlPathMode = UrlPathMode.UTF8_PERCENT): String {
+    private fun buildUrl(path: String, urlPathMode: UrlPathMode = network.extras.ftp.pathEncoding.toUrlPathMode()): String {
         val scheme = if (network.extras.ftp.ftpsEnabled) "ftps" else "ftp"
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 21)
         val port = resolved.port ?: 21
@@ -445,14 +496,30 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             }
 
             val bytes = when {
-                urlPathMode == UrlPathMode.GB18030_PERCENT && ch.code > 0x7F -> {
-                    encodeStringToByteArray(ch.toString(), gb18030Encoding()) ?: ch.toString().encodeToByteArray()
+                ch.code <= 0x7F -> ch.toString().encodeToByteArray()
+                else -> {
+                    val nsEncoding = urlPathMode.toNSStringEncoding()
+                    if (nsEncoding != null) {
+                        encodeStringToByteArray(ch.toString(), nsEncoding) ?: ch.toString().encodeToByteArray()
+                    } else {
+                        ch.toString().encodeToByteArray()
+                    }
                 }
-                else -> ch.toString().encodeToByteArray()
             }
             appendPercentEncoded(builder, bytes)
         }
         return builder.toString()
+    }
+
+    private fun UrlPathMode.toNSStringEncoding(): ULong? {
+        return when (this) {
+            UrlPathMode.UTF8_PERCENT -> null
+            UrlPathMode.GB18030_PERCENT -> gb18030Encoding()
+            UrlPathMode.SHIFT_JIS_PERCENT -> shiftJisEncoding()
+            UrlPathMode.CP949_PERCENT -> cp949Encoding()
+            UrlPathMode.WINDOWS_1251_PERCENT -> windows1251Encoding()
+            UrlPathMode.RAW_UNICODE -> null
+        }
     }
 
     private fun appendPercentEncoded(builder: StringBuilder, bytes: ByteArray) {
@@ -477,6 +544,18 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
 
     private fun gb18030Encoding(): ULong {
         return CFStringConvertEncodingToNSStringEncoding(kCFStringEncodingGB_18030_2000.toUInt())
+    }
+
+    private fun shiftJisEncoding(): ULong {
+        return CFStringConvertEncodingToNSStringEncoding(kCFStringEncodingShiftJIS.toUInt())
+    }
+
+    private fun cp949Encoding(): ULong {
+        return CFStringConvertEncodingToNSStringEncoding(kCFStringEncodingDOSKorean.toUInt())
+    }
+
+    private fun windows1251Encoding(): ULong {
+        return CFStringConvertEncodingToNSStringEncoding(kCFStringEncodingWindowsCyrillic.toUInt())
     }
 
     private fun isUnreservedPathChar(ch: Char): Boolean {

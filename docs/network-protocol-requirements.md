@@ -44,7 +44,7 @@
 任何协议的“额外字段”必须进入 `extras`，禁止新增表字段。
 
 当前拆分结构（示例）：
-- `FtpDriveExtras(passiveMode, ftpsEnabled)`
+- `FtpDriveExtras(passiveMode, ftpsEnabled, pathEncoding)`
 - `SftpDriveExtras(privateKey, knownHosts)`
 - `SmbDriveExtras(share, domain)`
 - `WebDavDriveExtras(authType, token, tokenHeaderName, tokenPrefix, headers)`

@@ -7,6 +7,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import app.filemanager.data.main.network.FtpPathEncoding
+import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
 import app.filemanager.ui.screen.network.NetworkEditSectionTitle
 
 internal fun LazyGridScope.NetworkFtpForm(
@@ -26,7 +28,11 @@ internal fun LazyGridScope.NetworkFtpForm(
     onPassiveModeChange: (Boolean) -> Unit,
     ftpsEnabled: Boolean,
     onFtpsEnabledChange: (Boolean) -> Unit,
+    pathEncoding: FtpPathEncoding,
+    onPathEncodingChange: (FtpPathEncoding) -> Unit,
 ) {
+    val encodingOptions = FtpPathEncoding.entries.map { it.label() }
+
     NetworkStandardForm(
         name = name,
         onNameChange = onNameChange,
@@ -44,6 +50,17 @@ internal fun LazyGridScope.NetworkFtpForm(
 
     item(span = { GridItemSpan(maxLineSpan) }) {
         NetworkEditSectionTitle("FTP 设置")
+    }
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        EditableExposedDropdownMenu(
+            options = encodingOptions,
+            value = pathEncoding.label(),
+            onValueChange = { label -> onPathEncodingChange(ftpPathEncodingFromLabel(label)) },
+            label = { Text("编码") },
+            singleLine = true,
+            readOnly = true,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
         ListItem(
@@ -68,5 +85,25 @@ internal fun LazyGridScope.NetworkFtpForm(
             },
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+private fun FtpPathEncoding.label(): String = when (this) {
+    FtpPathEncoding.Auto -> "Auto (推荐)"
+    FtpPathEncoding.Utf8 -> "UTF-8"
+    FtpPathEncoding.Gb18030 -> "GB18030"
+    FtpPathEncoding.ShiftJis -> "Shift_JIS"
+    FtpPathEncoding.Cp949 -> "CP949"
+    FtpPathEncoding.Windows1251 -> "Windows-1251"
+}
+
+private fun ftpPathEncodingFromLabel(label: String): FtpPathEncoding {
+    return when (label) {
+        "UTF-8" -> FtpPathEncoding.Utf8
+        "GB18030" -> FtpPathEncoding.Gb18030
+        "Shift_JIS" -> FtpPathEncoding.ShiftJis
+        "CP949" -> FtpPathEncoding.Cp949
+        "Windows-1251" -> FtpPathEncoding.Windows1251
+        else -> FtpPathEncoding.Auto
     }
 }

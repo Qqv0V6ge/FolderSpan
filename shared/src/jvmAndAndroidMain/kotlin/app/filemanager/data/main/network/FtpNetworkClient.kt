@@ -14,9 +14,14 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 21)
         val host = resolved.host
         val port = resolved.port ?: 21
-        LogKit.i("FTP 连接: $host:$port passive=${ftpExtras.passiveMode} ftps=${ftpExtras.ftpsEnabled}")
+        val controlEncoding = ftpExtras.pathEncoding.toControlEncoding()
+        val autoDetectUtf8 = ftpExtras.pathEncoding == FtpPathEncoding.Auto
+        LogKit.i(
+            "FTP 连接: $host:$port passive=${ftpExtras.passiveMode} ftps=${ftpExtras.ftpsEnabled} encoding=${ftpExtras.pathEncoding}"
+        )
         return try {
-            client.controlEncoding = "UTF-8"
+            client.controlEncoding = controlEncoding
+            client.autodetectUTF8 = autoDetectUtf8
             client.connect(host, port)
             if (!FTPReply.isPositiveCompletion(client.replyCode)) {
                 throw IllegalStateException(client.replyString)
@@ -196,5 +201,17 @@ private class ProgressOutputStream(
             doneBytes += len
             onProgress(doneBytes, totalBytes)
         }
+    }
+}
+
+
+private fun FtpPathEncoding.toControlEncoding(): String {
+    return when (this) {
+        FtpPathEncoding.Auto -> "UTF-8"
+        FtpPathEncoding.Utf8 -> "UTF-8"
+        FtpPathEncoding.Gb18030 -> "GB18030"
+        FtpPathEncoding.ShiftJis -> "Shift_JIS"
+        FtpPathEncoding.Cp949 -> "CP949"
+        FtpPathEncoding.Windows1251 -> "windows-1251"
     }
 }
