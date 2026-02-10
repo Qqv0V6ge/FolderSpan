@@ -1,5 +1,6 @@
-package app.filemanager.data.main.network
+package app.filemanager.service.network
 
+import app.filemanager.data.main.network.*
 import app.filemanager.PlatformType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.utils.LogKit

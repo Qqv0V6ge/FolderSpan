@@ -1,5 +1,6 @@
-package app.filemanager.data.main.network
+package app.filemanager.service.network
 
+import app.filemanager.data.main.network.*
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import com.hierynomus.msdtyp.AccessMask

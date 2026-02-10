@@ -1,7 +1,8 @@
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
-package app.filemanager.data.main.network
+package app.filemanager.service.network
 
+import app.filemanager.data.main.network.*
 import app.filemanager.data.main.network.Network
 import app.filemanager.utils.IosSecurityScopeStore
 import app.filemanager.utils.LogKit

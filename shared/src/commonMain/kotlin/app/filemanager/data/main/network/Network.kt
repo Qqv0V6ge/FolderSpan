@@ -9,6 +9,8 @@ import app.filemanager.extensions.formatBytes
 import app.filemanager.extensions.formatDuration
 import app.filemanager.extensions.formatPercent
 import app.filemanager.extensions.formatSpeed
+import app.filemanager.service.network.NetworkClientFactory
+import app.filemanager.service.network.NetworkFileEntry
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.utils.FileUtils

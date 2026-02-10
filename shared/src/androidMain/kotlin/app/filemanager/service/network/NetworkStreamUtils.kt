@@ -1,5 +1,6 @@
-package app.filemanager.data.main.network
+package app.filemanager.service.network
 
+import app.filemanager.data.main.network.*
 import java.io.InputStream
 import java.io.OutputStream
 

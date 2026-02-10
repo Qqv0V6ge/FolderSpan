@@ -1,5 +1,6 @@
-package app.filemanager.data.main.network
+package app.filemanager.service.network
 
+import app.filemanager.data.main.network.*
 import app.filemanager.service.http.client.createNoProxyHttpClient
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit

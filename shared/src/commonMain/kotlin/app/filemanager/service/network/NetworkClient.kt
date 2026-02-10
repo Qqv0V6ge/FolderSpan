@@ -1,6 +1,7 @@
-package app.filemanager.data.main.network
+package app.filemanager.service.network
 
 import app.filemanager.exception.NetworkUnsupportedException
+import app.filemanager.data.main.network.Network
 
 // Protocol-level client interface.
 data class NetworkFileEntry(
