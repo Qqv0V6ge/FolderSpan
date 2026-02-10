@@ -427,9 +427,6 @@ kotlin {
         val jsMain = getByName("jsMain")
         val wasmJsMain = getByName("wasmJsMain")
         val iosMain = maybeCreate("iosMain")
-        val jvmAndAndroidMain = maybeCreate("jvmAndAndroidMain").apply {
-            dependsOn(commonMain)
-        }
 //        val iosX64Main = getByName("iosX64Main")
         val iosArm64Main = getByName("iosArm64Main")
         val iosSimulatorArm64Main = getByName("iosSimulatorArm64Main")
@@ -442,10 +439,8 @@ kotlin {
         }
 
         androidMain.dependsOn(nonJvmMain)
-        androidMain.dependsOn(jvmAndAndroidMain)
         androidMain.dependsOn(serverRouteMain)
         jvmMain.dependsOn(serverRouteMain)
-        jvmMain.dependsOn(jvmAndAndroidMain)
         iosMain.dependsOn(nonJvmMain)
         iosMain.dependsOn(serverRouteMain)
         jsMain.dependsOn(nonJvmMain)
@@ -499,13 +494,6 @@ kotlin {
             implementation(libs.material.kolor)
 
         }
-        jvmAndAndroidMain.dependencies {
-            implementation(libs.commons.net)
-            implementation(libs.apache.sshd.core)
-            implementation(libs.apache.sshd.sftp)
-            implementation(libs.bouncycastle.bcprov)
-            implementation(libs.smbj)
-        }
         nonJvmMain.dependencies {
             implementation(libs.webrtc.kmp)
         }
@@ -513,6 +501,11 @@ kotlin {
             implementation(libs.kotlin.test)
         }
         androidMain.dependencies {
+            implementation(libs.commons.net)
+            implementation(libs.apache.sshd.core)
+            implementation(libs.apache.sshd.sftp)
+            implementation(libs.bouncycastle.bcprov)
+            implementation(libs.smbj)
             implementation(libs.androidx.appcompat)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.material3)
@@ -555,6 +548,11 @@ kotlin {
             implementation(npm("crypto-js", "4.2.0"))
         }
         jvmMain.dependencies {
+            implementation(libs.commons.net)
+            implementation(libs.apache.sshd.core)
+            implementation(libs.apache.sshd.sftp)
+            implementation(libs.bouncycastle.bcprov)
+            implementation(libs.smbj)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.cio)

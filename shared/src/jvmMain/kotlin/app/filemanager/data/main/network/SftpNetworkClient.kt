@@ -1,0 +1,239 @@
+package app.filemanager.data.main.network
+
+import app.filemanager.PlatformType
+import app.filemanager.data.main.device.DeviceType
+import app.filemanager.utils.LogKit
+import app.filemanager.utils.NetworkHostUtils
+import org.apache.sshd.client.SshClient
+import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier
+import org.apache.sshd.client.keyverifier.ServerKeyVerifier
+import org.apache.sshd.client.config.hosts.KnownHostEntry
+import org.apache.sshd.common.NamedResource
+import org.apache.sshd.common.config.keys.KeyUtils
+import org.apache.sshd.sftp.client.SftpClient
+import org.apache.sshd.sftp.client.SftpClientFactory
+import org.apache.sshd.common.util.security.SecurityUtils
+import java.io.ByteArrayInputStream
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.security.Security
+import kotlin.time.Instant
+import org.bouncycastle.jce.provider.BouncyCastleProvider
+
+internal class SftpNetworkClient(private val network: Network) : NetworkClient {
+    private fun <T> withClient(block: (SftpClient) -> T): Result<T> {
+        ensureBouncyCastleProvider()
+        var client: SshClient? = null
+        var session: org.apache.sshd.client.session.ClientSession? = null
+        var sftp: SftpClient? = null
+        val resolved = NetworkHostUtils.resolveHostPort(network.host, 22)
+        val host = resolved.host
+        val port = resolved.port ?: 22
+        val sftpExtras = network.extras.sftp
+        val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
+        val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
+        LogKit.i("SFTP 连接: $host:$port user=${network.username} auth=$authHint $knownHostsHint")
+        return try {
+            client = SshClient.setUpDefaultClient()
+            client.start()
+            if (sftpExtras.knownHosts.isNotBlank()) {
+                val entries = loadKnownHostEntries(sftpExtras.knownHosts)
+                if (entries.isNotEmpty()) {
+                    client.serverKeyVerifier = buildKnownHostsVerifier(entries, host, port)
+                } else {
+                    LogKit.w("SFTP known_hosts 解析失败，回退为接受所有主机")
+                    client.serverKeyVerifier = AcceptAllServerKeyVerifier.INSTANCE
+                }
+            } else {
+                client.serverKeyVerifier = AcceptAllServerKeyVerifier.INSTANCE
+            }
+            session = client.connect(network.username, host, port)
+                .verify(10_000)
+                .session
+
+            if (sftpExtras.privateKey.isNotBlank()) {
+                val keyPairs = loadPrivateKeyPairs(sftpExtras.privateKey, session)
+                keyPairs.forEach { keyPair ->
+                    session!!.addPublicKeyIdentity(keyPair)
+                }
+            } else {
+                session!!.addPasswordIdentity(network.password)
+            }
+
+            session!!.auth().verify(10_000)
+            sftp = SftpClientFactory.instance().createSftpClient(session)
+            LogKit.i("SFTP 已连接: $host:$port")
+            Result.success(block(sftp!!))
+        } catch (e: ExceptionInInitializerError) {
+            LogKit.w("SFTP 初始化失败: ${e.cause?.message ?: e.message}", e)
+            Result.failure(e)
+        } catch (e: Exception) {
+            LogKit.w("SFTP 操作失败: ${e.message}", e)
+            Result.failure(e)
+        } finally {
+            runCatching { sftp?.close() }
+            runCatching { session?.close() }
+            runCatching { client?.stop() }
+        }
+    }
+
+    private fun ensureBouncyCastleProvider() {
+        if (PlatformType != DeviceType.Android) return
+        val existing = Security.getProvider(BouncyCastleProvider.PROVIDER_NAME)
+        if (existing != null && existing.javaClass.name == BouncyCastleProvider::class.java.name) {
+            return
+        }
+        runCatching { Security.removeProvider(BouncyCastleProvider.PROVIDER_NAME) }
+        runCatching {
+            Security.insertProviderAt(BouncyCastleProvider(), 1)
+        }.onFailure { error ->
+            LogKit.w("SFTP 注入 BouncyCastle 失败: ${error.message}", error)
+        }
+    }
+
+    override suspend fun list(
+        path: String,
+        requestId: String?,
+        batchId: String?
+    ): Result<List<NetworkFileEntry>> {
+        return withClient { client ->
+            val target = normalizePath(path)
+            val entries = client.readDir(target)
+                .filterNot { entry -> entry.filename == "." || entry.filename == ".." }
+                .map { entry ->
+                    val attrs = entry.attributes
+                    val modified = parseFileTime(attrs.modifyTime)
+                    NetworkFileEntry(
+                        name = entry.filename,
+                        path = joinPath(target, entry.filename),
+                        isDirectory = attrs.isDirectory,
+                        size = if (attrs.isDirectory) -1L else attrs.size,
+                        createdDate = modified,
+                        updatedDate = modified,
+                        isHidden = entry.filename.startsWith(".")
+                    )
+                }
+            LogKit.i("SFTP 列表: $target count=${entries.size}")
+            entries
+        }
+    }
+
+    override suspend fun download(
+        remotePath: String,
+        localPath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit
+    ): Result<Boolean> {
+        return withClient { client ->
+            client.read(normalizePath(remotePath)).use { input ->
+                FileOutputStream(localPath).use { output ->
+                    copyStreamWithProgress(input, output, size, onProgress)
+                }
+            }
+            true
+        }
+    }
+
+    override suspend fun upload(
+        localPath: String,
+        remotePath: String,
+        size: Long,
+        onProgress: (Long, Long) -> Unit
+    ): Result<Boolean> {
+        return withClient { client ->
+            client.write(normalizePath(remotePath)).use { output ->
+                FileInputStream(localPath).use { input ->
+                    copyStreamWithProgress(input, output, size, onProgress)
+                }
+            }
+            true
+        }
+    }
+
+    override suspend fun rename(path: String, newPath: String): Result<Boolean> {
+        return withClient { client ->
+            client.rename(normalizePath(path), normalizePath(newPath))
+            true
+        }
+    }
+
+    override suspend fun delete(path: String, isDirectory: Boolean): Result<Boolean> {
+        return withClient { client ->
+            if (isDirectory) {
+                client.rmdir(normalizePath(path))
+            } else {
+                client.remove(normalizePath(path))
+            }
+            true
+        }
+    }
+
+    override suspend fun createFolder(path: String): Result<Boolean> {
+        return withClient { client ->
+            client.mkdir(normalizePath(path))
+            true
+        }
+    }
+
+    override suspend fun createFile(path: String): Result<Boolean> {
+        return withClient { client ->
+            client.write(normalizePath(path)).use { }
+            true
+        }
+    }
+
+    private fun normalizePath(path: String): String {
+        if (path.isBlank()) return network.pathSeparator
+        return path.replace("\\", "/")
+    }
+
+    private fun joinPath(base: String, name: String): String {
+        val normalized = if (base.endsWith("/")) base else "$base/"
+        return normalized + name
+    }
+
+    private fun loadKnownHostEntries(knownHosts: String): List<KnownHostEntry> {
+        val content = knownHosts.trim()
+        if (content.isBlank()) return emptyList()
+        return runCatching {
+            ByteArrayInputStream(content.toByteArray())
+                .use { KnownHostEntry.readKnownHostEntries(it, true) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun buildKnownHostsVerifier(
+        entries: List<KnownHostEntry>,
+        host: String,
+        port: Int
+    ): ServerKeyVerifier {
+        return ServerKeyVerifier { session, _, key ->
+            val matching = entries.filter { entry -> entry.isHostMatch(host, port) }
+            if (matching.isEmpty()) {
+                return@ServerKeyVerifier true
+            }
+            matching.any { entry ->
+                val keyEntry = entry.keyEntry ?: return@any false
+                val resolved = runCatching { keyEntry.resolvePublicKey(session, null) }.getOrNull()
+                resolved != null && KeyUtils.compareKeys(resolved, key)
+            }
+        }
+    }
+
+    private fun loadPrivateKeyPairs(
+        privateKey: String,
+        session: org.apache.sshd.client.session.ClientSession?
+    ): Iterable<java.security.KeyPair> {
+        val content = privateKey.trim()
+        if (content.isBlank()) return emptyList()
+        val resource = NamedResource.ofName("sftp-private-key")
+        return ByteArrayInputStream(content.toByteArray())
+            .use { SecurityUtils.loadKeyPairIdentities(session, resource, it, null) }
+    }
+
+    private fun parseFileTime(fileTime: Any?): Long {
+        if (fileTime == null) return 0L
+        val text = fileTime.toString().trim()
+        if (text.isEmpty()) return 0L
+        return runCatching { Instant.parse(text).toEpochMilliseconds() }.getOrDefault(0L)
+    }
+}

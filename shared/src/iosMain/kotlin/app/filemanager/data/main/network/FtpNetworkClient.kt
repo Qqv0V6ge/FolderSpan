@@ -228,6 +228,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             val cwdRetry = fetchListingViaCwd(
                 path = cwdPath,
                 useMlsd = useMlsd,
+                urlPathMode = preferredMode,
                 warnOnFailure = false
             )
             if (cwdRetry.isSuccess) {
@@ -245,33 +246,15 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
 
     private fun retryUrlPathModes(preferredMode: UrlPathMode, hasNonAsciiPath: Boolean): List<UrlPathMode> {
         if (!hasNonAsciiPath) return emptyList()
-        val candidates = when (preferredMode) {
-            UrlPathMode.UTF8_PERCENT -> listOf(
-                UrlPathMode.GB18030_PERCENT,
-                UrlPathMode.SHIFT_JIS_PERCENT,
-                UrlPathMode.CP949_PERCENT,
-                UrlPathMode.WINDOWS_1251_PERCENT,
-                UrlPathMode.RAW_UNICODE
-            )
-
+        val allModes = listOf(
+            UrlPathMode.UTF8_PERCENT,
             UrlPathMode.GB18030_PERCENT,
             UrlPathMode.SHIFT_JIS_PERCENT,
             UrlPathMode.CP949_PERCENT,
-            UrlPathMode.WINDOWS_1251_PERCENT -> listOf(
-                UrlPathMode.UTF8_PERCENT,
-                UrlPathMode.RAW_UNICODE
-            )
-
-            UrlPathMode.RAW_UNICODE -> listOf(UrlPathMode.UTF8_PERCENT)
-        }
-        val seen = LinkedHashSet<UrlPathMode>()
-        val ordered = mutableListOf<UrlPathMode>()
-        candidates.forEach { mode ->
-            if (mode != preferredMode && seen.add(mode)) {
-                ordered.add(mode)
-            }
-        }
-        return ordered
+            UrlPathMode.WINDOWS_1251_PERCENT,
+            UrlPathMode.RAW_UNICODE
+        )
+        return allModes.filter { it != preferredMode }
     }
 
     private fun UrlPathMode.shouldSendUtf8Option(): Boolean {
@@ -306,7 +289,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         urlPathMode: UrlPathMode,
         warnOnFailure: Boolean
     ): Result<String> {
-        val buffer = CurlBuffer()
+        val buffer = CurlBuffer(listingDecodeEncodings(urlPathMode))
         val ref = StableRef.create(buffer)
         var quoteList: CPointer<curl_slist>? = null
         return try {
@@ -343,8 +326,13 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun fetchListingViaCwd(path: String, useMlsd: Boolean, warnOnFailure: Boolean): Result<String> {
-        val buffer = CurlBuffer()
+    private fun fetchListingViaCwd(
+        path: String,
+        useMlsd: Boolean,
+        urlPathMode: UrlPathMode,
+        warnOnFailure: Boolean
+    ): Result<String> {
+        val buffer = CurlBuffer(listingDecodeEncodings(urlPathMode))
         val ref = StableRef.create(buffer)
         var quoteList: CPointer<curl_slist>? = null
         return try {
@@ -353,7 +341,11 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 buildUrl(""),
                 warnOnFailure = warnOnFailure
             ) { curl ->
+                if (urlPathMode.shouldSendUtf8Option()) {
+                    quoteList = curl_slist_append(quoteList, "*OPTS UTF8 ON")
+                }
                 path.split('/')
+                    .map { decodePercentEncodedSegment(it) }
                     .filter { it.isNotEmpty() }
                     .forEach { segment ->
                         quoteList = curl_slist_append(quoteList, "CWD $segment")
@@ -384,12 +376,20 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     }
 
     private fun shouldRetryWithFallback(message: String): Boolean {
+        if (message.isBlank()) return true
         val lower = message.lowercase()
-        return lower.contains("access denied") ||
-            lower.contains("remote file not found") ||
-            lower.contains("could not retrieve") ||
-            lower.contains("retr failed") ||
-            lower.contains("quote command returned error")
+        val nonRetryable = listOf(
+            "authentication failed",
+            "login denied",
+            "not logged in",
+            "failed to connect",
+            "couldn't connect",
+            "operation timed out",
+            "timeout was reached",
+            "could not resolve host",
+            "ssl connect error"
+        )
+        return nonRetryable.none { lower.contains(it) }
     }
 
     private enum class UrlPathMode {
@@ -519,6 +519,62 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
             UrlPathMode.CP949_PERCENT -> cp949Encoding()
             UrlPathMode.WINDOWS_1251_PERCENT -> windows1251Encoding()
             UrlPathMode.RAW_UNICODE -> null
+        }
+    }
+
+    private fun listingDecodeEncodings(urlPathMode: UrlPathMode): List<ULong> {
+        val ordered = LinkedHashSet<ULong>()
+        val preferred = when (urlPathMode) {
+            UrlPathMode.UTF8_PERCENT,
+            UrlPathMode.RAW_UNICODE -> NSUTF8StringEncoding
+
+            UrlPathMode.GB18030_PERCENT -> gb18030Encoding()
+            UrlPathMode.SHIFT_JIS_PERCENT -> shiftJisEncoding()
+            UrlPathMode.CP949_PERCENT -> cp949Encoding()
+            UrlPathMode.WINDOWS_1251_PERCENT -> windows1251Encoding()
+        }
+        ordered.add(preferred)
+        ordered.add(NSUTF8StringEncoding)
+        ordered.add(gb18030Encoding())
+        ordered.add(shiftJisEncoding())
+        ordered.add(cp949Encoding())
+        ordered.add(windows1251Encoding())
+        return ordered.toList()
+    }
+
+    private fun decodePercentEncodedSegment(segment: String): String {
+        if (!segment.contains('%')) return segment
+        return runCatching { decodePercentEncodedUtf8(segment) }
+            .getOrDefault(segment)
+    }
+
+    private fun decodePercentEncodedUtf8(value: String): String {
+        if (value.isEmpty()) return ""
+        val bytes = mutableListOf<Byte>()
+        var index = 0
+        while (index < value.length) {
+            val current = value[index]
+            if (current == '%' && index + 2 < value.length) {
+                val high = hexValue(value[index + 1])
+                val low = hexValue(value[index + 2])
+                if (high >= 0 && low >= 0) {
+                    bytes.add(((high shl 4) or low).toByte())
+                    index += 3
+                    continue
+                }
+            }
+            current.toString().encodeToByteArray().forEach { bytes.add(it) }
+            index++
+        }
+        return ByteArray(bytes.size) { idx -> bytes[idx] }.decodeToString()
+    }
+
+    private fun hexValue(ch: Char): Int {
+        return when (ch) {
+            in '0'..'9' -> ch.code - '0'.code
+            in 'a'..'f' -> 10 + (ch.code - 'a'.code)
+            in 'A'..'F' -> 10 + (ch.code - 'A'.code)
+            else -> -1
         }
     }
 
@@ -794,7 +850,9 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     }
 }
 
-private class CurlBuffer {
+private class CurlBuffer(
+    private val preferredEncodings: List<ULong> = listOf(NSUTF8StringEncoding)
+) {
     private var data = ByteArray(0)
 
     fun append(chunk: ByteArray) {
@@ -806,23 +864,22 @@ private class CurlBuffer {
     }
 
     fun asString(): String {
-        val utf8 = data.decodeWithEncoding(NSUTF8StringEncoding)
-        val gb18030Encoding = CFStringConvertEncodingToNSStringEncoding(kCFStringEncodingGB_18030_2000.toUInt())
-        val gb18030 = data.decodeWithEncoding(gb18030Encoding)
+        if (data.isEmpty()) return ""
+        val candidates = preferredEncodings
+            .mapNotNull { encoding ->
+                data.decodeWithEncoding(encoding)?.let { decoded -> encoding to decoded }
+            }
 
-        if (utf8 != null && !utf8.contains(REPLACEMENT_CHAR)) {
-            return utf8
-        }
-        if (gb18030 != null && !gb18030.contains(REPLACEMENT_CHAR)) {
-            return gb18030
+        if (candidates.isEmpty()) {
+            return data.decodeToString()
         }
 
-        return when {
-            gb18030 != null && utf8 != null -> if (replacementCount(gb18030) <= replacementCount(utf8)) gb18030 else utf8
-            gb18030 != null -> gb18030
-            utf8 != null -> utf8
-            else -> data.decodeToString()
-        }
+        candidates.firstOrNull { (_, decoded) -> !decoded.contains(REPLACEMENT_CHAR) }
+            ?.let { (_, decoded) -> return decoded }
+
+        return candidates.minByOrNull { (_, decoded) -> replacementCount(decoded) }
+            ?.second
+            ?: data.decodeToString()
     }
 
     private fun ByteArray.decodeWithEncoding(encoding: ULong): String? {
