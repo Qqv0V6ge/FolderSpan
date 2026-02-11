@@ -2,11 +2,13 @@ package app.filemanager.ui.components.drawer
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.http.server.SocketClientIPEnum
@@ -17,6 +19,7 @@ import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.file.filter.FileFilterScreen
 import app.filemanager.ui.screen.file.share.FileShareSettingsScreen
 import app.filemanager.ui.screen.main.NotificationScreen
+import app.filemanager.ui.screen.main.ToolboxScreen
 import app.filemanager.ui.screen.settings.SettingsScreen
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.*
@@ -72,17 +75,17 @@ fun AppDrawer() {
         )
         HorizontalDivider()
         LazyColumn {
-//            item {
-//                AppDrawerHeader("工具箱", actions = {
-//                    Icon(
-//                        Icons.Default.ChevronRight,
-//                        null,
-//                        Modifier.clip(RoundedCornerShape(25.dp))
-//                            .clickable { }
-//                    )
-//                })
-//                Spacer(Modifier.height(12.dp))
-//            }
+            item {
+                NavigationDrawerItem(
+                    icon = { Icon(Icons.Default.Build, contentDescription = null) },
+                    label = { Text("工具箱") },
+                    selected = false,
+                    shape = RoundedCornerShape(0.dp),
+                    onClick = { mainState.pushScreen(ToolboxScreen()) },
+                    badge = { Icon(Icons.Default.ChevronRight, contentDescription = null) }
+                )
+            }
+            item { HorizontalDivider() }
             if (taskState.tasks.isNotEmpty()) {
                 item { AppDrawerTask() }
                 item { HorizontalDivider() }
@@ -95,7 +98,6 @@ fun AppDrawer() {
             item { AppDrawerFileShare() }
             item { AppDrawerShare() }
             item { AppDrawerNetwork() }
-            item { AppDrawerSync() }
         }
     }
 
