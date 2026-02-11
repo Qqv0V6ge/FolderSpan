@@ -1,5 +1,6 @@
 package app.filemanager.service
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -17,11 +18,11 @@ import app.filemanager.service.http.server.startFileShareService
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
+@SuppressLint("NewApi")
 class BackgroundService : Service() {
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.IO + serviceJob)
@@ -172,6 +173,7 @@ class BackgroundService : Service() {
             val wifiMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 WifiManager.WIFI_MODE_FULL_LOW_LATENCY
             } else {
+                @Suppress("DEPRECATION")
                 WifiManager.WIFI_MODE_FULL
             }
             wifiLock = wifiManager.createWifiLock(

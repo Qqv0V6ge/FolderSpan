@@ -1,13 +1,16 @@
 package app.filemanager.share
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import app.filemanager.androidContext
 import java.io.File
 import java.util.Locale
 
+@SuppressLint("NewApi")
 actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
     if (items.isEmpty()) return false
 
@@ -19,7 +22,7 @@ actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
         val path = item.path.trim()
         if (path.isBlank()) continue
         val uri = if (path.startsWith("content://")) {
-            Uri.parse(path)
+            path.toUri()
         } else {
             val file = File(path)
             if (!file.exists()) continue

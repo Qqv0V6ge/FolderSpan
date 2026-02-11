@@ -1,4 +1,4 @@
-package app.filemanager.widget
+package app.filemanager.widget.device
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -18,6 +18,8 @@ import app.filemanager.ui.theme.WidgetThemeRepository
 import app.filemanager.ui.theme.WidgetThemeSnapshot
 import app.filemanager.ui.theme.WidgetTypographySnapshot
 import app.filemanager.ui.theme.toSerializable
+import app.filemanager.widget.DeviceWidgetSnapshotRepository
+import app.filemanager.widget.toWidgetSnapshotDevice
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.compose.koinInject

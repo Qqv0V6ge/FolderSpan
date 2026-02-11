@@ -42,7 +42,7 @@ class PermissionController(
             if (isGranted) {
                 backgroundServiceStarter()
             } else {
-                Toast.makeText(activity, "需要通知权限以保持后台运行", Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, "建议开启通知权限以显示后台运行状态", Toast.LENGTH_LONG).show()
                 // 即使没有通知权限也尝试启动服务
                 backgroundServiceStarter()
             }
@@ -86,7 +86,7 @@ class PermissionController(
                 }
 
                 activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) -> {
-                    Toast.makeText(activity, "需要通知权限以显示后台运行状态", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, "建议开启通知权限以显示后台运行状态", Toast.LENGTH_LONG).show()
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
 
@@ -108,6 +108,9 @@ class PermissionController(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.READ_MEDIA_IMAGES)
                 add(Manifest.permission.READ_MEDIA_VIDEO)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+                }
                 add(Manifest.permission.READ_MEDIA_AUDIO)
             } else {
                 add(PERMISSION_READ_EXTERNAL_STORAGE)

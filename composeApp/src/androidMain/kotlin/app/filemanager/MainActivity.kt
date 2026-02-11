@@ -26,7 +26,7 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.PathUtils
 import app.filemanager.widget.DeviceWidgetCommandExecutor
-import app.filemanager.widget.DeviceWidgetSupport
+import app.filemanager.widget.device.DeviceWidgetSupport
 import app.filemanager.widget.parseDeviceWidgetCommand
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier

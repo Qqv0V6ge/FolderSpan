@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          xmlns:tools="http://schemas.android.com/tools">
 
 	<queries>
 		<intent>
@@ -17,16 +18,19 @@
 			android:maxSdkVersion="32"/>
 	<uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
 	<uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+	<uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
 	<uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
-	<uses-permission
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission
 			android:name="android.permission.WRITE_EXTERNAL_STORAGE"
 			android:maxSdkVersion="29"/>
-	<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+	<uses-permission
+			android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+			tools:ignore="ScopedStorage"/>
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
 	<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
 	<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 	<uses-permission android:name="android.permission.WAKE_LOCK"/>
-	<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
 	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 
 	<application
@@ -110,7 +114,7 @@
 				android:foregroundServiceType="dataSync"/>
 
 		<receiver
-				android:name=".widget.DeviceGlanceWidgetReceiver"
+				android:name=".widget.device.DeviceGlanceWidgetReceiver"
 				android:enabled="true"
 				android:exported="false">
 			<intent-filter>

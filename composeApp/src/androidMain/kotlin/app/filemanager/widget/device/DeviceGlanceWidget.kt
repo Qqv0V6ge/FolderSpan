@@ -1,4 +1,4 @@
-package app.filemanager.widget
+package app.filemanager.widget.device
 
 import android.content.Context
 import android.content.Intent
@@ -55,6 +55,11 @@ import app.filemanager.ui.theme.WidgetThemeRepository
 import app.filemanager.ui.theme.WidgetThemeSnapshot
 import app.filemanager.ui.theme.toColorScheme
 import androidx.glance.material3.ColorProviders as Material3ColorProviders
+import androidx.core.content.edit
+import androidx.glance.action.Action
+import app.filemanager.widget.DeviceWidgetConstants
+import app.filemanager.widget.DeviceWidgetLinks
+import app.filemanager.widget.DeviceWidgetSnapshotRepository
 
 private enum class DeviceWidgetTab(val id: Int) {
     Connected(0),
@@ -110,9 +115,9 @@ private fun readSelectedTab(context: Context, snapshot: WidgetSnapshot?): Int {
 
 private fun writeSelectedTab(context: Context, tabId: Int) {
     widgetPrefs(context)
-        .edit()
-        .putInt(DeviceWidgetConstants.SELECTED_TAB_STORAGE_KEY, DeviceWidgetTab.fromId(tabId).id)
-        .apply()
+        .edit {
+            putInt(DeviceWidgetConstants.SELECTED_TAB_STORAGE_KEY, DeviceWidgetTab.fromId(tabId).id)
+        }
 }
 
 @Keep
@@ -281,7 +286,7 @@ private fun SegmentedTabs(
 private fun TabChip(
     label: String,
     selected: Boolean,
-    onClick: androidx.glance.action.Action,
+    onClick: Action,
     typography: DeviceWidgetTypography,
     modifier: GlanceModifier
 ) {

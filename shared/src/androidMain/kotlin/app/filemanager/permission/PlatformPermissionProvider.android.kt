@@ -58,24 +58,22 @@ actual object PlatformPermissionProvider {
                 )
             )
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            add(
-                PlatformPermission(
-                    PermissionIds.BatteryOptimization,
-                    PermissionAction.Request,
-                    title = "电池优化",
-                    description = "允许忽略电池优化以保持后台稳定运行"
-                )
+        add(
+            PlatformPermission(
+                PermissionIds.BatteryOptimization,
+                PermissionAction.OpenSettings,
+                title = "电池优化设置",
+                description = "可在系统设置中关闭电池优化，以提升后台任务稳定性（可选）"
             )
-            add(
-                PlatformPermission(
-                    PermissionIds.Shizuku,
-                    PermissionAction.Request,
-                    title = "Shizuku 权限",
-                    description = "用于通过 Shizuku 执行受限的文件管理操作"
-                )
+        )
+        add(
+            PlatformPermission(
+                PermissionIds.Shizuku,
+                PermissionAction.Request,
+                title = "Shizuku 权限",
+                description = "用于通过 Shizuku 执行受限的文件管理操作"
             )
-        }
+        )
     }
 
     actual suspend fun status(permission: PlatformPermission): PermissionStatus {
@@ -146,10 +144,6 @@ actual object PlatformPermissionProvider {
 }
 
 private fun requestShizukuPermission(onResult: (PermissionStatus) -> Unit) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-        onResult(PermissionStatus.Unsupported)
-        return
-    }
     CoroutineScope(Dispatchers.Main).launch {
         runCatching { ShizukuManager.requestPermission() }
         onResult(shizukuStatus())
@@ -232,26 +226,13 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
     }
 
     fun requestBatteryOptimization(onResult: () -> Unit) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            onResult()
-            return
-        }
         val powerManager = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
         if (powerManager.isIgnoringBatteryOptimizations(activity.packageName)) {
             onResult()
             return
         }
-        val packageUri = Uri.parse("package:${activity.packageName}")
-        val requestIntent = Intent(
-            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            packageUri
-        )
-        val fallbackIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        val intentToLaunch = when {
-            requestIntent.resolveActivity(activity.packageManager) != null -> requestIntent
-            fallbackIntent.resolveActivity(activity.packageManager) != null -> fallbackIntent
-            else -> null
-        }
+        val intentToLaunch = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            .takeIf { item ->  item.resolveActivity(activity.packageManager) != null }
         if (intentToLaunch == null) {
             onResult()
             return
@@ -279,6 +260,9 @@ private fun buildStoragePermissions(): Array<String> = buildList {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         add(Manifest.permission.READ_MEDIA_IMAGES)
         add(Manifest.permission.READ_MEDIA_VIDEO)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            add(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        }
         add(Manifest.permission.READ_MEDIA_AUDIO)
     } else {
         add(PERMISSION_READ_EXTERNAL_STORAGE)
@@ -323,9 +307,6 @@ private fun notificationSettingsIntent(context: Context): Intent {
 }
 
 private fun batteryOptimizationSettingsIntent(context: Context): Intent {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-        return appDetailsIntent(context)
-    }
     val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
     return if (intent.resolveActivity(context.packageManager) != null) {
         intent
@@ -364,9 +345,6 @@ private fun allFilesStatus(): PermissionStatus {
 }
 
 private fun batteryOptimizationStatus(context: Context): PermissionStatus {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-        return PermissionStatus.Unsupported
-    }
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     return if (powerManager.isIgnoringBatteryOptimizations(context.packageName)) {
         PermissionStatus.Granted
