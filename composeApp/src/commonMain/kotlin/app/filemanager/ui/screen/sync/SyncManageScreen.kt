@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -31,8 +30,6 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -41,6 +38,8 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
@@ -475,8 +474,9 @@ private fun SyncTaskCard(
     onDelete: () -> Unit,
 ) {
     val statusText = statusLabel(task.lastStatus)
+    val showStatus = task.lastStatus != SyncRunStatus.Idle
     val scheduleText = when (task.scheduleType) {
-        SyncScheduleType.Manual -> "手动"
+        SyncScheduleType.Manual -> null
         SyncScheduleType.Interval -> "每 ${task.intervalMinutes} 分钟"
     }
     val sourceLabel = endpointText(task.sourceType.name, task.sourceRef, task.sourcePath)
@@ -496,159 +496,155 @@ private fun SyncTaskCard(
         -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Card(
+    ListItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = if (selectionMode) onSelectionToggle else onClick),
-        colors = CardDefaults.cardColors(
+        colors = ListItemDefaults.colors(
             containerColor = if (isSelected) {
                 MaterialTheme.colorScheme.secondaryContainer
             } else {
                 MaterialTheme.colorScheme.surface
+            },
+            supportingColor = if (isSelected) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
             }
         ),
-        shape = RoundedCornerShape(0.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (selectionMode) {
-                    Icon(
-                        imageVector = if (isSelected) {
-                            Icons.Default.CheckCircle
-                        } else {
-                            Icons.Default.RadioButtonUnchecked
-                        },
-                        contentDescription = if (isSelected) "取消选择" else "选择任务",
-                        tint = if (isSelected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier
-                            .size(20.dp)
-                            .clickable(onClick = onSelectionToggle)
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = task.name.ifBlank { "未命名同步" },
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "$sourceLabel → $targetLabel",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = statusTint,
-                    maxLines = 1,
+        leadingContent = if (selectionMode) {
+            {
+                Icon(
+                    imageVector = if (isSelected) {
+                        Icons.Default.CheckCircle
+                    } else {
+                        Icons.Default.RadioButtonUnchecked
+                    },
+                    contentDescription = if (isSelected) "取消选择" else "选择任务",
+                    tint = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clickable(onClick = onSelectionToggle)
                 )
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        } else {
+            null
+        },
+        headlineContent = {
+            Text(
+                text = task.name.ifBlank { "未命名同步" },
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        overlineContent = if (showStatus || scheduleText != null) {
+            {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(Icons.Default.Schedule, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Text(
-                        text = scheduleText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (showStatus) {
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusTint,
+                            maxLines = 1,
+                        )
+                    }
+                    if (scheduleText != null) {
+                        Text(
+                            text = scheduleText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
                 }
-
-                if (!selectionMode) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        FilledTonalIconButton(onClick = onRun) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "立即执行")
+            }
+        } else {
+            null
+        },
+        supportingContent = {
+            Text(
+                text = "$sourceLabel → $targetLabel",
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        trailingContent = {
+            if (!selectionMode) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FilledTonalIconButton(onClick = onRun) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "立即执行")
+                    }
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
                         }
-                        Box {
-                            IconButton(onClick = { menuExpanded = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
-                            }
-                            DropdownMenu(
-                                expanded = menuExpanded,
-                                onDismissRequest = { menuExpanded = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("详情") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onViewDetail()
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("编辑") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onEdit()
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(if (task.enabled) "暂停" else "启用") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onToggle()
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (task.enabled) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                            contentDescription = null
-                                        )
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("复制") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onDuplicate()
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("删除") },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onDelete()
-                                    },
-                                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
-                                )
-                            }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("详情") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onViewDetail()
+                                },
+                                leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("编辑") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEdit()
+                                },
+                                leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (task.enabled) "暂停" else "启用") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onToggle()
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        if (task.enabled) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                        contentDescription = null
+                                    )
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("复制") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDuplicate()
+                                },
+                                leadingIcon = { Icon(Icons.Default.ContentCopy, contentDescription = null) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("删除") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                },
+                                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) }
+                            )
                         }
                     }
                 }
             }
         }
-    }
+    )
 }
 
 @Composable
