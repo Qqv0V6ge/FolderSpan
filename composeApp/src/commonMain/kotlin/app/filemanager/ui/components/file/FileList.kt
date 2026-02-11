@@ -19,9 +19,10 @@ import app.filemanager.data.file.FileFilterSort
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
-import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
+import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.*
 import app.filemanager.ui.components.appbar.PathSwitch
@@ -33,10 +34,30 @@ import app.filemanager.utils.PathUtils
 import app.filemanager.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
+private fun splitPathSegments(path: String): List<String> {
+    return path
+        .split('/', '\\')
+        .map { item -> item.trim() }
+        .filter { item -> item.isNotEmpty() }
+}
+
+private fun buildSelectorPath(base: String, segments: List<String>, separator: String): String {
+    val normalizedBase = when {
+        base.isBlank() -> separator
+        base.endsWith(separator) -> base
+        else -> base + separator
+    }
+    if (segments.isEmpty()) {
+        return normalizedBase.removeSuffix(separator).ifBlank { separator }
+    }
+    return normalizedBase + segments.joinToString(separator)
+}
+
 /**
  * 文件选择器组件，用于浏览和选择文件/文件夹
  *
- * @param deskType 磁盘类型，可以是本地磁盘(Local)或设备磁盘(Device)
+ * @param deskType 磁盘类型，可以是本地磁盘(Local)、设备磁盘(Device)或网络磁盘(Network)
  * @param openPath 初始打开的路径
  * @param defaultCheckedFiles 默认选中的文件列表
  * @param onFilesSelected 文件选择回调函数，返回当前选中的文件列表
@@ -111,27 +132,16 @@ fun FileSelector(
     val scope = rememberCoroutineScope()
 
     val fileFilterState = koinInject<FileFilterState>()
+    val pathSeparator = remember(deskType.pathSeparator) {
+        deskType.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
+    }
 
     val rootFileInfos = mutableStateListOf<PathInfo>()
     var rootPath by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        rootFileInfos.clear()
-
-        if (deskType is Local) {
-            rootFileInfos.addAll(PathUtils.getRootPaths().getOrDefault(listOf()))
-        }
-        if (deskType is Device) {
-            rootFileInfos.addAll(deskType.paths.getRootPaths().getOrDefault(listOf()))
-        }
-
-        if (rootFileInfos.isNotEmpty()) {
-            rootPath = rootFileInfos.first().path
-        }
-    }
-
     // 当前路径
-    var path by remember { mutableStateOf(openPath) }
+    var path by remember(openPath, pathSeparator) {
+        mutableStateOf(openPath.ifBlank { pathSeparator })
+    }
     // 当前路径下的文件列表
     var files by remember { mutableStateOf<List<FileSimpleInfo>>(emptyList()) }
     // 加载状态
@@ -142,9 +152,38 @@ fun FileSelector(
     val checkedFiles = mutableStateListOf<FileSimpleInfo>().apply {
         addAll(defaultCheckedFiles)
     }
-    // 路径分解后的分段列表
-    val paths = mutableStateListOf<String>()
-    paths.addAll(path.parsePath())
+
+    LaunchedEffect(deskType, pathSeparator) {
+        rootFileInfos.clear()
+
+        when (deskType) {
+            is Local -> rootFileInfos.addAll(PathUtils.getRootPaths().getOrDefault(listOf()))
+            is Device -> rootFileInfos.addAll(deskType.paths.getRootPaths().getOrDefault(listOf()))
+            is NetworkAccess -> rootFileInfos.addAll(deskType.getRootPaths())
+        }
+
+        rootPath = rootFileInfos.firstOrNull()?.path?.ifBlank { pathSeparator } ?: pathSeparator
+        if (path.isBlank()) {
+            path = rootPath
+        }
+    }
+
+    val rootSegments = remember(rootPath, pathSeparator) {
+        splitPathSegments(rootPath)
+    }
+    val allSegments = remember(path, pathSeparator) {
+        splitPathSegments(path)
+    }
+    val paths = remember(rootSegments, allSegments) {
+        if (
+            allSegments.size >= rootSegments.size &&
+            allSegments.take(rootSegments.size) == rootSegments
+        ) {
+            allSegments.drop(rootSegments.size)
+        } else {
+            allSegments
+        }
+    }
 
     // 是否隐藏文件
     var isHideFile by remember { mutableStateOf(false) }
@@ -163,39 +202,49 @@ fun FileSelector(
      * 5. 根据结果更新状态
      */
     suspend fun loadFilesFromPath() {
-        // 更新路径分段
-        paths.clear()
-        paths.addAll(path.parsePath())
-
         // 重置状态
         exception = null
         isLoading = true
 
         // 异步加载文件
-        if (deskType is Local) {
-            path.getFileAndFolder()
-                .onSuccess { fileList ->
-                    // 应用文件类型过滤
-                    files = fileList
-                    isLoading = false
-                }
-                .onFailure { error ->
-                    exception = error
-                    isLoading = false
-                }
-        }
-
-        if (deskType is Device) {
-            deskType.paths.getList(path)
-                .onSuccess { fileList ->
-                    // 应用文件类型过滤
-                    files = fileList
-                    isLoading = false
-                }
-                .onFailure { error ->
-                    exception = error
-                    isLoading = false
-                }
+        when (deskType) {
+            is Local -> {
+                path.getFileAndFolder()
+                    .onSuccess { fileList ->
+                        files = fileList
+                        isLoading = false
+                    }
+                    .onFailure { error ->
+                        exception = error
+                        isLoading = false
+                    }
+            }
+            is Device -> {
+                deskType.paths.getList(path)
+                    .onSuccess { fileList ->
+                        files = fileList
+                        isLoading = false
+                    }
+                    .onFailure { error ->
+                        exception = error
+                        isLoading = false
+                    }
+            }
+            is NetworkAccess -> {
+                deskType.getList(path)
+                    .onSuccess { fileList ->
+                        files = fileList
+                        isLoading = false
+                    }
+                    .onFailure { error ->
+                        exception = error
+                        isLoading = false
+                    }
+            }
+            else -> {
+                files = emptyList()
+                isLoading = false
+            }
         }
     }
 
@@ -209,11 +258,12 @@ fun FileSelector(
         LazyRow(state = listState) {
             item {
                 var expanded by remember { mutableStateOf(false) }
+                val displayRootPath = rootPath.ifBlank { pathSeparator }
 
                 Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
                     FilterChip(
                         selected = false,
-                        label = { Text(rootPath) },
+                        label = { Text(displayRootPath) },
                         border = null,
                         shape = RoundedCornerShape(25.dp),
                         trailingIcon = if (rootFileInfos.size > 1) {
@@ -227,7 +277,7 @@ fun FileSelector(
                         } else {
                             null
                         },
-                        onClick = { path = rootPath }
+                        onClick = { path = displayRootPath }
                     )
 
                     DropdownMenu(
@@ -247,14 +297,28 @@ fun FileSelector(
             }
 
             itemsIndexed(paths) { index, text ->
-                val nowPath =
-                    PathUtils.getPathSeparator() + paths.subList(0, index).joinToString(PathUtils.getPathSeparator())
-                PathSwitch(
-                    text,
-                    nowPath,
-                    onClick = { path = nowPath + PathUtils.getPathSeparator() + text },
-                    onSelected = { item ->  path = item }
-                )
+                val basePath = rootPath.ifBlank { pathSeparator }
+                val nowPath = buildSelectorPath(basePath, paths.subList(0, index), pathSeparator)
+                if (deskType is NetworkAccess) {
+                    FilterChip(
+                        selected = false,
+                        label = { Text(text) },
+                        border = null,
+                        shape = RoundedCornerShape(25.dp),
+                        onClick = {
+                            path = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
+                        }
+                    )
+                } else {
+                    PathSwitch(
+                        text,
+                        nowPath,
+                        onClick = {
+                            path = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
+                        },
+                        onSelected = { item -> path = item }
+                    )
+                }
             }
         }
 
@@ -312,7 +376,7 @@ fun FileSelector(
             }
         }
 
-        LaunchedEffect(paths) {
+        LaunchedEffect(paths.size) {
             listState.scrollToItemAfterFrame(paths.size)
         }
 

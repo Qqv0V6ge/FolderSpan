@@ -10,7 +10,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -22,6 +24,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,11 +36,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.filemanager.data.main.Local
+import app.filemanager.data.main.network.buildProtocolId
+import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.network.NetworkEditSectionTitle
+import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.ui.state.main.SyncConflictPolicy
 import app.filemanager.ui.state.main.SyncEndpoint
 import app.filemanager.ui.state.main.SyncEndpointType
@@ -58,6 +66,8 @@ class SyncEditScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val syncState = koinInject<SyncState>()
+        val deviceState = koinInject<DeviceState>()
+        val networkState = koinInject<NetworkState>()
         val coroutineScope = rememberCoroutineScope()
         val revision = syncState.revision
         val snackbarHostState = remember { SnackbarHostState() }
@@ -91,6 +101,10 @@ class SyncEditScreen(
         var timeoutText by rememberSaveable(taskId) { mutableStateOf(template.timeoutSeconds.toString()) }
         var concurrencyText by rememberSaveable(taskId) { mutableStateOf(template.concurrency.toString()) }
         var cron by rememberSaveable(taskId) { mutableStateOf(template.cron) }
+        var showSourcePathSelector by remember { mutableStateOf(false) }
+        var selectedSourcePath by remember { mutableStateOf(sourcePath) }
+        var showTargetPathSelector by remember { mutableStateOf(false) }
+        var selectedTargetPath by remember { mutableStateOf(targetPath) }
 
         fun labelForType(type: SyncEndpointType): String {
             return when (type) {
@@ -113,6 +127,16 @@ class SyncEditScreen(
 
         val sourceOptions = optionsFor(sourceType, requireReadable = true)
         val targetOptions = optionsFor(targetType, requireReadable = false)
+        val sourceSelectorDesk = when (sourceType) {
+            SyncEndpointType.Local -> Local()
+            SyncEndpointType.Device -> deviceState.devices.firstOrNull { item -> item.id == sourceRef }
+            SyncEndpointType.Network -> networkState.networks.firstOrNull { item -> item.buildProtocolId() == sourceRef }
+        }
+        val targetSelectorDesk = when (targetType) {
+            SyncEndpointType.Local -> Local()
+            SyncEndpointType.Device -> deviceState.devices.firstOrNull { item -> item.id == targetRef }
+            SyncEndpointType.Network -> networkState.networks.firstOrNull { item -> item.buildProtocolId() == targetRef }
+        }
 
         LaunchedEffect(sourceType, sourceOptions) {
             if (sourceType == SyncEndpointType.Local) {
@@ -299,6 +323,29 @@ class SyncEditScreen(
                         onValueChange = { item -> sourcePath = item },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("来源路径") },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (sourceType != SyncEndpointType.Local && sourceRef.isBlank()) {
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("请先选择来源端点")
+                                        }
+                                        return@IconButton
+                                    }
+                                    val sourceDesk = sourceSelectorDesk
+                                    if (sourceDesk == null) {
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("来源端点不可用，无法选择路径")
+                                        }
+                                        return@IconButton
+                                    }
+                                    selectedSourcePath = sourcePath.ifBlank { sourceDesk.pathSeparator }
+                                    showSourcePathSelector = true
+                                }
+                            ) {
+                                Icon(Icons.Default.FolderOpen, contentDescription = "选择来源路径")
+                            }
+                        },
                         singleLine = true,
                     )
                 }
@@ -349,6 +396,29 @@ class SyncEditScreen(
                         onValueChange = { item -> targetPath = item },
                         modifier = Modifier.fillMaxWidth(),
                         label = { Text("目标路径") },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (targetType != SyncEndpointType.Local && targetRef.isBlank()) {
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("请先选择目标端点")
+                                        }
+                                        return@IconButton
+                                    }
+                                    val targetDesk = targetSelectorDesk
+                                    if (targetDesk == null) {
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("目标端点不可用，无法选择路径")
+                                        }
+                                        return@IconButton
+                                    }
+                                    selectedTargetPath = targetPath.ifBlank { targetDesk.pathSeparator }
+                                    showTargetPathSelector = true
+                                }
+                            ) {
+                                Icon(Icons.Default.FolderOpen, contentDescription = "选择目标路径")
+                            }
+                        },
                         singleLine = true,
                     )
                 }
@@ -482,6 +552,76 @@ class SyncEditScreen(
                     )
                 }
             }
+        }
+
+        if (showSourcePathSelector && sourceSelectorDesk != null) {
+            AlertDialog(
+                onDismissRequest = { showSourcePathSelector = false },
+                title = { Text("选择来源路径") },
+                text = {
+                    FileSelector(
+                        deskType = sourceSelectorDesk,
+                        openPath = selectedSourcePath.ifBlank { sourceSelectorDesk.pathSeparator },
+                        isSingleSelection = true,
+                        onFilesSelected = { files ->
+                            files.lastOrNull()?.let { selected ->
+                                selectedSourcePath = selected.path
+                            }
+                        }
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            sourcePath = selectedSourcePath
+                            showSourcePathSelector = false
+                        },
+                        enabled = selectedSourcePath.isNotBlank(),
+                    ) {
+                        Text("完成")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showSourcePathSelector = false }) {
+                        Text("取消")
+                    }
+                }
+            )
+        }
+
+        if (showTargetPathSelector && targetSelectorDesk != null) {
+            AlertDialog(
+                onDismissRequest = { showTargetPathSelector = false },
+                title = { Text("选择目标路径") },
+                text = {
+                    FileSelector(
+                        deskType = targetSelectorDesk,
+                        openPath = selectedTargetPath.ifBlank { targetSelectorDesk.pathSeparator },
+                        isSingleSelection = true,
+                        onFilesSelected = { files ->
+                            files.lastOrNull()?.let { selected ->
+                                selectedTargetPath = selected.path
+                            }
+                        }
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            targetPath = selectedTargetPath
+                            showTargetPathSelector = false
+                        },
+                        enabled = selectedTargetPath.isNotBlank(),
+                    ) {
+                        Text("完成")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showTargetPathSelector = false }) {
+                        Text("取消")
+                    }
+                }
+            )
         }
     }
 }
