@@ -13,6 +13,7 @@ import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.network.buildProtocolId
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.exception.EmptyDataException
 import app.filemanager.db.SyncTask as DbSyncTask
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.utils.FileUtils
@@ -869,7 +870,11 @@ class SyncState(
         }
 
         if (result.isFailure) {
-            return Result.failure(result.exceptionOrNull() ?: IllegalStateException("读取目录失败"))
+            val error = result.exceptionOrNull() ?: IllegalStateException("读取目录失败")
+            if (error is EmptyDataException) {
+                return Result.success(emptyList())
+            }
+            return Result.failure(error)
         }
 
         val protocol = toProtocol(type)
