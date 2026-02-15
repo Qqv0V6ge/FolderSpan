@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.filter.FilterOptionChip
 import app.filemanager.ui.components.filter.FilterSectionCard
@@ -69,11 +70,13 @@ import app.filemanager.ui.components.filter.FilterSheetFrame
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.SyncEndpointType
 import app.filemanager.ui.state.main.SyncRunStatus
 import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.ui.state.main.SyncState
 import app.filemanager.ui.state.main.SyncTask
+import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -86,6 +89,8 @@ object SyncManageScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val syncState = koinInject<SyncState>()
+        val deviceState = koinInject<DeviceState>()
+        val database = koinInject<FileManagerDatabase>()
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
         val filterSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -106,6 +111,29 @@ object SyncManageScreen : Screen {
         var sortDirection by remember { mutableStateOf(SyncSortDirection.Desc) }
 
         val tasks = syncState.tasks.toList()
+        val connectedDeviceNameById = deviceState.devices.associate { item -> item.id to item.name }
+        var persistedDeviceNameById by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        val taskDeviceIds = remember(tasks) {
+            buildSet {
+                tasks.forEach { task ->
+                    if (task.sourceType == SyncEndpointType.Device && task.sourceRef.isNotBlank()) {
+                        add(task.sourceRef)
+                    }
+                    if (task.targetType == SyncEndpointType.Device && task.targetRef.isNotBlank()) {
+                        add(task.targetRef)
+                    }
+                }
+            }
+        }
+        LaunchedEffect(taskDeviceIds) {
+            if (taskDeviceIds.isEmpty()) {
+                persistedDeviceNameById = emptyMap()
+                return@LaunchedEffect
+            }
+            val dbDevices = database.deviceQueries.queryByIds(taskDeviceIds).executeAsListAwait()
+            persistedDeviceNameById = dbDevices.associate { item -> item.id to item.name }
+        }
+        val deviceNameById = persistedDeviceNameById + connectedDeviceNameById
         val normalizedQuery by remember(filterQuery) { derivedStateOf { filterQuery.trim() } }
         val filteredTasks by remember(
             tasks,
@@ -135,18 +163,18 @@ object SyncManageScreen : Screen {
                         true
                     } else {
                         val nameMatched = filterByName &&
-                            task.name.contains(normalizedQuery, ignoreCase = true)
+                                task.name.contains(normalizedQuery, ignoreCase = true)
                         val pathMatched = filterByPath && (
-                            task.sourcePath.contains(normalizedQuery, ignoreCase = true) ||
-                                task.targetPath.contains(normalizedQuery, ignoreCase = true) ||
-                                task.sourceRef.contains(normalizedQuery, ignoreCase = true) ||
-                                task.targetRef.contains(normalizedQuery, ignoreCase = true)
-                            )
+                                task.sourcePath.contains(normalizedQuery, ignoreCase = true) ||
+                                        task.targetPath.contains(normalizedQuery, ignoreCase = true) ||
+                                        task.sourceRef.contains(normalizedQuery, ignoreCase = true) ||
+                                        task.targetRef.contains(normalizedQuery, ignoreCase = true)
+                                )
                         nameMatched || pathMatched
                     }
 
                     enabledMatched && statusMatched && scheduleMatched &&
-                        sourceTypeMatched && targetTypeMatched && queryMatched
+                            sourceTypeMatched && targetTypeMatched && queryMatched
                 }
             }
         }
@@ -183,14 +211,14 @@ object SyncManageScreen : Screen {
         ) {
             derivedStateOf {
                 (if (normalizedQuery.isBlank()) 0 else 1) +
-                    (if (filterByName && filterByPath) 0 else 1) +
-                    (if (enabledFilter == SyncEnabledFilter.All) 0 else 1) +
-                    (if (statusFilter == SyncStatusFilter.All) 0 else 1) +
-                    (if (scheduleFilter == SyncScheduleFilter.All) 0 else 1) +
-                    (if (sourceTypeFilter == SyncEndpointFilter.All) 0 else 1) +
-                    (if (targetTypeFilter == SyncEndpointFilter.All) 0 else 1) +
-                    (if (sortOption == SyncSortOption.UpdatedAt) 0 else 1) +
-                    (if (sortDirection == SyncSortDirection.Desc) 0 else 1)
+                        (if (filterByName && filterByPath) 0 else 1) +
+                        (if (enabledFilter == SyncEnabledFilter.All) 0 else 1) +
+                        (if (statusFilter == SyncStatusFilter.All) 0 else 1) +
+                        (if (scheduleFilter == SyncScheduleFilter.All) 0 else 1) +
+                        (if (sourceTypeFilter == SyncEndpointFilter.All) 0 else 1) +
+                        (if (targetTypeFilter == SyncEndpointFilter.All) 0 else 1) +
+                        (if (sortOption == SyncSortOption.UpdatedAt) 0 else 1) +
+                        (if (sortDirection == SyncSortDirection.Desc) 0 else 1)
             }
         }
         val hasActiveFilter by remember(activeFilterCount) {
@@ -355,6 +383,7 @@ object SyncManageScreen : Screen {
                 items(displayTasks, key = { item -> item.id }) { task ->
                     SyncTaskCard(
                         task = task,
+                        deviceNameById = deviceNameById,
                         selectionMode = selectionMode,
                         isSelected = task.id in selectedTaskIds,
                         onSelectionToggle = {
@@ -462,6 +491,7 @@ object SyncManageScreen : Screen {
 @Composable
 private fun SyncTaskCard(
     task: SyncTask,
+    deviceNameById: Map<String, String>,
     selectionMode: Boolean,
     isSelected: Boolean,
     onSelectionToggle: () -> Unit,
@@ -479,8 +509,8 @@ private fun SyncTaskCard(
         SyncScheduleType.Manual -> null
         SyncScheduleType.Interval -> "每 ${task.intervalMinutes} 分钟"
     }
-    val sourceLabel = endpointText(task.sourceType.name, task.sourceRef, task.sourcePath)
-    val targetLabel = endpointText(task.targetType.name, task.targetRef, task.targetPath)
+    val sourceLabel = endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameById)
+    val targetLabel = endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameById)
     var menuExpanded by remember(task.id) { mutableStateOf(false) }
 
     val statusTint = when (task.lastStatus) {
@@ -489,11 +519,11 @@ private fun SyncTaskCard(
         SyncRunStatus.PartialSuccess -> MaterialTheme.colorScheme.tertiary
         SyncRunStatus.Running,
         SyncRunStatus.Queued,
-        -> MaterialTheme.colorScheme.tertiary
+            -> MaterialTheme.colorScheme.tertiary
 
         SyncRunStatus.Canceled,
         SyncRunStatus.Idle,
-        -> MaterialTheme.colorScheme.onSurfaceVariant
+            -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     ListItem(
@@ -915,8 +945,8 @@ private fun SyncStatusFilter.matches(status: SyncRunStatus): Boolean {
         SyncStatusFilter.Success -> status == SyncRunStatus.Success
         SyncStatusFilter.Failure -> {
             status == SyncRunStatus.Failure ||
-                status == SyncRunStatus.PartialSuccess ||
-                status == SyncRunStatus.Canceled
+                    status == SyncRunStatus.PartialSuccess ||
+                    status == SyncRunStatus.Canceled
         }
     }
 }
@@ -982,10 +1012,18 @@ private fun statusLabel(status: SyncRunStatus): String {
     }
 }
 
-private fun endpointText(type: String, ref: String, path: String): String {
+private fun endpointText(
+    type: String,
+    ref: String,
+    path: String,
+    deviceNameById: Map<String, String>,
+): String {
     val endpoint = when (type) {
         "Local" -> "本地"
-        "Device" -> "设备(${ref.ifBlank { "?" }})"
+        "Device" -> {
+            val deviceName = deviceNameById[ref].orEmpty()
+            "设备(${deviceName.ifBlank { "?" }})"
+        }
         "Network" -> "网络(${ref.ifBlank { "?" }})"
         else -> type
     }

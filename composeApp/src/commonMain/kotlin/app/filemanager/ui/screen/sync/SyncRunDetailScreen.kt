@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -23,18 +24,27 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.timestampToYMDHM
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.SyncEndpointType
 import app.filemanager.ui.state.main.SyncRunRecord
 import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.ui.state.main.SyncState
 import app.filemanager.ui.state.main.SyncTask
+import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -49,11 +59,36 @@ class SyncRunDetailScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val syncState = koinInject<SyncState>()
+        val deviceState = koinInject<DeviceState>()
+        val database = koinInject<FileManagerDatabase>()
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
 
         val task = syncState.getTask(taskId)
         val records = syncState.recordsFor(taskId)
+        val connectedDeviceNameById = deviceState.devices.associate { item -> item.id to item.name }
+        val taskDeviceIds = remember(task) {
+            buildSet {
+                task?.let { item ->
+                    if (item.sourceType == SyncEndpointType.Device && item.sourceRef.isNotBlank()) {
+                        add(item.sourceRef)
+                    }
+                    if (item.targetType == SyncEndpointType.Device && item.targetRef.isNotBlank()) {
+                        add(item.targetRef)
+                    }
+                }
+            }
+        }
+        var persistedDeviceNameById by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+        LaunchedEffect(taskDeviceIds) {
+            if (taskDeviceIds.isEmpty()) {
+                persistedDeviceNameById = emptyMap()
+                return@LaunchedEffect
+            }
+            val dbDevices = database.deviceQueries.queryByIds(taskDeviceIds).executeAsListAwait()
+            persistedDeviceNameById = dbDevices.associate { item -> item.id to item.name }
+        }
+        val deviceNameById = persistedDeviceNameById + connectedDeviceNameById
 
         AppScaffold(
             topBar = {
@@ -81,7 +116,7 @@ class SyncRunDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(vertical = 8.dp),
                 verticalSpacing = 10.dp,
                 horizontalSpacing = 10.dp,
             ) {
@@ -101,8 +136,8 @@ class SyncRunDetailScreen(
                         }
                     }
                 } else {
-                    item {
-                        SyncTaskSummaryCard(task)
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        SyncTaskSummaryCard(task, deviceNameById)
                     }
 
                     if (records.isEmpty()) {
@@ -141,13 +176,14 @@ class SyncRunDetailScreen(
 }
 
 @Composable
-private fun SyncTaskSummaryCard(task: SyncTask) {
+private fun SyncTaskSummaryCard(task: SyncTask, deviceNameById: Map<String, String>) {
     val scheduleText = when (task.scheduleType) {
         SyncScheduleType.Manual -> "手动"
         SyncScheduleType.Interval -> "每 ${task.intervalMinutes} 分钟"
     }
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RectangleShape,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
         )
@@ -161,12 +197,12 @@ private fun SyncTaskSummaryCard(task: SyncTask) {
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = "来源：${endpointText(task.sourceType.name, task.sourceRef, task.sourcePath)}",
+                text = "来源：${endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameById)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "目标：${endpointText(task.targetType.name, task.targetRef, task.targetPath)}",
+                text = "目标：${endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameById)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -249,10 +285,18 @@ private fun statusLabel(status: app.filemanager.ui.state.main.SyncRunStatus): St
     }
 }
 
-private fun endpointText(type: String, ref: String, path: String): String {
+private fun endpointText(
+    type: String,
+    ref: String,
+    path: String,
+    deviceNameById: Map<String, String>,
+): String {
     val endpoint = when (type) {
         "Local" -> "本地"
-        "Device" -> "设备(${ref.ifBlank { "?" }})"
+        "Device" -> {
+            val deviceName = deviceNameById[ref].orEmpty()
+            "设备(${deviceName.ifBlank { "?" }})"
+        }
         "Network" -> "网络(${ref.ifBlank { "?" }})"
         else -> type
     }
