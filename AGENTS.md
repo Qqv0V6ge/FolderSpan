@@ -58,3 +58,6 @@ iOS 通过 Xcode 打开 `iosApp/` 并运行。
 ## 配置提示
 - `local.properties` 仅用于本地 Android SDK 路径，不应提交。
 - 避免提交敏感信息，优先使用环境变量或 Gradle 属性。
+
+## 文档同步
+- 当仓库内新增或修改 `.md` 文件时，需同步更新 `md_descriptions_paths.md`（按该文件既有格式维护描述与路径）。
