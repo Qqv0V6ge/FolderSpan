@@ -71,9 +71,16 @@ fun Route.deviceRoutes(): KoinComponent {
                 LogKit.d("收到设备 Ping: id=${device.id}, name=${device.name}, host=${device.host}:${device.port}")
                 // 通过ID去重复
                 if (deviceState.socketDevices.none { item -> item.id == device.id }) {
+                    val localConnect = database.deviceConnectQueries
+                        .queryByIdAndCategory(device.id, DeviceCategory.CLIENT)
+                        .executeAsOneOrNullAwait()
+                    val initialConnectType = when (localConnect?.connectionType) {
+                        null -> ConnectType.New
+                        else -> ConnectType.UnConnect
+                    }
                     deviceState.socketDevices.add(
                         device.withCopy(
-                            connectType = ConnectType.UnConnect,
+                            connectType = initialConnectType,
                         )
                     )
                 }
