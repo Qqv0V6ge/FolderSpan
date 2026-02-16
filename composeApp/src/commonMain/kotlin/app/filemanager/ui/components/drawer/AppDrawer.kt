@@ -98,6 +98,8 @@ fun AppDrawer() {
             item { AppDrawerFileShare() }
             item { AppDrawerShare() }
             item { AppDrawerNetwork() }
+            item { HorizontalDivider() }
+            item { AppDrawerSync() }
         }
     }
 
