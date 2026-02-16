@@ -441,6 +441,7 @@ class SyncState(
         targetType: SyncEndpointType,
         targetRef: String,
         targetPath: String,
+        strictEndpointAvailability: Boolean = true,
     ): String? {
         if (name.isBlank()) return "任务名称不能为空"
         if (sourcePath.isBlank()) return "来源路径不能为空"
@@ -458,26 +459,28 @@ class SyncState(
             return "来源与目标不能相同"
         }
 
-        if (sourceType == SyncEndpointType.Device && deviceState.devices.none { item -> item.id == sourceRef }) {
-            return "来源设备不存在或未连接"
-        }
-        if (targetType == SyncEndpointType.Device && deviceState.devices.none { item -> item.id == targetRef }) {
-            return "目标设备不存在或未连接"
-        }
-        if (sourceType == SyncEndpointType.Network && networkState.networks.none { it.buildProtocolId() == sourceRef }) {
-            return "来源网络盘不存在"
-        }
-        if (targetType == SyncEndpointType.Network && networkState.networks.none { it.buildProtocolId() == targetRef }) {
-            return "目标网络盘不存在"
-        }
+        if (strictEndpointAvailability) {
+            if (sourceType == SyncEndpointType.Device && deviceState.devices.none { item -> item.id == sourceRef }) {
+                return "来源设备不存在或未连接"
+            }
+            if (targetType == SyncEndpointType.Device && deviceState.devices.none { item -> item.id == targetRef }) {
+                return "目标设备不存在或未连接"
+            }
+            if (sourceType == SyncEndpointType.Network && networkState.networks.none { it.buildProtocolId() == sourceRef }) {
+                return "来源网络盘不存在"
+            }
+            if (targetType == SyncEndpointType.Network && networkState.networks.none { it.buildProtocolId() == targetRef }) {
+                return "目标网络盘不存在"
+            }
 
-        val sourceReadWrite = endpointReadWrite(sourceType, sourceRef)
-            ?: return "来源端点不可用"
-        val targetReadWrite = endpointReadWrite(targetType, targetRef)
-            ?: return "目标端点不可用"
+            val sourceReadWrite = endpointReadWrite(sourceType, sourceRef)
+                ?: return "来源端点不可用"
+            val targetReadWrite = endpointReadWrite(targetType, targetRef)
+                ?: return "目标端点不可用"
 
-        if (!sourceReadWrite.first) return "来源端点不支持读取"
-        if (!targetReadWrite.second) return "目标端点不支持写入"
+            if (!sourceReadWrite.first) return "来源端点不支持读取"
+            if (!targetReadWrite.second) return "目标端点不支持写入"
+        }
 
         return null
     }
@@ -492,6 +495,7 @@ class SyncState(
             targetType = task.targetType,
             targetRef = task.targetRef,
             targetPath = task.targetPath,
+            strictEndpointAvailability = task.id <= 0L,
         )
         if (error != null) {
             return Result.failure(IllegalArgumentException(error))
@@ -1057,9 +1061,14 @@ class SyncState(
             protocol = toProtocol(task.targetType),
             protocolId = task.targetRef,
         )
+        taskState.putResult(operationTask, destinationPath, "开始同步")
 
         repeat(attempts) { index ->
             ensureOperationRunning(operationTask.key)
+
+            if (index > 0) {
+                taskState.putResult(operationTask, destinationPath, "重试中(${index + 1}/$attempts)")
+            }
 
             val result = try {
                 withTimeout(task.timeoutSeconds.coerceAtLeast(1) * 1000L) {
@@ -1076,7 +1085,7 @@ class SyncState(
             }
 
             if (result.isSuccess && result.getOrDefault(false)) {
-                taskState.removeResult(operationTask, destinationPath)
+                taskState.putResult(operationTask, destinationPath, "同步完成")
                 return Result.success(true)
             }
 

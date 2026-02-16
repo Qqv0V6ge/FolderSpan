@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.network.buildProtocolId
+import app.filemanager.db.FileManagerDatabase
 import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
@@ -52,6 +53,7 @@ import app.filemanager.ui.state.main.SyncEndpointType
 import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.ui.state.main.SyncState
 import app.filemanager.ui.state.main.SyncTask
+import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -68,6 +70,7 @@ class SyncEditScreen(
         val syncState = koinInject<SyncState>()
         val deviceState = koinInject<DeviceState>()
         val networkState = koinInject<NetworkState>()
+        val database = koinInject<FileManagerDatabase>()
         val coroutineScope = rememberCoroutineScope()
         val revision = syncState.revision
         val snackbarHostState = remember { SnackbarHostState() }
@@ -105,6 +108,7 @@ class SyncEditScreen(
         var selectedSourcePath by remember { mutableStateOf(sourcePath) }
         var showTargetPathSelector by remember { mutableStateOf(false) }
         var selectedTargetPath by remember { mutableStateOf(targetPath) }
+        var persistedDeviceNameById by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
         fun labelForType(type: SyncEndpointType): String {
             return when (type) {
@@ -120,13 +124,49 @@ class SyncEditScreen(
             }
         }
 
-        fun selectedRefLabel(type: SyncEndpointType, ref: String, requireReadable: Boolean): String {
+        val connectedDeviceNameById = deviceState.devices.associate { item -> item.id to item.name }
+        val deviceNameById = persistedDeviceNameById + connectedDeviceNameById
+
+        fun savedEndpointLabel(type: SyncEndpointType, ref: String): String {
+            return when (type) {
+                SyncEndpointType.Local -> "本地"
+                SyncEndpointType.Device -> {
+                    val name = deviceNameById[ref]
+                    if (name.isNullOrBlank()) "设备（$ref）" else "$name（离线）"
+                }
+
+                SyncEndpointType.Network -> "已保存网络端点（当前不可用）"
+            }
+        }
+
+        fun withSavedEndpoint(
+            type: SyncEndpointType,
+            options: List<SyncEndpoint>,
+            currentRef: String,
+        ): List<SyncEndpoint> {
+            if (type == SyncEndpointType.Local || currentRef.isBlank()) return options
+            if (options.any { item -> item.ref == currentRef }) return options
+            return listOf(
+                SyncEndpoint(
+                    type = type,
+                    ref = currentRef,
+                    label = savedEndpointLabel(type, currentRef),
+                    canRead = true,
+                    canWrite = true,
+                )
+            ) + options
+        }
+
+        fun selectedRefLabel(type: SyncEndpointType, ref: String, options: List<SyncEndpoint>): String {
             if (type == SyncEndpointType.Local) return "本地"
-            return optionsFor(type, requireReadable).firstOrNull { item -> item.ref == ref }?.label ?: ""
+            return options.firstOrNull { item -> item.ref == ref }?.label
+                ?: if (ref.isNotBlank()) savedEndpointLabel(type, ref) else ""
         }
 
         val sourceOptions = optionsFor(sourceType, requireReadable = true)
         val targetOptions = optionsFor(targetType, requireReadable = false)
+        val sourceDisplayOptions = withSavedEndpoint(sourceType, sourceOptions, sourceRef)
+        val targetDisplayOptions = withSavedEndpoint(targetType, targetOptions, targetRef)
         val sourceSelectorDesk = when (sourceType) {
             SyncEndpointType.Local -> Local()
             SyncEndpointType.Device -> deviceState.devices.firstOrNull { item -> item.id == sourceRef }
@@ -138,20 +178,57 @@ class SyncEditScreen(
             SyncEndpointType.Network -> networkState.networks.firstOrNull { item -> item.buildProtocolId() == targetRef }
         }
 
+        val taskDeviceIds = remember(sourceType, sourceRef, targetType, targetRef) {
+            buildSet {
+                if (sourceType == SyncEndpointType.Device && sourceRef.isNotBlank()) {
+                    add(sourceRef)
+                }
+                if (targetType == SyncEndpointType.Device && targetRef.isNotBlank()) {
+                    add(targetRef)
+                }
+            }
+        }
+        LaunchedEffect(taskDeviceIds) {
+            if (taskDeviceIds.isEmpty()) {
+                persistedDeviceNameById = emptyMap()
+                return@LaunchedEffect
+            }
+            val dbDevices = database.deviceQueries.queryByIds(taskDeviceIds).executeAsListAwait()
+            persistedDeviceNameById = dbDevices.associate { item -> item.id to item.name }
+        }
+
         LaunchedEffect(sourceType, sourceOptions) {
             if (sourceType == SyncEndpointType.Local) {
                 sourceRef = ""
-            } else if (sourceOptions.none { item -> item.ref == sourceRef }) {
+            } else if (sourceOptions.any { item -> item.ref == sourceRef }) {
+                // keep current selection
+            } else if (
+                editingTask != null &&
+                sourceType == editingTask.sourceType &&
+                sourceRef == editingTask.sourceRef
+            ) {
+                // keep persisted endpoint for edit mode (may be offline)
+            } else {
                 sourceRef = sourceOptions.firstOrNull()?.ref.orEmpty()
             }
         }
         LaunchedEffect(targetType, targetOptions) {
             if (targetType == SyncEndpointType.Local) {
                 targetRef = ""
-            } else if (targetOptions.none { item -> item.ref == targetRef }) {
+            } else if (targetOptions.any { item -> item.ref == targetRef }) {
+                // keep current selection
+            } else if (
+                editingTask != null &&
+                targetType == editingTask.targetType &&
+                targetRef == editingTask.targetRef
+            ) {
+                // keep persisted endpoint for edit mode (may be offline)
+            } else {
                 targetRef = targetOptions.firstOrNull()?.ref.orEmpty()
             }
         }
+
+        val strictEndpointValidation = editingTask == null
 
         val validationError = remember(
             name,
@@ -162,6 +239,7 @@ class SyncEditScreen(
             targetRef,
             targetPath,
             revision,
+            strictEndpointValidation,
         ) {
             syncState.validateTask(
                 name = name,
@@ -171,6 +249,7 @@ class SyncEditScreen(
                 targetType = targetType,
                 targetRef = targetRef,
                 targetPath = targetPath,
+                strictEndpointAvailability = strictEndpointValidation,
             )
         }
 
@@ -293,26 +372,25 @@ class SyncEditScreen(
                     )
                 }
                 if (sourceType != SyncEndpointType.Local) {
+                    item {
+                        EditableExposedDropdownMenu(
+                            options = sourceDisplayOptions.map { item -> item.label },
+                            value = selectedRefLabel(sourceType, sourceRef, sourceDisplayOptions),
+                            onValueChange = { selected ->
+                                sourceRef = sourceDisplayOptions.firstOrNull { item -> item.label == selected }
+                                    ?.ref
+                                    .orEmpty()
+                            },
+                            readOnly = true,
+                            label = { Text("来源端点") },
+                        )
+                    }
                     if (sourceOptions.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 text = "暂无可用来源端点（需支持读取）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        item {
-                            EditableExposedDropdownMenu(
-                                options = sourceOptions.map { item -> item.label },
-                                value = selectedRefLabel(sourceType, sourceRef, requireReadable = true),
-                                onValueChange = { selected ->
-                                    sourceRef = sourceOptions.firstOrNull { item -> item.label == selected }
-                                        ?.ref
-                                        .orEmpty()
-                                },
-                                readOnly = true,
-                                label = { Text("来源端点") },
                             )
                         }
                     }
@@ -366,26 +444,25 @@ class SyncEditScreen(
                     )
                 }
                 if (targetType != SyncEndpointType.Local) {
+                    item {
+                        EditableExposedDropdownMenu(
+                            options = targetDisplayOptions.map { item -> item.label },
+                            value = selectedRefLabel(targetType, targetRef, targetDisplayOptions),
+                            onValueChange = { selected ->
+                                targetRef = targetDisplayOptions.firstOrNull { item -> item.label == selected }
+                                    ?.ref
+                                    .orEmpty()
+                            },
+                            readOnly = true,
+                            label = { Text("目标端点") },
+                        )
+                    }
                     if (targetOptions.isEmpty()) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text(
                                 text = "暂无可用目标端点（需支持写入）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        item {
-                            EditableExposedDropdownMenu(
-                                options = targetOptions.map { item -> item.label },
-                                value = selectedRefLabel(targetType, targetRef, requireReadable = false),
-                                onValueChange = { selected ->
-                                    targetRef = targetOptions.firstOrNull { item -> item.label == selected }
-                                        ?.ref
-                                        .orEmpty()
-                                },
-                                readOnly = true,
-                                label = { Text("目标端点") },
                             )
                         }
                     }
