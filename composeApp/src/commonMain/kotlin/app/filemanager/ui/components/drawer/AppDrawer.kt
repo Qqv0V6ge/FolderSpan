@@ -22,7 +22,12 @@ import app.filemanager.ui.screen.main.NotificationScreen
 import app.filemanager.ui.screen.main.ToolboxScreen
 import app.filemanager.ui.screen.settings.SettingsScreen
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.*
+import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.DrawerState as MainDrawerState
+import app.filemanager.ui.state.main.HomeState
+import app.filemanager.ui.state.main.MainState
+import app.filemanager.ui.state.main.NotificationState
+import app.filemanager.ui.state.main.TaskState
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -33,11 +38,15 @@ import org.koin.compose.koinInject
 fun AppDrawer() {
     val mainState = koinInject<MainState>()
     val taskState = koinInject<TaskState>()
+    val drawerState = koinInject<MainDrawerState>()
     val deviceState = koinInject<DeviceState>()
     val fileState = koinInject<FileState>()
     val homeState = koinInject<HomeState>()
     val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
+    val isShowDevice by drawerState.isShowDevice.collectAsState()
+    val isShowNetwork by drawerState.isShowNetwork.collectAsState()
+    val isShowSync by drawerState.isShowSync.collectAsState()
 
     val scope = rememberCoroutineScope()
     val revision = notificationState.revision
@@ -92,14 +101,22 @@ fun AppDrawer() {
             }
             item { AppDrawerBookmark() }
             item { HorizontalDivider() }
-            item { AppDrawerDevice() }
-            item { HorizontalDivider() }
+            if (isShowDevice) {
+                item { AppDrawerDevice() }
+                item { HorizontalDivider() }
+            }
             // 展示文件共享服务状态
             item { AppDrawerFileShare() }
             item { AppDrawerShare() }
-            item { AppDrawerNetwork() }
-            item { HorizontalDivider() }
-            item { AppDrawerSync() }
+            if (isShowNetwork) {
+                item { AppDrawerNetwork() }
+            }
+            if (isShowNetwork || isShowSync) {
+                item { HorizontalDivider() }
+            }
+            if (isShowSync) {
+                item { AppDrawerSync() }
+            }
         }
     }
 

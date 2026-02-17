@@ -51,4 +51,31 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         _isExpandSync.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_SYNC, value)
     }
+
+    private val _isShowDevice: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_SHOW_DEVICE, true))
+    val isShowDevice: StateFlow<Boolean> = _isShowDevice
+    fun updateShowDevice(value: Boolean) {
+        if (_isShowDevice.value == value) return
+        _isShowDevice.value = value
+        settings.putBoolean(SettingsUtils.KEY_DRAWER_SHOW_DEVICE, value)
+    }
+
+    private val _isShowNetwork: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_SHOW_NETWORK, true))
+    val isShowNetwork: StateFlow<Boolean> = _isShowNetwork
+    fun updateShowNetwork(value: Boolean) {
+        if (_isShowNetwork.value == value) return
+        _isShowNetwork.value = value
+        settings.putBoolean(SettingsUtils.KEY_DRAWER_SHOW_NETWORK, value)
+    }
+
+    private val _isShowSync: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_SHOW_SYNC, true))
+    val isShowSync: StateFlow<Boolean> = _isShowSync
+    fun updateShowSync(value: Boolean) {
+        if (_isShowSync.value == value) return
+        _isShowSync.value = value
+        settings.putBoolean(SettingsUtils.KEY_DRAWER_SHOW_SYNC, value)
+    }
 }
