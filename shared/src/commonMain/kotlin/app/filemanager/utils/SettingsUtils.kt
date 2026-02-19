@@ -54,6 +54,7 @@ object SettingsUtils {
     const val KEY_DRAWER_SHOW_DEVICE = "drawer.show.device"
     const val KEY_DRAWER_SHOW_NETWORK = "drawer.show.network"
     const val KEY_DRAWER_SHOW_SYNC = "drawer.show.sync"
+    const val KEY_ONBOARDING_GUIDE_SHOWN = "app.onboardingGuideShown"
 
     private lateinit var settings: Settings
 
@@ -136,6 +137,27 @@ object SettingsUtils {
      */
     fun getDouble(key: String, defaultValue: Double = 0.0): Double {
         return settings.getDouble(key, defaultValue)
+    }
+
+    /**
+     * 设置布尔值
+     */
+    fun putBoolean(key: String, value: Boolean) {
+        settings.putBoolean(key, value)
+    }
+
+    /**
+     * 引导页是否已展示
+     */
+    fun isOnboardingGuideShown(): Boolean {
+        return settings.getBoolean(KEY_ONBOARDING_GUIDE_SHOWN, false)
+    }
+
+    /**
+     * 更新引导页展示状态
+     */
+    fun setOnboardingGuideShown(shown: Boolean) {
+        settings.putBoolean(KEY_ONBOARDING_GUIDE_SHOWN, shown)
     }
 }
 

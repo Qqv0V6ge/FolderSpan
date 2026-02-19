@@ -23,6 +23,22 @@ class MainState {
         _isExpandDrawer.value = value
     }
 
+    // 当前是否使用引导页专用 Drawer 内容
+    private val _isOnboardingGuideDrawer: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    val isOnboardingGuideDrawer: StateFlow<Boolean> = _isOnboardingGuideDrawer
+
+    fun updateOnboardingGuideDrawer(value: Boolean) {
+        _isOnboardingGuideDrawer.value = value
+    }
+
+    // 引导页当前选中的页面入口
+    private val _onboardingGuidePageId: MutableStateFlow<String> = MutableStateFlow("local-page")
+    val onboardingGuidePageId: StateFlow<String> = _onboardingGuidePageId
+
+    fun updateOnboardingGuidePageId(value: String) {
+        _onboardingGuidePageId.value = value
+    }
+
     fun pushScreen(screen: Screen) {
         if (windowSize == WindowSizeClass.Compact) {
             updateExpandDrawer(false)

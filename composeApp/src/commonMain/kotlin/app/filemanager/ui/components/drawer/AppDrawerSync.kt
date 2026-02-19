@@ -50,7 +50,7 @@ fun AppDrawerSync() {
     val tasks = syncState.tasks.sortedByDescending { item -> item.updatedAt }
 
     AppDrawerItem(
-        title = "同步(${tasks.size})",
+        title = "同步",
         actions = {
             Row {
                 Icon(

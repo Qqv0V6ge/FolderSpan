@@ -20,24 +20,39 @@ import org.koin.compose.koinInject
 fun MainScreen(screenType: WindowSizeClass) {
     val mainState = koinInject<MainState>()
     val expandDrawer by mainState.isExpandDrawer.collectAsState()
+    val onboardingDrawer by mainState.isOnboardingGuideDrawer.collectAsState()
 
     // 小屏
     if (screenType == WindowSizeClass.Compact) {
         ModalNavigationDrawer(
             drawerState = DrawerState(
-                if (expandDrawer) DrawerValue.Open else DrawerValue.Closed,
+                if (onboardingDrawer) {
+                    DrawerValue.Closed
+                } else if (expandDrawer) {
+                    DrawerValue.Open
+                } else {
+                    DrawerValue.Closed
+                },
                 confirmStateChange = { item ->
-                    mainState.updateExpandDrawer(item == DrawerValue.Open)
-                    true
+                    if (onboardingDrawer) {
+                        false
+                    } else {
+                        mainState.updateExpandDrawer(item == DrawerValue.Open)
+                        true
+                    }
                 },
             ),
-            drawerContent = { AppDrawer() },
+            drawerContent = {
+                if (!onboardingDrawer) {
+                    AppDrawer()
+                }
+            },
         ) {
             HomeNavigator()
         }
     } else {
         Row(Modifier.background(colorScheme.background)) {
-            if (screenType != WindowSizeClass.Compact && expandDrawer) {
+            if (screenType != WindowSizeClass.Compact && expandDrawer && !onboardingDrawer) {
                 AppDrawer()
             }
             HomeNavigator()
