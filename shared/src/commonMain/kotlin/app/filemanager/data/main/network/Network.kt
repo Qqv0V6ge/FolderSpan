@@ -32,6 +32,7 @@ enum class NetworkProtocol {
     SFTP,
     SMB,
     WebDav,
+    S3,
 }
 
 open class Network(
@@ -49,7 +50,8 @@ open class Network(
             NetworkProtocol.FTP.name,
             NetworkProtocol.SFTP.name,
             NetworkProtocol.SMB.name,
-            NetworkProtocol.WebDav.name -> DiskMenuPermission(
+            NetworkProtocol.WebDav.name,
+            NetworkProtocol.S3.name -> DiskMenuPermission(
                 paste = true,
                 copy = true,
                 move = true,
@@ -102,13 +104,19 @@ open class Network(
 
     private fun buildEndpoint(): String {
         val hostValue = host.trim()
-        if (hostValue.isBlank()) return hostValue
         if (protocol == NetworkProtocol.SMB.name) {
             val shareName = extras.smb.share.trim()
             if (shareName.isNotBlank()) {
                 return "$hostValue/$shareName"
             }
         }
+        if (protocol == NetworkProtocol.S3.name) {
+            val bucket = extras.s3.bucket.trim()
+            if (bucket.isNotBlank()) {
+                return if (hostValue.isBlank()) bucket else "$bucket@$hostValue"
+            }
+        }
+        if (hostValue.isBlank()) return hostValue
         return hostValue
     }
 
@@ -532,10 +540,11 @@ private class NetworkProgressTracker(
 }
 
 fun Network.buildProtocolId(): String {
-    val shareSegment = if (protocol == NetworkProtocol.SMB.name && extras.smb.share.isNotBlank()) {
-        ":${extras.smb.share}"
-    } else {
-        ""
+    val protocolSegment = when (protocol) {
+        NetworkProtocol.SMB.name -> extras.smb.share.takeIf { item -> item.isNotBlank() }
+        NetworkProtocol.S3.name -> extras.s3.bucket.takeIf { item -> item.isNotBlank() }
+        else -> null
     }
-    return "network:$protocol:$host:$username$shareSegment"
+    val suffix = protocolSegment?.let { item -> ":$item" }.orEmpty()
+    return "network:$protocol:$host:$username$suffix"
 }

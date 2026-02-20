@@ -5,6 +5,7 @@ import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkDriveExtras
+import app.filemanager.data.main.network.S3DriveExtras
 import app.filemanager.data.main.network.SmbDriveExtras
 import app.filemanager.data.main.share.Share
 import app.filemanager.service.http.client.HttpRouteClientManager
@@ -54,6 +55,23 @@ class DiskPathMemoryTest {
         // 网络键不包含密码
         assertEquals("network:SMB:192.168.0.2:445:user:public", networkKey)
         assertFalse(networkKey.contains("secret"))
+
+        val s3 = Network(
+            name = "S3",
+            pathSeparator = "/",
+            protocol = "S3",
+            host = "https://s3.us-east-1.amazonaws.com",
+            username = "AKIA",
+            password = "secret",
+            extras = NetworkDriveExtras(
+                s3 = S3DriveExtras(
+                    bucket = "bucket-a"
+                )
+            )
+        )
+        val s3Key = buildDiskPathKey(s3)
+        assertEquals("network:S3:https://s3.us-east-1.amazonaws.com:AKIA:bucket-a", s3Key)
+        assertFalse(s3Key.contains("secret"))
     }
 
     @Test

@@ -11,6 +11,7 @@ import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.network.FtpDriveExtras
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkDriveExtras
+import app.filemanager.data.main.network.S3DriveExtras
 import app.filemanager.data.main.network.SftpDriveExtras
 import app.filemanager.db.*
 import app.filemanager.ui.state.file.DrawerBookmarkType
@@ -26,6 +27,40 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class NetworkStateTest {
+    @Test
+    fun loadPersistedS3Extras() = runBlocking {
+        val database = createInMemoryDatabase()
+        database.networkDriveQueries.insert(
+            name = "S3",
+            protocol = "S3",
+            host = "https://s3.us-east-1.amazonaws.com",
+            username = "AKIA_TEST",
+            password = encryptPassword("secret"),
+            pathSeparator = "/",
+            pinned = 0L,
+            extras = encodeExtras(
+                NetworkDriveExtras(
+                    s3 = S3DriveExtras(
+                        bucket = "bucket-a",
+                        region = "us-east-1",
+                        endpoint = "https://s3.us-east-1.amazonaws.com",
+                        sessionToken = "token-a",
+                        forcePathStyle = true
+                    )
+                )
+            )
+        ).awaitDatabaseReady()
+
+        val state = NetworkState(database)
+        state.loadPersisted()
+
+        val loaded = state.entries.single().network
+        assertEquals("S3", loaded.protocol)
+        assertEquals("bucket-a", loaded.extras.s3.bucket)
+        assertEquals("us-east-1", loaded.extras.s3.region)
+        assertEquals(true, loaded.extras.s3.forcePathStyle)
+    }
+
     @Test
     fun loadPersistedAddsNetworks() = runBlocking {
         val database = createInMemoryDatabase()

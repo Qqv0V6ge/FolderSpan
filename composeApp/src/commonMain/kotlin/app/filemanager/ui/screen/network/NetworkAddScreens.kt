@@ -37,6 +37,7 @@ import app.filemanager.data.main.network.NetworkShare
 import app.filemanager.data.main.network.FtpDriveExtras
 import app.filemanager.data.main.network.FtpPathEncoding
 import app.filemanager.data.main.network.NetworkDriveExtras
+import app.filemanager.data.main.network.S3DriveExtras
 import app.filemanager.data.main.network.SftpDriveExtras
 import app.filemanager.data.main.network.SmbDriveExtras
 import app.filemanager.data.main.network.WebDavAuthType
@@ -46,6 +47,7 @@ import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.network.form.NetworkFtpForm
 import app.filemanager.ui.screen.network.form.NetworkShareForm
+import app.filemanager.ui.screen.network.form.NetworkS3Form
 import app.filemanager.ui.screen.network.form.NetworkSftpForm
 import app.filemanager.ui.screen.network.form.NetworkSmbForm
 import app.filemanager.ui.screen.network.form.NetworkWebDavForm
@@ -77,6 +79,7 @@ class NetworkAddEntryScreen : Screen {
         val snackbarHostState = remember { SnackbarHostState() }
 
         val isWebPlatform = remember { PlatformType == DeviceType.JS }
+        val isS3SupportedPlatform = remember { PlatformType == DeviceType.Android || PlatformType == DeviceType.JVM }
         val initialProtocol = remember {
             if (isWebPlatform) NetworkAddProtocol.Share else NetworkAddProtocol.FTP
         }
@@ -104,6 +107,11 @@ class NetworkAddEntryScreen : Screen {
         var webDavTokenPrefix by remember { mutableStateOf("Bearer") }
         val webDavHeaders = remember { mutableStateListOf<WebDavHeaderEntry>() }
 
+        var s3Bucket by remember { mutableStateOf("") }
+        var s3Region by remember { mutableStateOf("") }
+        var s3SessionToken by remember { mutableStateOf("") }
+        var s3ForcePathStyle by remember { mutableStateOf(false) }
+
         var shareName by remember { mutableStateOf("") }
         var shareAddress by remember { mutableStateOf("") }
         var sharePassword by remember { mutableStateOf("") }
@@ -129,6 +137,13 @@ class NetworkAddEntryScreen : Screen {
         val webDavParsedHost = remember(networkHost, protocol) {
             if (protocol == NetworkAddProtocol.WebDav) parseWebDavBaseUrl(networkHost) else null
         }
+        val s3ParsedEndpoint = remember(networkHost, protocol) {
+            if (protocol == NetworkAddProtocol.S3 && networkHost.isNotBlank()) {
+                parseWebDavBaseUrl(networkHost)
+            } else {
+                null
+            }
+        }
         val shareError = shareAddress.isBlank() || parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
         val shareErrorMessage = when {
@@ -140,6 +155,10 @@ class NetworkAddEntryScreen : Screen {
         val sftpHostError = hostEmpty || sftpParsedHost == null
         val smbHostError = hostEmpty || smbParsedHost == null
         val webDavHostError = hostEmpty || webDavParsedHost == null
+        val s3HostError = networkHost.isNotBlank() && s3ParsedEndpoint == null
+        val s3AccessKeyError = networkUsername.isBlank()
+        val s3SecretKeyError = networkPassword.isBlank()
+        val s3BucketError = s3Bucket.isBlank()
         val ftpHostErrorMessage = when {
             hostEmpty -> "链接地址不能为空"
             ftpParsedHost == null -> "链接地址格式错误"
@@ -160,13 +179,18 @@ class NetworkAddEntryScreen : Screen {
             webDavParsedHost == null -> "链接地址格式错误"
             else -> ""
         }
-        val protocolSupported = !isWebPlatform || protocol.isWebSupported
+        val s3HostErrorMessage = if (s3HostError) "链接地址格式错误" else ""
+        val protocolSupported = when (protocol) {
+            NetworkAddProtocol.S3 -> isS3SupportedPlatform
+            else -> !isWebPlatform || protocol.isWebSupported
+        }
         val canSave = protocolSupported && when (protocol) {
             NetworkAddProtocol.Share -> !shareError && shareAddress.isNotBlank()
             NetworkAddProtocol.FTP -> !(nameError || ftpHostError)
             NetworkAddProtocol.SFTP -> !(nameError || sftpHostError)
             NetworkAddProtocol.SMB -> !(nameError || smbHostError || smbShareError)
             NetworkAddProtocol.WebDav -> !(nameError || webDavHostError)
+            NetworkAddProtocol.S3 -> !(nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError)
         }
         val canTest = protocolSupported && when (protocol) {
             NetworkAddProtocol.Share -> !shareError
@@ -174,8 +198,14 @@ class NetworkAddEntryScreen : Screen {
             NetworkAddProtocol.SFTP -> !sftpHostError
             NetworkAddProtocol.SMB -> !(smbHostError || smbShareError)
             NetworkAddProtocol.WebDav -> !webDavHostError
+            NetworkAddProtocol.S3 -> !(s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError)
         }
-        val showWebUnsupportedHint = isWebPlatform
+        val unsupportedHint = when {
+            isWebPlatform -> "Web 平台暂不支持 FTP / SFTP / SMB / S3"
+            protocol == NetworkAddProtocol.S3 && !isS3SupportedPlatform -> "当前平台暂不支持 S3"
+            else -> ""
+        }
+        val showUnsupportedHint = unsupportedHint.isNotBlank()
         val fabContainerColor = if (canSave) {
             MaterialTheme.colorScheme.primary
         } else {
@@ -310,6 +340,34 @@ class NetworkAddEntryScreen : Screen {
                         navigator.pop()
                     }
                 }
+
+                NetworkAddProtocol.S3 -> {
+                    if (nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError) {
+                        return@save
+                    }
+                    val resolvedEndpoint = s3ParsedEndpoint?.normalizedBaseUrl ?: networkHost.trim()
+                    val network = Network(
+                        name = networkName.trim(),
+                        pathSeparator = "/",
+                        protocol = NetworkProtocol.S3.name,
+                        host = resolvedEndpoint,
+                        username = networkUsername.trim(),
+                        password = networkPassword,
+                        extras = NetworkDriveExtras(
+                            s3 = S3DriveExtras(
+                                bucket = s3Bucket.trim(),
+                                region = s3Region.trim(),
+                                endpoint = resolvedEndpoint,
+                                sessionToken = s3SessionToken.trim(),
+                                forcePathStyle = s3ForcePathStyle
+                            )
+                        )
+                    )
+                    scope.launch {
+                        networkState.addNetwork(network, saveToDatabase)
+                        navigator.pop()
+                    }
+                }
             }
         }
 
@@ -396,6 +454,26 @@ class NetworkAddEntryScreen : Screen {
                         )
                     )
                 }
+                NetworkAddProtocol.S3 -> {
+                    val resolvedEndpoint = s3ParsedEndpoint?.normalizedBaseUrl ?: networkHost.trim()
+                    Network(
+                        name = networkName.trim().ifBlank { "临时连接" },
+                        pathSeparator = "/",
+                        protocol = NetworkProtocol.S3.name,
+                        host = resolvedEndpoint,
+                        username = networkUsername.trim(),
+                        password = networkPassword,
+                        extras = NetworkDriveExtras(
+                            s3 = S3DriveExtras(
+                                bucket = s3Bucket.trim(),
+                                region = s3Region.trim(),
+                                endpoint = resolvedEndpoint,
+                                sessionToken = s3SessionToken.trim(),
+                                forcePathStyle = s3ForcePathStyle
+                            )
+                        )
+                    )
+                }
             }
             scope.launch {
                 isTesting = true
@@ -476,11 +554,19 @@ class NetworkAddEntryScreen : Screen {
                         onValueChange = { label -> protocol = NetworkAddProtocol.fromLabel(label) },
                         label = { Text("协议") },
                         optionEnabled = { label ->
-                            !isWebPlatform || NetworkAddProtocol.fromLabel(label).isWebSupported
+                            val option = NetworkAddProtocol.fromLabel(label)
+                            when (option) {
+                                NetworkAddProtocol.S3 -> isS3SupportedPlatform
+                                else -> !isWebPlatform || option.isWebSupported
+                            }
                         },
                         optionContent = { label ->
                             val option = NetworkAddProtocol.fromLabel(label)
-                            if (isWebPlatform && !option.isWebSupported) {
+                            val supported = when (option) {
+                                NetworkAddProtocol.S3 -> isS3SupportedPlatform
+                                else -> !isWebPlatform || option.isWebSupported
+                            }
+                            if (!supported) {
                                 Text("${option.label}（不支持）")
                             } else {
                                 Text(option.label)
@@ -489,10 +575,10 @@ class NetworkAddEntryScreen : Screen {
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                if (showWebUnsupportedHint) {
+                if (showUnsupportedHint) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            text = "Web 平台暂不支持 FTP / SFTP / SMB",
+                            text = unsupportedHint,
                             color = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
                         )
                     }
@@ -621,6 +707,34 @@ class NetworkAddEntryScreen : Screen {
                             }
                         )
                     }
+
+                    NetworkAddProtocol.S3 -> {
+                        NetworkS3Form(
+                            name = networkName,
+                            onNameChange = { networkName = it },
+                            nameError = nameError,
+                            endpoint = networkHost,
+                            onEndpointChange = { networkHost = it },
+                            endpointError = s3HostError,
+                            endpointErrorMessage = s3HostErrorMessage,
+                            resolvedEndpoint = s3ParsedEndpoint?.displayAddress.orEmpty(),
+                            accessKeyId = networkUsername,
+                            onAccessKeyIdChange = { networkUsername = it },
+                            accessKeyIdError = s3AccessKeyError,
+                            secretAccessKey = networkPassword,
+                            onSecretAccessKeyChange = { networkPassword = it },
+                            secretAccessKeyError = s3SecretKeyError,
+                            sessionToken = s3SessionToken,
+                            onSessionTokenChange = { s3SessionToken = it },
+                            bucket = s3Bucket,
+                            onBucketChange = { s3Bucket = it },
+                            bucketError = s3BucketError,
+                            region = s3Region,
+                            onRegionChange = { s3Region = it },
+                            forcePathStyle = s3ForcePathStyle,
+                            onForcePathStyleChange = { s3ForcePathStyle = it }
+                        )
+                    }
                 }
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -649,6 +763,7 @@ private enum class NetworkAddProtocol(
     FTP("FTP", NetworkProtocol.FTP, 21, false),
     SFTP("SFTP", NetworkProtocol.SFTP, 22, false),
     SMB("SMB", NetworkProtocol.SMB, 445, false),
+    S3("S3", NetworkProtocol.S3, null, false),
     WebDav("WebDav", NetworkProtocol.WebDav, 80, true),
     Share("链接分享", null, 1204, true);
 

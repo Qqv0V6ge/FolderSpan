@@ -11,6 +11,7 @@ data class NetworkDriveExtras(
     @ProtoNumber(2) val sftp: SftpDriveExtras = SftpDriveExtras(),
     @ProtoNumber(3) val smb: SmbDriveExtras = SmbDriveExtras(),
     @ProtoNumber(4) val webdav: WebDavDriveExtras = WebDavDriveExtras(),
+    @ProtoNumber(5) val s3: S3DriveExtras = S3DriveExtras(),
 )
 
 @Serializable
@@ -60,4 +61,14 @@ data class WebDavDriveExtras(
     @ProtoNumber(3) val tokenHeaderName: String = "Authorization",
     @ProtoNumber(4) val tokenPrefix: String = "Bearer",
     @ProtoNumber(5) val headers: Map<String, String> = emptyMap(),
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class S3DriveExtras(
+    @ProtoNumber(1) val bucket: String = "",
+    @ProtoNumber(2) val region: String = "us-east-1",
+    @ProtoNumber(3) val endpoint: String = "",
+    @ProtoNumber(4) val sessionToken: String = "",
+    @ProtoNumber(5) val forcePathStyle: Boolean = false,
 )

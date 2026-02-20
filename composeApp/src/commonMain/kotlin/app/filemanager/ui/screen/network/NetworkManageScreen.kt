@@ -687,6 +687,7 @@ private enum class NetworkProtocolFilter(val label: String, val protocol: String
     FTP("FTP", NetworkProtocol.FTP.name),
     SFTP("SFTP", NetworkProtocol.SFTP.name),
     SMB("SMB", NetworkProtocol.SMB.name),
+    S3("S3", NetworkProtocol.S3.name),
     WebDav("WebDav", NetworkProtocol.WebDav.name),
     LinkShare("LinkShare", NetworkShare.PROTOCOL)
 }

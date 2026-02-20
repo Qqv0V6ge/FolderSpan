@@ -68,6 +68,10 @@ class NetworkEditScreen(
                 }
             }
         }
+        var s3SessionToken by remember { mutableStateOf(currentExtras.s3.sessionToken) }
+        var s3Bucket by remember { mutableStateOf(currentExtras.s3.bucket) }
+        var s3Region by remember { mutableStateOf(currentExtras.s3.region) }
+        var s3ForcePathStyle by remember { mutableStateOf(currentExtras.s3.forcePathStyle) }
 
         val nameError = name.isBlank()
         val hostEmpty = host.isBlank()
@@ -85,6 +89,13 @@ class NetworkEditScreen(
         val webDavParsedHost = remember(host, protocolName) {
             if (protocolName == NetworkProtocol.WebDav.name) parseWebDavBaseUrl(host) else null
         }
+        val s3ParsedEndpoint = remember(host, protocolName) {
+            if (protocolName == NetworkProtocol.S3.name && host.isNotBlank()) {
+                parseWebDavBaseUrl(host)
+            } else {
+                null
+            }
+        }
         val shareError = hostEmpty || parsedShare == null
         val resolvedBaseUrl = parsedShare?.baseUrl.orEmpty()
         val shareErrorMessage = when {
@@ -96,6 +107,10 @@ class NetworkEditScreen(
         val sftpHostError = hostEmpty || sftpParsedHost == null
         val smbHostError = hostEmpty || smbParsedHost == null
         val webDavHostError = hostEmpty || webDavParsedHost == null
+        val s3HostError = host.isNotBlank() && s3ParsedEndpoint == null
+        val s3AccessKeyError = protocolName == NetworkProtocol.S3.name && username.isBlank()
+        val s3SecretKeyError = protocolName == NetworkProtocol.S3.name && password.isBlank()
+        val s3BucketError = protocolName == NetworkProtocol.S3.name && s3Bucket.isBlank()
         val ftpHostErrorMessage = when {
             hostEmpty -> "链接地址不能为空"
             ftpParsedHost == null -> "链接地址格式错误"
@@ -116,16 +131,20 @@ class NetworkEditScreen(
             webDavParsedHost == null -> "链接地址格式错误"
             else -> ""
         }
+        val s3HostErrorMessage = if (s3HostError) "链接地址格式错误" else ""
         val requiresSmbShare = protocolName == NetworkProtocol.SMB.name
+        val requiresS3Fields = protocolName == NetworkProtocol.S3.name
         val hostError = when (protocolName) {
             NetworkProtocol.FTP.name -> ftpHostError
             NetworkProtocol.SFTP.name -> sftpHostError
             NetworkProtocol.SMB.name -> smbHostError
             NetworkProtocol.WebDav.name -> webDavHostError
+            NetworkProtocol.S3.name -> s3HostError
             else -> hostEmpty
         }
         val canSaveStandard = !nameError && !hostError &&
-                (!requiresSmbShare || !smbShareError)
+                (!requiresSmbShare || !smbShareError) &&
+                (!requiresS3Fields || !(s3AccessKeyError || s3SecretKeyError || s3BucketError))
         val canSave = when (network) {
             is NetworkShare -> !shareError && name.isNotBlank()
             else -> canSaveStandard
@@ -133,7 +152,8 @@ class NetworkEditScreen(
         val canTest = when (network) {
             is NetworkShare -> !shareError
             else -> !hostError &&
-                    (!requiresSmbShare || !smbShareError)
+                    (!requiresSmbShare || !smbShareError) &&
+                    (!requiresS3Fields || !(s3AccessKeyError || s3SecretKeyError || s3BucketError))
         }
         val fabContainerColor = if (canSave) {
             MaterialTheme.colorScheme.primary
@@ -210,6 +230,16 @@ class NetworkEditScreen(
                             )
                         )
 
+                        NetworkProtocol.S3.name -> currentExtras.copy(
+                            s3 = S3DriveExtras(
+                                bucket = s3Bucket.trim(),
+                                region = s3Region.trim(),
+                                endpoint = s3ParsedEndpoint?.normalizedBaseUrl ?: host.trim(),
+                                sessionToken = s3SessionToken.trim(),
+                                forcePathStyle = s3ForcePathStyle
+                            )
+                        )
+
                         else -> currentExtras
                     }
                     val resolvedHost = when (protocolName) {
@@ -217,6 +247,7 @@ class NetworkEditScreen(
                         NetworkProtocol.SFTP.name -> sftpParsedHost?.normalizedHost ?: host.trim()
                         NetworkProtocol.SMB.name -> smbParsedHost?.normalizedHost ?: host.trim()
                         NetworkProtocol.WebDav.name -> webDavParsedHost?.normalizedBaseUrl ?: host.trim()
+                        NetworkProtocol.S3.name -> s3ParsedEndpoint?.normalizedBaseUrl ?: host.trim()
                         else -> host.trim()
                     }
                     Network(
@@ -280,12 +311,34 @@ class NetworkEditScreen(
                             )
                         )
 
+                        NetworkProtocol.WebDav.name -> currentExtras.copy(
+                            webdav = WebDavDriveExtras(
+                                authType = webDavAuthType,
+                                token = webDavToken,
+                                tokenHeaderName = webDavTokenHeaderName.trim().ifBlank { "Authorization" },
+                                tokenPrefix = webDavTokenPrefix,
+                                headers = webDavHeaders.toHeaderMap()
+                            )
+                        )
+
+                        NetworkProtocol.S3.name -> currentExtras.copy(
+                            s3 = S3DriveExtras(
+                                bucket = s3Bucket.trim(),
+                                region = s3Region.trim(),
+                                endpoint = s3ParsedEndpoint?.normalizedBaseUrl ?: host.trim(),
+                                sessionToken = s3SessionToken.trim(),
+                                forcePathStyle = s3ForcePathStyle
+                            )
+                        )
+
                         else -> currentExtras
                     }
                     val resolvedHost = when (protocolName) {
                         NetworkProtocol.FTP.name -> ftpParsedHost?.normalizedHost ?: host.trim()
                         NetworkProtocol.SFTP.name -> sftpParsedHost?.normalizedHost ?: host.trim()
                         NetworkProtocol.SMB.name -> smbParsedHost?.normalizedHost ?: host.trim()
+                        NetworkProtocol.WebDav.name -> webDavParsedHost?.normalizedBaseUrl ?: host.trim()
+                        NetworkProtocol.S3.name -> s3ParsedEndpoint?.normalizedBaseUrl ?: host.trim()
                         else -> host.trim()
                     }
                     Network(
@@ -491,6 +544,34 @@ class NetworkEditScreen(
                                     onRemoveHeader = { index ->
                                         if (index in webDavHeaders.indices) webDavHeaders.removeAt(index)
                                     }
+                                )
+                            }
+
+                            NetworkProtocol.S3.name -> {
+                                NetworkS3Form(
+                                    name = name,
+                                    onNameChange = { name = it },
+                                    nameError = nameError,
+                                    endpoint = host,
+                                    onEndpointChange = { host = it },
+                                    endpointError = s3HostError,
+                                    endpointErrorMessage = s3HostErrorMessage,
+                                    resolvedEndpoint = s3ParsedEndpoint?.displayAddress.orEmpty(),
+                                    accessKeyId = username,
+                                    onAccessKeyIdChange = { username = it },
+                                    accessKeyIdError = s3AccessKeyError,
+                                    secretAccessKey = password,
+                                    onSecretAccessKeyChange = { password = it },
+                                    secretAccessKeyError = s3SecretKeyError,
+                                    sessionToken = s3SessionToken,
+                                    onSessionTokenChange = { s3SessionToken = it },
+                                    bucket = s3Bucket,
+                                    onBucketChange = { s3Bucket = it },
+                                    bucketError = s3BucketError,
+                                    region = s3Region,
+                                    onRegionChange = { s3Region = it },
+                                    forcePathStyle = s3ForcePathStyle,
+                                    onForcePathStyleChange = { s3ForcePathStyle = it }
                                 )
                             }
 
