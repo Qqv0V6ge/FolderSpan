@@ -86,7 +86,7 @@ internal class KtorS3NetworkClient(
                     query = query
                 )
                 if (!response.status.isSuccess()) {
-                    return@runWithConfig failureWithResponse<List<NetworkFileEntry>>("S3 列表失败", response)
+                    return@runWithConfig failureWithResponse("S3 列表失败", response)
                 }
                 val page = parseListObjectsPage(response.bodyAsText())
 
@@ -424,7 +424,7 @@ internal class KtorS3NetworkClient(
         }
 
         val statePath = buildMultipartStatePath(localPath, key, localSize)
-        var resumeState = loadMultipartResumeState(statePath, key, localSize, partSize)
+        val resumeState = loadMultipartResumeState(statePath, key, localSize, partSize)
         var uploadId = resumeState?.uploadId
         var uploadedEtags = resumeState?.partEtags?.toMutableMap() ?: linkedMapOf()
         val uploadedPartSizes = linkedMapOf<Int, Long>()
@@ -469,10 +469,8 @@ internal class KtorS3NetworkClient(
         }
 
         val stableUploadId = uploadId
-        val safeUploadId = if (stableUploadId.isNullOrBlank()) {
+        val safeUploadId = stableUploadId.ifBlank {
             return Result.failure(Exception("S3 续传失败: UploadId 为空"))
-        } else {
-            stableUploadId
         }
 
         uploadedEtags.keys.forEach { partNumber ->
