@@ -6,15 +6,15 @@
 
 - **协议**：FTP、SFTP、SMB、WebDav（LinkShare 已实现）、S3（使用 `aws-sdk-kotlin`）。
 - **平台支持**：
-  - JS / WASM：**不支持** FTP / SFTP / SMB / S3（协议列表里可显示但禁用，并提示不支持）；**支持 WebDav**。
+  - JS / WASM：**不支持** FTP / SFTP / SMB（协议列表里可显示但禁用，并提示不支持）；**支持 WebDav / S3**。
   - Android / JVM：**支持** FTP / SFTP / SMB / WebDav / S3。
-  - iOS：**支持** FTP / SFTP / SMB / WebDav；S3 待接入。
+  - iOS：**支持** FTP / SFTP / SMB / WebDav / S3。
 - **iOS 实现方式**：
   - FTP：`libcurl`（CInterop）
   - SFTP：`libssh2`（CInterop）
   - SMB：`libsmb2`（CInterop）
   - WebDav：Ktor HTTP 客户端
-  - S3：`aws-sdk-kotlin`（规划，当前仅 Android/JVM 已引入依赖）
+  - S3：Ktor + SigV4（跨平台实现）
 
 ## 2. 功能能力（协议最低要求）
 
@@ -99,7 +99,7 @@ OutlinedTextField(
 
 ### 5.2 新增 / 编辑页
 - **测试连接按钮**：使用 `ExtendedFloatingActionButton`（左侧为 Add 图标，右侧为“测试连接”EFAB）。
-- **Web 不支持提示**：协议列表中显示但禁用，并显示提示文案（如“Web 平台暂不支持 FTP / SFTP / SMB / S3”）。
+- **Web 不支持提示**：协议列表中显示但禁用，并显示提示文案（如“Web 平台暂不支持 FTP / SFTP / SMB”）。
 
 ## 6. 连接日志
 
@@ -132,15 +132,17 @@ OutlinedTextField(
 5. **NetworkClient**：实现 `list / download / upload / rename / delete / createFolder / createFile`。
 6. **平台实现**：
    - JVM/Android：纯 Kotlin/Java 库实现；S3 使用 `aws-sdk-kotlin`（`aws.sdk.kotlin:s3`）
-   - iOS：FTP/SFTP/SMB 使用 CInterop（必要时增加 `.def`），WebDav 使用 Ktor；S3 后续接入 `aws-sdk-kotlin`
+   - iOS：FTP/SFTP/SMB 使用 CInterop（必要时增加 `.def`），WebDav/S3 使用 Ktor
 7. **日志**：所有核心操作输出 `LogKit`。
 8. **持久化**：`password`/`extras` 必须加密保存。
-9. **Web 平台**：FTP/SFTP/SMB/S3 列表显示但禁用，WebDav 可用。
+9. **Web 平台**：FTP/SFTP/SMB 列表显示但禁用，WebDav/S3 可用。
 
 ## 9. S3 协议补充（aws-sdk-kotlin）
 
 - 依赖：`aws.sdk.kotlin:s3`
-- 客户端：使用 `S3Client`，按 `extras.s3.region` 构建 Region。
+- 客户端：
+  - Android/JVM：`S3Client`（`aws-sdk-kotlin`）
+  - iOS/JS/WASM：Ktor + SigV4（自签名请求）
 - 存储范围：单个 Network 条目绑定一个 bucket（`extras.s3.bucket`）。
 - endpoint：`extras.s3.endpoint` 为空时走 AWS 默认 endpoint；不为空时走自定义 endpoint。
 - 重命名：S3 无原生 rename，统一采用 copy + delete 语义实现。

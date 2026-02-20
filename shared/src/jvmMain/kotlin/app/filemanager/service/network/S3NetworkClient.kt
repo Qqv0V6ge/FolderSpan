@@ -99,7 +99,6 @@ internal class S3NetworkClient(private val network: Network) : NetworkClient {
                     val name = normalizedKey.substringAfterLast('/', normalizedKey)
                     if (name.isBlank()) return@forEach
                     val updated = item.lastModified?.epochMilliseconds ?: 0L
-                    println("item = ${item.size}")
                     entriesByPath.putIfAbsent(
                         entryPath,
                         NetworkFileEntry(

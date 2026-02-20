@@ -4,7 +4,7 @@
 
 - docs / 权限需求与新增指引：docs/permissions.md
 - docs / 通知开发说明：docs/notifications.md
-- docs / 网络协议新增/维护需求清单（含 S3/aws-sdk-kotlin）：docs/network-protocol-requirements.md
+- docs / 网络协议新增/维护需求清单（含 S3/aws-sdk-kotlin 与 iOS/Web 支持）：docs/network-protocol-requirements.md
 - docs / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/ios-native-libs.md
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md

@@ -79,7 +79,12 @@ class NetworkAddEntryScreen : Screen {
         val snackbarHostState = remember { SnackbarHostState() }
 
         val isWebPlatform = remember { PlatformType == DeviceType.JS }
-        val isS3SupportedPlatform = remember { PlatformType == DeviceType.Android || PlatformType == DeviceType.JVM }
+        val isS3SupportedPlatform = remember {
+            PlatformType == DeviceType.Android ||
+                    PlatformType == DeviceType.JVM ||
+                    PlatformType == DeviceType.IOS ||
+                    PlatformType == DeviceType.JS
+        }
         val initialProtocol = remember {
             if (isWebPlatform) NetworkAddProtocol.Share else NetworkAddProtocol.FTP
         }
@@ -201,7 +206,7 @@ class NetworkAddEntryScreen : Screen {
             NetworkAddProtocol.S3 -> !(s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError)
         }
         val unsupportedHint = when {
-            isWebPlatform -> "Web 平台暂不支持 FTP / SFTP / SMB / S3"
+            isWebPlatform -> "Web 平台暂不支持 FTP / SFTP / SMB"
             protocol == NetworkAddProtocol.S3 && !isS3SupportedPlatform -> "当前平台暂不支持 S3"
             else -> ""
         }
