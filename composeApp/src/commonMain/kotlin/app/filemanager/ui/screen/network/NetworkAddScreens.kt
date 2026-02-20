@@ -482,20 +482,32 @@ class NetworkAddEntryScreen : Screen {
             }
             scope.launch {
                 isTesting = true
-                val rootPath = testNetwork.getRootPaths().firstOrNull()?.path
-                    ?: testNetwork.pathSeparator
-                val result = withContext(Dispatchers.Default) {
-                    testNetwork.getList(rootPath)
+                try {
+                    val rootPath = testNetwork.getRootPaths().firstOrNull()?.path
+                        ?: testNetwork.pathSeparator
+                    val result = withContext(Dispatchers.Default) {
+                        testNetwork.getList(rootPath)
+                    }
+                    val message = if (result.isSuccess) {
+                        "连接成功"
+                    } else {
+                        val reason = result.exceptionOrNull()?.message?.ifBlank { null }
+                        reason?.let { "连接失败：$it" } ?: "连接失败"
+                    }
+                    snackbarHostState.showSnackbar(message)
+                } catch (t: Throwable) {
+                    val reason = t.message?.ifBlank { null }
+                    val message = when {
+                        reason?.contains("Fail to fetch", ignoreCase = true) == true ||
+                                reason?.contains("Failed to fetch", ignoreCase = true) == true ->
+                            "连接失败：浏览器无法访问目标服务（请检查 endpoint / CORS / HTTPS 证书）"
+                        else -> reason?.let { "连接失败：$it" } ?: "连接失败"
+                    }
+                    snackbarHostState.showSnackbar(message)
+                } finally {
+                    testNetwork.disconnect()
+                    isTesting = false
                 }
-                testNetwork.disconnect()
-                val message = if (result.isSuccess) {
-                    "连接成功"
-                } else {
-                    val reason = result.exceptionOrNull()?.message?.ifBlank { null }
-                    reason?.let { "连接失败：$it" } ?: "连接失败"
-                }
-                snackbarHostState.showSnackbar(message)
-                isTesting = false
             }
         }
 

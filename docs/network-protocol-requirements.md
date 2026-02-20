@@ -4,7 +4,7 @@
 
 ## 1. 支持的协议与平台
 
-- **协议**：FTP、SFTP、SMB、WebDav（LinkShare 已实现）、S3（使用 `aws-sdk-kotlin`）。
+- **协议**：FTP、SFTP、SMB、WebDav（LinkShare 已实现）、S3（使用 Ktor + SigV4）。
 - **平台支持**：
   - JS / WASM：**不支持** FTP / SFTP / SMB（协议列表里可显示但禁用，并提示不支持）；**支持 WebDav / S3**。
   - Android / JVM：**支持** FTP / SFTP / SMB / WebDav / S3。
@@ -131,22 +131,25 @@ OutlinedTextField(
 4. **UI 表单**：新增协议表单（使用通用地址输入样式 + 支持提示）。
 5. **NetworkClient**：实现 `list / download / upload / rename / delete / createFolder / createFile`。
 6. **平台实现**：
-   - JVM/Android：纯 Kotlin/Java 库实现；S3 使用 `aws-sdk-kotlin`（`aws.sdk.kotlin:s3`）
+   - JVM/Android：纯 Kotlin/Java 库实现；S3 使用 Ktor + SigV4
    - iOS：FTP/SFTP/SMB 使用 CInterop（必要时增加 `.def`），WebDav/S3 使用 Ktor
 7. **日志**：所有核心操作输出 `LogKit`。
 8. **持久化**：`password`/`extras` 必须加密保存。
 9. **Web 平台**：FTP/SFTP/SMB 列表显示但禁用，WebDav/S3 可用。
 
-## 9. S3 协议补充（aws-sdk-kotlin）
+## 9. S3 协议补充（Ktor + SigV4）
 
-- 依赖：`aws.sdk.kotlin:s3`
+- 依赖：使用 Ktor HTTP 客户端与 SigV4 签名实现
 - 客户端：
-  - Android/JVM：`S3Client`（`aws-sdk-kotlin`）
-  - iOS/JS/WASM：Ktor + SigV4（自签名请求）
+  - Android/JVM/iOS/JS/WASM：统一使用 `KtorS3NetworkClient`（Ktor + SigV4，自签名请求）
 - 存储范围：单个 Network 条目绑定一个 bucket（`extras.s3.bucket`）。
 - endpoint：`extras.s3.endpoint` 为空时走 AWS 默认 endpoint；不为空时走自定义 endpoint。
 - 重命名：S3 无原生 rename，统一采用 copy + delete 语义实现。
 - 目录：S3 目录为对象前缀语义，UI 仍按目录树呈现。
+- 大文件断点续传（Ktor S3 客户端）：
+  - 下载：支持 `Range` 续传，检测本地已下载偏移后只请求剩余字节。
+  - 上传：支持 Multipart Upload 续传，使用本地状态文件保存 `uploadId` 与已完成分片，重试时仅上传缺失分片。
+  - 说明：JS/WASM 端是否可实际上传/下载仍取决于 Web 平台 `FileUtils` 能力（当前本地文件读写能力受限）。
 
 ---
 

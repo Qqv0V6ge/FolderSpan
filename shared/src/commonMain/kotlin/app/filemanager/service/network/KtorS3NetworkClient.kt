@@ -15,6 +15,7 @@ import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.encodeURLPathPart
@@ -24,12 +25,18 @@ import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.writeFully
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 private const val S3_LIST_DELIMITER = "/"
 private const val S3_STREAM_BUFFER_SIZE = 64 * 1024
+private const val S3_SINGLE_UPLOAD_THRESHOLD = 16L * 1024L * 1024L
+private const val S3_DEFAULT_MULTIPART_SIZE = 8L * 1024L * 1024L
+private const val S3_MIN_MULTIPART_SIZE = 5L * 1024L * 1024L
+private const val S3_MAX_MULTIPART_PARTS = 10_000L
+private const val S3_MULTIPART_STATE_VERSION = "S3-MPU-V1"
 
 internal class KtorS3NetworkClient(
     private val network: Network,
@@ -152,21 +159,69 @@ internal class KtorS3NetworkClient(
         if (key.isBlank()) return Result.failure(IllegalArgumentException("S3 对象路径不能为空"))
 
         return runWithConfig(operation = "下载", detail = key) {
-            val response = signedRequest(method = HttpMethod.Get, key = key)
+            val expectedTotal = size.coerceAtLeast(0L)
+            val existingSize = localExistingFileSize(localPath)
+            if (existingSize > 0L && expectedTotal > 0L && existingSize >= expectedTotal) {
+                onProgress(expectedTotal, expectedTotal)
+                LogKit.i("S3 下载跳过(本地已完整): $key")
+                return@runWithConfig Result.success(true)
+            }
+
+            val resumeHeaders = if (existingSize > 0L) {
+                mapOf(HttpHeaders.Range to "bytes=$existingSize-")
+            } else {
+                emptyMap()
+            }
+            val response = signedRequest(
+                method = HttpMethod.Get,
+                key = key,
+                extraHeaders = resumeHeaders
+            )
+            if (existingSize > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
+                val remoteTotal = parseUnsatisfiedRangeTotal(response.headers[HttpHeaders.ContentRange])
+                if (remoteTotal != null && existingSize >= remoteTotal) {
+                    onProgress(remoteTotal, remoteTotal)
+                    LogKit.i("S3 下载跳过(服务端范围不可满足，视为已完成): $key")
+                    return@runWithConfig Result.success(true)
+                }
+            }
             if (!response.status.isSuccess()) {
                 return@runWithConfig failureWithResponse("S3 下载失败", response)
             }
-            val createResult = FileUtils.createFile(localPath)
-            if (createResult.isFailure) {
-                val error = createResult.exceptionOrNull() ?: Exception("创建文件失败")
+
+            val isPartialResponse = existingSize > 0L && response.status == HttpStatusCode.PartialContent
+            val writeOffset = if (isPartialResponse) {
+                val contentRange = parseContentRange(response.headers[HttpHeaders.ContentRange])
+                if (contentRange == null || contentRange.start != existingSize) {
+                    return@runWithConfig Result.failure(
+                        Exception("S3 续传失败: 服务端返回范围与本地偏移不一致")
+                    )
+                }
+                existingSize
+            } else {
+                0L
+            }
+
+            val totalBytes = if (isPartialResponse) {
+                val contentRange = parseContentRange(response.headers[HttpHeaders.ContentRange])
+                contentRange?.total ?: (existingSize + (response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: 0L))
+            } else {
+                response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: expectedTotal
+            }
+
+            val prepareResult = prepareLocalFileForDownload(
+                localPath = localPath,
+                keepExisting = isPartialResponse
+            )
+            if (prepareResult.isFailure) {
+                val error = prepareResult.exceptionOrNull() ?: Exception("创建文件失败")
                 return@runWithConfig Result.failure(error)
             }
 
-            val totalBytes = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
-                ?: size.coerceAtLeast(0L)
+            onProgress(writeOffset, if (totalBytes > 0L) totalBytes else writeOffset)
             val channel = response.bodyAsChannel()
             val buffer = ByteArray(S3_STREAM_BUFFER_SIZE)
-            var offset = 0L
+            var offset = writeOffset
             while (!channel.isClosedForRead) {
                 val read = channel.readAvailable(buffer, 0, buffer.size)
                 if (read <= 0) break
@@ -203,35 +258,33 @@ internal class KtorS3NetworkClient(
         }
 
         return runWithConfig(operation = "上传", detail = key) {
-            val response = signedRequest(
-                method = HttpMethod.Put,
-                key = key,
-                extraHeaders = mapOf(
-                    HttpHeaders.ContentType to ContentType.Application.OctetStream.toString()
-                ),
-                bodyBuilder = {
-                    setBody(object : OutgoingContent.WriteChannelContent() {
-                        override val contentLength: Long? = localSize.takeIf { it >= 0L }
-
-                        override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
-                            var doneBytes = 0L
-                            FileUtils.readFileChunks(localPath, 1024L * 1024L).collect { result ->
-                                val chunk = result.getOrElse { error -> throw error }.second
-                                if (chunk.isEmpty()) return@collect
-                                channel.writeFully(chunk)
-                                doneBytes += chunk.size
-                                val total = if (localSize > 0L) localSize else doneBytes
-                                onProgress(doneBytes, total)
-                            }
-                            val total = if (localSize > 0L) localSize else doneBytes
-                            onProgress(doneBytes, total)
-                        }
-                    })
-                }
-            )
-            if (!response.status.isSuccess()) {
-                return@runWithConfig failureWithResponse("S3 上传失败", response)
+            val remoteSizeResult = headObjectSize(key)
+            if (remoteSizeResult.isFailure) {
+                return@runWithConfig Result.failure(
+                    remoteSizeResult.exceptionOrNull() ?: Exception("S3 查询对象失败")
+                )
             }
+            val remoteSize = remoteSizeResult.getOrNull()
+            if (remoteSize != null && remoteSize == localSize) {
+                onProgress(localSize, localSize)
+                LogKit.i("S3 上传跳过(服务端已完整): $key")
+                return@runWithConfig Result.success(true)
+            }
+
+            if (localSize >= S3_SINGLE_UPLOAD_THRESHOLD) {
+                val multipartResult = uploadMultipartWithResume(
+                    localPath = localPath,
+                    key = key,
+                    localSize = localSize,
+                    onProgress = onProgress
+                )
+                if (multipartResult.isFailure) return@runWithConfig multipartResult
+                LogKit.i("S3 分片续传上传成功: $key")
+                return@runWithConfig Result.success(true)
+            }
+
+            val singleUpload = uploadSingleObject(localPath, key, localSize, onProgress)
+            if (singleUpload.isFailure) return@runWithConfig singleUpload
             LogKit.i("S3 上传成功: $key")
             Result.success(true)
         }
@@ -319,6 +372,462 @@ internal class KtorS3NetworkClient(
         }
     }
 
+    private suspend fun uploadSingleObject(
+        localPath: String,
+        key: String,
+        localSize: Long,
+        onProgress: (Long, Long) -> Unit,
+    ): Result<Boolean> {
+        val response = signedRequest(
+            method = HttpMethod.Put,
+            key = key,
+            extraHeaders = mapOf(
+                HttpHeaders.ContentType to ContentType.Application.OctetStream.toString()
+            ),
+            bodyBuilder = {
+                setBody(object : OutgoingContent.WriteChannelContent() {
+                    override val contentLength: Long? = localSize.takeIf { it >= 0L }
+
+                    override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
+                        var doneBytes = 0L
+                        FileUtils.readFileChunks(localPath, 1024L * 1024L).collect { result ->
+                            val chunk = result.getOrElse { error -> throw error }.second
+                            if (chunk.isEmpty()) return@collect
+                            channel.writeFully(chunk)
+                            doneBytes += chunk.size
+                            val total = if (localSize > 0L) localSize else doneBytes
+                            onProgress(doneBytes, total)
+                        }
+                        val total = if (localSize > 0L) localSize else doneBytes
+                        onProgress(doneBytes, total)
+                    }
+                })
+            }
+        )
+        return if (response.status.isSuccess()) {
+            Result.success(true)
+        } else {
+            failureWithResponse("S3 上传失败", response)
+        }
+    }
+
+    private suspend fun uploadMultipartWithResume(
+        localPath: String,
+        key: String,
+        localSize: Long,
+        onProgress: (Long, Long) -> Unit,
+    ): Result<Boolean> {
+        val partSize = resolveMultipartPartSize(localSize)
+        val totalParts = ((localSize + partSize - 1L) / partSize).toInt()
+        if (totalParts <= 1) {
+            return uploadSingleObject(localPath, key, localSize, onProgress)
+        }
+
+        val statePath = buildMultipartStatePath(localPath, key, localSize)
+        var resumeState = loadMultipartResumeState(statePath, key, localSize, partSize)
+        var uploadId = resumeState?.uploadId
+        var uploadedEtags = resumeState?.partEtags?.toMutableMap() ?: linkedMapOf()
+        val uploadedPartSizes = linkedMapOf<Int, Long>()
+
+        if (!uploadId.isNullOrBlank()) {
+            val listResult = listMultipartUploadedParts(key, uploadId)
+            if (listResult.isSuccess) {
+                uploadedEtags = linkedMapOf()
+                uploadedPartSizes.clear()
+                listResult.getOrDefault(emptyList()).forEach { part ->
+                    uploadedEtags[part.partNumber] = part.eTag
+                    uploadedPartSizes[part.partNumber] = part.size
+                }
+            } else {
+                LogKit.w("S3 续传状态失效，重新创建分片上传: ${listResult.exceptionOrNull()?.message}")
+                clearMultipartState(statePath)
+                uploadId = null
+                uploadedEtags = linkedMapOf()
+                uploadedPartSizes.clear()
+            }
+        }
+
+        if (uploadId.isNullOrBlank()) {
+            val createResult = createMultipartUpload(key)
+            if (createResult.isFailure) {
+                return Result.failure(createResult.exceptionOrNull() ?: Exception("S3 创建分片上传失败"))
+            }
+            uploadId = createResult.getOrNull()
+            if (uploadId.isNullOrBlank()) {
+                return Result.failure(Exception("S3 创建分片上传失败: UploadId 为空"))
+            }
+            uploadedEtags.clear()
+            uploadedPartSizes.clear()
+            persistMultipartResumeState(
+                statePath = statePath,
+                uploadId = uploadId,
+                key = key,
+                fileSize = localSize,
+                partSize = partSize,
+                partEtags = uploadedEtags
+            )
+        }
+
+        val stableUploadId = uploadId
+        val safeUploadId = if (stableUploadId.isNullOrBlank()) {
+            return Result.failure(Exception("S3 续传失败: UploadId 为空"))
+        } else {
+            stableUploadId
+        }
+
+        uploadedEtags.keys.forEach { partNumber ->
+            if (!uploadedPartSizes.containsKey(partNumber)) {
+                uploadedPartSizes[partNumber] = calculatePartLength(partNumber, localSize, partSize)
+            }
+        }
+        var doneBytes = 0L
+        uploadedPartSizes.values.forEach { value -> doneBytes += value }
+        if (doneBytes > localSize) doneBytes = localSize
+        onProgress(doneBytes, localSize)
+
+        for (partNumber in 1..totalParts) {
+            if (uploadedEtags.containsKey(partNumber)) continue
+
+            val start = (partNumber - 1L) * partSize
+            val endExclusive = minOf(start + partSize, localSize)
+            if (endExclusive <= start) continue
+
+            val partBytesResult = FileUtils.readFileRange(localPath, start, endExclusive)
+            if (partBytesResult.isFailure) {
+                return Result.failure(partBytesResult.exceptionOrNull() ?: Exception("读取分片失败"))
+            }
+            val partBytes = partBytesResult.getOrDefault(ByteArray(0))
+            val expectedSize = endExclusive - start
+            if (partBytes.size.toLong() != expectedSize) {
+                return Result.failure(
+                    Exception("读取分片失败: 期望 $expectedSize 字节，实际 ${partBytes.size} 字节")
+                )
+            }
+
+            val uploadPartResult = uploadMultipartPart(
+                key = key,
+                uploadId = safeUploadId,
+                partNumber = partNumber,
+                payload = partBytes
+            )
+            if (uploadPartResult.isFailure) {
+                return Result.failure(uploadPartResult.exceptionOrNull() ?: Exception("S3 上传分片失败"))
+            }
+            val eTag = uploadPartResult.getOrNull()?.trim().orEmpty().trim('"')
+            if (eTag.isBlank()) {
+                return Result.failure(Exception("S3 上传分片失败: 响应缺少 ETag"))
+            }
+            uploadedEtags[partNumber] = eTag
+            uploadedPartSizes[partNumber] = partBytes.size.toLong()
+            doneBytes += partBytes.size
+            if (doneBytes > localSize) doneBytes = localSize
+            onProgress(doneBytes, localSize)
+
+            persistMultipartResumeState(
+                statePath = statePath,
+                uploadId = safeUploadId,
+                key = key,
+                fileSize = localSize,
+                partSize = partSize,
+                partEtags = uploadedEtags
+            )
+        }
+
+        if (uploadedEtags.size < totalParts) {
+            return Result.failure(Exception("S3 分片上传失败: 分片不完整"))
+        }
+        val completeResult = completeMultipartUpload(
+            key = key,
+            uploadId = safeUploadId,
+            partEtags = uploadedEtags
+        )
+        if (completeResult.isFailure) return completeResult
+
+        clearMultipartState(statePath)
+        onProgress(localSize, localSize)
+        return Result.success(true)
+    }
+
+    private suspend fun createMultipartUpload(key: String): Result<String> {
+        val response = signedRequest(
+            method = HttpMethod.Post,
+            key = key,
+            query = mapOf("uploads" to "")
+        )
+        if (!response.status.isSuccess()) {
+            return failureWithResponse("S3 创建分片上传失败", response)
+        }
+        val body = runCatching { response.bodyAsText() }.getOrDefault("")
+        val uploadId = extractTagValue(body, "UploadId")?.let(::unescapeXml)?.trim().orEmpty()
+        if (uploadId.isBlank()) {
+            return Result.failure(Exception("S3 创建分片上传失败: UploadId 为空"))
+        }
+        return Result.success(uploadId)
+    }
+
+    private suspend fun listMultipartUploadedParts(
+        key: String,
+        uploadId: String,
+    ): Result<List<S3MultipartPart>> {
+        val parts = mutableListOf<S3MultipartPart>()
+        var marker: Int? = null
+        do {
+            val query = linkedMapOf("uploadId" to uploadId)
+            marker?.let { value -> query["part-number-marker"] = value.toString() }
+            val response = signedRequest(
+                method = HttpMethod.Get,
+                key = key,
+                query = query
+            )
+            if (response.status == HttpStatusCode.NotFound) {
+                return Result.failure(Exception("S3 分片上传不存在"))
+            }
+            if (!response.status.isSuccess()) {
+                return failureWithResponse("S3 查询分片上传失败", response)
+            }
+            val xml = runCatching { response.bodyAsText() }.getOrDefault("")
+            val page = parseListPartsPage(xml)
+            parts += page.parts
+            marker = if (page.isTruncated) page.nextPartNumberMarker else null
+        } while (marker != null)
+
+        return Result.success(
+            parts
+                .distinctBy { it.partNumber }
+                .sortedBy { it.partNumber }
+        )
+    }
+
+    private suspend fun uploadMultipartPart(
+        key: String,
+        uploadId: String,
+        partNumber: Int,
+        payload: ByteArray,
+    ): Result<String> {
+        val response = signedRequest(
+            method = HttpMethod.Put,
+            key = key,
+            query = mapOf(
+                "uploadId" to uploadId,
+                "partNumber" to partNumber.toString()
+            ),
+            extraHeaders = mapOf(
+                HttpHeaders.ContentType to ContentType.Application.OctetStream.toString()
+            ),
+            bodyBuilder = {
+                setBody(payload)
+            }
+        )
+        if (!response.status.isSuccess()) {
+            return failureWithResponse("S3 上传分片失败", response)
+        }
+        val eTag = response.headers["ETag"]?.trim().orEmpty()
+        if (eTag.isBlank()) {
+            return Result.failure(Exception("S3 上传分片失败: 响应缺少 ETag"))
+        }
+        return Result.success(eTag.trim('"'))
+    }
+
+    private suspend fun completeMultipartUpload(
+        key: String,
+        uploadId: String,
+        partEtags: Map<Int, String>,
+    ): Result<Boolean> {
+        val sortedParts = partEtags.entries.sortedBy { it.key }
+        val requestBody = buildString {
+            append("<CompleteMultipartUpload>")
+            sortedParts.forEach { (partNumber, eTagValue) ->
+                append("<Part>")
+                append("<PartNumber>")
+                append(partNumber)
+                append("</PartNumber>")
+                append("<ETag>\"")
+                append(escapeXml(eTagValue.trim('"')))
+                append("\"</ETag>")
+                append("</Part>")
+            }
+            append("</CompleteMultipartUpload>")
+        }
+        val response = signedRequest(
+            method = HttpMethod.Post,
+            key = key,
+            query = mapOf("uploadId" to uploadId),
+            extraHeaders = mapOf(
+                HttpHeaders.ContentType to "application/xml"
+            ),
+            bodyBuilder = {
+                setBody(requestBody.encodeToByteArray())
+            }
+        )
+        if (!response.status.isSuccess()) {
+            return failureWithResponse("S3 完成分片上传失败", response)
+        }
+        return Result.success(true)
+    }
+
+    private suspend fun headObjectSize(key: String): Result<Long?> {
+        val response = signedRequest(method = HttpMethod.Head, key = key)
+        return when {
+            response.status.isSuccess() -> {
+                Result.success(response.headers[HttpHeaders.ContentLength]?.toLongOrNull())
+            }
+            response.status == HttpStatusCode.NotFound -> Result.success(null)
+            else -> failureWithResponse("S3 查询对象失败", response)
+        }
+    }
+
+    private fun resolveMultipartPartSize(localSize: Long): Long {
+        if (localSize <= 0L) return S3_DEFAULT_MULTIPART_SIZE
+        val minByPartCount = (localSize + S3_MAX_MULTIPART_PARTS - 1L) / S3_MAX_MULTIPART_PARTS
+        val required = maxOf(minByPartCount, S3_MIN_MULTIPART_SIZE)
+        return maxOf(required, S3_DEFAULT_MULTIPART_SIZE)
+    }
+
+    private fun calculatePartLength(partNumber: Int, localSize: Long, partSize: Long): Long {
+        val start = (partNumber - 1L) * partSize
+        if (start >= localSize) return 0L
+        val end = minOf(start + partSize, localSize)
+        return end - start
+    }
+
+    private fun buildMultipartStatePath(localPath: String, key: String, fileSize: Long): String {
+        val seed = "$bucketName|$region|$key|$fileSize"
+        val digest = S3SigV4Crypto.sha256Hex(seed.encodeToByteArray()).take(20)
+        return "$localPath.s3.resume.$digest.state"
+    }
+
+    private fun loadMultipartResumeState(
+        statePath: String,
+        key: String,
+        fileSize: Long,
+        partSize: Long,
+    ): S3MultipartResumeState? {
+        val lines = runCatching { FileUtils.readFileLines(statePath) }.getOrDefault(emptyList())
+        if (lines.isEmpty()) return null
+
+        var version: String? = null
+        var uploadId: String? = null
+        var storedKey: String? = null
+        var storedFileSize: Long? = null
+        var storedPartSize: Long? = null
+        val partEtags = linkedMapOf<Int, String>()
+
+        lines.forEach { rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty()) return@forEach
+            when {
+                line.startsWith("version=") -> version = line.removePrefix("version=").trim()
+                line.startsWith("uploadId=") -> uploadId = line.removePrefix("uploadId=").trim()
+                line.startsWith("key=") -> storedKey = line.removePrefix("key=").trim()
+                line.startsWith("fileSize=") -> storedFileSize = line.removePrefix("fileSize=").trim().toLongOrNull()
+                line.startsWith("partSize=") -> storedPartSize = line.removePrefix("partSize=").trim().toLongOrNull()
+                line.startsWith("part=") -> {
+                    val payload = line.removePrefix("part=").trim()
+                    val splitIndex = payload.indexOf(':')
+                    if (splitIndex <= 0) return@forEach
+                    val partNumber = payload.substring(0, splitIndex).toIntOrNull() ?: return@forEach
+                    val eTag = payload.substring(splitIndex + 1).trim().trim('"')
+                    if (partNumber > 0 && eTag.isNotBlank()) {
+                        partEtags[partNumber] = eTag
+                    }
+                }
+            }
+        }
+
+        if (version != S3_MULTIPART_STATE_VERSION) return null
+        if (uploadId.isNullOrBlank()) return null
+        if (storedKey != key) return null
+        if (storedFileSize != fileSize) return null
+        if (storedPartSize != partSize) return null
+
+        return S3MultipartResumeState(
+            uploadId = uploadId,
+            partEtags = partEtags
+        )
+    }
+
+    private fun persistMultipartResumeState(
+        statePath: String,
+        uploadId: String,
+        key: String,
+        fileSize: Long,
+        partSize: Long,
+        partEtags: Map<Int, String>,
+    ) {
+        val content = buildString {
+            append("version=")
+            append(S3_MULTIPART_STATE_VERSION)
+            append('\n')
+            append("uploadId=")
+            append(uploadId)
+            append('\n')
+            append("key=")
+            append(key)
+            append('\n')
+            append("fileSize=")
+            append(fileSize)
+            append('\n')
+            append("partSize=")
+            append(partSize)
+            append('\n')
+            partEtags.entries.sortedBy { it.key }.forEach { (partNumber, eTagValue) ->
+                append("part=")
+                append(partNumber)
+                append(':')
+                append(eTagValue.trim('"'))
+                append('\n')
+            }
+        }
+
+        runCatching {
+            runCatching { FileUtils.deleteFile(statePath) }
+            val createResult = FileUtils.createFile(statePath)
+            if (createResult.isFailure) {
+                throw createResult.exceptionOrNull() ?: Exception("创建续传状态文件失败")
+            }
+            FileUtils.appendToFile(statePath, content)
+        }.onFailure { error ->
+            LogKit.w("S3 保存续传状态失败: ${error.message}")
+        }
+    }
+
+    private fun clearMultipartState(statePath: String) {
+        runCatching {
+            FileUtils.deleteFile(statePath)
+        }
+    }
+
+    private fun localExistingFileSize(localPath: String): Long {
+        val localFile = FileUtils.getFile(localPath).getOrNull() ?: return 0L
+        if (localFile.isDirectory) return 0L
+        return localFile.size.coerceAtLeast(0L)
+    }
+
+    private fun prepareLocalFileForDownload(localPath: String, keepExisting: Boolean): Result<Boolean> {
+        if (!keepExisting) {
+            runCatching { FileUtils.deleteFile(localPath) }
+        }
+        val exists = FileUtils.getFile(localPath).isSuccess
+        if (exists) return Result.success(true)
+        return FileUtils.createFile(localPath)
+    }
+
+    private fun parseContentRange(value: String?): S3ContentRange? {
+        if (value.isNullOrBlank()) return null
+        val match = CONTENT_RANGE_REGEX.find(value.trim()) ?: return null
+        val start = match.groupValues.getOrNull(1)?.toLongOrNull() ?: return null
+        val end = match.groupValues.getOrNull(2)?.toLongOrNull() ?: return null
+        val totalRaw = match.groupValues.getOrNull(3).orEmpty()
+        val total = if (totalRaw == "*") null else totalRaw.toLongOrNull()
+        return S3ContentRange(start = start, end = end, total = total)
+    }
+
+    private fun parseUnsatisfiedRangeTotal(value: String?): Long? {
+        if (value.isNullOrBlank()) return null
+        val match = CONTENT_RANGE_NOT_SATISFIABLE_REGEX.find(value.trim()) ?: return null
+        return match.groupValues.getOrNull(1)?.toLongOrNull()
+    }
+
     private suspend fun <T> runWithConfig(
         operation: String,
         detail: String,
@@ -334,9 +843,10 @@ internal class KtorS3NetworkClient(
         LogKit.i("S3 连接: bucket=$bucketName region=$region endpoint=$endpointLabel forcePathStyle=$forcePathStyle")
         return try {
             block()
-        } catch (e: Exception) {
-            LogKit.w("S3 $operation 失败: ${e.message}", e)
-            Result.failure(e)
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            LogKit.w("S3 $operation 失败: ${t.message}", t)
+            Result.failure(t)
         }
     }
 
@@ -349,15 +859,16 @@ internal class KtorS3NetworkClient(
         bodyBuilder: (HttpRequestBuilder.() -> Unit)? = null,
     ): HttpResponse {
         val now = Clock.System.now().toLocalDateTime(TimeZone.UTC)
-        val dateStamp = "${now.year}${twoDigits(now.monthNumber)}${twoDigits(now.dayOfMonth)}"
+        val dateStamp = "${now.year}${twoDigits(now.month.ordinal + 1)}${twoDigits(now.day)}"
         val amzDate = "${dateStamp}T${twoDigits(now.hour)}${twoDigits(now.minute)}${twoDigits(now.second)}Z"
 
-        val hostHeader = endpointConfig.hostWithBucket(bucketName)
+        val requestHost = endpointConfig.hostWithBucket(bucketName)
+        val canonicalHostHeader = endpointConfig.canonicalHost(bucketName)
         val path = endpointConfig.pathForKey(bucketName, key)
         val payloadHash = "UNSIGNED-PAYLOAD"
 
         val signingHeaders = linkedMapOf(
-            "host" to hostHeader,
+            "host" to canonicalHostHeader,
             "x-amz-content-sha256" to payloadHash,
             "x-amz-date" to amzDate
         )
@@ -408,13 +919,16 @@ internal class KtorS3NetworkClient(
         )
         val signature = S3SigV4Crypto.hmacSha256Hex(signingKey, stringToSign.encodeToByteArray())
         val authorization = "AWS4-HMAC-SHA256 Credential=$accessKeyId/$credentialScope, SignedHeaders=$signedHeadersValue, Signature=$signature"
-        val requestUrl = endpointConfig.requestUrl(hostHeader, path, query, ::awsPercentEncode)
+        val requestUrl = endpointConfig.requestUrl(requestHost, path, query, ::awsPercentEncode)
 
         return client.request {
             this.method = method
             url.takeFrom(requestUrl)
             signingHeaders.forEach { (name, value) ->
-                header(name, value)
+                // Host is derived from URL and cannot be reliably overridden on browser runtimes.
+                if (name != "host") {
+                    header(name, value)
+                }
             }
             extraHeaders.forEach { (name, value) ->
                 header(name, value)
@@ -657,6 +1171,38 @@ internal class KtorS3NetworkClient(
         )
     }
 
+    private fun parseListPartsPage(xml: String): ListPartsPage {
+        val parts = PART_REGEX.findAll(xml).mapNotNull { match ->
+            val block = match.groupValues.getOrNull(1) ?: return@mapNotNull null
+            val partNumber = extractTagValue(block, "PartNumber")?.trim()?.toIntOrNull() ?: return@mapNotNull null
+            val eTag = extractTagValue(block, "ETag")
+                ?.let(::unescapeXml)
+                ?.trim()
+                ?.trim('"')
+                .orEmpty()
+            if (eTag.isBlank()) return@mapNotNull null
+            val partSize = extractTagValue(block, "Size")?.trim()?.toLongOrNull() ?: 0L
+            S3MultipartPart(
+                partNumber = partNumber,
+                eTag = eTag,
+                size = partSize
+            )
+        }.toList()
+
+        val isTruncated = extractTagValue(xml, "IsTruncated")
+            ?.trim()
+            ?.equals("true", ignoreCase = true)
+            ?: false
+        val nextPartNumberMarker = extractTagValue(xml, "NextPartNumberMarker")
+            ?.trim()
+            ?.toIntOrNull()
+        return ListPartsPage(
+            parts = parts,
+            isTruncated = isTruncated,
+            nextPartNumberMarker = nextPartNumberMarker
+        )
+    }
+
     private fun extractTagValue(xml: String, tag: String): String? {
         val escaped = Regex.escape(tag)
         val pattern = "(?is)<\\s*$escaped\\b[^>]*>(.*?)</\\s*$escaped\\b>"
@@ -679,6 +1225,15 @@ internal class KtorS3NetworkClient(
             .replace("&gt;", ">")
             .replace("&quot;", "\"")
             .replace("&apos;", "'")
+    }
+
+    private fun escapeXml(value: String): String {
+        return value
+            .replace("&", "&amp;")
+            .replace("<", "&lt;")
+            .replace(">", "&gt;")
+            .replace("\"", "&quot;")
+            .replace("'", "&apos;")
     }
 
     private fun canonicalQueryString(query: Map<String, String>): String {
@@ -714,6 +1269,12 @@ internal class KtorS3NetworkClient(
     ) {
         fun hostWithBucket(bucket: String): String {
             return if (pathStyle) host else "$bucket.$host"
+        }
+
+        fun canonicalHost(bucket: String): String {
+            val requestHost = hostWithBucket(bucket)
+            val portSuffix = port?.let { ":$it" }.orEmpty()
+            return requestHost + portSuffix
         }
 
         fun pathForKey(bucket: String, key: String?): String {
@@ -766,12 +1327,46 @@ internal class KtorS3NetworkClient(
         val nextContinuationToken: String?,
     )
 
+    private data class S3MultipartPart(
+        val partNumber: Int,
+        val eTag: String,
+        val size: Long,
+    )
+
+    private data class ListPartsPage(
+        val parts: List<S3MultipartPart>,
+        val isTruncated: Boolean,
+        val nextPartNumberMarker: Int?,
+    )
+
+    private data class S3MultipartResumeState(
+        val uploadId: String,
+        val partEtags: Map<Int, String>,
+    )
+
+    private data class S3ContentRange(
+        val start: Long,
+        val end: Long,
+        val total: Long?,
+    )
+
     private companion object {
         private val COMMON_PREFIX_REGEX = Regex(
             "(?is)<\\s*CommonPrefixes\\b[^>]*>\\s*<\\s*Prefix\\b[^>]*>(.*?)</\\s*Prefix\\b>\\s*</\\s*CommonPrefixes\\b>"
         )
         private val CONTENTS_REGEX = Regex(
             "(?is)<\\s*Contents\\b[^>]*>(.*?)</\\s*Contents\\b>"
+        )
+        private val PART_REGEX = Regex(
+            "(?is)<\\s*Part\\b[^>]*>(.*?)</\\s*Part\\b>"
+        )
+        private val CONTENT_RANGE_REGEX = Regex(
+            "^bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)$",
+            setOf(RegexOption.IGNORE_CASE)
+        )
+        private val CONTENT_RANGE_NOT_SATISFIABLE_REGEX = Regex(
+            "^bytes\\s+\\*/(\\d+)$",
+            setOf(RegexOption.IGNORE_CASE)
         )
     }
 }

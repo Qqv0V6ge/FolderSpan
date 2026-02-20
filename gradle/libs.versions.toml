@@ -48,7 +48,6 @@ commons-net = "3.12.0"
 sshd = "2.17.1"
 smbj = "0.14.0"
 bcprov = "1.83"
-aws-sdk-kotlin = "1.6.21"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
@@ -132,7 +131,6 @@ apache-sshd-core = { module = "org.apache.sshd:sshd-core", version.ref = "sshd" 
 apache-sshd-sftp = { module = "org.apache.sshd:sshd-sftp", version.ref = "sshd" }
 smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
 bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bcprov" }
-aws-sdk-kotlin-s3 = { module = "aws.sdk.kotlin:s3", version.ref = "aws-sdk-kotlin" }
 
 [plugins]
 android-library = { id = "com.android.library", version.ref = "agp" }
