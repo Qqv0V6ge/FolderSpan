@@ -14,7 +14,6 @@ import androidx.core.net.toUri
 import app.filemanager.data.main.share.Share
 import app.filemanager.di.initKoin
 import app.filemanager.notification.LocalNotifier
-import app.filemanager.permission.PermissionController
 import app.filemanager.permission.PlatformPermissionProvider
 import app.filemanager.service.BackgroundService
 import app.filemanager.share.ShareIntentHandler
@@ -55,7 +54,6 @@ class MainActivity : ComponentActivity() {
     private val mainState: MainState by inject(MainState::class.java)
     private val fileState: FileState by inject(FileState::class.java)
     private val deviceState: DeviceState by inject(DeviceState::class.java)
-    private lateinit var permissionController: PermissionController
     private lateinit var shareIntentHandler: ShareIntentHandler
     private val widgetActionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val backPressedCallback = object : OnBackPressedCallback(true) {
@@ -94,12 +92,9 @@ class MainActivity : ComponentActivity() {
 
         super.onCreate(savedInstanceState)
         LocalNotifier.handleIntent(intent)
-        permissionController = PermissionController(this, ::startBackgroundService)
         PlatformPermissionProvider.bind(this)
         shareIntentHandler = ShareIntentHandler(this, fileState)
-        permissionController.ensureStoragePermission()
-
-        permissionController.checkAndRequestNotificationPermission()
+        startBackgroundService()
 
         onBackPressedDispatcher.addCallback(this, backPressedCallback)
         enableEdgeToEdge()

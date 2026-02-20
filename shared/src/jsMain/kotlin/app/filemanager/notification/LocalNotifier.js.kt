@@ -30,8 +30,7 @@ actual object LocalNotifier {
     private val activeNotifications = mutableMapOf<Int, JsNotification>()
 
     actual fun initialize(askPermissionOnStart: Boolean) {
-        if (!askPermissionOnStart) return
-        requestPermissionIfNeeded()
+        // Permission requests are user-triggered from settings.
     }
 
     actual fun notify(
@@ -41,7 +40,6 @@ actual object LocalNotifier {
         payloadData: NotificationPayload
     ) {
         if (!isSupported()) return
-        requestPermissionIfNeeded()
         if (JsNotification.permission != PERMISSION_GRANTED) return
         val options = js("{}").unsafeCast<JsNotificationOptions>().apply {
             this.body = body
@@ -82,15 +80,8 @@ actual object LocalNotifier {
         }
     }
 
-    private fun requestPermissionIfNeeded() {
-        if (!isSupported()) return
-        if (JsNotification.permission != PERMISSION_DEFAULT) return
-        runCatching { JsNotification.requestPermission() }
-    }
-
     private fun isSupported(): Boolean =
         js("typeof Notification !== 'undefined'") as Boolean
 }
 
 private const val PERMISSION_GRANTED = "granted"
-private const val PERMISSION_DEFAULT = "default"

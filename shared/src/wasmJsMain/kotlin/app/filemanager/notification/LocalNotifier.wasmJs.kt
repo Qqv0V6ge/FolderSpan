@@ -27,27 +27,13 @@ private external fun isNotificationSupported(): Boolean
 @JsFun("() => Notification.permission")
 private external fun notificationPermission(): String
 
-@JsFun(
-    """
-    () => {
-      try {
-        if (typeof Notification === 'undefined') return;
-        if (Notification.permission !== 'default') return;
-        Notification.requestPermission();
-      } catch (e) {}
-    }
-    """
-)
-private external fun requestPermissionIfNeeded()
-
 actual object LocalNotifier {
     private val clickListeners = mutableSetOf<NotificationClickListener>()
     private val pendingClicks = mutableListOf<NotificationPayload>()
     private val activeNotifications = mutableMapOf<Int, JsNotification>()
 
     actual fun initialize(askPermissionOnStart: Boolean) {
-        if (!askPermissionOnStart) return
-        requestPermissionIfNeeded()
+        // Permission requests are user-triggered from settings.
     }
 
     actual fun notify(
@@ -57,7 +43,6 @@ actual object LocalNotifier {
         payloadData: NotificationPayload
     ) {
         if (!isNotificationSupported()) return
-        requestPermissionIfNeeded()
         if (notificationPermission() != PERMISSION_GRANTED) return
         val options = createNotificationOptions().apply {
             this.body = body

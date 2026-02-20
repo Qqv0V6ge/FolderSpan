@@ -3,6 +3,7 @@ package app.filemanager.notification
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.ui.screen.main.NotificationScreen
+import app.filemanager.ui.screen.settings.PermissionSettingsScreen
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
@@ -82,7 +83,7 @@ object NotificationDeepLinkHandler : KoinComponent {
                 }
 
                 else -> {
-                    openNotification(requestId, notificationState, mainState)
+                    openNotificationFromPayload(data, requestId, notificationState, mainState)
                 }
             }
         }
@@ -193,6 +194,20 @@ object NotificationDeepLinkHandler : KoinComponent {
     ) {
         notificationState.requestOpenRequestId(requestId)
         mainState.requestOpenScreen(NotificationScreen())
+    }
+
+    private fun openNotificationFromPayload(
+        data: NotificationPayload,
+        requestId: String,
+        notificationState: NotificationState,
+        mainState: MainState
+    ) {
+        if (RequestNotificationFactory.isPermissionReminderMetadata(data)) {
+            notificationState.markAsRead(RequestNotificationFactory.notificationIdFor(requestId))
+            mainState.requestOpenScreen(PermissionSettingsScreen())
+            return
+        }
+        openNotification(requestId, notificationState, mainState)
     }
 
     private fun parseRequestInfo(data: NotificationPayload): RequestInfo? {

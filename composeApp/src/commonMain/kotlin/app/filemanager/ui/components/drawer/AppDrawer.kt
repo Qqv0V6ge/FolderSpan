@@ -14,7 +14,6 @@ import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.dialog.TextFieldDialog
-import app.filemanager.ui.notification.isRequestNotification
 import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.file.filter.FileFilterScreen
 import app.filemanager.ui.screen.file.share.FileShareSettingsScreen
@@ -51,7 +50,7 @@ fun AppDrawer() {
     val scope = rememberCoroutineScope()
     val revision = notificationState.revision
     val unreadCount = remember(revision) {
-        notificationState.notifications.count { item -> !item.isRead && item.isRequestNotification() }
+        notificationState.notifications.count { item -> !item.isRead }
     }
     val clipboardOpenState = rememberClipboardOpenState(fileState, homeState, scope)
 

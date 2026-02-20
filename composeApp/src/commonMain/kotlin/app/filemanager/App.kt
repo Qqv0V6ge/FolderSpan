@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.crash.installPlatformCrashHandler
 import app.filemanager.notification.NotificationDeepLinkHandler
+import app.filemanager.notification.StartupPermissionReminderCoordinator
 import app.filemanager.notification.initializeNotifications
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.server.HttpShareFileServer
@@ -182,6 +183,7 @@ fun App(
             deviceState,
             fileShareState
         )
+        StartupPermissionReminderCoordinator.evaluateAndNotify(notificationState)
     }
 
     LaunchedEffect(Unit) {

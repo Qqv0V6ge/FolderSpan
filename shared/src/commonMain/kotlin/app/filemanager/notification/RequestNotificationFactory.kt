@@ -1,5 +1,6 @@
 package app.filemanager.notification
 
+import app.filemanager.permission.PlatformPermission
 import app.filemanager.ui.state.main.Notification
 import app.filemanager.ui.state.main.NotificationType
 import kotlin.math.absoluteValue
@@ -35,6 +36,11 @@ object RequestNotificationFactory {
     const val META_DEVICE_ID = "device_id"
     const val META_DEVICE_NAME = "device_name"
     const val META_NOTIFICATION_KIND = "notification_kind"
+    const val META_OPEN_TARGET = "open_target"
+    const val META_MISSING_PERMISSION_IDS = "missing_permission_ids"
+
+    const val KIND_PERMISSION_REMINDER = "permission_reminder"
+    const val OPEN_TARGET_PERMISSION_SETTINGS = "permission_settings"
 
     fun requestId(kind: RequestNotificationKind, deviceId: String): String {
         return "${kind.name}:$deviceId"
@@ -46,6 +52,20 @@ object RequestNotificationFactory {
 
     fun systemNotificationIdFor(requestId: String): Int {
         return stableIntId(requestId)
+    }
+
+    fun permissionReminderRequestId(missingPermissionIds: List<String>): String {
+        val normalized = missingPermissionIds
+            .map { item -> item.trim() }
+            .filter { item -> item.isNotEmpty() }
+            .distinct()
+            .sorted()
+        return "permission_reminder:${normalized.joinToString(",")}"
+    }
+
+    fun isPermissionReminderMetadata(metadata: Map<String, String>): Boolean {
+        return metadata[META_NOTIFICATION_KIND] == KIND_PERMISSION_REMINDER &&
+            metadata[META_OPEN_TARGET] == OPEN_TARGET_PERMISSION_SETTINGS
     }
 
     @OptIn(ExperimentalTime::class)
@@ -120,7 +140,10 @@ object RequestNotificationFactory {
         config: NotificationFactoryConfig = NotificationFactoryConfig()
     ): RequestNotificationBundle {
         val requestId = "custom:$kind:${timestamp}"
-        val mergedMetadata = metadata + mapOf(META_NOTIFICATION_KIND to kind)
+        val mergedMetadata = metadata + mapOf(
+            META_NOTIFICATION_KIND to kind,
+            META_REQUEST_ID to requestId
+        )
         val notification = Notification(
             id = notificationIdFor(requestId),
             title = title,
@@ -136,6 +159,43 @@ object RequestNotificationFactory {
                 title = title,
                 body = message,
                 payloadData = mergedMetadata + (META_REQUEST_ID to requestId)
+            )
+        } else null
+        return RequestNotificationBundle(requestId, notification, systemNotification)
+    }
+
+    @OptIn(ExperimentalTime::class)
+    fun buildPermissionReminderNotification(
+        missingPermissions: List<PlatformPermission>,
+        timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        config: NotificationFactoryConfig = NotificationFactoryConfig()
+    ): RequestNotificationBundle {
+        val normalizedMissing = missingPermissions
+            .distinctBy { item -> item.id }
+            .sortedBy { item -> item.id }
+        val missingIds = normalizedMissing.map { item -> item.id }
+        val requestId = permissionReminderRequestId(missingIds)
+        val metadata = mapOf(
+            META_REQUEST_ID to requestId,
+            META_NOTIFICATION_KIND to KIND_PERMISSION_REMINDER,
+            META_OPEN_TARGET to OPEN_TARGET_PERMISSION_SETTINGS,
+            META_MISSING_PERMISSION_IDS to missingIds.joinToString(",")
+        )
+        val notification = Notification(
+            id = notificationIdFor(requestId),
+            title = "权限提醒",
+            message = buildPermissionReminderMessage(normalizedMissing),
+            timestamp = timestamp,
+            type = NotificationType.Warning,
+            category = "权限",
+            metadata = metadata
+        )
+        val systemNotification = if (config.sendSystemNotification) {
+            SystemNotificationPayload(
+                id = systemNotificationIdFor(requestId),
+                title = notification.title,
+                body = notification.message,
+                payloadData = metadata
             )
         } else null
         return RequestNotificationBundle(requestId, notification, systemNotification)
@@ -178,6 +238,18 @@ object RequestNotificationFactory {
             )
         } else null
         return RequestNotificationBundle(requestId, notification, systemNotification)
+    }
+
+    private fun buildPermissionReminderMessage(missingPermissions: List<PlatformPermission>): String {
+        val titles = missingPermissions
+            .map { item -> item.title.ifBlank { item.id } }
+            .filter { item -> item.isNotBlank() }
+        if (titles.isEmpty()) {
+            return "检测到部分权限未开启，部分功能可能受限。请前往权限设置处理。"
+        }
+        val preview = titles.take(3).joinToString("、")
+        val suffix = if (titles.size > 3) "等 ${titles.size} 项权限" else "权限"
+        return "检测到缺少 $preview$suffix，部分功能可能受限。请前往权限设置处理。"
     }
 
     private fun stableIntId(input: String): Int {

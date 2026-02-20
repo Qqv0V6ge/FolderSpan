@@ -34,6 +34,7 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONN
 import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.notification.RequestNotificationInfo
 import app.filemanager.ui.notification.toRequestInfo
+import app.filemanager.ui.screen.settings.PermissionSettingsScreen
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.DeviceState
@@ -369,7 +370,11 @@ class NotificationScreen : Screen {
                                         if (!notification.isRead) {
                                             notificationState.markAsRead(notification.id)
                                         }
-                                        checkedNotification = notification
+                                        if (RequestNotificationFactory.isPermissionReminderMetadata(notification.metadata)) {
+                                            navigator.pushSafe(PermissionSettingsScreen())
+                                        } else {
+                                            checkedNotification = notification
+                                        }
                                     }
                                 },
                                 onLongClick = {
