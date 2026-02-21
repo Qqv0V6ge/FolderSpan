@@ -160,10 +160,11 @@ class NetworkAddEntryScreen : Screen {
         val sftpHostError = hostEmpty || sftpParsedHost == null
         val smbHostError = hostEmpty || smbParsedHost == null
         val webDavHostError = hostEmpty || webDavParsedHost == null
-        val s3HostError = networkHost.isNotBlank() && s3ParsedEndpoint == null
+        val s3HostError = hostEmpty || s3ParsedEndpoint == null
         val s3AccessKeyError = networkUsername.isBlank()
         val s3SecretKeyError = networkPassword.isBlank()
         val s3BucketError = s3Bucket.isBlank()
+        val s3RegionError = s3Region.isBlank()
         val ftpHostErrorMessage = when {
             hostEmpty -> "链接地址不能为空"
             ftpParsedHost == null -> "链接地址格式错误"
@@ -184,7 +185,11 @@ class NetworkAddEntryScreen : Screen {
             webDavParsedHost == null -> "链接地址格式错误"
             else -> ""
         }
-        val s3HostErrorMessage = if (s3HostError) "链接地址格式错误" else ""
+        val s3HostErrorMessage = when {
+            hostEmpty -> "Endpoint 不能为空"
+            s3ParsedEndpoint == null -> "链接地址格式错误"
+            else -> ""
+        }
         val protocolSupported = when (protocol) {
             NetworkAddProtocol.S3 -> isS3SupportedPlatform
             else -> !isWebPlatform || protocol.isWebSupported
@@ -195,7 +200,7 @@ class NetworkAddEntryScreen : Screen {
             NetworkAddProtocol.SFTP -> !(nameError || sftpHostError)
             NetworkAddProtocol.SMB -> !(nameError || smbHostError || smbShareError)
             NetworkAddProtocol.WebDav -> !(nameError || webDavHostError)
-            NetworkAddProtocol.S3 -> !(nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError)
+            NetworkAddProtocol.S3 -> !(nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError)
         }
         val canTest = protocolSupported && when (protocol) {
             NetworkAddProtocol.Share -> !shareError
@@ -203,7 +208,7 @@ class NetworkAddEntryScreen : Screen {
             NetworkAddProtocol.SFTP -> !sftpHostError
             NetworkAddProtocol.SMB -> !(smbHostError || smbShareError)
             NetworkAddProtocol.WebDav -> !webDavHostError
-            NetworkAddProtocol.S3 -> !(s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError)
+            NetworkAddProtocol.S3 -> !(s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError)
         }
         val unsupportedHint = when {
             isWebPlatform -> "Web 平台暂不支持 FTP / SFTP / SMB"
@@ -347,10 +352,11 @@ class NetworkAddEntryScreen : Screen {
                 }
 
                 NetworkAddProtocol.S3 -> {
-                    if (nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError) {
+                    if (nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError) {
                         return@save
                     }
-                    val resolvedEndpoint = s3ParsedEndpoint?.normalizedBaseUrl ?: networkHost.trim()
+                    val parsedEndpoint = s3ParsedEndpoint ?: return@save
+                    val resolvedEndpoint = parsedEndpoint.normalizedBaseUrl
                     val network = Network(
                         name = networkName.trim(),
                         pathSeparator = "/",
@@ -460,7 +466,8 @@ class NetworkAddEntryScreen : Screen {
                     )
                 }
                 NetworkAddProtocol.S3 -> {
-                    val resolvedEndpoint = s3ParsedEndpoint?.normalizedBaseUrl ?: networkHost.trim()
+                    val parsedEndpoint = s3ParsedEndpoint ?: return@test
+                    val resolvedEndpoint = parsedEndpoint.normalizedBaseUrl
                     Network(
                         name = networkName.trim().ifBlank { "临时连接" },
                         pathSeparator = "/",
@@ -748,6 +755,7 @@ class NetworkAddEntryScreen : Screen {
                             bucketError = s3BucketError,
                             region = s3Region,
                             onRegionChange = { s3Region = it },
+                            regionError = s3RegionError,
                             forcePathStyle = s3ForcePathStyle,
                             onForcePathStyleChange = { s3ForcePathStyle = it }
                         )

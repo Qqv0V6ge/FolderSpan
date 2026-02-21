@@ -835,8 +835,9 @@ internal class KtorS3NetworkClient(
         if (accessKeyId.isBlank()) return Result.failure(IllegalArgumentException("S3 Access Key 不能为空"))
         if (secretAccessKey.isBlank()) return Result.failure(IllegalArgumentException("S3 Secret Key 不能为空"))
         if (region.isBlank()) return Result.failure(IllegalArgumentException("S3 Region 不能为空"))
+        if (endpointInput.isNullOrBlank()) return Result.failure(IllegalArgumentException("S3 Endpoint 不能为空"))
 
-        val endpointLabel = endpointInput ?: "AWS 默认"
+        val endpointLabel = endpointInput
         LogKit.i("S3 $operation 开始: $detail")
         LogKit.i("S3 连接: bucket=$bucketName region=$region endpoint=$endpointLabel forcePathStyle=$forcePathStyle")
         return try {

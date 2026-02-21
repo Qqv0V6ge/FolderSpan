@@ -35,6 +35,7 @@ internal fun LazyGridScope.NetworkS3Form(
     bucketError: Boolean,
     region: String,
     onRegionChange: (String) -> Unit,
+    regionError: Boolean,
     forcePathStyle: Boolean,
     onForcePathStyleChange: (Boolean) -> Unit,
 ) {
@@ -62,15 +63,14 @@ internal fun LazyGridScope.NetworkS3Form(
         OutlinedTextField(
             value = endpoint,
             onValueChange = onEndpointChange,
-            label = { Text("Endpoint(可选)") },
+            label = { Text("Endpoint") },
             placeholder = { Text("https://s3.us-east-1.amazonaws.com") },
             isError = endpointError,
             singleLine = true,
             supportingText = {
                 when {
                     endpointError -> Text(endpointErrorMessage, color = MaterialTheme.colorScheme.error)
-                    endpoint.isBlank() -> Text("留空将使用 AWS 默认 endpoint")
-                    else -> Text("将使用 $resolvedEndpoint")
+                    endpoint.isNotBlank() -> Text("将使用 $resolvedEndpoint")
                 }
             },
             modifier = Modifier.fillMaxWidth()
@@ -127,8 +127,14 @@ internal fun LazyGridScope.NetworkS3Form(
         OutlinedTextField(
             value = region,
             onValueChange = onRegionChange,
-            label = { Text("Region(可选)") },
+            label = { Text("Region") },
+            isError = regionError,
             singleLine = true,
+            supportingText = {
+                if (regionError) {
+                    Text("Region 不能为空", color = MaterialTheme.colorScheme.error)
+                }
+            },
             modifier = Modifier.fillMaxWidth()
         )
     }
