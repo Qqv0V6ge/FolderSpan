@@ -1,6 +1,7 @@
 package app.filemanager.ui.screen.network
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Done
@@ -9,7 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.filemanager.PlatformType
 import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.network.*
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
@@ -150,16 +153,27 @@ class NetworkEditScreen(
         val canSaveStandard = !nameError && !hostError &&
                 (!requiresSmbShare || !smbShareError) &&
                 (!requiresS3Fields || !(s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError))
-        val canSave = when (network) {
+        val protocolSupported = when {
+            network is NetworkShare -> true
+            PlatformType != DeviceType.JS -> true
+            else -> protocolName == NetworkProtocol.WebDav.name || protocolName == NetworkProtocol.S3.name
+        }
+        val canSave = protocolSupported && when (network) {
             is NetworkShare -> !shareError && name.isNotBlank()
             else -> canSaveStandard
         }
-        val canTest = when (network) {
+        val canTest = protocolSupported && when (network) {
             is NetworkShare -> !shareError
             else -> !hostError &&
                     (!requiresSmbShare || !smbShareError) &&
                     (!requiresS3Fields || !(s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError))
         }
+        val unsupportedHint = if (!protocolSupported && PlatformType == DeviceType.JS) {
+            "Web 平台暂不支持 FTP / SFTP / SMB"
+        } else {
+            ""
+        }
+        val showUnsupportedHint = unsupportedHint.isNotBlank()
         val fabContainerColor = if (canSave) {
             MaterialTheme.colorScheme.primary
         } else {
@@ -251,7 +265,7 @@ class NetworkEditScreen(
                         NetworkProtocol.FTP.name -> ftpParsedHost?.normalizedHost ?: host.trim()
                         NetworkProtocol.SFTP.name -> sftpParsedHost?.normalizedHost ?: host.trim()
                         NetworkProtocol.SMB.name -> smbParsedHost?.normalizedHost ?: host.trim()
-                        NetworkProtocol.WebDav.name -> webDavParsedHost?.normalizedBaseUrl ?: host.trim()
+                        NetworkProtocol.WebDav.name -> webDavParsedHost?.normalizedBaseUrl ?: return@save
                         NetworkProtocol.S3.name -> s3ParsedEndpoint?.normalizedBaseUrl ?: return@save
                         else -> host.trim()
                     }
@@ -342,7 +356,7 @@ class NetworkEditScreen(
                         NetworkProtocol.FTP.name -> ftpParsedHost?.normalizedHost ?: host.trim()
                         NetworkProtocol.SFTP.name -> sftpParsedHost?.normalizedHost ?: host.trim()
                         NetworkProtocol.SMB.name -> smbParsedHost?.normalizedHost ?: host.trim()
-                        NetworkProtocol.WebDav.name -> webDavParsedHost?.normalizedBaseUrl ?: host.trim()
+                        NetworkProtocol.WebDav.name -> webDavParsedHost?.normalizedBaseUrl ?: return@test
                         NetworkProtocol.S3.name -> s3ParsedEndpoint?.normalizedBaseUrl ?: return@test
                         else -> host.trim()
                     }
@@ -360,20 +374,32 @@ class NetworkEditScreen(
             }
             scope.launch {
                 isTesting = true
-                val rootPath = testNetwork.getRootPaths().firstOrNull()?.path
-                    ?: testNetwork.pathSeparator
-                val result = withContext(Dispatchers.Default) {
-                    testNetwork.getList(rootPath)
+                try {
+                    val rootPath = testNetwork.getRootPaths().firstOrNull()?.path
+                        ?: testNetwork.pathSeparator
+                    val result = withContext(Dispatchers.Default) {
+                        testNetwork.getList(rootPath)
+                    }
+                    val message = if (result.isSuccess) {
+                        "连接成功"
+                    } else {
+                        val reason = result.exceptionOrNull()?.message?.ifBlank { null }
+                        reason?.let { "连接失败：$it" } ?: "连接失败"
+                    }
+                    snackbarHostState.showSnackbar(message)
+                } catch (t: Throwable) {
+                    val reason = t.message?.ifBlank { null }
+                    val message = when {
+                        reason?.contains("Fail to fetch", ignoreCase = true) == true ||
+                                reason?.contains("Failed to fetch", ignoreCase = true) == true ->
+                            "连接失败：浏览器无法访问目标服务（请检查 endpoint / CORS / HTTPS 证书）"
+                        else -> reason?.let { "连接失败：$it" } ?: "连接失败"
+                    }
+                    snackbarHostState.showSnackbar(message)
+                } finally {
+                    testNetwork.disconnect()
+                    isTesting = false
                 }
-                testNetwork.disconnect()
-                val message = if (result.isSuccess) {
-                    "连接成功"
-                } else {
-                    val reason = result.exceptionOrNull()?.message?.ifBlank { null }
-                    reason?.let { "连接失败：$it" } ?: "连接失败"
-                }
-                snackbarHostState.showSnackbar(message)
-                isTesting = false
             }
         }
 
@@ -429,6 +455,14 @@ class NetworkEditScreen(
                 horizontalSpacing = 16.dp,
                 floatingActionButtonPadding = GridListFabPadding
             ) {
+                if (showUnsupportedHint) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = unsupportedHint,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
+                    }
+                }
                 when (network) {
                     is NetworkShare -> {
                         NetworkShareForm(

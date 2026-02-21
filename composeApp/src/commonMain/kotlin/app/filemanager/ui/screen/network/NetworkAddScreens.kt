@@ -78,15 +78,8 @@ class NetworkAddEntryScreen : Screen {
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
 
-        val isWebPlatform = remember { PlatformType == DeviceType.JS }
-        val isS3SupportedPlatform = remember {
-            PlatformType == DeviceType.Android ||
-                    PlatformType == DeviceType.JVM ||
-                    PlatformType == DeviceType.IOS ||
-                    PlatformType == DeviceType.JS
-        }
         val initialProtocol = remember {
-            if (isWebPlatform) NetworkAddProtocol.Share else NetworkAddProtocol.FTP
+            if (PlatformType == DeviceType.JS) NetworkAddProtocol.Share else NetworkAddProtocol.FTP
         }
         var protocol by remember { mutableStateOf(initialProtocol) }
         val protocolOptions = remember { NetworkAddProtocol.entries.map { item -> item.label } }
@@ -190,10 +183,7 @@ class NetworkAddEntryScreen : Screen {
             s3ParsedEndpoint == null -> "链接地址格式错误"
             else -> ""
         }
-        val protocolSupported = when (protocol) {
-            NetworkAddProtocol.S3 -> isS3SupportedPlatform
-            else -> !isWebPlatform || protocol.isWebSupported
-        }
+        val protocolSupported = protocol.isSupportedOn(PlatformType)
         val canSave = protocolSupported && when (protocol) {
             NetworkAddProtocol.Share -> !shareError && shareAddress.isNotBlank()
             NetworkAddProtocol.FTP -> !(nameError || ftpHostError)
@@ -210,10 +200,10 @@ class NetworkAddEntryScreen : Screen {
             NetworkAddProtocol.WebDav -> !webDavHostError
             NetworkAddProtocol.S3 -> !(s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError)
         }
-        val unsupportedHint = when {
-            isWebPlatform -> "Web 平台暂不支持 FTP / SFTP / SMB"
-            protocol == NetworkAddProtocol.S3 && !isS3SupportedPlatform -> "当前平台暂不支持 S3"
-            else -> ""
+        val unsupportedHint = if (PlatformType == DeviceType.JS) {
+            "Web 平台暂不支持 FTP / SFTP / SMB"
+        } else {
+            ""
         }
         val showUnsupportedHint = unsupportedHint.isNotBlank()
         val fabContainerColor = if (canSave) {
@@ -327,7 +317,7 @@ class NetworkAddEntryScreen : Screen {
 
                 NetworkAddProtocol.WebDav -> {
                     if (nameError || webDavHostError) return@save
-                    val resolvedHost = webDavParsedHost?.normalizedBaseUrl ?: networkHost.trim()
+                    val resolvedHost = webDavParsedHost?.normalizedBaseUrl ?: return@save
                     val network = Network(
                         name = networkName.trim(),
                         pathSeparator = "/",
@@ -446,7 +436,7 @@ class NetworkAddEntryScreen : Screen {
                     )
                 }
                 NetworkAddProtocol.WebDav -> {
-                    val resolvedHost = webDavParsedHost?.normalizedBaseUrl ?: networkHost.trim()
+                    val resolvedHost = webDavParsedHost?.normalizedBaseUrl ?: return@test
                     Network(
                         name = networkName.trim().ifBlank { "临时连接" },
                         pathSeparator = "/",
@@ -579,17 +569,11 @@ class NetworkAddEntryScreen : Screen {
                         label = { Text("协议") },
                         optionEnabled = { label ->
                             val option = NetworkAddProtocol.fromLabel(label)
-                            when (option) {
-                                NetworkAddProtocol.S3 -> isS3SupportedPlatform
-                                else -> !isWebPlatform || option.isWebSupported
-                            }
+                            option.isSupportedOn(PlatformType)
                         },
                         optionContent = { label ->
                             val option = NetworkAddProtocol.fromLabel(label)
-                            val supported = when (option) {
-                                NetworkAddProtocol.S3 -> isS3SupportedPlatform
-                                else -> !isWebPlatform || option.isWebSupported
-                            }
+                            val supported = option.isSupportedOn(PlatformType)
                             if (!supported) {
                                 Text("${option.label}（不支持）")
                             } else {
@@ -603,7 +587,7 @@ class NetworkAddEntryScreen : Screen {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
                             text = unsupportedHint,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.tertiary
+                            color = MaterialTheme.colorScheme.tertiary
                         )
                     }
                 }
@@ -788,9 +772,16 @@ private enum class NetworkAddProtocol(
     FTP("FTP", NetworkProtocol.FTP, 21, false),
     SFTP("SFTP", NetworkProtocol.SFTP, 22, false),
     SMB("SMB", NetworkProtocol.SMB, 445, false),
-    S3("S3", NetworkProtocol.S3, null, false),
+    S3("S3", NetworkProtocol.S3, null, true),
     WebDav("WebDav", NetworkProtocol.WebDav, 80, true),
     Share("链接分享", null, 1204, true);
+
+    fun isSupportedOn(platform: DeviceType): Boolean {
+        return when (platform) {
+            DeviceType.JS -> isWebSupported
+            else -> true
+        }
+    }
 
     companion object {
         fun fromLabel(label: String): NetworkAddProtocol {
