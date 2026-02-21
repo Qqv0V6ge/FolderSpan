@@ -76,18 +76,7 @@ fun AppDrawerSync() {
             }
         }
     ) {
-        if (!isExpandSync) return@AppDrawerItem
-
-        if (tasks.isEmpty()) {
-            NavigationDrawerItem(
-                icon = { Icon(Icons.Default.Sync, contentDescription = null) },
-                label = { Text("暂无同步任务") },
-                selected = false,
-                onClick = { mainState.pushScreen(SyncEditScreen()) },
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
-            return@AppDrawerItem
-        }
+        if (!isExpandSync && tasks.isEmpty()) return@AppDrawerItem
 
         for (task in tasks) {
             NavigationDrawerItem(
