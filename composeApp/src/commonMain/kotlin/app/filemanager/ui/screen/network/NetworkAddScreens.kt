@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -198,26 +199,6 @@ class NetworkAddEntryScreen : Screen {
             NetworkAddProtocol.SMB -> !(smbHostError || smbShareError)
             NetworkAddProtocol.WebDav -> !webDavHostError
             NetworkAddProtocol.S3 -> !(s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError)
-        }
-        val fabContainerColor = if (canSave) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
-        val fabContentColor = if (canSave) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-        val testContainerColor = if (canTest) {
-            MaterialTheme.colorScheme.secondary
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
-        val testContentColor = if (canTest) {
-            MaterialTheme.colorScheme.onSecondary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
         }
 
         val handleSaveClick: () -> Unit = save@{
@@ -520,13 +501,14 @@ class NetworkAddEntryScreen : Screen {
                 ) {
                     FloatingActionButton(
                         onClick = handleSaveClick,
-                        containerColor = fabContainerColor,
-                        contentColor = fabContentColor
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "保存")
-                    }
+                        content = {
+                            Icon(Icons.Default.Save, contentDescription = null)
+                        },
+                    )
                     ExtendedFloatingActionButton(
                         onClick = handleTestClick,
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary,
                         icon = {
                             if (isTesting) {
                                 CircularProgressIndicator(
@@ -538,8 +520,6 @@ class NetworkAddEntryScreen : Screen {
                             }
                         },
                         text = { Text(if (isTesting) "测试中…" else "测试连接") },
-                        containerColor = testContainerColor,
-                        contentColor = testContentColor
                     )
                 }
             },

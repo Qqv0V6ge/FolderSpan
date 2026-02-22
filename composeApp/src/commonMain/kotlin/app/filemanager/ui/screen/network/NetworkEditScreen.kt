@@ -5,6 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -159,26 +160,6 @@ class NetworkEditScreen(
             else -> !hostError &&
                     (!requiresSmbShare || !smbShareError) &&
                     (!requiresS3Fields || !(s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError))
-        }
-        val fabContainerColor = if (canSave) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
-        val fabContentColor = if (canSave) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-        val testContainerColor = if (canTest) {
-            MaterialTheme.colorScheme.secondary
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
-        val testContentColor = if (canTest) {
-            MaterialTheme.colorScheme.onSecondary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
         }
         var isTesting by remember { mutableStateOf(false) }
 
@@ -379,6 +360,7 @@ class NetworkEditScreen(
                         reason?.contains("Fail to fetch", ignoreCase = true) == true ||
                                 reason?.contains("Failed to fetch", ignoreCase = true) == true ->
                             "连接失败：浏览器无法访问目标服务（请检查 endpoint / CORS / HTTPS 证书）"
+
                         else -> reason?.let { "连接失败：$it" } ?: "连接失败"
                     }
                     snackbarHostState.showSnackbar(message)
@@ -408,11 +390,11 @@ class NetworkEditScreen(
                 ) {
                     FloatingActionButton(
                         onClick = handleSaveClick,
-                        containerColor = fabContainerColor,
-                        contentColor = fabContentColor
-                    ) {
-                        Icon(Icons.Default.Done, contentDescription = "保存")
-                    }
+                        content = {
+                            Icon(Icons.Default.Save, contentDescription = null)
+                        },
+
+                    )
                     ExtendedFloatingActionButton(
                         onClick = handleTestClick,
                         icon = {
@@ -426,8 +408,6 @@ class NetworkEditScreen(
                             }
                         },
                         text = { Text(if (isTesting) "测试中…" else "测试连接") },
-                        containerColor = testContainerColor,
-                        contentColor = testContentColor
                     )
                 }
             }
