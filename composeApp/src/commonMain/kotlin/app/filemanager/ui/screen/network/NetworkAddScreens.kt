@@ -183,8 +183,7 @@ class NetworkAddEntryScreen : Screen {
             s3ParsedEndpoint == null -> "链接地址格式错误"
             else -> ""
         }
-        val protocolSupported = protocol.isSupportedOn(PlatformType)
-        val canSave = protocolSupported && when (protocol) {
+        val canSave = when (protocol) {
             NetworkAddProtocol.Share -> !shareError && shareAddress.isNotBlank()
             NetworkAddProtocol.FTP -> !(nameError || ftpHostError)
             NetworkAddProtocol.SFTP -> !(nameError || sftpHostError)
@@ -192,7 +191,7 @@ class NetworkAddEntryScreen : Screen {
             NetworkAddProtocol.WebDav -> !(nameError || webDavHostError)
             NetworkAddProtocol.S3 -> !(nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError)
         }
-        val canTest = protocolSupported && when (protocol) {
+        val canTest = when (protocol) {
             NetworkAddProtocol.Share -> !shareError
             NetworkAddProtocol.FTP -> !ftpHostError
             NetworkAddProtocol.SFTP -> !sftpHostError
@@ -200,12 +199,6 @@ class NetworkAddEntryScreen : Screen {
             NetworkAddProtocol.WebDav -> !webDavHostError
             NetworkAddProtocol.S3 -> !(s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError)
         }
-        val unsupportedHint = if (PlatformType == DeviceType.JS) {
-            "Web 平台暂不支持 FTP / SFTP / SMB"
-        } else {
-            ""
-        }
-        val showUnsupportedHint = unsupportedHint.isNotBlank()
         val fabContainerColor = if (canSave) {
             MaterialTheme.colorScheme.primary
         } else {
@@ -567,29 +560,9 @@ class NetworkAddEntryScreen : Screen {
                         readOnly = true,
                         onValueChange = { label -> protocol = NetworkAddProtocol.fromLabel(label) },
                         label = { Text("协议") },
-                        optionEnabled = { label ->
-                            val option = NetworkAddProtocol.fromLabel(label)
-                            option.isSupportedOn(PlatformType)
-                        },
-                        optionContent = { label ->
-                            val option = NetworkAddProtocol.fromLabel(label)
-                            val supported = option.isSupportedOn(PlatformType)
-                            if (!supported) {
-                                Text("${option.label}（不支持）")
-                            } else {
-                                Text(option.label)
-                            }
-                        },
+                        optionContent = { label -> Text(label) },
                         modifier = Modifier.fillMaxWidth()
                     )
-                }
-                if (showUnsupportedHint) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = unsupportedHint,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
                 }
 
                 when (protocol) {
@@ -767,21 +740,13 @@ private enum class NetworkAddProtocol(
     val label: String,
     val protocol: NetworkProtocol?,
     val port: Int?,
-    val isWebSupported: Boolean,
 ) {
-    FTP("FTP", NetworkProtocol.FTP, 21, false),
-    SFTP("SFTP", NetworkProtocol.SFTP, 22, false),
-    SMB("SMB", NetworkProtocol.SMB, 445, false),
-    S3("S3", NetworkProtocol.S3, null, true),
-    WebDav("WebDav", NetworkProtocol.WebDav, 80, true),
-    Share("链接分享", null, 1204, true);
-
-    fun isSupportedOn(platform: DeviceType): Boolean {
-        return when (platform) {
-            DeviceType.JS -> isWebSupported
-            else -> true
-        }
-    }
+    FTP("FTP", NetworkProtocol.FTP, 21),
+    SFTP("SFTP", NetworkProtocol.SFTP, 22),
+    SMB("SMB", NetworkProtocol.SMB, 445),
+    S3("S3", NetworkProtocol.S3, null),
+    WebDav("WebDav", NetworkProtocol.WebDav, 80),
+    Share("链接分享", null, 1204);
 
     companion object {
         fun fromLabel(label: String): NetworkAddProtocol {

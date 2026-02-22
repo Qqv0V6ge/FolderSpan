@@ -1,7 +1,6 @@
 package app.filemanager.ui.screen.network
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Done
@@ -10,9 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.PlatformType
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.network.*
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
@@ -153,27 +150,16 @@ class NetworkEditScreen(
         val canSaveStandard = !nameError && !hostError &&
                 (!requiresSmbShare || !smbShareError) &&
                 (!requiresS3Fields || !(s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError))
-        val protocolSupported = when {
-            network is NetworkShare -> true
-            PlatformType != DeviceType.JS -> true
-            else -> protocolName == NetworkProtocol.WebDav.name || protocolName == NetworkProtocol.S3.name
-        }
-        val canSave = protocolSupported && when (network) {
+        val canSave = when (network) {
             is NetworkShare -> !shareError && name.isNotBlank()
             else -> canSaveStandard
         }
-        val canTest = protocolSupported && when (network) {
+        val canTest = when (network) {
             is NetworkShare -> !shareError
             else -> !hostError &&
                     (!requiresSmbShare || !smbShareError) &&
                     (!requiresS3Fields || !(s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError))
         }
-        val unsupportedHint = if (!protocolSupported && PlatformType == DeviceType.JS) {
-            "Web 平台暂不支持 FTP / SFTP / SMB"
-        } else {
-            ""
-        }
-        val showUnsupportedHint = unsupportedHint.isNotBlank()
         val fabContainerColor = if (canSave) {
             MaterialTheme.colorScheme.primary
         } else {
@@ -455,14 +441,6 @@ class NetworkEditScreen(
                 horizontalSpacing = 16.dp,
                 floatingActionButtonPadding = GridListFabPadding
             ) {
-                if (showUnsupportedHint) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Text(
-                            text = unsupportedHint,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                }
                 when (network) {
                     is NetworkShare -> {
                         NetworkShareForm(
