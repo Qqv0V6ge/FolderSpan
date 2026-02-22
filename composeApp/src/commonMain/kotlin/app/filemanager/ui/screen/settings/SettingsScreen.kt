@@ -35,6 +35,11 @@ class SettingsScreen : Screen {
                 onClick = { navigator.push(AppearanceSettingsScreen()) }
             ),
             SettingItem(
+                title = "页面",
+                subtitle = "配置侧边栏显示开关",
+                onClick = { navigator.push(PageSettingsScreen()) }
+            ),
+            SettingItem(
                 title = "文件共享",
                 subtitle = "配置文件共享服务设置",
                 onClick = { navigator.push(FileShareSettingsScreen()) }
