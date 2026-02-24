@@ -307,7 +307,7 @@ class BookmarkManageScreen : Screen {
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    SingleChoiceSegmentedButtonRow {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         typeOptions.forEachIndexed { index, type ->
                             val label = type?.displayName() ?: "全部"
                             SegmentedButton(
