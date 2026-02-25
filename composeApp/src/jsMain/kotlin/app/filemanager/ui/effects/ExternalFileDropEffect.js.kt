@@ -1,0 +1,235 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
+package app.filemanager.ui.effects
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import app.filemanager.ui.state.file.FileState
+import app.filemanager.utils.LogKit
+import app.filemanager.utils.WebInMemoryFileStore
+import kotlinx.browser.document
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.await
+import kotlinx.coroutines.launch
+import org.w3c.dom.DataTransfer
+import org.w3c.dom.DragEvent
+import org.w3c.dom.events.Event
+import kotlin.js.JsAny
+import kotlin.js.Promise
+import kotlin.js.js
+import kotlin.js.unsafeCast
+
+private external interface DroppedWebItem : JsAny {
+    val relativePath: String?
+    val isDirectory: Boolean?
+    val size: Double?
+    val lastModified: Double?
+}
+
+@Composable
+fun ExternalFileDropEffect(fileState: FileState) {
+    val scope = rememberCoroutineScope()
+
+    DisposableEffect(fileState) {
+        val dragOverListener: (Event) -> Unit = { rawEvent ->
+            val event = rawEvent.unsafeCast<DragEvent>()
+            val dataTransfer = event.dataTransfer
+            if (dataTransfer != null && hasFilePayload(dataTransfer)) {
+                event.preventDefault()
+                event.stopPropagation()
+                dataTransfer.dropEffect = "copy"
+            }
+        }
+
+        val dropListener: (Event) -> Unit = { rawEvent ->
+            val event = rawEvent.unsafeCast<DragEvent>()
+            val dataTransfer = event.dataTransfer
+            if (dataTransfer != null && hasFilePayload(dataTransfer)) {
+                event.preventDefault()
+                event.stopPropagation()
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    runCatching {
+                        val droppedItems = extractDroppedItems(dataTransfer)
+                        applyDroppedItems(fileState, droppedItems)
+                    }.onFailure { error ->
+                        LogKit.e("Web 拖拽导入失败", error)
+                    }
+                }
+            }
+        }
+
+        document.addEventListener("dragover", dragOverListener)
+        document.addEventListener("drop", dropListener)
+        onDispose {
+            document.removeEventListener("dragover", dragOverListener)
+            document.removeEventListener("drop", dropListener)
+        }
+    }
+}
+
+private fun hasFilePayload(dataTransfer: DataTransfer): Boolean {
+    val items = dataTransfer.items
+    for (index in 0 until items.length) {
+        val item = dataTransferItemAt(items, index) ?: continue
+        if (item.kind == "file") {
+            return true
+        }
+    }
+    return dataTransfer.files.length > 0
+}
+
+private suspend fun extractDroppedItems(dataTransfer: DataTransfer): List<DroppedWebItem> {
+    val rawItems = runCatching {
+        extractDroppedItemsPromise(dataTransfer).await()
+    }.onFailure { error ->
+        LogKit.e("Web 拖拽解析失败", error)
+    }.getOrNull() ?: return emptyList()
+    return rawItems.unsafeCast<Array<DroppedWebItem>>().toList()
+}
+
+private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<DroppedWebItem>) {
+    if (droppedItems.isEmpty()) return
+    val basePath = fileState.path.value.ifBlank { "/" }
+
+    val directories = droppedItems
+        .asSequence()
+        .filter { item -> item.isDirectory == true }
+        .mapNotNull { item -> normalizeRelativePath(item.relativePath) }
+        .toSet()
+        .sortedWith(
+            compareBy<String> { path -> path.count { char -> char == '/' } }
+                .thenBy { path -> path }
+        )
+    directories.forEach { relativePath ->
+        WebInMemoryFileStore.overwriteDirectory(basePath, relativePath)
+    }
+
+    droppedItems.forEach { item ->
+        if (item.isDirectory == true) return@forEach
+        val relativePath = normalizeRelativePath(item.relativePath) ?: return@forEach
+        val size = item.size?.toLong()?.coerceAtLeast(0L) ?: 0L
+        val lastModified = item.lastModified?.toLong()?.takeIf { value -> value > 0L }
+        WebInMemoryFileStore.putFile(basePath, relativePath, size, lastModified)
+    }
+
+    fileState.updateFileAndFolder()
+}
+
+private fun normalizeRelativePath(raw: String?): String? {
+    val value = raw?.trim()?.replace('\\', '/') ?: return null
+    if (value.isBlank()) return null
+    var normalized = value.trimStart('/').replace(Regex("/{2,}"), "/")
+    while (normalized.length > 1 && normalized.endsWith("/")) {
+        normalized = normalized.dropLast(1)
+    }
+    return normalized.takeIf { item -> item.isNotBlank() }
+}
+
+private fun extractDroppedItemsPromise(dataTransfer: DataTransfer): Promise<JsAny?> {
+    val extractor = js(
+        """
+        (function (dataTransfer) {
+          function joinRelativePath(parent, child) {
+            return parent ? parent + "/" + child : child;
+          }
+
+          function filePayload(file) {
+            return {
+              relativePath: (file && (file.webkitRelativePath || file.name)) || "",
+              isDirectory: false,
+              size: file && typeof file.size === "number" ? file.size : 0,
+              lastModified: file && typeof file.lastModified === "number" ? file.lastModified : null
+            };
+          }
+
+          function readAllEntries(reader) {
+            return new Promise(function (resolve) {
+              var entries = [];
+              function readBatch() {
+                reader.readEntries(
+                  function (batch) {
+                    if (!batch || batch.length === 0) {
+                      resolve(entries);
+                      return;
+                    }
+                    Array.prototype.push.apply(entries, batch);
+                    readBatch();
+                  },
+                  function () { resolve(entries); }
+                );
+              }
+              readBatch();
+            });
+          }
+
+          function traverseEntry(entry, parentPath, output) {
+            if (!entry) return Promise.resolve();
+            if (entry.isFile) {
+              return new Promise(function (resolve) {
+                entry.file(
+                  function (file) {
+                    output.push({
+                      relativePath: joinRelativePath(parentPath, entry.name || (file && file.name) || ""),
+                      isDirectory: false,
+                      size: file && typeof file.size === "number" ? file.size : 0,
+                      lastModified: file && typeof file.lastModified === "number" ? file.lastModified : null
+                    });
+                    resolve();
+                  },
+                  function () { resolve(); }
+                );
+              });
+            }
+            if (entry.isDirectory) {
+              var nextParent = joinRelativePath(parentPath, entry.name || "");
+              if (nextParent) {
+                output.push({
+                  relativePath: nextParent,
+                  isDirectory: true,
+                  size: 0,
+                  lastModified: null
+                });
+              }
+              var reader = entry.createReader ? entry.createReader() : null;
+              if (!reader) return Promise.resolve();
+              return readAllEntries(reader).then(function (children) {
+                var tasks = children.map(function (child) {
+                  return traverseEntry(child, nextParent, output);
+                });
+                return Promise.all(tasks).then(function () {});
+              });
+            }
+            return Promise.resolve();
+          }
+
+          if (!dataTransfer) return Promise.resolve([]);
+
+          var output = [];
+          var items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
+          if (items.length > 0) {
+            var tasks = [];
+            items.forEach(function (item) {
+              if (!item || item.kind !== "file") return;
+              var entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+              if (entry) {
+                tasks.push(traverseEntry(entry, "", output));
+              } else {
+                var file = item.getAsFile ? item.getAsFile() : null;
+                if (file) output.push(filePayload(file));
+              }
+            });
+            return Promise.all(tasks).then(function () {
+              if (output.length > 0) return output;
+              var files = dataTransfer.files ? Array.from(dataTransfer.files) : [];
+              return files.map(filePayload);
+            });
+          }
+
+          var files = dataTransfer.files ? Array.from(dataTransfer.files) : [];
+          return Promise.resolve(files.map(filePayload));
+        })
+        """
+    )
+    return extractor(dataTransfer).unsafeCast<Promise<JsAny?>>()
+}

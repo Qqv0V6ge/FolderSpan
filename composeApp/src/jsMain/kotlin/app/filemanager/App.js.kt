@@ -4,8 +4,11 @@ package app.filemanager
 
 import androidx.compose.ui.window.ComposeViewport
 import app.filemanager.di.initKoin
+import app.filemanager.ui.effects.ExternalFileDropEffect
+import app.filemanager.ui.state.file.FileState
 import kotlinx.browser.document
 import kotlinx.browser.window
+import org.koin.compose.koinInject
 
 private fun installWebGlDebugRendererInfoGuard() {
     js(
@@ -43,11 +46,19 @@ fun main() {
     if (body != null) {
         body.innerHTML = ""
         ComposeViewport(body) {
-            App()
+            App(
+                overlayContent = {
+                    ExternalFileDropEffect(koinInject<FileState>())
+                }
+            )
         }
         return
     }
     ComposeViewport {
-        App()
+        App(
+            overlayContent = {
+                ExternalFileDropEffect(koinInject<FileState>())
+            }
+        )
     }
 }
