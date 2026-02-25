@@ -3,6 +3,7 @@
 package app.filemanager.utils
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
@@ -22,6 +23,13 @@ import java.io.File
 import java.util.ArrayDeque
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+
+private fun Uri.isShareTopLevelEntry(): Boolean {
+    if (scheme != "share") return true
+    if (host != "bundle") return true
+    val segments = pathSegments.filter { item -> item.isNotBlank() }
+    return segments.size <= 1
+}
 
 fun String?.normalizeRootPath(): String {
     if (this.isNullOrBlank()) return ""
@@ -54,7 +62,9 @@ fun StorageVolume.resolveDirectoryPath(): String? {
 
 fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
     if (path == "share://") {
-        return Result.success(SharedUriFileRegistry.entries().map { (uri, files) ->
+        return Result.success(SharedUriFileRegistry.entries()
+            .filter { (uri, _) -> uri.isShareTopLevelEntry() }
+            .map { (uri, files) ->
             FileSimpleInfo(
                 name = uri.path?.split(PathUtils.getPathSeparator())?.last().orEmpty(),
                 description = uri.host.orEmpty(),

@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -103,6 +104,7 @@ class MainActivity : ComponentActivity() {
                 DeviceWidgetSupport()
             }
         }
+        setupDragAndDrop()
 
         handleShortcutIntent(intent)
         handleWidgetIntent(intent)
@@ -116,6 +118,20 @@ class MainActivity : ComponentActivity() {
         handleShortcutIntent(intent)
         handleWidgetIntent(intent)
         shareIntentHandler.handle(intent)
+    }
+
+    override fun onDestroy() {
+        if (::shareIntentHandler.isInitialized) {
+            shareIntentHandler.releaseDropPermissions()
+        }
+        widgetActionScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun setupDragAndDrop() {
+        findViewById<View?>(android.R.id.content)?.setOnDragListener { _, event ->
+            shareIntentHandler.handleDragEvent(event)
+        }
     }
 
     private fun handleShortcutIntent(intent: Intent?) {

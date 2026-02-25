@@ -209,6 +209,11 @@ fun localWriteBytes(
 ): Result<Boolean> {
     return try {
         val file = File(path)
+        file.parentFile?.let { parent ->
+            if (!parent.exists() && !parent.mkdirs()) {
+                return Result.failure(Exception("无法创建父目录"))
+            }
+        }
         if (!file.exists()) {
             file.createNewFile()
         }

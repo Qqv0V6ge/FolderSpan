@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -76,6 +78,14 @@ object ShareHandler {
     // 互斥锁，用于串行化分享处理，避免并发更新导致列表出现重复 key
     private val shareMutex = Mutex()
 
+    private data class DroppedFileEntry(
+        val sourcePath: String,
+        val relativeName: String,
+        val size: Long,
+        val mimeType: String?,
+        val isDirectory: Boolean = false
+    )
+
     /**
      * 处理打开单个文件
      *
@@ -101,6 +111,14 @@ object ShareHandler {
         val name: String,
         val size: Long,
         val mimeType: String?
+    )
+
+    private data class QueriedDocumentInfo(
+        val documentId: String,
+        val name: String,
+        val size: Long,
+        val mimeType: String?,
+        val isDirectory: Boolean
     )
 
     /**
@@ -318,6 +336,451 @@ object ShareHandler {
                 fileState.updatePath(bundleUri.toString())
             }
         }
+    }
+
+    /**
+     * 处理跨应用拖拽导入：
+     * - 文件：直接登记为可复制条目
+     * - 文件夹：递归展开为文件条目（保留相对路径）
+     */
+    fun handleDroppedFiles(
+        activity: Activity,
+        fileState: FileState,
+        uris: List<Uri>,
+        onComplete: () -> Unit = {}
+    ) {
+        val uniqueUris = uris.distinctBy { item -> item.toString() }
+        if (uniqueUris.isEmpty()) {
+            onComplete()
+            return
+        }
+
+        CoroutineScope(Dispatchers.Main).launch {
+            try {
+                shareMutex.withLock {
+                    val droppedEntries = withContext(Dispatchers.IO) {
+                        uniqueUris.flatMap { uri ->
+                            collectDroppedEntries(activity, uri)
+                        }
+                    }
+
+                    if (droppedEntries.isEmpty()) {
+                        Toast.makeText(activity, "未检测到可导入的文件", Toast.LENGTH_SHORT).show()
+                        return@withLock
+                    }
+
+                    val now = System.currentTimeMillis()
+                    val bundleUri = "share://bundle/${System.currentTimeMillis()}".toUri()
+                    val registryEntries = buildDroppedRegistryEntries(
+                        bundlePath = bundleUri.toString(),
+                        droppedEntries = droppedEntries,
+                        now = now
+                    )
+                    registryEntries.forEach { (path, files) ->
+                        SharedUriFileRegistry.put(path, files)
+                    }
+                    fileState.updatePath(bundleUri.toString())
+                }
+            } finally {
+                onComplete()
+            }
+        }
+    }
+
+    private fun collectDroppedEntries(activity: Activity, uri: Uri): List<DroppedFileEntry> {
+        val resolver = activity.contentResolver
+
+        if (DocumentsContract.isTreeUri(uri)) {
+            val treeEntries = collectTreeUriEntries(resolver, uri)
+            if (treeEntries.isNotEmpty()) return treeEntries
+        }
+
+        if (DocumentsContract.isDocumentUri(activity, uri)) {
+            val documentEntries = collectDocumentUriEntries(activity, resolver, uri)
+            if (documentEntries.isNotEmpty()) return documentEntries
+        }
+
+        val info = getFileInfoFromUri(resolver, uri) ?: return emptyList()
+        val isDirectory = info.mimeType == DocumentsContract.Document.MIME_TYPE_DIR ||
+            info.mimeType == "vnd.android.document/directory"
+        val resolvedLocalPath = resolveExternalStorageDocumentPath(activity, uri)
+
+        if (isDirectory && resolvedLocalPath != null) {
+            val localEntries = collectLocalDirectoryEntries(
+                rootAbsolutePath = resolvedLocalPath,
+                rootRelativeName = info.name
+            )
+            if (localEntries.isNotEmpty()) return localEntries
+        }
+        val fallbackSourcePath = if (!isDirectory && resolvedLocalPath != null && File(resolvedLocalPath).isFile) {
+            resolvedLocalPath
+        } else {
+            uri.toString()
+        }
+        return listOf(
+            DroppedFileEntry(
+                sourcePath = fallbackSourcePath,
+                relativeName = info.name,
+                size = info.size.coerceAtLeast(0L),
+                mimeType = info.mimeType,
+                isDirectory = isDirectory
+            )
+        )
+    }
+
+    private fun collectTreeUriEntries(resolver: ContentResolver, treeUri: Uri): List<DroppedFileEntry> {
+        val treeDocumentId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+            ?: return emptyList()
+        val authority = treeUri.authority ?: return emptyList()
+        val rootDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocumentId)
+        val rootInfo = queryDocumentInfo(resolver, rootDocumentUri)
+        val rootName = rootInfo?.name?.takeIf { item -> item.isNotBlank() } ?: "dropped"
+
+        if (rootInfo != null && !rootInfo.isDirectory) {
+            return listOf(
+                DroppedFileEntry(
+                    sourcePath = rootDocumentUri.toString(),
+                    relativeName = rootName,
+                    size = rootInfo.size,
+                    mimeType = rootInfo.mimeType,
+                    isDirectory = false
+                )
+            )
+        }
+
+        return collectDocumentTreeEntries(
+            resolver = resolver,
+            rootUriForBuild = treeUri,
+            authority = authority,
+            rootDocumentId = treeDocumentId,
+            rootRelativePath = rootName,
+            useTreeContext = true
+        )
+    }
+
+    private fun buildDroppedRegistryEntries(
+        bundlePath: String,
+        droppedEntries: List<DroppedFileEntry>,
+        now: Long
+    ): Map<Uri, List<FileSimpleInfo>> {
+        val directoryChildren = linkedMapOf<String, MutableList<FileSimpleInfo>>()
+
+        fun children(path: String): MutableList<FileSimpleInfo> {
+            return directoryChildren.getOrPut(path) { mutableListOf() }
+        }
+
+        fun createDirectory(parentPath: String, name: String): String {
+            val encodedName = Uri.encode(name)
+            val normalizedParent = parentPath.trimEnd('/')
+            val directoryPath = "$normalizedParent/$encodedName"
+            val parentChildren = children(parentPath)
+            if (parentChildren.none { item ->
+                    item.isDirectory && item.name == name && item.path == directoryPath
+                }
+            ) {
+                parentChildren += FileSimpleInfo(
+                    name = name,
+                    description = "",
+                    isDirectory = true,
+                    isHidden = false,
+                    path = directoryPath,
+                    mineType = "",
+                    size = 0,
+                    createdDate = now,
+                    updatedDate = now,
+                    protocol = FileProtocol.SystemShare,
+                    protocolId = directoryPath
+                )
+            }
+            children(directoryPath)
+            return directoryPath
+        }
+
+        children(bundlePath)
+
+        droppedEntries.forEach { entry ->
+            val segments = entry.relativeName
+                .split('/')
+                .map { item -> item.trim() }
+                .filter { item -> item.isNotEmpty() }
+            if (segments.isEmpty()) return@forEach
+
+            var currentDirectoryPath = bundlePath
+            val directoryDepth = if (entry.isDirectory) segments.size else segments.lastIndex
+            for (index in 0 until directoryDepth) {
+                currentDirectoryPath = createDirectory(currentDirectoryPath, segments[index])
+            }
+            if (entry.isDirectory) return@forEach
+
+            val fileName = segments.last()
+            val targetChildren = children(currentDirectoryPath)
+            val sourcePath = entry.sourcePath
+            if (targetChildren.none { item ->
+                    !item.isDirectory && item.name == fileName && item.path == sourcePath
+                }
+            ) {
+                targetChildren += FileSimpleInfo(
+                    name = fileName,
+                    description = "",
+                    isDirectory = false,
+                    isHidden = false,
+                    path = sourcePath,
+                    mineType = entry.mimeType ?: "",
+                    size = entry.size,
+                    createdDate = now,
+                    updatedDate = now,
+                    protocol = FileProtocol.SystemShare,
+                    protocolId = sourcePath
+                )
+            }
+        }
+
+        return directoryChildren.mapKeys { (path, _) -> path.toUri() }
+            .mapValues { (_, files) -> files.toList() }
+    }
+
+    private fun collectDocumentUriEntries(
+        activity: Activity,
+        resolver: ContentResolver,
+        documentUri: Uri
+    ): List<DroppedFileEntry> {
+        if (!DocumentsContract.isDocumentUri(activity, documentUri)) return emptyList()
+
+        val authority = documentUri.authority ?: return emptyList()
+        val info = queryDocumentInfo(resolver, documentUri) ?: return emptyList()
+        val rootName = info.name.takeIf { item -> item.isNotBlank() } ?: "dropped"
+        if (!info.isDirectory) {
+            return listOf(
+                DroppedFileEntry(
+                    sourcePath = documentUri.toString(),
+                    relativeName = rootName,
+                    size = info.size,
+                    mimeType = info.mimeType,
+                    isDirectory = false
+                )
+            )
+        }
+
+        return collectDocumentTreeEntries(
+            resolver = resolver,
+            rootUriForBuild = documentUri,
+            authority = authority,
+            rootDocumentId = info.documentId,
+            rootRelativePath = rootName,
+            useTreeContext = false
+        )
+    }
+
+    private fun collectDocumentTreeEntries(
+        resolver: ContentResolver,
+        rootUriForBuild: Uri,
+        authority: String,
+        rootDocumentId: String,
+        rootRelativePath: String,
+        useTreeContext: Boolean
+    ): List<DroppedFileEntry> {
+        val output = mutableListOf<DroppedFileEntry>()
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+
+        fun buildDocumentUri(documentId: String): Uri {
+            return if (useTreeContext) {
+                DocumentsContract.buildDocumentUriUsingTree(rootUriForBuild, documentId)
+            } else {
+                DocumentsContract.buildDocumentUri(authority, documentId)
+            }
+        }
+
+        fun buildChildrenUri(documentId: String): Uri {
+            return if (useTreeContext) {
+                DocumentsContract.buildChildDocumentsUriUsingTree(rootUriForBuild, documentId)
+            } else {
+                DocumentsContract.buildChildDocumentsUri(authority, documentId)
+            }
+        }
+
+        fun walk(documentId: String, relativePath: String) {
+            val childrenUri = runCatching { buildChildrenUri(documentId) }.getOrNull() ?: return
+
+            runCatching {
+                resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    if (idIndex == -1 || mimeTypeIndex == -1) return@use
+
+                    while (cursor.moveToNext()) {
+                        val childId = cursor.getString(idIndex) ?: continue
+                        val childName = if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
+                            cursor.getString(nameIndex)
+                        } else {
+                            null
+                        }?.takeIf { item -> item.isNotBlank() } ?: "unknown"
+
+                        val childRelative = "$relativePath/$childName"
+                        val childMimeType = if (!cursor.isNull(mimeTypeIndex)) {
+                            cursor.getString(mimeTypeIndex)
+                        } else {
+                            null
+                        }
+
+                        if (childMimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
+                            walk(childId, childRelative)
+                            continue
+                        }
+
+                        val childSize = if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
+                            cursor.getLong(sizeIndex).coerceAtLeast(0L)
+                        } else {
+                            0L
+                        }
+                        output += DroppedFileEntry(
+                            sourcePath = buildDocumentUri(childId).toString(),
+                            relativeName = childRelative,
+                            size = childSize,
+                            mimeType = childMimeType,
+                            isDirectory = false
+                        )
+                    }
+                }
+            }
+        }
+
+        walk(rootDocumentId, rootRelativePath)
+        return output
+    }
+
+    private fun queryDocumentInfo(resolver: ContentResolver, documentUri: Uri): QueriedDocumentInfo? {
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        return runCatching {
+            resolver.query(documentUri, projection, null, null, null)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+
+                val documentIdIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val mimeTypeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                if (documentIdIndex == -1 || mimeTypeIndex == -1) return@use null
+
+                val documentId = cursor.getString(documentIdIndex) ?: return@use null
+                val name = if (nameIndex != -1 && !cursor.isNull(nameIndex)) {
+                    cursor.getString(nameIndex)
+                } else {
+                    null
+                }?.takeIf { item -> item.isNotBlank() } ?: "unknown"
+                val size = if (sizeIndex != -1 && !cursor.isNull(sizeIndex)) {
+                    cursor.getLong(sizeIndex).coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+                val mimeType = if (!cursor.isNull(mimeTypeIndex)) {
+                    cursor.getString(mimeTypeIndex)
+                } else {
+                    null
+                }
+
+                QueriedDocumentInfo(
+                    documentId = documentId,
+                    name = name,
+                    size = size,
+                    mimeType = mimeType,
+                    isDirectory = mimeType == DocumentsContract.Document.MIME_TYPE_DIR
+                )
+            }
+        }.getOrNull()
+    }
+
+    private fun resolveExternalStorageDocumentPath(activity: Activity, uri: Uri): String? {
+        if (uri.scheme == "file") return uri.path
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return null
+        if (uri.authority != "com.android.externalstorage.documents") return null
+        if (!DocumentsContract.isDocumentUri(activity, uri)) return null
+
+        val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+        if (documentId.startsWith("raw:")) {
+            return documentId.removePrefix("raw:")
+        }
+
+        val split = documentId.split(":", limit = 2)
+        if (split.isEmpty()) return null
+
+        val volumeId = split[0]
+        val relativePath = if (split.size > 1) split[1] else ""
+        val basePath = if (volumeId.equals("primary", ignoreCase = true)) {
+            Environment.getExternalStorageDirectory().absolutePath
+        } else {
+            "/storage/$volumeId"
+        }
+
+        return if (relativePath.isBlank()) {
+            basePath
+        } else {
+            "$basePath/$relativePath"
+        }
+    }
+
+    private fun collectLocalDirectoryEntries(
+        rootAbsolutePath: String,
+        rootRelativeName: String
+    ): List<DroppedFileEntry> {
+        val root = File(rootAbsolutePath)
+        if (!root.exists() || !root.isDirectory) return emptyList()
+
+        val entries = mutableListOf<DroppedFileEntry>()
+
+        fun walk(directory: File, relativePath: String) {
+            val children = directory.listFiles()
+            if (children == null) return
+
+            if (children.isEmpty()) {
+                entries += DroppedFileEntry(
+                    sourcePath = directory.absolutePath,
+                    relativeName = relativePath,
+                    size = 0,
+                    mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
+                    isDirectory = true
+                )
+                return
+            }
+
+            children.forEach { child ->
+                val childRelativePath = "$relativePath/${child.name}"
+                if (child.isDirectory) {
+                    walk(child, childRelativePath)
+                } else {
+                    entries += DroppedFileEntry(
+                        sourcePath = child.absolutePath,
+                        relativeName = childRelativePath,
+                        size = child.length().coerceAtLeast(0L),
+                        mimeType = null,
+                        isDirectory = false
+                    )
+                }
+            }
+        }
+
+        walk(root, rootRelativeName)
+
+        if (entries.isEmpty()) {
+            entries += DroppedFileEntry(
+                sourcePath = root.absolutePath,
+                relativeName = rootRelativeName,
+                size = 0,
+                mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
+                isDirectory = true
+            )
+        }
+        return entries
     }
 
     /**
