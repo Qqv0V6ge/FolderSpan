@@ -19,9 +19,26 @@ struct ComposeView: UIViewControllerRepresentable {
 }
 
 struct ContentView: View {
+    private let acceptedDropTypes = ["public.file-url", "public.folder"]
+
     var body: some View {
         ComposeView()
             .ignoresSafeArea()
+            .onDrop(of: acceptedDropTypes, isTargeted: nil) { providers in
+                let fileProviders = providers.filter { $0.canLoadObject(ofClass: URL.self) }
+                if fileProviders.isEmpty {
+                    return false
+                }
+                for provider in fileProviders {
+                    _ = provider.loadObject(ofClass: URL.self) { object, _ in
+                        guard let url = object as? URL, url.isFileURL else { return }
+                        DispatchQueue.main.async {
+                            IosDocumentOpenHandlerKt.handleIosDocumentOpen(url: url)
+                        }
+                    }
+                }
+                return true
+            }
             .onOpenURL { url in
                 if url.isFileURL {
                     IosDocumentOpenHandlerKt.handleIosDocumentOpen(url: url)
