@@ -203,6 +203,54 @@ private fun extractDroppedItemsPromise(dataTransfer: DataTransfer): Promise<JsAn
             return Promise.resolve();
           }
 
+          function traverseHandle(handle, parentPath, output) {
+            if (!handle) return;
+            if (handle.kind === "file") {
+              if (!handle.getFile) return Promise.resolve();
+              return handle.getFile().then(function (file) {
+                output.push({
+                  relativePath: joinRelativePath(parentPath, handle.name || (file && file.name) || ""),
+                  isDirectory: false,
+                  size: file && typeof file.size === "number" ? file.size : 0,
+                  lastModified: file && typeof file.lastModified === "number" ? file.lastModified : null
+                });
+              }).catch(function () {});
+            }
+            if (handle.kind === "directory") {
+              var nextParent = joinRelativePath(parentPath, handle.name || "");
+              if (nextParent) {
+                output.push({
+                  relativePath: nextParent,
+                  isDirectory: true,
+                  size: 0,
+                  lastModified: null
+                });
+              }
+              if (!handle.entries) return Promise.resolve();
+              return Promise.resolve(handle.entries()).then(function (iterator) {
+                if (!iterator || typeof iterator.next !== "function") return;
+                function iterateEntries() {
+                  return iterator.next().then(function (step) {
+                    if (!step || step.done) return;
+                    var pair = step.value;
+                    var childHandle = pair && pair.length > 1 ? pair[1] : null;
+                    return Promise.resolve(traverseHandle(childHandle, nextParent, output)).then(iterateEntries);
+                  }, function () { return; });
+                }
+                return iterateEntries();
+              }).catch(function () {});
+            }
+            return Promise.resolve();
+          }
+
+          function traverseLegacyItem(item, output) {
+            var entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+            if (entry) return traverseEntry(entry, "", output);
+            var file = item.getAsFile ? item.getAsFile() : null;
+            if (file) output.push(filePayload(file));
+            return Promise.resolve();
+          }
+
           if (!dataTransfer) return Promise.resolve([]);
 
           var output = [];
@@ -211,13 +259,20 @@ private fun extractDroppedItemsPromise(dataTransfer: DataTransfer): Promise<JsAn
             var tasks = [];
             items.forEach(function (item) {
               if (!item || item.kind !== "file") return;
-              var entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
-              if (entry) {
-                tasks.push(traverseEntry(entry, "", output));
-              } else {
-                var file = item.getAsFile ? item.getAsFile() : null;
-                if (file) output.push(filePayload(file));
+              if (item.getAsFileSystemHandle) {
+                tasks.push(
+                  item.getAsFileSystemHandle()
+                    .then(function (handle) {
+                      if (handle) return traverseHandle(handle, "", output);
+                      return traverseLegacyItem(item, output);
+                    })
+                    .catch(function () {
+                      return traverseLegacyItem(item, output);
+                    })
+                );
+                return;
               }
+              tasks.push(traverseLegacyItem(item, output));
             });
             return Promise.all(tasks).then(function () {
               if (output.length > 0) return output;

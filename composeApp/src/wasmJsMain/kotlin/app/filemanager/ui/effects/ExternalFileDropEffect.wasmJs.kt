@@ -202,6 +202,53 @@ private fun droppedItemsFromJs(value: JsAny?): Array<DroppedWebItem> {
         return Promise.resolve();
       };
 
+      const traverseHandle = (handle, parentPath, output) => {
+        if (!handle) return Promise.resolve();
+        if (handle.kind === "file") {
+          if (!handle.getFile) return Promise.resolve();
+          return handle.getFile().then((file) => {
+            output.push({
+              relativePath: joinRelativePath(parentPath, handle.name || (file && file.name) || ""),
+              isDirectory: false,
+              size: file && typeof file.size === "number" ? file.size : 0,
+              lastModified: file && typeof file.lastModified === "number" ? file.lastModified : null
+            });
+          }).catch(() => {});
+        }
+        if (handle.kind === "directory") {
+          const nextParent = joinRelativePath(parentPath, handle.name || "");
+          if (nextParent) {
+            output.push({
+              relativePath: nextParent,
+              isDirectory: true,
+              size: 0,
+              lastModified: null
+            });
+          }
+          if (!handle.entries) return Promise.resolve();
+          return Promise.resolve(handle.entries()).then((iterator) => {
+            if (!iterator || typeof iterator.next !== "function") return;
+            const iterateEntries = () =>
+              iterator.next().then((step) => {
+                if (!step || step.done) return;
+                const pair = step.value;
+                const childHandle = pair && pair.length > 1 ? pair[1] : null;
+                return Promise.resolve(traverseHandle(childHandle, nextParent, output)).then(iterateEntries);
+              }, () => undefined);
+            return iterateEntries();
+          }).catch(() => {});
+        }
+        return Promise.resolve();
+      };
+
+      const traverseLegacyItem = (item, output) => {
+        const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+        if (entry) return traverseEntry(entry, "", output);
+        const file = item.getAsFile ? item.getAsFile() : null;
+        if (file) output.push(filePayload(file));
+        return Promise.resolve();
+      };
+
       if (!dataTransfer) return Promise.resolve([]);
 
       const output = [];
@@ -210,13 +257,15 @@ private fun droppedItemsFromJs(value: JsAny?): Array<DroppedWebItem> {
         const tasks = [];
         items.forEach((item) => {
           if (!item || item.kind !== "file") return;
-          const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
-          if (entry) {
-            tasks.push(traverseEntry(entry, "", output));
-          } else {
-            const file = item.getAsFile ? item.getAsFile() : null;
-            if (file) output.push(filePayload(file));
+          if (item.getAsFileSystemHandle) {
+            tasks.push(
+              item.getAsFileSystemHandle()
+                .then((handle) => handle ? traverseHandle(handle, "", output) : traverseLegacyItem(item, output))
+                .catch(() => traverseLegacyItem(item, output))
+            );
+            return;
           }
+          tasks.push(traverseLegacyItem(item, output));
         });
         return Promise.all(tasks).then(() => {
           if (output.length > 0) return output;
