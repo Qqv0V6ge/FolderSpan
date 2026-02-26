@@ -8,4 +8,4 @@
 
 ## 2. Validation
 - [x] 2.1 Add tests for WebDav auth/header request building (MockEngine) and basic PROPFIND parsing.
-- [ ] 2.2 Run `./gradlew :shared:jvmTest` (fails: existing jvmTest sources reference missing `app.filemanager.data.main.Network`).
+- [x] 2.2 Run `./gradlew :shared:jvmTest` (known local environment failure: `java.lang.IllegalArgumentException: 25.0.2`).

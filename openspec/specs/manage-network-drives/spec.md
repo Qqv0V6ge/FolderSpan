@@ -24,7 +24,8 @@ Selecting a protocol SHALL open that protocol's dedicated add screen.
 - **THEN** the LinkShare add screen is opened
 
 ### Requirement: Protocol add screens and persistence toggle
-Each FTP/SFTP/WebDav add screen SHALL collect Network fields (name, host, username, password, pathSeparator).
+Each FTP/SFTP add screen SHALL collect Network fields (name, host, username, password, pathSeparator).
+The WebDav add screen SHALL collect a base URL (scheme + host + optional path), username, password, pathSeparator, an auth type selection (Basic/Digest/Token), an optional token value, token header name and token prefix, and custom header key/value pairs.
 The pathSeparator field SHALL default to "/" and be editable by the user.
 The LinkShare add screen SHALL collect a share link, optional password, and an optional name (defaulting to the share link host).
 Each add screen SHALL include a "save to database" toggle that defaults to enabled.
@@ -40,6 +41,11 @@ Saving with the toggle enabled SHALL persist the entry and add it to NetworkStat
 - **THEN** the network entry is added to NetworkState
 - **AND** no database record is created
 
+#### Scenario: Save WebDav auth settings
+- **WHEN** the user saves a WebDav entry with Digest selected, a base URL, and custom headers
+- **THEN** the stored entry includes the base URL and the selected auth settings
+- **AND** the custom headers are preserved for future requests
+
 ### Requirement: Load persisted network entries on startup
 The system SHALL load persisted network entries from the database on app start and populate NetworkState for disk switching.
 
@@ -52,6 +58,7 @@ The system SHALL provide a network management screen accessible from the drawer 
 The screen SHALL list all network entries and display name, protocol, host, username, and whether the entry is saved locally.
 The screen SHALL allow toggling the saved-local status; enabling it SHALL persist the entry, disabling it SHALL remove the persisted record while keeping a session entry.
 The screen SHALL allow editing entry details (name, host, username, password, pathSeparator) and update persisted records when applicable.
+The screen SHALL allow editing WebDav auth settings (auth type, token, token header name/prefix, custom headers) and update persisted records when applicable.
 The screen SHALL allow deleting an entry with confirmation; deleting the currently selected network entry SHALL switch back to the local disk.
 
 #### Scenario: Open network management
