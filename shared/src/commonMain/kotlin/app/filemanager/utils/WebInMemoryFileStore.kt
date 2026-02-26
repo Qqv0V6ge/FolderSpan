@@ -1,35 +1,38 @@
 package app.filemanager.utils
 
+import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.exception.AuthorityException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
+import kotlin.math.min
 import kotlin.time.Clock
 
 object WebInMemoryFileStore {
     private const val ROOT_PATH = "/"
 
     private sealed interface Node {
-        val name: String
+        var name: String
         var createdAt: Long
         var updatedAt: Long
     }
 
     private data class DirectoryNode(
-        override val name: String,
+        override var name: String,
         override var createdAt: Long,
         override var updatedAt: Long,
         val children: MutableMap<String, Node> = mutableMapOf(),
     ) : Node
 
     private data class FileNode(
-        override val name: String,
+        override var name: String,
         override var createdAt: Long,
         override var updatedAt: Long,
         var size: Long,
         var mineType: String,
+        var content: ByteArray? = null,
     ) : Node
 
     private val root = DirectoryNode(name = "", createdAt = now(), updatedAt = now())
@@ -70,6 +73,34 @@ object WebInMemoryFileStore {
 
     fun exists(path: String): Boolean = getNode(normalizePath(path)) != null
 
+    fun get(path: String): Result<FileSimpleInfo> {
+        val normalized = normalizePath(path)
+        val node = getNode(normalized) ?: return Result.failure(Exception("找不到文件"))
+        return Result.success(toSimpleInfo(node, normalized))
+    }
+
+    fun getInfo(path: String): Result<FileInfo> {
+        val simpleInfo = get(path).getOrElse { item ->  return Result.failure(item) }
+        return Result.success(
+            FileInfo(
+                name = simpleInfo.name,
+                description = simpleInfo.description,
+                isDirectory = simpleInfo.isDirectory,
+                isHidden = simpleInfo.isHidden,
+                path = simpleInfo.path,
+                mineType = simpleInfo.mineType,
+                size = simpleInfo.size,
+                permissions = 0,
+                user = "",
+                userGroup = "",
+                createdDate = simpleInfo.createdDate,
+                updatedDate = simpleInfo.updatedDate,
+                protocol = simpleInfo.protocol,
+                protocolId = simpleInfo.protocolId,
+            )
+        )
+    }
+
     fun ensureDirectory(path: String) {
         val normalized = normalizePath(path)
         if (normalized == ROOT_PATH) return
@@ -89,6 +120,39 @@ object WebInMemoryFileStore {
         current.updatedAt = now()
     }
 
+    fun createDirectory(path: String): Result<Boolean> {
+        val normalized = normalizePath(path)
+        if (normalized == ROOT_PATH) return Result.success(true)
+        val (parent, name) = getParentAndName(normalized)
+            ?: return Result.failure(Exception("路径不存在"))
+        val existing = parent.children[name]
+        if (existing is DirectoryNode) return Result.success(true)
+        if (existing != null) return Result.failure(Exception("创建失败"))
+        parent.children[name] = DirectoryNode(name = name, createdAt = now(), updatedAt = now())
+        parent.updatedAt = now()
+        return Result.success(true)
+    }
+
+    fun createFile(path: String): Result<Boolean> {
+        val normalized = normalizePath(path)
+        if (normalized == ROOT_PATH) return Result.failure(Exception("创建失败"))
+        val (parent, name) = getParentAndName(normalized)
+            ?: return Result.failure(Exception("路径不存在"))
+        val existing = parent.children[name]
+        if (existing is FileNode) return Result.success(true)
+        if (existing != null) return Result.failure(Exception("创建失败"))
+        parent.children[name] = FileNode(
+            name = name,
+            createdAt = now(),
+            updatedAt = now(),
+            size = 0L,
+            mineType = mineTypeFromName(name),
+            content = ByteArray(0),
+        )
+        parent.updatedAt = now()
+        return Result.success(true)
+    }
+
     fun deleteDirectory(path: String) {
         val normalized = normalizePath(path)
         if (normalized == ROOT_PATH) {
@@ -96,9 +160,166 @@ object WebInMemoryFileStore {
             root.updatedAt = now()
             return
         }
-        val (parentPath, name) = splitPath(normalized)
-        val parent = parentPath?.let { item ->  getNode(item) } as? DirectoryNode ?: return
-        parent.children.remove(name)
+        removeEntry(normalized)
+    }
+
+    fun delete(path: String): Result<Boolean> {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty()) return Result.failure(Exception("找不到文件"))
+        val normalized = normalizePath(trimmed)
+        if (!exists(normalized)) {
+            return Result.failure(Exception("找不到文件"))
+        }
+        if (normalized == ROOT_PATH) {
+            root.children.clear()
+            root.updatedAt = now()
+            return Result.success(true)
+        }
+        val removed = removeEntry(normalized)
+        return if (removed) Result.success(true) else Result.failure(Exception("删除失败"))
+    }
+
+    fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
+        val normalizedBasePath = normalizePath(path)
+        val baseNode = getNode(normalizedBasePath) as? DirectoryNode
+            ?: return Result.failure(Exception("该目录并不存在"))
+        val normalizedOldName = normalizeRelativePath(oldName)
+        val normalizedNewName = normalizeRelativePath(newName)
+        if (normalizedOldName.isEmpty() || normalizedNewName.isEmpty()) {
+            return Result.failure(Exception("文件名不能为空"))
+        }
+        if (normalizedOldName.contains('/') || normalizedNewName.contains('/')) {
+            return Result.failure(Exception("文件名不合法"))
+        }
+        if (normalizedOldName == normalizedNewName) return Result.success(true)
+        val oldNode = baseNode.children[normalizedOldName]
+            ?: return Result.failure(Exception("原文件不存在，无法重命名"))
+        if (baseNode.children.containsKey(normalizedNewName)) {
+            return Result.failure(Exception("目标文件名已存在，无法重命名"))
+        }
+        baseNode.children.remove(normalizedOldName)
+        baseNode.children[normalizedNewName] = cloneWithNewName(oldNode, normalizedNewName)
+        baseNode.updatedAt = now()
+        return Result.success(true)
+    }
+
+    fun readFile(path: String): Result<ByteArray> {
+        val normalized = normalizePath(path)
+        val fileNode = getFileNode(normalized)
+            ?: return Result.failure(Exception("文件不存在"))
+        return getFileContent(fileNode)
+    }
+
+    fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
+        if (start < 0 || end < start) return Result.failure(Exception("无效的范围"))
+        val normalized = normalizePath(path)
+        val fileNode = getFileNode(normalized)
+            ?: return Result.failure(Exception("文件不存在"))
+        val fileSize = fileNode.size
+        if (end > fileSize) return Result.failure(Exception("无效的范围"))
+        if (start == end) return Result.success(byteArrayOf())
+        val bytes = getFileContent(fileNode).getOrElse { item ->  return Result.failure(item) }
+        val startInt = start.toInt()
+        val endInt = end.toInt()
+        return Result.success(bytes.copyOfRange(startInt, endInt))
+    }
+
+    fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> {
+        if (fileSize < 0 || offset < 0 || fileSize > Int.MAX_VALUE.toLong() || offset > Int.MAX_VALUE.toLong()) {
+            return Result.failure(Exception("无效的范围"))
+        }
+        if (offset + data.size > fileSize) {
+            return Result.failure(Exception("无效的范围"))
+        }
+        val normalized = normalizePath(path)
+        if (normalized == ROOT_PATH) return Result.failure(Exception("写入失败"))
+        val (parent, name) = getParentAndName(normalized)
+            ?: return Result.failure(Exception("路径不存在"))
+
+        val existing = parent.children[name]
+        if (existing is DirectoryNode) return Result.failure(Exception("写入失败"))
+        val node = when (existing) {
+            is FileNode -> existing
+            null -> FileNode(
+                name = name,
+                createdAt = now(),
+                updatedAt = now(),
+                size = 0L,
+                mineType = mineTypeFromName(name),
+                content = ByteArray(0),
+            ).also { created ->
+                parent.children[name] = created
+            }
+            else -> return Result.failure(Exception("写入失败"))
+        }
+
+        if (fileSize == 0L) {
+            node.size = 0L
+            node.content = ByteArray(0)
+            node.mineType = mineTypeFromName(name)
+            node.updatedAt = now()
+            parent.updatedAt = now()
+            return Result.success(true)
+        }
+
+        val fileSizeInt = fileSize.toInt()
+        val offsetInt = offset.toInt()
+        val baseBytes = ByteArray(fileSizeInt)
+        node.content?.let { existingBytes ->
+            val copyLength = min(existingBytes.size, baseBytes.size)
+            existingBytes.copyInto(baseBytes, endIndex = copyLength)
+        }
+        data.copyInto(baseBytes, destinationOffset = offsetInt)
+        node.content = baseBytes
+        node.size = fileSize
+        node.mineType = mineTypeFromName(name)
+        node.updatedAt = now()
+        parent.updatedAt = now()
+        return Result.success(true)
+    }
+
+    fun readFileLines(path: String): List<String> {
+        val bytes = readFile(path).getOrNull() ?: return emptyList()
+        val content = runCatching { bytes.decodeToString() }.getOrNull() ?: return emptyList()
+        return content.split("\n")
+    }
+
+    fun appendToFile(path: String, content: String) {
+        val normalized = normalizePath(path)
+        if (normalized == ROOT_PATH) return
+        val payload = content.encodeToByteArray()
+        if (!exists(normalized)) {
+            if (createFile(normalized).isFailure) return
+        }
+        val (parent, name) = getParentAndName(normalized) ?: return
+        val existing = parent.children[name] ?: return
+        if (existing !is FileNode) return
+
+        val baseBytes = when {
+            existing.size <= 0L -> ByteArray(0)
+            existing.size > Int.MAX_VALUE.toLong() -> return
+            else -> {
+                val buffer = ByteArray(existing.size.toInt())
+                existing.content?.let { current ->
+                    current.copyInto(buffer, endIndex = min(current.size, buffer.size))
+                }
+                buffer
+            }
+        }
+
+        val nextSize = baseBytes.size.toLong() + payload.size
+        if (nextSize > Int.MAX_VALUE.toLong()) return
+        val merged = ByteArray(nextSize.toInt())
+        if (baseBytes.isNotEmpty()) {
+            baseBytes.copyInto(merged, endIndex = baseBytes.size)
+        }
+        if (payload.isNotEmpty()) {
+            payload.copyInto(merged, destinationOffset = baseBytes.size)
+        }
+        existing.content = merged
+        existing.size = merged.size.toLong()
+        existing.mineType = mineTypeFromName(name)
+        existing.updatedAt = now()
         parent.updatedAt = now()
     }
 
@@ -117,6 +338,7 @@ object WebInMemoryFileStore {
             updatedAt = timestamp,
             size = size,
             mineType = mineTypeFromName(name),
+            content = null,
         )
         parent.updatedAt = now()
     }
@@ -130,10 +352,14 @@ object WebInMemoryFileStore {
         ensureDirectory(fullPath)
     }
 
-    private fun removeEntry(path: String) {
+    private fun removeEntry(path: String): Boolean {
         val (parentPath, name) = splitPath(path)
-        val parent = parentPath?.let { item ->  getNode(item) } as? DirectoryNode ?: return
-        parent.children.remove(name)
+        val parent = parentPath?.let { item ->  getNode(item) } as? DirectoryNode ?: return false
+        val removed = parent.children.remove(name) != null
+        if (removed) {
+            parent.updatedAt = now()
+        }
+        return removed
     }
 
     private fun getNode(path: String): Node? {
@@ -170,11 +396,26 @@ object WebInMemoryFileStore {
         return current
     }
 
+    private fun getParentAndName(path: String): Pair<DirectoryNode, String>? {
+        val normalized = normalizePath(path)
+        if (normalized == ROOT_PATH) return null
+        val (parentPath, name) = splitPath(normalized)
+        if (name.isBlank()) return null
+        val parent = parentPath?.let { item ->  getNode(item) } as? DirectoryNode ?: return null
+        return parent to name
+    }
+
+    private fun getFileNode(path: String): FileNode? {
+        return getNode(path) as? FileNode
+    }
+
     private fun toSimpleInfo(node: Node, path: String): FileSimpleInfo {
-        val isHidden = node.name.startsWith(".")
+        val isRoot = path == ROOT_PATH
+        val displayName = if (isRoot) ROOT_PATH else node.name
+        val isHidden = !isRoot && node.name.startsWith(".")
         return when (node) {
             is DirectoryNode -> FileSimpleInfo(
-                name = node.name,
+                name = displayName,
                 description = "",
                 isDirectory = true,
                 isHidden = isHidden,
@@ -187,7 +428,7 @@ object WebInMemoryFileStore {
                 protocolId = "",
             )
             is FileNode -> FileSimpleInfo(
-                name = node.name,
+                name = displayName,
                 description = "",
                 isDirectory = false,
                 isHidden = isHidden,
@@ -200,6 +441,30 @@ object WebInMemoryFileStore {
                 protocolId = "",
             )
         }
+    }
+
+    private fun cloneWithNewName(node: Node, newName: String): Node {
+        return when (node) {
+            is DirectoryNode -> node.copy(name = newName, updatedAt = now())
+            is FileNode -> node.copy(name = newName, updatedAt = now())
+        }
+    }
+
+    private fun getFileContent(fileNode: FileNode): Result<ByteArray> {
+        if (fileNode.size < 0L) return Result.failure(Exception("文件不存在"))
+        if (fileNode.size == 0L) return Result.success(byteArrayOf())
+        if (fileNode.size > Int.MAX_VALUE.toLong()) {
+            return Result.failure(Exception("文件过大"))
+        }
+        val sizeInt = fileNode.size.toInt()
+        val content = fileNode.content
+            ?: return Result.failure(Exception("当前 Web 文件仅有元数据，无法读取内容"))
+        if (content.size == sizeInt) {
+            return Result.success(content.copyOf())
+        }
+        val resized = ByteArray(sizeInt)
+        content.copyInto(resized, endIndex = min(content.size, resized.size))
+        return Result.success(resized)
     }
 
     private fun normalizePath(path: String): String {
