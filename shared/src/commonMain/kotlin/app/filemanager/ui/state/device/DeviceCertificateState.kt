@@ -3,16 +3,22 @@ package app.filemanager.ui.state.device
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.executeAsListAwait
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 class DeviceCertificateState(private val database: FileManagerDatabase) {
-    // Map<连接的token, 角色id>
-    private val permissions = mutableMapOf<String, Long>()
+    private data class AuthState(
+        // Map<连接的token, 角色id>
+        val permissions: Map<String, Long> = emptyMap(),
+        // Map<设备ID, 连接token>
+        val deviceTokens: Map<String, String> = emptyMap(),
+        // Map<token, 设备ID>，避免并发遍历 map
+        val tokenDeviceIds: Map<String, String> = emptyMap(),
+        // Map<token, 鉴权指纹>
+        val tokenFingerprints: Map<String, DeviceTokenFingerprint> = emptyMap()
+    )
 
-    // Map<设备ID, 连接token>
-    private val deviceTokens = mutableMapOf<String, String>()
-
-    // Map<token, 鉴权指纹>
-    private val tokenFingerprints = mutableMapOf<String, DeviceTokenFingerprint>()
+    private val authState = MutableStateFlow(AuthState())
 
     /**
      * 设置设备权限
@@ -20,8 +26,11 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
      * @param roleId 角色ID
      */
     fun setDevicePermission(deviceId: String, roleId: Long) {
-        deviceTokens[deviceId]?.let { token ->
-            permissions[token] = roleId
+        authState.update { state ->
+            val token = state.deviceTokens[deviceId] ?: return@update state
+            state.copy(
+                permissions = state.permissions + (token to roleId)
+            )
         }
     }
 
@@ -37,9 +46,28 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
         roleId: Long,
         fingerprint: DeviceTokenFingerprint? = null
     ) {
-        deviceTokens[deviceId] = token
-        permissions[token] = roleId
-        updateFingerprint(token, deviceId, fingerprint)
+        authState.update { state ->
+            var nextState = state
+            val previousToken = state.deviceTokens[deviceId]
+            if (previousToken != null && previousToken != token) {
+                nextState = removeTokenFromState(nextState, previousToken)
+            }
+            if (nextState.tokenDeviceIds.containsKey(token)) {
+                nextState = removeTokenFromState(nextState, token)
+            }
+
+            nextState.copy(
+                deviceTokens = nextState.deviceTokens + (deviceId to token),
+                tokenDeviceIds = nextState.tokenDeviceIds + (token to deviceId),
+                permissions = nextState.permissions + (token to roleId),
+                tokenFingerprints = updatedFingerprintMap(
+                    currentFingerprints = nextState.tokenFingerprints,
+                    token = token,
+                    deviceId = deviceId,
+                    fingerprint = fingerprint
+                )
+            )
+        }
     }
 
     /**
@@ -47,9 +75,12 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
      * @param deviceId 设备ID
      */
     fun removeDevicePermission(deviceId: String) {
-        deviceTokens[deviceId]?.let { token ->
-            permissions.remove(token)
-            tokenFingerprints.remove(token)
+        authState.update { state ->
+            val token = state.deviceTokens[deviceId] ?: return@update state
+            state.copy(
+                permissions = state.permissions - token,
+                tokenFingerprints = state.tokenFingerprints - token
+            )
         }
     }
 
@@ -63,8 +94,27 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
         token: String,
         fingerprint: DeviceTokenFingerprint? = null
     ) {
-        deviceTokens[deviceId] = token
-        updateFingerprint(token, deviceId, fingerprint)
+        authState.update { state ->
+            var nextState = state
+            val previousToken = state.deviceTokens[deviceId]
+            if (previousToken != null && previousToken != token) {
+                nextState = removeTokenFromState(nextState, previousToken)
+            }
+            if (nextState.tokenDeviceIds.containsKey(token)) {
+                nextState = removeTokenFromState(nextState, token)
+            }
+
+            nextState.copy(
+                deviceTokens = nextState.deviceTokens + (deviceId to token),
+                tokenDeviceIds = nextState.tokenDeviceIds + (token to deviceId),
+                tokenFingerprints = updatedFingerprintMap(
+                    currentFingerprints = nextState.tokenFingerprints,
+                    token = token,
+                    deviceId = deviceId,
+                    fingerprint = fingerprint
+                )
+            )
+        }
     }
 
     /**
@@ -72,39 +122,45 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
      * @param deviceId 设备ID
      */
     fun removeDeviceToken(deviceId: String) {
-        deviceTokens[deviceId]?.let { token ->
-            permissions.remove(token)
-            tokenFingerprints.remove(token)
+        authState.update { state ->
+            val token = state.deviceTokens[deviceId]
+            var nextState = state.copy(
+                deviceTokens = state.deviceTokens - deviceId
+            )
+            if (token != null) {
+                nextState = nextState.copy(
+                    permissions = nextState.permissions - token,
+                    tokenDeviceIds = nextState.tokenDeviceIds - token,
+                    tokenFingerprints = nextState.tokenFingerprints - token
+                )
+            }
+            nextState
         }
-        deviceTokens.remove(deviceId)
     }
 
     /**
      * 通过 token 获取对应的设备ID
      */
     fun getDeviceIdByToken(token: String): String? {
-        return deviceTokens.entries.firstOrNull { item ->  item.value == token }?.key
+        return authState.value.tokenDeviceIds[token]
     }
 
     /**
      * 直接通过 token 移除授权（同时清理 token 与 deviceId 的关联）。
      */
     fun removeToken(token: String) {
-        permissions.remove(token)
-        // 反查并清理 deviceId -> token 的映射（若存在）
-        val deviceId = deviceTokens.entries.firstOrNull { item ->  item.value == token }?.key
-        if (deviceId != null) {
-            deviceTokens.remove(deviceId)
+        authState.update { state ->
+            removeTokenFromState(state, token)
         }
-        tokenFingerprints.remove(token)
     }
 
     /**
      * 校验 token 是否有效（是否在当前已登记的权限映射中）
      */
     fun isTokenValid(token: String, fingerprint: DeviceTokenFingerprint? = null): Boolean {
-        if (!permissions.contains(token)) return false
-        val expectedFingerprint = tokenFingerprints[token] ?: return true
+        val state = authState.value
+        if (!state.permissions.containsKey(token)) return false
+        val expectedFingerprint = state.tokenFingerprints[token] ?: return true
         val matched = expectedFingerprint.matches(fingerprint)
         if (!matched) {
             removeToken(token)
@@ -122,12 +178,10 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
      * @return true 表示无权限（应拒绝），false 表示允许
      */
     suspend fun checkPermission(token: String, path: String, permission: String): Boolean {
-        if (!permissions.contains(token)) {
-            return true
-        }
+        val roleId = authState.value.permissions[token] ?: return true
 
         val rolePermissions = database.deviceRoleDevicePermissionQueries
-            .queryByRoleId(permissions[token] ?: 0L)
+            .queryByRoleId(roleId)
             .executeAsListAwait()
 
         if (rolePermissions.isEmpty()) {
@@ -211,24 +265,30 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
         }
         return normalized
     }
-    /**
-     * 更新 token 的指纹信息。
-     *
-     * @param token 设备认证 token
-     * @param deviceId 设备 ID
-     * @param fingerprint 指纹信息，传 null 表示清除
-     */
-    private fun updateFingerprint(
+
+    private fun removeTokenFromState(
+        state: AuthState,
+        token: String
+    ): AuthState {
+        val deviceId = state.tokenDeviceIds[token]
+        return state.copy(
+            permissions = state.permissions - token,
+            deviceTokens = if (deviceId == null) state.deviceTokens else state.deviceTokens - deviceId,
+            tokenDeviceIds = state.tokenDeviceIds - token,
+            tokenFingerprints = state.tokenFingerprints - token
+        )
+    }
+
+    private fun updatedFingerprintMap(
+        currentFingerprints: Map<String, DeviceTokenFingerprint>,
         token: String,
         deviceId: String,
         fingerprint: DeviceTokenFingerprint?
-    ) {
+    ): Map<String, DeviceTokenFingerprint> {
         if (fingerprint == null) {
-            tokenFingerprints.remove(token)
-            return
+            return currentFingerprints - token
         }
-
-        tokenFingerprints[token] = fingerprint.copy(deviceId = deviceId)
+        return currentFingerprints + (token to fingerprint.copy(deviceId = deviceId))
     }
 }
 
