@@ -76,6 +76,7 @@ import app.filemanager.utils.executeAsOneOrNullAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -152,7 +153,8 @@ class DeviceConnectionManagementScreen(
             scope.launch {
                 try {
                     deviceState.connect(device)
-                } catch (_: Exception) {
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
                     updateSocketDevice(device.id, Fail)
                     fileState.updateDesk(FileProtocol.Local, Local())
                 }

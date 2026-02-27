@@ -28,6 +28,7 @@ import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.utils.SettingsUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -183,7 +184,8 @@ fun AppDrawer() {
                     socketDevice?.let { device ->
                         deviceState.connect(device)
                     }
-                } catch (e: Exception) {
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
                 }
             }
         }
