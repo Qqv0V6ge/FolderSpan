@@ -940,6 +940,8 @@ class FileState : KoinComponent {
     init {
         mainScope.launch {
             withContext(Dispatchers.Default) {
+                // 预热根路径，避免依赖 AppBar 首项进入可见区后才初始化 rootPath。
+                getRootPaths()
                 updateFileAndFolder()
             }
         }
