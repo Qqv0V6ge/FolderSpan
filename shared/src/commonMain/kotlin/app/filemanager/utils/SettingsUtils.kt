@@ -55,6 +55,7 @@ object SettingsUtils {
     const val KEY_DRAWER_SHOW_NETWORK = "drawer.show.network"
     const val KEY_DRAWER_SHOW_SYNC = "drawer.show.sync"
     const val KEY_ONBOARDING_GUIDE_SHOWN = "app.onboardingGuideShown"
+    const val KEY_STARTUP_PERMISSION_REMINDER_HANDLED = "notification.startupPermissionReminderHandled"
 
     private lateinit var settings: Settings
 
@@ -158,6 +159,20 @@ object SettingsUtils {
      */
     fun setOnboardingGuideShown(shown: Boolean) {
         settings.putBoolean(KEY_ONBOARDING_GUIDE_SHOWN, shown)
+    }
+
+    /**
+     * 启动权限提醒是否已处理
+     */
+    fun isStartupPermissionReminderHandled(): Boolean {
+        return settings.getBoolean(KEY_STARTUP_PERMISSION_REMINDER_HANDLED, false)
+    }
+
+    /**
+     * 更新启动权限提醒处理状态
+     */
+    fun setStartupPermissionReminderHandled(handled: Boolean) {
+        settings.putBoolean(KEY_STARTUP_PERMISSION_REMINDER_HANDLED, handled)
     }
 }
 

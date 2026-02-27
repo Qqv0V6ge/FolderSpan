@@ -82,6 +82,14 @@ object NotificationDeepLinkHandler : KoinComponent {
                     )
                 }
 
+                NotificationActionKeys.ACTION_OPEN -> {
+                    openNotificationFromPayload(data, requestId, notificationState, mainState)
+                }
+
+                NotificationActionKeys.ACTION_DELETE -> {
+                    handleDeleteFromPayload(data, requestId, notificationState)
+                }
+
                 else -> {
                     openNotificationFromPayload(data, requestId, notificationState, mainState)
                 }
@@ -203,11 +211,23 @@ object NotificationDeepLinkHandler : KoinComponent {
         mainState: MainState
     ) {
         if (RequestNotificationFactory.isPermissionReminderMetadata(data)) {
+            StartupPermissionReminderCoordinator.markReminderHandled()
             notificationState.markAsRead(RequestNotificationFactory.notificationIdFor(requestId))
             mainState.requestOpenScreen(PermissionSettingsScreen())
             return
         }
         openNotification(requestId, notificationState, mainState)
+    }
+
+    private fun handleDeleteFromPayload(
+        data: NotificationPayload,
+        requestId: String,
+        notificationState: NotificationState
+    ) {
+        if (RequestNotificationFactory.isPermissionReminderMetadata(data)) {
+            StartupPermissionReminderCoordinator.markReminderHandled()
+        }
+        RequestNotificationDispatcher.remove(notificationState, requestId)
     }
 
     private fun parseRequestInfo(data: NotificationPayload): RequestInfo? {

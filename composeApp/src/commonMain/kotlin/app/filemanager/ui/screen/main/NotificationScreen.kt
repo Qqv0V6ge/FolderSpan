@@ -269,6 +269,15 @@ class NotificationScreen : Screen {
                         // 删除按钮
                         FloatingActionButton(
                             onClick = {
+                                val hasPermissionReminder = selectedNotifications.any { id ->
+                                    notifications.any { item ->
+                                        item.id == id &&
+                                            RequestNotificationFactory.isPermissionReminderMetadata(item.metadata)
+                                    }
+                                }
+                                if (hasPermissionReminder) {
+                                    StartupPermissionReminderCoordinator.markReminderHandled()
+                                }
                                 notificationState.deleteMultiple(selectedNotifications)
                                 selectedNotifications = emptySet()
                                 selectionMode = false
@@ -371,6 +380,7 @@ class NotificationScreen : Screen {
                                             notificationState.markAsRead(notification.id)
                                         }
                                         if (RequestNotificationFactory.isPermissionReminderMetadata(notification.metadata)) {
+                                            StartupPermissionReminderCoordinator.markReminderHandled()
                                             navigator.pushSafe(PermissionSettingsScreen())
                                         } else {
                                             checkedNotification = notification
@@ -390,7 +400,27 @@ class NotificationScreen : Screen {
                                     notificationState.markAsUnread(notification.id)
                                 },
                                 onDelete = {
-                                    notificationState.delete(notification.id)
+                                    var handledByRequestId = false
+                                    if (RequestNotificationFactory.isPermissionReminderMetadata(notification.metadata)) {
+                                        StartupPermissionReminderCoordinator.markReminderHandled()
+                                        val requestId = notification.metadata[RequestNotificationFactory.META_REQUEST_ID]
+                                            ?.trim()
+                                            .orEmpty()
+                                        if (requestId.isNotEmpty()) {
+                                            RequestNotificationDispatcher.remove(notificationState, requestId)
+                                            handledByRequestId = true
+                                        }
+                                    }
+                                    if (!handledByRequestId) {
+                                        notificationState.delete(notification.id)
+                                    }
+                                },
+                                onOpenPermissionReminder = {
+                                    StartupPermissionReminderCoordinator.markReminderHandled()
+                                    if (!notification.isRead) {
+                                        notificationState.markAsRead(notification.id)
+                                    }
+                                    navigator.pushSafe(PermissionSettingsScreen())
                                 },
                                 onRequestAction = { info, action ->
                                     handleRequestAction(info, action)
@@ -583,6 +613,7 @@ private fun NotificationItem(
     onMarkRead: () -> Unit,
     onMarkUnread: () -> Unit,
     onDelete: () -> Unit,
+    onOpenPermissionReminder: () -> Unit,
     onRequestAction: (RequestNotificationInfo, RequestAction) -> Unit
 ) {
     val containerColor = when {
@@ -737,38 +768,54 @@ private fun NotificationItem(
 
             // 操作按钮（非选择模式时显示）
             if (!selectionMode && requestInfo == null) {
+                val isPermissionReminder = RequestNotificationFactory.isPermissionReminderMetadata(notification.metadata)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    // 已读/未读按钮
-                    FilledTonalButton(
-                        onClick = if (notification.isRead) onMarkUnread else onMarkRead,
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (notification.isRead) {
-                                colorScheme.secondaryContainer
-                            } else {
-                                colorScheme.primaryContainer
-                            },
-                            contentColor = if (notification.isRead) {
-                                colorScheme.onSecondaryContainer
-                            } else {
-                                colorScheme.onPrimaryContainer
-                            }
-                        )
-                    ) {
-                        Icon(
-                            imageVector = if (notification.isRead) {
-                                Icons.Default.Markunread
-                            } else {
-                                Icons.Default.Done
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (notification.isRead) "标记未读" else "标记已读")
+                    if (isPermissionReminder) {
+                        FilledTonalButton(
+                            onClick = onOpenPermissionReminder,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("前往")
+                        }
+                    } else {
+                        // 已读/未读按钮
+                        FilledTonalButton(
+                            onClick = if (notification.isRead) onMarkUnread else onMarkRead,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (notification.isRead) {
+                                    colorScheme.secondaryContainer
+                                } else {
+                                    colorScheme.primaryContainer
+                                },
+                                contentColor = if (notification.isRead) {
+                                    colorScheme.onSecondaryContainer
+                                } else {
+                                    colorScheme.onPrimaryContainer
+                                }
+                            )
+                        ) {
+                            Icon(
+                                imageVector = if (notification.isRead) {
+                                    Icons.Default.Markunread
+                                } else {
+                                    Icons.Default.Done
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (notification.isRead) "标记未读" else "标记已读")
+                        }
                     }
 
                     // 删除按钮

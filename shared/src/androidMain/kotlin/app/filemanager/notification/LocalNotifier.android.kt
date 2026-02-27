@@ -50,7 +50,24 @@ actual object LocalNotifier {
             .setContentIntent(contentIntent)
             .setOnlyAlertOnce(true)
 
-        if (payloadData.containsKey(RequestNotificationFactory.META_REQUEST_KIND)) {
+        if (RequestNotificationFactory.isPermissionReminderMetadata(payloadData)) {
+            val openIntent = buildPendingIntent(
+                context = context,
+                id = id,
+                payloadData = payloadData,
+                actionId = NotificationActionKeys.ACTION_OPEN,
+                requestCodeOffset = 1
+            )
+            val deleteIntent = buildPendingIntent(
+                context = context,
+                id = id,
+                payloadData = payloadData,
+                actionId = NotificationActionKeys.ACTION_DELETE,
+                requestCodeOffset = 2
+            )
+            builder.addAction(android.R.drawable.ic_menu_view, "前往", openIntent)
+            builder.addAction(android.R.drawable.ic_menu_delete, "删除", deleteIntent)
+        } else if (payloadData.containsKey(RequestNotificationFactory.META_REQUEST_KIND)) {
             val kind = payloadData[RequestNotificationFactory.META_REQUEST_KIND]?.trim()?.let { kindValue ->
                 runCatching { RequestNotificationKind.valueOf(kindValue) }.getOrNull()
             }
