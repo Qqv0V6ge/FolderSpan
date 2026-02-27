@@ -238,9 +238,8 @@ object WebInMemoryFileStore {
 
         val existing = parent.children[name]
         if (existing is DirectoryNode) return Result.failure(Exception("写入失败"))
-        val node = when (existing) {
-            is FileNode -> existing
-            null -> FileNode(
+        val node = existing as? FileNode
+            ?: FileNode(
                 name = name,
                 createdAt = now(),
                 updatedAt = now(),
@@ -250,8 +249,6 @@ object WebInMemoryFileStore {
             ).also { created ->
                 parent.children[name] = created
             }
-            else -> return Result.failure(Exception("写入失败"))
-        }
 
         if (fileSize == 0L) {
             node.size = 0L
@@ -303,9 +300,8 @@ object WebInMemoryFileStore {
 
         val existing = parent.children[name]
         if (existing is DirectoryNode) return Result.failure(Exception("写入失败"))
-        val node = when (existing) {
-            is FileNode -> existing
-            null -> FileNode(
+        val node = existing as? FileNode
+            ?: FileNode(
                 name = name,
                 createdAt = now(),
                 updatedAt = now(),
@@ -315,8 +311,6 @@ object WebInMemoryFileStore {
             ).also { created ->
                 parent.children[name] = created
             }
-            else -> return Result.failure(Exception("写入失败"))
-        }
 
         node.size = fileSize
         node.content = if (fileSize == 0L) byteArrayOf() else null

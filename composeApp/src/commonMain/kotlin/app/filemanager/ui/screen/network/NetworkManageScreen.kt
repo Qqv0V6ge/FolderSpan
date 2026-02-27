@@ -807,7 +807,7 @@ private fun NetworkFilterSheet(
                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = protocolMenuExpanded)
                     },
                     modifier = Modifier
-                        .menuAnchor()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
                         .fillMaxWidth()
                 )
                 ExposedDropdownMenu(

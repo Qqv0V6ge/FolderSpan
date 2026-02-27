@@ -740,12 +740,13 @@ class SyncState(
             if (index < 0) return@withContext
 
             val task = tasks[index]
-            updatedTask = task.copy(
+            val nextTask = task.copy(
                 lastStatus = status,
                 lastMessage = message,
                 updatedAt = nowMillis(),
             )
-            tasks[index] = updatedTask!!
+            updatedTask = nextTask
+            tasks[index] = nextTask
             notifyChanged()
         }
 
@@ -1944,14 +1945,15 @@ class SyncState(
             if (index >= 0) {
                 val current = tasks[index]
                 val now = nowMillis()
-                updatedTask = current.copy(
+                val nextTask = current.copy(
                     lastRunAt = record.endedAt,
                     lastStatus = record.status,
                     lastMessage = record.message,
                     nextRunAt = computeNextRun(current, now),
                     updatedAt = now,
                 )
-                tasks[index] = updatedTask!!
+                updatedTask = nextTask
+                tasks[index] = nextTask
             }
             notifyChanged()
         }

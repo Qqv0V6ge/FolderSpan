@@ -1,3 +1,4 @@
+
 package app.filemanager.ui.screen.main
 
 import androidx.compose.foundation.background
@@ -58,7 +59,6 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import org.koin.compose.koinInject
-import org.jetbrains.compose.ui.tooling.preview.Preview
 
 data class OnboardingGuideScreen(
     val openAsEntry: Boolean = false,

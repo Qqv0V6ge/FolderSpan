@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.CircularProgressIndicator
@@ -291,7 +290,7 @@ class NetworkAddEntryScreen : Screen {
 
                 NetworkAddProtocol.WebDav -> {
                     if (nameError || webDavHostError) return@save
-                    val resolvedHost = webDavParsedHost?.normalizedBaseUrl ?: return@save
+                    val resolvedHost = webDavParsedHost.normalizedBaseUrl
                     val network = Network(
                         name = networkName.trim(),
                         pathSeparator = "/",
@@ -319,8 +318,7 @@ class NetworkAddEntryScreen : Screen {
                     if (nameError || s3HostError || s3AccessKeyError || s3SecretKeyError || s3BucketError || s3RegionError) {
                         return@save
                     }
-                    val parsedEndpoint = s3ParsedEndpoint ?: return@save
-                    val resolvedEndpoint = parsedEndpoint.normalizedBaseUrl
+                    val resolvedEndpoint = s3ParsedEndpoint.normalizedBaseUrl
                     val network = Network(
                         name = networkName.trim(),
                         pathSeparator = "/",
