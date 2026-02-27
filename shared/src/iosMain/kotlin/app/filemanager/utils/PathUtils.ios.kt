@@ -61,7 +61,7 @@ actual object PathUtils {
 
     actual fun getAppPath(): String = NSHomeDirectory()
 
-    actual fun getHomePath(): String = directoryPath(NSDocumentDirectory) ?: NSHomeDirectory()
+    actual fun getHomePath(): String = NSHomeDirectory()
 
     actual fun getCachePath(): String = directoryPath(NSCachesDirectory) ?: NSHomeDirectory()
 

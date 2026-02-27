@@ -24,7 +24,7 @@ actual object BookmarkManager : KoinComponent {
         val separator = PathUtils.getPathSeparator()
         val defaultBookmarks = listOf(
             Triple("Home", homePath, DrawerBookmarkType.Home),
-            Triple("Documents", homePath, DrawerBookmarkType.Document),
+            Triple("Documents", "$homePath${separator}Documents", DrawerBookmarkType.Document),
             Triple("Downloads", "$homePath${separator}Downloads", DrawerBookmarkType.Download)
         )
 
