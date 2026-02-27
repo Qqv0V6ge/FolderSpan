@@ -8,7 +8,7 @@ import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.js.ExperimentalWasmJsInterop
-import kotlin.js.JsFun
+import kotlin.js.JsAny
 import kotlin.js.Promise
 
 internal object WebFileSystemApiStore {
@@ -34,7 +34,8 @@ internal object WebFileSystemApiStore {
         scope.launch {
             try {
                 ensureOpfsApi()
-                val result = opfsReadBase64(normalized).await()
+                val resultAny = opfsReadBase64(normalized).await<JsAny?>()
+                val result = resultAny?.toString()
                 val decoded = result?.takeIf { item -> item.isNotEmpty() }?.let { item ->
                     runCatching { Base64.decode(item) }.getOrNull()
                 } ?: if (result == "") byteArrayOf() else null
@@ -57,7 +58,7 @@ internal object WebFileSystemApiStore {
             try {
                 ensureOpfsApi()
                 val base64 = Base64.encode(snapshot)
-                opfsWriteBase64(normalized, base64).await()
+                opfsWriteBase64(normalized, base64).await<JsAny?>()
             } catch (error: Throwable) {
                 LogKit.e("Web File System API 写入失败: $normalized", error)
             }
@@ -72,7 +73,7 @@ internal object WebFileSystemApiStore {
         scope.launch {
             try {
                 ensureOpfsApi()
-                opfsDeleteEntry(normalized).await()
+                opfsDeleteEntry(normalized).await<JsAny?>()
             } catch (error: Throwable) {
                 LogKit.e("Web File System API 删除失败: $normalized", error)
             }
@@ -84,7 +85,7 @@ internal object WebFileSystemApiStore {
         scope.launch {
             try {
                 ensureOpfsApi()
-                opfsEnsureDirectory(normalized).await()
+                opfsEnsureDirectory(normalized).await<JsAny?>()
             } catch (error: Throwable) {
                 LogKit.e("Web File System API 创建目录失败: $normalized", error)
             }
@@ -100,6 +101,27 @@ internal object WebFileSystemApiStore {
             cacheAndPersist(newPath, cached)
         }
         delete(oldPath)
+    }
+
+    fun persistLocalFile(path: String, fileSize: Long, data: ByteArray, offset: Long) {
+        if (fileSize < 0L || offset < 0L) return
+        val normalized = normalizePath(path)
+        if (normalized == "/") return
+        val snapshot = data.copyOf()
+        scope.launch {
+            try {
+                ensureOpfsApi()
+                val base64 = Base64.encode(snapshot)
+                opfsWriteLocalFile(
+                    path = normalized,
+                    base64 = base64,
+                    fileSize = fileSize,
+                    offset = offset
+                ).await<JsAny?>()
+            } catch (error: Throwable) {
+                LogKit.e("Web Local File API 写入失败: $normalized", error)
+            }
+        }
     }
 
     private fun normalizePath(path: String): String {
@@ -171,6 +193,35 @@ internal object WebFileSystemApiStore {
         return btoa(binary);
       };
 
+      const localFileHandles = {};
+
+      const resolveSuggestedName = (normalizedPath) => {
+        const split = splitPath(normalizedPath);
+        return split.name || "web-file-api-test.txt";
+      };
+
+      const pickLocalFileHandle = async (key, suggestedName) => {
+        if (localFileHandles[key]) {
+          return localFileHandles[key];
+        }
+        if (typeof globalThis.showSaveFilePicker !== "function") {
+          throw new Error("NotSupported");
+        }
+        const handle = await globalThis.showSaveFilePicker({
+          suggestedName,
+          types: [
+            {
+              description: "Binary Files",
+              accept: {
+                "application/octet-stream": [".bin", ".dat", ".tmp", ".txt"]
+              }
+            }
+          ]
+        });
+        localFileHandles[key] = handle;
+        return handle;
+      };
+
       const apiUnavailable = () => !(globalThis.navigator && navigator.storage && navigator.storage.getDirectory);
 
       globalThis.__fileManagerOpfsApi = {
@@ -237,6 +288,42 @@ internal object WebFileSystemApiStore {
           } catch (error) {
             return false;
           }
+        },
+
+        async writeLocalFile(path, base64, fileSize, offset) {
+          const normalized = normalizePath(path);
+          if (normalized === "/") return false;
+          const bytes = base64ToBytes(base64);
+          const safeSize = Math.max(0, Math.floor(Number(fileSize) || bytes.length));
+          const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
+          const suggestedName = resolveSuggestedName(normalized);
+
+          let writer = null;
+          try {
+            const handle = await pickLocalFileHandle(normalized, suggestedName);
+            let currentSize = 0;
+            try {
+              const file = await handle.getFile();
+              currentSize = Math.max(0, Math.floor(Number(file && file.size ? file.size : 0)));
+            } catch (_) {
+              currentSize = 0;
+            }
+            writer = await handle.createWritable({ keepExistingData: true });
+            const targetSize = currentSize < safeSize ? safeSize : currentSize;
+            await writer.truncate(targetSize);
+            await writer.write({
+              type: "write",
+              position: safeOffset,
+              data: bytes
+            });
+            await writer.close();
+            return true;
+          } catch (error) {
+            if (writer) {
+              try { await writer.close(); } catch (_) {}
+            }
+            return false;
+          }
         }
       };
 
@@ -255,7 +342,7 @@ private external fun ensureOpfsApi(): Boolean
     }
     """
 )
-private external fun opfsWriteBase64(path: String, base64: String): Promise<Boolean>
+private external fun opfsWriteBase64(path: String, base64: String): Promise<JsAny?>
 
 @JsFun(
     """
@@ -266,7 +353,7 @@ private external fun opfsWriteBase64(path: String, base64: String): Promise<Bool
     }
     """
 )
-private external fun opfsReadBase64(path: String): Promise<String?>
+private external fun opfsReadBase64(path: String): Promise<JsAny?>
 
 @JsFun(
     """
@@ -277,7 +364,7 @@ private external fun opfsReadBase64(path: String): Promise<String?>
     }
     """
 )
-private external fun opfsDeleteEntry(path: String): Promise<Boolean>
+private external fun opfsDeleteEntry(path: String): Promise<JsAny?>
 
 @JsFun(
     """
@@ -288,4 +375,20 @@ private external fun opfsDeleteEntry(path: String): Promise<Boolean>
     }
     """
 )
-private external fun opfsEnsureDirectory(path: String): Promise<Boolean>
+private external fun opfsEnsureDirectory(path: String): Promise<JsAny?>
+
+@JsFun(
+    """
+    (path, base64, fileSize, offset) => {
+      const api = globalThis.__fileManagerOpfsApi;
+      if (!api) return Promise.resolve(false);
+      return api.writeLocalFile(path, base64, fileSize, offset);
+    }
+    """
+)
+private external fun opfsWriteLocalFile(
+    path: String,
+    base64: String,
+    fileSize: Long,
+    offset: Long,
+): Promise<JsAny?>

@@ -17,124 +17,210 @@ internal object WebFileSystemApiStore {
 
     private val opfsApi: dynamic = js(
         """
-        (() => {
-          const normalizePath = (raw) => {
-            const value = String(raw ?? "").trim().replace(/\\/g, "/");
+        (function () {
+          function normalizePath(raw) {
+            var value = String(raw == null ? "" : raw).trim().replace(/\\/g, "/");
             if (!value || value === "/") return "/";
-            let normalized = value.startsWith("/") ? value : "/" + value;
+            var normalized = value.charAt(0) === "/" ? value : "/" + value;
             normalized = normalized.replace(/\/{2,}/g, "/");
-            if (normalized.length > 1 && normalized.endsWith("/")) {
-              normalized = normalized.slice(0, -1);
+            if (normalized.length > 1 && normalized.charAt(normalized.length - 1) === "/") {
+              normalized = normalized.substring(0, normalized.length - 1);
             }
             return normalized;
-          };
+          }
 
-          const splitPath = (raw) => {
-            const normalized = normalizePath(raw);
-            if (normalized === "/") {
-              return { dirs: [], name: "" };
-            }
-            const parts = normalized.split("/").filter(Boolean);
-            const name = parts.pop() || "";
-            return { dirs: parts, name };
-          };
+          function splitPath(raw) {
+            var normalized = normalizePath(raw);
+            if (normalized === "/") return { dirs: [], name: "" };
+            var parts = normalized.split("/").filter(function (item) { return !!item; });
+            var name = parts.pop() || "";
+            return { dirs: parts, name: name };
+          }
 
-          const ensureDir = async (root, dirs, create) => {
-            let current = root;
-            for (const segment of dirs) {
-              current = await current.getDirectoryHandle(segment, { create });
+          function ensureDir(root, dirs, create) {
+            var current = Promise.resolve(root);
+            for (var i = 0; i < dirs.length; i += 1) {
+              (function (segment) {
+                current = current.then(function (dir) {
+                  return dir.getDirectoryHandle(segment, { create: create });
+                });
+              })(dirs[i]);
             }
             return current;
-          };
+          }
 
-          const base64ToBytes = (base64) => {
+          function base64ToBytes(base64) {
             if (!base64) return new Uint8Array();
-            const binary = atob(base64);
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i += 1) {
+            var binary = atob(base64);
+            var bytes = new Uint8Array(binary.length);
+            for (var i = 0; i < binary.length; i += 1) {
               bytes[i] = binary.charCodeAt(i);
             }
             return bytes;
-          };
+          }
 
-          const bytesToBase64 = (bytes) => {
+          function bytesToBase64(bytes) {
             if (!bytes || bytes.length === 0) return "";
-            let binary = "";
-            const chunkSize = 0x8000;
-            for (let i = 0; i < bytes.length; i += chunkSize) {
-              const chunk = bytes.subarray(i, i + chunkSize);
+            var binary = "";
+            var chunkSize = 0x8000;
+            for (var i = 0; i < bytes.length; i += chunkSize) {
+              var chunk = bytes.subarray(i, i + chunkSize);
               binary += String.fromCharCode.apply(null, chunk);
             }
             return btoa(binary);
-          };
+          }
 
-          const apiUnavailable = () => !(globalThis.navigator && navigator.storage && navigator.storage.getDirectory);
+          function apiUnavailable() {
+            return !(globalThis.navigator && navigator.storage && navigator.storage.getDirectory);
+          }
+
+          function withRoot() {
+            return Promise.resolve().then(function () {
+              return navigator.storage.getDirectory();
+            });
+          }
+
+          var localFileHandles = {};
+
+          function resolveSuggestedName(normalizedPath) {
+            var split = splitPath(normalizedPath);
+            return split.name || "web-file-api-test.txt";
+          }
+
+          function pickLocalFileHandle(key, suggestedName) {
+            if (localFileHandles[key]) {
+              return Promise.resolve(localFileHandles[key]);
+            }
+            var picker = globalThis.showSaveFilePicker;
+            if (typeof picker !== "function") {
+              return Promise.reject(new Error("NotSupported"));
+            }
+            return Promise.resolve(
+              picker({
+                suggestedName: suggestedName,
+                types: [
+                  {
+                    description: "Binary Files",
+                    accept: {
+                      "application/octet-stream": [".bin", ".dat", ".tmp", ".txt"]
+                    }
+                  }
+                ]
+              })
+            ).then(function (handle) {
+              localFileHandles[key] = handle;
+              return handle;
+            });
+          }
 
           return {
-            async writeBase64(path, base64) {
-              if (apiUnavailable()) return false;
-              const normalized = normalizePath(path);
-              if (normalized === "/") return false;
-              const root = await navigator.storage.getDirectory();
-              const split = splitPath(normalized);
-              if (!split.name) return false;
-              const dir = await ensureDir(root, split.dirs, true);
-              const fileHandle = await dir.getFileHandle(split.name, { create: true });
-              const writer = await fileHandle.createWritable();
-              try {
-                const bytes = base64ToBytes(base64);
-                await writer.write(bytes);
-              } finally {
-                await writer.close();
-              }
-              return true;
+            writeBase64: function (path, base64) {
+              if (apiUnavailable()) return Promise.resolve(false);
+              var normalized = normalizePath(path);
+              if (normalized === "/") return Promise.resolve(false);
+              var split = splitPath(normalized);
+              if (!split.name) return Promise.resolve(false);
+              return withRoot()
+                .then(function (root) { return ensureDir(root, split.dirs, true); })
+                .then(function (dir) { return dir.getFileHandle(split.name, { create: true }); })
+                .then(function (fileHandle) { return fileHandle.createWritable(); })
+                .then(function (writer) {
+                  var bytes = base64ToBytes(base64);
+                  return Promise.resolve(writer.write(bytes))
+                    .then(function () { return writer.close(); })
+                    .then(function () { return true; });
+                })
+                .catch(function () { return false; });
             },
 
-            async readBase64(path) {
-              if (apiUnavailable()) return null;
-              const normalized = normalizePath(path);
-              if (normalized === "/") return null;
-              const root = await navigator.storage.getDirectory();
-              const split = splitPath(normalized);
-              if (!split.name) return null;
-              try {
-                const dir = await ensureDir(root, split.dirs, false);
-                const fileHandle = await dir.getFileHandle(split.name);
-                const file = await fileHandle.getFile();
-                const buffer = await file.arrayBuffer();
-                return bytesToBase64(new Uint8Array(buffer));
-              } catch (error) {
-                return null;
-              }
+            readBase64: function (path) {
+              if (apiUnavailable()) return Promise.resolve(null);
+              var normalized = normalizePath(path);
+              if (normalized === "/") return Promise.resolve(null);
+              var split = splitPath(normalized);
+              if (!split.name) return Promise.resolve(null);
+              return withRoot()
+                .then(function (root) { return ensureDir(root, split.dirs, false); })
+                .then(function (dir) { return dir.getFileHandle(split.name); })
+                .then(function (fileHandle) { return fileHandle.getFile(); })
+                .then(function (file) { return file.arrayBuffer(); })
+                .then(function (buffer) { return bytesToBase64(new Uint8Array(buffer)); })
+                .catch(function () { return null; });
             },
 
-            async deleteEntry(path) {
-              if (apiUnavailable()) return false;
-              const normalized = normalizePath(path);
-              if (normalized === "/") return false;
-              const root = await navigator.storage.getDirectory();
-              const split = splitPath(normalized);
-              if (!split.name) return false;
-              try {
-                const dir = await ensureDir(root, split.dirs, false);
-                await dir.removeEntry(split.name, { recursive: true });
-                return true;
-              } catch (error) {
-                return false;
-              }
+            deleteEntry: function (path) {
+              if (apiUnavailable()) return Promise.resolve(false);
+              var normalized = normalizePath(path);
+              if (normalized === "/") return Promise.resolve(false);
+              var split = splitPath(normalized);
+              if (!split.name) return Promise.resolve(false);
+              return withRoot()
+                .then(function (root) { return ensureDir(root, split.dirs, false); })
+                .then(function (dir) { return dir.removeEntry(split.name, { recursive: true }); })
+                .then(function () { return true; })
+                .catch(function () { return false; });
             },
 
-            async ensureDirectory(path) {
-              if (apiUnavailable()) return false;
-              const normalized = normalizePath(path);
-              const root = await navigator.storage.getDirectory();
-              const dirs = normalized === "/" ? [] : normalized.split("/").filter(Boolean);
-              try {
-                await ensureDir(root, dirs, true);
-                return true;
-              } catch (error) {
-                return false;
+            ensureDirectory: function (path) {
+              if (apiUnavailable()) return Promise.resolve(false);
+              var normalized = normalizePath(path);
+              var dirs = normalized === "/" ? [] : normalized.split("/").filter(function (item) { return !!item; });
+              return withRoot()
+                .then(function (root) { return ensureDir(root, dirs, true); })
+                .then(function () { return true; })
+                .catch(function () { return false; });
+            },
+
+            writeLocalFile: function (path, base64, fileSize, offset) {
+              var normalized = normalizePath(path);
+              if (normalized === "/") return Promise.resolve(false);
+              var bytes = base64ToBytes(base64);
+              var safeSize = Number(fileSize);
+              if (!isFinite(safeSize) || safeSize < 0) {
+                safeSize = bytes.length;
               }
+              safeSize = Math.floor(safeSize);
+              var safeOffset = Number(offset);
+              if (!isFinite(safeOffset) || safeOffset < 0) {
+                safeOffset = 0;
+              }
+              safeOffset = Math.floor(safeOffset);
+              var suggestedName = resolveSuggestedName(normalized);
+
+              return pickLocalFileHandle(normalized, suggestedName)
+                .then(function (fileHandle) {
+                  return Promise.resolve(fileHandle.getFile())
+                    .then(function (file) {
+                      var currentSize = Number(file && file.size ? file.size : 0);
+                      if (!isFinite(currentSize) || currentSize < 0) currentSize = 0;
+                      return { fileHandle: fileHandle, currentSize: Math.floor(currentSize) };
+                    })
+                    .catch(function () {
+                      return { fileHandle: fileHandle, currentSize: 0 };
+                    });
+                })
+                .then(function (meta) {
+                  return Promise.resolve(meta.fileHandle.createWritable({ keepExistingData: true }))
+                    .then(function (writer) {
+                      var targetSize = meta.currentSize < safeSize ? safeSize : meta.currentSize;
+                      return Promise.resolve(writer.truncate(targetSize))
+                        .then(function () {
+                          return writer.write({
+                            type: "write",
+                            position: safeOffset,
+                            data: bytes
+                          });
+                        })
+                        .then(function () { return writer.close(); })
+                        .then(function () { return true; })
+                        .catch(function () {
+                          return Promise.resolve(writer.close())
+                            .then(function () { return false; })
+                            .catch(function () { return false; });
+                        });
+                    });
+                })
+                .catch(function () { return false; });
             }
           };
         })()
@@ -217,6 +303,24 @@ internal object WebFileSystemApiStore {
             cacheAndPersist(newPath, cached)
         }
         delete(oldPath)
+    }
+
+    fun persistLocalFile(path: String, fileSize: Long, data: ByteArray, offset: Long) {
+        if (fileSize < 0L || offset < 0L) return
+        val normalized = normalizePath(path)
+        if (normalized == "/") return
+        val snapshot = data.copyOf()
+        scope.launch {
+            try {
+                val base64 = Base64.encode(snapshot)
+                opfsApi
+                    .writeLocalFile(normalized, base64, fileSize, offset)
+                    .unsafeCast<Promise<Boolean>>()
+                    .await()
+            } catch (error: Throwable) {
+                LogKit.e("Web Local File API 写入失败: $normalized", error)
+            }
+        }
     }
 
     private fun normalizePath(path: String): String {

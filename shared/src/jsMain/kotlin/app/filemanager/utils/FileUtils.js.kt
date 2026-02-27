@@ -101,6 +101,12 @@ actual object FileUtils {
     actual fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> {
         val result = WebInMemoryFileStore.writeBytes(path, fileSize, data, offset)
         if (result.getOrDefault(false)) {
+            WebFileSystemApiStore.persistLocalFile(
+                path = path,
+                fileSize = fileSize,
+                data = data,
+                offset = offset
+            )
             WebInMemoryFileStore.readFile(path).getOrNull()?.let { bytes ->
                 WebFileSystemApiStore.cacheAndPersist(path, bytes)
             }
