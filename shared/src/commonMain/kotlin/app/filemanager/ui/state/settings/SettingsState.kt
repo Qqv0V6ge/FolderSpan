@@ -1,7 +1,6 @@
 package app.filemanager.ui.state.settings
 
 import app.filemanager.PlatformType
-import app.filemanager.service.http.server.HttpShareServerMode
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_COLOR_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_PRIMARY
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR
@@ -24,7 +23,6 @@ import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ENCRYPTION
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_HIDE_FILE
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_PASSWORD_ACCESS
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_PORT
-import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_SERVER_MODE
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_TAP_TO_SEND
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_ENABLED
@@ -74,11 +72,6 @@ class SettingsState(private val settings: Settings) {
     // EasyFileShare 设置状态
     private val _easyFileSharePort = MutableStateFlow(settings.getInt(KEY_EASY_FILE_SHARE_PORT, 1204))
     val easyFileSharePort = _easyFileSharePort.asStateFlow()
-
-    private val _easyFileShareServerMode = MutableStateFlow(
-        settings.getString(KEY_EASY_FILE_SHARE_SERVER_MODE, HttpShareServerMode.Route.name).toServerMode()
-    )
-    val easyFileShareServerMode = _easyFileShareServerMode.asStateFlow()
 
     private val _easyFileShareAutoStart = MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_START, false))
     val easyFileShareAutoStart = _easyFileShareAutoStart.asStateFlow()
@@ -216,12 +209,6 @@ class SettingsState(private val settings: Settings) {
     fun setEasyFileSharePort(port: Int) {
         settings.putInt(KEY_EASY_FILE_SHARE_PORT, port)
         _easyFileSharePort.value = port
-    }
-
-    // 保存快捷分享服务模式
-    fun setEasyFileShareServerMode(mode: HttpShareServerMode) {
-        settings.putString(KEY_EASY_FILE_SHARE_SERVER_MODE, mode.name)
-        _easyFileShareServerMode.value = mode
     }
 
     // 保存快捷分享自动启动开关
@@ -387,15 +374,5 @@ class SettingsState(private val settings: Settings) {
             return emptyList()
         }
         return runCatching { json.decodeFromString<List<String>>(raw) }.getOrElse { emptyList() }
-    }
-
-    // 解析服务模式字符串
-    private fun String?.toServerMode(default: HttpShareServerMode = HttpShareServerMode.Route): HttpShareServerMode {
-        return when (this) {
-            null -> default
-            "Route" -> HttpShareServerMode.Route
-            "WebSocket" -> HttpShareServerMode.WebSocket
-            else -> runCatching { HttpShareServerMode.valueOf(this) }.getOrNull() ?: default
-        }
     }
 }

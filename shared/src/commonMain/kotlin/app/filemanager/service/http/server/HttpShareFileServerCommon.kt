@@ -14,7 +14,6 @@ import app.filemanager.service.http.server.templates.SvgIcon
 import app.filemanager.service.http.server.templates.ThemeConfigScriptBuilder
 import app.filemanager.service.http.server.templates.svgIconDefinition
 import app.filemanager.service.http.server.templates.route.BreadcrumbItem
-import app.filemanager.service.http.server.websocket.HttpShareWebSocketRoutes
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.theme.getDefaultColorScheme
@@ -44,14 +43,6 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
     KoinComponent {
     protected var server: EmbeddedServer<*, *>? = null
     private val mainState: MainState by inject()
-    private val webSocketRoutes by lazy {
-        HttpShareWebSocketRoutes(
-            fileShareState = fileShareState,
-            getPageAssets = ::getPageAssets,
-            loadStaticResource = ::loadStaticResource,
-            getFaviconResource = ::buildFaviconResource
-        )
-    }
 
     private val themeCssMutex = Mutex()
     private var cachedThemeCss: CachedThemeConfigCss? = null
@@ -77,13 +68,10 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
     }
 
     @OptIn(ExperimentalResourceApi::class)
-    fun Application.configureRoutes(mode: HttpShareServerMode) {
+    fun Application.configureRoutes() {
         installCORS()
         installHttpSecurityHeaders()
-        when (mode) {
-            HttpShareServerMode.Route -> configureHttpRoutes()
-            HttpShareServerMode.WebSocket -> webSocketRoutes.register(this)
-        }
+        configureHttpRoutes()
     }
 
     @OptIn(ExperimentalResourceApi::class)

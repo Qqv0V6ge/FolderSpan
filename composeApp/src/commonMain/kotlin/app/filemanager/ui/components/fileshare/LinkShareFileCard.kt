@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
@@ -19,11 +18,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import app.filemanager.extensions.randomString
 import app.filemanager.service.http.server.HttpShareFileServer
-import app.filemanager.service.http.server.HttpShareServerMode
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.state.file.FileShareState
-import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.theme.Typography
 import app.filemanager.utils.SettingsUtils
 import com.seiko.imageloader.component.fetcher.ByteArrayFetcher
@@ -31,7 +28,6 @@ import com.seiko.imageloader.model.ImageRequest
 import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
 import qrcode.QRCode
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -41,7 +37,6 @@ fun FileShareLinkCard(
     onClickOpenQRCode: (Pair<String, ImageRequest>) -> Unit,
     onShowMessage: (String) -> Unit = {}
 ) {
-    val settingsState = koinInject<SettingsState>()
     val allIPAddresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
     var address by remember { mutableStateOf(allIPAddresses.first()) }
 
@@ -52,7 +47,6 @@ fun FileShareLinkCard(
     val password by fileShareState.connectPassword.collectAsState()
     val passwordAccessEnabled by derivedStateOf { password.isNotEmpty() }
     val autoAuthorizeSameDevice by fileShareState.autoAuthorizeSameDevice.collectAsState()
-    val serverMode by settingsState.easyFileShareServerMode.collectAsState()
 
     val url by derivedStateOf {
         "http://${address}:${SettingsUtils.easyFileShare.getPort()}/${if (passwordAccessEnabled) "?pwd=${password}" else ""}"
@@ -85,10 +79,7 @@ fun FileShareLinkCard(
             } else {
                 launch(Dispatchers.Default) {
                     // 启动服务
-                    httpShareFileServer.start(
-                        SettingsUtils.easyFileShare.getPort(),
-                        SettingsUtils.easyFileShare.getServerMode()
-                    )
+                    httpShareFileServer.start(SettingsUtils.easyFileShare.getPort())
                     isRunning = httpShareFileServer.isRunning()
                 }
             }
@@ -110,7 +101,6 @@ fun FileShareLinkCard(
     val qrCodeBackground = colorScheme.background.toArgb()
 
     var imageRequest by remember { mutableStateOf<ImageRequest?>(null) }
-    var serverModeMenuExpanded by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
 
@@ -280,10 +270,7 @@ fun FileShareLinkCard(
                                 fileShareState.clearPendingLinkShareDevices()
                                 fileShareState.rejectedLinkShareDevices.clear()
                             } else {
-                                httpShareFileServer.start(
-                                    SettingsUtils.easyFileShare.getPort(),
-                                    serverMode
-                                )
+                                httpShareFileServer.start(SettingsUtils.easyFileShare.getPort())
                             }
                             // 更新共享状态
                             isRunning = httpShareFileServer.isRunning()
@@ -295,47 +282,10 @@ fun FileShareLinkCard(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val text = serverMode.displayName
-
                         when {
                             isClosing -> Text("关闭中...")
-                            isRunning -> Text("关闭($text)")
-                            else -> Text("启动($text)")
-                        }
-
-                        Spacer(Modifier.width(4.dp))
-
-                        Box {
-                            Icon(
-                                Icons.Default.ArrowDropDown,
-                                contentDescription = null,
-                                modifier = Modifier.clickable(
-                                    enabled = !isClosing,
-                                    onClick = {
-                                        serverModeMenuExpanded = true
-                                    }
-                                ),
-                            )
-
-                            DropdownMenu(
-                                expanded = serverModeMenuExpanded,
-                                onDismissRequest = { serverModeMenuExpanded = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(HttpShareServerMode.Route.displayName) },
-                                    onClick = {
-                                        settingsState.setEasyFileShareServerMode(HttpShareServerMode.Route)
-                                        serverModeMenuExpanded = false
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(HttpShareServerMode.WebSocket.displayName) },
-                                    onClick = {
-                                        settingsState.setEasyFileShareServerMode(HttpShareServerMode.WebSocket)
-                                        serverModeMenuExpanded = false
-                                    }
-                                )
-                            }
+                            isRunning -> Text("关闭")
+                            else -> Text("启动")
                         }
                     }
                 }

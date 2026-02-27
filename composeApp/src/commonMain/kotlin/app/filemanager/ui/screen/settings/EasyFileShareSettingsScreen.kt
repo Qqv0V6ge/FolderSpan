@@ -10,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.service.http.server.HttpShareServerMode
 import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.TextFieldDialog
@@ -48,12 +47,10 @@ class EasyFileShareSettingsScreen : Screen {
         val easyFileShareAutoStopOnExit by settingsState.easyFileShareAutoStopOnExit.collectAsState()
         val easyFileShareTapToSend by settingsState.easyFileShareTapToSend.collectAsState()
         val easyFileShareDeviceHideFile by settingsState.easyFileShareDeviceHideFile.collectAsState()
-        val easyFileShareServerMode by settingsState.easyFileShareServerMode.collectAsState()
         val easyFileShareAllowDeviceShare by settingsState.easyFileShareAllowDeviceShare.collectAsState()
 
         var showEditPortDialog = remember { mutableStateOf(false) }
         var showSharePathSelector by remember { mutableStateOf(false) }
-        var showServerModeMenu by remember { mutableStateOf(false) }
         val shouldShowSharePaths = easyFileShareAutoStart || easyFileShareAutoStartOnOpen
 
         LaunchedEffect(shouldShowSharePaths) {
@@ -103,48 +100,6 @@ class EasyFileShareSettingsScreen : Screen {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 启动模式
-                item {
-                    ListItem(
-                        headlineContent = { Text("启动模式") },
-                        supportingContent = { Text("选择链接分享的服务启动模式") },
-                        trailingContent = {
-                            Box {
-                                TextButton(onClick = { showServerModeMenu = true }) {
-                                    val modeLabel = when (easyFileShareServerMode) {
-                                        HttpShareServerMode.Route -> "路由"
-                                        HttpShareServerMode.WebSocket -> "WebSocket"
-                                    }
-                                    Text(modeLabel)
-                                }
-                                DropdownMenu(
-                                    expanded = showServerModeMenu,
-                                    onDismissRequest = { showServerModeMenu = false }
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("路由") },
-                                        onClick = {
-                                            settingsState.setEasyFileShareServerMode(HttpShareServerMode.Route)
-                                            showServerModeMenu = false
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("WebSocket") },
-                                        onClick = {
-                                            settingsState.setEasyFileShareServerMode(HttpShareServerMode.WebSocket)
-                                            showServerModeMenu = false
-                                        }
-                                    )
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .clickable { showServerModeMenu = true }
                     )
                 }
 

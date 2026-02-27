@@ -198,10 +198,7 @@ fun App(
     LaunchedEffect(Unit) {
         if (fileShareState.initializeEasyShareIfNeeded()) {
             val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
-            httpShareFileServer.start(
-                SettingsUtils.easyFileShare.getPort(),
-                SettingsUtils.easyFileShare.getServerMode()
-            )
+            httpShareFileServer.start(SettingsUtils.easyFileShare.getPort())
         }
     }
 

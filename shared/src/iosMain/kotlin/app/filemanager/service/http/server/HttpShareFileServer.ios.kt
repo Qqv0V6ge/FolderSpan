@@ -46,11 +46,11 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         }
     }
 
-    actual override fun start(port: Int, mode: HttpShareServerMode) {
+    actual override fun start(port: Int) {
         try {
             LogKit.i("启动 HttpShareFileServer(iOS)，端口: $port")
             server = embeddedServer(CIO, port) {
-                configureFileSharing(mode)
+                configureFileSharing()
             }.start(wait = false)
             LogKit.i("HttpShareFileServer 启动成功，端口: $port")
         } catch (e: Exception) {
@@ -170,8 +170,8 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         }
     }
 
-    private fun Application.configureFileSharing(mode: HttpShareServerMode) {
-        configureRoutes(mode)
+    private fun Application.configureFileSharing() {
+        configureRoutes()
     }
 }
 

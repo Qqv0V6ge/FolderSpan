@@ -1,6 +1,5 @@
 package app.filemanager.utils
 
-import app.filemanager.service.http.server.HttpShareServerMode
 import com.russhwolf.settings.Settings
 import kotlinx.serialization.json.Json
 
@@ -13,7 +12,6 @@ object SettingsUtils {
     const val KEY_FILE_SHARE_ENABLED = "fileShare.enabled"
     const val KEY_FILE_SHARE_PORT = "fileShare.port"
     const val KEY_EASY_FILE_SHARE_PORT = "easyFileShare.port"
-    const val KEY_EASY_FILE_SHARE_SERVER_MODE = "easyFileShare.serverMode"
     const val KEY_EASY_FILE_SHARE_AUTO_START = "easyFileShare.autoStart"
     const val KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN = "easyFileShare.autoStartOnOpen"
     const val KEY_EASY_FILE_SHARE_SHARE_PATHS = "easyFileShare.sharePaths"
@@ -225,18 +223,6 @@ object EasyFileShareSettings {
      */
     fun getPort(): Int {
         return settings.getInt(SettingsUtils.KEY_EASY_FILE_SHARE_PORT, 1204)
-    }
-
-    /**
-     * 获取启动模式
-     */
-    fun getServerMode(): HttpShareServerMode {
-        val raw = settings.getString(SettingsUtils.KEY_EASY_FILE_SHARE_SERVER_MODE, HttpShareServerMode.Route.name)
-        return when (raw) {
-            "Route" -> HttpShareServerMode.Route
-            "WebSocket" -> HttpShareServerMode.WebSocket
-            else -> runCatching { HttpShareServerMode.valueOf(raw) }.getOrDefault(HttpShareServerMode.Route)
-        }
     }
 
     /**

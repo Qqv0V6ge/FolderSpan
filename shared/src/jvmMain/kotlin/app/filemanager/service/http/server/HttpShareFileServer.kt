@@ -53,7 +53,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
      *
      * @param port 服务器监听端口，默认为12040
      */
-    actual override fun start(port: Int, mode: HttpShareServerMode) {
+    actual override fun start(port: Int) {
         try {
             LogKit.i("启动 HttpShareFileServer，端口: $port")
             server = embeddedServer(
@@ -62,7 +62,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                     log = LoggerFactory.getLogger("ktor.application")
                 },
                 { envConfig(port) },
-                module = { configureFileSharing(mode) },
+                module = { configureFileSharing() },
             ).start(wait = false) // 非阻塞启动
             LogKit.i("HttpShareFileServer 启动成功，端口: $port")
         } catch (e: Exception) {
@@ -226,7 +226,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
      * JVM平台特有的配置，包括压缩和日志记录功能
      */
     @OptIn(ExperimentalResourceApi::class)
-    private fun Application.configureFileSharing(mode: HttpShareServerMode) {
+    private fun Application.configureFileSharing() {
 //        IOS不支持
 //        install(Compression) {
 //            gzip {
@@ -239,6 +239,6 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
 //        }
 
         // 使用共享的路由配置
-        configureRoutes(mode)
+        configureRoutes()
     }
 }

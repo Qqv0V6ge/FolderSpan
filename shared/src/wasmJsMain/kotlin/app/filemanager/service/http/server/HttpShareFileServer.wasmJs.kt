@@ -8,7 +8,7 @@ actual class HttpShareFileServer private actual constructor(
     private val fileShareState: FileShareState
 ) : HttpShareFileServerInterface {
 
-    actual override fun start(port: Int, mode: HttpShareServerMode) {
+    actual override fun start(port: Int) {
         LogKit.w("HttpShareFileServer 在 JS 平台暂不可用")
     }
 
