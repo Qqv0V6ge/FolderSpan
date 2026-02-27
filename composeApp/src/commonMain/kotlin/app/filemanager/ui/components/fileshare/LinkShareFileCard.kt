@@ -20,8 +20,10 @@ import app.filemanager.extensions.randomString
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
+import app.filemanager.service.http.server.toServerStartFailureMessage
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.theme.Typography
+import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsUtils
 import com.seiko.imageloader.component.fetcher.ByteArrayFetcher
 import com.seiko.imageloader.model.ImageRequest
@@ -57,6 +59,17 @@ fun FileShareLinkCard(
     // 添加一个状态来跟踪是否正在关闭中
     var isClosing by remember { mutableStateOf(false) }
 
+    suspend fun startServerWithFeedback() {
+        val port = SettingsUtils.easyFileShare.getPort()
+        runCatching {
+            httpShareFileServer.start(port)
+        }.onFailure { throwable ->
+            val message = throwable.toServerStartFailureMessage(port)
+            LogKit.e("启动简易分享服务失败: $message", throwable)
+            onShowMessage(message)
+        }
+    }
+
     // 自动启动服务（如果启用）
     LaunchedEffect(Unit) {
         // 应用保存的设置
@@ -78,8 +91,7 @@ fun FileShareLinkCard(
                 onShowMessage("请先添加要分享的文件")
             } else {
                 launch(Dispatchers.Default) {
-                    // 启动服务
-                    httpShareFileServer.start(SettingsUtils.easyFileShare.getPort())
+                    startServerWithFeedback()
                     isRunning = httpShareFileServer.isRunning()
                 }
             }
@@ -270,7 +282,7 @@ fun FileShareLinkCard(
                                 fileShareState.clearPendingLinkShareDevices()
                                 fileShareState.rejectedLinkShareDevices.clear()
                             } else {
-                                httpShareFileServer.start(SettingsUtils.easyFileShare.getPort())
+                                startServerWithFeedback()
                             }
                             // 更新共享状态
                             isRunning = httpShareFileServer.isRunning()
