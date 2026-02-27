@@ -116,7 +116,7 @@ expect object FileUtils {
      * @param offset 数据写入的偏移量。
      * @return 如果写入成功，返回包含 true 的 Result；否则返回包含 false 或错误信息的 Result。
      */
-    fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean>
+    suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean>
 
     /**
      * 创建一个指定路径的文件。

@@ -3,6 +3,7 @@
 package app.filemanager.utils
 
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
@@ -15,6 +16,7 @@ internal object WebFileSystemApiStore {
     private val scope = MainScope()
     private val bytesCache = mutableMapOf<String, ByteArray>()
     private val loadingPaths = mutableSetOf<String>()
+    private val localPersistJobs = mutableMapOf<String, Job>()
 
     init {
         ensureOpfsApi()
@@ -103,12 +105,14 @@ internal object WebFileSystemApiStore {
         delete(oldPath)
     }
 
-    fun persistLocalFile(path: String, fileSize: Long, data: ByteArray, offset: Long) {
+    suspend fun persistLocalFile(path: String, fileSize: Long, data: ByteArray, offset: Long) {
         if (fileSize < 0L || offset < 0L) return
         val normalized = normalizePath(path)
         if (normalized == "/") return
         val snapshot = data.copyOf()
-        scope.launch {
+        val previous = localPersistJobs[normalized]
+        val current = scope.launch {
+            previous?.join()
             try {
                 ensureOpfsApi()
                 val base64 = Base64.encode(snapshot)
@@ -122,6 +126,13 @@ internal object WebFileSystemApiStore {
                 LogKit.e("Web Local File API 写入失败: $normalized", error)
             }
         }
+        localPersistJobs[normalized] = current
+        current.invokeOnCompletion {
+            if (localPersistJobs[normalized] === current) {
+                localPersistJobs.remove(normalized)
+            }
+        }
+        current.join()
     }
 
     private fun normalizePath(path: String): String {
@@ -194,6 +205,65 @@ internal object WebFileSystemApiStore {
       };
 
       const localFileHandles = {};
+      const localFileWriters = {};
+      const localFileWriteQueues = {};
+      const localFileCommitTimers = {};
+      const localFileCommitTokens = {};
+      const localFileTargetSizes = {};
+
+      const cleanupLocalFileState = (key) => {
+        if (localFileCommitTimers[key]) {
+          clearTimeout(localFileCommitTimers[key]);
+          delete localFileCommitTimers[key];
+        }
+        delete localFileCommitTokens[key];
+        delete localFileWriters[key];
+        delete localFileTargetSizes[key];
+      };
+
+      const enqueueLocalWrite = (key, task) => {
+        const tail = localFileWriteQueues[key] || Promise.resolve();
+        const next = tail.then(task, task);
+        localFileWriteQueues[key] = next.catch(() => {});
+        return next;
+      };
+
+      const closeLocalWriterNow = (key) => {
+        return enqueueLocalWrite(key, async () => {
+          const writer = localFileWriters[key];
+          cleanupLocalFileState(key);
+          if (!writer) return true;
+          try {
+            await writer.close();
+            return true;
+          } catch (_) {
+            return false;
+          }
+        });
+      };
+
+      const scheduleLocalCommit = (key) => {
+        if (localFileCommitTimers[key]) {
+          clearTimeout(localFileCommitTimers[key]);
+        }
+        const token = String(Date.now()) + "_" + String(Math.random());
+        localFileCommitTokens[key] = token;
+        localFileCommitTimers[key] = setTimeout(() => {
+          if (localFileCommitTokens[key] !== token) return;
+          enqueueLocalWrite(key, async () => {
+            if (localFileCommitTokens[key] !== token) return true;
+            const writer = localFileWriters[key];
+            cleanupLocalFileState(key);
+            if (!writer) return true;
+            try {
+              await writer.close();
+              return true;
+            } catch (_) {
+              return false;
+            }
+          });
+        }, 300);
+      };
 
       const resolveSuggestedName = (normalizedPath) => {
         const split = splitPath(normalizedPath);
@@ -297,31 +367,51 @@ internal object WebFileSystemApiStore {
           const safeSize = Math.max(0, Math.floor(Number(fileSize) || bytes.length));
           const safeOffset = Math.max(0, Math.floor(Number(offset) || 0));
           const suggestedName = resolveSuggestedName(normalized);
-
-          let writer = null;
           try {
             const handle = await pickLocalFileHandle(normalized, suggestedName);
-            let currentSize = 0;
-            try {
-              const file = await handle.getFile();
-              currentSize = Math.max(0, Math.floor(Number(file && file.size ? file.size : 0)));
-            } catch (_) {
-              currentSize = 0;
-            }
-            writer = await handle.createWritable({ keepExistingData: true });
-            const targetSize = currentSize < safeSize ? safeSize : currentSize;
-            await writer.truncate(targetSize);
-            await writer.write({
-              type: "write",
-              position: safeOffset,
-              data: bytes
+            return await enqueueLocalWrite(normalized, async () => {
+              let writer = localFileWriters[normalized];
+              const targetSize = Math.max(safeSize, safeOffset + bytes.length);
+              if (!writer) {
+                writer = await handle.createWritable({ keepExistingData: true });
+                localFileWriters[normalized] = writer;
+                try {
+                  const file = await handle.getFile();
+                  const currentSize = Math.max(0, Math.floor(Number(file && file.size ? file.size : 0)));
+                  localFileTargetSizes[normalized] = currentSize;
+                } catch (_) {
+                  localFileTargetSizes[normalized] = 0;
+                }
+              }
+
+              const knownSize = Math.max(0, Math.floor(Number(localFileTargetSizes[normalized] || 0)));
+              const nextSize = Math.max(knownSize, targetSize);
+              if (nextSize !== knownSize) {
+                await writer.truncate(nextSize);
+                localFileTargetSizes[normalized] = nextSize;
+              }
+
+              await writer.write({
+                type: "write",
+                position: safeOffset,
+                data: bytes
+              });
+              const isTailChunk = safeOffset + bytes.length >= safeSize;
+              if (!isTailChunk) {
+                scheduleLocalCommit(normalized);
+                return true;
+              }
+              try {
+                await writer.close();
+                return true;
+              } finally {
+                cleanupLocalFileState(normalized);
+              }
             });
-            await writer.close();
-            return true;
           } catch (error) {
-            if (writer) {
-              try { await writer.close(); } catch (_) {}
-            }
+            try {
+              await closeLocalWriterNow(normalized);
+            } catch (_) {}
             return false;
           }
         }

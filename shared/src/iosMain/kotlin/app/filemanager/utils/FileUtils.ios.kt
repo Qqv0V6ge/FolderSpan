@@ -255,7 +255,7 @@ actual object FileUtils {
         }
     }
 
-    actual fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> {
+    actual suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
             if (!fileManager.fileExistsAtPath(normalizedPath)) {

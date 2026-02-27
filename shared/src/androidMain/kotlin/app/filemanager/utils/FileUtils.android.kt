@@ -191,7 +191,7 @@ actual object FileUtils {
         return readFileChunksWithFallback(path, chunkSize)
     }
 
-    actual fun writeBytes(
+    actual suspend fun writeBytes(
         path: String,
         fileSize: Long,
         data: ByteArray,

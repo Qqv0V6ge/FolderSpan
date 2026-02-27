@@ -264,13 +264,21 @@ object WebInMemoryFileStore {
 
         val fileSizeInt = fileSize.toInt()
         val offsetInt = offset.toInt()
-        val baseBytes = ByteArray(fileSizeInt)
-        node.content?.let { existingBytes ->
-            val copyLength = min(existingBytes.size, baseBytes.size)
-            existingBytes.copyInto(baseBytes, endIndex = copyLength)
+        val targetBuffer = when (val existingBytes = node.content) {
+            null -> ByteArray(fileSizeInt)
+            else -> {
+                if (existingBytes.size == fileSizeInt) {
+                    existingBytes
+                } else {
+                    ByteArray(fileSizeInt).also { resized ->
+                        val copyLength = min(existingBytes.size, resized.size)
+                        existingBytes.copyInto(resized, endIndex = copyLength)
+                    }
+                }
+            }
         }
-        data.copyInto(baseBytes, destinationOffset = offsetInt)
-        node.content = baseBytes
+        data.copyInto(targetBuffer, destinationOffset = offsetInt)
+        node.content = targetBuffer
         node.size = fileSize
         node.mineType = mineTypeFromName(name)
         node.updatedAt = now()

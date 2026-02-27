@@ -3,6 +3,7 @@
 package app.filemanager.utils
 
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
@@ -14,6 +15,7 @@ internal object WebFileSystemApiStore {
     private val scope = MainScope()
     private val bytesCache = mutableMapOf<String, ByteArray>()
     private val loadingPaths = mutableSetOf<String>()
+    private val localPersistJobs = mutableMapOf<String, Job>()
 
     private val opfsApi: dynamic = js(
         """
@@ -81,6 +83,59 @@ internal object WebFileSystemApiStore {
           }
 
           var localFileHandles = {};
+          var localFileWriters = {};
+          var localFileWriteQueues = {};
+          var localFileCommitTimers = {};
+          var localFileCommitTokens = {};
+          var localFileTargetSizes = {};
+
+          function cleanupLocalFileState(key) {
+            if (localFileCommitTimers[key]) {
+              clearTimeout(localFileCommitTimers[key]);
+              delete localFileCommitTimers[key];
+            }
+            delete localFileCommitTokens[key];
+            delete localFileWriters[key];
+            delete localFileTargetSizes[key];
+          }
+
+          function enqueueLocalWrite(key, task) {
+            var tail = localFileWriteQueues[key] || Promise.resolve();
+            var next = tail.then(task, task);
+            localFileWriteQueues[key] = next.catch(function () {});
+            return next;
+          }
+
+          function closeLocalWriterNow(key) {
+            return enqueueLocalWrite(key, function () {
+              var writer = localFileWriters[key];
+              cleanupLocalFileState(key);
+              if (!writer) return Promise.resolve(true);
+              return Promise.resolve(writer.close())
+                .then(function () { return true; })
+                .catch(function () { return false; });
+            });
+          }
+
+          function scheduleLocalCommit(key) {
+            if (localFileCommitTimers[key]) {
+              clearTimeout(localFileCommitTimers[key]);
+            }
+            var token = String(Date.now()) + "_" + String(Math.random());
+            localFileCommitTokens[key] = token;
+            localFileCommitTimers[key] = setTimeout(function () {
+              if (localFileCommitTokens[key] !== token) return;
+              enqueueLocalWrite(key, function () {
+                if (localFileCommitTokens[key] !== token) return Promise.resolve(true);
+                var writer = localFileWriters[key];
+                cleanupLocalFileState(key);
+                if (!writer) return Promise.resolve(true);
+                return Promise.resolve(writer.close())
+                  .then(function () { return true; })
+                  .catch(function () { return false; });
+              });
+            }, 300);
+          }
 
           function resolveSuggestedName(normalizedPath) {
             var split = splitPath(normalizedPath);
@@ -189,36 +244,71 @@ internal object WebFileSystemApiStore {
 
               return pickLocalFileHandle(normalized, suggestedName)
                 .then(function (fileHandle) {
-                  return Promise.resolve(fileHandle.getFile())
-                    .then(function (file) {
-                      var currentSize = Number(file && file.size ? file.size : 0);
-                      if (!isFinite(currentSize) || currentSize < 0) currentSize = 0;
-                      return { fileHandle: fileHandle, currentSize: Math.floor(currentSize) };
-                    })
-                    .catch(function () {
-                      return { fileHandle: fileHandle, currentSize: 0 };
-                    });
-                })
-                .then(function (meta) {
-                  return Promise.resolve(meta.fileHandle.createWritable({ keepExistingData: true }))
-                    .then(function (writer) {
-                      var targetSize = meta.currentSize < safeSize ? safeSize : meta.currentSize;
-                      return Promise.resolve(writer.truncate(targetSize))
+                  return enqueueLocalWrite(normalized, function () {
+                    var writer = localFileWriters[normalized];
+                    var targetSize = safeSize;
+                    var endSize = safeOffset + bytes.length;
+                    if (endSize > targetSize) targetSize = endSize;
+
+                    var prepareWriter = Promise.resolve(writer);
+                    if (!writer) {
+                      prepareWriter = Promise.resolve(fileHandle.createWritable({ keepExistingData: true }))
+                        .then(function (newWriter) {
+                          localFileWriters[normalized] = newWriter;
+                          return Promise.resolve(fileHandle.getFile())
+                            .then(function (file) {
+                              var currentSize = Number(file && file.size ? file.size : 0);
+                              if (!isFinite(currentSize) || currentSize < 0) currentSize = 0;
+                              localFileTargetSizes[normalized] = Math.floor(currentSize);
+                              return newWriter;
+                            })
+                            .catch(function () {
+                              localFileTargetSizes[normalized] = 0;
+                              return newWriter;
+                            });
+                        });
+                    }
+
+                    return prepareWriter.then(function (activeWriter) {
+                      var knownSize = Number(localFileTargetSizes[normalized] || 0);
+                      if (!isFinite(knownSize) || knownSize < 0) knownSize = 0;
+                      var nextSize = targetSize > knownSize ? targetSize : knownSize;
+                      var resizePromise = Promise.resolve();
+                      if (nextSize !== knownSize) {
+                        resizePromise = Promise.resolve(activeWriter.truncate(nextSize)).then(function () {
+                          localFileTargetSizes[normalized] = nextSize;
+                        });
+                      }
+                      return resizePromise
                         .then(function () {
-                          return writer.write({
+                          return activeWriter.write({
                             type: "write",
                             position: safeOffset,
                             data: bytes
                           });
                         })
-                        .then(function () { return writer.close(); })
-                        .then(function () { return true; })
-                        .catch(function () {
-                          return Promise.resolve(writer.close())
-                            .then(function () { return false; })
-                            .catch(function () { return false; });
+                        .then(function () {
+                          var isTailChunk = safeOffset + bytes.length >= safeSize;
+                          if (!isTailChunk) {
+                            scheduleLocalCommit(normalized);
+                            return true;
+                          }
+                          return Promise.resolve(activeWriter.close())
+                            .then(function () {
+                              cleanupLocalFileState(normalized);
+                              return true;
+                            })
+                            .catch(function () {
+                              cleanupLocalFileState(normalized);
+                              return false;
+                            });
                         });
                     });
+                  }).catch(function () {
+                    return closeLocalWriterNow(normalized)
+                      .then(function () { return false; })
+                      .catch(function () { return false; });
+                  });
                 })
                 .catch(function () { return false; });
             }
@@ -305,12 +395,14 @@ internal object WebFileSystemApiStore {
         delete(oldPath)
     }
 
-    fun persistLocalFile(path: String, fileSize: Long, data: ByteArray, offset: Long) {
+    suspend fun persistLocalFile(path: String, fileSize: Long, data: ByteArray, offset: Long) {
         if (fileSize < 0L || offset < 0L) return
         val normalized = normalizePath(path)
         if (normalized == "/") return
         val snapshot = data.copyOf()
-        scope.launch {
+        val previous = localPersistJobs[normalized]
+        val current = scope.launch {
+            previous?.join()
             try {
                 val base64 = Base64.encode(snapshot)
                 opfsApi
@@ -321,6 +413,13 @@ internal object WebFileSystemApiStore {
                 LogKit.e("Web Local File API 写入失败: $normalized", error)
             }
         }
+        localPersistJobs[normalized] = current
+        current.invokeOnCompletion {
+            if (localPersistJobs[normalized] === current) {
+                localPersistJobs.remove(normalized)
+            }
+        }
+        current.join()
     }
 
     private fun normalizePath(path: String): String {

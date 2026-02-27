@@ -212,7 +212,7 @@ actual object FileUtils {
         }
     }
 
-    actual fun writeBytes(
+    actual suspend fun writeBytes(
         path: String,
         fileSize: Long,
         data: ByteArray,
