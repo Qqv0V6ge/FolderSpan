@@ -61,7 +61,7 @@ actual object FileUtils {
 
         val message = memoryResult.exceptionOrNull()?.message.orEmpty()
         return if (message.contains("仅有元数据")) {
-            Result.failure(Exception("文件正在通过 File System API 加载，请稍后重试"))
+            Result.failure(Exception("文件仅保存在本地，不在内存中"))
         } else {
             memoryResult
         }
@@ -99,7 +99,7 @@ actual object FileUtils {
     }
 
     actual suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> {
-        val result = WebInMemoryFileStore.writeBytes(path, fileSize, data, offset)
+        val result = WebInMemoryFileStore.writeBytesMetadataOnly(path, fileSize, data.size, offset)
         if (result.getOrDefault(false)) {
             WebFileSystemApiStore.persistLocalFile(
                 path = path,

@@ -286,6 +286,46 @@ object WebInMemoryFileStore {
         return Result.success(true)
     }
 
+    fun writeBytesMetadataOnly(path: String, fileSize: Long, dataSize: Int, offset: Long): Result<Boolean> {
+        if (fileSize < 0 || offset < 0 || fileSize > Int.MAX_VALUE.toLong() || offset > Int.MAX_VALUE.toLong()) {
+            return Result.failure(Exception("无效的范围"))
+        }
+        if (dataSize < 0) {
+            return Result.failure(Exception("无效的范围"))
+        }
+        if (offset + dataSize > fileSize) {
+            return Result.failure(Exception("无效的范围"))
+        }
+        val normalized = normalizePath(path)
+        if (normalized == ROOT_PATH) return Result.failure(Exception("写入失败"))
+        val (parent, name) = getParentAndName(normalized)
+            ?: return Result.failure(Exception("路径不存在"))
+
+        val existing = parent.children[name]
+        if (existing is DirectoryNode) return Result.failure(Exception("写入失败"))
+        val node = when (existing) {
+            is FileNode -> existing
+            null -> FileNode(
+                name = name,
+                createdAt = now(),
+                updatedAt = now(),
+                size = 0L,
+                mineType = mineTypeFromName(name),
+                content = null,
+            ).also { created ->
+                parent.children[name] = created
+            }
+            else -> return Result.failure(Exception("写入失败"))
+        }
+
+        node.size = fileSize
+        node.content = if (fileSize == 0L) byteArrayOf() else null
+        node.mineType = mineTypeFromName(name)
+        node.updatedAt = now()
+        parent.updatedAt = now()
+        return Result.success(true)
+    }
+
     fun readFileLines(path: String): List<String> {
         val bytes = readFile(path).getOrNull() ?: return emptyList()
         val content = runCatching { bytes.decodeToString() }.getOrNull() ?: return emptyList()

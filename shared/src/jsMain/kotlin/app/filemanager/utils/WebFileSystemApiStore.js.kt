@@ -83,59 +83,11 @@ internal object WebFileSystemApiStore {
           }
 
           var localFileHandles = {};
-          var localFileWriters = {};
-          var localFileWriteQueues = {};
-          var localFileCommitTimers = {};
-          var localFileCommitTokens = {};
-          var localFileTargetSizes = {};
-
-          function cleanupLocalFileState(key) {
-            if (localFileCommitTimers[key]) {
-              clearTimeout(localFileCommitTimers[key]);
-              delete localFileCommitTimers[key];
-            }
-            delete localFileCommitTokens[key];
-            delete localFileWriters[key];
-            delete localFileTargetSizes[key];
-          }
-
-          function enqueueLocalWrite(key, task) {
-            var tail = localFileWriteQueues[key] || Promise.resolve();
-            var next = tail.then(task, task);
-            localFileWriteQueues[key] = next.catch(function () {});
-            return next;
-          }
-
-          function closeLocalWriterNow(key) {
-            return enqueueLocalWrite(key, function () {
-              var writer = localFileWriters[key];
-              cleanupLocalFileState(key);
-              if (!writer) return Promise.resolve(true);
-              return Promise.resolve(writer.close())
-                .then(function () { return true; })
-                .catch(function () { return false; });
-            });
-          }
-
-          function scheduleLocalCommit(key) {
-            if (localFileCommitTimers[key]) {
-              clearTimeout(localFileCommitTimers[key]);
-            }
-            var token = String(Date.now()) + "_" + String(Math.random());
-            localFileCommitTokens[key] = token;
-            localFileCommitTimers[key] = setTimeout(function () {
-              if (localFileCommitTokens[key] !== token) return;
-              enqueueLocalWrite(key, function () {
-                if (localFileCommitTokens[key] !== token) return Promise.resolve(true);
-                var writer = localFileWriters[key];
-                cleanupLocalFileState(key);
-                if (!writer) return Promise.resolve(true);
-                return Promise.resolve(writer.close())
-                  .then(function () { return true; })
-                  .catch(function () { return false; });
-              });
-            }, 300);
-          }
+          var localFileWorker = null;
+          var localFileWorkerUrl = null;
+          var localFileWorkerSeq = 1;
+          var localFileWorkerRequests = {};
+          var localFileWorkerHasHandle = {};
 
           function resolveSuggestedName(normalizedPath) {
             var split = splitPath(normalizedPath);
@@ -166,6 +118,300 @@ internal object WebFileSystemApiStore {
               localFileHandles[key] = handle;
               return handle;
             });
+          }
+
+          function normalizeTransferBytes(raw) {
+            if (!raw) return new Uint8Array(0);
+            if (raw instanceof Uint8Array) return raw;
+            if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
+            if (raw.buffer && raw.byteLength != null) {
+              try {
+                return new Uint8Array(raw.buffer, raw.byteOffset || 0, raw.byteLength);
+              } catch (_) {}
+            }
+            if (Array.isArray(raw)) {
+              return new Uint8Array(raw);
+            }
+            return new Uint8Array(0);
+          }
+
+          function localFileWorkerEntrypoint() {
+            var localFileHandles = {};
+            var localFileWriters = {};
+            var localFileWriteQueues = {};
+            var localFileCommitTimers = {};
+            var localFileCommitTokens = {};
+            var localFileTargetSizes = {};
+
+            function normalizeIncomingBytes(raw) {
+              if (!raw) return new Uint8Array(0);
+              if (raw instanceof Uint8Array) return raw;
+              if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
+              if (raw.buffer && raw.byteLength != null) {
+                try {
+                  return new Uint8Array(raw.buffer, raw.byteOffset || 0, raw.byteLength);
+                } catch (_) {}
+              }
+              if (typeof raw === "string") {
+                var binary = atob(raw);
+                var bytes = new Uint8Array(binary.length);
+                for (var i = 0; i < binary.length; i += 1) {
+                  bytes[i] = binary.charCodeAt(i);
+                }
+                return bytes;
+              }
+              if (Array.isArray(raw)) {
+                return new Uint8Array(raw);
+              }
+              return new Uint8Array(0);
+            }
+
+            function cleanupLocalFileState(key) {
+              if (localFileCommitTimers[key]) {
+                clearTimeout(localFileCommitTimers[key]);
+                delete localFileCommitTimers[key];
+              }
+              delete localFileCommitTokens[key];
+              delete localFileWriters[key];
+              delete localFileTargetSizes[key];
+            }
+
+            function enqueueLocalWrite(key, task) {
+              var tail = localFileWriteQueues[key] || Promise.resolve();
+              var next = tail.then(task, task);
+              localFileWriteQueues[key] = next.then(function () {}, function () {});
+              return next;
+            }
+
+            function closeLocalWriterNow(key) {
+              return enqueueLocalWrite(key, function () {
+                var writer = localFileWriters[key];
+                cleanupLocalFileState(key);
+                if (!writer) return true;
+                return Promise.resolve(writer.close()).then(
+                  function () { return true; },
+                  function () { return false; }
+                );
+              });
+            }
+
+            function scheduleLocalCommit(key) {
+              if (localFileCommitTimers[key]) {
+                clearTimeout(localFileCommitTimers[key]);
+              }
+              var token = String(Date.now()) + "_" + String(Math.random());
+              localFileCommitTokens[key] = token;
+              localFileCommitTimers[key] = setTimeout(function () {
+                if (localFileCommitTokens[key] !== token) return;
+                enqueueLocalWrite(key, function () {
+                  if (localFileCommitTokens[key] !== token) return true;
+                  var writer = localFileWriters[key];
+                  cleanupLocalFileState(key);
+                  if (!writer) return true;
+                  return Promise.resolve(writer.close()).then(
+                    function () { return true; },
+                    function () { return false; }
+                  );
+                });
+              }, 300);
+            }
+
+            function normalizeNumber(value, fallback) {
+              var numberValue = Number(value);
+              if (!isFinite(numberValue) || numberValue < 0) {
+                numberValue = fallback;
+              }
+              return Math.floor(numberValue);
+            }
+
+            function writeLocalFile(data) {
+              var key = String(data.key || "");
+              if (!key || key === "/") return Promise.resolve(false);
+              if (data.handle) {
+                localFileHandles[key] = data.handle;
+              }
+              var handle = localFileHandles[key];
+              if (!handle) {
+                return Promise.reject(new Error("MissingFileHandle"));
+              }
+              var bytes = normalizeIncomingBytes(data.bytes != null ? data.bytes : data.base64);
+              var safeSize = normalizeNumber(data.fileSize, bytes.length);
+              var safeOffset = normalizeNumber(data.offset, 0);
+              return enqueueLocalWrite(key, function () {
+                var writer = localFileWriters[key];
+                var targetSize = Math.max(safeSize, safeOffset + bytes.length);
+                var prepare = Promise.resolve();
+                if (!writer) {
+                  prepare = Promise.resolve(handle.createWritable({ keepExistingData: true }))
+                    .then(function (createdWriter) {
+                      writer = createdWriter;
+                      localFileWriters[key] = createdWriter;
+                      return Promise.resolve(handle.getFile()).then(
+                        function (file) {
+                          localFileTargetSizes[key] = normalizeNumber(file && file.size ? file.size : 0, 0);
+                        },
+                        function () {
+                          localFileTargetSizes[key] = 0;
+                        }
+                      );
+                    });
+                }
+                return prepare
+                  .then(function () {
+                    var knownSize = normalizeNumber(localFileTargetSizes[key] || 0, 0);
+                    var nextSize = Math.max(knownSize, targetSize);
+                    var resize = Promise.resolve();
+                    if (nextSize !== knownSize) {
+                      resize = Promise.resolve(writer.truncate(nextSize)).then(function () {
+                        localFileTargetSizes[key] = nextSize;
+                      });
+                    }
+                    return resize.then(function () {
+                      return Promise.resolve(writer.write({
+                        type: "write",
+                        position: safeOffset,
+                        data: bytes
+                      }));
+                    }).then(function () {
+                      var isTailChunk = safeOffset + bytes.length >= safeSize;
+                      if (!isTailChunk) {
+                        scheduleLocalCommit(key);
+                        return true;
+                      }
+                      return Promise.resolve(writer.close()).then(
+                        function () {
+                          cleanupLocalFileState(key);
+                          return true;
+                        },
+                        function (error) {
+                          cleanupLocalFileState(key);
+                          throw error;
+                        }
+                      );
+                    });
+                  });
+              }).then(
+                function () { return true; },
+                function () {
+                  return Promise.resolve(closeLocalWriterNow(key)).then(
+                    function () { return false; },
+                    function () { return false; }
+                  );
+                }
+              );
+            }
+
+            function releaseLocalFile(key) {
+              var normalized = String(key || "");
+              if (!normalized) return Promise.resolve(true);
+              return Promise.resolve(closeLocalWriterNow(normalized)).then(
+                function () {
+                  delete localFileHandles[normalized];
+                  delete localFileWriteQueues[normalized];
+                  return true;
+                },
+                function () {
+                  delete localFileHandles[normalized];
+                  delete localFileWriteQueues[normalized];
+                  return true;
+                }
+              );
+            }
+
+            self.onmessage = function (event) {
+              var data = event && event.data ? event.data : {};
+              var id = Number(data.id || 0);
+              var operation;
+              if (data.type === "WRITE_LOCAL_FILE") {
+                operation = writeLocalFile(data);
+              } else if (data.type === "RELEASE_LOCAL_FILE") {
+                operation = releaseLocalFile(data.key);
+              } else {
+                operation = Promise.resolve(false);
+              }
+              Promise.resolve(operation).then(
+                function (ok) {
+                  self.postMessage({ id: id, ok: !!ok });
+                },
+                function (error) {
+                  self.postMessage({
+                    id: id,
+                    ok: false,
+                    error: error && error.message ? String(error.message) : "WorkerOperationFailed"
+                  });
+                }
+              );
+            };
+          }
+
+          function buildLocalFileWorkerSource() {
+            return "(" + localFileWorkerEntrypoint.toString() + ")();";
+          }
+
+          function resetLocalFileWorker() {
+            if (localFileWorker) {
+              try { localFileWorker.terminate(); } catch (_) {}
+            }
+            if (localFileWorkerUrl) {
+              try { URL.revokeObjectURL(localFileWorkerUrl); } catch (_) {}
+            }
+            localFileWorker = null;
+            localFileWorkerUrl = null;
+            localFileWorkerHasHandle = {};
+          }
+
+          function ensureLocalFileWorker() {
+            if (localFileWorker) {
+              return localFileWorker;
+            }
+            var blob = new Blob([buildLocalFileWorkerSource()], { type: "text/javascript" });
+            localFileWorkerUrl = URL.createObjectURL(blob);
+            localFileWorker = new Worker(localFileWorkerUrl);
+            localFileWorker.onmessage = function (event) {
+              var data = event && event.data ? event.data : {};
+              var id = Number(data.id || 0);
+              var callback = localFileWorkerRequests[id];
+              if (!callback) return;
+              delete localFileWorkerRequests[id];
+              if (data.ok === true) {
+                callback.resolve(true);
+              } else {
+                callback.reject(new Error(data && data.error ? String(data.error) : "WorkerWriteFailed"));
+              }
+            };
+            localFileWorker.onerror = function (event) {
+              var message = event && event.message ? String(event.message) : "WorkerError";
+              var keys = Object.keys(localFileWorkerRequests);
+              for (var i = 0; i < keys.length; i += 1) {
+                var callback = localFileWorkerRequests[keys[i]];
+                delete localFileWorkerRequests[keys[i]];
+                if (callback) {
+                  callback.reject(new Error(message));
+                }
+              }
+              resetLocalFileWorker();
+            };
+            return localFileWorker;
+          }
+
+          function callLocalFileWorker(message) {
+            return new Promise(function (resolve, reject) {
+              var worker = ensureLocalFileWorker();
+              var id = localFileWorkerSeq++;
+              localFileWorkerRequests[id] = { resolve: resolve, reject: reject };
+              try {
+                worker.postMessage(Object.assign({ id: id }, message));
+              } catch (error) {
+                delete localFileWorkerRequests[id];
+                reject(error);
+              }
+            });
+          }
+
+          function releaseLocalFileWorkerState(key) {
+            delete localFileWorkerHasHandle[key];
+            if (!localFileWorker) return;
+            callLocalFileWorker({ type: "RELEASE_LOCAL_FILE", key: key }).catch(function () {});
           }
 
           return {
@@ -207,6 +453,7 @@ internal object WebFileSystemApiStore {
               if (apiUnavailable()) return Promise.resolve(false);
               var normalized = normalizePath(path);
               if (normalized === "/") return Promise.resolve(false);
+              releaseLocalFileWorkerState(normalized);
               var split = splitPath(normalized);
               if (!split.name) return Promise.resolve(false);
               return withRoot()
@@ -226,13 +473,13 @@ internal object WebFileSystemApiStore {
                 .catch(function () { return false; });
             },
 
-            writeLocalFile: function (path, base64, fileSize, offset) {
+            writeLocalFile: function (path, bytes, fileSize, offset) {
               var normalized = normalizePath(path);
               if (normalized === "/") return Promise.resolve(false);
-              var bytes = base64ToBytes(base64);
+              var payloadBytes = normalizeTransferBytes(bytes);
               var safeSize = Number(fileSize);
               if (!isFinite(safeSize) || safeSize < 0) {
-                safeSize = bytes.length;
+                safeSize = 0;
               }
               safeSize = Math.floor(safeSize);
               var safeOffset = Number(offset);
@@ -244,70 +491,26 @@ internal object WebFileSystemApiStore {
 
               return pickLocalFileHandle(normalized, suggestedName)
                 .then(function (fileHandle) {
-                  return enqueueLocalWrite(normalized, function () {
-                    var writer = localFileWriters[normalized];
-                    var targetSize = safeSize;
-                    var endSize = safeOffset + bytes.length;
-                    if (endSize > targetSize) targetSize = endSize;
-
-                    var prepareWriter = Promise.resolve(writer);
-                    if (!writer) {
-                      prepareWriter = Promise.resolve(fileHandle.createWritable({ keepExistingData: true }))
-                        .then(function (newWriter) {
-                          localFileWriters[normalized] = newWriter;
-                          return Promise.resolve(fileHandle.getFile())
-                            .then(function (file) {
-                              var currentSize = Number(file && file.size ? file.size : 0);
-                              if (!isFinite(currentSize) || currentSize < 0) currentSize = 0;
-                              localFileTargetSizes[normalized] = Math.floor(currentSize);
-                              return newWriter;
-                            })
-                            .catch(function () {
-                              localFileTargetSizes[normalized] = 0;
-                              return newWriter;
-                            });
-                        });
+                  var dispatch = function (forceHandle) {
+                    var payload = {
+                      type: "WRITE_LOCAL_FILE",
+                      key: normalized,
+                      bytes: payloadBytes,
+                      fileSize: safeSize,
+                      offset: safeOffset
+                    };
+                    if (forceHandle || !localFileWorkerHasHandle[normalized]) {
+                      payload.handle = fileHandle;
                     }
-
-                    return prepareWriter.then(function (activeWriter) {
-                      var knownSize = Number(localFileTargetSizes[normalized] || 0);
-                      if (!isFinite(knownSize) || knownSize < 0) knownSize = 0;
-                      var nextSize = targetSize > knownSize ? targetSize : knownSize;
-                      var resizePromise = Promise.resolve();
-                      if (nextSize !== knownSize) {
-                        resizePromise = Promise.resolve(activeWriter.truncate(nextSize)).then(function () {
-                          localFileTargetSizes[normalized] = nextSize;
-                        });
-                      }
-                      return resizePromise
-                        .then(function () {
-                          return activeWriter.write({
-                            type: "write",
-                            position: safeOffset,
-                            data: bytes
-                          });
-                        })
-                        .then(function () {
-                          var isTailChunk = safeOffset + bytes.length >= safeSize;
-                          if (!isTailChunk) {
-                            scheduleLocalCommit(normalized);
-                            return true;
-                          }
-                          return Promise.resolve(activeWriter.close())
-                            .then(function () {
-                              cleanupLocalFileState(normalized);
-                              return true;
-                            })
-                            .catch(function () {
-                              cleanupLocalFileState(normalized);
-                              return false;
-                            });
-                        });
+                    return callLocalFileWorker(payload).then(function () {
+                      localFileWorkerHasHandle[normalized] = true;
+                      return true;
                     });
-                  }).catch(function () {
-                    return closeLocalWriterNow(normalized)
-                      .then(function () { return false; })
-                      .catch(function () { return false; });
+                  };
+
+                  return dispatch(false).catch(function () {
+                    localFileWorkerHasHandle[normalized] = false;
+                    return dispatch(true).catch(function () { return false; });
                   });
                 })
                 .catch(function () { return false; });
@@ -399,14 +602,14 @@ internal object WebFileSystemApiStore {
         if (fileSize < 0L || offset < 0L) return
         val normalized = normalizePath(path)
         if (normalized == "/") return
-        val snapshot = data.copyOf()
+        val dataSize = data.size.toLong()
+        val isTailChunk = fileSize == 0L || offset + dataSize >= fileSize
         val previous = localPersistJobs[normalized]
         val current = scope.launch {
             previous?.join()
             try {
-                val base64 = Base64.encode(snapshot)
                 opfsApi
-                    .writeLocalFile(normalized, base64, fileSize, offset)
+                    .writeLocalFile(normalized, data, fileSize, offset)
                     .unsafeCast<Promise<Boolean>>()
                     .await()
             } catch (error: Throwable) {
@@ -419,7 +622,9 @@ internal object WebFileSystemApiStore {
                 localPersistJobs.remove(normalized)
             }
         }
-        current.join()
+        if (isTailChunk) {
+            current.join()
+        }
     }
 
     private fun normalizePath(path: String): String {
