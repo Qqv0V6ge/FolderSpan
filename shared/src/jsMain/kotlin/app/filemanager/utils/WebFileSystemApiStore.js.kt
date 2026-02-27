@@ -1,0 +1,232 @@
+@file:OptIn(ExperimentalEncodingApi::class)
+
+package app.filemanager.utils
+
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.await
+import kotlinx.coroutines.launch
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.js.Promise
+import kotlin.js.unsafeCast
+
+internal object WebFileSystemApiStore {
+    private val scope = MainScope()
+    private val bytesCache = mutableMapOf<String, ByteArray>()
+    private val loadingPaths = mutableSetOf<String>()
+
+    private val opfsApi: dynamic = js(
+        """
+        (() => {
+          const normalizePath = (raw) => {
+            const value = String(raw ?? "").trim().replace(/\\/g, "/");
+            if (!value || value === "/") return "/";
+            let normalized = value.startsWith("/") ? value : "/" + value;
+            normalized = normalized.replace(/\/{2,}/g, "/");
+            if (normalized.length > 1 && normalized.endsWith("/")) {
+              normalized = normalized.slice(0, -1);
+            }
+            return normalized;
+          };
+
+          const splitPath = (raw) => {
+            const normalized = normalizePath(raw);
+            if (normalized === "/") {
+              return { dirs: [], name: "" };
+            }
+            const parts = normalized.split("/").filter(Boolean);
+            const name = parts.pop() || "";
+            return { dirs: parts, name };
+          };
+
+          const ensureDir = async (root, dirs, create) => {
+            let current = root;
+            for (const segment of dirs) {
+              current = await current.getDirectoryHandle(segment, { create });
+            }
+            return current;
+          };
+
+          const base64ToBytes = (base64) => {
+            if (!base64) return new Uint8Array();
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i += 1) {
+              bytes[i] = binary.charCodeAt(i);
+            }
+            return bytes;
+          };
+
+          const bytesToBase64 = (bytes) => {
+            if (!bytes || bytes.length === 0) return "";
+            let binary = "";
+            const chunkSize = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+              const chunk = bytes.subarray(i, i + chunkSize);
+              binary += String.fromCharCode.apply(null, chunk);
+            }
+            return btoa(binary);
+          };
+
+          const apiUnavailable = () => !(globalThis.navigator && navigator.storage && navigator.storage.getDirectory);
+
+          return {
+            async writeBase64(path, base64) {
+              if (apiUnavailable()) return false;
+              const normalized = normalizePath(path);
+              if (normalized === "/") return false;
+              const root = await navigator.storage.getDirectory();
+              const split = splitPath(normalized);
+              if (!split.name) return false;
+              const dir = await ensureDir(root, split.dirs, true);
+              const fileHandle = await dir.getFileHandle(split.name, { create: true });
+              const writer = await fileHandle.createWritable();
+              try {
+                const bytes = base64ToBytes(base64);
+                await writer.write(bytes);
+              } finally {
+                await writer.close();
+              }
+              return true;
+            },
+
+            async readBase64(path) {
+              if (apiUnavailable()) return null;
+              const normalized = normalizePath(path);
+              if (normalized === "/") return null;
+              const root = await navigator.storage.getDirectory();
+              const split = splitPath(normalized);
+              if (!split.name) return null;
+              try {
+                const dir = await ensureDir(root, split.dirs, false);
+                const fileHandle = await dir.getFileHandle(split.name);
+                const file = await fileHandle.getFile();
+                const buffer = await file.arrayBuffer();
+                return bytesToBase64(new Uint8Array(buffer));
+              } catch (error) {
+                return null;
+              }
+            },
+
+            async deleteEntry(path) {
+              if (apiUnavailable()) return false;
+              const normalized = normalizePath(path);
+              if (normalized === "/") return false;
+              const root = await navigator.storage.getDirectory();
+              const split = splitPath(normalized);
+              if (!split.name) return false;
+              try {
+                const dir = await ensureDir(root, split.dirs, false);
+                await dir.removeEntry(split.name, { recursive: true });
+                return true;
+              } catch (error) {
+                return false;
+              }
+            },
+
+            async ensureDirectory(path) {
+              if (apiUnavailable()) return false;
+              const normalized = normalizePath(path);
+              const root = await navigator.storage.getDirectory();
+              const dirs = normalized === "/" ? [] : normalized.split("/").filter(Boolean);
+              try {
+                await ensureDir(root, dirs, true);
+                return true;
+              } catch (error) {
+                return false;
+              }
+            }
+          };
+        })()
+        """
+    )
+
+    fun readCached(path: String): ByteArray? {
+        val normalized = normalizePath(path)
+        return bytesCache[normalized]?.copyOf()
+    }
+
+    fun requestRead(path: String) {
+        val normalized = normalizePath(path)
+        if (normalized == "/" || bytesCache.containsKey(normalized) || loadingPaths.contains(normalized)) {
+            return
+        }
+        loadingPaths.add(normalized)
+        scope.launch {
+            try {
+                val result = opfsApi.readBase64(normalized).unsafeCast<Promise<String?>>().await()
+                val decoded = result?.takeIf { item -> item.isNotEmpty() }?.let { item ->
+                    runCatching { Base64.decode(item) }.getOrNull()
+                } ?: if (result == "") byteArrayOf() else null
+                if (decoded != null) {
+                    bytesCache[normalized] = decoded
+                }
+            } catch (error: Throwable) {
+                LogKit.e("Web File System API 读取失败: $normalized", error)
+            } finally {
+                loadingPaths.remove(normalized)
+            }
+        }
+    }
+
+    fun cacheAndPersist(path: String, bytes: ByteArray) {
+        val normalized = normalizePath(path)
+        val snapshot = bytes.copyOf()
+        bytesCache[normalized] = snapshot
+        scope.launch {
+            try {
+                val base64 = Base64.encode(snapshot)
+                opfsApi.writeBase64(normalized, base64).unsafeCast<Promise<Boolean>>().await()
+            } catch (error: Throwable) {
+                LogKit.e("Web File System API 写入失败: $normalized", error)
+            }
+        }
+    }
+
+    fun delete(path: String) {
+        val normalized = normalizePath(path)
+        bytesCache.keys.removeAll { item ->
+            item == normalized || item.startsWith("$normalized/")
+        }
+        scope.launch {
+            try {
+                opfsApi.deleteEntry(normalized).unsafeCast<Promise<Boolean>>().await()
+            } catch (error: Throwable) {
+                LogKit.e("Web File System API 删除失败: $normalized", error)
+            }
+        }
+    }
+
+    fun ensureDirectory(path: String) {
+        val normalized = normalizePath(path)
+        scope.launch {
+            try {
+                opfsApi.ensureDirectory(normalized).unsafeCast<Promise<Boolean>>().await()
+            } catch (error: Throwable) {
+                LogKit.e("Web File System API 创建目录失败: $normalized", error)
+            }
+        }
+    }
+
+    fun rename(basePath: String, oldName: String, newName: String) {
+        val normalizedBase = normalizePath(basePath)
+        val oldPath = normalizePath("$normalizedBase/$oldName")
+        val newPath = normalizePath("$normalizedBase/$newName")
+        val cached = bytesCache.remove(oldPath)
+        if (cached != null) {
+            cacheAndPersist(newPath, cached)
+        }
+        delete(oldPath)
+    }
+
+    private fun normalizePath(path: String): String {
+        val trimmed = path.trim().replace('\\', '/')
+        if (trimmed.isEmpty() || trimmed == "/") return "/"
+        var normalized = if (trimmed.startsWith("/")) trimmed else "/$trimmed"
+        normalized = normalized.replace(Regex("/{2,}"), "/")
+        if (normalized.length > 1 && normalized.endsWith("/")) {
+            normalized = normalized.dropLast(1)
+        }
+        return normalized
+    }
+}
