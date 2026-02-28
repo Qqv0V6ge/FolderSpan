@@ -58,6 +58,9 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val fileFilterState = koinInject<FileFilterState>()
     val updateKey by fileFilterState.updateKey.collectAsState()
     val isHideFile by fileFilterState.isHideFile.collectAsState()
+    LaunchedEffect(deskType, path) {
+        fileFilterState.bindSortScope(deskType, path)
+    }
 
     val fileFavoriteState = koinInject<FileFavoriteState>()
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()

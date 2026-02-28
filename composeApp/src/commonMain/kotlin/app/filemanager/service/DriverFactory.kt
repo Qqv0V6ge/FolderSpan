@@ -1,6 +1,7 @@
 package app.filemanager.service
 
 import app.cash.sqldelight.ColumnAdapter
+import app.filemanager.data.file.FileFilterSort
 import app.cash.sqldelight.db.SqlDriver
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileProtocol
@@ -37,6 +38,10 @@ val fileProtocolAdapter = object : ColumnAdapter<FileProtocol, String> {
 val fileFilterType = object : ColumnAdapter<FileFilterType, String> {
     override fun decode(databaseValue: String): FileFilterType = FileFilterType.valueOf(databaseValue)
     override fun encode(value: FileFilterType): String = value.name
+}
+val fileFilterSortAdapter = object : ColumnAdapter<FileFilterSort, String> {
+    override fun decode(databaseValue: String): FileFilterSort = FileFilterSort.valueOf(databaseValue)
+    override fun encode(value: FileFilterSort): String = value.name
 }
 val listOfStringsAdapter = object : ColumnAdapter<List<String>, String> {
     override fun decode(databaseValue: String) =
@@ -94,6 +99,10 @@ fun createDatabase(driverFactory: DriverFactory): FileManagerDatabase {
         FileFilterAdapter = FileFilter.Adapter(
             typeAdapter = fileFilterType,
             extensionsAdapter = listOfStringsAdapter
+        ),
+        FilePathPreferenceAdapter = FilePathPreference.Adapter(
+            protocolAdapter = fileProtocolAdapter,
+            sortAdapter = fileFilterSortAdapter
         ),
         DeviceReceiveShareAdapter = DeviceReceiveShare.Adapter(
             connectionTypeAdapter = driverConnectTypeAdapter,
