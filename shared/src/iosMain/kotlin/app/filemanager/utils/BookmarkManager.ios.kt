@@ -1,5 +1,6 @@
 package app.filemanager.utils
 
+import app.filemanager.createSettings
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
@@ -9,11 +10,20 @@ import org.koin.core.component.inject
 
 actual object BookmarkManager : KoinComponent {
     private val database by inject<FileManagerDatabase>()
+    private val settings by lazy { createSettings() }
 
     actual fun getBookmarks(): List<DrawerBookmark> {
         val allBookmarks = database.fileBookmarkQueries.selectAll().executeAsList().map { item ->  item.toDrawerBookmark() }
-        if (allBookmarks.isEmpty()) {
+        if (allBookmarks.isNotEmpty()) {
+            return allBookmarks
+        }
+
+        val hasInitializedDefaults =
+            settings.getBoolean(SettingsUtils.KEY_BOOKMARK_DEFAULT_INITIALIZED, false)
+
+        if (!hasInitializedDefaults) {
             initializeDefaultBookmarks()
+            settings.putBoolean(SettingsUtils.KEY_BOOKMARK_DEFAULT_INITIALIZED, true)
             return database.fileBookmarkQueries.selectAll().executeAsList().map { item ->  item.toDrawerBookmark() }
         }
         return allBookmarks
@@ -113,6 +123,7 @@ actual object BookmarkManager : KoinComponent {
                 database.fileBookmarkQueries.deleteById(bookmark.id)
             }
             initializeDefaultBookmarks()
+            settings.putBoolean(SettingsUtils.KEY_BOOKMARK_DEFAULT_INITIALIZED, true)
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)

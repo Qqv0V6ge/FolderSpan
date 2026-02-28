@@ -52,6 +52,7 @@ object SettingsUtils {
     const val KEY_DRAWER_SHOW_DEVICE = "drawer.show.device"
     const val KEY_DRAWER_SHOW_NETWORK = "drawer.show.network"
     const val KEY_DRAWER_SHOW_SYNC = "drawer.show.sync"
+    const val KEY_BOOKMARK_DEFAULT_INITIALIZED = "bookmark.defaultInitialized"
     const val KEY_ONBOARDING_GUIDE_SHOWN = "app.onboardingGuideShown"
     const val KEY_STARTUP_PERMISSION_REMINDER_HANDLED = "notification.startupPermissionReminderHandled"
 
