@@ -390,7 +390,7 @@ class FileState : KoinComponent {
     // 重命名文件或文件夹
     suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
         return withContext(Dispatchers.Default) {
-            when (val desk = _deskType.value) {
+            val result = when (val desk = _deskType.value) {
                 is Local -> FileUtils.rename(path, oldName, newName)
                 is Device -> {
                     val renameResults = desk.files.rename(listOf(RenameInfo(path, oldName, newName)))
@@ -406,6 +406,10 @@ class FileState : KoinComponent {
 
                 else -> Result.failure(Exception("修改失败"))
             }
+            if (result.getOrNull() == true) {
+                updateFileAndFolder()
+            }
+            result
         }
     }
 
