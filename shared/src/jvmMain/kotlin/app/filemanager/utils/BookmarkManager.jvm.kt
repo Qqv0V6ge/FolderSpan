@@ -1,5 +1,6 @@
 package app.filemanager.utils
 
+import app.filemanager.createSettings
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
@@ -10,15 +11,20 @@ import java.io.File.separator
 
 actual object BookmarkManager : KoinComponent {
     private val database by inject<FileManagerDatabase>()
+    private val settings by lazy { createSettings() }
 
     actual fun getBookmarks(): List<DrawerBookmark> {
-        // 从数据库中读取所有书签
         val allBookmarks = database.fileBookmarkQueries.selectAll().executeAsList().map { item ->  item.toDrawerBookmark() }
+        if (allBookmarks.isNotEmpty()) {
+            return allBookmarks
+        }
 
-        // 如果数据库中没有书签，则初始化默认书签
-        if (allBookmarks.isEmpty()) {
+        val hasInitializedDefaults =
+            settings.getBoolean(SettingsUtils.KEY_BOOKMARK_DEFAULT_INITIALIZED, false)
+
+        if (!hasInitializedDefaults) {
             initializeDefaultBookmarks()
-            // 重新从数据库读取
+            settings.putBoolean(SettingsUtils.KEY_BOOKMARK_DEFAULT_INITIALIZED, true)
             return database.fileBookmarkQueries.selectAll().executeAsList().map { item ->  item.toDrawerBookmark() }
         }
 
@@ -126,8 +132,8 @@ actual object BookmarkManager : KoinComponent {
                 database.fileBookmarkQueries.deleteById(bookmark.id)
             }
 
-            // 重新初始化默认书签
             initializeDefaultBookmarks()
+            settings.putBoolean(SettingsUtils.KEY_BOOKMARK_DEFAULT_INITIALIZED, true)
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
