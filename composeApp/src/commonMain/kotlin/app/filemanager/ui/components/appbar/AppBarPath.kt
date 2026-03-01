@@ -48,7 +48,7 @@ fun AppBarPath() {
     fun splitPath(value: String): List<String> {
         if (value.isBlank()) return emptyList()
         return if (deskType is Share) {
-            value.split(pathSeparator).filter { item ->  item.isNotBlank() }
+            value.split(pathSeparator).filter { item -> item.isNotBlank() }
         } else {
             runCatching { value.parsePath() }.getOrDefault(emptyList())
         }
@@ -58,7 +58,7 @@ fun AppBarPath() {
         splitPath(rootPath.path)
     }
 
-    val newPath = path.replaceFirst(rootPath.path,"")
+    val newPath = path.replaceFirst(rootPath.path, "")
 
     val allSegments = remember(newPath, pathSeparator, deskType) {
         splitPath(newPath)
@@ -122,15 +122,7 @@ fun RootPathSwitch() {
 
     val fileState = koinInject<FileState>()
     val rootPath by fileState.rootPath.collectAsState()
-    val deskType by fileState.deskType.collectAsState()
-    val fileInfos = remember { mutableStateListOf<PathInfo>() }
-
-    LaunchedEffect(deskType, rootPath.path) {
-        fileInfos.apply {
-            clear()
-            addAll(fileState.getRootPaths())
-        }
-    }
+    val rootPaths by fileState.rootPaths.collectAsState()
 
     var expanded by remember { mutableStateOf(false) }
 
@@ -146,7 +138,7 @@ fun RootPathSwitch() {
                     null
                 )
             },
-            trailingIcon = if (fileInfos.size > 1) {
+            trailingIcon = if (rootPaths.size > 1) {
                 {
                     Icon(
                         if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
@@ -168,7 +160,7 @@ fun RootPathSwitch() {
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            for (fileInfo in fileInfos) {
+            for (fileInfo in rootPaths) {
                 DropdownMenuItem(
                     text = { Text(fileInfo.path) },
                     onClick = {
@@ -221,8 +213,8 @@ fun PathSwitch(
         val fileAndFolder = fileState.getFileAndFolder(path)
         if (fileAndFolder.isSuccess) {
             fileInfos = (fileAndFolder.getOrNull() ?: emptyList())
-                .filter { item ->  item.isDirectory }
-                .filter { item ->  item.isHidden == fileFilterState.isHideFile.value }
+                .filter { item -> item.isDirectory }
+                .filter { item -> item.isHidden == fileFilterState.isHideFile.value }
                 .sortedWith(NaturalOrderComparator())
         }
     }
@@ -234,7 +226,7 @@ fun PathSwitch(
     }
 
     // 尝试按路径命中书签：命中后替换显示名称，并准备左侧图标
-    val matchedBookmark = fileBookMarkState.bookmarks.firstOrNull { item ->  item.path == fullPath }
+    val matchedBookmark = fileBookMarkState.bookmarks.firstOrNull { item -> item.path == fullPath }
     var displayName = name
     if (matchedBookmark?.name != null) {
         displayName = "${matchedBookmark.name}(${name})"

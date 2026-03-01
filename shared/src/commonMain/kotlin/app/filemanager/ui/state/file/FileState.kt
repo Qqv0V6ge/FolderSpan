@@ -66,11 +66,6 @@ class FileState : KoinComponent {
     val mainScope = MainScope()
 
     private val homePath = PathUtils.getHomePath().ifBlank { PathUtils.getAppPath() }
-    private val fallbackRootPath = PathInfo(
-        path = deriveRootPath(homePath, PathUtils.getPathSeparator()),
-        totalSpace = 0L,
-        freeSpace = 0L
-    )
 
     // 每个磁盘在当前会话中的最后路径缓存。
     private val lastPathsByDisk = mutableMapOf<String, String>()
@@ -78,10 +73,17 @@ class FileState : KoinComponent {
     val fileAndFolder = mutableStateListOf<FileSimpleInfo>()
     private val scrollPositions = mutableStateMapOf<String, FileScrollPosition>()
 
-    private val _rootPath: MutableStateFlow<PathInfo> = MutableStateFlow(fallbackRootPath)
+    private val _rootPath: MutableStateFlow<PathInfo> = MutableStateFlow(PathInfo("", 0, 0))
     val rootPath: StateFlow<PathInfo> = _rootPath
-    private val _rootPaths: MutableStateFlow<List<PathInfo>> = MutableStateFlow(listOf(fallbackRootPath))
+    private val _rootPaths: MutableStateFlow<List<PathInfo>> = MutableStateFlow(listOf(PathInfo("", 0, 0)))
     val rootPaths: StateFlow<List<PathInfo>> = _rootPaths
+
+    init {
+        PathUtils.getRootPaths().onSuccess {
+            _rootPaths.value = it
+            _rootPath.value = it.firstOrNull() ?: PathInfo("", 0, 0)
+        }
+    }
 
     // 更新根路径并刷新文件列表
     suspend fun updateRootPath(value: PathInfo) {
@@ -187,25 +189,6 @@ class FileState : KoinComponent {
             normalized = normalized.dropLast(separator.length)
         }
         return normalized
-    }
-
-    // 由 home 路径推导根目录，避免启动时扫描所有磁盘
-    private fun deriveRootPath(path: String, separator: String): String {
-        if (path.isBlank()) return separator
-        if (separator == "\\") {
-            val normalized = path.replace("/", "\\")
-            if (normalized.length >= 2 && normalized[1] == ':') {
-                return normalized.substring(0, 2) + separator
-            }
-            if (normalized.startsWith("\\\\")) {
-                val trimmed = normalized.trimStart('\\')
-                val parts = trimmed.split('\\')
-                if (parts.size >= 2) {
-                    return "\\\\" + parts[0] + "\\" + parts[1] + separator
-                }
-            }
-        }
-        return separator
     }
 
     private val _deskType: MutableStateFlow<DiskBase> = MutableStateFlow(Local())
@@ -357,27 +340,11 @@ class FileState : KoinComponent {
         }
     }
 
-    // 判断当前根路径是否仍是启动阶段的占位值
-    private fun isFallbackRootPath(current: PathInfo): Boolean {
-        return current.path == fallbackRootPath.path &&
-                current.totalSpace == 0L &&
-                current.freeSpace == 0L
-    }
-
     // 获取当前桌面的根路径列表
     suspend fun getRootPaths(): List<PathInfo> {
         val roots = withContext(Dispatchers.Default) {
             when (val desk = _deskType.value) {
-                is Local -> {
-                    val roots = PathUtils.getRootPaths().getOrDefault(listOf())
-                    if (roots.isNotEmpty() && isFallbackRootPath(_rootPath.value)) {
-                        val preferredRoot =
-                            roots.firstOrNull { item -> item.path == fallbackRootPath.path } ?: roots.first()
-                        _rootPath.value = preferredRoot
-                    }
-                    roots
-                }
-
+                is Local -> PathUtils.getRootPaths().getOrDefault(listOf())
                 is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
                 is Share -> listOf(PathInfo("/", 0L, 0L))
                 is NetworkAccess -> desk.getRootPaths()
