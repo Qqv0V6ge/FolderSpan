@@ -29,31 +29,23 @@ actual object PathUtils {
 
     actual fun getRootPaths(): Result<List<PathInfo>> {
         val localResult = localGetRootPaths()
-        val combined = localResult.getOrDefault(emptyList()).toMutableList()
-        val seen = combined.mapTo(mutableSetOf()) { item ->  item.path }
+        val pathInfoMap = linkedMapOf<String, PathInfo>()
+        localResult.getOrDefault(emptyList()).forEach { item ->
+            pathInfoMap[item.path] = item
+        }
+
+        val localRootPathInfo = resolveSystemRootPathInfo()
+        pathInfoMap.putIfAbsent(SYSTEM_ROOT_PATH, localRootPathInfo)
 
         val shizukuClient = ShizukuManager.ensureClient()
         shizukuClient?.let { client ->
-            val rootPath = "/"
-            if (seen.add(rootPath)) {
-                val total = client.totalSpace(rootPath).getOrDefault(0L)
-                val free = client.freeSpace(rootPath).getOrDefault(0L)
-                combined.add(PathInfo(rootPath, total, free))
-            }
+            val currentRoot = pathInfoMap[SYSTEM_ROOT_PATH] ?: localRootPathInfo
+            val total = client.totalSpace(SYSTEM_ROOT_PATH).getOrDefault(currentRoot.totalSpace)
+            val free = client.freeSpace(SYSTEM_ROOT_PATH).getOrDefault(currentRoot.freeSpace)
+            pathInfoMap[SYSTEM_ROOT_PATH] = PathInfo(SYSTEM_ROOT_PATH, total, free)
         }
 
-        return if (combined.isNotEmpty()) {
-            Result.success(combined)
-        } else {
-            if (shizukuClient != null) {
-                val rootPath = "/"
-                val total = shizukuClient.totalSpace(rootPath).getOrDefault(0L)
-                val free = shizukuClient.freeSpace(rootPath).getOrDefault(0L)
-                Result.success(listOf(PathInfo(rootPath, total, free)))
-            } else {
-                localResult
-            }
-        }
+        return Result.success(pathInfoMap.values.toList())
     }
 
     actual fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> = flow {

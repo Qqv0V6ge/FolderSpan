@@ -24,6 +24,8 @@ import java.util.ArrayDeque
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
+const val SYSTEM_ROOT_PATH = "/"
+
 private fun Uri.isShareTopLevelEntry(): Boolean {
     if (scheme != "share") return true
     if (host != "bundle") return true
@@ -34,7 +36,7 @@ private fun Uri.isShareTopLevelEntry(): Boolean {
 fun String?.normalizeRootPath(): String {
     if (this.isNullOrBlank()) return ""
     val trimmed = trimEnd('/')
-    return trimmed.ifEmpty { "/" }
+    return trimmed.ifEmpty { SYSTEM_ROOT_PATH }
 }
 
 fun File.extractVolumeRoot(): String {
@@ -58,6 +60,24 @@ fun StorageVolume.resolveDirectoryPath(): String? {
             javaClass.getDeclaredField("mPath").apply { isAccessible = true }.get(this) as? String
         }.getOrNull()
     }?.normalizeRootPath()
+}
+
+fun resolveSystemRootPathInfo(
+    defaultTotalSpace: Long = 0L,
+    defaultFreeSpace: Long = 0L
+): PathInfo {
+    val root = File(SYSTEM_ROOT_PATH)
+    val totalSpace = runCatching { root.totalSpace }
+        .getOrDefault(defaultTotalSpace)
+        .coerceAtLeast(0L)
+    val freeSpace = runCatching { root.freeSpace }
+        .getOrDefault(defaultFreeSpace)
+        .coerceAtLeast(0L)
+    return PathInfo(
+        path = SYSTEM_ROOT_PATH,
+        totalSpace = totalSpace,
+        freeSpace = freeSpace
+    )
 }
 
 fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {

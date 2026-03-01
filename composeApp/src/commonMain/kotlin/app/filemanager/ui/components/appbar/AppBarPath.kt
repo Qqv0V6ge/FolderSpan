@@ -57,8 +57,11 @@ fun AppBarPath() {
     val rootSegments = remember(rootPath.path, pathSeparator, deskType) {
         splitPath(rootPath.path)
     }
-    val allSegments = remember(path, pathSeparator, deskType) {
-        splitPath(path)
+
+    val newPath = path.replaceFirst(rootPath.path,"")
+
+    val allSegments = remember(newPath, pathSeparator, deskType) {
+        splitPath(newPath)
     }
     val paths = remember(rootSegments, allSegments) {
         if (allSegments.size >= rootSegments.size &&
