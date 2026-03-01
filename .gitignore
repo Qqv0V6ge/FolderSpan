@@ -5,6 +5,8 @@
 xcuserdata
 !src/**/build/
 local.properties
+keystore.properties
+composeApp/signing/release.keystore
 .idea
 .DS_Store
 captures

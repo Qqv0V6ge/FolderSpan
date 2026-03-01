@@ -6,6 +6,7 @@ import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.File
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.multiplatform)
@@ -49,6 +50,32 @@ val desktopJavaHome = listOf(
     providers.gradleProperty("org.gradle.java.home").orNull,
     System.getProperty("java.home")
 ).firstNotNullOfOrNull(::resolveJdkHome)
+
+val keystoreProperties = Properties().apply {
+    val keystorePropertiesFile = rootProject.file("keystore.properties")
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use(::load)
+    }
+}
+
+fun releaseSigningValue(propertyName: String, environmentName: String): String? {
+    val propertyValue = keystoreProperties.getProperty(propertyName)
+    val environmentValue = providers.environmentVariable(environmentName).orNull
+    return (propertyValue ?: environmentValue)?.takeIf { item -> item.isNotBlank() }
+}
+
+val releaseStorePath = releaseSigningValue("storeFile", "ANDROID_STORE_FILE")
+val releaseStorePassword = releaseSigningValue("storePassword", "ANDROID_STORE_PASSWORD")
+val releaseKeyAlias = releaseSigningValue("keyAlias", "ANDROID_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningValue("keyPassword", "ANDROID_KEY_PASSWORD")
+val hasReleaseSigning = listOf(
+    releaseStorePath,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword
+).all { item -> !item.isNullOrBlank() }
+val debugStoreFile = rootProject.file("composeApp/signing/debug.keystore")
+val hasDebugSigning = debugStoreFile.exists()
 
 configurations.all {
     resolutionStrategy {
@@ -177,6 +204,29 @@ android {
     namespace = "app.filemanager"
     compileSdk = libs.versions.android.compile.sdk.get().toInt()
 
+    signingConfigs {
+        if (hasDebugSigning) {
+            create("debugCustom") {
+                storeFile = debugStoreFile
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+        if (hasReleaseSigning) {
+            create("release") {
+                val storePath = checkNotNull(releaseStorePath)
+                val resolvedStoreFile = File(storePath).let { item ->
+                    if (item.isAbsolute) item else rootProject.file(storePath)
+                }
+                storeFile = resolvedStoreFile
+                storePassword = checkNotNull(releaseStorePassword)
+                keyAlias = checkNotNull(releaseKeyAlias)
+                keyPassword = checkNotNull(releaseKeyPassword)
+            }
+        }
+    }
+
     defaultConfig {
         applicationId = "app.filemanager"
         minSdk = libs.versions.android.min.sdk.get().toInt()
@@ -190,8 +240,16 @@ android {
         }
     }
     buildTypes {
+        getByName("debug") {
+            if (hasDebugSigning) {
+                signingConfig = signingConfigs.getByName("debugCustom")
+            }
+        }
         getByName("release") {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
