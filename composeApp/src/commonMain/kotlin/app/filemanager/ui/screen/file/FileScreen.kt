@@ -162,8 +162,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         modifier = Modifier.fillMaxWidth(),
         state = lazyGridState,
         adaptiveMinCellSize = if (isFileGridView) 108.dp else null,
-        fixedColumnCount = if (isFileGridView) null else 1,
-        minColumnCount = 1,
         verticalSpacing = 0.dp,
         horizontalSpacing = 0.dp,
         floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
