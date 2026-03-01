@@ -80,6 +80,8 @@ class FileState : KoinComponent {
 
     private val _rootPath: MutableStateFlow<PathInfo> = MutableStateFlow(fallbackRootPath)
     val rootPath: StateFlow<PathInfo> = _rootPath
+    private val _rootPaths: MutableStateFlow<List<PathInfo>> = MutableStateFlow(listOf(fallbackRootPath))
+    val rootPaths: StateFlow<List<PathInfo>> = _rootPaths
 
     // 更新根路径并刷新文件列表
     suspend fun updateRootPath(value: PathInfo) {
@@ -101,6 +103,14 @@ class FileState : KoinComponent {
             }
         }
         _path.value = value
+        val pathInfo =
+            _rootPaths.value
+                .sortedByDescending { it.path.pathLevel() }
+                .firstOrNull { value.indexOf(it.path) == 0 }
+        if (pathInfo != null) {
+            _rootPath.value = pathInfo
+        }
+
         rememberPathForDesk(_deskType.value, value)
         updateFileAndFolder()
     }
@@ -266,7 +276,7 @@ class FileState : KoinComponent {
 
                 if (type is NetworkAccess) {
                     val fallbackRoot = if (type is Network) type.pathSeparator else "/"
-                    val rootPath = type.getRootPaths().firstOrNull()?.path ?: fallbackRoot
+                    val rootPath = rootPaths.firstOrNull()?.path ?: fallbackRoot
                     updatePath(rootPath)
                     return@withContext
                 }
@@ -356,7 +366,7 @@ class FileState : KoinComponent {
 
     // 获取当前桌面的根路径列表
     suspend fun getRootPaths(): List<PathInfo> {
-        return withContext(Dispatchers.Default) {
+        val roots = withContext(Dispatchers.Default) {
             when (val desk = _deskType.value) {
                 is Local -> {
                     val roots = PathUtils.getRootPaths().getOrDefault(listOf())
@@ -374,6 +384,8 @@ class FileState : KoinComponent {
                 else -> listOf()
             }
         }
+        _rootPaths.value = roots
+        return roots
     }
 
     // 获取文件详细信息
@@ -992,7 +1004,9 @@ class FileState : KoinComponent {
                             device = deviceState.devices.firstOrNull { item -> item.id == srcFileSimpleInfo.protocolId }
                         }
 
-                        device?.files?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo) ?: Result.failure(EmptyDataException())
+                        device?.files?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo) ?: Result.failure(
+                            EmptyDataException()
+                        )
                     }
 
                     srcFileSimpleInfo.protocol == FileProtocol.SystemShare &&
@@ -1037,6 +1051,7 @@ class FileState : KoinComponent {
                                 destFileSimpleInfo.protocolId.isBlank() ||
                                 desk.protocolId == destFileSimpleInfo.protocolId
                             ) desk else null
+
                             else -> null
                         } ?: networkState.networks
                             .firstOrNull { item -> item.protocolId == destFileSimpleInfo.protocolId }
@@ -1612,8 +1627,8 @@ class FileState : KoinComponent {
         return when (val desk = _deskType.value) {
             is Local -> PathUtils.traverse(path).flowOn(Dispatchers.Default)
             is Device -> desk.paths.traverse(path).flowOn(Dispatchers.Default)
-            is Share-> desk.traverse(path).flowOn(Dispatchers.Default)
-            is NetworkAccess-> desk.traverse(path).flowOn(Dispatchers.Default)
+            is Share -> desk.traverse(path).flowOn(Dispatchers.Default)
+            is NetworkAccess -> desk.traverse(path).flowOn(Dispatchers.Default)
             else -> callbackFlow {
                 trySend(Result.failure(Exception("获取失败")))
                 close()

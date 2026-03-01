@@ -72,9 +72,8 @@ fun AppBarPath() {
             allSegments
         }
     }
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = (paths.size - 1).coerceAtLeast(0)
-    )
+    val listState = rememberLazyListState((paths.size - 1).coerceAtLeast(0))
+
     Row {
         DiskSwitchButton(
             deskType,
@@ -174,7 +173,6 @@ fun RootPathSwitch() {
                     text = { Text(fileInfo.path) },
                     onClick = {
                         scope.launch(Dispatchers.Default) {
-                            fileState.updateRootPath(fileInfo)
                             fileState.updatePath(fileInfo.path)
                         }
                         expanded = false
