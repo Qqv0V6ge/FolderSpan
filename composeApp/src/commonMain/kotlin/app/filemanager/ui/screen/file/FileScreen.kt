@@ -224,7 +224,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     isSelected = isSelected,
                     isSelectionMode = isSelectionMode,
                     modifier = Modifier
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .aspectRatio(0.95f),
                     onToggleSelect = onToggleSelect,
                     onClick = onClick,
                     onRemove = onRemove
