@@ -28,6 +28,7 @@ import app.filemanager.ui.components.loading.LoadingBase
 import app.filemanager.utils.calculateGridColumnCount
 import kotlinx.coroutines.CancellationException
 import org.jetbrains.compose.ui.tooling.preview.Preview
+import kotlin.math.max
 
 // 默认的浮动按钮占位高度（56dp 按钮高度 + 32dp 上下间距）
 val GridListFabPadding = 88.dp
@@ -41,6 +42,9 @@ fun GridList(
     floatingActionButtonPadding: Dp = 0.dp,
     verticalSpacing: Dp = 0.dp,
     horizontalSpacing: Dp = 0.dp,
+    adaptiveMinCellSize: Dp? = null,
+    fixedColumnCount: Int? = null,
+    minColumnCount: Int = 1,
     content: LazyGridScope.() -> Unit
 ) {
     if (isLoading) {
@@ -59,9 +63,16 @@ fun GridList(
     }
 
     BoxWithConstraints(modifier) {
-        val columnCount = calculateGridColumnCount(maxWidth, maxHeight)
+        val resolvedMinColumnCount = minColumnCount.coerceAtLeast(1)
+        val columns = adaptiveMinCellSize?.let { size ->
+            GridCells.Adaptive(size)
+        } ?: run {
+            val columnCount = fixedColumnCount?.coerceAtLeast(1)
+                ?: max(calculateGridColumnCount(maxWidth, maxHeight), resolvedMinColumnCount)
+            GridCells.Fixed(columnCount)
+        }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columnCount),
+            columns = columns,
             state = state,
             verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             horizontalArrangement = Arrangement.spacedBy(horizontalSpacing)

@@ -27,6 +27,7 @@ object SettingsUtils {
     const val KEY_REMOTE_OPEN_CONFIRM = "file.remoteOpenConfirm"
     const val KEY_REMOTE_OPEN_DOWNLOAD_DIR = "file.remoteOpenDownloadDir"
     const val KEY_FILE_FILTER_SHOW_HIDDEN = "file.filter.showHidden"
+    const val KEY_FILE_VIEW_GRID = "file.view.grid"
     const val KEY_APPEARANCE_THEME_MODE = "appearance.themeMode"
     const val KEY_APPEARANCE_DYNAMIC_COLOR = "appearance.dynamicColor"
     const val KEY_APPEARANCE_CUSTOM_COLOR_ENABLED = "appearance.customColor.enabled"

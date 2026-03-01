@@ -78,4 +78,13 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         _isShowSync.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_SHOW_SYNC, value)
     }
+
+    private val _isFileGridView: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, false))
+    val isFileGridView: StateFlow<Boolean> = _isFileGridView
+    fun updateFileGridView(value: Boolean) {
+        if (_isFileGridView.value == value) return
+        _isFileGridView.value = value
+        settings.putBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, value)
+    }
 }

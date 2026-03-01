@@ -21,6 +21,7 @@ import app.filemanager.ui.components.dialog.RemoteOpenConfirmDialog
 import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.buttons.SortButton
 import app.filemanager.ui.components.file.FileCard
+import app.filemanager.ui.components.file.FileGridCard
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.buttons.FileFilterButtonGroup
@@ -28,6 +29,7 @@ import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileRecentState
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.DrawerState
 import app.filemanager.ui.state.main.HomeState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskType
@@ -42,6 +44,7 @@ import org.koin.compose.koinInject
 fun FileScreen(snackbarHostState: SnackbarHostState) {
     val fileState = koinInject<FileState>()
     val homeState = koinInject<HomeState>()
+    val drawerState = koinInject<DrawerState>()
     val path by fileState.path.collectAsState()
     val autoHighlightPaths by homeState.autoHighlightPaths.collectAsState()
     val isLoading by fileState.isLoading.collectAsState()
@@ -54,6 +57,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val remoteOpenFile by homeState.remoteOpenFile.collectAsState()
     val isDeviceDropUploadDialog by homeState.isDeviceDropUploadDialog.collectAsState()
     val deviceDropUploadRequest by homeState.deviceDropUploadRequest.collectAsState()
+    val isFileGridView by drawerState.isFileGridView.collectAsState()
 
     val fileFilterState = koinInject<FileFilterState>()
     val updateKey by fileFilterState.updateKey.collectAsState()
@@ -157,30 +161,29 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         exception = exception,
         modifier = Modifier.fillMaxWidth(),
         state = lazyGridState,
+        adaptiveMinCellSize = if (isFileGridView) 108.dp else null,
+        fixedColumnCount = if (isFileGridView) null else 1,
+        minColumnCount = 1,
+        verticalSpacing = 0.dp,
+        horizontalSpacing = 0.dp,
         floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
     ) {
         items(files, key = { item ->  "${item.protocol}:${item.protocolId}:${item.path}" }) { item ->
             val isSelected = homeState.checkedFileSimpleInfo.contains(item)
-            FileCard(
-                file = item,
-                isSelected = isSelected,
-                isSelectionMode = isSelectionMode,
-                isFavorite = currentFavorites.contains(item.path),
-                modifier = Modifier,
-                onToggleSelect = {
-                    homeState.clearAutoHighlightIfNeeded()
-                    if (homeState.checkedFileSimpleInfo.contains(item)) {
-                        homeState.checkedFileSimpleInfo.remove(item)
-                    } else {
-                        homeState.checkedFileSimpleInfo.add(item)
-                    }
-                },
-                onClick = {
-                    val clearedAutoHighlight = homeState.clearAutoHighlightIfNeeded()
-                    if (!clearedAutoHighlight && homeState.checkedFileSimpleInfo.contains(item)) {
-                        homeState.checkedFileSimpleInfo.remove(item)
-                        return@FileCard
-                    }
+            val onToggleSelect = {
+                homeState.clearAutoHighlightIfNeeded()
+                if (homeState.checkedFileSimpleInfo.contains(item)) {
+                    homeState.checkedFileSimpleInfo.remove(item)
+                } else {
+                    homeState.checkedFileSimpleInfo.add(item)
+                }
+                Unit
+            }
+            val onClick = {
+                val clearedAutoHighlight = homeState.clearAutoHighlightIfNeeded()
+                if (!clearedAutoHighlight && homeState.checkedFileSimpleInfo.contains(item)) {
+                    homeState.checkedFileSimpleInfo.remove(item)
+                } else {
                     scope.launch(Dispatchers.Default) {
                         fileRecentState.record(item)
                         if (item.isDirectory) {
@@ -189,31 +192,57 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                             homeState.openFile(item)
                         }
                     }
-                },
-                onRemove = {
-                    scope.launch(Dispatchers.Default) {
-                        val showSnackbar = snackbarHostState.showSnackbar(
-                            message = item.name,
-                            actionLabel = "删除",
-                            withDismissAction = true,
-                            duration = SnackbarDuration.Short
-                        )
-                        when (showSnackbar) {
-                            SnackbarResult.Dismissed -> {}
-                            SnackbarResult.ActionPerformed -> {
-                                fileState.deleteFile(
-                                    Task(
-                                        taskType = TaskType.Delete,
-                                        status = StatusEnum.LOADING,
-                                        values = mapOf("path" to item.path)
-                                    ),
-                                    item
-                                )
-                            }
+                }
+                Unit
+            }
+            val onRemove = {
+                scope.launch(Dispatchers.Default) {
+                    val showSnackbar = snackbarHostState.showSnackbar(
+                        message = item.name,
+                        actionLabel = "删除",
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Short
+                    )
+                    when (showSnackbar) {
+                        SnackbarResult.Dismissed -> {}
+                        SnackbarResult.ActionPerformed -> {
+                            fileState.deleteFile(
+                                Task(
+                                    taskType = TaskType.Delete,
+                                    status = StatusEnum.LOADING,
+                                    values = mapOf("path" to item.path)
+                                ),
+                                item
+                            )
                         }
                     }
                 }
-            )
+                Unit
+            }
+
+            if (isFileGridView) {
+                FileGridCard(
+                    file = item,
+                    isSelected = isSelected,
+                    isSelectionMode = isSelectionMode,
+                    modifier = Modifier
+                        .fillMaxWidth(),
+                    onToggleSelect = onToggleSelect,
+                    onClick = onClick,
+                    onRemove = onRemove
+                )
+            } else {
+                FileCard(
+                    file = item,
+                    isSelected = isSelected,
+                    isSelectionMode = isSelectionMode,
+                    isFavorite = currentFavorites.contains(item.path),
+                    modifier = Modifier,
+                    onToggleSelect = onToggleSelect,
+                    onClick = onClick,
+                    onRemove = onRemove
+                )
+            }
         }
     }
 

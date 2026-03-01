@@ -1,6 +1,8 @@
 package app.filemanager.ui.components.file
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -14,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
@@ -122,6 +126,88 @@ fun FileCard(
         },
         modifier = modifier.clickable(onClick = onClick)
     )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun FileGridCard(
+    file: FileSimpleInfo,
+    isSelected: Boolean,
+    isSelectionMode: Boolean = false,
+    modifier: Modifier = Modifier,
+    onToggleSelect: () -> Unit,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val containerColor = if (isSelected) colorScheme.secondaryContainer else Color.Transparent
+    val headlineColor = if (isSelected) colorScheme.onSecondaryContainer else colorScheme.onSurface
+    var isMenuExpanded by remember(file.path) { mutableStateOf(false) }
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    if (!isSelected) {
+                        onToggleSelect()
+                    }
+                    isMenuExpanded = true
+                }
+            ),
+        shape = RoundedCornerShape(0.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor)
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 10.dp, vertical = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onToggleSelect, modifier = Modifier.size(52.dp)) {
+                    when {
+                        isSelectionMode -> {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                contentDescription = if (isSelected) "取消选择" else "选择文件",
+                                modifier = Modifier.size(34.dp),
+                                tint = headlineColor
+                            )
+                        }
+
+                        else -> FileIcon(file, modifier = Modifier.size(34.dp))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+
+                Text(
+                    text = file.name.ifEmpty { "未命名" },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = headlineColor,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 2.dp)
+            ) {
+                FileCardMenu(
+                    file = file,
+                    onRemove = onRemove,
+                    showTrigger = false,
+                    expanded = isMenuExpanded,
+                    onExpandedChange = { expanded -> isMenuExpanded = expanded }
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -271,7 +357,7 @@ private fun FileFavoriteCardPreview() {
 }
 
 @Composable
-fun FileIcon(file: FileSimpleInfo) {
+fun FileIcon(file: FileSimpleInfo, modifier: Modifier = Modifier) {
     val fileFilterState = koinInject<FileFilterState>()
     val fileFilter = fileFilterState.filterFileTypes.getFilterByExtension(file.mineType)
 
@@ -279,21 +365,26 @@ fun FileIcon(file: FileSimpleInfo) {
         file.isDirectory -> Icon(
             imageVector = Icons.Default.Folder,
             contentDescription = file.name,
+            modifier = modifier
         )
 
         fileFilter == null -> Icon(
             Icons.AutoMirrored.Default.Note,
             contentDescription = file.name,
+            modifier = modifier
         )
 
-        else -> getFileFilterType(fileFilter.type)
+        else -> getFileFilterType(fileFilter.type, modifier = modifier)
     }
 }
 
 @Composable
 fun FileCardMenu(
     file: FileSimpleInfo,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    showTrigger: Boolean = true,
+    expanded: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
     val navigator = LocalNavigator.currentOrThrow
     val scope = rememberCoroutineScope()
@@ -334,6 +425,9 @@ fun FileCardMenu(
     FileMenu(
         permission = menuPermission,
         isFavorite = isFavorite,
+        showTrigger = showTrigger,
+        expanded = expanded,
+        onExpandedChange = onExpandedChange,
         onPaste = {
             if (isPasteCopyFile) {
                 homeState.pasteCopyFile(file)
@@ -453,6 +547,9 @@ fun FileBottomAppMenu(
 fun FileMenu(
     permission: DiskMenuPermission? = null,
     isFavorite: Boolean = false,
+    showTrigger: Boolean = true,
+    expanded: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
     onPaste: suspend () -> Unit = {},
     onCopy: suspend () -> Unit = {},
     onMove: suspend () -> Unit = {},
@@ -464,26 +561,36 @@ fun FileMenu(
     onInfo: suspend () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    var expanded by remember { mutableStateOf(false) }
+    var internalExpanded by remember { mutableStateOf(false) }
+    val menuExpanded = expanded ?: internalExpanded
+    val updateExpanded: (Boolean) -> Unit = { value ->
+        if (expanded != null && onExpandedChange != null) {
+            onExpandedChange(value)
+        } else {
+            internalExpanded = value
+        }
+    }
     val resolvedPermission = permission ?: DiskMenuPermission()
 
     Box(Modifier.wrapContentSize(Alignment.TopStart)) {
-        IconButton(onClick = { expanded = true }) {
-            Icon(
-                Icons.Filled.MoreVert,
-                null,
-            )
+        if (showTrigger) {
+            IconButton(onClick = { updateExpanded(true) }) {
+                Icon(
+                    Icons.Filled.MoreVert,
+                    null,
+                )
+            }
         }
 
         DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
+            expanded = menuExpanded,
+            onDismissRequest = { updateExpanded(false) }
         ) {
             if (resolvedPermission.paste) {
                 DropdownMenuItem(
                     text = { Text("粘贴") },
                     onClick = {
-                        expanded = false
+                        updateExpanded(false)
                         scope.launch(Dispatchers.Default) { onPaste() }
                     },
                     leadingIcon = {
@@ -496,7 +603,7 @@ fun FileMenu(
                 DropdownMenuItem(
                     text = { Text("复制") },
                     onClick = {
-                        expanded = false
+                        updateExpanded(false)
                         scope.launch(Dispatchers.Default) { onCopy() }
                     },
                     leadingIcon = {
@@ -508,7 +615,7 @@ fun FileMenu(
                 DropdownMenuItem(
                     text = { Text("移动") },
                     onClick = {
-                        expanded = false
+                        updateExpanded(false)
                         scope.launch(Dispatchers.Default) { onMove() }
                     },
                     leadingIcon = {
@@ -520,7 +627,7 @@ fun FileMenu(
                 DropdownMenuItem(
                     text = { Text("删除") },
                     onClick = {
-                        expanded = false
+                        updateExpanded(false)
                         scope.launch(Dispatchers.Default) { onDelete() }
                     },
                     leadingIcon = {
@@ -536,7 +643,7 @@ fun FileMenu(
                 DropdownMenuItem(
                     text = { Text("重命名") },
                     onClick = {
-                        expanded = false
+                        updateExpanded(false)
                         scope.launch(Dispatchers.Default) { onRename() }
                     },
                     leadingIcon = {
@@ -548,7 +655,7 @@ fun FileMenu(
                 DropdownMenuItem(
                     text = { Text("设置") },
                     onClick = {
-                        expanded = false
+                        updateExpanded(false)
                         scope.launch(Dispatchers.Default) { onSetting() }
                     },
                     leadingIcon = {
@@ -564,7 +671,7 @@ fun FileMenu(
                 DropdownMenuItem(
                     text = { Text("收藏") },
                     onClick = {
-                        expanded = false
+                        updateExpanded(false)
                         scope.launch(Dispatchers.Default) { onFavorite() }
                     },
                     leadingIcon = {
@@ -582,7 +689,7 @@ fun FileMenu(
                 DropdownMenuItem(
                     text = { Text("分享") },
                     onClick = {
-                        expanded = false
+                        updateExpanded(false)
                         scope.launch(Dispatchers.Default) { onShare() }
                     },
                     leadingIcon = {
@@ -598,7 +705,7 @@ fun FileMenu(
                 DropdownMenuItem(
                     text = { Text("属性") },
                     onClick = {
-                        expanded = false
+                        updateExpanded(false)
                         scope.launch(Dispatchers.Default) { onInfo() }
                     },
                     leadingIcon = {

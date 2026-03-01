@@ -39,6 +39,7 @@ class PageSettingsScreen : Screen {
         val isShowDevice by drawerState.isShowDevice.collectAsState()
         val isShowNetwork by drawerState.isShowNetwork.collectAsState()
         val isShowSync by drawerState.isShowSync.collectAsState()
+        val isFileGridView by drawerState.isFileGridView.collectAsState()
 
         AppScaffold(
             topBar = {
@@ -90,6 +91,24 @@ class PageSettingsScreen : Screen {
                         subtitle = "显示侧边栏中的同步页面",
                         checked = isShowSync,
                         onCheckedChange = drawerState::updateShowSync
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "文件",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                item {
+                    PageVisibilitySwitchItem(
+                        title = "网格展示",
+                        subtitle = "文件页面使用网格布局展示文件",
+                        checked = isFileGridView,
+                        onCheckedChange = drawerState::updateFileGridView
                     )
                 }
             }
