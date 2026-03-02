@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterSort
 import app.filemanager.data.file.FileFilterType
+import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.DiskBase
@@ -52,6 +53,12 @@ private fun buildSelectorPath(base: String, segments: List<String>, separator: S
         return normalizedBase.removeSuffix(separator).ifBlank { separator }
     }
     return normalizedBase + segments.joinToString(separator)
+}
+
+private fun findMatchedRootPath(path: String, rootFileInfos: List<PathInfo>): PathInfo? {
+    return rootFileInfos
+        .sortedByDescending { it.path.pathLevel() }
+        .firstOrNull { path.startsWith(it.path) }
 }
 
 /**
@@ -136,7 +143,7 @@ fun FileSelector(
         deskType.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
     }
 
-    val rootFileInfos = mutableStateListOf<PathInfo>()
+    val rootFileInfos = remember { mutableStateListOf<PathInfo>() }
     var rootPath by remember { mutableStateOf("") }
     // 当前路径
     var path by remember(openPath, pathSeparator) {
@@ -149,8 +156,20 @@ fun FileSelector(
     // 异常信息
     var exception by remember { mutableStateOf<Throwable?>(null) }
     // 已选中的文件列表
-    val checkedFiles = mutableStateListOf<FileSimpleInfo>().apply {
-        addAll(defaultCheckedFiles)
+    val checkedFiles = remember {
+        mutableStateListOf<FileSimpleInfo>().apply {
+            addAll(defaultCheckedFiles)
+        }
+    }
+    fun updateRootPathFromPath(targetPath: String, fallbackToFirst: Boolean = false) {
+        val matchedRootPathInfo = findMatchedRootPath(targetPath, rootFileInfos)
+        if (matchedRootPathInfo != null) {
+            rootPath = matchedRootPathInfo.path
+            return
+        }
+        if (fallbackToFirst && rootFileInfos.isNotEmpty()) {
+            rootPath = rootFileInfos.first().path
+        }
     }
 
     LaunchedEffect(deskType, pathSeparator) {
@@ -162,7 +181,8 @@ fun FileSelector(
             is NetworkAccess -> rootFileInfos.addAll(deskType.getRootPaths())
         }
 
-        rootPath = rootFileInfos.firstOrNull()?.path?.ifBlank { pathSeparator } ?: pathSeparator
+        updateRootPathFromPath(path, fallbackToFirst = true)
+
         if (path.isBlank()) {
             path = rootPath
         }
@@ -171,8 +191,11 @@ fun FileSelector(
     val rootSegments = remember(rootPath, pathSeparator) {
         splitPathSegments(rootPath)
     }
-    val allSegments = remember(path, pathSeparator) {
-        splitPathSegments(path)
+
+    val newPath = path.replaceFirst(rootPath, "")
+
+    val allSegments = remember(newPath, pathSeparator) {
+        splitPathSegments(newPath)
     }
     val paths = remember(rootSegments, allSegments) {
         if (
@@ -216,9 +239,11 @@ fun FileSelector(
                     }
                     .onFailure { error ->
                         exception = error
+                        files = emptyList()
                         isLoading = false
                     }
             }
+
             is Device -> {
                 deskType.paths.getList(path)
                     .onSuccess { fileList ->
@@ -227,9 +252,11 @@ fun FileSelector(
                     }
                     .onFailure { error ->
                         exception = error
+                        files = emptyList()
                         isLoading = false
                     }
             }
+
             is NetworkAccess -> {
                 deskType.getList(path)
                     .onSuccess { fileList ->
@@ -238,9 +265,11 @@ fun FileSelector(
                     }
                     .onFailure { error ->
                         exception = error
+                        files = emptyList()
                         isLoading = false
                     }
             }
+
             else -> {
                 files = emptyList()
                 isLoading = false
@@ -261,7 +290,7 @@ fun FileSelector(
                 val displayRootPath = rootPath.ifBlank { pathSeparator }
 
                 Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
-                    FilterChip(
+                    ElevatedFilterChip(
                         selected = false,
                         label = { Text(displayRootPath) },
                         border = null,
@@ -289,6 +318,7 @@ fun FileSelector(
                                 text = { Text(fileInfo.path) },
                                 onClick = {
                                     path = fileInfo.path
+                                    rootPath = fileInfo.path
                                     expanded = false
                                 })
                         }
@@ -306,7 +336,9 @@ fun FileSelector(
                         border = null,
                         shape = RoundedCornerShape(25.dp),
                         onClick = {
-                            path = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
+                            val newPath = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
+                            path = newPath
+                            updateRootPathFromPath(newPath)
                         }
                     )
                 } else {
@@ -314,9 +346,14 @@ fun FileSelector(
                         text,
                         nowPath,
                         onClick = {
-                            path = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
+                            val newPath = buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
+                            path = newPath
+                            updateRootPathFromPath(newPath)
                         },
-                        onSelected = { item -> path = item }
+                        onSelected = { item ->
+                            path = item
+                            updateRootPathFromPath(item)
+                        }
                     )
                 }
             }
@@ -401,7 +438,7 @@ fun FileSelector(
         }
 
         GridList(isLoading = isLoading, exception = if (filterFiles.isEmpty()) EmptyDataException() else exception) {
-            items(filterFiles, key = { item ->  item.path }) { file ->
+            items(filterFiles, key = { item -> item.path }) { file ->
                 val isSelected = checkedFiles.contains(file)
                 FileCard(
                     file = file,
