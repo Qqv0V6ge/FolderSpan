@@ -63,7 +63,7 @@ class ToolboxScreen : Screen {
             }
         ) { paddingValues ->
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 108.dp),
+                columns = GridCells.Adaptive(minSize = 88.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
@@ -103,9 +103,9 @@ private fun ToolboxGridItem(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 14.dp),
+                .padding(horizontal = 4.dp, vertical = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Spacer(Modifier.weight(1f))
             Icon(
@@ -122,6 +122,7 @@ private fun ToolboxGridItem(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.weight(1f))
         }
     }
 }

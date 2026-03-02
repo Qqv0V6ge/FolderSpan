@@ -23,8 +23,8 @@ import app.filemanager.ui.components.buttons.SortButton
 import app.filemanager.ui.components.file.FileCard
 import app.filemanager.ui.components.file.FileGridCard
 import app.filemanager.ui.components.grid.GridList
-import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.buttons.FileFilterButtonGroup
+import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileRecentState
@@ -161,7 +161,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         exception = exception,
         modifier = Modifier.fillMaxWidth(),
         state = lazyGridState,
-        adaptiveMinCellSize = if (isFileGridView) 108.dp else null,
+        adaptiveMinCellSize = if (isFileGridView) 88.dp else null,
         verticalSpacing = 0.dp,
         horizontalSpacing = 0.dp,
         floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp

@@ -162,27 +162,26 @@ fun FileGridCard(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 10.dp, vertical = 14.dp),
+                    .padding(horizontal = 4.dp, vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onToggleSelect, modifier = Modifier.size(52.dp)) {
+                IconButton(onClick = onToggleSelect, modifier = Modifier.size(44.dp)) {
                     when {
                         isSelectionMode -> {
                             Icon(
                                 imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                                 contentDescription = if (isSelected) "取消选择" else "选择文件",
-                                modifier = Modifier.size(34.dp),
+                                modifier = Modifier.size(30.dp),
                                 tint = headlineColor
                             )
                         }
 
-                        else -> FileIcon(file, modifier = Modifier.size(34.dp))
+                        else -> FileIcon(file, modifier = Modifier.size(30.dp))
                     }
                 }
                 Spacer(Modifier.weight(1f))
-
                 Text(
                     text = file.name.ifEmpty { "未命名" },
                     style = MaterialTheme.typography.titleSmall,
@@ -191,12 +190,13 @@ fun FileGridCard(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.weight(1f))
             }
 
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 2.dp, end = 2.dp)
+                    .padding(top = 1.dp, end = 1.dp)
             ) {
                 FileCardMenu(
                     file = file,
