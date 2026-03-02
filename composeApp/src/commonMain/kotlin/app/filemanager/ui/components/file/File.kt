@@ -333,6 +333,34 @@ private fun FileCardPreview() {
 
 @Preview
 @Composable
+private fun FileGridCardPreview() {
+    FileGridCard(
+        file = FileSimpleInfo(
+            name = "Pictures",
+            description = "",
+            isDirectory = true,
+            isHidden = false,
+            path = "/storage/emulated/0/Pictures",
+            mineType = "",
+            size = 128,
+            createdDate = 0,
+            updatedDate = 0,
+            protocol = FileProtocol.Local,
+            protocolId = ""
+        ),
+        isSelected = false,
+        isSelectionMode = false,
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1.08f),
+        onToggleSelect = {},
+        onClick = {},
+        onRemove = {}
+    )
+}
+
+@Preview
+@Composable
 private fun FileFavoriteCardPreview() {
     FileFavoriteCard(
         favorite = FileFavorite(
