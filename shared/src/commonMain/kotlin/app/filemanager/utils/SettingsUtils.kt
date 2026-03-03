@@ -11,6 +11,8 @@ object SettingsUtils {
     const val KEY_DEVICE_ID = "deviceId"
     const val KEY_FILE_SHARE_ENABLED = "fileShare.enabled"
     const val KEY_FILE_SHARE_PORT = "fileShare.port"
+    const val KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT = "fileShare.autoAuthorizeDeviceConnect"
+    const val KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID = "fileShare.autoAuthorizeRoleId"
     const val KEY_EASY_FILE_SHARE_PORT = "easyFileShare.port"
     const val KEY_EASY_FILE_SHARE_AUTO_START = "easyFileShare.autoStart"
     const val KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN = "easyFileShare.autoStartOnOpen"
@@ -201,6 +203,20 @@ object FileShareSettings {
      */
     fun getPort(): Int {
         return settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040)
+    }
+
+    /**
+     * 是否自动授权设备连接请求
+     */
+    fun getAutoAuthorizeDeviceConnect(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, false)
+    }
+
+    /**
+     * 自动授权时使用的默认角色ID（默认游客）
+     */
+    fun getAutoAuthorizeRoleId(): Long {
+        return settings.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
     }
 }
 

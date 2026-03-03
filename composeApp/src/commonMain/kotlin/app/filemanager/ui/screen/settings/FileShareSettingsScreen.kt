@@ -1,10 +1,14 @@
 package app.filemanager.ui.screen.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -12,6 +16,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.Local
@@ -19,6 +24,7 @@ import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.TextFieldDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.components.dialog.PathSelectorDialog
+import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.PathUtils
 import cafe.adriel.voyager.core.screen.Screen
@@ -29,7 +35,6 @@ import org.koin.compose.koinInject
 
 @Composable
 private fun CryptoKeyDialog(
-    title: String,
     initText: String,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
@@ -57,7 +62,7 @@ private fun CryptoKeyDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text("修改加密密钥") },
         text = {
             Column {
                 OutlinedTextField(
@@ -121,14 +126,21 @@ class FileShareSettingsScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
+        val roleState = koinInject<DeviceRoleState>()
         val snackbarHostState = SnackbarHostState()
         val scope = rememberCoroutineScope()
 
         val fileShareEnabled by settingsState.fileShareEnabled.collectAsState()
         val fileSharePort by settingsState.fileSharePort.collectAsState()
+        val fileShareAutoAuthorizeDeviceConnect by settingsState.fileShareAutoAuthorizeDeviceConnect.collectAsState()
+        val fileShareAutoAuthorizeRoleId by settingsState.fileShareAutoAuthorizeRoleId.collectAsState()
         val remoteOpenConfirmEnabled by settingsState.remoteOpenConfirmEnabled.collectAsState()
         val remoteOpenDownloadDirectory by settingsState.remoteOpenDownloadDirectory.collectAsState()
         val displayDownloadDirectory = remoteOpenDownloadDirectory.ifBlank { PathUtils.getCachePath() }
+        val autoAuthorizeRoleName = roleState.roles
+            .firstOrNull { item -> item.id == fileShareAutoAuthorizeRoleId }
+            ?.name
+            ?: "游客"
 
         // 加密设置状态
         val cryptoKey by settingsState.cryptoKey.collectAsState()
@@ -137,15 +149,15 @@ class FileShareSettingsScreen : Screen {
         val cryptoKeyDigestAlgorithm by settingsState.cryptoKeyDigestAlgorithm.collectAsState()
         val cryptoIvSize by settingsState.cryptoIvSize.collectAsState()
 
-        var pendingEnabled = remember { mutableStateOf<Boolean?>(null) }
-        var showEditPortDialog = remember { mutableStateOf(false) }
+        val showEditPortDialog = remember { mutableStateOf(false) }
 
         // 加密参数编辑对话框状态
-        var showEditKeyDialog = remember { mutableStateOf(false) }
-        var showEditAlgorithmDialog = remember { mutableStateOf(false) }
-        var showEditKeyAlgorithmDialog = remember { mutableStateOf(false) }
-        var showEditKeyDigestAlgorithmDialog = remember { mutableStateOf(false) }
-        var showEditIvSizeDialog = remember { mutableStateOf(false) }
+        val showEditKeyDialog = remember { mutableStateOf(false) }
+        val showEditAlgorithmDialog = remember { mutableStateOf(false) }
+        val showEditKeyAlgorithmDialog = remember { mutableStateOf(false) }
+        val showEditKeyDigestAlgorithmDialog = remember { mutableStateOf(false) }
+        val showEditIvSizeDialog = remember { mutableStateOf(false) }
+        var showAutoAuthorizeRoleDialog by remember { mutableStateOf(false) }
         var showRemoteOpenDirectorySelector by remember { mutableStateOf(false) }
 
         AppScaffold(
@@ -175,7 +187,6 @@ class FileShareSettingsScreen : Screen {
                             Switch(
                                 checked = fileShareEnabled,
                                 onCheckedChange = { enabled ->
-                                    pendingEnabled.value = enabled
                                     scope.launch {
                                         val result = snackbarHostState.showSnackbar(
                                             message = if (enabled) "启用文件共享后需要重启应用才能生效"
@@ -187,7 +198,6 @@ class FileShareSettingsScreen : Screen {
                                         if (result == SnackbarResult.ActionPerformed) {
                                             settingsState.setFileShareEnabled(enabled)
                                         }
-                                        pendingEnabled.value = null
                                     }
                                 }
                             )
@@ -211,6 +221,52 @@ class FileShareSettingsScreen : Screen {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "自动授权",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    ListItem(
+                        headlineContent = { Text("自动授予设备连接权限") },
+                        supportingContent = { Text("开启后自动授予设备连接。") },
+                        trailingContent = {
+                            Switch(
+                                checked = fileShareAutoAuthorizeDeviceConnect,
+                                onCheckedChange = settingsState::setFileShareAutoAuthorizeDeviceConnect
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    ListItem(
+                        headlineContent = { Text("选择角色") },
+                        supportingContent = { Text("当前角色：$autoAuthorizeRoleName") },
+                        trailingContent = {
+                            IconButton(
+                                onClick = { showAutoAuthorizeRoleDialog = true },
+                                enabled = roleState.roles.isNotEmpty()
+                            ) {
+                                Icon(Icons.Filled.Edit, contentDescription = "选择角色")
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clickable(enabled = roleState.roles.isNotEmpty()) {
+                                showAutoAuthorizeRoleDialog = true
+                            }
                     )
                 }
 
@@ -384,7 +440,6 @@ class FileShareSettingsScreen : Screen {
         // 加密密钥编辑对话框
         if (showEditKeyDialog.value) {
             CryptoKeyDialog(
-                title = "修改加密密钥",
                 initText = cryptoKey,
                 onDismiss = {
                     showEditKeyDialog.value = false
@@ -401,6 +456,59 @@ class FileShareSettingsScreen : Screen {
                         if (result == SnackbarResult.ActionPerformed) {
                             settingsState.setCryptoKey(text)
                         }
+                    }
+                }
+            )
+        }
+
+        if (showAutoAuthorizeRoleDialog) {
+            val initialRoleId = roleState.roles.firstOrNull { item -> item.id == fileShareAutoAuthorizeRoleId }?.id
+            var selectedRoleId by remember(fileShareAutoAuthorizeRoleId, roleState.roles.size) {
+                mutableStateOf(initialRoleId)
+            }
+            AlertDialog(
+                title = { Text("选择设备角色") },
+                text = {
+                    Column {
+                        Text("请选择自动授权设备连接时使用的角色：")
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        roleState.roles.forEach { role ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { selectedRoleId = role.id },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = selectedRoleId == role.id,
+                                    onClick = { selectedRoleId = role.id }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(role.name)
+                            }
+                        }
+                        if (roleState.roles.isEmpty()) {
+                            Text("暂无可用角色，请先到设备角色页面添加角色")
+                        }
+                    }
+                },
+                onDismissRequest = {},
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val roleId = selectedRoleId ?: return@TextButton
+                            settingsState.setFileShareAutoAuthorizeRoleId(roleId)
+                            showAutoAuthorizeRoleDialog = false
+                        },
+                        enabled = selectedRoleId != null
+                    ) {
+                        Text("确认")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showAutoAuthorizeRoleDialog = false }) {
+                        Text("取消")
                     }
                 }
             )

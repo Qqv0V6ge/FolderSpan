@@ -26,6 +26,8 @@ import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_PORT
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_TAP_TO_SEND
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_ENABLED
+import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT
+import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_PORT
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
@@ -58,6 +60,14 @@ class SettingsState(private val settings: Settings) {
 
     private val _fileSharePort = MutableStateFlow(settings.getInt(KEY_FILE_SHARE_PORT, 12040))
     val fileSharePort = _fileSharePort.asStateFlow()
+
+    private val _fileShareAutoAuthorizeDeviceConnect =
+        MutableStateFlow(settings.getBoolean(KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, false))
+    val fileShareAutoAuthorizeDeviceConnect = _fileShareAutoAuthorizeDeviceConnect.asStateFlow()
+
+    private val _fileShareAutoAuthorizeRoleId =
+        MutableStateFlow(settings.getLong(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L))
+    val fileShareAutoAuthorizeRoleId = _fileShareAutoAuthorizeRoleId.asStateFlow()
 
     // 远程文件打开前提示开关（true=提示）
     private val _remoteOpenConfirmEnabled =
@@ -190,6 +200,18 @@ class SettingsState(private val settings: Settings) {
     fun setFileSharePort(port: Int) {
         settings.putInt(KEY_FILE_SHARE_PORT, port)
         _fileSharePort.value = port
+    }
+
+    // 保存自动授权设备连接开关
+    fun setFileShareAutoAuthorizeDeviceConnect(enabled: Boolean) {
+        settings.putBoolean(KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, enabled)
+        _fileShareAutoAuthorizeDeviceConnect.value = enabled
+    }
+
+    // 保存自动授权设备连接默认角色ID
+    fun setFileShareAutoAuthorizeRoleId(roleId: Long) {
+        settings.putLong(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, roleId)
+        _fileShareAutoAuthorizeRoleId.value = roleId
     }
 
     // 保存远程打开提示开关

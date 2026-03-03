@@ -16,6 +16,8 @@ import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.theme.getDefaultColorScheme
 import app.filemanager.ui.theme.toSerializable
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.SettingsUtils
+import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
 import app.filemanager.utils.serializer.SocketDeviceSerializer
 import io.ktor.http.*
@@ -144,6 +146,14 @@ fun Route.deviceRoutes(): KoinComponent {
                         val request = call.receiveProtobuf<DeviceConnectRequest>()
                         val device = request.device
                         val requestFingerprint = call.buildDeviceFingerprint(device.id)
+                        val autoAuthorizeDeviceConnect = settings.getBoolean(
+                            SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT,
+                            false
+                        )
+                        val autoAuthorizeRoleId = settings.getLong(
+                            SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID,
+                            2L
+                        )
                         LogKit.i("收到设备连接请求: id=${device.id}, name=${device.name}, host=${device.host}:${device.port}")
 
                         val queriedDevice = database.deviceConnectQueries
@@ -230,6 +240,50 @@ fun Route.deviceRoutes(): KoinComponent {
                                 DeviceCategory.SERVER
                             ).await()
                         } else {
+                            if (autoAuthorizeDeviceConnect) {
+                                val resolvedRoleId = resolveAutoAuthorizeRoleId(autoAuthorizeRoleId)
+                                if (resolvedRoleId != null) {
+                                    if (deviceState.socketDevices.none { item -> item.id == device.id }) {
+                                        val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
+                                        if (deviceData == null) {
+                                            database.deviceQueries.insert(
+                                                id = device.id,
+                                                name = device.name,
+                                                host = device.host,
+                                                port = device.port.toLong(),
+                                                type = device.type
+                                            ).await()
+                                        }
+                                        deviceState.socketDevices.add(
+                                            device.withCopy(
+                                                connectType = ConnectType.UnConnect,
+                                            )
+                                        )
+                                    }
+
+                                    database.deviceConnectQueries.insert(
+                                        device.id,
+                                        AUTO_CONNECT,
+                                        DeviceCategory.SERVER,
+                                        resolvedRoleId
+                                    ).await()
+                                    deviceCertificateState.setDeviceTokenAndPermission(
+                                        device.id,
+                                        randomString,
+                                        resolvedRoleId,
+                                        requestFingerprint
+                                    )
+                                    deviceState.remoteDeviceConnections[device.id] =
+                                        Clock.System.now().toEpochMilliseconds()
+                                    LogKit.i(
+                                        "设备 ${device.id} 已按设置自动授权，角色ID=$resolvedRoleId"
+                                    )
+                                    call.respondProtobuf(DeviceConnectResponse(APPROVED, randomString))
+                                    return@post
+                                }
+                                LogKit.w("设备 ${device.id} 自动授权失败：未找到可用角色，回退人工确认")
+                            }
+
                             deviceState.updateConnectionRequest(
                                 deviceId = device.id,
                                 connectionType = WAITING,
@@ -308,6 +362,16 @@ fun Route.deviceRoutes(): KoinComponent {
                 clientIp = clientIp,
                 userAgent = userAgent
             )
+        }
+
+        private suspend fun resolveAutoAuthorizeRoleId(preferredRoleId: Long): Long? {
+            if (database.deviceRoleQueries.selectById(preferredRoleId).executeAsOneOrNullAwait() != null) {
+                return preferredRoleId
+            }
+            if (preferredRoleId != 2L && database.deviceRoleQueries.selectById(2L).executeAsOneOrNullAwait() != null) {
+                return 2L
+            }
+            return database.deviceRoleQueries.selectAll().executeAsListAwait().firstOrNull()?.id
         }
     }
 }
