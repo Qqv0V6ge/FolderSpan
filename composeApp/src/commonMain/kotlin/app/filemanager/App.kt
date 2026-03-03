@@ -25,7 +25,6 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
-import app.filemanager.service.http.server.isPortInUseError
 import app.filemanager.service.http.server.toServerStartFailureMessage
 import app.filemanager.ui.components.crash.CrashBoundary
 import app.filemanager.ui.effects.OnAppResumeEffect
@@ -209,11 +208,7 @@ fun App(
                 httpShareFileServer.start(port)
             }.onFailure { throwable ->
                 val message = throwable.toServerStartFailureMessage(port)
-                if (throwable.isPortInUseError()) {
-                    LogKit.w("简易分享自动启动失败: $message")
-                } else {
-                    LogKit.e("简易分享自动启动失败: $message", throwable)
-                }
+                LogKit.e("简易分享自动启动失败: $message", throwable)
                 val bundle = RequestNotificationFactory.buildCustomNotification(
                     kind = "easy_share_start_failed",
                     title = "简易分享启动失败",

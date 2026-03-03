@@ -10,19 +10,7 @@ import app.filemanager.utils.LogKit
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
-private val portInUseHints = listOf(
-    "address already in use",
-    "eaddrinuse",
-    "bind failed",
-    "port is in use",
-    "port already in use",
-    "端口被占用"
-)
-
 fun Throwable.toServerStartFailureMessage(port: Int): String {
-    if (isPortInUseError()) {
-        return "端口 $port 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。"
-    }
     val detail = firstNonBlankMessage()
     return if (detail == null) {
         "服务启动失败，请稍后重试。"
@@ -31,24 +19,8 @@ fun Throwable.toServerStartFailureMessage(port: Int): String {
     }
 }
 
-fun Throwable.isPortInUseError(): Boolean {
-    val chain = generateSequence(this) { item -> item.cause }.toList()
-    val signatures = chain.map { item -> item.toString().lowercase() }
-    if (signatures.any { signature ->
-            ("addressalreadyinuseexception" in signature) ||
-                ("bindexception" in signature) ||
-                ("eaddrinuse" in signature)
-        }) {
-        return true
-    }
-
-    val messages = chain.asSequence()
-        .mapNotNull { item -> item.message }
-        .map { message -> message.lowercase() }
-    return messages.any { message ->
-        portInUseHints.any { hint -> hint in message } ||
-            (("bind" in message) && ("in use" in message))
-    }
+fun portInUseMessage(port: Int): String {
+    return "端口 $port 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。"
 }
 
 private fun Throwable.firstNonBlankMessage(): String? {
@@ -57,8 +29,15 @@ private fun Throwable.firstNonBlankMessage(): String? {
         .firstOrNull { item -> item.isNotEmpty() }
 }
 
+fun notifyServerPortInUse(serviceName: String, port: Int) {
+    postServerStartFailureNotification(serviceName, port, portInUseMessage(port))
+}
+
 fun notifyServerStartFailure(serviceName: String, port: Int, error: Throwable) {
-    val message = error.toServerStartFailureMessage(port)
+    postServerStartFailureNotification(serviceName, port, error.toServerStartFailureMessage(port))
+}
+
+private fun postServerStartFailureNotification(serviceName: String, port: Int, message: String) {
     val title = "${serviceName}启动失败"
     val metadata = mapOf(
         "kind" to SERVER_START_FAILURE_NOTIFICATION_KIND,

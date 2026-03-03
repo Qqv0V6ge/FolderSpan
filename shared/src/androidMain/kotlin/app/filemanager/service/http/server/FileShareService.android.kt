@@ -25,50 +25,45 @@ actual suspend fun startFileShareService() {
     }
 
     try {
-    // 初始化设置
-    val settings = createSettings()
-    SettingsUtils.init(settings)
+        // 初始化设置
+        val settings = createSettings()
+        SettingsUtils.init(settings)
 
-    // 检查文件共享是否启用
-    if (!SettingsUtils.fileShare.isEnabled()) {
-        LogKit.i("文件共享服务已禁用，跳过启动")
-        return
-    }
-
-    // 从设置读取端口号
-    val port = SettingsUtils.fileShare.getPort()
-
-    if (!isPortAvailable(port)) {
-        val error = IllegalStateException("Address already in use: $port")
-        val message = error.toServerStartFailureMessage(port)
-        LogKit.w("文件共享服务未启动 (Android): $message")
-        notifyServerStartFailure("文件共享服务", port, error)
-        return
-    }
-
-    try {
-        LogKit.i("启动文件共享服务 (CIO) 端口 $port")
-        embeddedServer(CIO, port) {
-            installCORS()
-
-            LogKit.d("注册路由: device, bookmark, path, file, share")
-            routing {
-                deviceRoutes()
-                bookmarkRoutes()
-                pathRoutes()
-                fileRoutes()
-                shareRoutes()
-            }
-        }.start(wait = true)
-    } catch (e: Throwable) {
-        val message = e.toServerStartFailureMessage(port)
-        if (e.isPortInUseError()) {
-            LogKit.w("文件共享服务启动失败 (Android): $message")
-        } else {
-            LogKit.e("文件共享服务启动失败 (Android): $message", e)
+        // 检查文件共享是否启用
+        if (!SettingsUtils.fileShare.isEnabled()) {
+            LogKit.i("文件共享服务已禁用，跳过启动")
+            return
         }
-        notifyServerStartFailure("文件共享服务", port, e)
-    }
+
+        // 从设置读取端口号
+        val port = SettingsUtils.fileShare.getPort()
+
+        if (!isPortAvailable(port)) {
+            val message = portInUseMessage(port)
+            LogKit.w("文件共享服务未启动 (Android): $message")
+            notifyServerPortInUse("文件共享服务", port)
+            return
+        }
+
+        try {
+            LogKit.i("启动文件共享服务 (CIO) 端口 $port")
+            embeddedServer(CIO, port) {
+                installCORS()
+
+                LogKit.d("注册路由: device, bookmark, path, file, share")
+                routing {
+                    deviceRoutes()
+                    bookmarkRoutes()
+                    pathRoutes()
+                    fileRoutes()
+                    shareRoutes()
+                }
+            }.start(wait = true)
+        } catch (e: Throwable) {
+            val message = e.toServerStartFailureMessage(port)
+            LogKit.e("文件共享服务启动失败 (Android): $message", e)
+            notifyServerStartFailure("文件共享服务", port, e)
+        }
     } finally {
         fileShareServiceStartingOrRunning.set(false)
     }

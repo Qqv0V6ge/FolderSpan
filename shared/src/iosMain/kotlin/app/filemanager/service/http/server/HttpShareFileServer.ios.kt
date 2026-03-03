@@ -75,7 +75,15 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         }
 
         try {
-            ensurePortAvailable(port)
+            if (!isPortAvailable(port)) {
+                val message = portInUseMessage(port)
+                LogKit.w("启动 HttpShareFileServer(iOS) 失败: $message")
+                server = null
+                serverStartJob = null
+                fileShareState.updateHttpServerRunning(false)
+                notifyServerPortInUse("简易分享服务", port)
+                return
+            }
             LogKit.i("启动 HttpShareFileServer(iOS)，端口: $port")
             val engine = embeddedServer(CIO, port) {
                 configureFileSharing()
@@ -89,11 +97,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                     // stop() 触发协程取消属于正常流程
                 } catch (error: Throwable) {
                     val message = error.toServerStartFailureMessage(port)
-                    if (error.isPortInUseError()) {
-                        LogKit.w("HttpShareFileServer(iOS) 运行失败: $message")
-                    } else {
-                        LogKit.e("HttpShareFileServer(iOS) 运行失败: $message", error)
-                    }
+                    LogKit.e("HttpShareFileServer(iOS) 运行失败: $message", error)
                     if (server === engine) {
                         server = null
                     }
@@ -104,11 +108,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             LogKit.i("HttpShareFileServer(iOS) 启动请求已提交，端口: $port")
         } catch (e: Exception) {
             val message = e.toServerStartFailureMessage(port)
-            if (e.isPortInUseError()) {
-                LogKit.w("启动 HttpShareFileServer(iOS) 失败: $message")
-            } else {
-                LogKit.e("启动 HttpShareFileServer(iOS) 失败: $message", e)
-            }
+            LogKit.e("启动 HttpShareFileServer(iOS) 失败: $message", e)
             server = null
             serverStartJob = null
             fileShareState.updateHttpServerRunning(false)
@@ -232,12 +232,6 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
 
     private fun Application.configureFileSharing() {
         configureRoutes()
-    }
-
-    private fun ensurePortAvailable(port: Int) {
-        if (isPortAvailable(port)) return
-        LogKit.w("HttpShareFileServer(iOS) 端口已被占用: $port")
-        throw IllegalStateException("Address already in use: $port")
     }
 
     private fun isPortAvailable(port: Int): Boolean {

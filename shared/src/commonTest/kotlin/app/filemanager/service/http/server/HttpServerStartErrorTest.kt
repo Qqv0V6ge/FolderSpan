@@ -7,11 +7,8 @@ import kotlin.test.assertEquals
 class HttpServerStartErrorTest {
 
     @Test
-    fun `returns port occupied message when nested cause contains bind hint`() {
-        val cause = IllegalStateException("Address already in use")
-        val error = RuntimeException("failed to start server", cause)
-
-        val result = error.toServerStartFailureMessage(1204)
+    fun `returns fixed port occupied message`() {
+        val result = portInUseMessage(1204)
 
         assertEquals("端口 1204 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。", result)
     }

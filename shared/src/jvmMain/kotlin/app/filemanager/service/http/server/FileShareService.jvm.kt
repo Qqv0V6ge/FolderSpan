@@ -39,10 +39,9 @@ actual suspend fun startFileShareService() {
         val port = SettingsUtils.fileShare.getPort()
 
         if (!isPortAvailable(port)) {
-            val error = IllegalStateException("Address already in use: $port")
-            val message = error.toServerStartFailureMessage(port)
+            val message = portInUseMessage(port)
             LogKit.w("文件共享服务未启动 (JVM): $message")
-            notifyServerStartFailure("文件共享服务", port, error)
+            notifyServerPortInUse("文件共享服务", port)
             return
         }
 
@@ -62,11 +61,7 @@ actual suspend fun startFileShareService() {
             }.start(wait = true)
         } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
-            if (e.isPortInUseError()) {
-                LogKit.w("文件共享服务启动失败 (JVM): $message")
-            } else {
-                LogKit.e("文件共享服务启动失败 (JVM): $message", e)
-            }
+            LogKit.e("文件共享服务启动失败 (JVM): $message", e)
             notifyServerStartFailure("文件共享服务", port, e)
         }
     } finally {
