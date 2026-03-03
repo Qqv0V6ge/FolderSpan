@@ -322,7 +322,7 @@ fun Route.shareRoutes(): KoinComponent {
                                 call.buildShareTokenFingerprint()
                             )
                         } catch (e: Exception) {
-                            return@post call.respondProtobuf(Result.failure<ByteArray>(e).toSerializableResult())
+                            return@post call.respondReadBytesFailure(e)
                         }
 
                         val fileSimpleInfoList = validationResult.second
@@ -330,9 +330,7 @@ fun Route.shareRoutes(): KoinComponent {
 
                         val rootFileSimpleInfo = fileSimpleInfoList.find { item ->  request.path.indexOf("/${item.name}") == 0 }
                         if (rootFileSimpleInfo == null) {
-                            return@post call.respondProtobuf(
-                                Result.failure<ByteArray>(EmptyDataException()).toSerializableResult()
-                            )
+                            return@post call.respondReadBytesFailure(EmptyDataException())
                         }
 
                         // 检查路径中的每个段落，判断是否包含隐藏文件
@@ -341,8 +339,11 @@ fun Route.shareRoutes(): KoinComponent {
                             fileSimpleInfo =
                                 validatePathAndCheckHiddenFileAccess(request.path, rootFileSimpleInfo, validationResult)
                         } catch (e: Exception) {
-                            return@post call.respondProtobuf(Result.failure<ByteArray>(e).toSerializableResult())
+                            return@post call.respondReadBytesFailure(e)
                         }
+                        LogKit.d(
+                            "共享读取范围命中文件: requestPath=${request.path}, resolvedPath=${fileSimpleInfo.path}, protocol=${fileSimpleInfo.protocol}, size=${fileSimpleInfo.size}, requestSize=$requestSize"
+                        )
 
                         val readResult = FileUtils.readFileRange(
                             fileSimpleInfo.path,
@@ -352,12 +353,12 @@ fun Route.shareRoutes(): KoinComponent {
 
                         if (readResult.isSuccess) {
                             val data = readResult.getOrNull() ?: byteArrayOf()
-                            // 额外检查返回的数据大小是否合理
-                            if (data.size > requestSize.toInt()) {
-                                LogKit.w("共享读取范围失败：响应长度超出请求范围")
-                                call.respond(HttpStatusCode.InternalServerError, "读取的数据超出请求范围")
+                            if (data.size.toLong() != requestSize) {
+                                LogKit.w("共享读取范围失败：响应长度不匹配，expect=$requestSize, actual=${data.size}")
+                                call.respond(HttpStatusCode.InternalServerError, "读取的数据长度与请求范围不匹配")
                                 return@post
                             }
+                            LogKit.d("共享读取范围成功: bytes=${data.size}, resolvedPath=${fileSimpleInfo.path}")
                             // 加密后的 Protobuf 字节数组响应
                             call.respondProtobuf(data)
                         } else {
@@ -576,13 +577,27 @@ fun Route.shareRoutes(): KoinComponent {
             parentFile: FileSimpleInfo,
             accessPermission: Pair<Boolean, Any>
         ): FileSimpleInfo {
+            val normalizedRelativePath = if (relativePath.startsWith("/")) relativePath else "/$relativePath"
+
+            // 对 content:// 单文件共享做专门处理，避免把 URI 误拼接成 ".../文件名"
+            if (parentFile.path.startsWith("content://") && !parentFile.isDirectory) {
+                if (normalizedRelativePath != "/${parentFile.name}") {
+                    throw EmptyDataException()
+                }
+                val fileInfo = FileUtils.getFile(parentFile.path).getOrNull() ?: throw EmptyDataException()
+                if (!accessPermission.first && fileInfo.isHidden) {
+                    throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+                }
+                return fileInfo
+            }
+
             // 检查文件是否隐藏
-            val absolutePath = "${parentFile.path.replaceLast("/${parentFile.name}", "")}$relativePath"
+            val absolutePath = "${parentFile.path.replaceLast("/${parentFile.name}", "")}$normalizedRelativePath"
             val fileInfo =
                 FileUtils.getFile(absolutePath).getOrNull() ?: throw EmptyDataException()
             if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
 
-            val pathSegments = relativePath.parsePath()
+            val pathSegments = normalizedRelativePath.parsePath()
 
             if (pathSegments.indices.any { index ->
                     val intermediatePathToCheck = parentFile.path.replaceLast(
@@ -596,6 +611,17 @@ fun Route.shareRoutes(): KoinComponent {
             }
 
             return fileInfo
+        }
+
+        private suspend fun ApplicationCall.respondReadBytesFailure(error: Exception) {
+            val status = when (error) {
+                is AuthorityException -> HttpStatusCode.Forbidden
+                is EmptyDataException -> HttpStatusCode.NotFound
+                is ParameterErrorException -> HttpStatusCode.BadRequest
+                else -> HttpStatusCode.InternalServerError
+            }
+            val message = error.message ?: "读取文件失败"
+            respond(status, message)
         }
         private fun ApplicationCall.buildShareTokenFingerprint(): ShareTokenFingerprint {
             val clientIp = request.headers["X-Forwarded-For"]?.split(",")?.firstOrNull()?.trim()

@@ -11,6 +11,7 @@ import app.filemanager.androidContext
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.shizuku.ShizukuManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -137,20 +138,7 @@ actual object FileUtils {
     actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
         if (path.startsWith("content://")) {
             return runCatching {
-                val context = androidContext()
-                val uri = path.toUri()
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    if (start > 0) {
-                        input.skip(start)
-                    }
-                    val length = (end - start).coerceAtLeast(0).toInt()
-                    if (length == 0) {
-                        return@use byteArrayOf()
-                    }
-                    val buffer = ByteArray(length)
-                    val read = input.read(buffer)
-                    if (read <= 0) byteArrayOf() else buffer.copyOf(read)
-                } ?: throw IllegalStateException("无法读取分享文件")
+                readContentUriRange(path, start, end)
             }.fold(
                 onSuccess = { item ->  Result.success(item) },
                 onFailure = { item ->  Result.failure(item) }
@@ -160,6 +148,51 @@ actual object FileUtils {
             primary = { localReadFileRange(path, start, end) },
             fallback = { client -> remoteReadFileRange(client, path, start, end) }
         )
+    }
+
+    private fun readContentUriRange(path: String, start: Long, end: Long): ByteArray {
+        val context = androidContext()
+        val uri = path.toUri()
+        val safeStart = start.coerceAtLeast(0L)
+        val expectedSize = (end - safeStart).coerceAtLeast(0L)
+        if (expectedSize == 0L) return byteArrayOf()
+        if (expectedSize > MAX_LENGTH.toLong()) {
+            throw IllegalArgumentException("读取范围超过单块限制: $MAX_LENGTH")
+        }
+
+        val dataByFileDescriptor = runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+                    input.channel.position(safeStart)
+                    input.readRangeBytes(0L, expectedSize)
+                }
+            }
+        }.onFailure { error ->
+            LogKit.w("内容Uri 文件描述符读取失败，回退流读取: $path, ${error.message}")
+        }.getOrNull()
+
+        if (dataByFileDescriptor != null) {
+            return dataByFileDescriptor
+        }
+
+        val dataByAssetDescriptor = runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                afd.createInputStream().use { input ->
+                    input.channel.position(safeStart)
+                    input.readRangeBytes(0L, expectedSize)
+                }
+            }
+        }.onFailure { error ->
+            LogKit.w("内容Uri 资源描述符读取失败，回退流读取: $path, ${error.message}")
+        }.getOrNull()
+
+        if (dataByAssetDescriptor != null) {
+            return dataByAssetDescriptor
+        }
+
+        return context.contentResolver.openInputStream(uri)?.use { input ->
+            input.readRangeBytes(start, end)
+        } ?: throw IllegalStateException("无法读取分享文件")
     }
 
     actual fun readFileChunks(

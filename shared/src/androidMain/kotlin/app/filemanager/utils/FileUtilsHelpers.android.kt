@@ -5,15 +5,16 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.exception.AuthorityException
 import app.filemanager.extensions.toFileSimpleInfo
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.shizuku.ShizukuFileServiceClient
 import app.filemanager.shizuku.ShizukuManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.io.File
 import java.io.FileInputStream
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
-import kotlin.math.min
 
 fun localGetFileInfo(path: String): Result<FileInfo> {
     val file = File(path)
@@ -120,6 +121,45 @@ fun localReadFile(path: String): Result<ByteArray> = try {
     Result.failure(Exception(e.message))
 }
 
+private fun InputStream.skipExactly(offset: Long): Long {
+    var remaining = offset.coerceAtLeast(0L)
+    while (remaining > 0) {
+        val skipped = skip(remaining)
+        if (skipped > 0) {
+            remaining -= skipped
+            continue
+        }
+        // 某些流在 skip 返回 0 时仍有数据可读，回退为单字节读取推进位置
+        if (read() == -1) break
+        remaining--
+    }
+    return offset - remaining
+}
+
+fun InputStream.readRangeBytes(start: Long, end: Long): ByteArray {
+    val safeStart = start.coerceAtLeast(0L)
+    val rangeSize = (end - safeStart).coerceAtLeast(0L)
+    if (rangeSize == 0L) return byteArrayOf()
+    if (rangeSize > MAX_LENGTH.toLong()) {
+        throw IllegalArgumentException("读取范围超过单块限制: $MAX_LENGTH")
+    }
+
+    val skipped = skipExactly(safeStart)
+    if (skipped < safeStart) {
+        return byteArrayOf()
+    }
+
+    val expectedSize = rangeSize.toInt()
+    val buffer = ByteArray(expectedSize)
+    var totalRead = 0
+    while (totalRead < expectedSize) {
+        val read = read(buffer, totalRead, expectedSize - totalRead)
+        if (read <= 0) break
+        totalRead += read
+    }
+    return if (totalRead == expectedSize) buffer else buffer.copyOf(totalRead)
+}
+
 fun localReadFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
     return try {
         val file = File(path)
@@ -132,10 +172,7 @@ fun localReadFileRange(path: String, start: Long, end: Long): Result<ByteArray> 
                     Result.failure(Exception("无效的范围"))
                 } else {
                     FileInputStream(file).use { input ->
-                        if (start > 0) input.skip(start)
-                        val buffer = ByteArray((end - start).toInt())
-                        val bytesRead = input.read(buffer)
-                        Result.success(buffer.copyOf(bytesRead))
+                        Result.success(input.readRangeBytes(start, end))
                     }
                 }
             }
@@ -297,12 +334,8 @@ fun remoteReadFileRange(
 ): Result<ByteArray> = client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { descriptor ->
     descriptor.use { item ->
         ParcelFileDescriptor.AutoCloseInputStream(item).use { input ->
-            val length = end - start
-            if (length < 0) throw IllegalArgumentException("无效的范围")
-            if (start > 0) input.skip(start)
-            val buffer = ByteArray(min(length, Int.MAX_VALUE.toLong()).toInt())
-            val bytesRead = input.read(buffer)
-            if (bytesRead < 0) byteArrayOf() else buffer.copyOf(bytesRead)
+            if (end < start) throw IllegalArgumentException("无效的范围")
+            input.readRangeBytes(start, end)
         }
     }
 }

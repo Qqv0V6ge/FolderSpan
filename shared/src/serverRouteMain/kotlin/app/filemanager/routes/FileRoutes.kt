@@ -226,10 +226,9 @@ fun Route.fileRoutes(): KoinComponent {
 
                         if (readResult.isSuccess) {
                             val data = readResult.getOrNull() ?: byteArrayOf()
-                            // 额外检查返回的数据大小是否合理
-                            if (data.size > requestSize.toInt()) {
-                                LogKit.w("读取范围失败：响应长度超出请求范围")
-                                call.respond(HttpStatusCode.InternalServerError, "读取的数据超出请求范围")
+                            if (data.size.toLong() != requestSize) {
+                                LogKit.w("读取范围失败：响应长度不匹配，expect=$requestSize, actual=${data.size}")
+                                call.respond(HttpStatusCode.InternalServerError, "读取的数据长度与请求范围不匹配")
                                 return@post
                             }
                             // 加密后的 Protobuf 字节数组响应

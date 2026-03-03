@@ -167,6 +167,15 @@ class FileRouteClient(
 
             val bytes = response.body<ByteArray>()
             val data: ByteArray = CryptoProtoBuf.decode(bytes)
+            val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
+            if (expectedSize > HttpRouteClientManager.MAX_LENGTH.toLong()) {
+                throw Exception("读取范围超过单块限制: ${HttpRouteClientManager.MAX_LENGTH}")
+            }
+            if (data.size != expectedSize.toInt()) {
+                throw Exception(
+                    "读取分片长度不匹配: expect=$expectedSize, actual=${data.size}, path=$path, range=$startOffset-$endOffset"
+                )
+            }
             LogKit.d("读取范围成功: bytes=${data.size}")
             Result.success(data)
             } catch (e: Exception) {
