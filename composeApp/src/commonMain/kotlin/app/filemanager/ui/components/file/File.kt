@@ -167,18 +167,18 @@ fun FileGridCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onToggleSelect, modifier = Modifier.size(44.dp)) {
+                IconButton(onClick = onToggleSelect, modifier = Modifier.size(52.dp)) {
                     when {
                         isSelectionMode -> {
                             Icon(
                                 imageVector = if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                                 contentDescription = if (isSelected) "取消选择" else "选择文件",
-                                modifier = Modifier.size(30.dp),
+                                modifier = Modifier.size(34.dp),
                                 tint = headlineColor
                             )
                         }
 
-                        else -> FileIcon(file, modifier = Modifier.size(30.dp))
+                        else -> FileIcon(file, modifier = Modifier.size(34.dp))
                     }
                 }
                 Spacer(Modifier.weight(1f))

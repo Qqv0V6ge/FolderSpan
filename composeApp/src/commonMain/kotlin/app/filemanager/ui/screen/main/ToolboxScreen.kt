@@ -63,7 +63,7 @@ class ToolboxScreen : Screen {
             }
         ) { paddingValues ->
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 88.dp),
+                columns = GridCells.Adaptive(minSize = 108.dp),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
