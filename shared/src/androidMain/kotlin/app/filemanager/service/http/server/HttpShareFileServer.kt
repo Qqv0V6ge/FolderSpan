@@ -10,11 +10,20 @@ import io.ktor.server.cio.*
 import io.ktor.server.engine.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import java.net.InetSocketAddress
+import java.net.ServerSocket
 import androidx.core.net.toUri
 
 /**
@@ -25,6 +34,8 @@ import androidx.core.net.toUri
  */
 actual class HttpShareFileServer private actual constructor(fileShareState: FileShareState) :
     HttpShareFileServerCommon(fileShareState) {
+    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var serverStartJob: Job? = null
 
     /**
      * 单例实现，确保整个应用中只有一个HTTP共享服务器实例
@@ -45,7 +56,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
          */
         actual fun getInstance(fileShareState: FileShareState): HttpShareFileServer {
             return instance ?: synchronized(this) {
-                instance ?: HttpShareFileServer(fileShareState).also { item ->  instance = item }
+                instance ?: HttpShareFileServer(fileShareState).also { item -> instance = item }
             }
         }
     }
@@ -56,23 +67,56 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
      * @param port 服务器监听端口，默认为12040
      */
     actual override fun start(port: Int) {
+        if (serverStartJob?.isActive == true || isRunning()) {
+            LogKit.d("HttpShareFileServer 已在运行，跳过重复启动")
+            fileShareState.updateHttpServerRunning(true)
+            return
+        }
+
         try {
+            ensurePortAvailable(port)
             LogKit.i("启动 HttpShareFileServer，端口: $port")
-            server = embeddedServer(
+            val engine = embeddedServer(
                 CIO, // 使用CIO引擎，适合Android平台
                 applicationEnvironment {
                     log = LoggerFactory.getLogger("ktor.application")
                 },
                 { envConfig(port) },
                 module = { configureFileSharing() },
-            ).start(wait = false) // 非阻塞启动
-            LogKit.i("HttpShareFileServer 启动成功，端口: $port")
+            )
+            server = engine
+            fileShareState.updateHttpServerRunning(true)
+            serverStartJob = serverScope.launch {
+                try {
+                    engine.start(wait = true)
+                } catch (_: CancellationException) {
+                    // stop() 触发协程取消属于正常流程
+                } catch (error: Throwable) {
+                    val message = error.toServerStartFailureMessage(port)
+                    if (error.isPortInUseError()) {
+                        LogKit.w("HttpShareFileServer 运行失败: $message")
+                    } else {
+                        LogKit.e("HttpShareFileServer 运行失败: $message", error)
+                    }
+                    if (server === engine) {
+                        server = null
+                    }
+                    fileShareState.updateHttpServerRunning(false)
+                    notifyServerStartFailure("简易分享服务", port, error)
+                }
+            }
+            LogKit.i("HttpShareFileServer 启动请求已提交，端口: $port")
         } catch (e: Exception) {
-            LogKit.e("启动 HttpShareFileServer 失败: ${e.message}", e)
+            val message = e.toServerStartFailureMessage(port)
+            if (e.isPortInUseError()) {
+                LogKit.w("启动 HttpShareFileServer 失败: $message")
+            } else {
+                LogKit.e("启动 HttpShareFileServer 失败: $message", e)
+            }
             server = null
-            throw e
-        } finally {
-            fileShareState.updateHttpServerRunning(isRunning())
+            serverStartJob = null
+            fileShareState.updateHttpServerRunning(false)
+            notifyServerStartFailure("简易分享服务", port, e)
         }
     }
 
@@ -87,9 +131,15 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                 server?.stop(500, 1000) // 优雅关闭，等待500ms，最长1000ms
             } catch (e: Exception) {
                 e.printStackTrace()
+            }
+            try {
+                serverStartJob?.cancelAndJoin()
+            } catch (e: Exception) {
+                LogKit.w("取消 HttpShareFileServer 协程失败: ${e.message}", e)
             } finally {
+                serverStartJob = null
                 server = null
-                fileShareState.updateHttpServerRunning(isRunning())
+                fileShareState.updateHttpServerRunning(false)
             }
         }
     }
@@ -269,6 +319,23 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     private fun ApplicationEngine.Configuration.envConfig(port: Int) {
         connector {
             this.port = port
+        }
+    }
+
+    private fun ensurePortAvailable(port: Int) {
+        if (isPortAvailable(port)) return
+        throw IllegalStateException("Address already in use: $port")
+    }
+
+    private fun isPortAvailable(port: Int): Boolean {
+        return try {
+            ServerSocket().use { socket ->
+                socket.reuseAddress = false
+                socket.bind(InetSocketAddress(port))
+            }
+            true
+        } catch (_: IOException) {
+            false
         }
     }
 

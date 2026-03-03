@@ -20,6 +20,8 @@ import app.filemanager.extensions.randomString
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
+import app.filemanager.service.http.server.isPortInUseError
+import app.filemanager.service.http.server.notifyServerStartFailure
 import app.filemanager.service.http.server.toServerStartFailureMessage
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.theme.Typography
@@ -65,7 +67,12 @@ fun FileShareLinkCard(
             httpShareFileServer.start(port)
         }.onFailure { throwable ->
             val message = throwable.toServerStartFailureMessage(port)
-            LogKit.e("启动简易分享服务失败: $message", throwable)
+            if (throwable.isPortInUseError()) {
+                LogKit.w("启动简易分享服务失败: $message")
+            } else {
+                LogKit.e("启动简易分享服务失败: $message", throwable)
+            }
+            notifyServerStartFailure("简易分享服务", port, throwable)
             onShowMessage(message)
         }
     }

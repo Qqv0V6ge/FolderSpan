@@ -9,31 +9,56 @@ import io.ktor.server.application.*
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.*
 import io.ktor.server.routing.*
-import io.ktor.utils.io.errors.PosixException
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.alloc
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
+import kotlinx.cinterop.sizeOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.ExperimentalSerializationApi
+import platform.posix.AF_INET
+import platform.posix.IPPROTO_TCP
+import platform.posix.SOCK_STREAM
+import platform.posix.bind
+import platform.posix.close
+import platform.posix.sockaddr
+import platform.posix.sockaddr_in
+import platform.posix.socket
+
+private var fileShareServiceStartingOrRunning = false
 
 @OptIn(ExperimentalSerializationApi::class)
 actual suspend fun startFileShareService() {
-    // 初始化设置
-    val settings = createSettings()
-    SettingsUtils.init(settings)
-
-    // 检查文件共享是否启用
-    if (!SettingsUtils.fileShare.isEnabled()) {
-        LogKit.i("文件共享服务已禁用，跳过启动")
+    if (fileShareServiceStartingOrRunning) {
+        LogKit.i("文件共享服务已在运行，跳过重复启动 (iOS)")
         return
     }
+    fileShareServiceStartingOrRunning = true
 
-    // 从设置读取端口号
-    val basePort = SettingsUtils.fileShare.getPort()
-    var port = basePort
+    try {
+        // 初始化设置
+        val settings = createSettings()
+        SettingsUtils.init(settings)
 
-    repeat(PORT_RETRY_COUNT) { attempt ->
+        // 检查文件共享是否启用
+        if (!SettingsUtils.fileShare.isEnabled()) {
+            LogKit.i("文件共享服务已禁用，跳过启动")
+            return
+        }
+
+        // 从设置读取端口号
+        val port = SettingsUtils.fileShare.getPort()
+        if (!isPortAvailable(port)) {
+            val error = IllegalStateException("Address already in use: $port")
+            val message = error.toServerStartFailureMessage(port)
+            LogKit.w("文件共享服务未启动 (iOS): $message")
+            notifyServerStartFailure("文件共享服务", port, error)
+            return
+        }
+
         try {
-            if (port != basePort) {
-                settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, port)
-            }
             LogKit.i("启动文件共享服务 (CIO) 端口 $port")
             embeddedServer(CIO, port) {
                 installCORS()
@@ -49,35 +74,47 @@ actual suspend fun startFileShareService() {
             }.start(wait = true)
             return
         } catch (e: CancellationException) {
-            if (port != basePort) {
-                settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, basePort)
-            }
             LogKit.i("文件共享服务已取消")
             throw e
         } catch (e: Throwable) {
-            if (isAddressInUse(e) && attempt < PORT_RETRY_COUNT - 1) {
-                LogKit.w("端口 $port 已被占用，尝试端口 ${port + 1}")
-                port += 1
-                return@repeat
+            val message = e.toServerStartFailureMessage(port)
+            if (e.isPortInUseError()) {
+                LogKit.w("文件共享服务启动失败 (iOS): $message")
+            } else {
+                LogKit.e("文件共享服务启动失败 (iOS): $message", e)
             }
-            if (port != basePort) {
-                settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, basePort)
-            }
-            LogKit.e("文件共享服务启动失败 (iOS): ${e.message}", e)
+            notifyServerStartFailure("文件共享服务", port, e)
             return
         }
+    } finally {
+        fileShareServiceStartingOrRunning = false
     }
 }
 
-private const val PORT_RETRY_COUNT = 5
-
-private fun isAddressInUse(error: Throwable): Boolean {
-    var current: Throwable? = error
-    while (current != null) {
-        if (current is PosixException.AddressAlreadyInUseException) {
-            return true
+@OptIn(ExperimentalForeignApi::class)
+private fun isPortAvailable(port: Int): Boolean {
+    val socketFd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
+    if (socketFd < 0) return false
+    return try {
+        memScoped {
+            val address = alloc<sockaddr_in>()
+            address.sin_len = sizeOf<sockaddr_in>().convert()
+            address.sin_family = AF_INET.convert()
+            address.sin_port = port.toNetworkOrderPort()
+            address.sin_addr.s_addr = 0u
+            bind(
+                socketFd,
+                address.ptr.reinterpret<sockaddr>(),
+                sizeOf<sockaddr_in>().convert()
+            ) == 0
         }
-        current = current.cause
+    } finally {
+        close(socketFd)
     }
-    return false
+}
+
+private fun Int.toNetworkOrderPort(): UShort {
+    val value = this and 0xFFFF
+    val networkOrder = ((value and 0xFF) shl 8) or ((value ushr 8) and 0xFF)
+    return networkOrder.toUShort()
 }

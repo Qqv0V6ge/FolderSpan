@@ -13,7 +13,7 @@ class HttpServerStartErrorTest {
 
         val result = error.toServerStartFailureMessage(1204)
 
-        assertEquals("端口 1204 已被占用，请在设置中更换端口后重试。", result)
+        assertEquals("端口 1204 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。", result)
     }
 
     @Test
