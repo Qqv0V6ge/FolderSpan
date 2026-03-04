@@ -1,5 +1,10 @@
 package app.filemanager.ui.screen.main
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.DrawerState
@@ -34,25 +39,23 @@ fun MainScreen(screenType: WindowSizeClass) {
                     DrawerValue.Closed
                 },
                 confirmStateChange = { item ->
-                    if (onboardingDrawer) {
-                        false
-                    } else {
-                        mainState.updateExpandDrawer(item == DrawerValue.Open)
-                        true
-                    }
+                    mainState.updateExpandDrawer(item == DrawerValue.Open)
+                    item == DrawerValue.Open
                 },
             ),
             drawerContent = {
-                if (!onboardingDrawer) {
-                    AppDrawer()
-                }
+                AppDrawer()
             },
         ) {
             HomeNavigator()
         }
     } else {
         Row(Modifier.background(colorScheme.background)) {
-            if (screenType != WindowSizeClass.Compact && expandDrawer && !onboardingDrawer) {
+            AnimatedVisibility(
+                visible = expandDrawer && !onboardingDrawer,
+                enter = expandHorizontally() + fadeIn(),
+                exit = shrinkHorizontally() + fadeOut(),
+            ) {
                 AppDrawer()
             }
             HomeNavigator()
