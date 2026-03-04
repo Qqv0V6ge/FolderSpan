@@ -42,10 +42,12 @@ class TaskResultScreen(
         val currentTask = remember(revision) { taskState.tasks.firstOrNull { item ->  item.key == task.key } }
         val displayTask = currentTask ?: task
 
-        // 搜索框用于输入目录
-        var searchText by remember { mutableStateOf("") }
-        // 搜索框启用正则
-        var useRegex by remember { mutableStateOf(false) }
+        // 搜索输入草稿
+        var searchInputText by remember { mutableStateOf("") }
+        var useRegexInput by remember { mutableStateOf(false) }
+        // 已应用搜索条件（仅点击搜索按钮后更新）
+        var appliedSearchText by remember { mutableStateOf("") }
+        var appliedUseRegex by remember { mutableStateOf(false) }
 
         // 预设错误类型示例，可根据项目实际情况进行调整
         val errorTypes = displayTask.result.values.toSet()
@@ -53,25 +55,32 @@ class TaskResultScreen(
         // 多选 Chips 用到的状态
         var selectedErrorTypes by remember { mutableStateOf(setOf<String>()) }
 
-        val searchRegex = remember(searchText, useRegex) {
-            if (!useRegex || searchText.isEmpty()) {
+        val inputSearchRegex = remember(searchInputText, useRegexInput) {
+            if (!useRegexInput || searchInputText.isEmpty()) {
                 null
             } else {
-                runCatching { Regex(searchText, RegexOption.IGNORE_CASE) }.getOrNull()
+                runCatching { Regex(searchInputText, RegexOption.IGNORE_CASE) }.getOrNull()
             }
         }
-        val searchErrorText = if (useRegex && searchText.isNotEmpty() && searchRegex == null) {
+        val searchErrorText = if (useRegexInput && searchInputText.isNotEmpty() && inputSearchRegex == null) {
             "正则表达式错误"
         } else {
             ""
+        }
+        val appliedSearchRegex = remember(appliedSearchText, appliedUseRegex) {
+            if (!appliedUseRegex || appliedSearchText.isEmpty()) {
+                null
+            } else {
+                runCatching { Regex(appliedSearchText, RegexOption.IGNORE_CASE) }.getOrNull()
+            }
         }
 
         // 按照输入和多选过滤
         val filteredResults = displayTask.result.filter { (dir, errorType) ->
             val matchesSearch = when {
-                searchText.isEmpty() -> true
-                useRegex -> searchRegex?.containsMatchIn(dir) ?: false
-                else -> dir.contains(searchText, ignoreCase = true)
+                appliedSearchText.isEmpty() -> true
+                appliedUseRegex -> appliedSearchRegex?.containsMatchIn(dir) ?: false
+                else -> dir.contains(appliedSearchText, ignoreCase = true)
             }
             // 判断目录名是否匹配搜索框中的文本
             matchesSearch &&
@@ -107,27 +116,43 @@ class TaskResultScreen(
             ) {
                 // 过滤功能区域
                 TextField(
-                    value = searchText,
-                    isError = searchText.isNotEmpty() && searchErrorText.isNotEmpty(),
+                    value = searchInputText,
+                    isError = searchInputText.isNotEmpty() && searchErrorText.isNotEmpty(),
                     singleLine = true,
-                    onValueChange = { newText -> searchText = newText },
+                    onValueChange = { newText -> searchInputText = newText },
                     label = { Text("搜索目录") },
                     leadingIcon = {
-                        IconButton(onClick = { useRegex = !useRegex }) {
+                        IconButton(onClick = { useRegexInput = !useRegexInput }) {
                             Icon(
-                                if (useRegex) Icons.Default.Code else Icons.Default.CodeOff,
+                                if (useRegexInput) Icons.Default.Code else Icons.Default.CodeOff,
                                 contentDescription = "启用正则",
                             )
                         }
                     },
                     trailingIcon = {
-                        IconButton(onClick = { searchText = "" }) {
+                        IconButton(onClick = { searchInputText = "" }) {
                             Icon(Icons.Default.Close, contentDescription = "清除")
                         }
                     },
                     supportingText = { Text(searchErrorText) },
                     modifier = Modifier.fillMaxWidth()
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = {
+                            if (useRegexInput && searchInputText.isNotEmpty() && inputSearchRegex == null) {
+                                return@Button
+                            }
+                            appliedSearchText = searchInputText
+                            appliedUseRegex = useRegexInput
+                        }
+                    ) {
+                        Text("搜索")
+                    }
+                }
                 // 多选 Chips：用于选择错误类型
                 Row(
                     modifier = Modifier
@@ -185,8 +210,8 @@ class TaskResultScreen(
                         Row {
                             HighlightedText(
                                 text = dir,
-                                keyword = searchText,
-                                useRegex = useRegex,
+                                keyword = appliedSearchText,
+                                useRegex = appliedUseRegex,
                                 modifier = Modifier.weight(1f),
                             )
                             Text(text = error)

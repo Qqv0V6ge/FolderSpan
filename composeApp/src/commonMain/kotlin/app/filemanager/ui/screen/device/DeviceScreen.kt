@@ -84,6 +84,7 @@ class DeviceScreen : Screen {
         // 搜索相关状态
         var showSearchDialog by remember { mutableStateOf(false) } // 是否显示搜索对话框
         var searchQuery by remember { mutableStateOf("") } // 搜索查询字符串
+        var searchDraft by remember { mutableStateOf("") } // 搜索输入草稿
 
         // 设备列表和编辑相关状态
         var devices by remember { mutableStateOf(emptyList<DbDevice>()) } // 当前显示的设备列表
@@ -247,9 +248,10 @@ class DeviceScreen : Screen {
         if (showSearchDialog) {
             SearchDialog(
                 title = "搜索设备",
-                query = searchQuery,
-                onQueryChange = { item ->  searchQuery = item },
+                query = searchDraft,
+                onQueryChange = { item -> searchDraft = item },
                 onConfirm = {
+                    searchQuery = searchDraft.trim()
                     scope.launch { refreshDevices() }
                     showSearchDialog = false
                 },
@@ -257,8 +259,7 @@ class DeviceScreen : Screen {
                 confirmText = "搜索",
                 dismissText = "取消",
                 label = "输入设备名称",
-                onClear = { searchQuery = "" },
-                syncQueryOnShow = true
+                onClear = { searchDraft = "" }
             )
         }
 
@@ -277,6 +278,7 @@ class DeviceScreen : Screen {
                         IconToggleButton(
                             checked = searchQuery.isNotBlank(),
                             onCheckedChange = {
+                                searchDraft = searchQuery
                                 showSearchDialog = true
                             }
                         ) {

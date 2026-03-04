@@ -43,8 +43,8 @@ fun SearchDialog(
     clearIcon: ImageVector = Icons.Default.Clear,
     focusOnShow: Boolean = true,
     syncQueryOnShow: Boolean = false,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.Search),
-    keyboardActions: KeyboardActions = KeyboardActions(onSearch = { onConfirm() })
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default.copy(imeAction = ImeAction.None),
+    keyboardActions: KeyboardActions = KeyboardActions.Default
 ) {
     val focusRequester = remember { FocusRequester() }
 

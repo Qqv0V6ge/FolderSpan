@@ -100,6 +100,7 @@ object SyncManageScreen : Screen {
 
         var filterDialogOpen by remember { mutableStateOf(false) }
         var filterQuery by remember { mutableStateOf("") }
+        var filterQueryDraft by remember { mutableStateOf("") }
         var filterByName by remember { mutableStateOf(true) }
         var filterByPath by remember { mutableStateOf(true) }
         var enabledFilter by remember { mutableStateOf(SyncEnabledFilter.All) }
@@ -263,14 +264,20 @@ object SyncManageScreen : Screen {
                     actions = {
                         if (!selectionMode) {
                             if (hasActiveFilter) {
-                                FilledTonalIconButton(onClick = { filterDialogOpen = true }) {
+                                FilledTonalIconButton(onClick = {
+                                    filterQueryDraft = filterQuery
+                                    filterDialogOpen = true
+                                }) {
                                     Icon(
                                         Icons.Default.Search,
                                         contentDescription = "搜索与筛选同步任务，当前${activeFilterCount}个条件"
                                     )
                                 }
                             } else {
-                                IconButton(onClick = { filterDialogOpen = true }) {
+                                IconButton(onClick = {
+                                    filterQueryDraft = filterQuery
+                                    filterDialogOpen = true
+                                }) {
                                     Icon(Icons.Default.Search, contentDescription = "搜索与筛选同步任务")
                                 }
                             }
@@ -441,8 +448,8 @@ object SyncManageScreen : Screen {
             SyncFilterSheet(
                 sheetState = filterSheetState,
                 activeFilterCount = activeFilterCount,
-                filterQuery = filterQuery,
-                onFilterQueryChange = { filterQuery = it },
+                filterQuery = filterQueryDraft,
+                onFilterQueryChange = { filterQueryDraft = it },
                 filterByName = filterByName,
                 onFilterByNameChange = { value ->
                     if (value || filterByPath) {
@@ -469,10 +476,14 @@ object SyncManageScreen : Screen {
                 onSortOptionChange = { sortOption = it },
                 sortDirection = sortDirection,
                 onSortDirectionChange = { sortDirection = it },
-                onApply = { filterDialogOpen = false },
+                onApply = {
+                    filterQuery = filterQueryDraft.trim()
+                    filterDialogOpen = false
+                },
                 onDismissRequest = { filterDialogOpen = false },
                 onReset = {
                     filterQuery = ""
+                    filterQueryDraft = ""
                     filterByName = true
                     filterByPath = true
                     enabledFilter = SyncEnabledFilter.All

@@ -309,6 +309,7 @@ fun FileFilterButtons(
     val isSearchActive by fileFilterState.isSearchText.collectAsState()
 
     var showSearchDialog by remember { mutableStateOf(false) }
+    var searchDraft by remember { mutableStateOf("") }
     var isSortModified by remember(sortFilledResetKey) { mutableStateOf(false) }
 
     Row {
@@ -361,14 +362,20 @@ fun FileFilterButtons(
             }
 
             if (isSearchChecked) {
-                FilledIconButton(onClick = { showSearchDialog = true }) {
+                FilledIconButton(onClick = {
+                    searchDraft = searchText
+                    showSearchDialog = true
+                }) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "搜索"
                     )
                 }
             } else {
-                IconButton(onClick = { showSearchDialog = true }) {
+                IconButton(onClick = {
+                    searchDraft = searchText
+                    showSearchDialog = true
+                }) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "搜索"
@@ -392,10 +399,10 @@ fun FileFilterButtons(
     if (showSearchDialog) {
         SearchDialog(
             title = "搜索文件",
-            query = searchText,
-            onQueryChange = fileFilterState::updateSearchText,
+            query = searchDraft,
+            onQueryChange = { item -> searchDraft = item },
             onConfirm = {
-                val trimmed = searchText.trim()
+                val trimmed = searchDraft.trim()
                 fileFilterState.updateSearchText(trimmed)
                 fileFilterState.updateSearch(trimmed.isNotEmpty())
                 showSearchDialog = false
@@ -406,11 +413,12 @@ fun FileFilterButtons(
             onDismissButtonClick = {
                 fileFilterState.updateSearchText("")
                 fileFilterState.updateSearch(false)
+                searchDraft = ""
                 showSearchDialog = false
             },
             label = "输入搜索关键词",
             leadingIcon = null,
-            onClear = { fileFilterState.updateSearchText("") }
+            onClear = { searchDraft = "" }
         )
     }
 }

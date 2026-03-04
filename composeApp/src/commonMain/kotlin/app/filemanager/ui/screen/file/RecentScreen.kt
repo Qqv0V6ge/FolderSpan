@@ -102,12 +102,14 @@ class RecentScreen : Screen {
         var entryTypeFilter by rememberSaveable { mutableStateOf(EntryTypeFilter.All) }
         var timeFilter by rememberSaveable { mutableStateOf(RecentTimeFilter.All) }
         var searchText by rememberSaveable { mutableStateOf("") }
+        var searchDraft by rememberSaveable { mutableStateOf("") }
 
         fun resetFilter() {
             selectedProtocols.clear()
             entryTypeFilter = EntryTypeFilter.All
             timeFilter = RecentTimeFilter.All
             searchText = ""
+            searchDraft = ""
         }
 
         fun matchesEntryType(recent: FileRecent): Boolean {
@@ -388,14 +390,20 @@ class RecentScreen : Screen {
                             }
                         } else {
                             if (hasActiveFilter) {
-                                FilledTonalIconButton(onClick = { showFilterSheet = true }) {
+                                FilledTonalIconButton(onClick = {
+                                    searchDraft = searchText
+                                    showFilterSheet = true
+                                }) {
                                     Icon(
                                         Icons.Default.Search,
                                         contentDescription = "搜索与筛选，当前${activeFilterCount}个条件"
                                     )
                                 }
                             } else {
-                                IconButton(onClick = { showFilterSheet = true }) {
+                                IconButton(onClick = {
+                                    searchDraft = searchText
+                                    showFilterSheet = true
+                                }) {
                                     Icon(Icons.Default.Search, contentDescription = "搜索与筛选")
                                 }
                             }
@@ -475,11 +483,14 @@ class RecentScreen : Screen {
                 ) {
                     FilterSheetFrame(
                         activeFilterCount = activeFilterCount,
-                        searchQuery = searchText,
-                        onSearchQueryChange = { value -> searchText = value },
+                        searchQuery = searchDraft,
+                        onSearchQueryChange = { value -> searchDraft = value },
                         searchPlaceholder = "搜索名称或路径",
                         onReset = { resetFilter() },
-                        onApply = { showFilterSheet = false }
+                        onApply = {
+                            searchText = searchDraft.trim()
+                            showFilterSheet = false
+                        }
                     ) {
                         FilterSectionCard(
                             title = "协议",

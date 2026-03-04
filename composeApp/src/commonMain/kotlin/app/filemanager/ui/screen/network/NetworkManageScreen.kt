@@ -58,6 +58,7 @@ class NetworkManageScreen : Screen {
         var selectedEntryIds by remember { mutableStateOf(setOf<Long>()) }
         var filterDialogOpen by remember { mutableStateOf(false) }
         var filterQuery by remember { mutableStateOf("") }
+        var filterQueryDraft by remember { mutableStateOf("") }
         var filterByName by remember { mutableStateOf(true) }
         var filterByHost by remember { mutableStateOf(true) }
         var protocolFilter by remember {
@@ -181,7 +182,10 @@ class NetworkManageScreen : Screen {
                     },
                     actions = {
                         if (!selectionMode) {
-                            IconButton(onClick = { filterDialogOpen = true }) {
+                            IconButton(onClick = {
+                                filterQueryDraft = filterQuery
+                                filterDialogOpen = true
+                            }) {
                                 Icon(Icons.Default.Search, contentDescription = "搜索")
                             }
                             Box {
@@ -427,17 +431,22 @@ class NetworkManageScreen : Screen {
         if (filterDialogOpen) {
             NetworkFilterSheet(
                 sheetState = filterSheetState,
-                filterQuery = filterQuery,
-                onFilterQueryChange = { filterQuery = it },
+                filterQuery = filterQueryDraft,
+                onFilterQueryChange = { filterQueryDraft = it },
                 filterByName = filterByName,
                 onFilterByNameChange = { filterByName = it },
                 filterByHost = filterByHost,
                 onFilterByHostChange = { filterByHost = it },
                 protocolFilter = protocolFilter,
                 onProtocolFilterChange = { updateProtocolFilter(it) },
+                onApply = {
+                    filterQuery = filterQueryDraft.trim()
+                    filterDialogOpen = false
+                },
                 onDismissRequest = { filterDialogOpen = false },
                 onReset = {
                     filterQuery = ""
+                    filterQueryDraft = ""
                     filterByName = true
                     filterByHost = true
                     updateProtocolFilter(NetworkProtocolFilter.All)
@@ -751,6 +760,7 @@ private fun NetworkFilterSheet(
     onFilterByHostChange: (Boolean) -> Unit,
     protocolFilter: NetworkProtocolFilter,
     onProtocolFilterChange: (NetworkProtocolFilter) -> Unit,
+    onApply: () -> Unit,
     onDismissRequest: () -> Unit,
     onReset: () -> Unit
 ) {
@@ -834,7 +844,11 @@ private fun NetworkFilterSheet(
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 TextButton(onClick = onDismissRequest) {
-                    Text("关闭")
+                    Text("取消")
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(onClick = onApply) {
+                    Text("搜索")
                 }
             }
         }

@@ -69,6 +69,7 @@ class FavoriteScreen : Screen {
         val networkState = koinInject<NetworkState>()
 
         var searchText by rememberSaveable { mutableStateOf("") }
+        var searchDraft by rememberSaveable { mutableStateOf("") }
         var showAddDialog by remember { mutableStateOf(false) }
         var showFilterSheet by remember { mutableStateOf(false) }
         var isSelectionMode by remember { mutableStateOf(false) }
@@ -84,6 +85,7 @@ class FavoriteScreen : Screen {
             entryTypeFilter = EntryTypeFilter.All
             pinFilter = FavoritePinFilter.All
             searchText = ""
+            searchDraft = ""
         }
 
         fun matchesEntryType(favorite: FileFavorite): Boolean {
@@ -407,14 +409,20 @@ class FavoriteScreen : Screen {
                             }
                         } else {
                             if (hasActiveFilter) {
-                                FilledTonalIconButton(onClick = { showFilterSheet = true }) {
+                                FilledTonalIconButton(onClick = {
+                                    searchDraft = searchText
+                                    showFilterSheet = true
+                                }) {
                                     Icon(
                                         Icons.Default.Search,
                                         contentDescription = "搜索与筛选收藏，当前${activeFilterCount}个条件"
                                     )
                                 }
                             } else {
-                                IconButton(onClick = { showFilterSheet = true }) {
+                                IconButton(onClick = {
+                                    searchDraft = searchText
+                                    showFilterSheet = true
+                                }) {
                                     Icon(Icons.Default.Search, contentDescription = "搜索与筛选收藏")
                                 }
                             }
@@ -472,11 +480,14 @@ class FavoriteScreen : Screen {
                 ) {
                     FilterSheetFrame(
                         activeFilterCount = activeFilterCount,
-                        searchQuery = searchText,
-                        onSearchQueryChange = { value -> searchText = value },
+                        searchQuery = searchDraft,
+                        onSearchQueryChange = { value -> searchDraft = value },
                         searchPlaceholder = "搜索名称或路径",
                         onReset = { resetFilter() },
-                        onApply = { showFilterSheet = false }
+                        onApply = {
+                            searchText = searchDraft.trim()
+                            showFilterSheet = false
+                        }
                     ) {
                         FilterSectionCard(
                             title = "协议",

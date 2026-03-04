@@ -52,6 +52,7 @@ class DeviceRoleScreen : Screen {
         val snackbarHostState = remember { SnackbarHostState() }
         var showSearchDialog by remember { mutableStateOf(false) }
         var searchText by remember { mutableStateOf("") }
+        var searchDraft by remember { mutableStateOf("") }
 
         val filteredRoles by remember {
             derivedStateOf {
@@ -78,7 +79,10 @@ class DeviceRoleScreen : Screen {
                         }
                     },
                     actions = {
-                        IconButton(onClick = { showSearchDialog = true }) {
+                        IconButton(onClick = {
+                            searchDraft = searchText
+                            showSearchDialog = true
+                        }) {
                             Icon(Icons.Filled.Search, contentDescription = null)
                         }
                     }
@@ -137,18 +141,22 @@ class DeviceRoleScreen : Screen {
             if (showSearchDialog) {
                 SearchDialog(
                     title = "搜索角色",
-                    query = searchText,
-                    onQueryChange = { item ->  searchText = item },
-                    onConfirm = { showSearchDialog = false },
+                    query = searchDraft,
+                    onQueryChange = { item -> searchDraft = item },
+                    onConfirm = {
+                        searchText = searchDraft.trim()
+                        showSearchDialog = false
+                    },
                     onDismissRequest = { showSearchDialog = false },
-                    confirmText = "完成",
+                    confirmText = "搜索",
                     dismissText = "重置",
                     onDismissButtonClick = {
                         searchText = ""
+                        searchDraft = ""
                         showSearchDialog = false
                     },
                     label = "角色名或备注",
-                    onClear = { searchText = "" }
+                    onClear = { searchDraft = "" }
                 )
             }
         }

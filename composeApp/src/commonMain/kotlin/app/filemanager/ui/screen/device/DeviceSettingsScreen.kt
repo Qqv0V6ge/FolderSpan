@@ -60,6 +60,7 @@ class DeviceSettingsScreen() : Screen {
         val scope = rememberCoroutineScope()
 
         var showSearchDialog by remember { mutableStateOf(false) }
+        var searchDraft by remember { mutableStateOf("") }
         val category by deviceSettingsState.category.collectAsState()
         val deviceName by deviceSettingsState.deviceName.collectAsState()
         var updateDevice by remember { mutableStateOf<Pair<Int, DeviceJoinDeviceRole>?>(null) }
@@ -81,6 +82,7 @@ class DeviceSettingsScreen() : Screen {
                     },
                     actions = {
                         IconButton({
+                            searchDraft = deviceName
                             showSearchDialog = true
                         }) {
                             Icon(Icons.Default.Search, null)
@@ -156,18 +158,22 @@ class DeviceSettingsScreen() : Screen {
             if (showSearchDialog) {
                 SearchDialog(
                     title = "搜索设备",
-                    query = deviceName,
-                    onQueryChange = deviceSettingsState::updateDeviceName,
-                    onConfirm = { showSearchDialog = false },
+                    query = searchDraft,
+                    onQueryChange = { item -> searchDraft = item },
+                    onConfirm = {
+                        deviceSettingsState.updateDeviceName(searchDraft.trim())
+                        showSearchDialog = false
+                    },
                     onDismissRequest = { showSearchDialog = false },
-                    confirmText = "完成",
+                    confirmText = "搜索",
                     dismissText = "重置",
                     onDismissButtonClick = {
                         deviceSettingsState.updateDeviceName("")
+                        searchDraft = ""
                         showSearchDialog = false
                     },
                     label = "设备名",
-                    onClear = { deviceSettingsState.updateDeviceName("") }
+                    onClear = { searchDraft = "" }
                 )
             }
 

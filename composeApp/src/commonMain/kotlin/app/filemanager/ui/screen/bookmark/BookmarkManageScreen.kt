@@ -53,6 +53,7 @@ class BookmarkManageScreen : Screen {
         var showAddDialog by rememberSaveable { mutableStateOf(false) }
         var editing by remember { mutableStateOf<DrawerBookmark?>(null) }
         var searchText by rememberSaveable { mutableStateOf("") }
+        var searchDraft by rememberSaveable { mutableStateOf("") }
         var selectedType by rememberSaveable { mutableStateOf<DrawerBookmarkType?>(null) }
         var showFilters by rememberSaveable { mutableStateOf(false) }
         var showBatchDeleteDialog by remember { mutableStateOf(false) }
@@ -186,7 +187,10 @@ class BookmarkManageScreen : Screen {
                                 Icon(Icons.Default.Delete, contentDescription = "批量删除书签")
                             }
                         } else if (!isSortMode) {
-                            IconButton(onClick = { showFilters = true }) {
+                            IconButton(onClick = {
+                                searchDraft = searchText
+                                showFilters = true
+                            }) {
                                 Icon(Icons.Default.Search, contentDescription = "筛选书签")
                             }
                         }
@@ -301,8 +305,8 @@ class BookmarkManageScreen : Screen {
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     TextField(
-                        value = searchText,
-                        onValueChange = { item ->  searchText = item },
+                        value = searchDraft,
+                        onValueChange = { item -> searchDraft = item },
                         label = { Text("搜索书签") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -327,6 +331,7 @@ class BookmarkManageScreen : Screen {
                         TextButton(
                             onClick = {
                                 searchText = ""
+                                searchDraft = ""
                                 selectedType = null
                                 selectedIds.clear()
                             },
@@ -334,8 +339,11 @@ class BookmarkManageScreen : Screen {
                         ) {
                             Text("重置")
                         }
-                        TextButton(onClick = { showFilters = false }) {
-                            Text("完成")
+                        TextButton(onClick = {
+                            searchText = searchDraft.trim()
+                            showFilters = false
+                        }) {
+                            Text("搜索")
                         }
                     }
                 }
