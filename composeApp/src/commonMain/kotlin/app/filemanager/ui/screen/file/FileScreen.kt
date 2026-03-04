@@ -205,6 +205,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     when (showSnackbar) {
                         SnackbarResult.Dismissed -> {}
                         SnackbarResult.ActionPerformed -> {
+                            homeState.clearCheckedFiles()
                             fileState.deleteFile(
                                 Task(
                                     taskType = TaskType.Delete,

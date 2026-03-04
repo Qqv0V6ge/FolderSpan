@@ -459,6 +459,7 @@ object HomeScreen : Screen {
                             )) {
                                 SnackbarResult.Dismissed -> {}
                                 SnackbarResult.ActionPerformed -> {
+                                    homeState.clearCheckedFiles()
                                     for (item in paths) {
                                         fileState.deleteFile(
                                             Task(
