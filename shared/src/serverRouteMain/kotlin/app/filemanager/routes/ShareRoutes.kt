@@ -18,7 +18,7 @@ import app.filemanager.extensions.randomString
 import app.filemanager.extensions.replaceLast
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.http.WebSocketResultMapListFileSimpleInfo
+import app.filemanager.service.http.ShareResultMapListFileSimpleInfo
 import app.filemanager.plugins.ProtobufRequest
 import app.filemanager.plugins.getAuthToken
 import app.filemanager.plugins.receiveProtobuf
@@ -80,7 +80,7 @@ fun Route.shareRoutes(): KoinComponent {
                             )
                         } catch (e: Exception) {
                             call.respondProtobuf(
-                                Result.failure<WebSocketResultMapListFileSimpleInfo>(e).toSerializableResult()
+                                Result.failure<ShareResultMapListFileSimpleInfo>(e).toSerializableResult()
                             )
                             return@post
                         }
@@ -124,7 +124,7 @@ fun Route.shareRoutes(): KoinComponent {
                                 request.path,
                                 fileSimpleInfoList.find { item ->  request.path.indexOf("/${item.name}") == 0 }
                                     ?: return@post call.respondProtobuf(
-                                        Result.failure<WebSocketResultMapListFileSimpleInfo>(
+                                        Result.failure<ShareResultMapListFileSimpleInfo>(
                                             EmptyDataException()
                                         ).toSerializableResult()
                                     ),
@@ -132,7 +132,7 @@ fun Route.shareRoutes(): KoinComponent {
                             )
                         } catch (e: Exception) {
                             return@post call.respondProtobuf(
-                                Result.failure<WebSocketResultMapListFileSimpleInfo>(e).toSerializableResult()
+                                Result.failure<ShareResultMapListFileSimpleInfo>(e).toSerializableResult()
                             )
                         }
 
@@ -140,7 +140,7 @@ fun Route.shareRoutes(): KoinComponent {
                         if (fileAndFolder.isFailure) {
                             val exceptionOrNull = fileAndFolder.exceptionOrNull() ?: EmptyDataException()
                             return@post call.respondProtobuf(
-                                Result.failure<WebSocketResultMapListFileSimpleInfo>(exceptionOrNull)
+                                Result.failure<ShareResultMapListFileSimpleInfo>(exceptionOrNull)
                                     .toSerializableResult()
                             )
                         }
@@ -196,7 +196,7 @@ fun Route.shareRoutes(): KoinComponent {
                             )
                         } catch (e: Exception) {
                             return@post call.respondProtobuf(
-                                Result.failure<WebSocketResultMapListFileSimpleInfo>(e).toSerializableResult()
+                                Result.failure<ShareResultMapListFileSimpleInfo>(e).toSerializableResult()
                             )
                         }
 
@@ -206,7 +206,7 @@ fun Route.shareRoutes(): KoinComponent {
                         val rootFileSimpleInfo = fileSimpleInfoList.find { item ->  request.path.indexOf("/${item.name}") == 0 }
                         if (rootFileSimpleInfo == null) {
                             return@post call.respondProtobuf(
-                                Result.failure<WebSocketResultMapListFileSimpleInfo>(EmptyDataException())
+                                Result.failure<ShareResultMapListFileSimpleInfo>(EmptyDataException())
                                     .toSerializableResult()
                             )
                         }
@@ -218,7 +218,7 @@ fun Route.shareRoutes(): KoinComponent {
                                 validatePathAndCheckHiddenFileAccess(request.path, rootFileSimpleInfo, validationResult)
                         } catch (e: Exception) {
                             return@post call.respondProtobuf(
-                                Result.failure<WebSocketResultMapListFileSimpleInfo>(e).toSerializableResult()
+                                Result.failure<ShareResultMapListFileSimpleInfo>(e).toSerializableResult()
                             )
                         }
 

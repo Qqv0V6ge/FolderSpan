@@ -40,13 +40,4 @@ object HtmlTemplates {
         message: String = "当前设备的访问请求已被拒绝。",
         assets: PageAssets = PageAssets()
     ): HTML.() -> Unit = TemplateFactory.requestRejectedTemplate.render(message, assets)
-
-    /**
-     * WebSocket 连接页面
-     */
-    fun webSocketPage(
-        assets: PageAssets = PageAssets(),
-        clientDeviceId: String? = null,
-        clientDeviceName: String? = null
-    ): HTML.() -> Unit = TemplateFactory.webSocketTemplate.render(assets, clientDeviceId, clientDeviceName)
 }

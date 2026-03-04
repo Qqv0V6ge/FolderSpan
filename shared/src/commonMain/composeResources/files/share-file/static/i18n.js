@@ -76,35 +76,6 @@
       decryptFailedShort: "密钥错误或数据损坏",
       localNotSupported: "本机已启用加密，但当前浏览器不支持加密"
     },
-    ws: {
-      beforeUnload: "离开页面将断开连接",
-      status: {
-        connecting: {
-          title: "连接中",
-          hint: "正在建立连接"
-        },
-        reconnecting: {
-          title: "重新连接中",
-          hint: "正在尝试恢复连接"
-        },
-        disconnected: {
-          title: "连接已断开",
-          hint: "将在数秒后尝试重新连接"
-        },
-        error: {
-          title: "连接出错",
-          hint: "正在准备重新连接"
-        },
-        closed: {
-          title: "连接已断开",
-          hint: "将在 5 秒后尝试重新连接"
-        }
-      },
-      sidebar: {
-        open: "打开设备列表",
-        close: "关闭设备列表"
-      }
-    },
     download: {
       startFile: function(name) {
         return "开始下载：" + name;

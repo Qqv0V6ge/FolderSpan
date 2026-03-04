@@ -57,7 +57,7 @@ private fun buildCsp(allowInlineScript: Boolean): String {
         "font-src 'self'",
         "style-src 'self' 'unsafe-inline'",
         scriptSrc,
-        "connect-src 'self' ws: wss:",
+        "connect-src 'self'",
         "worker-src 'self' blob:",
         "child-src 'self' blob:"
     ).joinToString("; ")

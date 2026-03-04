@@ -4,7 +4,7 @@
 以及 `serverRouteMain` 下的 `app.filemanager.routes`。
 
 ## 目录与职责
-- `client/`：HTTP/WebSocket 客户端、连接复用与请求封装（优先复用 `HttpClientFactory`）。
+- `client/`：HTTP 客户端、连接复用与请求封装（优先复用 `HttpClientFactory`）。
 - `routes/`（`serverRouteMain/kotlin/app/filemanager/routes`）：Ktor 路由与处理器。
 - `plugins/`：Ktor 插件（鉴权、协议校验、压缩等）。
 - `templates/`：HTTP 返回的 HTML 模板/片段。

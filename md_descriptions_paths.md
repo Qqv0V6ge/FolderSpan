@@ -9,7 +9,7 @@
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
-- service/http / AGENTS 指南：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md
+- service/http / AGENTS 指南（HTTP 客户端与路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md
 - ui/screen/network/form / 网络表单：composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/network/form/README.md
 - ui / UI Agents 概览：composeApp/src/commonMain/kotlin/app/filemanager/ui/AGENTS.md
 - ui/components / 组件规范：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/README.md
