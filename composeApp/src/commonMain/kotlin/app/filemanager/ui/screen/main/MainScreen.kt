@@ -26,21 +26,16 @@ fun MainScreen(screenType: WindowSizeClass) {
     val mainState = koinInject<MainState>()
     val expandDrawer by mainState.isExpandDrawer.collectAsState()
     val onboardingDrawer by mainState.isOnboardingGuideDrawer.collectAsState()
+    val shouldOpenDrawer = expandDrawer && !onboardingDrawer
 
     // 小屏
     if (screenType == WindowSizeClass.Compact) {
         ModalNavigationDrawer(
             drawerState = DrawerState(
-                if (onboardingDrawer) {
-                    DrawerValue.Closed
-                } else if (expandDrawer) {
-                    DrawerValue.Open
-                } else {
-                    DrawerValue.Closed
-                },
+                if (shouldOpenDrawer) DrawerValue.Open else DrawerValue.Closed,
                 confirmStateChange = { item ->
                     mainState.updateExpandDrawer(item == DrawerValue.Open)
-                    item == DrawerValue.Open
+                    true
                 },
             ),
             drawerContent = {
@@ -52,7 +47,7 @@ fun MainScreen(screenType: WindowSizeClass) {
     } else {
         Row(Modifier.background(colorScheme.background)) {
             AnimatedVisibility(
-                visible = expandDrawer && !onboardingDrawer,
+                visible = shouldOpenDrawer,
                 enter = expandHorizontally() + fadeIn(),
                 exit = shrinkHorizontally() + fadeOut(),
             ) {
