@@ -150,6 +150,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     FileFilterButtons(
         fileAndFolder = displayEntries,
+        sortFilledResetKey = path,
         onHideFileToggle = {
             userOverrideHideFile = true
             autoShowHiddenApplied = false
@@ -299,6 +300,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 @Composable
 fun FileFilterButtons(
     fileAndFolder: List<FileSimpleInfo>,
+    sortFilledResetKey: String = "",
     onHideFileToggle: (Boolean) -> Unit = {}
 ) {
     val fileFilterState = koinInject<FileFilterState>()
@@ -307,6 +309,7 @@ fun FileFilterButtons(
     val isSearchActive by fileFilterState.isSearchText.collectAsState()
 
     var showSearchDialog by remember { mutableStateOf(false) }
+    var isSortModified by remember(sortFilledResetKey) { mutableStateOf(false) }
 
     Row {
         FileFilterButtonGroup(
@@ -327,34 +330,61 @@ fun FileFilterButtons(
 
         Row(Modifier.padding(end = 6.dp)) {
             val isHideFile by fileFilterState.isHideFile.collectAsState()
+            val isSearchChecked = isSearchActive && searchText.isNotEmpty()
 
-            IconButton(
-                onClick = {
-                    val newValue = !isHideFile
-                    fileFilterState.updateHideFile(newValue)
-                    onHideFileToggle(newValue)
+            if (isHideFile) {
+                FilledIconButton(
+                    onClick = {
+                        val newValue = !isHideFile
+                        fileFilterState.updateHideFile(newValue)
+                        onHideFileToggle(newValue)
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Visibility,
+                        contentDescription = "显示隐藏文件"
+                    )
                 }
-            ) {
-                Icon(
-                    imageVector = if (isHideFile) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                    contentDescription = if (isHideFile) "显示隐藏文件" else "隐藏文件",
-                    tint = if (isHideFile) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            } else {
+                IconButton(
+                    onClick = {
+                        val newValue = !isHideFile
+                        fileFilterState.updateHideFile(newValue)
+                        onHideFileToggle(newValue)
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.VisibilityOff,
+                        contentDescription = "隐藏文件"
+                    )
+                }
             }
 
-            IconToggleButton(
-                checked = isSearchActive && searchText.isNotEmpty(),
-                onCheckedChange = { showSearchDialog = true }
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "搜索"
-                )
+            if (isSearchChecked) {
+                FilledIconButton(onClick = { showSearchDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "搜索"
+                    )
+                }
+            } else {
+                IconButton(onClick = { showSearchDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "搜索"
+                    )
+                }
             }
 
             SortButton(
                 sortType = fileFilterSortType,
-                onUpdateSort = fileFilterState::updateSortType
+                onUpdateSort = { nextSort ->
+                    if (nextSort != fileFilterSortType) {
+                        isSortModified = true
+                    }
+                    fileFilterState.updateSortType(nextSort)
+                },
+                isFilled = isSortModified
             )
         }
     }

@@ -34,12 +34,22 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
  * @param onUpdateSort 当排序类型发生变化时触发的回调函数。
  */
 @Composable
-fun SortButton(sortType: FileFilterSort, onUpdateSort: (FileFilterSort) -> Unit) {
+fun SortButton(
+    sortType: FileFilterSort,
+    onUpdateSort: (FileFilterSort) -> Unit,
+    isFilled: Boolean = false
+) {
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
-        IconButton({ expanded = true }) {
-            Icon(Icons.AutoMirrored.Default.Sort, null)
+        if (isFilled) {
+            FilledIconButton({ expanded = true }) {
+                Icon(Icons.AutoMirrored.Default.Sort, null)
+            }
+        } else {
+            IconButton({ expanded = true }) {
+                Icon(Icons.AutoMirrored.Default.Sort, null)
+            }
         }
         DropdownMenu(
             expanded = expanded,
