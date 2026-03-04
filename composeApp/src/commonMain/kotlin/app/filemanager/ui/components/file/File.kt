@@ -149,9 +149,6 @@ fun FileGridCard(
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = {
-                    if (!isSelected) {
-                        onToggleSelect()
-                    }
                     isMenuExpanded = true
                 }
             ),
