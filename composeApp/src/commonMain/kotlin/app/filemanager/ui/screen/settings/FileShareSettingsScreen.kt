@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.filemanager.crash.exitApp
 import app.filemanager.data.main.Local
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.CryptoKeyDialog
@@ -43,7 +44,7 @@ class FileShareSettingsScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
         val roleState = koinInject<DeviceRoleState>()
-        val snackbarHostState = SnackbarHostState()
+        val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
 
         val fileShareEnabled by settingsState.fileShareEnabled.collectAsState()
@@ -95,7 +96,7 @@ class FileShareSettingsScreen : Screen {
                     .padding(padding)
             ) {
                 // 启用文件共享开关
-                item {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
                         headlineContent = { Text("启用文件共享") },
                         supportingContent = { Text("开启后可通过网络访问设备文件") },
@@ -125,7 +126,7 @@ class FileShareSettingsScreen : Screen {
                 }
 
                 // 端口设置
-                item {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     ListItem(
                         headlineContent = { Text("服务端口") },
                         supportingContent = { Text("当前端口: $fileSharePort") },
@@ -330,23 +331,24 @@ class FileShareSettingsScreen : Screen {
                     when {
                         text.isBlank() -> Pair(true, "端口号不能为空")
                         port == null -> Pair(true, "请输入有效的端口号")
-                        port !in 10240..65535 -> Pair(true, "端口号范围: 10240-65535")
+                        port !in 1024..65535 -> Pair(true, "端口号范围: 1024-65535")
                         else -> Pair(false, "")
                     }
                 }
             ) { text ->
                 showEditPortDialog.value = false
                 val port = text.toIntOrNull()
-                if (port != null && port in 10240..65535) {
+                if (port != null && port in 1024..65535) {
                     scope.launch {
+                        settingsState.setFileSharePort(port)
                         val result = snackbarHostState.showSnackbar(
-                            message = "端口设置需要重启应用才能生效",
-                            actionLabel = "确定",
+                            message = "端口已更新，是否立即关闭应用？",
+                            actionLabel = "关闭",
                             withDismissAction = true,
                             duration = SnackbarDuration.Long
                         )
                         if (result == SnackbarResult.ActionPerformed) {
-                            settingsState.setFileSharePort(port)
+                            exitApp()
                         }
                     }
                 }
