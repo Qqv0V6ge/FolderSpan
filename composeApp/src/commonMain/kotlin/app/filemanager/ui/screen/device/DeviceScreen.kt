@@ -18,6 +18,8 @@ import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
+import app.filemanager.ui.components.dialog.DeleteDeviceDialog
+import app.filemanager.ui.components.dialog.DeviceEditDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -372,99 +374,4 @@ class DeviceScreen : Screen {
         )
     }
 
-    /**
-     * 显示一个设备编辑对话框，允许用户编辑设备的名称。
-     *
-     * @param selectedDevice 当前选中的设备实例。
-     * @param editedName 当前被编辑的设备名称。
-     * @param onEditedNameChange 当设备名称发生修改时的回调。
-     * @param onDismiss 当对话框被关闭时的回调。
-     * @param onConfirm 当用户确认修改时的回调，传递修改后的设备实例。
-     */
-    @Composable
-    private fun DeviceEditDialog(
-        selectedDevice: DbDevice,
-        editedName: String,
-        onEditedNameChange: (String) -> Unit,
-        onDismiss: () -> Unit,
-        onConfirm: (DbDevice) -> Unit
-    ) {
-        var isNameError by remember { mutableStateOf(editedName.isBlank()) }
-
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("编辑设备名称") },
-            text = {
-                TextField(
-                    value = editedName,
-                    onValueChange = { item ->
-                        onEditedNameChange(item)
-                        isNameError = item.isBlank()
-                    },
-                    label = { Text("设备名称") },
-                    singleLine = true,
-                    isError = isNameError,
-                    supportingText = {
-                        if (isNameError) {
-                            Text("设备名称不能为空")
-                        }
-                    },
-                    trailingIcon = {
-                        if (editedName.isNotEmpty()) {
-                            IconButton(onClick = { onEditedNameChange("") }) {
-                                Icon(
-                                    imageVector = Icons.Default.Clear,
-                                    contentDescription = "清空"
-                                )
-                            }
-                        }
-                    }
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = editedName.isNotEmpty() && selectedDevice.name != editedName,
-                    onClick = { onConfirm(selectedDevice) }
-                ) {
-                    Text("确定")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("取消")
-                }
-            }
-        )
-    }
-
-    /**
-     * 删除设备确认对话框
-     * 显示删除确认对话框，确保用户确认删除操作
-     * 
-     * @param selectedDevice 要删除的设备
-     * @param onConfirm 确认删除回调
-     * @param onDismiss 取消删除回调
-     */
-    @Composable
-    private fun DeleteDeviceDialog(
-        selectedDevice: DbDevice,
-        onConfirm: () -> Unit,
-        onDismiss: () -> Unit
-    ) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("确认删除") },
-            text = { Text("确定要删除设备 \"${selectedDevice.name}\" 吗？") },
-            confirmButton = {
-                TextButton(onClick = onConfirm) {
-                    Text("删除")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("取消")
-                }
-            }
-        )
-    }
 }

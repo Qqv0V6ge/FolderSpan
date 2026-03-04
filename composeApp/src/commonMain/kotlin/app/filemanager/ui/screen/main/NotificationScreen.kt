@@ -2,7 +2,6 @@ package app.filemanager.ui.screen.main
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,10 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.file.FileFilterType
-import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.device.DeviceConnectType
-import app.filemanager.data.main.Local
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.pushSafe
 import app.filemanager.extensions.timestampToAdaptiveDateTime
@@ -32,7 +28,8 @@ import app.filemanager.extensions.timestampToLocalDateTime
 import app.filemanager.notification.*
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
-import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.dialog.DeviceRoleSelectionDialog
+import app.filemanager.ui.components.dialog.DeviceShareSavePathDialog
 import app.filemanager.ui.notification.RequestNotificationInfo
 import app.filemanager.ui.notification.toRequestInfo
 import app.filemanager.ui.screen.settings.PermissionSettingsScreen
@@ -42,7 +39,6 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.Notification
 import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.NotificationType
-import app.filemanager.utils.PathUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -434,52 +430,24 @@ class NotificationScreen : Screen {
         }
 
         if (pendingShareAutoApprove != null) {
-            var fileSimpleInfo by remember { mutableStateOf<FileSimpleInfo?>(null) }
             val targetDevice = pendingShareAutoApprove?.socketDevice
-            AlertDialog(
-                title = { Text("请选择要保存的目录") },
-                text = {
-                    FileSelector(
-                        deskType = Local(),
-                        openPath = PathUtils.getHomePath(),
-                        defaultCheckedFiles = fileSimpleInfo?.let { item ->  listOf(item) } ?: emptyList(),
-                        isSingleSelection = true,
-                        fileFilterTypes = arrayOf(FileFilterType.Folder),
-                        onFilesSelected = { item ->
-                            fileSimpleInfo = null
-                            if (item.isNotEmpty()) {
-                                fileSimpleInfo = item.last()
-                            }
-                        }
-                    )
-                },
-                onDismissRequest = {},
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val device = targetDevice ?: return@TextButton
-                            scope.launch {
-                                handleDeviceShareRequest(
-                                    socketDevice = device,
-                                    action = DeviceShareRequestAction.AutoSave,
-                                    database = database,
-                                    deviceState = deviceState,
-                                    savePath = fileSimpleInfo?.path
-                                )
-                                pendingShareAutoApprove = null
-                                navigator.pop()
-                            }
-                        },
-                        enabled = fileSimpleInfo != null
-                    ) {
-                        Text("确认")
+            DeviceShareSavePathDialog(
+                onConfirm = { savePath ->
+                    val device = targetDevice ?: return@DeviceShareSavePathDialog
+                    scope.launch {
+                        handleDeviceShareRequest(
+                            socketDevice = device,
+                            action = DeviceShareRequestAction.AutoSave,
+                            database = database,
+                            deviceState = deviceState,
+                            savePath = savePath
+                        )
+                        pendingShareAutoApprove = null
+                        navigator.pop()
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { pendingShareAutoApprove = null }) {
-                        Text("取消")
-                    }
-                }
+                onCancel = { pendingShareAutoApprove = null },
+                onDismissRequest = {}
             )
         }
 
@@ -487,69 +455,37 @@ class NotificationScreen : Screen {
             val request = pendingRoleRequest!!
             var selectedRoleId by remember(request.socketDevice.id) { mutableStateOf<Long?>(null) }
 
-            AlertDialog(
-                title = { Text("选择设备角色") },
-                text = {
-                    Column {
-                        Text("请为设备 \"${request.socketDevice.name}\" 选择一个角色：")
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        roleState.roles.forEach { role ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selectedRoleId = role.id },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = selectedRoleId == role.id,
-                                    onClick = { selectedRoleId = role.id }
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(role.name)
-                            }
-                        }
+            DeviceRoleSelectionDialog(
+                prompt = "请为设备 \"${request.socketDevice.name}\" 选择一个角色：",
+                roles = roleState.roles,
+                selectedRoleId = selectedRoleId,
+                onRoleSelect = { roleId -> selectedRoleId = roleId },
+                onConfirm = {
+                    val roleId = selectedRoleId ?: return@DeviceRoleSelectionDialog
+                    scope.launch {
+                        handleDeviceConnectRequest(
+                            socketDevice = request.socketDevice,
+                            connectionType = request.connectionType,
+                            database = database,
+                            deviceState = deviceState,
+                            roleId = roleId
+                        )
+                        pendingRoleRequest = null
+                        navigator.pop()
                     }
                 },
-                onDismissRequest = {},
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val roleId = selectedRoleId ?: return@TextButton
-                            scope.launch {
-                                handleDeviceConnectRequest(
-                                    socketDevice = request.socketDevice,
-                                    connectionType = request.connectionType,
-                                    database = database,
-                                    deviceState = deviceState,
-                                    roleId = roleId
-                                )
-                                pendingRoleRequest = null
-                                navigator.pop()
-                            }
-                        },
-                        enabled = selectedRoleId != null
-                    ) {
-                        Text("确认")
-                    }
+                onCancel = {
+                    deviceState.updateConnectionRequest(
+                        deviceId = request.socketDevice.id,
+                        connectionType = DeviceConnectType.REJECTED,
+                        requestedAt = deviceState.connectionRequest[request.socketDevice.id]?.second
+                            ?: kotlin.time.Clock.System.now().toEpochMilliseconds(),
+                        deviceName = request.socketDevice.name
+                    )
+                    pendingRoleRequest = null
+                    navigator.pop()
                 },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            deviceState.updateConnectionRequest(
-                                deviceId = request.socketDevice.id,
-                                connectionType = DeviceConnectType.REJECTED,
-                                requestedAt = deviceState.connectionRequest[request.socketDevice.id]?.second
-                                    ?: kotlin.time.Clock.System.now().toEpochMilliseconds(),
-                                deviceName = request.socketDevice.name
-                            )
-                            pendingRoleRequest = null
-                            navigator.pop()
-                        }
-                    ) {
-                        Text("取消")
-                    }
-                }
+                onDismissRequest = {}
             )
         }
 

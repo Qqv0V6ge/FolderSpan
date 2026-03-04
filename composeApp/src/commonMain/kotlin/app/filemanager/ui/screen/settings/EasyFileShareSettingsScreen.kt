@@ -10,7 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.dialog.EasyFileSharePathSelectorDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.TextFieldDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -388,53 +388,24 @@ class EasyFileShareSettingsScreen : Screen {
             val presetShareFiles = remember(easyFileShareSharePaths) {
                 easyFileShareSharePaths.mapNotNull { item ->  FileUtils.getFile(item).getOrNull() }
             }
-            var selectedFiles by remember(presetShareFiles) { mutableStateOf(presetShareFiles) }
-
-            AlertDialog(
-                onDismissRequest = { showSharePathSelector = false },
-                title = { Text("选择默认分享路径") },
-                text = {
-                    FileSelector(
-                        openPath = PathUtils.getHomePath(),
-                        defaultCheckedFiles = selectedFiles,
-                        onFilesSelected = { files ->
-                            selectedFiles = files
-                        }
-                    )
+            EasyFileSharePathSelectorDialog(
+                openPath = PathUtils.getHomePath(),
+                initialSelectedFiles = presetShareFiles,
+                onConfirm = { selectedFiles ->
+                    settingsState.setEasyFileShareSharePaths(selectedFiles.map { item -> item.path })
+                    showSharePathSelector = false
                 },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            settingsState.setEasyFileShareSharePaths(selectedFiles.map { item ->  item.path })
-                            showSharePathSelector = false
-                        }
-                    ) {
-                        Text("完成")
+                onClear = {
+                    settingsState.setEasyFileShareSharePaths(emptyList())
+                    showSharePathSelector = false
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            message = "默认分享路径已清空",
+                            duration = SnackbarDuration.Short
+                        )
                     }
                 },
-                dismissButton = {
-                    Row {
-                        TextButton(
-                            onClick = {
-                                selectedFiles = emptyList()
-                                settingsState.setEasyFileShareSharePaths(emptyList())
-                                showSharePathSelector = false
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        message = "默认分享路径已清空",
-                                        duration = SnackbarDuration.Short
-                                    )
-                                }
-                            }
-                        ) {
-                            Text("清空")
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = { showSharePathSelector = false }) {
-                            Text("取消")
-                        }
-                    }
-                }
+                onDismiss = { showSharePathSelector = false }
             )
         }
 

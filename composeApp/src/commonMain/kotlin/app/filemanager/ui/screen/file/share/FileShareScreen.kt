@@ -2,7 +2,6 @@ package app.filemanager.ui.screen.file.share
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -11,10 +10,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -42,9 +38,12 @@ import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.file.FileIcon
-import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.buttons.IpsButton
+import app.filemanager.ui.components.dialog.FileShareDeviceLogDialog
+import app.filemanager.ui.components.dialog.FileShareMergeDialog
+import app.filemanager.ui.components.dialog.FileShareQrCodeDialog
+import app.filemanager.ui.components.dialog.FileShareSelectFilesDialog
 import app.filemanager.ui.components.drawer.AppDrawerHeader
 import app.filemanager.ui.components.fileshare.FileShareLinkCard
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -59,7 +58,6 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.seiko.imageloader.model.ImageRequest
-import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.*
 import org.koin.compose.koinInject
 
@@ -844,55 +842,30 @@ object FileShareScreen : Screen {
             }
 
             if (showFileSelector) {
-                AlertDialog(
-                    onDismissRequest = {
+                FileShareSelectFilesDialog(
+                    openPath = PathUtils.getHomePath(),
+                    initialSelection = fileSelectorSelection,
+                    onDismiss = {
                         showFileSelector = false
                         fileSelectorSelection.clear()
                     },
-                    title = { Text("选择分享文件") },
-                    text = {
-                        FileSelector(
-                            openPath = PathUtils.getHomePath(),
-                            defaultCheckedFiles = fileSelectorSelection,
-                            onFilesSelected = { selected ->
-                                fileSelectorSelection.clear()
-                                fileSelectorSelection.addAll(selected)
-                            }
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                val selected = fileSelectorSelection.toList()
-                                if (selected.isNotEmpty()) {
-                                    val existingPaths = fileShareState.files.map { item ->  item.path }.toSet()
-                                    val newFiles = selected.filterNot { item ->  item.path in existingPaths }
+                    onConfirm = { selected ->
+                        if (selected.isNotEmpty()) {
+                            val existingPaths = fileShareState.files.map { item -> item.path }.toSet()
+                            val newFiles = selected.filterNot { item -> item.path in existingPaths }
 
-                                    if (newFiles.isNotEmpty()) {
-                                        fileShareState.files.addAll(newFiles)
-                                        newFiles.forEach { file ->
-                                            if (!fileShareState.checkedFiles.contains(file)) {
-                                                fileShareState.checkedFiles.add(file)
-                                            }
-                                        }
-                                        refreshSelectionState()
+                            if (newFiles.isNotEmpty()) {
+                                fileShareState.files.addAll(newFiles)
+                                newFiles.forEach { file ->
+                                    if (!fileShareState.checkedFiles.contains(file)) {
+                                        fileShareState.checkedFiles.add(file)
                                     }
                                 }
-                                fileSelectorSelection.clear()
-                                showFileSelector = false
-                            },
-                            enabled = fileSelectorSelection.isNotEmpty()
-                        ) {
-                            Text("添加")
+                                refreshSelectionState()
+                            }
                         }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = {
-                            fileSelectorSelection.clear()
-                            showFileSelector = false
-                        }) {
-                            Text("取消")
-                        }
+                        fileSelectorSelection.clear()
+                        showFileSelector = false
                     }
                 )
             }
@@ -901,85 +874,45 @@ object FileShareScreen : Screen {
                 val existingCount = files.size
                 val existingSet = files.toSet()
                 val uniqueIncomingCount = pendingIncomingFiles.orEmpty().count { item ->  !existingSet.contains(item) }
-                AlertDialog(
-                    onDismissRequest = {},
-                    title = { Text("更新分享列表") },
-                    text = {
-                        Column {
-                            Text("检测到新的分享文件。")
-                            Spacer(Modifier.height(8.dp))
-                            Text("当前列表: $existingCount 项")
-                            Text("新选择: $uniqueIncomingCount 项")
-                            Spacer(Modifier.height(8.dp))
-                            Text("请选择如何处理新数据：")
-                            Spacer(Modifier.height(4.dp))
-                            Text("- 替换列表：清空当前分享列表并使用新选择。", style = typography.bodySmall)
-                            Text("- 追加文件：仅追加列表中不存在的文件。", style = typography.bodySmall)
+                FileShareMergeDialog(
+                    existingCount = existingCount,
+                    uniqueIncomingCount = uniqueIncomingCount,
+                    onReplace = {
+                        pendingIncomingFiles?.let { incoming ->
+                            fileShareState.files.apply {
+                                clear()
+                                addAll(incoming)
+                            }
                         }
+                        fileShareState.checkedFiles.clear()
+                        pendingIncomingFiles = null
+                        showFileMergeDialog = false
+                        notifyShareListUpdated()
                     },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            pendingIncomingFiles?.let { incoming ->
-                                fileShareState.files.apply {
-                                    clear()
-                                    addAll(incoming)
-                                }
+                    onAppend = {
+                        val incoming = pendingIncomingFiles.orEmpty()
+                        if (incoming.isNotEmpty()) {
+                            val existing = fileShareState.files.toSet()
+                            val newItems = incoming.filterNot { item -> existing.contains(item) }
+                            if (newItems.isNotEmpty()) {
+                                fileShareState.files.addAll(newItems)
+                                notifyShareListUpdated()
                             }
-                            fileShareState.checkedFiles.clear()
-                            pendingIncomingFiles = null
-                            showFileMergeDialog = false
-                            notifyShareListUpdated()
-                        }) {
-                            Text("替换列表")
                         }
+                        pendingIncomingFiles = null
+                        showFileMergeDialog = false
                     },
-                    dismissButton = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = {
-                                pendingIncomingFiles = null
-                                showFileMergeDialog = false
-                            }) {
-                                Text("取消")
-                            }
-                            TextButton(onClick = {
-                                val incoming = pendingIncomingFiles.orEmpty()
-                                if (incoming.isNotEmpty()) {
-                                    val existing = fileShareState.files.toSet()
-                                    val newItems = incoming.filterNot { item ->  existing.contains(item) }
-                                    if (newItems.isNotEmpty()) {
-                                        fileShareState.files.addAll(newItems)
-                                        notifyShareListUpdated()
-                                    }
-                                }
-                                pendingIncomingFiles = null
-                                showFileMergeDialog = false
-                            }) {
-                                Text("追加文件")
-                            }
-                        }
+                    onCancel = {
+                        pendingIncomingFiles = null
+                        showFileMergeDialog = false
                     }
                 )
             }
 
             if (openQrCodeDialog != null) {
-                AlertDialog(
-                    modifier = Modifier.padding(16.dp),
-                    text = {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Image(
-                                rememberImagePainter(openQrCodeDialog!!.second),
-                                null,
-                                Modifier.size(256.dp)
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            SelectionContainer { Text(openQrCodeDialog!!.first) }
-                        }
-                    },
-                    onDismissRequest = { openQrCodeDialog = null },
-                    confirmButton = {},
-                    dismissButton = {}
+                FileShareQrCodeDialog(
+                    data = openQrCodeDialog!!,
+                    onDismiss = { openQrCodeDialog = null }
                 )
             }
 
@@ -989,38 +922,10 @@ object FileShareScreen : Screen {
                     value = deviceLog?.getAllPaths() ?: emptyList()
                 }
 
-                AlertDialog(
-                    onDismissRequest = { showDeviceLogDialog = false },
-                    title = { Text("访问日志") },
-                    text = {
-                        Column {
-                            Text("设备: ${selectedDeviceForLog!!.name}")
-                            Spacer(Modifier.height(8.dp))
-                            Text("设备ID: ${selectedDeviceForLog!!.id}")
-                            Spacer(Modifier.height(8.dp))
-                            Text("请求路径 (${paths.size}):")
-                            Spacer(Modifier.height(4.dp))
-                            val listState = rememberLazyListState()
-                            LaunchedEffect(paths.size) {
-                                if (paths.isNotEmpty()) {
-                                    listState.scrollToItemAfterFrame(paths.size - 1)
-                                }
-                            }
-                            LazyColumn(
-                                state = listState,
-                                modifier = Modifier.heightIn(max = 200.dp)
-                            ) {
-                                itemsIndexed(paths) { index, path ->
-                                    Text("${index + 1} | $path", style = typography.bodySmall)
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { showDeviceLogDialog = false }) {
-                            Text("确定")
-                        }
-                    }
+                FileShareDeviceLogDialog(
+                    device = selectedDeviceForLog!!,
+                    paths = paths,
+                    onDismiss = { showDeviceLogDialog = false }
                 )
             }
         }

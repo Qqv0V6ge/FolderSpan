@@ -29,8 +29,8 @@ import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.ui.components.filter.FilterOptionChip
 import app.filemanager.ui.components.filter.FilterSectionCard
 import app.filemanager.ui.components.filter.FilterSheetFrame
+import app.filemanager.ui.components.dialog.FavoritePickerDialog
 import app.filemanager.ui.components.file.FileFavoriteCard
-import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -587,42 +587,4 @@ class FavoriteScreen : Screen {
         }
     }
 
-    @Composable
-    private fun FavoritePickerDialog(
-        deskType: DiskBase,
-        openPath: String,
-        onDismiss: () -> Unit,
-        onConfirm: (List<FileSimpleInfo>) -> Unit
-    ) {
-        val selectedFiles = remember { mutableStateListOf<FileSimpleInfo>() }
-
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("选择收藏项") },
-            text = {
-                FileSelector(
-                    deskType = deskType,
-                    openPath = openPath,
-                    defaultCheckedFiles = selectedFiles,
-                    onFilesSelected = { files ->
-                        selectedFiles.clear()
-                        selectedFiles.addAll(files)
-                    }
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { onConfirm(selectedFiles.toList()) },
-                    enabled = selectedFiles.isNotEmpty()
-                ) {
-                    Text("添加")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("取消")
-                }
-            }
-        )
-    }
 }

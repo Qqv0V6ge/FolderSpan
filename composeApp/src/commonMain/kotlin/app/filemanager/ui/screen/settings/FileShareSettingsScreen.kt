@@ -1,8 +1,6 @@
 package app.filemanager.ui.screen.settings
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.Local
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.dialog.CryptoKeyDialog
+import app.filemanager.ui.components.dialog.DeviceRoleSelectionDialog
 import app.filemanager.ui.components.dialog.TextFieldDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.components.dialog.PathSelectorDialog
@@ -32,90 +32,6 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-
-@Composable
-private fun CryptoKeyDialog(
-    initText: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
-) {
-    var text by remember { mutableStateOf(initText) }
-    var isError by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
-
-    // 验证函数
-    fun validate(input: String): Pair<Boolean, String> {
-        return when {
-            input.isBlank() -> Pair(true, "密钥不能为空")
-            input.length < 8 -> Pair(true, "密钥长度至少8位")
-            else -> Pair(false, "")
-        }
-    }
-
-    // 生成随机字符串函数，默认为AES-256（32位）
-    fun generateRandomKey(length: Int = 32): String {
-        val charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-        return (1..length)
-            .map { charset.random() }
-            .joinToString("")
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("修改加密密钥") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { newText ->
-                        text = newText
-                        val (error, message) = validate(newText)
-                        isError = error
-                        errorMessage = message
-                    },
-                    label = { Text("密钥") },
-                    isError = isError,
-                    supportingText = if (isError) {
-                        { Text(errorMessage, color = MaterialTheme.colorScheme.error) }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // 生成随机密钥按钮
-                Button(
-                    onClick = {
-                        text = generateRandomKey(32)
-                        val (error, message) = validate(text)
-                        isError = error
-                        errorMessage = message
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    Text("生成随机密钥")
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    if (!isError) {
-                        onConfirm(text)
-                    }
-                },
-                enabled = !isError && text.isNotBlank()
-            ) {
-                Text("确定")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消")
-            }
-        }
-    )
-}
 
 /**
  * 设置 -> 文件共享（二级页面）
@@ -466,51 +382,19 @@ class FileShareSettingsScreen : Screen {
             var selectedRoleId by remember(fileShareAutoAuthorizeRoleId, roleState.roles.size) {
                 mutableStateOf(initialRoleId)
             }
-            AlertDialog(
-                title = { Text("选择设备角色") },
-                text = {
-                    Column {
-                        Text("请选择自动授权设备连接时使用的角色：")
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        roleState.roles.forEach { role ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { selectedRoleId = role.id },
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                RadioButton(
-                                    selected = selectedRoleId == role.id,
-                                    onClick = { selectedRoleId = role.id }
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(role.name)
-                            }
-                        }
-                        if (roleState.roles.isEmpty()) {
-                            Text("暂无可用角色，请先到设备角色页面添加角色")
-                        }
-                    }
+            DeviceRoleSelectionDialog(
+                prompt = "请选择自动授权设备连接时使用的角色：",
+                roles = roleState.roles,
+                selectedRoleId = selectedRoleId,
+                onRoleSelect = { roleId -> selectedRoleId = roleId },
+                onConfirm = {
+                    val roleId = selectedRoleId ?: return@DeviceRoleSelectionDialog
+                    settingsState.setFileShareAutoAuthorizeRoleId(roleId)
+                    showAutoAuthorizeRoleDialog = false
                 },
+                onCancel = { showAutoAuthorizeRoleDialog = false },
                 onDismissRequest = {},
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val roleId = selectedRoleId ?: return@TextButton
-                            settingsState.setFileShareAutoAuthorizeRoleId(roleId)
-                            showAutoAuthorizeRoleDialog = false
-                        },
-                        enabled = selectedRoleId != null
-                    ) {
-                        Text("确认")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showAutoAuthorizeRoleDialog = false }) {
-                        Text("取消")
-                    }
-                }
+                emptyHint = "暂无可用角色，请先到设备角色页面添加角色"
             )
         }
 

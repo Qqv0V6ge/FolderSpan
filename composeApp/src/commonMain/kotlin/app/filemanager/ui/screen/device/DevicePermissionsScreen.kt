@@ -16,18 +16,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.file.FileFilterType
 import app.filemanager.db.DevicePermission
 import app.filemanager.exception.EmptyDataException
-import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.dialog.DevicePermissionEditDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DevicePermissionState
 import app.filemanager.ui.state.main.MainState
-import app.filemanager.utils.FileUtils
-import app.filemanager.utils.PathUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -267,118 +264,4 @@ class DevicePermissionScreen : Screen {
         }
     }
 
-    @Composable
-    fun DevicePermissionEditDialog(
-        initialPermission: DevicePermission?,
-        onDismiss: () -> Unit,
-        onSave: (String, String?) -> Unit
-    ) {
-        var path by remember { mutableStateOf(initialPermission?.path ?: PathUtils.getHomePath()) }
-        var comment by remember { mutableStateOf(initialPermission?.comment ?: "") }
-        var showFileSelector by remember { mutableStateOf(false) }
-        var selectedPath by remember { mutableStateOf(initialPermission?.path ?: "") }
-
-        AlertDialog(
-            onDismissRequest = { onDismiss() },
-            title = {
-                Text(if (initialPermission == null) "新增权限" else "编辑权限")
-            },
-            text = {
-                Column {
-                    // 设备路径
-                    TextField(
-                        value = path,
-                        onValueChange = { item ->  path = item },
-                        singleLine = true,
-                        label = { Text("路径") },
-                        isError = path.isEmpty(),
-                        leadingIcon = {
-                            IconButton({ showFileSelector = true }) {
-                                Icon(Icons.Default.FolderOpen, null)
-                            }
-                        },
-                        trailingIcon = {
-                            if (path.isNotEmpty()) {
-                                IconButton({ path = "" }) {
-                                    Icon(Icons.Default.Close, null)
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                    )
-
-                    // 备注 (comment)
-                    TextField(
-                        value = comment,
-                        onValueChange = { item ->  comment = item },
-                        label = { Text("备注") },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        singleLine = false,
-                        trailingIcon = {
-                            if (comment.isNotEmpty()) {
-                                IconButton({ comment = "" }) {
-                                    Icon(Icons.Default.Close, null)
-                                }
-                            }
-                        },
-                        maxLines = 3
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onSave(path, comment.ifEmpty { null })
-                        onDismiss()
-                    },
-                    enabled = path.isNotEmpty(),
-                ) {
-                    Text("保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("取消")
-                }
-            }
-        )
-
-        if (showFileSelector) {
-            AlertDialog(
-                onDismissRequest = { showFileSelector = false },
-                title = { Text("选择路径") },
-                text = {
-                    FileSelector(
-                        openPath = selectedPath.ifEmpty { PathUtils.getHomePath() },
-                        defaultCheckedFiles = if (selectedPath.isNotEmpty()) {
-                            FileUtils.getFile(selectedPath).getOrNull()?.let { item ->  listOf(item) } ?: emptyList()
-                        } else {
-                            emptyList()
-                        },
-                        fileFilterTypes = arrayOf(FileFilterType.Folder),
-                        selectionFilterTypes = arrayOf(FileFilterType.Folder),
-                        isSingleSelection = true,
-                        onFilesSelected = { files ->
-                            files.lastOrNull()?.let { item ->
-                                selectedPath = item.path
-                            }
-                        }
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        path = selectedPath
-                        showFileSelector = false
-                    }) {
-                        Text("完成")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showFileSelector = false }) {
-                        Text("取消")
-                    }
-                }
-            )
-        }
-    }
 }

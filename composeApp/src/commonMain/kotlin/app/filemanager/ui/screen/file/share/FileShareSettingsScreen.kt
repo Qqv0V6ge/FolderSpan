@@ -10,17 +10,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.main.device.DeviceConnectType
-import app.filemanager.data.main.Local
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.db.deviceReceiveShare.SelectAll
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
-import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.dialog.EditDeviceDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.utils.FileUtils
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
@@ -159,105 +156,4 @@ class FileShareSettingsScreen() : Screen {
         )
     }
 
-    // 编辑设备信息的对话框
-    @Composable
-    fun EditDeviceDialog(
-        device: SelectAll,
-        onDismiss: () -> Unit,
-        onConfirm: (SelectAll) -> Unit,
-        database: FileManagerDatabase
-    ) {
-        // 记录编辑后的设备信息
-        var editedDevice by remember { mutableStateOf(device) }
-        val scope = rememberCoroutineScope()
-
-        var fileSimpleInfo by remember { mutableStateOf(FileUtils.getFile(device.path).getOrNull()) }
-
-        AlertDialog(
-            onDismissRequest = onDismiss, // 对话框关闭事件
-            title = { Text("编辑设备") },
-            text = {
-                Column {
-                    Text("连接类型:", style = MaterialTheme.typography.labelLarge)
-                    // 选择连接类型的按钮组
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        SegmentedButton(
-                            selected = editedDevice.connectionType == DeviceConnectType.AUTO_CONNECT,
-                            onClick = {
-                                editedDevice = editedDevice.copy(connectionType = DeviceConnectType.AUTO_CONNECT)
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        ) { Text("自动同意") }
-
-                        SegmentedButton(
-                            selected = editedDevice.connectionType == DeviceConnectType.PERMANENTLY_BANNED,
-                            onClick = {
-                                editedDevice = editedDevice.copy(connectionType = DeviceConnectType.PERMANENTLY_BANNED)
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        ) { Text("始终拒绝") }
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-
-                    // 编辑路径的文本框
-                    TextField(
-                        value = editedDevice.path,
-                        enabled = editedDevice.connectionType == DeviceConnectType.AUTO_CONNECT,
-                        onValueChange = { item ->  editedDevice = editedDevice.copy(path = item) },
-                        label = { Text("路径") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (fileSimpleInfo != null && editedDevice.connectionType == DeviceConnectType.AUTO_CONNECT) {
-                        FileSelector(
-                            deskType = Local(),
-                            editedDevice.path,
-                            isSingleSelection = true,
-                            defaultCheckedFiles = listOf(fileSimpleInfo!!),
-                            fileFilterTypes = arrayOf(FileFilterType.Folder),
-                            onFilesSelected = { item ->
-                                if (item.isNotEmpty()) {
-                                    editedDevice = editedDevice.copy(path = item.last().path)
-                                    fileSimpleInfo = item.last()
-                                }
-                            }
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                var isEnabled = false
-                if (editedDevice.connectionType == DeviceConnectType.AUTO_CONNECT) {
-                    isEnabled = editedDevice.path.isNotEmpty()
-                }
-                if (editedDevice.connectionType == DeviceConnectType.PERMANENTLY_BANNED) {
-                    isEnabled = true
-                }
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            // 更新设备的连接类型和路径信息
-                            database.deviceReceiveShareQueries.updateConnectionTypeAndPathById(
-                                connectionType = editedDevice.connectionType,
-                                path = editedDevice.path,
-                                id = editedDevice.id
-                            ).awaitDatabaseReady()
-                            onConfirm(editedDevice) // 确认操作
-                        }
-                    },
-                    enabled = isEnabled
-                ) {
-                    Text("确认") // 确认按钮
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onDismiss // 取消操作
-                ) {
-                    Text("取消") // 取消按钮
-                }
-            }
-        )
-    }
 }

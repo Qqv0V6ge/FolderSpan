@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.service.webrtc.TransferDirection
@@ -44,7 +42,7 @@ import app.filemanager.service.webrtc.WebRtcTestConfig
 import app.filemanager.service.webrtc.WebRtcTestController
 import app.filemanager.service.webrtc.generateRoomId
 import app.filemanager.service.webrtc.isValidRoomId
-import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.dialog.WebRtcFileSelectorDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.settings.SettingsState
@@ -392,37 +390,15 @@ class WebRtcTestSettingsScreen : Screen {
         }
 
         if (showFileSelector) {
-            AlertDialog(
-                onDismissRequest = { showFileSelector = false },
-                title = { Text("选择发送文件") },
-                text = {
-                    FileSelector(
-                        openPath = openPath,
-                        defaultCheckedFiles = selectedFiles,
-                        selectionFilterTypes = arrayOf(FileFilterType.File),
-                        onFilesSelected = { files ->
-                            selectedFiles.clear()
-                            selectedFiles.addAll(files)
-                        }
-                    )
+            WebRtcFileSelectorDialog(
+                openPath = openPath,
+                initialSelectedFiles = selectedFiles,
+                onConfirm = { files ->
+                    showFileSelector = false
+                    controller.sendFiles(files)
+                    selectedFiles.clear()
                 },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            showFileSelector = false
-                            controller.sendFiles(selectedFiles.toList())
-                            selectedFiles.clear()
-                        },
-                        enabled = selectedFiles.isNotEmpty()
-                    ) {
-                        Text("发送")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showFileSelector = false }) {
-                        Text("取消")
-                    }
-                }
+                onDismiss = { showFileSelector = false }
             )
         }
     }

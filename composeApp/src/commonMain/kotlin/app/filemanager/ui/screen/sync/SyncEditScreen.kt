@@ -12,7 +12,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -24,7 +23,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.network.buildProtocolId
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.dialog.SyncPathSelectorDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
@@ -632,72 +630,30 @@ class SyncEditScreen(
         }
 
         if (showSourcePathSelector && sourceSelectorDesk != null) {
-            AlertDialog(
-                onDismissRequest = { showSourcePathSelector = false },
-                title = { Text("选择来源路径") },
-                text = {
-                    FileSelector(
-                        deskType = sourceSelectorDesk,
-                        openPath = selectedSourcePath.ifBlank { sourceSelectorDesk.pathSeparator },
-                        isSingleSelection = true,
-                        onFilesSelected = { files ->
-                            files.lastOrNull()?.let { selected ->
-                                selectedSourcePath = selected.path
-                            }
-                        }
-                    )
+            SyncPathSelectorDialog(
+                title = "选择来源路径",
+                deskType = sourceSelectorDesk,
+                selectedPath = selectedSourcePath,
+                onConfirm = { path ->
+                    selectedSourcePath = path
+                    sourcePath = path
+                    showSourcePathSelector = false
                 },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            sourcePath = selectedSourcePath
-                            showSourcePathSelector = false
-                        },
-                        enabled = selectedSourcePath.isNotBlank(),
-                    ) {
-                        Text("完成")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showSourcePathSelector = false }) {
-                        Text("取消")
-                    }
-                }
+                onDismiss = { showSourcePathSelector = false }
             )
         }
 
         if (showTargetPathSelector && targetSelectorDesk != null) {
-            AlertDialog(
-                onDismissRequest = { showTargetPathSelector = false },
-                title = { Text("选择目标路径") },
-                text = {
-                    FileSelector(
-                        deskType = targetSelectorDesk,
-                        openPath = selectedTargetPath.ifBlank { targetSelectorDesk.pathSeparator },
-                        isSingleSelection = true,
-                        onFilesSelected = { files ->
-                            files.lastOrNull()?.let { selected ->
-                                selectedTargetPath = selected.path
-                            }
-                        }
-                    )
+            SyncPathSelectorDialog(
+                title = "选择目标路径",
+                deskType = targetSelectorDesk,
+                selectedPath = selectedTargetPath,
+                onConfirm = { path ->
+                    selectedTargetPath = path
+                    targetPath = path
+                    showTargetPathSelector = false
                 },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            targetPath = selectedTargetPath
-                            showTargetPathSelector = false
-                        },
-                        enabled = selectedTargetPath.isNotBlank(),
-                    ) {
-                        Text("完成")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showTargetPathSelector = false }) {
-                        Text("取消")
-                    }
-                }
+                onDismiss = { showTargetPathSelector = false }
             )
         }
     }

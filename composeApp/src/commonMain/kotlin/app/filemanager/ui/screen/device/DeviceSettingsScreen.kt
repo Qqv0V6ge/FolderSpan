@@ -21,13 +21,12 @@ import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceConnectType.*
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
+import app.filemanager.ui.components.dialog.EditDeviceDialog
 import app.filemanager.ui.components.dialog.SearchDialog
-import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DeviceCertificateState
-import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.device.DeviceSettingsState
 import app.filemanager.ui.state.main.MainState
 import cafe.adriel.voyager.core.screen.Screen
@@ -173,8 +172,14 @@ class DeviceSettingsScreen() : Screen {
             }
 
             if (updateDevice != null) {
+                val connectionMap = if (updateDevice!!.second.category == DeviceCategory.SERVER) {
+                    connectTypeNameMap
+                } else {
+                    connectTypeNameClientMap
+                }
                 EditDeviceDialog(
                     device = updateDevice!!.second,
+                    connectionMap = connectionMap,
                     onDismissRequest = { updateDevice = null },
                     onSaveChange = { item ->
                         // 获取原来的roleId用于比较
@@ -401,111 +406,4 @@ class DeviceSettingsScreen() : Screen {
         )
     }
 
-    @Composable
-    fun EditDeviceDialog(
-        device: DeviceJoinDeviceRole,
-        onDismissRequest: () -> Unit,
-        onSaveChange: (updatedDevice: DeviceJoinDeviceRole) -> Unit
-    ) {
-        val connectionMap =
-            if (device.category == DeviceCategory.SERVER) connectTypeNameMap else connectTypeNameClientMap
-
-        val roleState = koinInject<DeviceRoleState>()
-
-        // 维护当前可编辑的状态
-        var deviceName by remember { mutableStateOf(device.name) }
-        var deviceConnectType by remember {
-            mutableStateOf(
-                connectionMap[device.connectionType] ?: connectionMap.values.last()
-            )
-        }
-        var deviceRole by remember { mutableStateOf(device.roleName) }
-
-        AlertDialog(
-            onDismissRequest = onDismissRequest,
-            confirmButton = {
-                TextButton(
-                    enabled = deviceName.isNotEmpty() && deviceConnectType.isNotEmpty(),
-                    onClick = {
-                        val correspondingKey =
-                            connectionMap.entries.find { entry -> entry.value == deviceConnectType }?.key
-
-                        onSaveChange(
-                            device.copy(
-                                name = deviceName,
-                                connectionType = correspondingKey!!,
-                                roleId = if (device.category == DeviceCategory.SERVER)
-                                    roleState.roles.firstOrNull { item ->  item.name == deviceRole }?.id ?: -1L
-                                else
-                                    -1L,
-                            )
-                        )
-                        onDismissRequest()
-                    }
-                ) {
-                    Text("保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissRequest) {
-                    Text("取消")
-                }
-            },
-            title = { Text(text = "编辑设备") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // 1. 编辑设备名称
-                    TextField(
-                        value = deviceName,
-                        onValueChange = { item ->  deviceName = item },
-                        label = { Text("设备名称") },
-                        isError = deviceName.isEmpty(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    // 2. 选择连接状态
-                    EditableExposedDropdownMenu(
-                        options = connectionMap.values.toList(),
-                        value = deviceConnectType,
-                        isError = deviceConnectType.isEmpty(),
-                        label = { Text("设备连接") },
-                        readOnly = true,
-                        leadingIcon = {
-                            val currentType = connectionMap.entries.find { item ->  item.value == deviceConnectType }?.key
-                            when (currentType) {
-                                AUTO_CONNECT -> Icon(
-                                    Icons.Default.CheckCircle,
-                                    contentDescription = null,
-                                    tint = colorScheme.primary
-                                )
-                                PERMANENTLY_BANNED -> Icon(
-                                    Icons.Default.Cancel,
-                                    contentDescription = null,
-                                    tint = colorScheme.error
-                                )
-                                APPROVED -> Icon(
-                                    Icons.Default.Schedule,
-                                    contentDescription = null,
-                                    tint = colorScheme.tertiary
-                                )
-                                else -> null
-                            }
-                        },
-                        onValueChange = { item ->  deviceConnectType = item }
-                    )
-
-                    // 3. 选择设备角色
-                    if (device.category == DeviceCategory.SERVER) {
-                        EditableExposedDropdownMenu(
-                            options = roleState.roles.map { item ->  item.name },
-                            value = deviceRole,
-                            label = { Text("设备角色") },
-                            readOnly = true,
-                            onValueChange = { item ->  deviceRole = item }
-                        )
-                    }
-                }
-            }
-        )
-    }
 }

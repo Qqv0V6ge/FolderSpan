@@ -19,6 +19,7 @@ import app.filemanager.data.main.Local
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.ui.components.dialog.BookmarkBatchDeleteDialog
 import app.filemanager.ui.components.dialog.BookmarkEditorDialog
 import app.filemanager.ui.components.bookmark.BookmarkListItem
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -400,43 +401,33 @@ class BookmarkManageScreen : Screen {
         }
 
         if (showBatchDeleteDialog) {
-            AlertDialog(
-                onDismissRequest = { showBatchDeleteDialog = false },
-                title = { Text("批量删除书签") },
-                text = { Text("确认删除选中的 ${selectedIds.size} 个书签吗？") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showBatchDeleteDialog = false
-                        val idsToDelete = selectedIds.toList()
-                        scope.launch(Dispatchers.Default) {
-                            var failure: Throwable? = null
-                            idsToDelete.forEach { id ->
-                                val result = bookmarkState.delete(id)
-                                if (result.isFailure && failure == null) {
-                                    failure = result.exceptionOrNull()
-                                }
-                            }
-                            bookmarkState.load()
-                            if (failure == null) {
-                                selectedIds.clear()
-                                withContext(Dispatchers.Main) {
-                                    snackbarHostState.showSnackbar("已删除 ${idsToDelete.size} 个书签")
-                                }
-                            } else {
-                                withContext(Dispatchers.Main) {
-                                    snackbarHostState.showSnackbar(failure.message ?: "删除失败")
-                                }
+            BookmarkBatchDeleteDialog(
+                selectedCount = selectedIds.size,
+                onConfirm = {
+                    showBatchDeleteDialog = false
+                    val idsToDelete = selectedIds.toList()
+                    scope.launch(Dispatchers.Default) {
+                        var failure: Throwable? = null
+                        idsToDelete.forEach { id ->
+                            val result = bookmarkState.delete(id)
+                            if (result.isFailure && failure == null) {
+                                failure = result.exceptionOrNull()
                             }
                         }
-                    }) {
-                        Text("删除")
+                        bookmarkState.load()
+                        if (failure == null) {
+                            selectedIds.clear()
+                            withContext(Dispatchers.Main) {
+                                snackbarHostState.showSnackbar("已删除 ${idsToDelete.size} 个书签")
+                            }
+                        } else {
+                            withContext(Dispatchers.Main) {
+                                snackbarHostState.showSnackbar(failure.message ?: "删除失败")
+                            }
+                        }
                     }
                 },
-                dismissButton = {
-                    TextButton(onClick = { showBatchDeleteDialog = false }) {
-                        Text("取消")
-                    }
-                }
+                onDismiss = { showBatchDeleteDialog = false }
             )
         }
 

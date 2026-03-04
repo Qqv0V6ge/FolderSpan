@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
+import app.filemanager.ui.components.dialog.DisconnectAllDevicesDialog
+import app.filemanager.ui.components.dialog.DisconnectDeviceDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DeviceCertificateState
@@ -188,67 +190,4 @@ class ConnectedDeviceScreen : Screen {
         )
     }
 
-    /**
-     * 断开连接确认对话框
-     * 显示断开连接确认对话框，确保用户确认断开操作
-     *
-     * @param selectedDevice 要断开连接的设备
-     * @param onConfirm 确认断开连接回调
-     * @param onDismiss 取消断开连接回调
-     */
-    @Composable
-    private fun DisconnectDeviceDialog(
-        selectedDevice: DatabaseDevice,
-        onConfirm: () -> Unit,
-        onDismiss: () -> Unit
-    ) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("确认断开连接") },
-            text = { Text("确定要断开与设备 \"${selectedDevice.name}\" 的连接吗？") },
-            confirmButton = {
-                TextButton(
-                    onClick = onConfirm,
-                ) {
-                    Text("断开连接")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("取消")
-                }
-            }
-        )
-    }
-
-    /**
-     * 断开所有连接确认对话框
-     * 显示断开所有连接确认对话框，确保用户确认断开操作
-     *
-     * @param onConfirm 确认断开所有连接回调
-     * @param onDismiss 取消断开连接回调
-     */
-    @Composable
-    private fun DisconnectAllDevicesDialog(
-        onConfirm: () -> Unit,
-        onDismiss: () -> Unit
-    ) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text("确认断开所有连接") },
-            text = { Text("确定要断开与所有设备的连接吗？") },
-            confirmButton = {
-                TextButton(
-                    onClick = onConfirm,
-                ) {
-                    Text("断开所有连接")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("取消")
-                }
-            }
-        )
-    }
 }
