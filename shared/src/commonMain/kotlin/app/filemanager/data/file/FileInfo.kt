@@ -1,5 +1,8 @@
 package app.filemanager.data.file
 
+import app.filemanager.extensions.formatDuration
+import app.filemanager.extensions.formatPercent
+import app.filemanager.extensions.formatSpeed
 import app.filemanager.extensions.pathLevel
 import app.filemanager.extensions.replaceLast
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
@@ -14,6 +17,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 import kotlin.math.ceil
+import kotlin.time.Clock
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -177,10 +181,29 @@ data class FileSimpleInfo(
 
         var successCount = 0
         var failureCount = 0
+        val maxLengthLong = MAX_LENGTH.toLong()
+
+        fun buildUploadProgressText(
+            startMs: Long,
+            doneBytes: Long,
+            totalBytes: Long,
+            doneBlocks: Int,
+            totalBlocks: Int
+        ): String {
+            val now = Clock.System.now().toEpochMilliseconds()
+            val elapsed = maxOf(1L, now - startMs)
+            val speedBps = (doneBytes * 1000.0) / elapsed
+            val etaMs =
+                if (speedBps > 0) (((totalBytes - doneBytes) / speedBps) * 1000).toLong() else -1L
+            return "进度 ${doneBytes.formatPercent(totalBytes)} ($doneBlocks/$totalBlocks), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+        }
 
         // 复制文件
         if (!isDirectory) {
             val targetFilePath = path.replaceFirst(path, destPath)
+            val totalBlocks = getChunkCount()
+            val startMs = Clock.System.now().toEpochMilliseconds()
+            taskState.putResult(task, targetFilePath, "开始")
             return try {
                 ensureRunning()
                 writeToFile(
@@ -189,12 +212,31 @@ data class FileSimpleInfo(
                         ensureRunning()
                         taskState.putValue(task, "progressMax", total.toString())
                         taskState.putValue(task, "progressCur", current.toString())
+                        taskState.putResult(
+                            task,
+                            targetFilePath,
+                            buildUploadProgressText(
+                                startMs = startMs,
+                                doneBytes = minOf(size, current.toLong() * maxLengthLong),
+                                totalBytes = size,
+                                doneBlocks = current,
+                                totalBlocks = maxOf(totalBlocks, total)
+                            )
+                        )
                     },
                     shouldContinue = {
                         ensureRunning()
                         true
                     }
-                ).onSuccess { successCount++ }
+                ).onSuccess { success ->
+                    if (success) {
+                        successCount++
+                        taskState.removeResult(task, targetFilePath)
+                    } else {
+                        failureCount++
+                        taskState.putResult(task, targetFilePath, "写入失败")
+                    }
+                }
                     .onFailure { item ->
                         if (item is CancellationException) throw item
                         taskState.putResult(task, targetFilePath, item.message ?: "")
@@ -208,12 +250,15 @@ data class FileSimpleInfo(
 
         // 复制文件夹
         val list = mutableListOf<FileSimpleInfo>()
+        taskState.putResult(task, "", "正在获取需要复制的数据")
         PathUtils.traverse(path).collect { fileAndFolder ->
+            ensureRunning()
             if (fileAndFolder.isSuccess) {
                 list.addAll(fileAndFolder.getOrDefault(listOf()))
             }
         }
         taskState.putValue(task, "progressMax", list.size.toString())
+        taskState.removeResult(task, "")
 
         val rootFolder = FileUtils.createFolder(destPath)
         if (rootFolder.isFailure) {
@@ -231,6 +276,7 @@ data class FileSimpleInfo(
             for ((isDir, fileSimpleInfos) in grouped) {
                 ensureRunning()
                 if (isDir) {
+                    taskState.putResult(task, "", "正在创建文件夹中...")
                     for (paths in fileSimpleInfos.map { item ->  item.path.replaceFirst(path, destPath) }
                         .chunked(30)) {
                         ensureRunning()
@@ -242,29 +288,47 @@ data class FileSimpleInfo(
                         failureCount += paths.size - count
                         taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                     }
+                    taskState.removeResult(task, "")
                 } else {
                     for (files in fileSimpleInfos.chunked(maxOf(30, fileSimpleInfos.size / 30))) {
                         ensureRunning()
                         withContext(Dispatchers.Default) {
                             for (file in files) {
                                 ensureRunning()
+                                val targetFilePath = file.path.replaceFirst(path, destPath)
+                                val totalBlocks = file.getChunkCount()
+                                val startMs = Clock.System.now().toEpochMilliseconds()
+                                taskState.putResult(task, targetFilePath, "开始")
                                 val write = file.writeToFile(
-                                    file.path.replaceFirst(
-                                        path,
-                                        destPath
-                                    ),
+                                    targetFilePath,
+                                    onProgress = { current, total ->
+                                        ensureRunning()
+                                        taskState.putResult(
+                                            task,
+                                            targetFilePath,
+                                            buildUploadProgressText(
+                                                startMs = startMs,
+                                                doneBytes = minOf(file.size, current.toLong() * maxLengthLong),
+                                                totalBytes = file.size,
+                                                doneBlocks = current,
+                                                totalBlocks = maxOf(totalBlocks, total)
+                                            )
+                                        )
+                                    },
                                     shouldContinue = {
                                         ensureRunning()
                                         true
                                     }
                                 )
 
-                                if (write.isSuccess) {
+                                if (write.isSuccess && write.getOrDefault(false)) {
                                     successCount++
+                                    taskState.removeResult(task, targetFilePath)
                                 } else {
                                     if (write.exceptionOrNull() is CancellationException) throw write.exceptionOrNull()!!
                                     failureCount++
-                                    taskState.putResult(task, file.path, write.exceptionOrNull()?.message ?: "")
+                                    val message = write.exceptionOrNull()?.message ?: "写入失败"
+                                    taskState.putResult(task, targetFilePath, message)
                                 }
                                 taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                             }
