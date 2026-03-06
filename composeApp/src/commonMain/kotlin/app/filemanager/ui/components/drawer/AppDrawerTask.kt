@@ -27,20 +27,34 @@ import org.koin.compose.koinInject
 fun AppDrawerTask() {
     val taskState = koinInject<TaskState>()
     val mainState = koinInject<MainState>()
+    val tasks = remember(taskState.revision) {
+        taskState.tasks.toList()
+    }
     var checkedTask by remember {
         mutableStateOf<Task?>(null)
     }
 
+    LaunchedEffect(tasks, checkedTask?.key) {
+        val checkedTaskKey = checkedTask?.key ?: return@LaunchedEffect
+        if (tasks.none { item -> item.key == checkedTaskKey }) {
+            checkedTask = null
+        }
+    }
+
+    if (tasks.isEmpty()) {
+        return
+    }
+
     AppDrawerItem("任务", actions = {
     }) {
-        if (taskState.tasks.size > 1) {
+        if (tasks.size > 1) {
             NavigationDrawerItem(
                 icon = { Icon(Icons.Default.TaskAlt, null) },
                 label = {
                     Column {
-                        Text("任务(${taskState.tasks.size})")
+                        Text("任务(${tasks.size})")
                         Text(
-                            "执行中(${taskState.tasks.filter { item ->  item.status == StatusEnum.LOADING }.size})-暂停中(${taskState.tasks.filter { item ->  item.status == StatusEnum.PAUSE }.size})-失败(${taskState.tasks.filter { item ->  item.status == StatusEnum.FAILURE }.size})",
+                            "执行中(${tasks.count { item -> item.status == StatusEnum.LOADING }})-暂停中(${tasks.count { item -> item.status == StatusEnum.PAUSE }})-失败(${tasks.count { item -> item.status == StatusEnum.FAILURE }})",
                             style = typography.bodySmall
                         )
                     }
@@ -57,7 +71,7 @@ fun AppDrawerTask() {
             return@AppDrawerItem
         }
 
-        val task = taskState.tasks.first()
+        val task = tasks.first()
         NavigationDrawerItem(
             icon = {
                 task.ToIcon()
