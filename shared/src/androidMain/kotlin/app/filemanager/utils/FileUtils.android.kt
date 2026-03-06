@@ -11,6 +11,7 @@ import app.filemanager.androidContext
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.exception.AuthorityException
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.shizuku.ShizukuManager
 import kotlinx.coroutines.flow.Flow
@@ -18,8 +19,13 @@ import kotlinx.coroutines.flow.flow
 import java.io.File
 import java.util.*
 import androidx.core.net.toUri
+import okio.buffer
+import okio.sink
+import okio.source
 
 actual object FileUtils {
+
+    private const val CONTENT_URI_READ_ONLY_PERMISSIONS = 0b100100100
 
     actual fun getFileInfo(path: String): Result<FileInfo> {
         if (path.startsWith("content://")) {
@@ -90,10 +96,13 @@ actual object FileUtils {
         }
     }
 
-    actual fun deleteFile(path: String): Result<Boolean> = withShizukuFallback(
-        primary = { localDeleteFile(path) },
-        fallback = { client -> client.delete(path) }
-    )
+    actual fun deleteFile(path: String): Result<Boolean> {
+        if (path.startsWith("content://")) return contentUriReadOnlyFailure()
+        return withShizukuFallback(
+            primary = { localDeleteFile(path) },
+            fallback = { client -> client.delete(path) }
+        )
+    }
 
     actual fun totalSpace(path: String): Long {
         return localTotalSpace(path) ?: ShizukuManager.withClient { client ->
@@ -107,26 +116,33 @@ actual object FileUtils {
         }.getOrElse { 0L }
     }
 
-    actual fun createFolder(path: String): Result<Boolean> = withShizukuFallback(
-        primary = { localCreateFolder(path) },
-        fallback = { client -> client.createDirectory(path) }
-    )
+    actual fun createFolder(path: String): Result<Boolean> {
+        if (path.startsWith("content://")) return contentUriReadOnlyFailure()
+        return withShizukuFallback(
+            primary = { localCreateFolder(path) },
+            fallback = { client -> client.createDirectory(path) }
+        )
+    }
 
-    actual fun rename(path: String, oldName: String, newName: String): Result<Boolean> = withShizukuFallback(
-        primary = { localRename(path, oldName, newName) },
-        fallback = { client -> client.rename(path, oldName, newName) }
-    )
+    actual fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
+        if (path.startsWith("content://")) return contentUriReadOnlyFailure()
+        return withShizukuFallback(
+            primary = { localRename(path, oldName, newName) },
+            fallback = { client -> client.rename(path, oldName, newName) }
+        )
+    }
 
     actual fun readFile(path: String): Result<ByteArray> {
         if (path.startsWith("content://")) {
             return runCatching {
                 val context = androidContext()
                 val uri = path.toUri()
-                context.contentResolver.openInputStream(uri)?.use { item ->  item.readBytes() }
-                    ?: throw IllegalStateException("无法读取分享文件")
+                context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use { source ->
+                    source.readByteArray()
+                } ?: throw IllegalStateException("无法读取分享文件")
             }.fold(
-                onSuccess = { item ->  Result.success(item) },
-                onFailure = { item ->  Result.failure(item) }
+                onSuccess = { item -> Result.success(item) },
+                onFailure = { item -> Result.failure(item) }
             )
         }
         return withShizukuFallback(
@@ -164,7 +180,9 @@ actual object FileUtils {
             context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
                 ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
                     input.channel.position(safeStart)
-                    input.readRangeBytes(0L, expectedSize)
+                    input.source().buffer().use { source ->
+                        source.readRangeBytes(0L, expectedSize)
+                    }
                 }
             }
         }.onFailure { error ->
@@ -179,7 +197,9 @@ actual object FileUtils {
             context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
                 afd.createInputStream().use { input ->
                     input.channel.position(safeStart)
-                    input.readRangeBytes(0L, expectedSize)
+                    input.source().buffer().use { source ->
+                        source.readRangeBytes(0L, expectedSize)
+                    }
                 }
             }
         }.onFailure { error ->
@@ -190,8 +210,8 @@ actual object FileUtils {
             return dataByAssetDescriptor
         }
 
-        return context.contentResolver.openInputStream(uri)?.use { input ->
-            input.readRangeBytes(start, end)
+        return context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use { source ->
+            source.readRangeBytes(start, end)
         } ?: throw IllegalStateException("无法读取分享文件")
     }
 
@@ -203,19 +223,24 @@ actual object FileUtils {
             return flow {
                 val context = androidContext()
                 val uri = path.toUri()
-                val bufferSize = if (chunkSize <= 0) DEFAULT_BUFFER_SIZE else chunkSize.toInt()
+                val bufferSize = when {
+                    chunkSize <= 0 -> DEFAULT_BUFFER_SIZE
+                    chunkSize > Int.MAX_VALUE -> {
+                        emit(Result.failure(Exception("无效的块大小")))
+                        return@flow
+                    }
+                    else -> chunkSize.toInt()
+                }
                 val input = context.contentResolver.openInputStream(uri)
                 if (input == null) {
                     emit(Result.failure(IllegalStateException("无法读取分享文件")))
                     return@flow
                 }
-                input.use { stream ->
-                    val buffer = ByteArray(bufferSize)
+                input.source().buffer().use { source ->
                     var index = 0L
                     while (true) {
-                        val read = stream.read(buffer)
-                        if (read == -1) break
-                        emit(Result.success(index to buffer.copyOf(read)))
+                        val chunk = source.readChunkOrNull(bufferSize) ?: break
+                        emit(Result.success(index to chunk))
                         index++
                     }
                 }
@@ -229,24 +254,37 @@ actual object FileUtils {
         fileSize: Long,
         data: ByteArray,
         offset: Long
-    ): Result<Boolean> = withShizukuFallback(
-        primary = { localWriteBytes(path, fileSize, data, offset) },
-        fallback = { client -> remoteWriteBytes(client, path, fileSize, data, offset) }
-    )
+    ): Result<Boolean> {
+        if (path.startsWith("content://")) return contentUriReadOnlyFailure()
+        return withShizukuFallback(
+            primary = { localWriteBytes(path, fileSize, data, offset) },
+            fallback = { client -> remoteWriteBytes(client, path, fileSize, data, offset) }
+        )
+    }
 
-    actual fun createFile(path: String): Result<Boolean> = withShizukuFallback(
-        primary = { localCreateFile(path) },
-        fallback = { client -> client.createFile(path) }
-    )
+    actual fun createFile(path: String): Result<Boolean> {
+        if (path.startsWith("content://")) return contentUriReadOnlyFailure()
+        return withShizukuFallback(
+            primary = { localCreateFile(path) },
+            fallback = { client -> client.createFile(path) }
+        )
+    }
 
     actual fun readFileLines(path: String): List<String> {
-        return runCatching { File(path).readLines() }.getOrElse { original ->
+        if (path.startsWith("content://")) {
+            val context = androidContext()
+            val uri = path.toUri()
+            return context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use { source ->
+                source.readAllLines()
+            } ?: throw IllegalStateException("无法读取分享文件")
+        }
+        return runCatching { localReadFileLines(path) }.getOrElse { original ->
             if (!original.isPermissionError()) throw original
             ShizukuManager.withClient { client ->
                 client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { pfd ->
                     pfd.use { item ->
-                        ParcelFileDescriptor.AutoCloseInputStream(item).bufferedReader().use { reader ->
-                            reader.readLines()
+                        ParcelFileDescriptor.AutoCloseInputStream(item).source().buffer().use { source ->
+                            source.readAllLines()
                         }
                     }
                 }
@@ -255,9 +293,11 @@ actual object FileUtils {
     }
 
     actual fun appendToFile(path: String, content: String) {
-        val file = File(path)
+        if (path.startsWith("content://")) {
+            throw contentUriReadOnlyException()
+        }
         try {
-            file.appendText(content)
+            localAppendToFile(path, content)
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
             ShizukuManager.withClient { client ->
@@ -266,8 +306,8 @@ actual object FileUtils {
                     ParcelFileDescriptor.MODE_APPEND or ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE
                 ).mapCatching { pfd ->
                     pfd.use { item ->
-                        ParcelFileDescriptor.AutoCloseOutputStream(item).use { stream ->
-                            stream.write(content.toByteArray())
+                        ParcelFileDescriptor.AutoCloseOutputStream(item).sink().buffer().use { sink ->
+                            sink.writeUtf8(content)
                         }
                         true
                     }
@@ -275,6 +315,10 @@ actual object FileUtils {
             }.getOrElse { throw t }
         }
     }
+
+    private fun contentUriReadOnlyFailure(): Result<Boolean> = Result.failure(contentUriReadOnlyException())
+
+    private fun contentUriReadOnlyException() = AuthorityException("分享文件仅支持读取")
 
     private fun contentUriToFileSimpleInfo(path: String): Result<FileSimpleInfo> {
         return runCatching {
@@ -326,7 +370,7 @@ actual object FileUtils {
                 path = simple.path,
                 mineType = simple.mineType,
                 size = simple.size,
-                permissions = 0,
+                permissions = CONTENT_URI_READ_ONLY_PERMISSIONS,
                 user = "",
                 userGroup = "",
                 createdDate = simple.createdDate,

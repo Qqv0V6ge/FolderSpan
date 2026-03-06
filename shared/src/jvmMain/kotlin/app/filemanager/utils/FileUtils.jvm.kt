@@ -6,10 +6,12 @@ import app.filemanager.exception.AuthorityException
 import app.filemanager.extensions.toFileSimpleInfo
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import okio.BufferedSource
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.buffer
 import java.awt.Desktop
-import java.io.BufferedInputStream
 import java.io.File
-import java.io.RandomAccessFile
 import java.nio.file.attribute.PosixFilePermission.*
 
 actual object FileUtils {
@@ -17,7 +19,7 @@ actual object FileUtils {
         val file = File(path)
         if (!file.exists()) return Result.failure(Exception("找不到文件"))
 
-        val simple = file.toFileSimpleInfo().getOrElse { item ->  return Result.failure(item) }
+        val simple = file.toFileSimpleInfo().getOrElse { item -> return Result.failure(item) }
 
         var permissions = 0
         var user = ""
@@ -40,7 +42,8 @@ actual object FileUtils {
         } catch (_: Throwable) {
             try {
                 user = java.nio.file.Files.getOwner(java.nio.file.Paths.get(file.absolutePath)).name
-            } catch (_: Throwable) { /* ignore */ }
+            } catch (_: Throwable) {
+            }
         }
 
         return Result.success(
@@ -62,6 +65,7 @@ actual object FileUtils {
             )
         )
     }
+
     actual fun getFile(path: String): Result<FileSimpleInfo> {
         val file = File(path)
         if (file.exists()) {
@@ -69,7 +73,9 @@ actual object FileUtils {
         }
         return Result.failure(Exception("找不到文件"))
     }
+
     actual fun getFile(path: String, fileName: String): Result<FileSimpleInfo> = File(path, fileName).toFileSimpleInfo()
+
     actual fun openFile(file: String) = Desktop.getDesktop().open(File(file))
 
     actual fun deleteFile(path: String): Result<Boolean> {
@@ -83,7 +89,7 @@ actual object FileUtils {
             } else {
                 Result.failure(Exception("删除失败"))
             }
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             Result.failure(AuthorityException("没有权限"))
         } catch (e: Exception) {
             Result.failure(Exception(e.message))
@@ -91,7 +97,9 @@ actual object FileUtils {
     }
 
     actual fun totalSpace(path: String): Long = File(path).totalSpace
+
     actual fun freeSpace(path: String): Long = File(path).freeSpace
+
     actual fun createFolder(path: String): Result<Boolean> {
         val file = File(path)
         if (file.exists()) return Result.success(true)
@@ -132,7 +140,7 @@ actual object FileUtils {
             } else if (!file.canRead()) {
                 Result.failure(AuthorityException("没有权限读取该文件"))
             } else {
-                Result.success(file.readBytes())
+                Result.success(fileSystem.source(path.toOkioPath()).buffer().use { source -> source.readByteArray() })
             }
         } catch (e: SecurityException) {
             Result.failure(AuthorityException("没有权限"))
@@ -156,12 +164,11 @@ actual object FileUtils {
                 return Result.failure(Exception("无效的范围"))
             }
 
-            file.inputStream().use { input ->
-                input.skip(start)
-                val buffer = ByteArray((end - start).toInt())
-                val bytesRead = input.read(buffer)
-                return Result.success(buffer.copyOf(bytesRead))
-            }
+            return Result.success(
+                fileSystem.source(path.toOkioPath()).buffer().use { source ->
+                    source.readRangeBytes(start, end)
+                }
+            )
         } catch (e: SecurityException) {
             return Result.failure(AuthorityException("没有权限"))
         } catch (e: Exception) {
@@ -170,45 +177,51 @@ actual object FileUtils {
     }
 
     actual fun readFileChunks(path: String, chunkSize: Long): Flow<Result<Pair<Long, ByteArray>>> = flow {
-        try {
-            val file = File(path)
-            if (!file.exists()) {
-                emit(Result.failure(Exception("文件不存在")))
-                return@flow
-            }
-            if (!file.canRead()) {
-                emit(Result.failure(AuthorityException("没有权限读取该文件")))
-                return@flow
-            }
-            if (chunkSize <= 0) {
-                emit(Result.failure(Exception("无效的块大小")))
-                return@flow
-            }
+        val file = File(path)
+        if (!file.exists()) {
+            emit(Result.failure(Exception("文件不存在")))
+            return@flow
+        }
+        if (!file.canRead()) {
+            emit(Result.failure(AuthorityException("没有权限读取该文件")))
+            return@flow
+        }
+        if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE) {
+            emit(Result.failure(Exception("无效的块大小")))
+            return@flow
+        }
 
-            if (file.length() == 0.toLong()) {
-                emit(Result.success(Pair(0, byteArrayOf())))
-                return@flow
-            }
+        if (file.length() == 0L) {
+            emit(Result.success(0L to byteArrayOf()))
+            return@flow
+        }
 
-            BufferedInputStream(file.inputStream(), chunkSize.toInt()).use { input ->
-                val buffer = ByteArray(chunkSize.toInt())
-                var currentIndex = 0L
-                do {
-                    val bytesRead = input.read(buffer)
-                    if (bytesRead > 0) {
-                        emit(
-                            Result.success(
-                                Pair(currentIndex, buffer.copyOf(bytesRead))
-                            )
-                        )
-                        currentIndex++
-                    }
-                } while (bytesRead != -1)
-            }
-        } catch (e: SecurityException) {
+        val bufferSize = chunkSize.toInt()
+        val source = try {
+            fileSystem.source(path.toOkioPath()).buffer()
+        } catch (_: SecurityException) {
             emit(Result.failure(AuthorityException("没有权限")))
+            return@flow
         } catch (e: Exception) {
             emit(Result.failure(Exception(e.message)))
+            return@flow
+        }
+
+        source.use { bufferedSource ->
+            var currentIndex = 0L
+            while (true) {
+                val chunk = try {
+                    bufferedSource.readChunkOrNull(bufferSize)
+                } catch (_: SecurityException) {
+                    emit(Result.failure(AuthorityException("没有权限")))
+                    return@flow
+                } catch (e: Exception) {
+                    emit(Result.failure(Exception(e.message)))
+                    return@flow
+                } ?: break
+                emit(Result.success(currentIndex to chunk))
+                currentIndex++
+            }
         }
     }
 
@@ -222,7 +235,7 @@ actual object FileUtils {
             val file = File(path)
 
             if (!file.exists()) {
-                file.createNewFile()
+                fileSystem.sink(path.toOkioPath()).buffer().use { }
             }
 
             if (!file.canWrite()) {
@@ -233,19 +246,20 @@ actual object FileUtils {
                 return Result.success(true)
             }
 
-            RandomAccessFile(file, "rw").use { raf ->
-                if (raf.length() < fileSize) {
-                    raf.setLength(fileSize)
+            fileSystem.openReadWrite(path.toOkioPath()).use { handle ->
+                if (file.length() > fileSize) {
+                    handle.resize(fileSize)
                 }
-                raf.seek(offset)
-                raf.write(data)
+                handle.sink(offset).buffer().use { sink ->
+                    sink.write(data)
+                }
             }
 
             return Result.success(true)
         } catch (e: SecurityException) {
             return Result.failure(AuthorityException("没有权限写入文件"))
         } catch (e: Exception) {
-            return Result.failure(Exception(e.message))
+            return Result.failure(Exception(e.messageWithType(), e))
         }
     }
 
@@ -254,7 +268,7 @@ actual object FileUtils {
             val file = File(path)
 
             if (!file.exists()) {
-                file.createNewFile()
+                fileSystem.sink(path.toOkioPath()).buffer().use { }
             }
 
             return Result.success(file.exists())
@@ -264,10 +278,88 @@ actual object FileUtils {
     }
 
     actual fun readFileLines(path: String): List<String> {
-        return File(path).readLines()
+        return fileSystem.source(path.toOkioPath()).buffer().use { source ->
+            source.readAllLines()
+        }
     }
 
     actual fun appendToFile(path: String, content: String) {
-        File(path).appendText(content)
+        fileSystem.appendingSink(path.toOkioPath()).buffer().use { sink ->
+            sink.writeUtf8(content)
+        }
     }
+
+    private fun BufferedSource.readChunkOrNull(chunkSize: Int): ByteArray? {
+        if (chunkSize <= 0) return null
+        val buffer = ByteArray(chunkSize)
+        var totalRead = 0
+        while (totalRead < chunkSize) {
+            val bytesRead = read(buffer, totalRead, chunkSize - totalRead)
+            if (bytesRead <= 0) break
+            totalRead += bytesRead
+        }
+        return when {
+            totalRead <= 0 -> null
+            totalRead == chunkSize -> buffer
+            else -> buffer.copyOf(totalRead)
+        }
+    }
+
+    private fun BufferedSource.skipUpTo(byteCount: Long): Long {
+        var remaining = byteCount.coerceAtLeast(0L)
+        if (remaining == 0L) return 0L
+        val scratch = ByteArray(minOf(remaining, 8_192L).toInt())
+        var skipped = 0L
+        while (remaining > 0) {
+            val bytesRead = read(scratch, 0, minOf(remaining, scratch.size.toLong()).toInt())
+            if (bytesRead <= 0) break
+            skipped += bytesRead
+            remaining -= bytesRead
+        }
+        return skipped
+    }
+
+    private fun BufferedSource.readRangeBytes(start: Long, end: Long): ByteArray {
+        val safeStart = start.coerceAtLeast(0L)
+        val rangeSize = (end - safeStart).coerceAtLeast(0L)
+        if (rangeSize == 0L) return byteArrayOf()
+
+        val skipped = skipUpTo(safeStart)
+        if (skipped < safeStart) {
+            return byteArrayOf()
+        }
+
+        val expectedSize = rangeSize.toInt()
+        val buffer = ByteArray(expectedSize)
+        var totalRead = 0
+        while (totalRead < expectedSize) {
+            val bytesRead = read(buffer, totalRead, expectedSize - totalRead)
+            if (bytesRead <= 0) break
+            totalRead += bytesRead
+        }
+        return if (totalRead == expectedSize) buffer else buffer.copyOf(totalRead)
+    }
+
+    private fun BufferedSource.readAllLines(): List<String> {
+        val lines = mutableListOf<String>()
+        while (true) {
+            val line = readUtf8Line() ?: break
+            lines += line
+        }
+        return lines
+    }
+
+    private fun Throwable.messageWithType(): String {
+        val rawMessage = message?.trim().orEmpty()
+        val typeName = this::class.simpleName ?: "Exception"
+        return when {
+            rawMessage.isEmpty() -> typeName
+            rawMessage.all { it == '-' || it.isDigit() } -> "$typeName: $rawMessage"
+            else -> rawMessage
+        }
+    }
+
+    private fun String.toOkioPath() = toPath()
+
+    private val fileSystem = FileSystem.SYSTEM
 }

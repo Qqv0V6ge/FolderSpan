@@ -90,7 +90,7 @@ data class FileSimpleInfo(
 
     suspend fun writeToFile(
         destPath: String,
-        onProgress: (suspend (current: Int, total: Int) -> Unit)? = null,
+        onProgress: (suspend (current: Int, total: Int, doneBytes: Long) -> Unit)? = null,
         shouldContinue: suspend () -> Boolean = { true }
     ): Result<Boolean> {
         if (!shouldContinue()) {
@@ -104,35 +104,38 @@ data class FileSimpleInfo(
         }
 
         val totalChunks = getChunkCount()
-        var length = totalChunks
-        var isSuccess = true
+        var completedChunks = 0
+        var writtenBytes = 0L
         return try {
             FileUtils.readFileChunks(path, MAX_LENGTH.toLong()).collect { item ->
                 if (!shouldContinue()) {
                     throw CancellationException("任务已取消")
                 }
-                if (item.isSuccess) {
-                    val result = item.getOrNull() ?: Pair(0L, byteArrayOf())
-                    val chunkIndex = result.first
-                    val writeResult = FileUtils.writeBytes(
-                        destPath,
-                        size,
-                        result.second,
-                        chunkIndex * MAX_LENGTH
-                    )
-                    length--
-                    if (writeResult.isFailure) {
-                        isSuccess = false
-                    }
-                    onProgress?.invoke((chunkIndex + 1).toInt(), totalChunks)
-                } else {
-                    isSuccess = false
-                    length--
+                val result = item.getOrNull() ?: throw (item.exceptionOrNull() ?: Exception("读取失败"))
+                val chunkIndex = result.first
+                val chunkBytes = result.second
+                val writeSuccess = FileUtils.writeBytes(
+                    destPath,
+                    size,
+                    chunkBytes,
+                    chunkIndex * MAX_LENGTH
+                ).getOrElse { throw it }
+                if (!writeSuccess) {
+                    throw Exception("写入失败")
                 }
+                completedChunks++
+                writtenBytes = (writtenBytes + chunkBytes.size.toLong()).coerceAtMost(size)
+                onProgress?.invoke(completedChunks, totalChunks, writtenBytes)
             }
-            Result.success(isSuccess && length <= 0)
+            if (completedChunks == totalChunks) {
+                Result.success(true)
+            } else {
+                Result.failure(Exception("写入未完成"))
+            }
         } catch (cancel: CancellationException) {
             Result.failure(cancel)
+        } catch (error: Throwable) {
+            Result.failure(error)
         }
     }
 
@@ -181,46 +184,64 @@ data class FileSimpleInfo(
 
         var successCount = 0
         var failureCount = 0
-        val maxLengthLong = MAX_LENGTH.toLong()
 
-        fun buildUploadProgressText(
-            startMs: Long,
-            doneBytes: Long,
-            totalBytes: Long,
-            doneBlocks: Int,
-            totalBlocks: Int
-        ): String {
-            val now = Clock.System.now().toEpochMilliseconds()
-            val elapsed = maxOf(1L, now - startMs)
-            val speedBps = (doneBytes * 1000.0) / elapsed
-            val etaMs =
-                if (speedBps > 0) (((totalBytes - doneBytes) / speedBps) * 1000).toLong() else -1L
-            return "进度 ${doneBytes.formatPercent(totalBytes)} ($doneBlocks/$totalBlocks), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+        class UploadProgressTracker(
+            private val totalBytes: Long,
+            private val defaultTotalBlocks: Int
+        ) {
+            private val startMs = Clock.System.now().toEpochMilliseconds()
+            private val samples = ArrayDeque<Pair<Long, Long>>()
+
+            fun build(doneBytes: Long, doneBlocks: Int, totalBlocks: Int = defaultTotalBlocks): String {
+                val now = Clock.System.now().toEpochMilliseconds()
+                val normalizedDoneBytes = doneBytes.coerceIn(0L, totalBytes)
+                samples.addLast(now to normalizedDoneBytes)
+                while (samples.size > 1 && now - samples.first().first > 1_500L) {
+                    samples.removeFirst()
+                }
+
+                val oldestSample = samples.firstOrNull() ?: (startMs to 0L)
+                val windowElapsed = now - oldestSample.first
+                val windowBytes = (normalizedDoneBytes - oldestSample.second).coerceAtLeast(0L)
+                val speedBps = if (windowElapsed >= 200L && windowBytes > 0L) {
+                    (windowBytes * 1000.0) / windowElapsed
+                } else {
+                    val elapsed = maxOf(1L, now - startMs)
+                    (normalizedDoneBytes * 1000.0) / elapsed
+                }
+                val remainingBytes = (totalBytes - normalizedDoneBytes).coerceAtLeast(0L)
+                val etaMs = if (speedBps > 0) {
+                    ((remainingBytes / speedBps) * 1000).toLong()
+                } else {
+                    -1L
+                }
+                val normalizedBlocks = doneBlocks.coerceAtMost(totalBlocks)
+                return "进度 ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedBlocks/$totalBlocks), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+            }
         }
 
         // 复制文件
         if (!isDirectory) {
             val targetFilePath = path.replaceFirst(path, destPath)
             val totalBlocks = getChunkCount()
-            val startMs = Clock.System.now().toEpochMilliseconds()
+            val progressTracker = UploadProgressTracker(size, totalBlocks)
             taskState.putResult(task, targetFilePath, "开始")
             return try {
                 ensureRunning()
                 writeToFile(
                     targetFilePath,
-                    onProgress = { current, total ->
+                    onProgress = { current, total, doneBytes ->
                         ensureRunning()
-                        taskState.putValue(task, "progressMax", total.toString())
+                        val actualTotalBlocks = maxOf(totalBlocks, total)
+                        taskState.putValue(task, "progressMax", actualTotalBlocks.toString())
                         taskState.putValue(task, "progressCur", current.toString())
                         taskState.putResult(
                             task,
                             targetFilePath,
-                            buildUploadProgressText(
-                                startMs = startMs,
-                                doneBytes = minOf(size, current.toLong() * maxLengthLong),
-                                totalBytes = size,
+                            progressTracker.build(
+                                doneBytes = doneBytes,
                                 doneBlocks = current,
-                                totalBlocks = maxOf(totalBlocks, total)
+                                totalBlocks = actualTotalBlocks
                             )
                         )
                     },
@@ -297,19 +318,17 @@ data class FileSimpleInfo(
                                 ensureRunning()
                                 val targetFilePath = file.path.replaceFirst(path, destPath)
                                 val totalBlocks = file.getChunkCount()
-                                val startMs = Clock.System.now().toEpochMilliseconds()
+                                val progressTracker = UploadProgressTracker(file.size, totalBlocks)
                                 taskState.putResult(task, targetFilePath, "开始")
                                 val write = file.writeToFile(
                                     targetFilePath,
-                                    onProgress = { current, total ->
+                                    onProgress = { current, total, doneBytes ->
                                         ensureRunning()
                                         taskState.putResult(
                                             task,
                                             targetFilePath,
-                                            buildUploadProgressText(
-                                                startMs = startMs,
-                                                doneBytes = minOf(file.size, current.toLong() * maxLengthLong),
-                                                totalBytes = file.size,
+                                            progressTracker.build(
+                                                doneBytes = doneBytes,
                                                 doneBlocks = current,
                                                 totalBlocks = maxOf(totalBlocks, total)
                                             )

@@ -17,6 +17,10 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.value
+import okio.BufferedSource
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.buffer
 import platform.Foundation.NSError
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileSystemFreeSize
@@ -36,6 +40,7 @@ import platform.posix.write
 
 actual object FileUtils {
     private val fileManager = NSFileManager.defaultManager
+    private val fileSystem = FileSystem.SYSTEM
 
     actual fun getFile(path: String): Result<FileSimpleInfo> {
         val normalizedPath = path.trim()
@@ -148,64 +153,44 @@ actual object FileUtils {
     actual fun readFile(path: String): Result<ByteArray> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (!fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
-            val size = memScoped {
-                val statBuf = alloc<stat>()
-                if (stat(normalizedPath, statBuf.ptr) != 0) null else statBuf.st_size
-            } ?: return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
+            if (!fileManager.fileExistsAtPath(normalizedPath)) {
+                return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
+            }
+            val size = existingFileSize(normalizedPath)
+                ?: return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
             if (size <= 0L) return@withSecurityScopeIfNeeded Result.success(ByteArray(0))
             if (size > Int.MAX_VALUE) return@withSecurityScopeIfNeeded Result.failure(Exception("File too large"))
-            val fd = open(normalizedPath, O_RDONLY)
-            if (fd < 0) return@withSecurityScopeIfNeeded Result.failure(AuthorityException("Permission denied"))
-            try {
-                val buffer = ByteArray(size.toInt())
-                var offset = 0
-                var error: String? = null
-                buffer.usePinned { pinned ->
-                    while (offset < buffer.size) {
-                        val readCount = read(fd, pinned.addressOf(offset), (buffer.size - offset).toULong())
-                        if (readCount < 0L) {
-                            error = "Read failed"
-                            break
-                        }
-                        if (readCount == 0L) break
-                        offset += readCount.toInt()
-                    }
+            runCatching {
+                fileSystem.source(normalizedPath.toOkioPath()).buffer().use { source ->
+                    source.readByteArray()
                 }
-                if (error != null) {
-                    Result.failure(Exception(error))
-                } else {
-                    Result.success(buffer.copyOf(offset))
-                }
-            } finally {
-                close(fd)
-            }
+            }.fold(
+                onSuccess = { Result.success(it) },
+                onFailure = { Result.failure(mapFileError(it)) }
+            )
         }
     }
 
     actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (!fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
-            if (start < 0 || end < start) return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
+            if (!fileManager.fileExistsAtPath(normalizedPath)) {
+                return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
+            }
+            if (start < 0 || end < start) {
+                return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
+            }
             val length = (end - start).coerceAtLeast(0)
             if (length == 0L) return@withSecurityScopeIfNeeded Result.success(ByteArray(0))
             if (length > Int.MAX_VALUE) return@withSecurityScopeIfNeeded Result.failure(Exception("Range too large"))
-            val fd = open(normalizedPath, O_RDONLY)
-            if (fd < 0) return@withSecurityScopeIfNeeded Result.failure(AuthorityException("Permission denied"))
-            try {
-                val buffer = ByteArray(length.toInt())
-                val readCount = buffer.usePinned { pinned ->
-                    pread(fd, pinned.addressOf(0), length.toULong(), start)
+            runCatching {
+                fileSystem.source(normalizedPath.toOkioPath()).buffer().use { source ->
+                    source.readRangeBytes(start, end)
                 }
-                if (readCount < 0L) {
-                    Result.failure(Exception("Read failed"))
-                } else {
-                    Result.success(buffer.copyOf(readCount.toInt()))
-                }
-            } finally {
-                close(fd)
-            }
+            }.fold(
+                onSuccess = { Result.success(it) },
+                onFailure = { Result.failure(mapFileError(it)) }
+            )
         }
     }
 
@@ -224,33 +209,27 @@ actual object FileUtils {
                 emit(Result.failure(Exception("Chunk size too large")))
                 return@withSecurityScopeIfNeeded
             }
-            val fd = open(normalizedPath, O_RDONLY)
-            if (fd < 0) {
-                emit(Result.failure(AuthorityException("Permission denied")))
+
+            val bufferSize = chunkSize.toInt()
+            val source = try {
+                fileSystem.source(normalizedPath.toOkioPath()).buffer()
+            } catch (error: Throwable) {
+                emit(Result.failure(mapFileError(error)))
                 return@withSecurityScopeIfNeeded
             }
-            try {
-                val buffer = ByteArray(chunkSize.toInt())
+
+            source.use { bufferedSource ->
                 var index = 0L
                 while (true) {
-                    val readCount = buffer.usePinned { pinned ->
-                        read(fd, pinned.addressOf(0), chunkSize.toULong())
-                    }
-                    if (readCount < 0L) {
-                        emit(Result.failure(Exception("Read failed")))
+                    val chunk = try {
+                        bufferedSource.readChunkOrNull(bufferSize)
+                    } catch (error: Throwable) {
+                        emit(Result.failure(mapFileError(error)))
                         return@withSecurityScopeIfNeeded
-                    }
-                    if (readCount == 0L) break
-                    val chunk = if (readCount.toInt() == buffer.size) {
-                        buffer.copyOf()
-                    } else {
-                        buffer.copyOf(readCount.toInt())
-                    }
+                    } ?: break
                     emit(Result.success(index to chunk))
                     index++
                 }
-            } finally {
-                close(fd)
             }
         }
     }
@@ -258,37 +237,25 @@ actual object FileUtils {
     actual suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (!fileManager.fileExistsAtPath(normalizedPath)) {
-                val created = fileManager.createFileAtPath(normalizedPath, contents = null, attributes = null)
-                if (!created) return@withSecurityScopeIfNeeded Result.failure(Exception("Create file failed"))
-            }
-            val fd = open(normalizedPath, O_WRONLY)
-            if (fd < 0) return@withSecurityScopeIfNeeded Result.failure(AuthorityException("Permission denied"))
-            try {
-                var written = 0
-                var error: String? = null
-                data.usePinned { pinned ->
-                    while (written < data.size) {
-                        val writeCount = pwrite(
-                            fd,
-                            pinned.addressOf(written),
-                            (data.size - written).toULong(),
-                            offset + written
-                        )
-                        if (writeCount < 0L) {
-                            error = "Write failed"
-                            break
-                        }
-                        if (writeCount == 0L) {
-                            error = "Write failed"
-                            break
-                        }
-                        written += writeCount.toInt()
+            runCatching {
+                if (!fileManager.fileExistsAtPath(normalizedPath)) {
+                    fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
+                }
+                if (fileSize == 0L) {
+                    return@withSecurityScopeIfNeeded Result.success(true)
+                }
+                val currentSize = existingFileSize(normalizedPath) ?: 0L
+                fileSystem.openReadWrite(normalizedPath.toOkioPath()).use { handle ->
+                    if (currentSize < fileSize) {
+                        handle.resize(fileSize)
+                    }
+                    handle.sink(offset).buffer().use { sink ->
+                        sink.write(data)
                     }
                 }
-                if (error != null) Result.failure(Exception(error)) else Result.success(true)
-            } finally {
-                close(fd)
+                Result.success(true)
+            }.getOrElse { error ->
+                Result.failure(mapFileError(error))
             }
         }
     }
@@ -296,39 +263,123 @@ actual object FileUtils {
     actual fun createFile(path: String): Result<Boolean> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            val created = fileManager.createFileAtPath(normalizedPath, contents = null, attributes = null)
-            if (created) Result.success(true) else Result.failure(Exception("Create file failed"))
+            if (fileManager.fileExistsAtPath(normalizedPath)) {
+                return@withSecurityScopeIfNeeded Result.failure(Exception("Create file failed"))
+            }
+            runCatching {
+                fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
+                Result.success(true)
+            }.getOrElse { error ->
+                Result.failure(mapFileError(error))
+            }
         }
     }
 
     actual fun readFileLines(path: String): List<String> {
-        val data = readFile(path).getOrNull() ?: return emptyList()
-        val content = runCatching { data.decodeToString() }.getOrNull() ?: return emptyList()
-        return content.split("\n")
+        val normalizedPath = path.trim()
+        return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            if (!fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded emptyList()
+            runCatching {
+                fileSystem.source(normalizedPath.toOkioPath()).buffer().use { source ->
+                    source.readAllLines()
+                }
+            }.getOrElse {
+                emptyList()
+            }
+        }
     }
 
     actual fun appendToFile(path: String, content: String) {
         val normalizedPath = path.trim()
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            val fd = open(normalizedPath, O_WRONLY or O_APPEND)
-            if (fd < 0) return@withSecurityScopeIfNeeded
-            val data = content.encodeToByteArray()
-            try {
-                var written = 0
-                data.usePinned { pinned ->
-                    while (written < data.size) {
-                        val writeCount = write(
-                            fd,
-                            pinned.addressOf(written),
-                            (data.size - written).toULong()
-                        )
-                        if (writeCount <= 0L) break
-                        written += writeCount.toInt()
-                    }
-                }
-            } finally {
-                close(fd)
+            if (!fileManager.fileExistsAtPath(normalizedPath)) {
+                return@withSecurityScopeIfNeeded
             }
+            runCatching {
+                fileSystem.appendingSink(normalizedPath.toOkioPath()).buffer().use { sink ->
+                    sink.writeUtf8(content)
+                }
+            }
+        }
+    }
+
+    private fun BufferedSource.readChunkOrNull(chunkSize: Int): ByteArray? {
+        if (chunkSize <= 0) return null
+        val buffer = ByteArray(chunkSize)
+        var totalRead = 0
+        while (totalRead < chunkSize) {
+            val bytesRead = read(buffer, totalRead, chunkSize - totalRead)
+            if (bytesRead <= 0) break
+            totalRead += bytesRead
+        }
+        return when {
+            totalRead <= 0 -> null
+            totalRead == chunkSize -> buffer
+            else -> buffer.copyOf(totalRead)
+        }
+    }
+
+    private fun BufferedSource.skipUpTo(byteCount: Long): Long {
+        var remaining = byteCount.coerceAtLeast(0L)
+        if (remaining == 0L) return 0L
+        val scratch = ByteArray(minOf(remaining, 8_192L).toInt())
+        var skipped = 0L
+        while (remaining > 0) {
+            val bytesRead = read(scratch, 0, minOf(remaining, scratch.size.toLong()).toInt())
+            if (bytesRead <= 0) break
+            skipped += bytesRead
+            remaining -= bytesRead
+        }
+        return skipped
+    }
+
+    private fun BufferedSource.readRangeBytes(start: Long, end: Long): ByteArray {
+        val safeStart = start.coerceAtLeast(0L)
+        val rangeSize = (end - safeStart).coerceAtLeast(0L)
+        if (rangeSize == 0L) return byteArrayOf()
+
+        val skipped = skipUpTo(safeStart)
+        if (skipped < safeStart) {
+            return byteArrayOf()
+        }
+
+        val expectedSize = rangeSize.toInt()
+        val buffer = ByteArray(expectedSize)
+        var totalRead = 0
+        while (totalRead < expectedSize) {
+            val bytesRead = read(buffer, totalRead, expectedSize - totalRead)
+            if (bytesRead <= 0) break
+            totalRead += bytesRead
+        }
+        return if (totalRead == expectedSize) buffer else buffer.copyOf(totalRead)
+    }
+
+    private fun BufferedSource.readAllLines(): List<String> {
+        val lines = mutableListOf<String>()
+        while (true) {
+            val line = readUtf8Line() ?: break
+            lines += line
+        }
+        return lines
+    }
+
+    private fun String.toOkioPath() = toPath()
+
+    private fun existingFileSize(path: String): Long? {
+        return memScoped {
+            val statBuf = alloc<stat>()
+            if (stat(path, statBuf.ptr) != 0) null else statBuf.st_size
+        }
+    }
+
+    private fun mapFileError(throwable: Throwable): Throwable {
+        val message = throwable.message.orEmpty()
+        return when {
+            message.contains("permission denied", ignoreCase = true) ||
+                message.contains("operation not permitted", ignoreCase = true) -> AuthorityException("Permission denied")
+
+            throwable is Exception -> throwable
+            else -> Exception(message.ifEmpty { "IO failed" })
         }
     }
 

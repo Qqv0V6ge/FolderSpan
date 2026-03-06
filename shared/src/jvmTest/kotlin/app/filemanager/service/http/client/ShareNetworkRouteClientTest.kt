@@ -75,4 +75,39 @@ class ShareNetworkRouteClientTest {
         assertEquals("secret", request.url.parameters["pwd"])
         assertEquals("/file.txt", request.url.encodedPath)
     }
+
+    @Test
+    fun calculateCompletedBlocksUsesTransferredBytesInsteadOfReadCount() {
+        val totalBytes = 1024L * 1024L * 1024L
+        val totalBlocks = 1024L
+
+        assertEquals(
+            1L,
+            calculateCompletedBlocks(98_722L, totalBytes, HttpRouteClientManager.MAX_LENGTH, totalBlocks)
+        )
+        assertEquals(
+            2L,
+            calculateCompletedBlocks((2L * 1024L * 1024L) - 1L, totalBytes, HttpRouteClientManager.MAX_LENGTH, totalBlocks)
+        )
+    }
+
+    @Test
+    fun calculateCompletedBlocksClampsToTotalBlocks() {
+        val totalBytes = 3L * 1024L * 1024L
+        val totalBlocks = 3L
+
+        assertEquals(
+            0L,
+            calculateCompletedBlocks(0L, totalBytes, HttpRouteClientManager.MAX_LENGTH, totalBlocks)
+        )
+        assertEquals(
+            3L,
+            calculateCompletedBlocks(totalBytes, totalBytes, HttpRouteClientManager.MAX_LENGTH, totalBlocks)
+        )
+        assertEquals(
+            3L,
+            calculateCompletedBlocks(totalBytes + 2048L, totalBytes, HttpRouteClientManager.MAX_LENGTH, totalBlocks)
+        )
+    }
+
 }

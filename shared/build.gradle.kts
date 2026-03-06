@@ -493,6 +493,8 @@ kotlin {
             implementation(libs.reorderable)
             implementation(libs.material.kolor)
 
+            implementation(libs.okio)
+
         }
         nonJvmMain.dependencies {
             implementation(libs.webrtc.kmp)

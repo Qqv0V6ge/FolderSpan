@@ -10,16 +10,22 @@ import app.filemanager.shizuku.ShizukuFileServiceClient
 import app.filemanager.shizuku.ShizukuManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import okio.BufferedSource
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.buffer
+import okio.source
 import java.io.File
-import java.io.FileInputStream
-import java.io.InputStream
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+
+private val fileSystem = FileSystem.SYSTEM
+
+private fun String.toOkioPath() = toPath()
 
 fun localGetFileInfo(path: String): Result<FileInfo> {
     val file = File(path)
     if (!file.exists()) return Result.failure(Exception("找不到文件"))
-    val simple = file.toFileSimpleInfo().getOrElse { item ->  return Result.failure(item) }
+    val simple = file.toFileSimpleInfo().getOrElse { item -> return Result.failure(item) }
     var mode = 0
     var uid = ""
     var gid = ""
@@ -113,7 +119,7 @@ fun localReadFile(path: String): Result<ByteArray> = try {
     when {
         !file.exists() -> Result.failure(Exception("文件不存在"))
         !file.canRead() -> Result.failure(AuthorityException("没有权限读取该文件"))
-        else -> Result.success(file.readBytes())
+        else -> Result.success(fileSystem.source(path.toOkioPath()).buffer().use { source -> source.readByteArray() })
     }
 } catch (e: SecurityException) {
     Result.failure(AuthorityException("没有权限"))
@@ -121,22 +127,21 @@ fun localReadFile(path: String): Result<ByteArray> = try {
     Result.failure(Exception(e.message))
 }
 
-private fun InputStream.skipExactly(offset: Long): Long {
-    var remaining = offset.coerceAtLeast(0L)
+private fun BufferedSource.skipUpTo(byteCount: Long): Long {
+    var remaining = byteCount.coerceAtLeast(0L)
+    if (remaining == 0L) return 0L
+    val scratch = ByteArray(minOf(remaining, 8_192L).toInt())
+    var skipped = 0L
     while (remaining > 0) {
-        val skipped = skip(remaining)
-        if (skipped > 0) {
-            remaining -= skipped
-            continue
-        }
-        // 某些流在 skip 返回 0 时仍有数据可读，回退为单字节读取推进位置
-        if (read() == -1) break
-        remaining--
+        val bytesRead = read(scratch, 0, minOf(remaining, scratch.size.toLong()).toInt())
+        if (bytesRead <= 0) break
+        skipped += bytesRead
+        remaining -= bytesRead
     }
-    return offset - remaining
+    return skipped
 }
 
-fun InputStream.readRangeBytes(start: Long, end: Long): ByteArray {
+fun BufferedSource.readRangeBytes(start: Long, end: Long): ByteArray {
     val safeStart = start.coerceAtLeast(0L)
     val rangeSize = (end - safeStart).coerceAtLeast(0L)
     if (rangeSize == 0L) return byteArrayOf()
@@ -144,7 +149,7 @@ fun InputStream.readRangeBytes(start: Long, end: Long): ByteArray {
         throw IllegalArgumentException("读取范围超过单块限制: $MAX_LENGTH")
     }
 
-    val skipped = skipExactly(safeStart)
+    val skipped = skipUpTo(safeStart)
     if (skipped < safeStart) {
         return byteArrayOf()
     }
@@ -153,11 +158,36 @@ fun InputStream.readRangeBytes(start: Long, end: Long): ByteArray {
     val buffer = ByteArray(expectedSize)
     var totalRead = 0
     while (totalRead < expectedSize) {
-        val read = read(buffer, totalRead, expectedSize - totalRead)
-        if (read <= 0) break
-        totalRead += read
+        val bytesRead = read(buffer, totalRead, expectedSize - totalRead)
+        if (bytesRead <= 0) break
+        totalRead += bytesRead
     }
     return if (totalRead == expectedSize) buffer else buffer.copyOf(totalRead)
+}
+
+fun BufferedSource.readAllLines(): List<String> {
+    val lines = mutableListOf<String>()
+    while (true) {
+        val line = readUtf8Line() ?: break
+        lines += line
+    }
+    return lines
+}
+
+fun BufferedSource.readChunkOrNull(chunkSize: Int): ByteArray? {
+    if (chunkSize <= 0) return null
+    val buffer = ByteArray(chunkSize)
+    var totalRead = 0
+    while (totalRead < chunkSize) {
+        val bytesRead = read(buffer, totalRead, chunkSize - totalRead)
+        if (bytesRead <= 0) break
+        totalRead += bytesRead
+    }
+    return when {
+        totalRead <= 0 -> null
+        totalRead == chunkSize -> buffer
+        else -> buffer.copyOf(totalRead)
+    }
 }
 
 fun localReadFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
@@ -171,13 +201,15 @@ fun localReadFileRange(path: String, start: Long, end: Long): Result<ByteArray> 
                 if (start < 0 || end > fileLength || start > end) {
                     Result.failure(Exception("无效的范围"))
                 } else {
-                    FileInputStream(file).use { input ->
-                        Result.success(input.readRangeBytes(start, end))
-                    }
+                    Result.success(
+                        fileSystem.source(path.toOkioPath()).buffer().use { source ->
+                            source.readRangeBytes(start, end)
+                        }
+                    )
                 }
             }
         }
-    } catch (e: SecurityException) {
+    } catch (_: SecurityException) {
         Result.failure(AuthorityException("没有权限"))
     } catch (e: Exception) {
         Result.failure(Exception(e.message))
@@ -193,7 +225,7 @@ fun readFileChunksWithFallback(
         emit(Result.failure(Exception("文件不存在")))
         return@flow
     }
-    if (chunkSize <= 0) {
+    if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE) {
         emit(Result.failure(Exception("无效的块大小")))
         return@flow
     }
@@ -202,13 +234,12 @@ fun readFileChunksWithFallback(
             emit(Result.success(0L to byteArrayOf()))
             return@flow
         }
-        file.inputStream().use { input ->
-            val buffer = ByteArray(chunkSize.toInt())
+        fileSystem.source(path.toOkioPath()).buffer().use { source ->
+            val bufferSize = chunkSize.toInt()
             var currentIndex = 0L
             while (true) {
-                val bytesRead = input.read(buffer)
-                if (bytesRead == -1) break
-                emit(Result.success(currentIndex to buffer.copyOf(bytesRead)))
+                val chunk = source.readChunkOrNull(bufferSize) ?: break
+                emit(Result.success(currentIndex to chunk))
                 currentIndex++
             }
         }
@@ -225,13 +256,12 @@ fun readFileChunksWithFallback(
         return@flow
     }
     openResult.getOrNull()!!.use { descriptor ->
-        ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
-            val buffer = ByteArray(chunkSize.toInt())
+        ParcelFileDescriptor.AutoCloseInputStream(descriptor).source().buffer().use { source ->
+            val bufferSize = chunkSize.toInt()
             var currentIndex = 0L
             while (true) {
-                val bytesRead = input.read(buffer)
-                if (bytesRead == -1) break
-                emit(Result.success(currentIndex to buffer.copyOf(bytesRead)))
+                val chunk = source.readChunkOrNull(bufferSize) ?: break
+                emit(Result.success(currentIndex to chunk))
                 currentIndex++
             }
         }
@@ -252,7 +282,7 @@ fun localWriteBytes(
             }
         }
         if (!file.exists()) {
-            file.createNewFile()
+            fileSystem.sink(path.toOkioPath()).buffer().use { }
         }
         if (!file.canWrite()) {
             return Result.failure(AuthorityException("没有权限写入文件"))
@@ -260,18 +290,19 @@ fun localWriteBytes(
         if (fileSize == 0L) {
             return Result.success(true)
         }
-        RandomAccessFile(file, "rw").use { raf ->
-            if (raf.length() < fileSize) {
-                raf.setLength(fileSize)
+        fileSystem.openReadWrite(path.toOkioPath()).use { handle ->
+            if (file.length() > fileSize) {
+                handle.resize(fileSize)
             }
-            raf.seek(offset)
-            raf.write(data)
+            handle.sink(offset).buffer().use { sink ->
+                sink.write(data)
+            }
         }
         Result.success(true)
     } catch (e: SecurityException) {
         Result.failure(AuthorityException("没有权限写入文件"))
     } catch (e: Exception) {
-        Result.failure(Exception(e.message))
+        Result.failure(Exception(e.messageWithType(), e))
     }
 }
 
@@ -308,11 +339,23 @@ fun localCreateFile(path: String): Result<Boolean> = try {
                 parent.mkdirs()
             }
         }
-        file.createNewFile()
+        fileSystem.sink(path.toOkioPath()).buffer().use { }
     }
     Result.success(file.exists())
 } catch (e: Exception) {
     Result.failure(Exception(e.message))
+}
+
+fun localReadFileLines(path: String): List<String> {
+    return fileSystem.source(path.toOkioPath()).buffer().use { source ->
+        source.readAllLines()
+    }
+}
+
+fun localAppendToFile(path: String, content: String) {
+    fileSystem.appendingSink(path.toOkioPath()).buffer().use { sink ->
+        sink.writeUtf8(content)
+    }
 }
 
 fun remoteReadFile(
@@ -320,8 +363,8 @@ fun remoteReadFile(
     path: String
 ): Result<ByteArray> = client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { descriptor ->
     descriptor.use { item ->
-        ParcelFileDescriptor.AutoCloseInputStream(item).use { input ->
-            input.readBytes()
+        ParcelFileDescriptor.AutoCloseInputStream(item).source().buffer().use { source ->
+            source.readByteArray()
         }
     }
 }
@@ -333,10 +376,21 @@ fun remoteReadFileRange(
     end: Long
 ): Result<ByteArray> = client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { descriptor ->
     descriptor.use { item ->
-        ParcelFileDescriptor.AutoCloseInputStream(item).use { input ->
-            if (end < start) throw IllegalArgumentException("无效的范围")
-            input.readRangeBytes(start, end)
+        if (end < start) throw IllegalArgumentException("无效的范围")
+        ParcelFileDescriptor.AutoCloseInputStream(item).source().buffer().use { source ->
+            source.readRangeBytes(start, end)
         }
+    }
+}
+
+
+fun Throwable.messageWithType(): String {
+    val rawMessage = message?.trim().orEmpty()
+    val typeName = this::class.simpleName ?: "Exception"
+    return when {
+        rawMessage.isEmpty() -> typeName
+        rawMessage.all { it == '-' || it.isDigit() } -> "$typeName: $rawMessage"
+        else -> rawMessage
     }
 }
 

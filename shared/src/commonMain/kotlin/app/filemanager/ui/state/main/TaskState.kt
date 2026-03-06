@@ -381,6 +381,16 @@ class TaskState {
         }
     }
 
+    fun getMeaningfulResult(task: Task, preferredKey: String? = null): String? {
+        val index = findIndexByKey(task.key)
+        if (index < 0) return null
+        val result = tasks[index].result
+        preferredKey?.let { key ->
+            result[key]?.takeIf { it.isMeaningfulTaskResult() }?.let { return it }
+        }
+        return result.entries.lastOrNull { (_, value) -> value.isMeaningfulTaskResult() }?.value
+    }
+
 
     // 全局串行任务队列，确保一次仅执行一个后台文件任务（复制、删除等）
     private val queueMutex = Mutex()
@@ -466,4 +476,12 @@ class TaskState {
         }
         return removed
     }
+}
+
+private fun String.isMeaningfulTaskResult(): Boolean {
+    val message = trim()
+    if (message.isEmpty()) return false
+    return !message.startsWith("开始") &&
+        !message.startsWith("正在") &&
+        !message.startsWith("进度 ")
 }

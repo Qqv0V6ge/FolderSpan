@@ -32,6 +32,15 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.math.max
 
+internal fun calculateCompletedBlocks(doneBytes: Long, totalBytes: Long, maxChunkSize: Int, totalBlocks: Long): Long {
+    if (totalBlocks <= 0L) return 0L
+    if (totalBytes <= 0L) return totalBlocks
+    val normalizedBytes = doneBytes.coerceIn(0L, totalBytes)
+    val blockSize = maxChunkSize.toLong().coerceAtLeast(1L)
+    val completedBlocks = (normalizedBytes + blockSize - 1L) / blockSize
+    return completedBlocks.coerceIn(0L, totalBlocks)
+}
+
 class ShareNetworkRouteClient(
     private val baseUrl: String,
     private val password: String,
@@ -260,7 +269,6 @@ class ShareNetworkRouteClient(
                                 val totalBlocks = maxOf(1, entry.info.getChunkCount(HttpRouteClientManager.MAX_LENGTH)).toLong()
                                 val startMs = getTimeMillis()
                                 var lastLogMs = startMs
-                                var doneBlocks = 0L
                                 var doneBytes = 0L
                                 if (totalBytes > 0L) {
                                     taskState.putResult(task, destPath, "开始下载")
@@ -280,10 +288,15 @@ class ShareNetworkRouteClient(
                                                     writeResult.exceptionOrNull() ?: Exception("写入失败")
                                                 )
                                             }
-                                            doneBlocks++
                                             doneBytes += chunk.size
+                                            val completedBlocks = calculateCompletedBlocks(
+                                                doneBytes = doneBytes,
+                                                totalBytes = totalBytes,
+                                                maxChunkSize = HttpRouteClientManager.MAX_LENGTH,
+                                                totalBlocks = totalBlocks
+                                            )
                                             val now = getTimeMillis()
-                                            if (now - lastLogMs >= 1000 || doneBlocks == totalBlocks) {
+                                            if (now - lastLogMs >= 1000 || doneBytes >= totalBytes) {
                                                 val elapsed = max(1L, now - startMs)
                                                 val speedBps = (doneBytes * 1000.0) / elapsed
                                                 val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
@@ -291,7 +304,7 @@ class ShareNetworkRouteClient(
                                                     if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong()
                                                     else -1L
                                                 val resultText =
-                                                    "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                                                    "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
                                                 taskState.putResult(task, destPath, resultText)
                                                 lastLogMs = now
                                             }
@@ -391,7 +404,6 @@ class ShareNetworkRouteClient(
         val totalBytes = srcFileSimpleInfo.size
         val startMs = getTimeMillis()
         var lastLogMs = startMs
-        var doneBlocks = 0L
         var doneBytes = 0L
         var lastChunk = 0
 
@@ -409,24 +421,26 @@ class ShareNetworkRouteClient(
                     if (writeResult.isFailure || writeResult.getOrDefault(false) != true) {
                         return@writeBytes Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
                     }
-                    doneBlocks++
                     doneBytes += chunk.size
+                    val completedBlocks = calculateCompletedBlocks(
+                        doneBytes = doneBytes,
+                        totalBytes = totalBytes,
+                        maxChunkSize = maxChunkSize,
+                        totalBlocks = totalChunks.toLong()
+                    )
                     val now = getTimeMillis()
-                    if (now - lastLogMs >= 1000 || doneBlocks == totalChunks.toLong()) {
+                    if (now - lastLogMs >= 1000 || doneBytes >= totalBytes) {
                         val elapsed = max(1L, now - startMs)
                         val speedBps = (doneBytes * 1000.0) / elapsed
                         val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
                         val etaMs =
                             if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
                         val resultText =
-                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalChunks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalChunks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
                         taskState.putResult(task, destFileSimpleInfo.path, resultText)
                         lastLogMs = now
                     }
-                    val currentChunk = minOf(
-                        totalChunks,
-                        ((offset + chunk.size + maxChunkSize - 1) / maxChunkSize).toInt()
-                    )
+                    val currentChunk = completedBlocks.toInt()
                     if (currentChunk != lastChunk) {
                         lastChunk = currentChunk
                         taskState.putValue(task, "progressCur", currentChunk.toString())
