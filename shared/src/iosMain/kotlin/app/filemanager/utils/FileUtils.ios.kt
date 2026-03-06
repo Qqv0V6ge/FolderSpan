@@ -402,6 +402,11 @@ actual object FileUtils {
                 val extension = name.substringAfterLast('.', "").lowercase()
                 val mineType = if (!isDirectory && extension.isNotEmpty()) ".${extension}" else ""
                 val size = statBuf.st_size
+                val directorySize = if (isDirectory) {
+                    countDirectoryEntries(path)
+                } else {
+                    size
+                }
                 val createdDate = timespecToMillis(statBuf.st_birthtimespec).takeIf { item ->  item != 0L }
                     ?: timespecToMillis(statBuf.st_ctimespec)
                 val updatedDate = timespecToMillis(statBuf.st_mtimespec)
@@ -413,11 +418,19 @@ actual object FileUtils {
                     isHidden = isHidden,
                     path = path,
                     mineType = mineType,
-                    size = if (isDirectory) 0L else size,
+                    size = directorySize,
                     createdDate = createdDate,
                     updatedDate = updatedDate
                 )
             }
+        }
+    }
+
+    private fun countDirectoryEntries(path: String): Long {
+        return memScoped {
+            val error = alloc<ObjCObjectVar<NSError?>>()
+            val contents = fileManager.contentsOfDirectoryAtPath(path, error.ptr)
+            contents?.size?.toLong() ?: 0L
         }
     }
 
