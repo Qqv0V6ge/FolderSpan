@@ -120,15 +120,16 @@ actual object FileUtils {
     }
 
     actual fun readFileLines(path: String): List<String> {
-        val bytes = readFile(path).getOrNull() ?: return emptyList()
-        val content = runCatching { bytes.decodeToString() }.getOrNull() ?: return emptyList()
+        val bytes = readFile(path).getOrElse { item -> throw item }
+        val content = runCatching { bytes.decodeToString() }.getOrElse { item ->
+            throw Exception(item.message ?: "读取文件失败", item)
+        }
         return content.split("\n")
     }
 
     actual fun appendToFile(path: String, content: String) {
-        WebInMemoryFileStore.appendToFile(path, content)
-        WebInMemoryFileStore.readFile(path).getOrNull()?.let { bytes ->
-            WebFileSystemApiStore.cacheAndPersist(path, bytes)
-        }
+        WebInMemoryFileStore.appendToFile(path, content).getOrElse { item -> throw item }
+        val bytes = WebInMemoryFileStore.readFile(path).getOrElse { item -> throw item }
+        WebFileSystemApiStore.cacheAndPersist(path, bytes)
     }
 }

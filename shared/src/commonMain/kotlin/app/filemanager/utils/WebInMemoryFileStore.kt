@@ -101,9 +101,10 @@ object WebInMemoryFileStore {
         )
     }
 
-    fun ensureDirectory(path: String) {
+    fun ensureDirectory(path: String): Result<Boolean> {
+        if (path.trim().isEmpty()) return Result.failure(Exception("目录错误"))
         val normalized = normalizePath(path)
-        if (normalized == ROOT_PATH) return
+        if (normalized == ROOT_PATH) return Result.success(true)
         val segments = normalized.trim('/').split('/').filter { item ->  item.isNotBlank() }
         var current = root
         for (segment in segments) {
@@ -118,6 +119,7 @@ object WebInMemoryFileStore {
             current = next
         }
         current.updatedAt = now()
+        return Result.success(true)
     }
 
     fun createDirectory(path: String): Result<Boolean> {
@@ -153,14 +155,21 @@ object WebInMemoryFileStore {
         return Result.success(true)
     }
 
-    fun deleteDirectory(path: String) {
+    fun deleteDirectory(path: String): Result<Boolean> {
+        if (path.trim().isEmpty()) return Result.failure(Exception("目录错误"))
         val normalized = normalizePath(path)
         if (normalized == ROOT_PATH) {
             root.children.clear()
             root.updatedAt = now()
-            return
+            return Result.success(true)
         }
-        removeEntry(normalized)
+        if (!exists(normalized)) return Result.success(true)
+        val removed = removeEntry(normalized)
+        return if (removed || !exists(normalized)) {
+            Result.success(true)
+        } else {
+            Result.failure(Exception("删除目录失败"))
+        }
     }
 
     fun delete(path: String): Result<Boolean> {
@@ -326,20 +335,23 @@ object WebInMemoryFileStore {
         return content.split("\n")
     }
 
-    fun appendToFile(path: String, content: String) {
+    fun appendToFile(path: String, content: String): Result<Boolean> {
+        if (path.trim().isEmpty()) return Result.failure(Exception("路径错误"))
         val normalized = normalizePath(path)
-        if (normalized == ROOT_PATH) return
+        if (normalized == ROOT_PATH) return Result.failure(Exception("追加失败"))
         val payload = content.encodeToByteArray()
         if (!exists(normalized)) {
-            if (createFile(normalized).isFailure) return
+            createFile(normalized).getOrElse { item ->  return Result.failure(item) }
         }
-        val (parent, name) = getParentAndName(normalized) ?: return
-        val existing = parent.children[name] ?: return
-        if (existing !is FileNode) return
+        val (parent, name) = getParentAndName(normalized)
+            ?: return Result.failure(Exception("路径不存在"))
+        val existing = parent.children[name]
+            ?: return Result.failure(Exception("文件不存在"))
+        if (existing !is FileNode) return Result.failure(Exception("目标不是文件"))
 
         val baseBytes = when {
             existing.size <= 0L -> ByteArray(0)
-            existing.size > Int.MAX_VALUE.toLong() -> return
+            existing.size > Int.MAX_VALUE.toLong() -> return Result.failure(Exception("文件过大"))
             else -> {
                 val buffer = ByteArray(existing.size.toInt())
                 existing.content?.let { current ->
@@ -350,7 +362,7 @@ object WebInMemoryFileStore {
         }
 
         val nextSize = baseBytes.size.toLong() + payload.size
-        if (nextSize > Int.MAX_VALUE.toLong()) return
+        if (nextSize > Int.MAX_VALUE.toLong()) return Result.failure(Exception("文件过大"))
         val merged = ByteArray(nextSize.toInt())
         if (baseBytes.isNotEmpty()) {
             baseBytes.copyInto(merged, endIndex = baseBytes.size)
@@ -363,6 +375,7 @@ object WebInMemoryFileStore {
         existing.mineType = mineTypeFromName(name)
         existing.updatedAt = now()
         parent.updatedAt = now()
+        return Result.success(true)
     }
 
     fun putFile(basePath: String, relativePath: String, size: Long, lastModified: Long?) {

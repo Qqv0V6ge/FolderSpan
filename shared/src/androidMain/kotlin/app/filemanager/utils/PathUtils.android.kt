@@ -80,11 +80,15 @@ actual object PathUtils {
         val dir = File(path)
         if (dir.exists()) return
         try {
-            dir.mkdirs()
+            if (dir.mkdirs() || dir.exists()) return
+            val created = ShizukuManager.withClient { client -> client.createDirectory(path) }
+                .getOrElse { item -> throw item }
+            if (!created) throw Exception("创建目录失败")
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
-            ShizukuManager.withClient { client -> client.createDirectory(path) }
-                .getOrElse { item ->  throw item }
+            val created = ShizukuManager.withClient { client -> client.createDirectory(path) }
+                .getOrElse { item -> throw item }
+            if (!created) throw Exception("创建目录失败")
         }
     }
 
@@ -92,11 +96,15 @@ actual object PathUtils {
         val dir = File(path)
         if (!dir.exists()) return
         try {
-            dir.deleteRecursively()
+            if (dir.deleteRecursively() || !dir.exists()) return
+            val deleted = ShizukuManager.withClient { client -> client.deleteDirectory(path) }
+                .getOrElse { item -> throw item }
+            if (!deleted) throw Exception("删除目录失败")
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
-            ShizukuManager.withClient { client -> client.deleteDirectory(path) }
-                .getOrElse { item ->  throw item }
+            val deleted = ShizukuManager.withClient { client -> client.deleteDirectory(path) }
+                .getOrElse { item -> throw item }
+            if (!deleted) throw Exception("删除目录失败")
         }
     }
 }

@@ -141,14 +141,18 @@ actual object PathUtils {
     actual fun createDirectoryIfNotExists(path: String) {
         val dir = File(path)
         if (!dir.exists()) {
-            dir.mkdirs()
+            if (!dir.mkdirs() && !dir.exists()) {
+                throw Exception("创建目录失败")
+            }
         }
     }
 
     actual fun deleteDirectory(path: String) {
         val dir = File(path)
         if (dir.exists()) {
-            dir.deleteRecursively()
+            if (!dir.deleteRecursively() && dir.exists()) {
+                throw Exception("删除目录失败")
+            }
         }
     }
 }

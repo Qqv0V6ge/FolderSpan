@@ -25,10 +25,10 @@ actual object PathUtils {
     actual fun exists(path: String): Boolean = WebInMemoryFileStore.exists(path)
 
     actual fun createDirectoryIfNotExists(path: String) {
-        WebInMemoryFileStore.ensureDirectory(path)
+        WebInMemoryFileStore.ensureDirectory(path).getOrElse { item ->  throw item }
     }
 
     actual fun deleteDirectory(path: String) {
-        WebInMemoryFileStore.deleteDirectory(path)
+        WebInMemoryFileStore.deleteDirectory(path).getOrElse { item ->  throw item }
     }
 }

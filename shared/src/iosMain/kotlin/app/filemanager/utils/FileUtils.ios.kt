@@ -279,13 +279,15 @@ actual object FileUtils {
     actual fun readFileLines(path: String): List<String> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (!fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded emptyList()
+            if (!fileManager.fileExistsAtPath(normalizedPath)) {
+                throw Exception("File not found")
+            }
             runCatching {
                 fileSystem.source(normalizedPath.toOkioPath()).buffer().use { source ->
                     source.readAllLines()
                 }
-            }.getOrElse {
-                emptyList()
+            }.getOrElse { error ->
+                throw mapFileError(error)
             }
         }
     }
@@ -294,12 +296,14 @@ actual object FileUtils {
         val normalizedPath = path.trim()
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
             if (!fileManager.fileExistsAtPath(normalizedPath)) {
-                return@withSecurityScopeIfNeeded
+                throw Exception("File not found")
             }
             runCatching {
                 fileSystem.appendingSink(normalizedPath.toOkioPath()).buffer().use { sink ->
                     sink.writeUtf8(content)
                 }
+            }.getOrElse { error ->
+                throw mapFileError(error)
             }
         }
     }
