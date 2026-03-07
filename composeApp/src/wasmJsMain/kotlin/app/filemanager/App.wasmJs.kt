@@ -6,10 +6,20 @@ import androidx.compose.ui.window.ComposeViewport
 import app.filemanager.di.initKoin
 import app.filemanager.ui.effects.ExternalFileDropEffect
 import app.filemanager.ui.state.file.FileState
+import io.github.aakira.napier.DebugAntilog
+import io.github.aakira.napier.Napier
 import kotlinx.browser.document
 import kotlinx.browser.window
 import kotlin.js.ExperimentalWasmJsInterop
 import org.koin.compose.koinInject
+
+private var loggingInitialized = false
+
+private fun initLoggingOnce() {
+    if (loggingInitialized) return
+    Napier.base(DebugAntilog())
+    loggingInitialized = true
+}
 
 @OptIn(ExperimentalWasmJsInterop::class)
 private fun installWebGlDebugRendererInfoGuard() {
@@ -42,6 +52,7 @@ actual fun openUrl(url: String?) {
 }
 
 fun main() {
+    initLoggingOnce()
     installWebGlDebugRendererInfoGuard()
     initKoin()
     val body = document.body
