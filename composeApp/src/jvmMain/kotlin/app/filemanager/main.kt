@@ -32,7 +32,8 @@ import kotlin.math.roundToInt
 
 fun main() {
     Napier.base(DebugAntilog())
-    DesktopDpiSupport.applyDesktopUiScaleProperty()
+    val startupSystemScale = DesktopDpiSupport.readSystemScale()
+    DesktopDpiSupport.applyDesktopUiScaleProperty(systemScale = startupSystemScale)
 
     application {
         initKoin()
@@ -62,12 +63,14 @@ fun main() {
             onExit = { exitApplication() }
         )
 
+        val windowScale = remember { startupSystemScale ?: 1f }
+
         Window(
             title = "FileManager",
             icon = painterResource(Res.drawable.tray_icon),
             state = rememberWindowState(
-                width = 800.dp * DesktopDpiSupport.FORCED_SCALE,
-                height = 600.dp * DesktopDpiSupport.FORCED_SCALE,
+                width = 800.dp * windowScale,
+                height = 600.dp * windowScale,
             ),
             visible = isWindowVisible,
             onCloseRequest = {
@@ -78,7 +81,7 @@ fun main() {
                 }
             },
         ) {
-            ProvideDesktopDensity {
+            ProvideDesktopDensity(systemScale = windowScale) {
                 val currentDensity = LocalDensity.current
 
                 LaunchedEffect(window) {
@@ -118,10 +121,16 @@ fun main() {
 }
 
 @Composable
-private fun ProvideDesktopDensity(content: @Composable () -> Unit) {
+private fun ProvideDesktopDensity(
+    systemScale: Float,
+    content: @Composable () -> Unit
+) {
     val baseDensity = LocalDensity.current
-    val overrideDensity = remember(baseDensity.density) {
-        DesktopDpiSupport.resolveDensityOverride(currentDensity = baseDensity.density)
+    val overrideDensity = remember(systemScale, baseDensity.density) {
+        DesktopDpiSupport.resolveDensityOverride(
+            currentDensity = baseDensity.density,
+            systemScale = systemScale
+        )
     }
 
     if (overrideDensity == null) {
