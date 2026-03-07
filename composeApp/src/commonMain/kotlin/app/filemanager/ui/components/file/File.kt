@@ -517,13 +517,15 @@ fun FileBottomAppMenu(
     val applyPasteState = !allSameProtocol || (
             selectionProtocol != FileProtocol.Share && selectionProtocol != FileProtocol.SystemShare
             )
+    // TODO: 批量重命名能力未实现，完成后恢复菜单入口。
+    // TODO: 批量设置能力未实现，完成后恢复菜单入口。
     val menuPermission = DiskMenuPermission(
         paste = false,
         copy = basePermission.copy && (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)),
         move = basePermission.move && (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)),
         delete = basePermission.delete,
-        rename = basePermission.rename,
-        setting = basePermission.setting,
+        rename = false,
+        setting = false,
         favorite = basePermission.favorite,
         share = basePermission.share,
         info = basePermission.info,
