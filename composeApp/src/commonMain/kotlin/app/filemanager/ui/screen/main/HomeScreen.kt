@@ -17,12 +17,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.toIcon
 import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.parsePath
 import app.filemanager.ui.components.appbar.AppBarPath
+import app.filemanager.ui.components.dialog.BatchFileInfoDialog
 import app.filemanager.ui.components.dialog.FileType
 import app.filemanager.ui.components.dialog.FileWarningOperationDialog
 import app.filemanager.ui.components.dialog.TextFieldDialog
@@ -218,6 +220,7 @@ object HomeScreen : Screen {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var showSelectedFilesSheet by remember { mutableStateOf(false) }
         val selectedFiles = homeState.checkedFileSimpleInfo
+        var batchInfoFiles by remember { mutableStateOf<List<FileSimpleInfo>>(emptyList()) }
 
         LaunchedEffect(selectedFiles.size) {
             if (selectedFiles.isEmpty() && showSelectedFilesSheet) {
@@ -473,6 +476,14 @@ object HomeScreen : Screen {
                                 }
                             }
                         }
+                    },
+                    onInfo = { files ->
+                        if (files.size == 1) {
+                            homeState.updateFileInfo(files.first())
+                            homeState.updateViewFile(true)
+                        } else {
+                            batchInfoFiles = files
+                        }
                     }
                 )
 
@@ -489,5 +500,13 @@ object HomeScreen : Screen {
                 }
             }
         )
+
+        if (batchInfoFiles.isNotEmpty()) {
+            BatchFileInfoDialog(
+                fileInfos = batchInfoFiles,
+                selectionPath = path,
+                onCancel = { batchInfoFiles = emptyList() }
+            )
+        }
     }
 }

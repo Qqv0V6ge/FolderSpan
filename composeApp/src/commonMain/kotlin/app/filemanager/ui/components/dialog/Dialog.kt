@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
@@ -323,6 +324,210 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
         confirmButton = {},
         dismissButton = {}
     )
+}
+
+@Composable
+fun BatchFileInfoDialog(
+    fileInfos: List<FileSimpleInfo>,
+    selectionPath: String,
+    onCancel: () -> Unit,
+) {
+    val fileState = koinInject<FileState>()
+    val rootPath by fileState.rootPath.collectAsState()
+
+    val fileFilterState = koinInject<FileFilterState>()
+
+    val dialogKey = remember(fileInfos) { fileInfos.joinToString(separator = "|") { item -> item.path } }
+    val selectedFileCount = remember(fileInfos) { fileInfos.count { item -> !item.isDirectory } }
+    val selectedFolderCount = remember(fileInfos) { fileInfos.count { item -> item.isDirectory } }
+
+    var errorText by remember(dialogKey) { mutableStateOf("") }
+    var totalSize by remember(dialogKey) { mutableStateOf(0L) }
+    var fileCount by remember(dialogKey) { mutableStateOf(selectedFileCount) }
+    var folderCount by remember(dialogKey) { mutableStateOf(selectedFolderCount) }
+    var isTraversing by remember(dialogKey) { mutableStateOf(false) }
+
+    LaunchedEffect(dialogKey) {
+        errorText = ""
+        var tempTotalSize = fileInfos.filterNot { item -> item.isDirectory }.sumOf { item -> item.size }
+        var tempFileCount = selectedFileCount
+        var tempFolderCount = selectedFolderCount
+        var traverseError = ""
+
+        totalSize = tempTotalSize
+        fileCount = tempFileCount
+        folderCount = tempFolderCount
+        isTraversing = fileInfos.any { item -> item.isDirectory }
+
+        try {
+            fileInfos.filter { item -> item.isDirectory }.forEach { fileInfo ->
+                fileState.traversePath(fileInfo.path).collect { result ->
+                    if (result.isSuccess) {
+                        result.getOrNull()?.forEach { child ->
+                            if (child.isDirectory) {
+                                tempFolderCount++
+                            } else {
+                                tempFileCount++
+                                tempTotalSize += child.size
+                            }
+                        }
+                        totalSize = tempTotalSize
+                        fileCount = tempFileCount
+                        folderCount = tempFolderCount
+                    } else if (traverseError.isEmpty()) {
+                        traverseError = result.exceptionOrNull()?.message ?: ""
+                    }
+                }
+            }
+        } finally {
+            errorText = traverseError
+            isTraversing = false
+        }
+    }
+
+    val progressValue =
+        if (rootPath.totalSpace <= 0) 0F else (totalSize.toFloat() / rootPath.totalSpace.toFloat())
+    val countStatusSuffix = when {
+        errorText.isNotEmpty() -> "（失败）"
+        isTraversing -> "(统计中)"
+        else -> ""
+    }
+    val typeText = when {
+        fileInfos.isEmpty() -> "-"
+        selectedFolderCount == fileInfos.size -> if (fileInfos.size == 1) "文件夹" else "文件夹（$selectedFolderCount 项）"
+        selectedFileCount == fileInfos.size -> {
+            val filterNames = fileInfos.mapNotNull { item ->
+                fileFilterState.filterFileTypes.getFilterByExtension(item.mineType)?.name
+            }.distinct()
+            when {
+                filterNames.size == 1 -> "文件(${filterNames.first()})"
+                fileInfos.size == 1 -> "文件"
+                else -> "文件（$selectedFileCount 项）"
+            }
+        }
+
+        else -> "混合（$selectedFileCount 个文件，$selectedFolderCount 个文件夹）"
+    }
+
+    AlertDialog(
+        icon = { Icon(Icons.Default.Info, null) },
+        title = { SelectionContainer { Text("属性（${fileInfos.size} 项）") } },
+        text = {
+            SelectionContainer {
+                Column {
+                    LinearProgressIndicator(
+                        progress = { progressValue },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .height(10.dp)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    DisableSelection {
+                        if (errorText.isNotEmpty()) {
+                            Text(
+                                "获取大小失败：$errorText",
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = TextAlign.Center
+                            )
+                            return@DisableSelection
+                        }
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Spacer(
+                                            Modifier
+                                                .size(6.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(ProgressIndicatorDefaults.linearColor)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("已用", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        "${totalSize.formatFileSize()} (${(progressValue * 100).roundToInt()}%)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Spacer(
+                                            Modifier
+                                                .size(6.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(ProgressIndicatorDefaults.linearTrackColor)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("剩余", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        rootPath.freeSpace.formatFileSize(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Spacer(
+                                            Modifier
+                                                .size(6.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(MaterialTheme.colorScheme.outlineVariant)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("总计", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        rootPath.totalSpace.formatFileSize(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Spacer(Modifier.height(4.dp))
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        BatchInfoRow("位置", selectionPath)
+                        BatchInfoRow("类型", typeText)
+                        BatchInfoRow("项目", fileInfos.size.toString())
+                        BatchInfoRow("文件", "$fileCount$countStatusSuffix")
+                        BatchInfoRow("文件夹", "$folderCount$countStatusSuffix")
+                    }
+                }
+            }
+        },
+        onDismissRequest = onCancel,
+        confirmButton = {},
+        dismissButton = {}
+    )
+}
+
+@Composable
+private fun BatchInfoRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(4.dp)) {
+        DisableSelection {
+            Text(label, Modifier.weight(0.3f))
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(value, Modifier.weight(0.7f))
+    }
 }
 
 // 远程文件打开确认弹窗（带“下次不再提示”选项）

@@ -496,6 +496,7 @@ fun FileCardMenu(
 @Composable
 fun FileBottomAppMenu(
     onRemove: (List<FileSimpleInfo>) -> Unit,
+    onInfo: (List<FileSimpleInfo>) -> Unit,
 ) {
     val navigator = LocalNavigator.currentOrThrow
 
@@ -563,6 +564,13 @@ fun FileBottomAppMenu(
         onShare = {
             fileShareState.updateIncomingFiles(homeState.checkedFileSimpleInfo.toList())
             navigator.push(FileShareScreen)
+        },
+        onInfo = {
+            val selectedFilesSnapshot = selectedFiles.toList()
+            if (selectedFilesSnapshot.isEmpty()) {
+                return@FileMenu
+            }
+            onInfo(selectedFilesSnapshot)
         },
     )
 }
