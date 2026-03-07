@@ -104,9 +104,12 @@ class DesktopDpiSupportTest {
     }
 
     @Test
-    fun isLinuxOsOnlyMatchesLinux() {
+    fun osDetectorsMatchDesktopPlatforms() {
         assertTrue(DesktopDpiSupport.isLinuxOs("Linux"))
+        assertTrue(DesktopDpiSupport.isWindowsOs("Windows 11"))
+        assertTrue(DesktopDpiSupport.isMacOs("Mac OS X"))
         assertFalse(DesktopDpiSupport.isLinuxOs("Windows 11"))
-        assertFalse(DesktopDpiSupport.isLinuxOs("Mac OS X"))
+        assertFalse(DesktopDpiSupport.isWindowsOs("Linux"))
+        assertFalse(DesktopDpiSupport.isMacOs("Linux"))
     }
 }

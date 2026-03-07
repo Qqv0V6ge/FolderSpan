@@ -39,17 +39,25 @@ object DesktopDpiSupport {
     fun readSystemScale(): Float? {
         val osName = System.getProperty("os.name").orEmpty()
         val linuxDetection = LinuxDesktopDpiSupport.detectSystemScale(osName = osName)
+        val windowsDetection = WindowsDesktopDpiSupport.detectSystemScale(osName = osName)
+        val macDetection = MacDesktopDpiSupport.detectSystemScale(osName = osName)
         val transformScale = readGraphicsTransformScale()
         val screenDpi = readScreenDpi()
         val dpiScale = screenDpi?.let(::scaleFromDpi)
-        val systemScale = linuxDetection?.selectedScale ?: selectSystemScale(
+        val platformScale = linuxDetection?.selectedScale
+            ?: windowsDetection?.selectedScale
+            ?: macDetection?.selectedScale
+        val systemScale = platformScale ?: selectSystemScale(
             transformScale = transformScale,
             dpiScale = dpiScale
         )
 
-        val linuxFields = linuxDetection?.asLogFields() ?: "linux=skipped"
+        val platformFields = linuxDetection?.asLogFields()
+            ?: windowsDetection?.asLogFields()
+            ?: macDetection?.asLogFields()
+            ?: "platform=unsupported"
         LogKit.i(
-            "桌面缩放检测: os=$osName, $linuxFields, " +
+            "桌面缩放检测: os=$osName, $platformFields, " +
                 "transform=${transformScale?.let(::formatScale) ?: "unknown"}, " +
                 "dpi=${screenDpi ?: "unknown"}, dpiScale=${dpiScale?.let(::formatScale) ?: "unknown"}, " +
                 "selected=${systemScale?.let(::formatScale) ?: "unknown"}"
@@ -136,6 +144,14 @@ object DesktopDpiSupport {
 
     internal fun isLinuxOs(osName: String = System.getProperty("os.name").orEmpty()): Boolean {
         return osName.contains("linux", ignoreCase = true)
+    }
+
+    internal fun isWindowsOs(osName: String = System.getProperty("os.name").orEmpty()): Boolean {
+        return osName.contains("windows", ignoreCase = true)
+    }
+
+    internal fun isMacOs(osName: String = System.getProperty("os.name").orEmpty()): Boolean {
+        return osName.contains("mac", ignoreCase = true) || osName.contains("darwin", ignoreCase = true)
     }
 
     private fun normalizeScale(scale: Float): Float {
