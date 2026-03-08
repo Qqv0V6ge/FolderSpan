@@ -89,13 +89,14 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     private val receiveTransfers = mutableMapOf<String, ReceiveTransferState>()
     private val pendingReceiveBytes = mutableMapOf<String, Long>()
     private val inboundStreamChannels = mutableMapOf<String, MutableList<WebRtcDataChannel>>()
+    private val loggedTransferProgress = mutableMapOf<String, Int>()
     private val receiveMutex = Mutex()
     private val activeChannels = mutableSetOf<WebRtcDataChannel>()
     private val maxConcurrentFiles = 3
-    private val minParallelStreams = 2
+    private val minParallelStreams = 1
     private val maxParallelStreams = 4
     private val streamOpenTimeoutMs = 8000L
-    private val streamQueueCapacity = 2
+    private val streamQueueCapacity = 1
     private val controlLabel = "control"
     private val legacyLabel = "file"
     private val streamLabelPrefix = "file:"
@@ -104,15 +105,18 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     private val frameMeta: Byte = 1
     private val frameChunk: Byte = 2
     private val performanceTuning = ChannelTuning(
-        chunkSize = 256 * 1024L,
-        bufferedAmountLimit = 16 * 1024 * 1024L,
+        chunkSize = 128 * 1024L,
+        bufferedAmountLimit = 4 * 1024 * 1024L,
+        totalBufferedAmountLimit = 16 * 1024 * 1024L,
         bufferedAmountDelayMs = 2L
     )
     private val safeTuning = ChannelTuning(
         chunkSize = 64 * 1024L,
-        bufferedAmountLimit = 4 * 1024 * 1024L,
+        bufferedAmountLimit = 2 * 1024 * 1024L,
+        totalBufferedAmountLimit = 4 * 1024 * 1024L,
         bufferedAmountDelayMs = 5L
     )
+    private val maxDataChannelFrameBytes = 256 * 1024
 
     private var peerConnection: WebRtcPeerConnection? = null
     private var controlChannel: WebRtcDataChannel? = null
@@ -134,6 +138,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     private data class ChannelTuning(
         val chunkSize: Long,
         val bufferedAmountLimit: Long,
+        val totalBufferedAmountLimit: Long,
         val bufferedAmountDelayMs: Long
     )
 
@@ -157,6 +162,12 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         val offset: Long,
         val data: ByteArray
     )
+
+    private enum class FrameSendResult {
+        Sent,
+        Closed,
+        Failed
+    }
 
     private data class ReceiveTransferState(
         val id: String,
@@ -330,6 +341,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         receiveOrder.clear()
         receiveTransfers.clear()
         pendingReceiveBytes.clear()
+        loggedTransferProgress.clear()
         _transfers.value = emptyMap()
         _lastError.value = null
         if (clearConfig) {
@@ -448,6 +460,11 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         val tracker = SpeedTracker(::nowMs)
         val lock = Mutex()
         val tuning = resolveTuning()
+        val chunkSize = resolveChunkPayloadSize(
+            tuning = tuning,
+            transferId = transferId,
+            striped = true
+        )
         val streamCount = resolveStreamCount()
         val ordered = !config.unreliableMode
         val maxRetransmits = if (config.unreliableMode) 0 else null
@@ -492,7 +509,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
             size = file.size,
             mime = file.mineType,
             streams = openChannels.size,
-            chunkSize = tuning.chunkSize.toInt()
+            chunkSize = chunkSize
         )
         val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
         if (!control.send(wrapFrame(frameMeta, metaPayload))) {
@@ -501,13 +518,13 @@ class WebRtcTestController(private val scope: CoroutineScope) {
             return
         }
 
+        logTransferMeta(TransferDirection.Send, meta)
+
         if (file.size == 0L) {
             closeChannels(channels)
             markTransferCompleted(transferId, 0L)
             return
         }
-
-        LogKit.i("Transfer start: id=$transferId name=${file.name} streams=${openChannels.size}")
 
         try {
             val sentBytes = sendStripedTransfer(
@@ -520,17 +537,18 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                 tracker = tracker,
                 lock = lock
             ) { emit ->
-                val chunks = FileUtils.readFileChunks(file.path, tuning.chunkSize)
+                val chunks = FileUtils.readFileChunks(file.path, chunkSize.toLong())
                 chunks.collect { result ->
                     if (result.isFailure) {
                         throw IllegalStateException("读取文件失败")
                     }
                     val (index, data) = result.getOrNull() ?: return@collect
-                    val offset = index * tuning.chunkSize
+                    val offset = index * chunkSize.toLong()
                     emit(offset, data)
                 }
             }
             if (sentBytes >= file.size) {
+                awaitStreamChannelsDrained(transferId, openChannels, tuning)
                 markTransferCompleted(transferId, sentBytes)
             }
         } catch (e: Throwable) {
@@ -555,6 +573,11 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         val tracker = SpeedTracker(::nowMs)
         val lock = Mutex()
         val tuning = resolveTuning()
+        val chunkSize = resolveChunkPayloadSize(
+            tuning = tuning,
+            transferId = transferId,
+            striped = true
+        )
         val streamCount = resolveStreamCount()
         val ordered = !config.unreliableMode
         val maxRetransmits = if (config.unreliableMode) 0 else null
@@ -600,7 +623,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
             size = sizeBytes,
             mime = "application/octet-stream",
             streams = openChannels.size,
-            chunkSize = tuning.chunkSize.toInt()
+            chunkSize = chunkSize
         )
         val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
         if (!control.send(wrapFrame(frameMeta, metaPayload))) {
@@ -608,6 +631,8 @@ class WebRtcTestController(private val scope: CoroutineScope) {
             markTransferFailed(transferId, "发送文件信息失败")
             return
         }
+
+        logTransferMeta(TransferDirection.Send, meta)
 
         if (sizeBytes == 0L) {
             closeChannels(channels)
@@ -630,7 +655,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                 var sent = 0L
                 while (sent < sizeBytes) {
                     val remaining = sizeBytes - sent
-                    val chunkBytes = min(tuning.chunkSize, remaining).toInt()
+                    val chunkBytes = min(chunkSize.toLong(), remaining).toInt()
                     val payload = ByteArray(chunkBytes)
                     random.nextBytes(payload)
                     emit(sent, payload)
@@ -638,6 +663,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                 }
             }
             if (sentBytes >= sizeBytes) {
+                awaitStreamChannelsDrained(transferId, openChannels, tuning)
                 markTransferCompleted(transferId, sentBytes)
             }
         } catch (e: Throwable) {
@@ -661,6 +687,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         chunkProducer: suspend (suspend (Long, ByteArray) -> Unit) -> Unit
     ): Long = coroutineScope {
         var sentBytes = 0L
+        val admissionMutex = Mutex()
         val queues = channels.map { Channel<OutgoingChunk>(streamQueueCapacity) }
         val workers = channels.mapIndexed { index, channel ->
             launch(Dispatchers.Default) {
@@ -668,18 +695,41 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                     if (generation != connectionGeneration) {
                         throw IllegalStateException("连接已重置")
                     }
-                    waitForBufferedAmount(channel, tuning)
-                    if (channel.state != WebRtcDataChannelState.Open) {
-                        throw IllegalStateException("数据通道已关闭")
-                    }
                     val payload = WebRtcChunkCodec.encode(
                         transferId = transferId,
                         streamIndex = index,
                         offset = chunk.offset,
                         payload = chunk.data
                     )
-                    if (!channel.send(wrapFrame(frameChunk, payload))) {
-                        throw IllegalStateException("发送数据失败")
+                    val frame = wrapFrame(frameChunk, payload)
+                    when (
+                        sendFrameWithBackpressure(
+                            channel = channel,
+                            channels = channels,
+                            tuning = tuning,
+                            frame = frame,
+                            gate = admissionMutex
+                        )
+                    ) {
+                        FrameSendResult.Sent -> Unit
+                        FrameSendResult.Closed -> {
+                            LogKit.w(
+                                "Striped channel closed: transferId=$transferId stream=$index offset=${chunk.offset} " +
+                                    "chunk=${chunk.data.size} frame=${frame.size} state=${channel.state} " +
+                                    "buffered=${channel.bufferedAmount} totalBuffered=${sumBufferedAmount(channels)} " +
+                                    "pc=${_connectionStatus.value}"
+                            )
+                            throw IllegalStateException("数据通道已关闭")
+                        }
+                        FrameSendResult.Failed -> {
+                            LogKit.w(
+                                "Striped send failed: transferId=$transferId stream=$index offset=${chunk.offset} " +
+                                    "chunk=${chunk.data.size} frame=${frame.size} state=${channel.state} " +
+                                    "buffered=${channel.bufferedAmount} totalBuffered=${sumBufferedAmount(channels)} " +
+                                    "pc=${_connectionStatus.value}"
+                            )
+                            throw IllegalStateException("发送数据失败")
+                        }
                     }
                     val (currentBytes, speed) = lock.withLock {
                         sentBytes += chunk.data.size
@@ -715,13 +765,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     }
 
     private fun resolveStreamCount(): Int {
-        val localType = PlatformType.name
-        val remoteType = resolveRemoteType()
-        val useSafe = localType.equals("Android", true) ||
-            localType.equals("IOS", true) ||
-            remoteType.equals("Android", true) ||
-            remoteType.equals("IOS", true)
-        val preferred = if (useSafe) minParallelStreams else maxParallelStreams
+        val preferred = if (shouldUseSafeDataChannelMode()) minParallelStreams else maxParallelStreams
         return preferred.coerceIn(minParallelStreams, maxParallelStreams)
     }
 
@@ -784,6 +828,34 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         }
     }
 
+    private suspend fun awaitStreamChannelsDrained(
+        transferId: String,
+        channels: List<WebRtcDataChannel>,
+        tuning: ChannelTuning,
+        timeoutMs: Long = 15000L
+    ): Boolean {
+        val pollDelayMs = tuning.bufferedAmountDelayMs.coerceAtLeast(5L)
+        val deadline = nowMs() + timeoutMs
+        while (true) {
+            val totalBuffered = sumBufferedAmount(channels)
+            if (totalBuffered <= 0L) {
+                LogKit.i("Stream channels drained: transferId=$transferId channels=${channels.size}")
+                return true
+            }
+            if (nowMs() >= deadline) {
+                val channelStates = channels.joinToString { channel ->
+                    "${channel.label}:${channel.state}:${channel.bufferedAmount}"
+                }
+                LogKit.w(
+                    "Stream channels drain timeout: transferId=$transferId buffered=$totalBuffered " +
+                        "channels=$channelStates"
+                )
+                return false
+            }
+            kotlinx.coroutines.delay(pollDelayMs)
+        }
+    }
+
     private suspend fun sendFileLegacy(channel: WebRtcDataChannel, file: FileSimpleInfo) {
         if (file.isDirectory) {
             updateTransfer(
@@ -832,6 +904,8 @@ class WebRtcTestController(private val scope: CoroutineScope) {
             return
         }
 
+        logTransferMeta(TransferDirection.Send, meta)
+
         if (file.size == 0L) {
             markTransferCompleted(transferId, 0L)
             return
@@ -839,7 +913,12 @@ class WebRtcTestController(private val scope: CoroutineScope) {
 
         var sentBytes = 0L
         val tuning = resolveTuning()
-        val chunks = FileUtils.readFileChunks(file.path, tuning.chunkSize)
+        val chunkSize = resolveChunkPayloadSize(
+            tuning = tuning,
+            transferId = transferId,
+            striped = false
+        )
+        val chunks = FileUtils.readFileChunks(file.path, chunkSize.toLong())
         try {
             chunks.collect { result ->
                 if (result.isFailure) {
@@ -847,23 +926,27 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                     throw IllegalStateException("读取文件失败")
                 }
                 val (_, data) = result.getOrNull() ?: return@collect
-                waitForBufferedAmount(channel, tuning)
-                if (channel.state != WebRtcDataChannelState.Open) {
-                    markTransferFailed(transferId, "数据通道已关闭")
-                    LogKit.w(
-                        "Channel closed during send: transferId=$transferId sent=$sentBytes/${file.size} " +
-                            "state=${channel.state} buffered=${channel.bufferedAmount} pc=${_connectionStatus.value}"
-                    )
-                    throw IllegalStateException("数据通道已关闭")
-                }
-                if (!channel.send(wrapFrame(frameChunk, data))) {
-                    markTransferFailed(transferId, "发送数据失败")
-                    LogKit.w(
-                        "Send chunk failed: transferId=$transferId sent=$sentBytes/${file.size} " +
-                            "chunk=${data.size} state=${channel.state} buffered=${channel.bufferedAmount} " +
-                            "pc=${_connectionStatus.value}"
-                    )
-                    throw IllegalStateException("发送数据失败")
+                val frame = wrapFrame(frameChunk, data)
+                when (sendFrameWithBackpressure(channel, listOf(channel), tuning, frame)) {
+                    FrameSendResult.Sent -> Unit
+                    FrameSendResult.Closed -> {
+                        markTransferFailed(transferId, "数据通道已关闭")
+                        LogKit.w(
+                            "Channel closed during send: transferId=$transferId sent=$sentBytes/${file.size} " +
+                                "frame=${frame.size} state=${channel.state} buffered=${channel.bufferedAmount} " +
+                                "pc=${_connectionStatus.value}"
+                        )
+                        throw IllegalStateException("数据通道已关闭")
+                    }
+                    FrameSendResult.Failed -> {
+                        markTransferFailed(transferId, "发送数据失败")
+                        LogKit.w(
+                            "Send chunk failed: transferId=$transferId sent=$sentBytes/${file.size} " +
+                                "chunk=${data.size} frame=${frame.size} state=${channel.state} " +
+                                "buffered=${channel.bufferedAmount} pc=${_connectionStatus.value}"
+                        )
+                        throw IllegalStateException("发送数据失败")
+                    }
                 }
                 sentBytes += data.size
                 val speed = tracker.update(sentBytes)
@@ -893,7 +976,12 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         val tracker = SpeedTracker(::nowMs)
         val random = Random.Default
         val tuning = resolveTuning()
-        val buffer = ByteArray(tuning.chunkSize.toInt())
+        val chunkSize = resolveChunkPayloadSize(
+            tuning = tuning,
+            transferId = transferId,
+            striped = false
+        )
+        val buffer = ByteArray(chunkSize)
 
         val displaySize = sizeBytes.formatFileSize()
         updateTransfer(
@@ -919,11 +1007,12 @@ class WebRtcTestController(private val scope: CoroutineScope) {
             markTransferFailed(transferId, "发送文件信息失败")
             return
         }
+        logTransferMeta(TransferDirection.Send, meta)
 
         var sentBytes = 0L
         while (sentBytes < sizeBytes) {
             val remaining = sizeBytes - sentBytes
-            val chunkBytes = min(tuning.chunkSize, remaining).toInt()
+            val chunkBytes = min(chunkSize.toLong(), remaining).toInt()
             val payload = if (chunkBytes == buffer.size) {
                 random.nextBytes(buffer)
                 buffer
@@ -932,14 +1021,17 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                 random.nextBytes(tail)
                 tail
             }
-            waitForBufferedAmount(channel, tuning)
-            if (channel.state != WebRtcDataChannelState.Open) {
-                markTransferFailed(transferId, "数据通道已关闭")
-                return
-            }
-            if (!channel.send(wrapFrame(frameChunk, payload))) {
-                markTransferFailed(transferId, "发送数据失败")
-                return
+            val frame = wrapFrame(frameChunk, payload)
+            when (sendFrameWithBackpressure(channel, listOf(channel), tuning, frame)) {
+                FrameSendResult.Sent -> Unit
+                FrameSendResult.Closed -> {
+                    markTransferFailed(transferId, "数据通道已关闭")
+                    return
+                }
+                FrameSendResult.Failed -> {
+                    markTransferFailed(transferId, "发送数据失败")
+                    return
+                }
             }
             sentBytes += chunkBytes
             val speed = tracker.update(sentBytes)
@@ -960,10 +1052,11 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     }
 
     private fun attachDataChannel(channel: WebRtcDataChannel, generation: Int, origin: ChannelOrigin) {
-        val role = resolveChannelRole(channel.label)
+        val channelLabel = channel.label
+        val role = resolveChannelRole(channelLabel)
         if (role == ChannelRole.Control) {
             if (controlChannel != null && controlChannel != channel) {
-                LogKit.w("Duplicate control channel ignored: label=${channel.label}")
+                LogKit.w("Duplicate control channel ignored: label=$channelLabel")
                 runCatching { channel.close() }
                 return
             }
@@ -971,24 +1064,26 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         } else if (role == ChannelRole.Legacy) {
             legacyChannel = channel
         } else if (role == ChannelRole.Stream && origin == ChannelOrigin.Remote) {
-            val info = parseStreamLabel(channel.label)
+            val info = parseStreamLabel(channelLabel)
             if (info != null) {
                 inboundStreamChannels.getOrPut(info.transferId) { mutableListOf() }.add(channel)
             }
         }
         activeChannels.add(channel)
-        LogKit.i("DataChannel attached: label=${channel.label} role=$role origin=$origin state=${channel.state}")
+        LogKit.i("DataChannel attached: label=$channelLabel role=$role origin=$origin state=${channel.state}")
         channel.onOpen.onEach {
             if (generation != connectionGeneration) return@onEach
             val tuning = resolveTuning()
             LogKit.i(
-                "DataChannel open: label=${channel.label} role=$role buffered=${channel.bufferedAmount}"
+                "DataChannel open: label=$channelLabel role=$role buffered=${channel.bufferedAmount}"
             )
             if (role == ChannelRole.Control || (role == ChannelRole.Legacy && controlChannel == null)) {
                 LogKit.i(
                     "DataChannel tuning: chunk=${tuning.chunkSize} " +
                         "bufferedLimit=${tuning.bufferedAmountLimit} " +
+                        "totalBufferedLimit=${tuning.totalBufferedAmountLimit} " +
                         "delay=${tuning.bufferedAmountDelayMs}ms " +
+                        "mode=${if (shouldUseSafeDataChannelMode()) "safe" else "performance"} " +
                         "local=${PlatformType.name} remote=${resolveRemoteType() ?: "unknown"}"
                 )
                 reconnectAttempts = 0
@@ -1006,10 +1101,10 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                 legacyChannel = null
             }
             if (role == ChannelRole.Stream) {
-                handleStreamClosed(channel.label)
+                handleStreamClosed(channelLabel)
             }
             LogKit.w(
-                "DataChannel closed: label=${channel.label} role=$role buffered=${channel.bufferedAmount} " +
+                "DataChannel closed: label=$channelLabel role=$role buffered=${channel.bufferedAmount} " +
                     "pc=${_connectionStatus.value} remote=${activeRemoteId ?: currentConfig?.remoteDeviceId}"
             )
             if (role == ChannelRole.Control || (role == ChannelRole.Legacy && controlChannel == null)) {
@@ -1020,7 +1115,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         }.launchIn(scope)
         channel.onMessage.onEach { data ->
             if (generation != connectionGeneration) return@onEach
-            handleIncomingData(data, role, channel.label)
+            handleIncomingData(data, role, channelLabel)
         }.launchIn(scope)
     }
 
@@ -1065,6 +1160,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
             val rate = state.tracker.update(state.receivedBytes)
             state.receivedBytes to rate
         }
+        logTransferMeta(TransferDirection.Receive, meta, pendingBytes = receivedBytes)
         updateTransfer(
             TransferProgress(
                 id = meta.id,
@@ -1451,6 +1547,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         receiveOrder.clear()
         receiveTransfers.clear()
         pendingReceiveBytes.clear()
+        loggedTransferProgress.clear()
         channels.forEach { channel -> runCatching { channel.close() } }
         pc?.close()
         connectionGeneration += 1
@@ -1496,30 +1593,96 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         _transfers.update { current ->
             current + (progress.id to progress)
         }
+        logTransferProgress(progress)
     }
 
     private fun markTransferCompleted(id: String, bytes: Long) {
         val current = _transfers.value[id] ?: return
-        updateTransfer(
-            current.copy(
-                transferredBytes = bytes,
-                speedBytesPerSec = current.speedBytesPerSec,
-                status = TransferStatus.Completed
-            )
+        val completed = current.copy(
+            transferredBytes = bytes,
+            speedBytesPerSec = current.speedBytesPerSec,
+            status = TransferStatus.Completed
+        )
+        updateTransfer(completed)
+        clearLoggedTransferProgress(completed)
+        val totalText = completed.totalBytes.formatFileSize()
+        LogKit.i(
+            "Transfer completed: id=${completed.id} name=${completed.name} direction=${completed.direction} " +
+                "bytes=${completed.transferredBytes}/${completed.totalBytes}(${totalText}) " +
+                "speed=${completed.speedBytesPerSec.formatFileSize()}/s"
         )
     }
 
     private fun markTransferFailed(id: String, reason: String) {
         val current = _transfers.value[id]
         if (current != null) {
-            updateTransfer(
-                current.copy(
-                    status = TransferStatus.Failed,
-                    errorMessage = reason
-                )
+            val failed = current.copy(
+                status = TransferStatus.Failed,
+                errorMessage = reason
             )
+            updateTransfer(failed)
+            clearLoggedTransferProgress(failed)
+            LogKit.e(
+                "Transfer failed: id=${failed.id} name=${failed.name} direction=${failed.direction} " +
+                    "bytes=${failed.transferredBytes}/${failed.totalBytes} reason=$reason"
+            )
+        } else {
+            LogKit.e("Transfer failed: id=$id reason=$reason")
         }
         _lastError.value = reason
+    }
+
+    private fun logTransferMeta(
+        direction: TransferDirection,
+        meta: FileMeta,
+        pendingBytes: Long = 0L
+    ) {
+        val mode = if (meta.streams != null) "striped" else "legacy"
+        val streams = meta.streams ?: 1
+        val chunkSize = meta.chunkSize?.toString() ?: "-"
+        val mime = meta.mime ?: "-"
+        val pendingSuffix = if (direction == TransferDirection.Receive) {
+            " pending=$pendingBytes"
+        } else {
+            ""
+        }
+        LogKit.i(
+            "Transfer ${directionLabel(direction)} meta: id=${meta.id} name=${meta.name} " +
+                "size=${meta.size}(${meta.size.formatFileSize()}) mime=$mime " +
+                "streams=$streams chunk=$chunkSize mode=$mode$pendingSuffix"
+        )
+    }
+
+    private fun logTransferProgress(progress: TransferProgress) {
+        if (progress.status != TransferStatus.InProgress) return
+        if (progress.transferredBytes <= 0L || progress.totalBytes <= 0L) return
+        val key = transferLogKey(progress)
+        val cappedBytes = progress.transferredBytes.coerceAtMost(progress.totalBytes)
+        val percent = ((cappedBytes * 100) / progress.totalBytes).toInt().coerceIn(0, 100)
+        val bucket = (percent / 10) * 10
+        val lastBucket = loggedTransferProgress[key]
+        if (lastBucket != null && bucket <= lastBucket) return
+        loggedTransferProgress[key] = bucket
+        LogKit.d(
+            "Transfer progress: id=${progress.id} name=${progress.name} direction=${progress.direction} " +
+                "bytes=${progress.transferredBytes}/${progress.totalBytes} percent=$percent " +
+                "speed=${progress.speedBytesPerSec.formatFileSize()}/s"
+        )
+    }
+
+    private fun clearLoggedTransferProgress(progress: TransferProgress) {
+        loggedTransferProgress.remove(transferLogKey(progress))
+    }
+
+    private fun transferLogKey(progress: TransferProgress): String {
+        return "${progress.direction}:${progress.id}"
+    }
+
+    private fun directionLabel(direction: TransferDirection): String {
+        return when (direction) {
+            TransferDirection.Send -> "send"
+            TransferDirection.Receive -> "recv"
+        }
     }
 
     private fun wrapFrame(type: Byte, payload: ByteArray): ByteArray {
@@ -1529,25 +1692,101 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         return buffer
     }
 
-    private suspend fun waitForBufferedAmount(
+    private suspend fun sendFrameWithBackpressure(
         channel: WebRtcDataChannel,
-        tuning: ChannelTuning
-    ) {
-        while (channel.state == WebRtcDataChannelState.Open &&
-            channel.bufferedAmount > tuning.bufferedAmountLimit
-        ) {
+        channels: List<WebRtcDataChannel>,
+        tuning: ChannelTuning,
+        frame: ByteArray,
+        gate: Mutex? = null
+    ): FrameSendResult {
+        val frameBytes = frame.size.toLong()
+        while (true) {
+            val result = if (gate != null) {
+                gate.withLock {
+                    trySendFrame(channel, channels, tuning, frameBytes, frame)
+                }
+            } else {
+                trySendFrame(channel, channels, tuning, frameBytes, frame)
+            }
+            if (result != null) {
+                return result
+            }
             kotlinx.coroutines.delay(tuning.bufferedAmountDelayMs)
         }
     }
 
+    private fun trySendFrame(
+        channel: WebRtcDataChannel,
+        channels: List<WebRtcDataChannel>,
+        tuning: ChannelTuning,
+        frameBytes: Long,
+        frame: ByteArray
+    ): FrameSendResult? {
+        if (channel.state != WebRtcDataChannelState.Open) {
+            return FrameSendResult.Closed
+        }
+        val channelBuffered = channel.bufferedAmount
+        val totalBuffered = sumBufferedAmount(channels)
+        if (channelBuffered + frameBytes >= tuning.bufferedAmountLimit ||
+            totalBuffered + frameBytes >= tuning.totalBufferedAmountLimit
+        ) {
+            return null
+        }
+        return if (channel.send(frame)) {
+            FrameSendResult.Sent
+        } else {
+            FrameSendResult.Failed
+        }
+    }
+
+    private fun sumBufferedAmount(channels: List<WebRtcDataChannel>): Long {
+        return channels.sumOf { channel ->
+            when (channel.state) {
+                WebRtcDataChannelState.Closed -> 0L
+                else -> channel.bufferedAmount
+            }
+        }
+    }
+
     private fun resolveTuning(): ChannelTuning {
+        return if (shouldUseSafeDataChannelMode()) safeTuning else performanceTuning
+    }
+
+    private fun shouldUseSafeDataChannelMode(): Boolean {
         val localType = PlatformType.name
         val remoteType = resolveRemoteType()
-        val useSafe = localType.equals("Android", true) ||
-            localType.equals("IOS", true) ||
-            remoteType.equals("Android", true) ||
-            remoteType.equals("IOS", true)
-        return if (useSafe) safeTuning else performanceTuning
+        return remoteType.isNullOrBlank() ||
+            isSafeDataChannelType(localType) ||
+            isSafeDataChannelType(remoteType)
+    }
+
+    private fun isSafeDataChannelType(type: String?): Boolean {
+        return type.equals("Android", true) ||
+            type.equals("IOS", true) ||
+            type.equals("JS", true)
+    }
+
+    private fun resolveChunkPayloadSize(
+        tuning: ChannelTuning,
+        transferId: String,
+        striped: Boolean
+    ): Int {
+        val requested = tuning.chunkSize.toInt().coerceAtLeast(1)
+        val overhead = if (striped) {
+            val transferIdBytes = transferId.encodeToByteArray().size
+            1 + 1 + 1 + transferIdBytes + 1 + 8
+        } else {
+            1
+        }
+        val maxPayload = (maxDataChannelFrameBytes - overhead).coerceAtLeast(1)
+        val actual = requested.coerceAtMost(maxPayload)
+        if (actual < requested) {
+            LogKit.i(
+                "DataChannel chunk capped: transferId=$transferId striped=$striped " +
+                    "requested=$requested actual=$actual overhead=$overhead limit=$maxDataChannelFrameBytes"
+            )
+        }
+        return actual
     }
 
     private fun resolveRemoteType(): String? {

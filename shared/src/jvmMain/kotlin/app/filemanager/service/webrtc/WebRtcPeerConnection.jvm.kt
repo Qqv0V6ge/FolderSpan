@@ -25,12 +25,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.nio.ByteBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.jvm.Volatile
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataChannel {
     private val _onOpen = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val _onClose = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val _onMessage = MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
+    private val safeLabel = runCatching { channel.label }.getOrDefault("unknown")
+
+    @Volatile
+    private var released = false
 
     init {
         channel.registerObserver(object : RTCDataChannelObserver {
@@ -39,14 +44,18 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
             }
 
             override fun onStateChange() {
-                when (channel.state) {
+                when (nativeStateOrClosed()) {
                     RTCDataChannelState.OPEN -> _onOpen.tryEmit(Unit)
-                    RTCDataChannelState.CLOSED -> _onClose.tryEmit(Unit)
+                    RTCDataChannelState.CLOSED -> {
+                        released = true
+                        _onClose.tryEmit(Unit)
+                    }
                     else -> Unit
                 }
             }
 
             override fun onMessage(buffer: RTCDataChannelBuffer) {
+                if (released) return
                 val data = buffer.data
                 val bytes = ByteArray(data.remaining())
                 data.get(bytes)
@@ -56,13 +65,13 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
     }
 
     override val label: String
-        get() = channel.label
+        get() = safeLabel
 
     override val state: WebRtcDataChannelState
-        get() = channel.state.toWebRtcState()
+        get() = nativeStateOrClosed().toWebRtcState()
 
     override val bufferedAmount: Long
-        get() = channel.bufferedAmount
+        get() = if (released) 0L else runCatching { channel.bufferedAmount }.getOrDefault(0L)
 
     override val onOpen: Flow<Unit>
         get() = _onOpen.asSharedFlow()
@@ -74,18 +83,30 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
         get() = _onMessage.asSharedFlow()
 
     override fun send(data: ByteArray): Boolean {
+        if (released) return false
         return try {
             channel.send(RTCDataChannelBuffer(ByteBuffer.wrap(data), true))
             true
         } catch (e: Exception) {
+            released = true
             false
         }
     }
 
     override fun close() {
-        channel.unregisterObserver()
-        channel.close()
-        channel.dispose()
+        if (released) return
+        released = true
+        runCatching { channel.unregisterObserver() }
+        runCatching { channel.close() }
+        runCatching { channel.dispose() }
+    }
+
+    private fun nativeStateOrClosed(): RTCDataChannelState {
+        if (released) return RTCDataChannelState.CLOSED
+        return runCatching { channel.state }.getOrElse {
+            released = true
+            RTCDataChannelState.CLOSED
+        }
     }
 }
 
