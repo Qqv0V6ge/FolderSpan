@@ -42,10 +42,14 @@ class WebRtcSignalingTest {
 
         now = 1000L
         val speed1 = tracker.update(1024L)
-        assertEquals(1024L, speed1)
+        assertEquals(0L, speed1.instantBytesPerSec)
+        assertEquals(0L, speed1.averageBytesPerSec)
+        assertEquals(0L, speed1.elapsedMs)
 
         now = 1500L
         val speed2 = tracker.update(1536L)
-        assertEquals(1024L, speed2)
+        assertEquals(1024L, speed2.instantBytesPerSec)
+        assertEquals(1024L, speed2.averageBytesPerSec)
+        assertEquals(500L, speed2.elapsedMs)
     }
 }

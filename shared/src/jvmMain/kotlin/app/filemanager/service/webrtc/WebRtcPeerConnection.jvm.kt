@@ -3,6 +3,7 @@ package app.filemanager.service.webrtc
 import dev.onvoid.webrtc.CreateSessionDescriptionObserver
 import dev.onvoid.webrtc.PeerConnectionFactory
 import dev.onvoid.webrtc.PeerConnectionObserver
+import dev.onvoid.webrtc.RTCAnswerOptions
 import dev.onvoid.webrtc.RTCConfiguration
 import dev.onvoid.webrtc.RTCDataChannel
 import dev.onvoid.webrtc.RTCDataChannelBuffer
@@ -11,27 +12,28 @@ import dev.onvoid.webrtc.RTCDataChannelObserver
 import dev.onvoid.webrtc.RTCDataChannelState
 import dev.onvoid.webrtc.RTCIceCandidate
 import dev.onvoid.webrtc.RTCOfferOptions
-import dev.onvoid.webrtc.RTCAnswerOptions
 import dev.onvoid.webrtc.RTCPeerConnection
 import dev.onvoid.webrtc.RTCPeerConnectionState
 import dev.onvoid.webrtc.RTCSdpType
 import dev.onvoid.webrtc.RTCSessionDescription
 import dev.onvoid.webrtc.SetSessionDescriptionObserver
+import java.nio.ByteBuffer
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.jvm.Volatile
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.nio.ByteBuffer
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
-import kotlin.jvm.Volatile
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataChannel {
     private val _onOpen = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val _onClose = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    private val _onMessage = MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
+    private val _onMessage = Channel<ByteArray>(Channel.UNLIMITED)
     private val safeLabel = runCatching { channel.label }.getOrDefault("unknown")
 
     @Volatile
@@ -47,7 +49,7 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
                 when (nativeStateOrClosed()) {
                     RTCDataChannelState.OPEN -> _onOpen.tryEmit(Unit)
                     RTCDataChannelState.CLOSED -> {
-                        released = true
+                        markReleased()
                         _onClose.tryEmit(Unit)
                     }
                     else -> Unit
@@ -59,7 +61,7 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
                 val data = buffer.data
                 val bytes = ByteArray(data.remaining())
                 data.get(bytes)
-                _onMessage.tryEmit(bytes)
+                _onMessage.trySend(bytes)
             }
         })
     }
@@ -80,7 +82,7 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
         get() = _onClose.asSharedFlow()
 
     override val onMessage: Flow<ByteArray>
-        get() = _onMessage.asSharedFlow()
+        get() = _onMessage.receiveAsFlow()
 
     override fun send(data: ByteArray): Boolean {
         if (released) return false
@@ -88,14 +90,13 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
             channel.send(RTCDataChannelBuffer(ByteBuffer.wrap(data), true))
             true
         } catch (e: Exception) {
-            released = true
+            markReleased()
             false
         }
     }
 
     override fun close() {
-        if (released) return
-        released = true
+        if (!markReleased()) return
         runCatching { channel.unregisterObserver() }
         runCatching { channel.close() }
         runCatching { channel.dispose() }
@@ -104,15 +105,22 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
     private fun nativeStateOrClosed(): RTCDataChannelState {
         if (released) return RTCDataChannelState.CLOSED
         return runCatching { channel.state }.getOrElse {
-            released = true
+            markReleased()
             RTCDataChannelState.CLOSED
         }
+    }
+
+    private fun markReleased(): Boolean {
+        if (released) return false
+        released = true
+        _onMessage.close()
+        return true
     }
 }
 
 actual class WebRtcPeerConnection {
     private val iceCandidates = MutableSharedFlow<WebRtcIceCandidate>(extraBufferCapacity = 64)
-    private val dataChannels = MutableSharedFlow<WebRtcDataChannel>(extraBufferCapacity = 16)
+    private val dataChannels = MutableSharedFlow<WebRtcDataChannel>(extraBufferCapacity = 64)
     private val connectionStates = MutableStateFlow(WebRtcPeerConnectionState.New)
 
     private val factory = PeerConnectionFactory()
