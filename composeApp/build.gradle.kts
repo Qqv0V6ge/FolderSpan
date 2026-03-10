@@ -131,6 +131,7 @@ kotlin {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.appcompat)
+            implementation(libs.compose.webview)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.androidx.glance.appwidget)
@@ -179,6 +180,7 @@ kotlin {
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.compose.native.tray)
+            implementation(libs.compose.webview)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.sqldelight.driver.sqlite)
         }
@@ -189,6 +191,7 @@ kotlin {
             implementation(npm("crypto-js", "4.2.0"))
         }
         iosMain.dependencies {
+            implementation(libs.compose.webview)
             implementation(libs.sqldelight.driver.native)
         }
         wasmJsMain.dependencies {
@@ -289,6 +292,7 @@ compose.desktop {
     application {
         mainClass = "app.filemanager.MainKt"
         desktopJavaHome?.let { item ->  javaHome = item }
+        jvmArgs += "--enable-native-access=ALL-UNNAMED"
 
         nativeDistributions {
             val hostOs = System.getProperty("os.name").lowercase()

@@ -16,9 +16,10 @@ compose = "1.10.1"
 compose-hot-reload = "1.0.0"
 compose-ui-tooling = "1.10.4"
 compose-image-loader = "1.10.0"
-compose-settings = "2.26.0"
+compose-settings = "3.0.0"
 datastore = "1.2.0"
 compose-native-tray = "1.1.0"
+compose-native-webview = "1.0.0-beta-01"
 glance = "1.1.1"
 jasypt = "1.9.3"
 junit = "4.13.2"
@@ -73,6 +74,7 @@ compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = 
 androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 androidx-glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
 compose-native-tray = { module = "io.github.kdroidfilter:composenativetray", version.ref = "compose-native-tray" }
+compose-webview = { module = "io.github.kdroidfilter:composewebview", version.ref = "compose-native-webview" }
 libres = { module = "io.github.skeptick.libres:libres-compose", version.ref = "libres" }
 voyager-navigator = { module = "cafe.adriel.voyager:voyager-navigator", version.ref = "voyager" }
 compose-image-loader = { module = "io.github.qdsfdhvh:image-loader", version.ref = "compose-image-loader" }

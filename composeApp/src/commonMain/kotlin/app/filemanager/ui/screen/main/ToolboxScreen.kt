@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -47,6 +48,11 @@ class ToolboxScreen : Screen {
                 title = "设备连接管理",
                 icon = Icons.Default.Devices,
                 onClick = { navigator.push(DeviceConnectionManagementScreen()) },
+            ),
+            ToolboxEntry(
+                title = "WebView 示例",
+                icon = Icons.Default.Public,
+                onClick = { navigator.push(ToolboxWebViewScreen()) },
             ),
         )
 
