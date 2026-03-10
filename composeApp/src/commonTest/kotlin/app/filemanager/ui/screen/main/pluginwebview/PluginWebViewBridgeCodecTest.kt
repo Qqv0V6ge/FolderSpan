@@ -1,0 +1,100 @@
+package app.filemanager.ui.screen.main.pluginwebview
+
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+
+class PluginWebViewBridgeCodecTest {
+
+    @Test
+    fun requestEnvelope_roundTripsProtoBufPayload() {
+        val request = PluginBridgeRequest(
+            action = "writeBytes",
+            path = "/tmp/demo.bin",
+            fileName = "demo.bin",
+            oldName = "old.bin",
+            newName = "new.bin",
+            start = 1L,
+            end = 9L,
+            chunkSize = 1024L,
+            fileSize = 4096L,
+            data = byteArrayOf(1, 2, 3, 4),
+            offset = 128L,
+            content = "hello",
+        )
+
+        val decoded = decodePluginBridgeRequest(encodePluginBridgeRequest(request))
+
+        assertEquals(request.action, decoded.action)
+        assertEquals(request.path, decoded.path)
+        assertEquals(request.fileName, decoded.fileName)
+        assertEquals(request.oldName, decoded.oldName)
+        assertEquals(request.newName, decoded.newName)
+        assertEquals(request.start, decoded.start)
+        assertEquals(request.end, decoded.end)
+        assertEquals(request.chunkSize, decoded.chunkSize)
+        assertEquals(request.fileSize, decoded.fileSize)
+        assertEquals(request.offset, decoded.offset)
+        assertEquals(request.content, decoded.content)
+        assertContentEquals(request.data, decoded.data)
+    }
+
+    @Test
+    fun responseEnvelope_roundTripsProtoBufPayload() {
+        val response = PluginBridgeResponse(
+            success = true,
+            stringValue = "done",
+            boolValue = true,
+            longValue = 42L,
+            bytesValue = byteArrayOf(7, 8, 9),
+            stringList = listOf("a", "b"),
+            flowItems = listOf(
+                PluginBridgeFlowItem(
+                    success = true,
+                    chunkIndex = 3L,
+                    chunkBytes = byteArrayOf(4, 5, 6),
+                )
+            ),
+        )
+
+        val decoded = decodePluginBridgeResponse(encodePluginBridgeResponse(response))
+
+        assertEquals(response.success, decoded.success)
+        assertEquals(response.stringValue, decoded.stringValue)
+        assertEquals(response.boolValue, decoded.boolValue)
+        assertEquals(response.longValue, decoded.longValue)
+        assertEquals(response.stringList, decoded.stringList)
+        assertContentEquals(response.bytesValue, decoded.bytesValue)
+        assertEquals(response.flowItems.single().success, decoded.flowItems.single().success)
+        assertEquals(response.flowItems.single().chunkIndex, decoded.flowItems.single().chunkIndex)
+        assertContentEquals(response.flowItems.single().chunkBytes, decoded.flowItems.single().chunkBytes)
+    }
+
+    @Test
+    fun executePluginBridgeCall_returnsReadableErrorForUnsupportedHandler() = runBlocking {
+        val rawResponse = PluginWebViewBridge.executePluginBridgeCall(
+            handlerName = "unknown",
+            rawParams = encodePluginBridgeRequest(PluginBridgeRequest(action = "noop")),
+        )
+
+        val response = decodePluginBridgeResponse(rawResponse)
+
+        assertFalse(response.success)
+        assertEquals("不支持的处理器: unknown", response.error)
+    }
+
+    @Test
+    fun executePluginBridgeCall_returnsReadableErrorForInvalidEnvelope() = runBlocking {
+        val rawResponse = PluginWebViewBridge.executePluginBridgeCall(
+            handlerName = PluginWebViewBridge.PLUGIN_PATH_UTILS_HANDLER,
+            rawParams = "invalid",
+        )
+
+        val response = decodePluginBridgeResponse(rawResponse)
+
+        assertFalse(response.success)
+        assertEquals("桥接消息不是有效的 ProtoBuf 包络", response.error)
+    }
+}

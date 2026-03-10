@@ -52,7 +52,7 @@ class ToolboxScreen : Screen {
             ToolboxEntry(
                 title = "WebView 示例",
                 icon = Icons.Default.Public,
-                onClick = { navigator.push(ToolboxWebViewScreen()) },
+                onClick = { navigator.push(PluginWebViewScreen()) },
             ),
         )
 

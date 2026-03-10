@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.openUrl
 
 @Composable
-actual fun ToolboxWebViewPage(
+actual fun PluginWebViewPage(
     title: String,
     url: String,
     modifier: Modifier,

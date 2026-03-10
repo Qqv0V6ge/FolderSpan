@@ -127,11 +127,30 @@ kotlin {
     }
     
     sourceSets {
+        val androidMain = getByName("androidMain")
+        val commonMain = getByName("commonMain")
+        val commonTest = getByName("commonTest")
+        val iosMain = maybeCreate("iosMain")
+        val iosArm64Main = getByName("iosArm64Main")
+        val iosSimulatorArm64Main = getByName("iosSimulatorArm64Main")
+        val jsMain = getByName("jsMain")
+        val jvmMain = getByName("jvmMain")
+        val wasmJsMain = getByName("wasmJsMain")
+        val webViewMain = maybeCreate("webViewMain")
+
+        iosMain.dependsOn(commonMain)
+        iosArm64Main.dependsOn(iosMain)
+        iosSimulatorArm64Main.dependsOn(iosMain)
+
+        webViewMain.dependsOn(commonMain)
+        androidMain.dependsOn(webViewMain)
+        iosMain.dependsOn(webViewMain)
+        jvmMain.dependsOn(webViewMain)
+
         androidMain.dependencies {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.appcompat)
-            implementation(libs.compose.webview)
             implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.androidx.glance.appwidget)
@@ -168,6 +187,8 @@ kotlin {
             implementation(libs.androidx.lifecycle.viewmodel.compose)
             implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(libs.kotlinx.datetime)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.kotlinx.serialization.protobuf)
             implementation(libs.qrcoder)
             implementation(libs.compose.image.loader)
             implementation(libs.reorderable)
@@ -177,10 +198,12 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
+        webViewMain.dependencies {
+            implementation(libs.compose.webview)
+        }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.compose.native.tray)
-            implementation(libs.compose.webview)
             implementation(libs.kotlinx.coroutines.swing)
             implementation(libs.sqldelight.driver.sqlite)
         }
@@ -191,7 +214,6 @@ kotlin {
             implementation(npm("crypto-js", "4.2.0"))
         }
         iosMain.dependencies {
-            implementation(libs.compose.webview)
             implementation(libs.sqldelight.driver.native)
         }
         wasmJsMain.dependencies {

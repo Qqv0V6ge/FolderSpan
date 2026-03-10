@@ -1,0 +1,26 @@
+package app.filemanager.ui.screen.main.pluginwebview
+
+internal object PluginWebViewBridge {
+    internal const val PLUGIN_PATH_UTILS_HANDLER = "path"
+    internal const val PLUGIN_FILE_UTILS_HANDLER = "file"
+
+    internal fun pluginWebViewBridgeInjectionScript(): String =
+        buildPluginWebViewBridgeInjectionScript()
+
+    internal suspend fun executePluginBridgeCall(
+        handlerName: String,
+        rawParams: String,
+    ): String {
+        val response = runCatching {
+            val request = decodePluginBridgeRequest(rawParams)
+            when (handlerName) {
+                PLUGIN_PATH_UTILS_HANDLER -> handlePathUtilsRequest(request)
+                PLUGIN_FILE_UTILS_HANDLER -> handleFileUtilsRequest(request)
+                else -> errorResponse("不支持的处理器: $handlerName")
+            }
+        }.getOrElse { throwable ->
+            errorResponse(throwable.readableMessage())
+        }
+        return encodePluginBridgeResponse(response)
+    }
+}
