@@ -1,4 +1,5 @@
 package app.filemanager.ui.screen.main
+
 import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewBridge
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginFileJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginPathJsBridgeHandler
@@ -9,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.kdroidfilter.webview.jsbridge.rememberWebViewJsBridge
 import io.github.kdroidfilter.webview.web.LoadingState
@@ -105,8 +109,8 @@ private fun PluginWebViewSession(
     val mainFrameError = state.errorsForCurrentRequest.lastOrNull { it.isFromMainFrame }
     val isContentReady =
         mainFrameError == null &&
-            state.loadingState is LoadingState.Finished &&
-            state.lastLoadedUrl.isRealPageUrl()
+                state.loadingState is LoadingState.Finished &&
+                state.lastLoadedUrl.isRealPageUrl()
 
     val loadingText =
         when {
@@ -134,14 +138,14 @@ private fun PluginWebViewSession(
             val message = "桌面内嵌页面启动失败，请重试或在浏览器中打开。"
             LogKit.w(
                 "PluginWebView desktop backend init timed out " +
-                    "after ${DESKTOP_BACKEND_INIT_TIMEOUT_MILLIS}ms for url=$url"
+                        "after ${DESKTOP_BACKEND_INIT_TIMEOUT_MILLIS}ms for url=$url"
             )
             onDesktopBackendFailure(message)
         }
     }
 
     val showStatusPanel = !isContentReady
-    val hiddenWebViewHeight = 1.dp
+    val hiddenWebViewSize = 1.dp
 
     Column(modifier = modifier.fillMaxSize()) {
         if (showStatusPanel) {
@@ -161,9 +165,7 @@ private fun PluginWebViewSession(
             state = state,
             modifier =
                 if (showStatusPanel) {
-                    Modifier
-                        .fillMaxWidth()
-                        .height(hiddenWebViewHeight)
+                    Modifier.size(hiddenWebViewSize)
                 } else {
                     Modifier
                         .fillMaxWidth()
