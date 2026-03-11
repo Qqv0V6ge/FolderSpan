@@ -14,48 +14,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import app.filemanager.ui.screen.main.pluginwebview.buildPluginWebViewTestPageHtml
 import app.filemanager.ui.components.scaffold.AppScaffold
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 
-private val DEFAULT_PLUGIN_WEBVIEW_CONTENT = PluginWebViewContent.Html(buildPluginWebViewTestPageHtml())
+private fun String.isLocalFileUrl(): Boolean = startsWith("file://", ignoreCase = true)
 
-internal sealed interface PluginWebViewContent {
-    data class Url(val url: String) : PluginWebViewContent
-    data class Html(val html: String) : PluginWebViewContent
-}
-
-internal fun PluginWebViewContent.openExternallyUrlOrNull(): String? =
-    when (this) {
-        is PluginWebViewContent.Url -> url
-        is PluginWebViewContent.Html -> null
-    }
-
-internal fun PluginWebViewContent.displayText(): String =
-    when (this) {
-        is PluginWebViewContent.Url -> url
-        is PluginWebViewContent.Html -> "内置 HTML 测试页"
-    }
-
-class PluginWebViewScreen private constructor(
+class PluginWebViewScreen(
     private val title: String,
-    private val content: PluginWebViewContent,
+    private val url: String,
 ) : Screen {
-    constructor() : this(title = "WebView Test", content = DEFAULT_PLUGIN_WEBVIEW_CONTENT)
-
-    constructor(
-        title: String,
-        url: String,
-    ) : this(title = title, content = PluginWebViewContent.Url(url))
-
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val backgroundColor = MaterialTheme.colorScheme.background
-        val openExternallyUrl = content.openExternallyUrlOrNull()
+        val openExternallyUrl = url.takeUnless { it.isLocalFileUrl() }
 
         AppScaffold(
             topBar = {
@@ -78,7 +53,7 @@ class PluginWebViewScreen private constructor(
         ) { paddingValues ->
             PluginWebViewPage(
                 title = title,
-                content = content,
+                url = url,
                 modifier = Modifier
                     .fillMaxSize()
                     .background(backgroundColor)
@@ -91,6 +66,6 @@ class PluginWebViewScreen private constructor(
 @Composable
 internal expect fun PluginWebViewPage(
     title: String,
-    content: PluginWebViewContent,
+    url: String,
     modifier: Modifier,
 )

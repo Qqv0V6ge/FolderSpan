@@ -20,10 +20,10 @@ import app.filemanager.openUrl
 @Composable
 internal actual fun PluginWebViewPage(
     title: String,
-    content: PluginWebViewContent,
+    url: String,
     modifier: Modifier,
 ) {
-    val openExternallyUrl = content.openExternallyUrlOrNull()
+    val openExternallyUrl = url.takeUnless(::isLocalFileUrl)
 
     Column(
         modifier = modifier
@@ -44,7 +44,7 @@ internal actual fun PluginWebViewPage(
             modifier = Modifier.padding(top = 16.dp),
         )
         Text(
-            text = content.displayText(),
+            text = if (isLocalFileUrl(url)) "本地 HTML 页面" else url,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -57,3 +57,5 @@ internal actual fun PluginWebViewPage(
         }
     }
 }
+
+private fun isLocalFileUrl(url: String): Boolean = url.startsWith("file://", ignoreCase = true)

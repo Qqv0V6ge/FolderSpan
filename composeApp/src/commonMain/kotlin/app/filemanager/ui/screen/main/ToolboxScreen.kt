@@ -21,12 +21,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.utils.PathUtils
 import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
 import app.filemanager.ui.screen.sync.SyncManageScreen
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+
+private const val PLUGIN_WEBVIEW_TEST_PAGE_RELATIVE_PATH =
+    "src/commonMain/composeResources/files/plugin-webview/test-page.html"
 
 class ToolboxScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -52,7 +56,17 @@ class ToolboxScreen : Screen {
             ToolboxEntry(
                 title = "WebView 测试页",
                 icon = Icons.Default.Public,
-                onClick = { navigator.push(PluginWebViewScreen()) },
+                onClick = {
+                    val testPagePath = buildPluginWebViewTestPagePath()
+                    if (PathUtils.exists(testPagePath)) {
+                        navigator.push(
+                            PluginWebViewScreen(
+                                title = "WebView Test",
+                                url = buildPluginWebViewTestPageUrl(testPagePath),
+                            )
+                        )
+                    }
+                },
             ),
         )
 
@@ -85,6 +99,15 @@ class ToolboxScreen : Screen {
             }
         }
     }
+}
+
+private fun buildPluginWebViewTestPagePath(): String {
+    val appPath = PathUtils.getAppPath().replace('\\', '/').removeSuffix("/")
+    return "$appPath/$PLUGIN_WEBVIEW_TEST_PAGE_RELATIVE_PATH"
+}
+
+private fun buildPluginWebViewTestPageUrl(path: String): String {
+    return "file://$path"
 }
 
 private data class ToolboxEntry(
