@@ -14,22 +14,48 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import app.filemanager.ui.screen.main.pluginwebview.buildPluginWebViewTestPageHtml
 import app.filemanager.ui.components.scaffold.AppScaffold
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 
-private const val DEFAULT_PLUGIN_WEBVIEW_URL = "https://cn.bing.com"
+private val DEFAULT_PLUGIN_WEBVIEW_CONTENT = PluginWebViewContent.Html(buildPluginWebViewTestPageHtml())
 
-class PluginWebViewScreen(
-    private val title: String = "WebView 文件桥接",
-    private val url: String = DEFAULT_PLUGIN_WEBVIEW_URL,
+internal sealed interface PluginWebViewContent {
+    data class Url(val url: String) : PluginWebViewContent
+    data class Html(val html: String) : PluginWebViewContent
+}
+
+internal fun PluginWebViewContent.openExternallyUrlOrNull(): String? =
+    when (this) {
+        is PluginWebViewContent.Url -> url
+        is PluginWebViewContent.Html -> null
+    }
+
+internal fun PluginWebViewContent.displayText(): String =
+    when (this) {
+        is PluginWebViewContent.Url -> url
+        is PluginWebViewContent.Html -> "内置 HTML 测试页"
+    }
+
+class PluginWebViewScreen private constructor(
+    private val title: String,
+    private val content: PluginWebViewContent,
 ) : Screen {
+    constructor() : this(title = "WebView Test", content = DEFAULT_PLUGIN_WEBVIEW_CONTENT)
+
+    constructor(
+        title: String,
+        url: String,
+    ) : this(title = title, content = PluginWebViewContent.Url(url))
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val backgroundColor = MaterialTheme.colorScheme.background
+        val openExternallyUrl = content.openExternallyUrlOrNull()
 
         AppScaffold(
             topBar = {
@@ -41,8 +67,10 @@ class PluginWebViewScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { app.filemanager.openUrl(url) }) {
-                            Icon(Icons.Default.OpenInBrowser, contentDescription = "在浏览器打开文档")
+                        if (openExternallyUrl != null) {
+                            IconButton(onClick = { app.filemanager.openUrl(openExternallyUrl) }) {
+                                Icon(Icons.Default.OpenInBrowser, contentDescription = "在浏览器打开页面")
+                            }
                         }
                     }
                 )
@@ -50,7 +78,7 @@ class PluginWebViewScreen(
         ) { paddingValues ->
             PluginWebViewPage(
                 title = title,
-                url = url,
+                content = content,
                 modifier = Modifier
                     .fillMaxSize()
                     .background(backgroundColor)
@@ -61,8 +89,8 @@ class PluginWebViewScreen(
 }
 
 @Composable
-expect fun PluginWebViewPage(
+internal expect fun PluginWebViewPage(
     title: String,
-    url: String,
+    content: PluginWebViewContent,
     modifier: Modifier,
 )

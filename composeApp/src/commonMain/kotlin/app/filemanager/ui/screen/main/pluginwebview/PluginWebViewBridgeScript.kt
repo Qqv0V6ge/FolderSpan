@@ -9,10 +9,48 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
             var BRIDGE_PACKET_PREFIX = '$PLUGIN_BRIDGE_ENVELOPE_PREFIX';
             var PATH_HANDLER = '${PluginWebViewBridge.PLUGIN_PATH_UTILS_HANDLER}';
             var FILE_HANDLER = '${PluginWebViewBridge.PLUGIN_FILE_UTILS_HANDLER}';
+            var THEME_HANDLER = '${PluginWebViewBridge.PLUGIN_THEME_HANDLER}';
             var existing = window.fileManager;
             var encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
             var decoder = typeof TextDecoder === 'function' ? new TextDecoder() : null;
             var FILE_PROTOCOL_NAMES = ['Local', 'Device', 'Share', 'SystemShare', 'Network'];
+            var COLOR_SCHEME_FIELD_NAMES = [
+                'primary',
+                'onPrimary',
+                'primaryContainer',
+                'onPrimaryContainer',
+                'secondary',
+                'onSecondary',
+                'secondaryContainer',
+                'onSecondaryContainer',
+                'tertiary',
+                'onTertiary',
+                'tertiaryContainer',
+                'onTertiaryContainer',
+                'error',
+                'onError',
+                'errorContainer',
+                'onErrorContainer',
+                'background',
+                'onBackground',
+                'surface',
+                'onSurface',
+                'surfaceVariant',
+                'onSurfaceVariant',
+                'outline',
+                'outlineVariant',
+                'scrim',
+                'inverseSurface',
+                'inverseOnSurface',
+                'inversePrimary',
+                'surfaceDim',
+                'surfaceBright',
+                'surfaceContainerLowest',
+                'surfaceContainerLow',
+                'surfaceContainer',
+                'surfaceContainerHigh',
+                'surfaceContainerHighest'
+            ];
 
             function ensureBridge() {
                 var bridge = window[BRIDGE_NAME];
@@ -403,6 +441,21 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                 return result;
             }
 
+            function decodeColorScheme(reader) {
+                var result = {};
+                while (!reader.eof()) {
+                    var tag = reader.readVarint();
+                    var fieldNumber = Math.floor(tag / 8);
+                    var wireType = tag % 8;
+                    if (fieldNumber >= 1 && fieldNumber <= COLOR_SCHEME_FIELD_NAMES.length) {
+                        result[COLOR_SCHEME_FIELD_NAMES[fieldNumber - 1]] = reader.readVarint();
+                        continue;
+                    }
+                    reader.skip(wireType);
+                }
+                return result;
+            }
+
             function decodeFlowItem(reader) {
                 var result = { success: false };
                 while (!reader.eof()) {
@@ -492,6 +545,9 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                             }
                             result.flowItems.push(readNestedMessage(reader, decodeFlowItem));
                             break;
+                        case 13:
+                            result.colorScheme = readNestedMessage(reader, decodeColorScheme);
+                            break;
                         default:
                             reader.skip(wireType);
                             break;
@@ -575,6 +631,13 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                     throw new Error((fieldName || '响应') + ' 缺少 fileInfo');
                 }
                 return response.fileInfo;
+            }
+
+            function requireColorScheme(response, fieldName) {
+                if (!response.colorScheme || typeof response.colorScheme.primary !== 'number') {
+                    throw new Error((fieldName || '响应') + ' 缺少 colorScheme');
+                }
+                return response.colorScheme;
             }
 
             function mapTraverseItems(flowItems) {
@@ -786,6 +849,32 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
             file.encodeTextToBase64 = textToBase64;
             file.decodeBase64ToText = base64ToText;
 
+            var theme = createNamespace(THEME_HANDLER);
+            theme.getLightTheme = function () {
+                return this.invoke('getLightTheme').then(function (response) {
+                    return requireColorScheme(response, 'getLightTheme');
+                });
+            };
+            theme.getDarkTheme = function () {
+                return this.invoke('getDarkTheme').then(function (response) {
+                    return requireColorScheme(response, 'getDarkTheme');
+                });
+            };
+            theme.getCurrentTheme = function () {
+                return this.invoke('getCurrentTheme').then(function (response) {
+                    return requireColorScheme(response, 'getCurrentTheme');
+                });
+            };
+            theme.getCurrentThemeMode = function () {
+                return this.invoke('getCurrentThemeMode').then(function (response) {
+                    var value = requireString(response, 'getCurrentThemeMode');
+                    if (value !== 'light' && value !== 'dark') {
+                        throw new Error('getCurrentThemeMode 返回了无效主题模式');
+                    }
+                    return value;
+                });
+            };
+
             var nextFileManager = Object.assign({}, existing || {}, {
                 __pluginWebViewInjected: true,
                 bridgeName: BRIDGE_NAME,
@@ -796,7 +885,8 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                 bytesToBase64: bytesToBase64,
                 base64ToBytes: base64ToBytes,
                 path: path,
-                file: file
+                file: file,
+                theme: theme
             });
             window.fileManager = nextFileManager;
         })();

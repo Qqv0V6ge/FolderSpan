@@ -1,5 +1,6 @@
 package app.filemanager.ui.screen.main.pluginwebview
 
+import app.filemanager.service.data.SerializableColorScheme
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -50,6 +51,7 @@ class PluginWebViewBridgeCodecTest {
             longValue = 42L,
             bytesValue = byteArrayOf(7, 8, 9),
             stringList = listOf("a", "b"),
+            colorScheme = sampleColorScheme(),
             flowItems = listOf(
                 PluginBridgeFlowItem(
                     success = true,
@@ -66,6 +68,7 @@ class PluginWebViewBridgeCodecTest {
         assertEquals(response.boolValue, decoded.boolValue)
         assertEquals(response.longValue, decoded.longValue)
         assertEquals(response.stringList, decoded.stringList)
+        assertEquals(response.colorScheme, decoded.colorScheme)
         assertContentEquals(response.bytesValue, decoded.bytesValue)
         assertEquals(response.flowItems.single().success, decoded.flowItems.single().success)
         assertEquals(response.flowItems.single().chunkIndex, decoded.flowItems.single().chunkIndex)
@@ -96,5 +99,45 @@ class PluginWebViewBridgeCodecTest {
 
         assertFalse(response.success)
         assertEquals("桥接消息不是有效的 ProtoBuf 包络", response.error)
+    }
+
+    private fun sampleColorScheme(): SerializableColorScheme {
+        return SerializableColorScheme(
+            primary = 0xFF000001,
+            onPrimary = 0xFF000002,
+            primaryContainer = 0xFF000003,
+            onPrimaryContainer = 0xFF000004,
+            secondary = 0xFF000005,
+            onSecondary = 0xFF000006,
+            secondaryContainer = 0xFF000007,
+            onSecondaryContainer = 0xFF000008,
+            tertiary = 0xFF000009,
+            onTertiary = 0xFF00000A,
+            tertiaryContainer = 0xFF00000B,
+            onTertiaryContainer = 0xFF00000C,
+            error = 0xFF00000D,
+            onError = 0xFF00000E,
+            errorContainer = 0xFF00000F,
+            onErrorContainer = 0xFF000010,
+            background = 0xFF000011,
+            onBackground = 0xFF000012,
+            surface = 0xFF000013,
+            onSurface = 0xFF000014,
+            surfaceVariant = 0xFF000015,
+            onSurfaceVariant = 0xFF000016,
+            outline = 0xFF000017,
+            outlineVariant = 0xFF000018,
+            scrim = 0xFF000019,
+            inverseSurface = 0xFF00001A,
+            inverseOnSurface = 0xFF00001B,
+            inversePrimary = 0xFF00001C,
+            surfaceDim = 0xFF00001D,
+            surfaceBright = 0xFF00001E,
+            surfaceContainerLowest = 0xFF00001F,
+            surfaceContainerLow = 0xFF000020,
+            surfaceContainer = 0xFF000021,
+            surfaceContainerHigh = 0xFF000022,
+            surfaceContainerHighest = 0xFF000023,
+        )
     }
 }

@@ -50,7 +50,7 @@ class ToolboxScreen : Screen {
                 onClick = { navigator.push(DeviceConnectionManagementScreen()) },
             ),
             ToolboxEntry(
-                title = "WebView 示例",
+                title = "WebView 测试页",
                 icon = Icons.Default.Public,
                 onClick = { navigator.push(PluginWebViewScreen()) },
             ),

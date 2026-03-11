@@ -18,11 +18,13 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.openUrl
 
 @Composable
-actual fun PluginWebViewPage(
+internal actual fun PluginWebViewPage(
     title: String,
-    url: String,
+    content: PluginWebViewContent,
     modifier: Modifier,
 ) {
+    val openExternallyUrl = content.openExternallyUrlOrNull()
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -42,14 +44,16 @@ actual fun PluginWebViewPage(
             modifier = Modifier.padding(top = 16.dp),
         )
         Text(
-            text = url,
+            text = content.displayText(),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 8.dp, bottom = 20.dp),
         )
-        Button(onClick = { openUrl(url) }) {
-            Text("在新标签页打开")
+        if (openExternallyUrl != null) {
+            Button(onClick = { openUrl(openExternallyUrl) }) {
+                Text("在新标签页打开")
+            }
         }
     }
 }

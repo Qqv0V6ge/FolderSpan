@@ -3,6 +3,7 @@ package app.filemanager.ui.screen.main.pluginwebview
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
+import app.filemanager.service.data.SerializableColorScheme
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -40,6 +41,7 @@ internal data class PluginBridgeResponse(
     @ProtoNumber(10) val pathInfoList: List<PathInfo> = emptyList(),
     @ProtoNumber(11) val stringList: List<String> = emptyList(),
     @ProtoNumber(12) val flowItems: List<PluginBridgeFlowItem> = emptyList(),
+    @ProtoNumber(13) val colorScheme: SerializableColorScheme? = null,
 )
 
 @OptIn(ExperimentalSerializationApi::class)

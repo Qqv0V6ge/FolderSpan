@@ -3,6 +3,7 @@ package app.filemanager.ui.screen.main.pluginwebview
 internal object PluginWebViewBridge {
     internal const val PLUGIN_PATH_UTILS_HANDLER = "path"
     internal const val PLUGIN_FILE_UTILS_HANDLER = "file"
+    internal const val PLUGIN_THEME_HANDLER = "theme"
 
     internal fun pluginWebViewBridgeInjectionScript(): String =
         buildPluginWebViewBridgeInjectionScript()
@@ -16,6 +17,7 @@ internal object PluginWebViewBridge {
             when (handlerName) {
                 PLUGIN_PATH_UTILS_HANDLER -> handlePathUtilsRequest(request)
                 PLUGIN_FILE_UTILS_HANDLER -> handleFileUtilsRequest(request)
+                PLUGIN_THEME_HANDLER -> handleThemeRequest(request)
                 else -> errorResponse("不支持的处理器: $handlerName")
             }
         }.getOrElse { throwable ->

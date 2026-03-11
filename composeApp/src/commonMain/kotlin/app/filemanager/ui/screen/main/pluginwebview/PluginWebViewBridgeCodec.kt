@@ -3,6 +3,7 @@ package app.filemanager.ui.screen.main.pluginwebview
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
+import app.filemanager.service.data.SerializableColorScheme
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -72,6 +73,9 @@ internal fun stringListResponse(value: List<String>): PluginBridgeResponse =
 
 internal fun flowItemsResponse(value: List<PluginBridgeFlowItem>): PluginBridgeResponse =
     PluginBridgeResponse(success = true, flowItems = value)
+
+internal fun colorSchemeResponse(value: SerializableColorScheme): PluginBridgeResponse =
+    PluginBridgeResponse(success = true, colorScheme = value)
 
 internal fun errorResponse(message: String): PluginBridgeResponse =
     PluginBridgeResponse(success = false, error = message)

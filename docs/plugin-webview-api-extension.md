@@ -27,11 +27,28 @@
 - 浏览器脚本注入：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginWebViewBridgeScript.kt`
 - 路径 API 映射：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginPathWebViewBridgeHandler.kt`
 - 文件 API 映射：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginFileWebViewBridgeHandler.kt`
+- 主题 API 映射：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginThemeWebViewBridgeHandler.kt`
 - WebView 注册 handler：`composeApp/src/webViewMain/kotlin/app/filemanager/ui/screen/main/PluginWebViewPage.kt`
 - 路径 handler 适配：`composeApp/src/webViewMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/page/PluginPathJsBridgeHandler.kt`
 - 文件 handler 适配：`composeApp/src/webViewMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/page/PluginFileJsBridgeHandler.kt`
+- 主题 handler 适配：`composeApp/src/webViewMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/page/PluginThemeJsBridgeHandler.kt`
+- 内置测试页：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginWebViewTestPage.kt`
 - 现有桥接测试：`composeApp/src/commonTest/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginWebViewBridgeCodecTest.kt`
 - 对外使用说明：`docs/webview-file-bridge.md`
+
+## 桌面访问拦截说明
+
+当前桌面端当前只提供主框架访问拦截：
+
+- 访问拦截：指主框架导航/页面跳转，由 `PluginWebViewPage.kt` 中的 Kotlin `RequestInterceptor` 处理
+
+现状约束：
+
+- 当前项目使用的桌面 `composewebview` / `wrywebview` 后端，Kotlin 层暴露的导航回调只到“主框架 URL 是否允许访问”
+- 也就是说，当前 `RequestInterceptor` 不能直接拿到所有子资源请求，更不能在 Kotlin 里逐个回调 `fetch/XHR/img/link`
+- 当前内置测试页不再通过 CSP 或 JavaScript 包装去伪装“请求拦截”，只保留真实的主框架访问拦截验证
+
+如果后续要做到“URL 模式页面也能在 Kotlin 层逐个拦截子资源请求”，需要先升级或替换当前桌面 WebView 底层。
 
 ## 场景一：给 `window.fileManager.path` 新增方法
 
@@ -79,6 +96,7 @@ path.normalize = function (path) {
 - 返回布尔：用 `booleanResponse(...)` + JS 侧 `requireBoolean(...)`
 - 返回长整型：用 `longResponse(...)` + JS 侧 `requireLong(...)`
 - 返回字节：用 `bytesResponse(...)` + JS 侧 `requireBytes(...)`
+- 返回主题对象：新增 `SerializableColorScheme` 响应字段 + JS 侧 `requireColorScheme(...)`
 - 返回列表或复杂对象：优先复用 `PluginBridgeResponse` 现有字段，不够再加新字段
 
 ## 场景三：新增一个新的命名空间
@@ -101,6 +119,58 @@ path.normalize = function (path) {
 
 只有改了上面的路由、脚本注入、页面注册三个位置，新命名空间才能真正从浏览器访问到。
 
+## 场景四：新增 `window.fileManager.theme` 命名空间
+
+如果要给插件页暴露主题能力，推荐新增 `window.fileManager.theme`，并先提供这 4 个只读方法：
+
+- `getLightTheme(): Promise<SerializableColorScheme>`
+- `getDarkTheme(): Promise<SerializableColorScheme>`
+- `getCurrentTheme(): Promise<SerializableColorScheme>`
+- `getCurrentThemeMode(): Promise<'light' | 'dark'>`
+
+推荐改动点：
+
+1. `PluginWebViewBridge.kt`
+   - 新增 `PLUGIN_THEME_HANDLER = "theme"`
+   - 在 `executePluginBridgeCall(...)` 中加入 `theme` 分发
+2. `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/`
+   - 新增 `PluginThemeWebViewBridgeHandler.kt`
+   - `getLightTheme` 返回浅色主题
+   - `getDarkTheme` 返回深色主题
+   - `getCurrentTheme` 根据当前实际生效主题返回浅色或深色主题
+   - `getCurrentThemeMode` 返回当前实际模式字符串 `light` 或 `dark`
+3. `PluginWebViewBridgeModels.kt`
+   - 如果直接复用 `shared/src/commonMain/kotlin/app/filemanager/service/data/HttpRequests.kt` 里的 `SerializableColorScheme`，可在 `PluginBridgeResponse` 追加例如 `@ProtoNumber(13) val colorScheme: SerializableColorScheme? = null`
+   - `getCurrentThemeMode()` 可以继续复用 `stringValue`
+4. `PluginWebViewBridgeScript.kt`
+   - 新增 `THEME_HANDLER`
+   - 新增 `theme = createNamespace(THEME_HANDLER)`
+   - 挂到 `window.fileManager.theme`
+   - 新增 `requireColorScheme(...)`（或等价解析函数），供前三个方法读取颜色方案
+5. `composeApp/src/webViewMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/page/`
+   - 新增 `PluginThemeJsBridgeHandler.kt`
+6. `PluginWebViewPage.kt`
+   - 注册 `PluginThemeJsBridgeHandler`
+
+约束建议：
+
+- `getCurrentThemeMode()` 返回“当前实际生效模式”，只返回 `light` / `dark`，不要直接把设置值 `ThemeMode.System` 暴露给 Web 侧
+- 这 4 个方法建议分开返回；如果后续需要一次性返回 light/dark/当前模式，再单独新增 DTO，兼容性会更稳
+
+### 示例脚本接口
+
+```js
+theme.getCurrentThemeMode = function () {
+    return this.invoke('getCurrentThemeMode').then(function (response) {
+        var value = requireString(response, 'getCurrentThemeMode');
+        if (value !== 'light' && value !== 'dark') {
+            throw new Error('getCurrentThemeMode 返回了无效主题模式');
+        }
+        return value;
+    });
+};
+```
+
 ## 什么时候要改 `PluginWebViewBridgeModels.kt`
 
 以下情况需要改：
@@ -108,6 +178,7 @@ path.normalize = function (path) {
 - 现有请求字段不够表达新参数
 - 现有响应字段不够表达新结果
 - `flowItems` 结构不够表达分段/流式结果
+- 例如新增 `theme` 命名空间后，需要为 `SerializableColorScheme` 追加专门的响应字段
 
 修改要求：
 
@@ -125,6 +196,7 @@ path.normalize = function (path) {
 - 浏览器侧响应包解码
 - `window.fileManager.path.*`
 - `window.fileManager.file.*`
+- 新增主题时的 `window.fileManager.theme.*`
 - 顶层导出 `window.fileManager`
 
 如果你只改 Kotlin，不改这个文件，浏览器拿不到新 API。
@@ -159,10 +231,13 @@ path.normalize = function (path) {
 至少检查以下几点：
 
 - 浏览器侧能看到 `window.fileManager`
-- 新方法在 `window.fileManager.path` 或 `window.fileManager.file` 上可调用
+- 新方法在 `window.fileManager.path`、`window.fileManager.file` 或 `window.fileManager.theme` 上可调用
 - Kotlin 侧 `request.action` 能命中新分支
 - 返回值类型与 JS 侧解析函数一致
+- 如果是 `theme.getCurrentThemeMode()`，返回值严格为 `light` 或 `dark`
 - 相关 ProtoBuf 字段能正常往返编解码
+- 内置 HTML 测试页里，`theme` 四个方法与 `path/file` 命名空间都可调用
+- 内置 HTML 测试页里的“访问拦截”由 Kotlin `RequestInterceptor` 回调
 
 ## 推荐测试文件
 

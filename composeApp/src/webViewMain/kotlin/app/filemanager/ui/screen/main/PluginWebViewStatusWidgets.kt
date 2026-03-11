@@ -22,7 +22,7 @@ import io.github.kdroidfilter.webview.web.WebViewError
 @Composable
 internal fun PluginWebViewDesktopFallback(
     message: String,
-    url: String,
+    url: String?,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit,
 ) {
@@ -42,9 +42,11 @@ internal fun PluginWebViewDesktopFallback(
             Button(onClick = onRetry) {
                 Text("重试")
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(onClick = { openUrl(url) }) {
-                Text("在浏览器打开")
+            if (url != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(onClick = { openUrl(url) }) {
+                    Text("在浏览器打开")
+                }
             }
         }
     }
