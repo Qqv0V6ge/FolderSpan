@@ -9,21 +9,11 @@ private val NETWORK_GUARD_ALLOWED_SCHEMES_JS =
         postfix = "]",
     ) { "'$it'" }
 
-private const val NETWORK_GUARD_CSP = """
-default-src 'self' file: data: blob: about: 'unsafe-inline' 'unsafe-eval';
-connect-src 'self' file: data: blob: about:;
-img-src 'self' file: data: blob: about:;
-media-src 'self' file: data: blob: about:;
-font-src 'self' file: data: blob: about:;
-style-src 'self' file: data: blob: about: 'unsafe-inline';
-script-src 'self' file: data: blob: about: 'unsafe-inline' 'unsafe-eval';
-frame-src 'self' file: data: blob: about:;
-worker-src 'self' file: data: blob: about:;
-child-src 'self' file: data: blob: about:;
-form-action 'self' file: data: blob: about:;
-"""
-
-internal fun buildPluginWebViewNetworkGuardScript(): String {
+internal fun buildPluginWebViewNetworkGuardScript(
+    allowedUrlPrefixes: List<String> = emptyList(),
+): String {
+    val allowedUrlPrefixesJs = allowedUrlPrefixes.toJsStringArray()
+    val cspPolicy = buildNetworkGuardCsp(allowedUrlPrefixes)
     return """
         (function () {
             if (window.$PLUGIN_WEBVIEW_NETWORK_GUARD_MARKER) {
@@ -37,8 +27,9 @@ internal fun buildPluginWebViewNetworkGuardScript(): String {
             });
 
             var ALLOWED_SCHEMES = $NETWORK_GUARD_ALLOWED_SCHEMES_JS;
+            var ALLOWED_URL_PREFIXES = $allowedUrlPrefixesJs;
             var ATTRIBUTES_TO_WATCH = ['src', 'href', 'action'];
-            var CSP_POLICY = ${NETWORK_GUARD_CSP.trimIndent().replace("\n", " ").trim().quotedForJs()};
+            var CSP_POLICY = ${cspPolicy.quotedForJs()};
 
             function createBlockedError(kind, target) {
                 return new Error('[FileManager] Plugin WebView blocked external ' + kind + ': ' + String(target));
@@ -86,6 +77,57 @@ internal fun buildPluginWebViewNetworkGuardScript(): String {
                 }
             }
 
+            function emitRuntimeLog(level, kind, payload) {
+                var safePayload = payload || {};
+                var fullPayload = {
+                    level: String(level || 'info'),
+                    kind: String(kind || 'runtime'),
+                    message: String(safePayload.message || ''),
+                    source: safePayload.source ? String(safePayload.source) : '',
+                    line: typeof safePayload.line === 'number' ? safePayload.line : null,
+                    column: typeof safePayload.column === 'number' ? safePayload.column : null,
+                    stack: safePayload.stack ? String(safePayload.stack) : '',
+                    url: safePayload.url ? String(safePayload.url) : ''
+                };
+                var message = JSON.stringify(fullPayload);
+
+                if (window.androidJsBridge && typeof window.androidJsBridge.call === 'function') {
+                    window.androidJsBridge.call(JSON.stringify({
+                        methodName: '$PLUGIN_WEBVIEW_RUNTIME_LOG_HANDLER',
+                        params: fullPayload,
+                        callbackId: -1
+                    }));
+                    return;
+                }
+
+                if (
+                    window.webkit &&
+                    window.webkit.messageHandlers &&
+                    window.webkit.messageHandlers.iosJsBridge &&
+                    typeof window.webkit.messageHandlers.iosJsBridge.postMessage === 'function'
+                ) {
+                    window.webkit.messageHandlers.iosJsBridge.postMessage(JSON.stringify({
+                        methodName: '$PLUGIN_WEBVIEW_RUNTIME_LOG_HANDLER',
+                        params: fullPayload,
+                        callbackId: -1
+                    }));
+                    return;
+                }
+
+                if (window.ipc && typeof window.ipc.postMessage === 'function') {
+                    window.ipc.postMessage(JSON.stringify({
+                        methodName: '$PLUGIN_WEBVIEW_RUNTIME_LOG_HANDLER',
+                        params: fullPayload,
+                        callbackId: -1
+                    }));
+                    return;
+                }
+
+                if (window.kmpJsBridge && typeof window.kmpJsBridge.callNative === 'function') {
+                    window.kmpJsBridge.callNative('$PLUGIN_WEBVIEW_RUNTIME_LOG_HANDLER', message);
+                }
+            }
+
             function normalizeUrl(candidate, baseUrl) {
                 if (candidate === undefined || candidate === null) {
                     return null;
@@ -126,7 +168,18 @@ internal fun buildPluginWebViewNetworkGuardScript(): String {
                 }
 
                 var scheme = extractScheme(normalized);
-                return scheme !== null && ALLOWED_SCHEMES.indexOf(scheme) >= 0;
+                if (scheme === null) {
+                    return false;
+                }
+                if (ALLOWED_SCHEMES.indexOf(scheme) >= 0) {
+                    return true;
+                }
+                for (var index = 0; index < ALLOWED_URL_PREFIXES.length; index += 1) {
+                    if (normalized.indexOf(ALLOWED_URL_PREFIXES[index]) === 0) {
+                        return true;
+                    }
+                }
+                return false;
             }
 
             function assertAllowedUrl(kind, candidate, baseUrl) {
@@ -217,6 +270,58 @@ internal fun buildPluginWebViewNetworkGuardScript(): String {
                     return Promise.reject(createBlockedError('serviceWorker.register', scriptURL));
                 };
             }
+
+            if (window.console) {
+                ['warn', 'error'].forEach(function (level) {
+                    var original = window.console[level];
+                    if (typeof original !== 'function') {
+                        return;
+                    }
+                    window.console[level] = function () {
+                        var parts = [];
+                        for (var index = 0; index < arguments.length; index += 1) {
+                            try {
+                                parts.push(String(arguments[index]));
+                            } catch (_) {
+                                parts.push('[unprintable]');
+                            }
+                        }
+                        emitRuntimeLog(level, 'console.' + level, {
+                            message: parts.join(' '),
+                            url: window.location.href
+                        });
+                        return original.apply(this, arguments);
+                    };
+                });
+            }
+
+            window.addEventListener('error', function (event) {
+                emitRuntimeLog('error', 'window.error', {
+                    message: event && event.message ? event.message : 'unknown error',
+                    source: event && event.filename ? event.filename : '',
+                    line: event && typeof event.lineno === 'number' ? event.lineno : null,
+                    column: event && typeof event.colno === 'number' ? event.colno : null,
+                    stack: event && event.error && event.error.stack ? event.error.stack : '',
+                    url: window.location.href
+                });
+            });
+
+            window.addEventListener('unhandledrejection', function (event) {
+                var reason = event && event.reason;
+                var message = '';
+                var stack = '';
+                if (reason && typeof reason === 'object') {
+                    message = reason.message ? String(reason.message) : String(reason);
+                    stack = reason.stack ? String(reason.stack) : '';
+                } else {
+                    message = String(reason || 'promise rejected');
+                }
+                emitRuntimeLog('error', 'unhandledrejection', {
+                    message: message,
+                    stack: stack,
+                    url: window.location.href
+                });
+            });
 
             if (typeof window.open === 'function') {
                 var originalOpen = window.open;
@@ -383,3 +488,34 @@ private fun String.quotedForJs(): String {
         append('"')
     }
 }
+
+private fun buildNetworkGuardCsp(allowedUrlPrefixes: List<String>): String {
+    val baseSources = listOf("'self'", "file:", "data:", "blob:", "about:")
+    val allowedOrigins = allowedUrlPrefixes.mapNotNull(::extractOriginFromUrlPrefix).distinct()
+    val defaultSources = (baseSources + "'unsafe-inline'" + "'unsafe-eval'").joinToString(" ")
+    val scriptSources = (baseSources + allowedOrigins + "'unsafe-inline'" + "'unsafe-eval'").joinToString(" ")
+    val styleSources = (baseSources + allowedOrigins + "'unsafe-inline'").joinToString(" ")
+    val resourceSources = (baseSources + allowedOrigins).joinToString(" ")
+    return listOf(
+        "default-src $defaultSources;",
+        "connect-src $resourceSources;",
+        "img-src $resourceSources;",
+        "media-src $resourceSources;",
+        "font-src $resourceSources;",
+        "style-src $styleSources;",
+        "script-src $scriptSources;",
+        "frame-src $resourceSources;",
+        "worker-src $resourceSources;",
+        "child-src $resourceSources;",
+        "form-action $resourceSources;",
+    ).joinToString(" ")
+}
+
+private fun extractOriginFromUrlPrefix(prefix: String): String? {
+    val normalized = normalizeUrlPermissionPrefix(prefix) ?: return null
+    val match = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]+)").find(normalized) ?: return null
+    return match.value
+}
+
+private fun List<String>.toJsStringArray(): String =
+    joinToString(separator = ", ", prefix = "[", postfix = "]") { value -> value.quotedForJs() }

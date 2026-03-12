@@ -9,14 +9,15 @@ internal object PluginWebViewBridge {
         buildPluginWebViewBridgeInjectionScript()
 
     internal suspend fun executePluginBridgeCall(
+        sessionContext: PluginWebViewSessionContext?,
         handlerName: String,
         rawParams: String,
     ): String {
         val response = runCatching {
             val request = decodePluginBridgeRequest(rawParams)
             when (handlerName) {
-                PLUGIN_PATH_UTILS_HANDLER -> handlePathUtilsRequest(request)
-                PLUGIN_FILE_UTILS_HANDLER -> handleFileUtilsRequest(request)
+                PLUGIN_PATH_UTILS_HANDLER -> handlePathUtilsRequest(sessionContext, request)
+                PLUGIN_FILE_UTILS_HANDLER -> handleFileUtilsRequest(sessionContext, request)
                 PLUGIN_THEME_HANDLER -> handleThemeRequest(request)
                 else -> errorResponse("不支持的处理器: $handlerName")
             }

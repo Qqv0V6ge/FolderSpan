@@ -78,6 +78,7 @@ class PluginWebViewBridgeCodecTest {
     @Test
     fun executePluginBridgeCall_returnsReadableErrorForUnsupportedHandler() = runBlocking {
         val rawResponse = PluginWebViewBridge.executePluginBridgeCall(
+            sessionContext = null,
             handlerName = "unknown",
             rawParams = encodePluginBridgeRequest(PluginBridgeRequest(action = "noop")),
         )
@@ -91,6 +92,7 @@ class PluginWebViewBridgeCodecTest {
     @Test
     fun executePluginBridgeCall_returnsReadableErrorForInvalidEnvelope() = runBlocking {
         val rawResponse = PluginWebViewBridge.executePluginBridgeCall(
+            sessionContext = null,
             handlerName = PluginWebViewBridge.PLUGIN_PATH_UTILS_HANDLER,
             rawParams = "invalid",
         )

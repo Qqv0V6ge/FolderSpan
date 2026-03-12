@@ -43,6 +43,7 @@ val commonScreenModule = module {
     single { DevicePermissionState(get()) }
     single { DeviceSettingsState(get()) }
     single { DeviceCertificateState(get()) }
+    single { ToolboxPluginState() }
 }
 
 val commonDatabaseModule = module {

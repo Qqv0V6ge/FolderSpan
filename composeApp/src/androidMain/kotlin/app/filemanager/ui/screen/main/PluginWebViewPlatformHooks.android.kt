@@ -34,6 +34,8 @@ internal actual fun rememberPluginWebViewFactory(
     return remember(guardScript) {
         { param ->
             WebView(param.context).apply {
+                settings.allowFileAccess = true
+                settings.allowContentAccess = false
                 WebViewCompat.addDocumentStartJavaScript(this, guardScript, setOf("*"))
             }
         }

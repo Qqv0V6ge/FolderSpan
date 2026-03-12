@@ -16,11 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.filemanager.openUrl
+import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewSessionContext
 
 @Composable
 internal actual fun PluginWebViewPage(
     title: String,
     url: String,
+    sessionContext: PluginWebViewSessionContext?,
     modifier: Modifier,
 ) {
     val openExternallyUrl = url.takeUnless(::isLocalFileUrl)

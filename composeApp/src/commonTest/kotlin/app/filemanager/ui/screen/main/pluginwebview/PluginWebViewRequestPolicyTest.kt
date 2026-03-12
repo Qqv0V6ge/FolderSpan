@@ -32,7 +32,18 @@ class PluginWebViewRequestPolicyTest {
     }
 
     @Test
-    fun rejectsHttpRequestsBeforeWhitelistTodoIsImplemented() {
-        assertFalse(PluginWebViewRequestPolicy.isAllowed("https://api.example.com/plugin/manifest.json"))
+    fun allowsHttpRequestsWhenPrefixMatches() {
+        assertTrue(
+            PluginWebViewRequestPolicy.isAllowed(
+                url = "https://api.example.com/plugin/manifest.json",
+                allowedUrlPrefixes = listOf("https://api.example.com/plugin/"),
+            )
+        )
+        assertFalse(
+            PluginWebViewRequestPolicy.isAllowed(
+                url = "https://api.example.com/other/manifest.json",
+                allowedUrlPrefixes = listOf("https://api.example.com/plugin/"),
+            )
+        )
     }
 }

@@ -1,0 +1,69 @@
+import kotlin.Boolean;
+
+CREATE TABLE ToolboxPlugin
+(
+    id                              INTEGER             NOT NULL CONSTRAINT ToolboxPlugin_pk PRIMARY KEY AUTOINCREMENT,
+    pluginId                        TEXT                NOT NULL,
+    name                            TEXT                NOT NULL,
+    version                         TEXT                NOT NULL,
+    iconRelativePath                TEXT,
+    pluginPath                      TEXT                NOT NULL,
+    enabled                         INTEGER AS Boolean  NOT NULL DEFAULT 1,
+    grantedOptionalPermissionsJson  TEXT                NOT NULL DEFAULT '[]',
+    installedAt                     INTEGER             NOT NULL,
+    updatedAt                       INTEGER             NOT NULL
+);
+
+CREATE UNIQUE INDEX ToolboxPlugin_pluginId_uindex
+    ON ToolboxPlugin (pluginId);
+
+selectAll:
+SELECT *
+FROM ToolboxPlugin
+ORDER BY name COLLATE NOCASE ASC, id DESC;
+
+selectByPluginId:
+SELECT *
+FROM ToolboxPlugin
+WHERE pluginId = :pluginId
+LIMIT 1;
+
+upsert:
+INSERT OR REPLACE INTO ToolboxPlugin (
+    pluginId,
+    name,
+    version,
+    iconRelativePath,
+    pluginPath,
+    enabled,
+    grantedOptionalPermissionsJson,
+    installedAt,
+    updatedAt
+)
+VALUES (
+    :pluginId,
+    :name,
+    :version,
+    :iconRelativePath,
+    :pluginPath,
+    :enabled,
+    :grantedOptionalPermissionsJson,
+    :installedAt,
+    :updatedAt
+);
+
+updateEnabled:
+UPDATE ToolboxPlugin
+SET enabled = :enabled,
+    updatedAt = :updatedAt
+WHERE pluginId = :pluginId;
+
+updateGrantedOptionalPermissions:
+UPDATE ToolboxPlugin
+SET grantedOptionalPermissionsJson = :grantedOptionalPermissionsJson,
+    updatedAt = :updatedAt
+WHERE pluginId = :pluginId;
+
+deleteByPluginId:
+DELETE FROM ToolboxPlugin
+WHERE pluginId = :pluginId;

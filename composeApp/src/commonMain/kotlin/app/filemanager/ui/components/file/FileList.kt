@@ -451,6 +451,14 @@ fun FileSelector(
                             onFilesSelected(checkedFiles.toList())
                             return@FileCard
                         }
+                        if (canSelectFile(file) && !file.isDirectory) {
+                            if (isSingleSelection) {
+                                checkedFiles.clear()
+                            }
+                            checkedFiles.add(file)
+                            onFilesSelected(checkedFiles.toList())
+                            return@FileCard
+                        }
                         if (isSelectionMode && canSelectFile(file)) {
                             if (!isSingleSelection) {
                                 checkedFiles.add(file)

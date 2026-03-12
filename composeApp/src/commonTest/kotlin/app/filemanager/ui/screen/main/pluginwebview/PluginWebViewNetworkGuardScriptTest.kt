@@ -46,10 +46,22 @@ class PluginWebViewNetworkGuardScriptTest {
 
     @Test
     fun scriptEmbedsContentSecurityPolicy() {
-        val script = buildPluginWebViewNetworkGuardScript()
+        val script = buildPluginWebViewNetworkGuardScript(
+            allowedUrlPrefixes = listOf("https://api.example.com/plugin/")
+        )
 
         assertTrue(script.contains("Content-Security-Policy"))
-        assertTrue(script.contains("connect-src 'self' file: data: blob: about:;"))
-        assertTrue(script.contains("form-action 'self' file: data: blob: about:;"))
+        assertTrue(script.contains("connect-src 'self' file: data: blob: about: https://api.example.com;"))
+        assertTrue(script.contains("form-action 'self' file: data: blob: about: https://api.example.com;"))
+    }
+
+    @Test
+    fun scriptEmbedsAllowedUrlPrefixes() {
+        val script = buildPluginWebViewNetworkGuardScript(
+            allowedUrlPrefixes = listOf("https://api.example.com/plugin/")
+        )
+
+        assertTrue(script.contains("ALLOWED_URL_PREFIXES"))
+        assertTrue(script.contains("https://api.example.com/plugin/"))
     }
 }

@@ -18,7 +18,7 @@ internal class PluginThemeJsBridgeHandler(
         callback: (String) -> Unit,
     ) {
         scope.launch {
-            callback(PluginWebViewBridge.executePluginBridgeCall(methodName(), message.params))
+            callback(PluginWebViewBridge.executePluginBridgeCall(null, methodName(), message.params))
         }
     }
 }

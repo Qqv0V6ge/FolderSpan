@@ -3,7 +3,10 @@ package app.filemanager.ui.screen.main.pluginwebview
 internal object PluginWebViewRequestPolicy {
     internal val allowedSchemes: Set<String> = setOf("file", "about", "data", "blob")
 
-    internal fun isAllowed(url: String): Boolean {
+    internal fun isAllowed(
+        url: String,
+        allowedUrlPrefixes: List<String> = emptyList(),
+    ): Boolean {
         val normalized = url.trim()
         if (normalized.isBlank()) return false
 
@@ -17,8 +20,8 @@ internal object PluginWebViewRequestPolicy {
             "wss",
             "ftp",
             -> {
-                // TODO: 接入 PluginWebViewManifest.hostPermissions 白名单后，在这里按域名规则放行。
-                false
+                val normalizedCandidate = normalizeUrlCandidate(normalized)
+                allowedUrlPrefixes.any { prefix -> normalizedCandidate.startsWith(prefix) }
             }
 
             else -> false

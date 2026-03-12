@@ -2,10 +2,20 @@ package app.filemanager.ui.screen.main.pluginwebview
 
 import app.filemanager.utils.FileUtils
 import kotlinx.coroutines.flow.toList
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
-internal suspend fun handleFileUtilsRequest(request: PluginBridgeRequest): PluginBridgeResponse =
+private object PluginFileBridgeState : KoinComponent {
+    val pluginState: app.filemanager.ui.state.main.ToolboxPluginState by inject()
+}
+
+internal suspend fun handleFileUtilsRequest(
+    sessionContext: PluginWebViewSessionContext?,
+    request: PluginBridgeRequest,
+): PluginBridgeResponse =
     when (request.action) {
         "getFile" -> {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
             val result = if (request.fileName.isNullOrBlank()) {
                 FileUtils.getFile(request.requirePath())
             } else {
@@ -13,21 +23,44 @@ internal suspend fun handleFileUtilsRequest(request: PluginBridgeRequest): Plugi
             }
             result.asResponse(::fileSimpleInfoResponse)
         }
-        "getFileInfo" -> resultOf { FileUtils.getFileInfo(request.requirePath()).asResponse(::fileInfoResponse) }
-        "openFile" -> sideEffectResponse { FileUtils.openFile(request.file ?: request.requirePath()) }
-        "deleteFile" -> resultOf { FileUtils.deleteFile(request.requirePath()).asResponse(::booleanResponse) }
-        "totalSpace" -> longResponse(FileUtils.totalSpace(request.requirePath()))
-        "freeSpace" -> longResponse(FileUtils.freeSpace(request.requirePath()))
-        "createFolder" -> resultOf { FileUtils.createFolder(request.requirePath()).asResponse(::booleanResponse) }
+        "getFileInfo" -> resultOf {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
+            FileUtils.getFileInfo(request.requirePath()).asResponse(::fileInfoResponse)
+        }
+        "openFile" -> {
+            ensureLocalFilePermission(sessionContext, request.file ?: request.requirePath())
+            sideEffectResponse { FileUtils.openFile(request.file ?: request.requirePath()) }
+        }
+        "deleteFile" -> resultOf {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
+            FileUtils.deleteFile(request.requirePath()).asResponse(::booleanResponse)
+        }
+        "totalSpace" -> {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
+            longResponse(FileUtils.totalSpace(request.requirePath()))
+        }
+        "freeSpace" -> {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
+            longResponse(FileUtils.freeSpace(request.requirePath()))
+        }
+        "createFolder" -> resultOf {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
+            FileUtils.createFolder(request.requirePath()).asResponse(::booleanResponse)
+        }
         "rename" -> resultOf {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
             FileUtils.rename(
                 path = request.requirePath(),
                 oldName = request.requireOldName(),
                 newName = request.requireNewName(),
             ).asResponse(::booleanResponse)
         }
-        "readFile" -> resultOf { FileUtils.readFile(request.requirePath()).asResponse(::bytesResponse) }
+        "readFile" -> resultOf {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
+            FileUtils.readFile(request.requirePath()).asResponse(::bytesResponse)
+        }
         "readFileRange" -> resultOf {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
             FileUtils.readFileRange(
                 path = request.requirePath(),
                 start = request.requireStart(),
@@ -35,6 +68,7 @@ internal suspend fun handleFileUtilsRequest(request: PluginBridgeRequest): Plugi
             ).asResponse(::bytesResponse)
         }
         "readFileChunks" -> {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
             val chunks = FileUtils.readFileChunks(
                 path = request.requirePath(),
                 chunkSize = request.requireChunkSize(),
@@ -53,6 +87,7 @@ internal suspend fun handleFileUtilsRequest(request: PluginBridgeRequest): Plugi
             flowItemsResponse(chunks)
         }
         "writeBytes" -> resultOf {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
             FileUtils.writeBytes(
                 path = request.requirePath(),
                 fileSize = request.requireFileSize(),
@@ -60,8 +95,33 @@ internal suspend fun handleFileUtilsRequest(request: PluginBridgeRequest): Plugi
                 offset = request.requireOffset(),
             ).asResponse(::booleanResponse)
         }
-        "createFile" -> resultOf { FileUtils.createFile(request.requirePath()).asResponse(::booleanResponse) }
-        "readFileLines" -> stringListResponse(FileUtils.readFileLines(request.requirePath()))
-        "appendToFile" -> sideEffectResponse { FileUtils.appendToFile(request.requirePath(), request.requireContent()) }
+        "createFile" -> resultOf {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
+            FileUtils.createFile(request.requirePath()).asResponse(::booleanResponse)
+        }
+        "readFileLines" -> {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
+            stringListResponse(FileUtils.readFileLines(request.requirePath()))
+        }
+        "appendToFile" -> {
+            ensureLocalFilePermission(sessionContext, request.requirePath())
+            sideEffectResponse { FileUtils.appendToFile(request.requirePath(), request.requireContent()) }
+        }
         else -> errorResponse("不支持的 FileUtils 方法: ${request.action}")
     }
+
+private suspend fun ensureLocalFilePermission(
+    sessionContext: PluginWebViewSessionContext?,
+    path: String,
+) {
+    if (sessionContext == null) return
+    if (sessionContext.isLocalPathAllowed(path)) return
+
+    val optionalPermission = sessionContext.findOptionalLocalPermission(path)
+    if (optionalPermission != null) {
+        val granted = PluginFileBridgeState.pluginState.requestOptionalPermission(sessionContext, optionalPermission)
+        if (granted) return
+    }
+
+    throw IllegalStateException("未授予访问文件权限: $path")
+}

@@ -27,9 +27,9 @@ import kotlinx.serialization.Serializable
  *   "license": "MIT",
  *   "default_locale": "zh_CN",
  *   "minimum_app_version": "1.0.0",
- *   "permissions": ["path", "file"],
- *   "host_permissions": ["https://api.example.com/(all)"],
- *   "optional_permissions": ["file"],
+ *   "permissions": ["/tmp/test/", "/tmp/test/readme.md"],
+ *   "host_permissions": ["https://api.example.com/plugin/"],
+ *   "optional_permissions": ["https://api.example.com/extra/", "/tmp/secret.txt"],
  *   "content_security_policy": "default-src 'self'"
  * }
  * ```
@@ -88,14 +88,14 @@ data class PluginWebViewManifest(
     @SerialName("minimum_app_version")
     val minimumAppVersion: String? = null,
 
-    /** API 权限，按命名空间声明，如 ["path", "file"] */
+    /** 默认授予的显式权限规则，支持文件、目录或 URL 前缀 */
     val permissions: List<String> = emptyList(),
 
-    /** 允许访问的外部域名白名单，如 ["https://api.example.com/(all)"]，未声明则禁止所有外部请求 */
+    /** 允许访问的显式 URL 前缀白名单，未声明则禁止所有外部请求 */
     @SerialName("host_permissions")
     val hostPermissions: List<String> = emptyList(),
 
-    /** 运行时按需申请的权限 */
+    /** 运行时按需申请的显式权限规则 */
     @SerialName("optional_permissions")
     val optionalPermissions: List<String> = emptyList(),
 

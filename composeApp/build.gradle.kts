@@ -194,6 +194,7 @@ kotlin {
             implementation(libs.compose.image.loader)
             implementation(libs.reorderable)
             implementation(libs.sqldelight.driver.adapters)
+            implementation(libs.korlibs.io)
             implementation(projects.shared)
         }
         commonTest.dependencies {
