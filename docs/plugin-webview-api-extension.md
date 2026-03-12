@@ -36,19 +36,31 @@
 - 现有桥接测试：`composeApp/src/commonTest/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginWebViewBridgeCodecTest.kt`
 - 对外使用说明：`docs/webview-file-bridge.md`
 
-## 桌面访问拦截说明
+## Plugin WebView 网络拦截说明
 
-当前桌面端当前只提供主框架访问拦截：
+当前 `PluginWebViewPage.kt` 已启用“默认禁止外部请求”的网络拦截，分为两层：
 
-- 访问拦截：指主框架导航/页面跳转，由 `PluginWebViewPage.kt` 中的 Kotlin `RequestInterceptor` 处理
+- 主框架导航拦截：由 Kotlin `RequestInterceptor` 统一判断 URL 是否允许加载
+- 浏览器启动前注入脚本：在页面执行前封锁 `fetch`、`XMLHttpRequest`、`WebSocket`、`EventSource`、`sendBeacon`、`window.open`、`location.assign/replace` 以及常见资源标签的外链赋值
 
-现状约束：
+当前平台行为：
 
-- 当前项目使用的桌面 `composewebview` / `wrywebview` 后端，Kotlin 层暴露的导航回调只到“主框架 URL 是否允许访问”
-- 也就是说，当前 `RequestInterceptor` 不能直接拿到所有子资源请求，更不能在 Kotlin 里逐个回调 `fetch/XHR/img/link`
-- 当前内置测试页不再通过 CSP 或 JavaScript 包装去伪装“请求拦截”，只保留真实的主框架访问拦截验证
+- Android：
+  - 主框架导航由 Kotlin `RequestInterceptor` 拦截
+  - 子资源请求由原生 `WebViewClient.shouldInterceptRequest(...)` 拦截
+  - 启动前脚本通过 `androidx.webkit` 的 document-start 注入
+- iOS：
+  - 主框架导航由 `WKNavigationDelegate` + Kotlin `RequestInterceptor` 拦截
+  - 启动前脚本通过 `WKUserScript(atDocumentStart)` 注入
+- Desktop：
+  - 当前 `composewebview` / `wrywebview` 后端仍然只提供主框架导航回调
+  - 子资源与 JS 主动联网依赖启动前脚本和 CSP 注入进行封锁
 
-如果后续要做到“URL 模式页面也能在 Kotlin 层逐个拦截子资源请求”，需要先升级或替换当前桌面 WebView 底层。
+当前默认策略：
+
+- 允许：`file:`、`about:`、`data:`、`blob:`
+- 拒绝：`http:`、`https:`、`ws:`、`wss:`、`ftp:` 以及其他未知 scheme
+- 白名单：当前未实现，只在 Kotlin URL 判定入口留了 `TODO`，后续接 `PluginWebViewManifest.hostPermissions`
 
 ## 场景一：给 `window.fileManager.path` 新增方法
 

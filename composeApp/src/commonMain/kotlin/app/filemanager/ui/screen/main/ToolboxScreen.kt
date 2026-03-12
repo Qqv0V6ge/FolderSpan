@@ -1,5 +1,7 @@
 package app.filemanager.ui.screen.main
 
+import app.filemanager.PlatformType
+import app.filemanager.data.main.device.DeviceType
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -21,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
@@ -31,6 +34,8 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 
 private const val PLUGIN_WEBVIEW_TEST_PAGE_RELATIVE_PATH =
     "src/commonMain/composeResources/files/plugin-webview/test-page.html"
+private const val ANDROID_PLUGIN_WEBVIEW_TEST_PAGE_URL =
+    "file:///android_asset/compose-resources/files/plugin-webview/test-page.html"
 
 class ToolboxScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -57,14 +62,16 @@ class ToolboxScreen : Screen {
                 title = "WebView 测试页",
                 icon = Icons.Default.Public,
                 onClick = {
-                    val testPagePath = buildPluginWebViewTestPagePath()
-                    if (PathUtils.exists(testPagePath)) {
+                    val testPageUrl = buildPluginWebViewTestPageUrl()
+                    if (testPageUrl != null) {
                         navigator.push(
                             PluginWebViewScreen(
                                 title = "WebView Test",
-                                url = buildPluginWebViewTestPageUrl(testPagePath),
+                                url = testPageUrl,
                             )
                         )
+                    } else {
+                        LogKit.w("WebView 测试页不可用：未找到测试页面资源")
                     }
                 },
             ),
@@ -106,8 +113,17 @@ private fun buildPluginWebViewTestPagePath(): String {
     return "$appPath/$PLUGIN_WEBVIEW_TEST_PAGE_RELATIVE_PATH"
 }
 
-private fun buildPluginWebViewTestPageUrl(path: String): String {
-    return "file://$path"
+private fun buildPluginWebViewTestPageUrl(): String? {
+    if (PlatformType == DeviceType.Android) {
+        return ANDROID_PLUGIN_WEBVIEW_TEST_PAGE_URL
+    }
+
+    val path = buildPluginWebViewTestPagePath()
+    return if (PathUtils.exists(path)) {
+        "file://$path"
+    } else {
+        null
+    }
 }
 
 private data class ToolboxEntry(

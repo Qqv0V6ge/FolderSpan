@@ -4,6 +4,7 @@ import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewBridge
 import app.filemanager.ui.screen.main.pluginwebview.PLUGIN_WEBVIEW_NETWORK_GUARD_MARKER
 import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewRequestPolicy
 import app.filemanager.ui.screen.main.pluginwebview.buildPluginWebViewNetworkGuardScript
+import app.filemanager.ui.screen.main.pluginwebview.page.PluginNetworkGuardLogJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginFileJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginPathJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginThemeJsBridgeHandler
@@ -50,6 +51,9 @@ private object PluginWebViewNavigationInterceptor : RequestInterceptor {
         return if (PluginWebViewRequestPolicy.isAllowed(request.url)) {
             WebRequestInterceptResult.Allow
         } else {
+            LogKit.w(
+                "Plugin WebView 已拦截外部请求: kind=native:${request.method}:${if (request.isForMainFrame) "main-frame" else "sub-resource"}, target=${request.url}"
+            )
             WebRequestInterceptResult.Reject
         }
     }
@@ -122,6 +126,7 @@ private fun PluginWebViewSession(
     val platformFactory = rememberPluginWebViewFactory(guardScript)
     val handlers = remember(scope) {
         listOf(
+            PluginNetworkGuardLogJsBridgeHandler(),
             PluginPathJsBridgeHandler(scope),
             PluginFileJsBridgeHandler(scope),
             PluginThemeJsBridgeHandler(scope),
