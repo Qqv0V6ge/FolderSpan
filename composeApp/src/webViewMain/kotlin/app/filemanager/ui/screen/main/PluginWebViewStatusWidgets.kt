@@ -24,6 +24,7 @@ internal fun PluginWebViewDesktopFallback(
     message: String,
     url: String?,
     modifier: Modifier = Modifier,
+    showRetry: Boolean = true,
     onRetry: () -> Unit,
 ) {
     Box(
@@ -38,9 +39,11 @@ internal fun PluginWebViewDesktopFallback(
                 text = message,
                 textAlign = TextAlign.Center,
             )
-            Spacer(modifier = Modifier.height(20.dp))
-            Button(onClick = onRetry) {
-                Text("重试")
+            if (showRetry) {
+                Spacer(modifier = Modifier.height(20.dp))
+                Button(onClick = onRetry) {
+                    Text("重试")
+                }
             }
             if (url != null) {
                 Spacer(modifier = Modifier.height(12.dp))
