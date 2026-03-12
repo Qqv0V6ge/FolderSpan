@@ -52,18 +52,20 @@ The system SHALL interpret plugin permissions as explicit path or URL prefix rul
 The system SHALL treat website permissions as URL prefixes, file permissions as exact file paths, and directory permissions as directory prefixes.
 The system SHALL grant `permissions` and `host_permissions` at install time.
 The system SHALL request `optional_permissions` only when first needed and persist granted optional permissions.
+The system SHALL provide plugin-managed storage directories for each plugin under its install directory.
+The system SHALL expose dedicated bridge APIs for those plugin-managed directories.
+The system SHALL enforce a `50MB` quota on each plugin's managed `data + cache` storage.
 
-#### Scenario: Website permission uses explicit URL prefix
-- **WHEN** a plugin declares `http://test.com/test/`
-- **THEN** requests whose normalized target URL starts with that prefix SHALL be allowed
-- **AND** other external URLs SHALL still be blocked
+#### Scenario: Plugin requests managed storage directories
+- **WHEN** a plugin calls `getPluginDataPath()` or `getPluginCachePath()`
+- **THEN** the system SHALL return the current plugin's managed directory path
+- **AND** lazily create the directory if it does not exist
 
-#### Scenario: File permission uses exact path
-- **WHEN** a plugin declares `/tmp/test/ddd`
-- **THEN** bridge access to that exact file SHALL be allowed
-- **AND** sibling files SHALL not be implied by that permission
+#### Scenario: Plugin managed storage is auto-authorized
+- **WHEN** a plugin accesses a file under its own `data/` or `cache/` directory
+- **THEN** the system SHALL allow the access without extra manifest permissions
 
-#### Scenario: Directory permission uses directory prefix
-- **WHEN** a plugin declares `/tmp/test/`
-- **THEN** bridge access to files under that directory SHALL be allowed
+#### Scenario: Managed storage quota rejects oversized write
+- **WHEN** a plugin write would cause its managed `data + cache` usage to exceed `50MB`
+- **THEN** the write SHALL be rejected
 

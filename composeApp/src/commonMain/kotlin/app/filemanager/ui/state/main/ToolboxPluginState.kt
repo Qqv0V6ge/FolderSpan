@@ -5,9 +5,15 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.db.ToolboxPlugin
 import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewManifest
 import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewSessionContext
+import app.filemanager.ui.screen.main.pluginwebview.PLUGIN_STORAGE_QUOTA_BYTES
+import app.filemanager.ui.screen.main.pluginwebview.buildPluginPath
 import app.filemanager.ui.screen.main.pluginwebview.describe
 import app.filemanager.ui.screen.main.pluginwebview.parsePluginPermissionRule
 import app.filemanager.ui.screen.main.pluginwebview.resolvePluginEntryUrl
+import app.filemanager.ui.screen.main.pluginwebview.resolvePluginCachePath
+import app.filemanager.ui.screen.main.pluginwebview.resolvePluginDataPath
+import app.filemanager.ui.screen.main.pluginwebview.resolvePluginDirectory
+import app.filemanager.ui.screen.main.pluginwebview.resolvePluginInstallPath
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
@@ -29,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -91,6 +98,7 @@ class ToolboxPluginState : KoinComponent {
                     destinationPath = pluginPath,
                 )
                 repairInstalledPluginHtmlFiles(pluginPath)
+                writeInstalledFileTreeSnapshot(pluginPath)
                 val installedManifestInfo = readInstalledManifestInfo(pluginPath).getOrElse { throwable -> throw throwable }
                 validateStoredFields(
                     stored = PluginStoredFields(
@@ -169,14 +177,25 @@ class ToolboxPluginState : KoinComponent {
         runCatching {
             val stored = requirePlugin(pluginId)
             require(stored.enabled) { "插件已停用" }
-            repairInstalledPluginHtmlFiles(stored.pluginPath)
-            val manifestInfo = readInstalledManifestInfo(stored.pluginPath).getOrElse { throwable -> throw throwable }
-            validateStoredFields(
-                stored = stored.toStoredFields(),
-                manifestInfo = manifestInfo,
-            )
-            val entryPath = resolvePluginFilePath(stored.pluginPath, manifestInfo.manifest.entry, required = true)
-                ?: throw FileNotFoundException("未找到插件入口文件")
+            val (manifestInfo, entryPath) = runCatching {
+                val repaired = repairInstalledPluginHtmlFiles(stored.pluginPath)
+                ensureInstalledFileTreeSnapshot(stored.pluginPath, forceRewrite = repaired)
+                validateInstalledFileTreeSnapshot(stored.pluginPath)
+                val manifestInfo = readInstalledManifestInfo(stored.pluginPath).getOrElse { throwable -> throw throwable }
+                validateStoredFields(
+                    stored = stored.toStoredFields(),
+                    manifestInfo = manifestInfo,
+                )
+                val entryPath = resolvePluginFilePath(stored.pluginPath, manifestInfo.manifest.entry, required = true)
+                    ?: throw FileNotFoundException("未找到插件入口文件")
+                manifestInfo to entryPath
+            }.getOrElse { throwable ->
+                LogKit.e(
+                    "插件启动校验失败: pluginId=${stored.pluginId} path=${stored.pluginPath} reason=${throwable.message}",
+                    throwable
+                )
+                throw IllegalStateException("插件校验失败，请删除后重新安装")
+            }
             val resolvedUrl = resolvePluginEntryUrl(entryPath)
             LogKit.i(
                 "插件启动校验通过: pluginId=${stored.pluginId} entry=${manifestInfo.manifest.entry} " +
@@ -196,6 +215,40 @@ class ToolboxPluginState : KoinComponent {
     internal fun enqueueOptionalPermissionPrompt(context: PluginWebViewSessionContext, permission: String) {
         mainScope.launch {
             requestOptionalPermission(context, permission)
+        }
+    }
+
+    internal suspend fun getPluginDataPath(sessionContext: PluginWebViewSessionContext): String =
+        withContext(Dispatchers.Default) {
+            PathUtils.createDirectoryIfNotExists(sessionContext.pluginDataPath)
+            sessionContext.pluginDataPath
+        }
+
+    internal suspend fun getPluginCachePath(sessionContext: PluginWebViewSessionContext): String =
+        withContext(Dispatchers.Default) {
+            PathUtils.createDirectoryIfNotExists(sessionContext.pluginCachePath)
+            sessionContext.pluginCachePath
+        }
+
+    internal suspend fun ensureManagedStorageQuotaForWrite(
+        sessionContext: PluginWebViewSessionContext,
+        targetPath: String,
+        targetFileSize: Long,
+    ) {
+        withContext(Dispatchers.Default) {
+            if (!sessionContext.isManagedStoragePath(targetPath)) {
+                return@withContext
+            }
+
+            val currentUsage = calculateManagedStorageUsageBytes(sessionContext)
+            val existingSize = currentFileSize(targetPath)
+            val projectedUsage = (currentUsage - existingSize + targetFileSize).coerceAtLeast(0L)
+            if (projectedUsage > PLUGIN_STORAGE_QUOTA_BYTES) {
+                throw IllegalStateException(
+                    "插件存储空间超过限制: 当前 ${(currentUsage / 1024L)} KB, " +
+                        "写入后 ${(projectedUsage / 1024L)} KB, 上限 ${(PLUGIN_STORAGE_QUOTA_BYTES / 1024L)} KB"
+                )
+            }
         }
     }
 
@@ -310,6 +363,25 @@ private data class InstalledManifestInfo(
     val manifest: PluginWebViewManifest,
     val manifestPath: String,
     val normalizedIconRelativePath: String?,
+)
+
+@Serializable
+private data class PluginFileTreeSnapshot(
+    val generatedAt: String,
+    val algorithm: String,
+    val note: String,
+    val hostManaged: Boolean = true,
+    val root: PluginFileTreeNode,
+)
+
+@Serializable
+private data class PluginFileTreeNode(
+    val type: String,
+    val path: String,
+    val childCount: Int? = null,
+    val children: List<PluginFileTreeNode> = emptyList(),
+    val size: Long? = null,
+    val uniqueValue: String? = null,
 )
 
 private data class PluginStoredFields(
@@ -475,27 +547,7 @@ private fun resolvePluginFilePath(
     return resolvedPath
 }
 
-private fun buildPluginPath(
-    basePath: String,
-    relativePath: String,
-): String {
-    val separator = PathUtils.getPathSeparator()
-    val normalizedBase = basePath.trimEnd('/', '\\')
-    val normalizedRelative = relativePath.replace('/', separator.first()).replace('\\', separator.first())
-    return "$normalizedBase$separator$normalizedRelative"
-}
-
 private fun buildPluginManifestPath(pluginPath: String): String = buildPluginPath(pluginPath, "manifest.json")
-
-private fun resolvePluginInstallPath(pluginId: String): String {
-    return buildPluginPath(resolvePluginDirectory(), pluginId)
-}
-
-internal fun resolvePluginDirectory(): String {
-    val separator = PathUtils.getPathSeparator()
-    val appPath = PathUtils.getAppPath().trimEnd('/', '\\')
-    return "$appPath${separator}plugin"
-}
 
 private fun findManifestArchivePath(zipFile: ZipFile): String {
     val manifestCandidates = zipFile.files.values
@@ -546,9 +598,10 @@ private fun normalizeRelativePluginResourcePathOrNull(relativePath: String): Str
     return segments.joinToString("/")
 }
 
-private suspend fun repairInstalledPluginHtmlFiles(pluginPath: String) {
+private suspend fun repairInstalledPluginHtmlFiles(pluginPath: String): Boolean {
     val pluginRoot = normalizePluginRoot(pluginPath)
     val htmlFiles = mutableListOf<String>()
+    var changed = false
     PathUtils.traverse(pluginPath).collect { result ->
         result.getOrNull()
             ?.filter { item -> !item.isDirectory && item.name.endsWith(".html", ignoreCase = true) }
@@ -568,6 +621,7 @@ private suspend fun repairInstalledPluginHtmlFiles(pluginPath: String) {
         )
         if (rewrittenText != originalText) {
             localVfs(htmlPath, async = true).writeString(rewrittenText, charset = Charsets.UTF8)
+            changed = true
             LogKit.i(
                 "插件 HTML 资源路径已修正: html=$htmlPath prefix=$relativePrefix " +
                 "targets=${matchedTargets.joinToString()}"
@@ -576,6 +630,7 @@ private suspend fun repairInstalledPluginHtmlFiles(pluginPath: String) {
             LogKit.d("插件 HTML 资源检查通过: html=$htmlPath rootRelativeTargets=${matchedTargets.size}")
         }
     }
+    return changed
 }
 
 internal fun rewriteRootRelativeHtmlResourceUrls(
@@ -640,12 +695,325 @@ private fun encodeGrantedOptionalPermissions(permissions: List<String>): String 
     return toolboxPluginJson.encodeToString(ListSerializer(String.serializer()), permissions.sorted())
 }
 
+private suspend fun ensureInstalledFileTreeSnapshot(
+    pluginPath: String,
+    forceRewrite: Boolean,
+) {
+    val snapshotPath = buildPluginPath(pluginPath, PLUGIN_FILE_TREE_NAME)
+    if (!forceRewrite && PathUtils.exists(snapshotPath)) {
+        val snapshot = readInstalledFileTreeSnapshot(pluginPath).getOrNull()
+        if (snapshot?.hostManaged == true && snapshot.algorithm.equals("sha256", ignoreCase = true)) {
+            return
+        }
+    }
+    writeInstalledFileTreeSnapshot(pluginPath)
+}
+
+private suspend fun writeInstalledFileTreeSnapshot(pluginPath: String) {
+    val snapshot = buildInstalledFileTreeSnapshot(pluginPath)
+    val snapshotPath = buildPluginPath(pluginPath, PLUGIN_FILE_TREE_NAME)
+    localVfs(snapshotPath, async = true).writeString(
+        toolboxPluginJson.encodeToString(PluginFileTreeSnapshot.serializer(), snapshot),
+        charset = Charsets.UTF8,
+    )
+    LogKit.i("插件 file-tree 快照已写入: path=$snapshotPath")
+}
+
+private suspend fun readInstalledFileTreeSnapshot(pluginPath: String): Result<PluginFileTreeSnapshot> = withContext(Dispatchers.Default) {
+    runCatching {
+        val snapshotPath = buildPluginPath(pluginPath, PLUGIN_FILE_TREE_NAME)
+        require(PathUtils.exists(snapshotPath)) { "未找到 $PLUGIN_FILE_TREE_NAME" }
+        val snapshotBytes = FileUtils.readFile(snapshotPath).getOrElse { throwable -> throw throwable }
+        toolboxPluginJson.decodeFromString(PluginFileTreeSnapshot.serializer(), snapshotBytes.decodeToString())
+    }
+}
+
+private suspend fun validateInstalledFileTreeSnapshot(pluginPath: String) {
+    val snapshot = readInstalledFileTreeSnapshot(pluginPath).getOrElse { throwable -> throw throwable }
+    require(snapshot.algorithm.equals("sha256", ignoreCase = true)) { "仅支持 sha256 file-tree 校验" }
+
+    val expectedFiles = snapshot.root.collectFileEntries()
+    val actualFiles = collectInstalledPluginStaticFiles(pluginPath)
+
+    require(expectedFiles.keys == actualFiles.keys) {
+        val missing = expectedFiles.keys - actualFiles.keys
+        val unexpected = actualFiles.keys - expectedFiles.keys
+        buildString {
+            append("插件文件结构已变更")
+            if (missing.isNotEmpty()) append(" missing=${missing.sorted()}")
+            if (unexpected.isNotEmpty()) append(" unexpected=${unexpected.sorted()}")
+        }
+    }
+
+    expectedFiles.forEach { (path, expected) ->
+        val actual = actualFiles[path] ?: error("插件文件缺失: $path")
+        require(expected.size == actual.size) { "插件文件大小已变更: $path expected=${expected.size} actual=${actual.size}" }
+        require(expected.uniqueValue == actual.uniqueValue) { "插件文件内容已变更: $path" }
+    }
+    LogKit.d("插件 file-tree 校验通过: pluginPath=$pluginPath files=${expectedFiles.size}")
+}
+
+private suspend fun buildInstalledFileTreeSnapshot(pluginPath: String): PluginFileTreeSnapshot {
+    val files = collectInstalledPluginStaticFiles(pluginPath)
+    return PluginFileTreeSnapshot(
+        generatedAt = Clock.System.now().toString(),
+        algorithm = "sha256",
+        note = "由宿主写入，已排除 data/cache/$PLUGIN_FILE_TREE_NAME。",
+        hostManaged = true,
+        root = buildPluginFileTreeNode("/", files),
+    )
+}
+
+private suspend fun collectInstalledPluginStaticFiles(
+    pluginPath: String,
+): Map<String, PluginTrackedFile> {
+    val files = linkedMapOf<String, PluginTrackedFile>()
+    val pluginRoot = normalizePluginRoot(pluginPath)
+
+    PathUtils.traverse(pluginPath).collect { result ->
+        result.getOrNull()
+            ?.filterNot { item -> item.isDirectory }
+            ?.forEach { item ->
+                val relativePath = toPluginTrackedRelativePath(pluginRoot, item.path) ?: return@forEach
+                val bytes = FileUtils.readFile(item.path).getOrElse { throwable -> throw throwable }
+                files[relativePath] = PluginTrackedFile(
+                    size = item.size.coerceAtLeast(0L),
+                    uniqueValue = sha256Hex(bytes),
+                )
+            }
+    }
+
+    return files.entries
+        .sortedBy { entry -> entry.key }
+        .associateTo(linkedMapOf()) { entry -> entry.toPair() }
+}
+
+internal fun toPluginTrackedRelativePath(
+    pluginRoot: String,
+    absolutePath: String,
+): String? {
+    val normalizedRoot = normalizePluginRoot(pluginRoot)
+    val normalizedPath = normalizePluginRoot(absolutePath)
+    if (normalizedPath == normalizedRoot) return null
+    val relative = normalizedPath.removePrefix("$normalizedRoot/").trimStart('/')
+    if (relative.isEmpty()) return null
+    if (relative == PLUGIN_FILE_TREE_NAME) return null
+    if (relative == "data" || relative.startsWith("data/")) return null
+    if (relative == "cache" || relative.startsWith("cache/")) return null
+    return "/$relative"
+}
+
+private fun buildPluginFileTreeNode(
+    path: String,
+    files: Map<String, PluginTrackedFile>,
+): PluginFileTreeNode {
+    val directChildren = linkedMapOf<String, MutableList<Pair<String, PluginTrackedFile>>>()
+    files.forEach { (filePath, trackedFile) ->
+        if (!filePath.startsWith(pathPrefix(path))) return@forEach
+        val relative = filePath.removePrefix(pathPrefix(path)).trimStart('/')
+        if (relative.isEmpty()) return@forEach
+        val firstSegment = relative.substringBefore('/')
+        directChildren.getOrPut(firstSegment) { mutableListOf() }.add(filePath to trackedFile)
+    }
+
+    val children = directChildren.entries.sortedBy { it.key }.map { (segment, entries) ->
+        val childPath = if (path == "/") "/$segment" else "$path/$segment"
+        val hasNested = entries.any { (filePath, _) ->
+            filePath.removePrefix(pathPrefix(path)).trimStart('/').contains('/')
+        }
+        if (hasNested) {
+            buildPluginFileTreeNode(
+                path = childPath,
+                files = entries.associate { it.first to it.second },
+            )
+        } else {
+            val file = entries.single()
+            PluginFileTreeNode(
+                type = "file",
+                path = childPath,
+                size = file.second.size,
+                uniqueValue = file.second.uniqueValue,
+            )
+        }
+    }
+
+    return PluginFileTreeNode(
+        type = "directory",
+        path = path,
+        childCount = children.size,
+        children = children,
+    )
+}
+
+private fun PluginFileTreeNode.collectFileEntries(): Map<String, PluginTrackedFile> {
+    return if (type == "file") {
+        mapOf(
+            path to PluginTrackedFile(
+                size = size ?: 0L,
+                uniqueValue = uniqueValue.orEmpty(),
+            )
+        )
+    } else {
+        children.flatMap { child -> child.collectFileEntries().entries }.associate { it.toPair() }
+    }
+}
+
+private fun pathPrefix(path: String): String = if (path == "/") "/" else "$path/"
+
+private data class PluginTrackedFile(
+    val size: Long,
+    val uniqueValue: String,
+)
+
+private fun sha256Hex(input: ByteArray): String {
+    val h = intArrayOf(
+        0x6a09e667,
+        0xbb67ae85.toInt(),
+        0x3c6ef372,
+        0xa54ff53a.toInt(),
+        0x510e527f,
+        0x9b05688c.toInt(),
+        0x1f83d9ab,
+        0x5be0cd19
+    )
+
+    val padded = padSha256(input)
+    val w = IntArray(64)
+    var offset = 0
+    while (offset < padded.size) {
+        for (i in 0 until 16) {
+            val j = offset + i * 4
+            w[i] = ((padded[j].toInt() and 0xff) shl 24) or
+                ((padded[j + 1].toInt() and 0xff) shl 16) or
+                ((padded[j + 2].toInt() and 0xff) shl 8) or
+                (padded[j + 3].toInt() and 0xff)
+        }
+        for (i in 16 until 64) {
+            val s0 = rotr(w[i - 15], 7) xor rotr(w[i - 15], 18) xor (w[i - 15] ushr 3)
+            val s1 = rotr(w[i - 2], 17) xor rotr(w[i - 2], 19) xor (w[i - 2] ushr 10)
+            w[i] = w[i - 16] + s0 + w[i - 7] + s1
+        }
+
+        var a = h[0]
+        var b = h[1]
+        var c = h[2]
+        var d = h[3]
+        var e = h[4]
+        var f = h[5]
+        var g = h[6]
+        var hh = h[7]
+
+        for (i in 0 until 64) {
+            val s1 = rotr(e, 6) xor rotr(e, 11) xor rotr(e, 25)
+            val ch = (e and f) xor (e.inv() and g)
+            val temp1 = hh + s1 + ch + SHA_256_K[i] + w[i]
+            val s0 = rotr(a, 2) xor rotr(a, 13) xor rotr(a, 22)
+            val maj = (a and b) xor (a and c) xor (b and c)
+            val temp2 = s0 + maj
+
+            hh = g
+            g = f
+            f = e
+            e = d + temp1
+            d = c
+            c = b
+            b = a
+            a = temp1 + temp2
+        }
+
+        h[0] += a
+        h[1] += b
+        h[2] += c
+        h[3] += d
+        h[4] += e
+        h[5] += f
+        h[6] += g
+        h[7] += hh
+
+        offset += 64
+    }
+
+    return buildString(64) {
+        h.forEach { value ->
+            append((value ushr 28 and 0xf).toString(16))
+            append((value ushr 24 and 0xf).toString(16))
+            append((value ushr 20 and 0xf).toString(16))
+            append((value ushr 16 and 0xf).toString(16))
+            append((value ushr 12 and 0xf).toString(16))
+            append((value ushr 8 and 0xf).toString(16))
+            append((value ushr 4 and 0xf).toString(16))
+            append((value and 0xf).toString(16))
+        }
+    }
+}
+
+private fun padSha256(input: ByteArray): ByteArray {
+    val bitLength = input.size.toLong() * 8L
+    val paddingLength = ((56 - (input.size + 1) % 64) + 64) % 64
+    val output = ByteArray(input.size + 1 + paddingLength + 8)
+    input.copyInto(output)
+    output[input.size] = 0x80.toByte()
+    for (i in 0 until 8) {
+        output[output.lastIndex - i] = ((bitLength ushr (i * 8)) and 0xff).toByte()
+    }
+    return output
+}
+
+private fun rotr(value: Int, bits: Int): Int = (value ushr bits) or (value shl (32 - bits))
+
+private suspend fun calculateManagedStorageUsageBytes(
+    sessionContext: PluginWebViewSessionContext,
+): Long {
+    return listOf(sessionContext.pluginDataPath, sessionContext.pluginCachePath)
+        .distinct()
+        .sumOf { directory -> calculateDirectoryUsageBytes(directory) }
+}
+
+private suspend fun calculateDirectoryUsageBytes(directory: String): Long {
+    if (!PathUtils.exists(directory)) return 0L
+
+    var total = 0L
+    PathUtils.traverse(directory).collect { result ->
+        result.getOrNull()
+            ?.filterNot { item -> item.isDirectory }
+            ?.forEach { item -> total += item.size.coerceAtLeast(0L) }
+    }
+    return total
+}
+
+private fun currentFileSize(path: String): Long {
+    return FileUtils.getFile(path).getOrNull()
+        ?.takeIf { item -> !item.isDirectory }
+        ?.size
+        ?.coerceAtLeast(0L)
+        ?: 0L
+}
+
 private fun nowEpochMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
 private fun promptKey(pluginId: String, permission: String): String = "$pluginId::$permission"
 
 private val WINDOWS_PATH_PREFIX = Regex("^[A-Za-z]:/")
+private const val PLUGIN_FILE_TREE_NAME = "file-tree.json"
 private val ROOT_RELATIVE_HTML_RESOURCE_REGEX = Regex("""\b(src|href)\s*=\s*(["'])/([^"']+)""", RegexOption.IGNORE_CASE)
 private val CROSSORIGIN_ATTRIBUTE_REGEX = Regex("""\s+crossorigin(?:\s*=\s*(["']).*?\1)?""", RegexOption.IGNORE_CASE)
 private val HEAD_OPEN_TAG_REGEX = Regex("""<head[^>]*>""", RegexOption.IGNORE_CASE)
 private val BASE_HREF_TAG_REGEX = Regex("""<base\s+href\s*=""", RegexOption.IGNORE_CASE)
+private val SHA_256_K = intArrayOf(
+    0x428a2f98, 0x71374491, 0xb5c0fbcf.toInt(), 0xe9b5dba5.toInt(),
+    0x3956c25b, 0x59f111f1, 0x923f82a4.toInt(), 0xab1c5ed5.toInt(),
+    0xd807aa98.toInt(), 0x12835b01, 0x243185be, 0x550c7dc3,
+    0x72be5d74, 0x80deb1fe.toInt(), 0x9bdc06a7.toInt(), 0xc19bf174.toInt(),
+    0xe49b69c1.toInt(), 0xefbe4786.toInt(), 0x0fc19dc6, 0x240ca1cc,
+    0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152.toInt(), 0xa831c66d.toInt(), 0xb00327c8.toInt(), 0xbf597fc7.toInt(),
+    0xc6e00bf3.toInt(), 0xd5a79147.toInt(), 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e.toInt(), 0x92722c85.toInt(),
+    0xa2bfe8a1.toInt(), 0xa81a664b.toInt(), 0xc24b8b70.toInt(), 0xc76c51a3.toInt(),
+    0xd192e819.toInt(), 0xd6990624.toInt(), 0xf40e3585.toInt(), 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5,
+    0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814.toInt(), 0x8cc70208.toInt(),
+    0x90befffa.toInt(), 0xa4506ceb.toInt(), 0xbef9a3f7.toInt(), 0xc67178f2.toInt()
+)

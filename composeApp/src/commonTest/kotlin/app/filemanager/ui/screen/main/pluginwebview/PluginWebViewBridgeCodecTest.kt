@@ -103,6 +103,16 @@ class PluginWebViewBridgeCodecTest {
         assertEquals("桥接消息不是有效的 ProtoBuf 包络", response.error)
     }
 
+    @Test
+    fun requestEnvelope_roundTripsWithoutAdditionalPathParams() {
+        val request = PluginBridgeRequest(action = "getPluginDataPath")
+
+        val decoded = decodePluginBridgeRequest(encodePluginBridgeRequest(request))
+
+        assertEquals("getPluginDataPath", decoded.action)
+        assertEquals(null, decoded.path)
+    }
+
     private fun sampleColorScheme(): SerializableColorScheme {
         return SerializableColorScheme(
             primary = 0xFF000001,

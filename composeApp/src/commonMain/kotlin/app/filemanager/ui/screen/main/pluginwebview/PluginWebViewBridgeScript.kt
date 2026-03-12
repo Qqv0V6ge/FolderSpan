@@ -702,6 +702,16 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                     return response.fileSimpleInfoList || [];
                 });
             };
+            path.getPluginDataPath = function () {
+                return this.invoke('getPluginDataPath').then(function (response) {
+                    return requireString(response, 'getPluginDataPath');
+                });
+            };
+            path.getPluginCachePath = function () {
+                return this.invoke('getPluginCachePath').then(function (response) {
+                    return requireString(response, 'getPluginCachePath');
+                });
+            };
             path.getAppPath = function () {
                 return this.invoke('getAppPath').then(function (response) {
                     return requireString(response, 'getAppPath');

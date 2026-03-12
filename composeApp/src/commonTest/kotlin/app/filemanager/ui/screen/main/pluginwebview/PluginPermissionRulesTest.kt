@@ -51,7 +51,7 @@ class PluginPermissionRulesTest {
     }
 
     @Test
-    fun sessionContextAutoGrantsPluginDirectory() {
+    fun sessionContextAutoGrantsPluginDataAndCacheDirectories() {
         val context = PluginWebViewSessionContext(
             pluginId = "demo",
             pluginName = "Demo",
@@ -62,7 +62,9 @@ class PluginPermissionRulesTest {
             grantedOptionalPermissions = mutableSetOf(),
         )
 
-        assertTrue(context.isLocalPathAllowed("/plugins/demo/index.html"))
+        assertTrue(context.isLocalPathAllowed("/plugins/demo/data/settings.json"))
+        assertTrue(context.isLocalPathAllowed("/plugins/demo/cache/runtime.bin"))
+        assertFalse(context.isLocalPathAllowed("/plugins/demo/index.html"))
         assertFalse(context.isLocalPathAllowed("/tmp/outside.txt"))
     }
 

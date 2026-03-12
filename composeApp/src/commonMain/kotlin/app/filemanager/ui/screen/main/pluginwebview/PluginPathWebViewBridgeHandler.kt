@@ -19,6 +19,14 @@ internal suspend fun handlePathUtilsRequest(
             ensureLocalPermission(sessionContext, request.requirePath())
             PathUtils.getFileAndFolder(request.requirePath()).asResponse(::fileSimpleInfoListResponse)
         }
+        "getPluginDataPath" -> {
+            val context = sessionContext ?: return errorResponse("当前调用缺少插件上下文")
+            stringResponse(PluginPathBridgeState.pluginState.getPluginDataPath(context))
+        }
+        "getPluginCachePath" -> {
+            val context = sessionContext ?: return errorResponse("当前调用缺少插件上下文")
+            stringResponse(PluginPathBridgeState.pluginState.getPluginCachePath(context))
+        }
         "getAppPath" -> {
             ensureMetadataPermission(sessionContext)
             stringResponse(PathUtils.getAppPath())

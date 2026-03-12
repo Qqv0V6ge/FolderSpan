@@ -45,6 +45,7 @@ internal suspend fun handleFileUtilsRequest(
         }
         "createFolder" -> resultOf {
             ensureLocalFilePermission(sessionContext, request.requirePath())
+            ensureLocalWriteQuota(sessionContext, request.requirePath(), 0L)
             FileUtils.createFolder(request.requirePath()).asResponse(::booleanResponse)
         }
         "rename" -> resultOf {
@@ -88,6 +89,11 @@ internal suspend fun handleFileUtilsRequest(
         }
         "writeBytes" -> resultOf {
             ensureLocalFilePermission(sessionContext, request.requirePath())
+            ensureLocalWriteQuota(
+                sessionContext = sessionContext,
+                path = request.requirePath(),
+                targetFileSize = request.requireFileSize(),
+            )
             FileUtils.writeBytes(
                 path = request.requirePath(),
                 fileSize = request.requireFileSize(),
@@ -97,6 +103,7 @@ internal suspend fun handleFileUtilsRequest(
         }
         "createFile" -> resultOf {
             ensureLocalFilePermission(sessionContext, request.requirePath())
+            ensureLocalWriteQuota(sessionContext, request.requirePath(), 0L)
             FileUtils.createFile(request.requirePath()).asResponse(::booleanResponse)
         }
         "readFileLines" -> {
@@ -105,6 +112,11 @@ internal suspend fun handleFileUtilsRequest(
         }
         "appendToFile" -> {
             ensureLocalFilePermission(sessionContext, request.requirePath())
+            ensureLocalWriteQuota(
+                sessionContext = sessionContext,
+                path = request.requirePath(),
+                targetFileSize = currentFileSize(request.requirePath()) + request.requireContent().encodeToByteArray().size,
+            )
             sideEffectResponse { FileUtils.appendToFile(request.requirePath(), request.requireContent()) }
         }
         else -> errorResponse("不支持的 FileUtils 方法: ${request.action}")
@@ -124,4 +136,21 @@ private suspend fun ensureLocalFilePermission(
     }
 
     throw IllegalStateException("未授予访问文件权限: $path")
+}
+
+private suspend fun ensureLocalWriteQuota(
+    sessionContext: PluginWebViewSessionContext?,
+    path: String,
+    targetFileSize: Long,
+) {
+    val context = sessionContext ?: return
+    PluginFileBridgeState.pluginState.ensureManagedStorageQuotaForWrite(context, path, targetFileSize)
+}
+
+private fun currentFileSize(path: String): Long {
+    return FileUtils.getFile(path).getOrNull()
+        ?.takeIf { item -> !item.isDirectory }
+        ?.size
+        ?.coerceAtLeast(0L)
+        ?: 0L
 }

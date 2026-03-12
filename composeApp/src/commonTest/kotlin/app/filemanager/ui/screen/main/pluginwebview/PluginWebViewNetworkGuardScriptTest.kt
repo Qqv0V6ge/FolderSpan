@@ -64,4 +64,12 @@ class PluginWebViewNetworkGuardScriptTest {
         assertTrue(script.contains("ALLOWED_URL_PREFIXES"))
         assertTrue(script.contains("https://api.example.com/plugin/"))
     }
+
+    @Test
+    fun bridgeScriptExposesPluginManagedPathApis() {
+        val script = buildPluginWebViewBridgeInjectionScript()
+
+        assertTrue(script.contains("path.getPluginDataPath"))
+        assertTrue(script.contains("path.getPluginCachePath"))
+    }
 }

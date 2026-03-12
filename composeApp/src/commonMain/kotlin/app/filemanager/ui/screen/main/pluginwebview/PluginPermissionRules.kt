@@ -140,18 +140,26 @@ internal data class PluginWebViewSessionContext(
     val pluginId: String,
     val pluginName: String,
     val pluginPath: String,
+    val pluginDataPath: String = resolvePluginDataPath(pluginPath),
+    val pluginCachePath: String = resolvePluginCachePath(pluginPath),
     val mandatoryPermissions: List<String>,
     val hostPermissions: List<String>,
     val optionalPermissions: List<String>,
     val grantedOptionalPermissions: MutableSet<String>,
 ) {
     private val autoGrantedRules = listOfNotNull(
-        normalizeLocalPermissionPath(pluginPath)?.let { normalized ->
+        normalizeLocalPermissionPath(pluginDataPath)?.let { normalized ->
             PluginPermissionRule.LocalDirectory(
                 raw = normalized.ensureTrailingSlashForDirectory(),
                 normalizedDirectory = normalizeLocalDirectoryKey(normalized),
             )
-        }
+        },
+        normalizeLocalPermissionPath(pluginCachePath)?.let { normalized ->
+            PluginPermissionRule.LocalDirectory(
+                raw = normalized.ensureTrailingSlashForDirectory(),
+                normalizedDirectory = normalizeLocalDirectoryKey(normalized),
+            )
+        },
     )
 
     private val grantedRules = buildList {
@@ -177,6 +185,11 @@ internal data class PluginWebViewSessionContext(
     fun findOptionalLocalPermission(path: String): String? {
         if (isLocalPathAllowed(path)) return null
         return findBestMatchingLocalPermission(optionalRules, path)?.raw
+    }
+
+    fun isManagedStoragePath(path: String): Boolean {
+        val normalized = normalizeLocalCandidatePath(path)
+        return autoGrantedRules.any { rule -> rule.matchesLocalPath(normalized) }
     }
 }
 
