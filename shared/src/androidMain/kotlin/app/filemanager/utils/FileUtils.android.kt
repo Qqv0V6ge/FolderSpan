@@ -137,6 +137,12 @@ actual object FileUtils {
             return runCatching {
                 val context = androidContext()
                 val uri = path.toUri()
+                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                    val length = afd.length
+                    if (length > MAX_IN_MEMORY_READ_BYTES) {
+                        throw IllegalStateException("文件过大，无法一次性读入内存：${length} bytes，请改用分块读取")
+                    }
+                }
                 context.contentResolver.openInputStream(uri)?.source()?.buffer()?.use { source ->
                     source.readByteArray()
                 } ?: throw IllegalStateException("无法读取分享文件")

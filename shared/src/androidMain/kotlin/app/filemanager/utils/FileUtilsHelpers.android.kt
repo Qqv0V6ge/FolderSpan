@@ -16,11 +16,18 @@ import okio.Path.Companion.toPath
 import okio.buffer
 import okio.source
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 
 private val fileSystem = FileSystem.SYSTEM
+internal const val MAX_IN_MEMORY_READ_BYTES = 64L * 1024 * 1024
 
 private fun String.toOkioPath() = toPath()
+
+private fun ensureInMemoryReadAllowed(size: Long): Result<Unit> {
+    if (size <= MAX_IN_MEMORY_READ_BYTES) return Result.success(Unit)
+    return Result.failure(Exception("文件过大，无法一次性读入内存：${size} bytes，请改用分块读取"))
+}
 
 fun localGetFileInfo(path: String): Result<FileInfo> {
     val file = File(path)
@@ -119,7 +126,10 @@ fun localReadFile(path: String): Result<ByteArray> = try {
     when {
         !file.exists() -> Result.failure(Exception("文件不存在"))
         !file.canRead() -> Result.failure(AuthorityException("没有权限读取该文件"))
-        else -> Result.success(fileSystem.source(path.toOkioPath()).buffer().use { source -> source.readByteArray() })
+        else -> {
+            ensureInMemoryReadAllowed(file.length()).getOrElse { error -> return Result.failure(error) }
+            Result.success(fileSystem.source(path.toOkioPath()).buffer().use { source -> source.readByteArray() })
+        }
     }
 } catch (e: SecurityException) {
     Result.failure(AuthorityException("没有权限"))
@@ -202,8 +212,11 @@ fun localReadFileRange(path: String, start: Long, end: Long): Result<ByteArray> 
                     Result.failure(Exception("无效的范围"))
                 } else {
                     Result.success(
-                        fileSystem.source(path.toOkioPath()).buffer().use { source ->
-                            source.readRangeBytes(start, end)
+                        // 范围读取必须使用随机访问；否则每个分片都从头跳过会让越后的块越慢。
+                        fileSystem.openReadOnly(path.toOkioPath()).use { handle ->
+                            handle.source(start).buffer().use { source ->
+                                source.readByteArray(end - start)
+                            }
                         }
                     )
                 }
@@ -284,19 +297,15 @@ fun localWriteBytes(
         if (!file.exists()) {
             fileSystem.sink(path.toOkioPath()).buffer().use { }
         }
-        if (!file.canWrite()) {
-            return Result.failure(AuthorityException("没有权限写入文件"))
-        }
         if (fileSize == 0L) {
             return Result.success(true)
         }
-        fileSystem.openReadWrite(path.toOkioPath()).use { handle ->
-            if (file.length() > fileSize) {
-                handle.resize(fileSize)
+        RandomAccessFile(file, "rw").use { raf ->
+            if (raf.length() > fileSize) {
+                raf.setLength(fileSize)
             }
-            handle.sink(offset).buffer().use { sink ->
-                sink.write(data)
-            }
+            raf.seek(offset)
+            raf.write(data)
         }
         Result.success(true)
     } catch (e: SecurityException) {
@@ -318,9 +327,8 @@ fun remoteWriteBytes(
         descriptor.use { item ->
             ParcelFileDescriptor.AutoCloseOutputStream(item).use { stream ->
                 val channel = stream.channel
-                if (fileSize > 0 && channel.size() < fileSize) {
-                    channel.position(fileSize - 1)
-                    channel.write(ByteBuffer.wrap(byteArrayOf(0)))
+                if (fileSize > 0L && channel.size() > fileSize) {
+                    channel.truncate(fileSize)
                 }
                 channel.position(offset)
                 channel.write(ByteBuffer.wrap(data))
@@ -363,8 +371,11 @@ fun remoteReadFile(
     path: String
 ): Result<ByteArray> = client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { descriptor ->
     descriptor.use { item ->
-        ParcelFileDescriptor.AutoCloseInputStream(item).source().buffer().use { source ->
-            source.readByteArray()
+        ParcelFileDescriptor.AutoCloseInputStream(item).use { input ->
+            ensureInMemoryReadAllowed(input.channel.size()).getOrElse { error -> throw error }
+            input.source().buffer().use { source ->
+                source.readByteArray()
+            }
         }
     }
 }
@@ -377,8 +388,12 @@ fun remoteReadFileRange(
 ): Result<ByteArray> = client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { descriptor ->
     descriptor.use { item ->
         if (end < start) throw IllegalArgumentException("无效的范围")
-        ParcelFileDescriptor.AutoCloseInputStream(item).source().buffer().use { source ->
-            source.readRangeBytes(start, end)
+        val expectedSize = end - start
+        ParcelFileDescriptor.AutoCloseInputStream(item).use { input ->
+            input.channel.position(start)
+            input.source().buffer().use { source ->
+                source.readByteArray(expectedSize)
+            }
         }
     }
 }

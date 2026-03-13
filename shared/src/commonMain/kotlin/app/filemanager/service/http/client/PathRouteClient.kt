@@ -583,6 +583,7 @@ class PathRouteClient(
         private val startMs = getTimeMillis()
         private val progressMutex = Mutex()
         private var lastLogMs = startMs
+        private var lastLoggedBytes = 0L
         private var doneBlocks = 0L
         private var doneBytes = 0L
 
@@ -592,8 +593,15 @@ class PathRouteClient(
                 doneBytes += bytesProcessed
                 val now = getTimeMillis()
                 if (now - lastLogMs >= 1000 || doneBlocks == totalBlocks) {
-                    val elapsed = maxOf(1L, now - startMs)
-                    val speedBps = (doneBytes * 1000.0) / elapsed
+                    val sampleElapsed = maxOf(1L, now - lastLogMs)
+                    val sampleBytes = maxOf(0L, doneBytes - lastLoggedBytes)
+                    val averageElapsed = maxOf(1L, now - startMs)
+                    val averageSpeedBps = (doneBytes * 1000.0) / averageElapsed
+                    val speedBps = if (sampleBytes > 0L) {
+                        (sampleBytes * 1000.0) / sampleElapsed
+                    } else {
+                        averageSpeedBps
+                    }
                     val etaMs =
                         if (speedBps > 0) (((totalBytes - doneBytes) / speedBps) * 1000).toLong() else -1L
                     val resultText =
@@ -602,6 +610,7 @@ class PathRouteClient(
                     taskState.putResult(task, destPath, resultText)
                     onProgress?.invoke(doneBlocks.toInt(), totalBlocks.toInt())
                     lastLogMs = now
+                    lastLoggedBytes = doneBytes
                 }
             }
         }
@@ -691,7 +700,8 @@ class PathRouteClient(
                     byteArray = blockData
                 )
 
-                if (writeResult.isFailure) {
+                val writeOk = writeResult.isSuccess && writeResult.getOrDefault(false)
+                if (!writeOk) {
                     val msg = writeResult.exceptionOrNull()?.message.orEmpty()
                     taskState.putResult(task, destFileSimpleInfoPath, msg)
                     return@processConcurrentChunks false

@@ -12,9 +12,12 @@ import okio.Path.Companion.toPath
 import okio.buffer
 import java.awt.Desktop
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.file.attribute.PosixFilePermission.*
 
 actual object FileUtils {
+    private const val MAX_IN_MEMORY_READ_BYTES = 64L * 1024 * 1024
+
     actual fun getFileInfo(path: String): Result<FileInfo> {
         val file = File(path)
         if (!file.exists()) return Result.failure(Exception("找不到文件"))
@@ -139,6 +142,8 @@ actual object FileUtils {
                 Result.failure(Exception("文件不存在"))
             } else if (!file.canRead()) {
                 Result.failure(AuthorityException("没有权限读取该文件"))
+            } else if (file.length() > MAX_IN_MEMORY_READ_BYTES) {
+                Result.failure(Exception("文件过大，无法一次性读入内存：${file.length()} bytes，请改用分块读取"))
             } else {
                 Result.success(fileSystem.source(path.toOkioPath()).buffer().use { source -> source.readByteArray() })
             }
@@ -165,8 +170,11 @@ actual object FileUtils {
             }
 
             return Result.success(
-                fileSystem.source(path.toOkioPath()).buffer().use { source ->
-                    source.readRangeBytes(start, end)
+                // 范围读取必须是随机访问；否则每个分片都从文件头跳过会让后半段越来越慢。
+                fileSystem.openReadOnly(path.toOkioPath()).use { handle ->
+                    handle.source(start).buffer().use { source ->
+                        source.readByteArray(end - start)
+                    }
                 }
             )
         } catch (e: SecurityException) {
@@ -238,21 +246,16 @@ actual object FileUtils {
                 fileSystem.sink(path.toOkioPath()).buffer().use { }
             }
 
-            if (!file.canWrite()) {
-                return Result.failure(AuthorityException("没有权限写入文件"))
-            }
-
             if (fileSize == 0L) {
                 return Result.success(true)
             }
 
-            fileSystem.openReadWrite(path.toOkioPath()).use { handle ->
-                if (file.length() > fileSize) {
-                    handle.resize(fileSize)
+            RandomAccessFile(file, "rw").use { raf ->
+                if (raf.length() > fileSize) {
+                    raf.setLength(fileSize)
                 }
-                handle.sink(offset).buffer().use { sink ->
-                    sink.write(data)
-                }
+                raf.seek(offset)
+                raf.write(data)
             }
 
             return Result.success(true)

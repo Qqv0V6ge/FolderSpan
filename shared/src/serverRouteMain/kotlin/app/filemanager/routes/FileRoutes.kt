@@ -3,9 +3,9 @@ package app.filemanager.routes
 import app.filemanager.createSettings
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.extensions.parentPath
+import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.plugins.*
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
@@ -175,9 +175,17 @@ fun Route.fileRoutes(): KoinComponent {
                             request.byteArray,
                             request.blockIndex * MAX_LENGTH
                         )
-                        val success = writeResult.getOrDefault(false)
-                        if (success) LogKit.d("写入块成功: idx=${request.blockIndex}") else LogKit.w("写入块失败: idx=${request.blockIndex}")
-                        call.respondProtobuf(success)
+                        val success = writeResult.isSuccess && writeResult.getOrDefault(false)
+                        if (!success) {
+                            val message = writeResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                ?: "写入文件失败"
+                            LogKit.w("写入块失败: idx=${request.blockIndex}, message=$message")
+                            call.respond(HttpStatusCode.InternalServerError, message)
+                            return@post
+                        } else {
+                            LogKit.d("写入块成功: idx=${request.blockIndex}")
+                        }
+                        call.respondProtobuf(true)
                     } catch (e: Exception) {
                         LogKit.e("写入块异常: ${e.message}", e)
                         call.respond(HttpStatusCode.InternalServerError, "写入文件失败: ${e.message}")

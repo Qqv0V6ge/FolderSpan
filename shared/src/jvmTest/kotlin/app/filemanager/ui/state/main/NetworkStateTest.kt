@@ -3,6 +3,7 @@ package app.filemanager.ui.state.main
 import app.cash.sqldelight.ColumnAdapter
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.filemanager.createSettings
+import app.filemanager.data.file.FileFilterSort
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.device.DeviceCategory
@@ -299,6 +300,10 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
             conflictPolicyAdapter = syncConflictPolicyAdapter,
             scheduleTypeAdapter = syncScheduleTypeAdapter,
             lastStatusAdapter = syncRunStatusAdapter,
+        ),
+        FilePathPreferenceAdapter = app.filemanager.db.FilePathPreference.Adapter(
+            protocolAdapter = fileProtocolAdapter,
+            sortAdapter = fileFilterSortAdapter,
         )
     )
 }
@@ -363,4 +368,9 @@ private val syncScheduleTypeAdapter = object : ColumnAdapter<SyncScheduleType, S
 private val syncRunStatusAdapter = object : ColumnAdapter<SyncRunStatus, String> {
     override fun decode(databaseValue: String): SyncRunStatus = SyncRunStatus.valueOf(databaseValue)
     override fun encode(value: SyncRunStatus): String = value.name
+}
+
+private val fileFilterSortAdapter = object : ColumnAdapter<FileFilterSort, String> {
+    override fun decode(databaseValue: String): FileFilterSort = FileFilterSort.valueOf(databaseValue)
+    override fun encode(value: FileFilterSort): String = value.name
 }

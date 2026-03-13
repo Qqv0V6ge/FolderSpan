@@ -42,6 +42,7 @@ import platform.posix.write
 actual object FileUtils {
     private val fileManager = NSFileManager.defaultManager
     private val fileSystem = FileSystem.SYSTEM
+    private const val MAX_IN_MEMORY_READ_BYTES = 64L * 1024 * 1024
 
     actual fun getFile(path: String): Result<FileSimpleInfo> {
         val normalizedPath = path.trim()
@@ -160,7 +161,11 @@ actual object FileUtils {
             val size = existingFileSize(normalizedPath)
                 ?: return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
             if (size <= 0L) return@withSecurityScopeIfNeeded Result.success(ByteArray(0))
-            if (size > Int.MAX_VALUE) return@withSecurityScopeIfNeeded Result.failure(Exception("File too large"))
+            if (size > MAX_IN_MEMORY_READ_BYTES) {
+                return@withSecurityScopeIfNeeded Result.failure(
+                    Exception("文件过大，无法一次性读入内存：${size} bytes，请改用分块读取")
+                )
+            }
             runCatching {
                 fileSystem.source(normalizedPath.toOkioPath()).buffer().use { source ->
                     source.readByteArray()
@@ -175,23 +180,27 @@ actual object FileUtils {
     actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
-            if (!fileManager.fileExistsAtPath(normalizedPath)) {
-                return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
-            }
-            if (start < 0 || end < start) {
-                return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
-            }
+            if (!fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
+            if (start < 0 || end < start) return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
             val length = (end - start).coerceAtLeast(0)
             if (length == 0L) return@withSecurityScopeIfNeeded Result.success(ByteArray(0))
             if (length > Int.MAX_VALUE) return@withSecurityScopeIfNeeded Result.failure(Exception("Range too large"))
-            runCatching {
-                fileSystem.source(normalizedPath.toOkioPath()).buffer().use { source ->
-                    source.readRangeBytes(start, end)
+            val fd = open(normalizedPath, O_RDONLY)
+            if (fd < 0) return@withSecurityScopeIfNeeded Result.failure(AuthorityException("Permission denied"))
+            try {
+                val buffer = ByteArray(length.toInt())
+                val readCount = buffer.usePinned { pinned ->
+                    // 范围读取保持真随机访问，避免每个分片都线性跳过前缀数据。
+                    pread(fd, pinned.addressOf(0), length.toULong(), start)
                 }
-            }.fold(
-                onSuccess = { Result.success(it) },
-                onFailure = { Result.failure(mapFileError(it)) }
-            )
+                if (readCount < 0L) {
+                    Result.failure(Exception("Read failed"))
+                } else {
+                    Result.success(buffer.copyOf(readCount.toInt()))
+                }
+            } finally {
+                close(fd)
+            }
         }
     }
 
@@ -247,7 +256,7 @@ actual object FileUtils {
                 }
                 val currentSize = existingFileSize(normalizedPath) ?: 0L
                 fileSystem.openReadWrite(normalizedPath.toOkioPath()).use { handle ->
-                    if (currentSize < fileSize) {
+                    if (currentSize > fileSize) {
                         handle.resize(fileSize)
                     }
                     handle.sink(offset).buffer().use { sink ->
