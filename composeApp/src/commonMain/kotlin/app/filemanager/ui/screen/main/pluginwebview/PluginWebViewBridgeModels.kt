@@ -24,6 +24,11 @@ internal data class PluginBridgeRequest(
     @ProtoNumber(11) val data: ByteArray? = null,
     @ProtoNumber(12) val offset: Long? = null,
     @ProtoNumber(13) val content: String? = null,
+    @ProtoNumber(14) val key: String? = null,
+    @ProtoNumber(15) val prefix: String? = null,
+    @ProtoNumber(16) val limit: Long? = null,
+    @ProtoNumber(17) val cursor: String? = null,
+    @ProtoNumber(18) val boolValue: Boolean? = null,
 )
 
 @OptIn(ExperimentalSerializationApi::class)

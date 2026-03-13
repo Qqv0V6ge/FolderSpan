@@ -47,6 +47,9 @@ internal fun sideEffectResponse(block: () -> Unit): PluginBridgeResponse =
 internal fun stringResponse(value: String): PluginBridgeResponse =
     PluginBridgeResponse(success = true, stringValue = value)
 
+internal fun nullableStringResponse(value: String?): PluginBridgeResponse =
+    PluginBridgeResponse(success = true, stringValue = value)
+
 internal fun booleanResponse(value: Boolean): PluginBridgeResponse =
     PluginBridgeResponse(success = true, boolValue = value)
 
@@ -70,6 +73,15 @@ internal fun pathInfoListResponse(value: List<PathInfo>): PluginBridgeResponse =
 
 internal fun stringListResponse(value: List<String>): PluginBridgeResponse =
     PluginBridgeResponse(success = true, stringList = value)
+
+internal fun keyPageResponse(
+    keys: List<String>,
+    nextCursor: String?,
+): PluginBridgeResponse = PluginBridgeResponse(
+    success = true,
+    stringList = keys,
+    stringValue = nextCursor,
+)
 
 internal fun flowItemsResponse(value: List<PluginBridgeFlowItem>): PluginBridgeResponse =
     PluginBridgeResponse(success = true, flowItems = value)
@@ -133,3 +145,18 @@ internal fun PluginBridgeRequest.requireData(): ByteArray =
     data ?: throw IllegalArgumentException("缺少参数: data")
 
 internal fun PluginBridgeRequest.requireContent(): String = content ?: ""
+
+internal fun PluginBridgeRequest.requireKey(): String =
+    key?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("缺少参数: key")
+
+internal fun PluginBridgeRequest.requirePrefix(): String =
+    prefix?.takeIf { it.isNotEmpty() } ?: throw IllegalArgumentException("缺少参数: prefix")
+
+internal fun PluginBridgeRequest.requireBooleanValue(): Boolean =
+    boolValue ?: throw IllegalArgumentException("缺少参数: boolValue")
+
+internal fun PluginBridgeRequest.requireLongString(): String =
+    content?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("缺少参数: long")
+
+internal fun PluginBridgeRequest.requireDoubleString(): String =
+    content?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("缺少参数: double")

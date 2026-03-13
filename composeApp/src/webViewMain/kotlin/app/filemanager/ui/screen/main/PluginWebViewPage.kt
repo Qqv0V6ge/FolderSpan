@@ -7,9 +7,11 @@ import app.filemanager.ui.screen.main.pluginwebview.PLUGIN_WEBVIEW_NETWORK_GUARD
 import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewRequestPolicy
 import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewSessionContext
 import app.filemanager.ui.screen.main.pluginwebview.buildPluginWebViewNetworkGuardScript
+import app.filemanager.ui.screen.main.pluginwebview.resolveInlinePluginHtml
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginNetworkGuardLogJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginFileJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginPathJsBridgeHandler
+import app.filemanager.ui.screen.main.pluginwebview.page.PluginPreferencesJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginRuntimeLogJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginThemeJsBridgeHandler
 import app.filemanager.ui.state.main.ToolboxPluginState
@@ -133,16 +135,27 @@ private fun PluginWebViewSession(
     val themeBackgroundColor = MaterialTheme.colorScheme.background
     val grantedUrlPrefixes = sessionContext?.grantedUrlPrefixes.orEmpty()
     val pluginLabel = remember(sessionContext) { sessionContext?.pluginId ?: "standalone" }
-    val isJvmLocalFileMode = remember(url) { PlatformType == DeviceType.JVM && isLocalFileUrl(url) }
-    val bridgeEnabled = !isJvmLocalFileMode
-    val guardScript = remember(grantedUrlPrefixes, bridgeEnabled) {
+    val inlineHtml = remember(url) {
+        if (PlatformType == DeviceType.JVM) {
+            resolveInlinePluginHtml(url)
+        } else {
+            null
+        }
+    }
+    val isJvmInlineHtmlMode = inlineHtml != null
+    val bridgeEnabled = true
+    val startupScriptEnabled = bridgeEnabled && !isJvmInlineHtmlMode
+    val guardScript = remember(grantedUrlPrefixes, startupScriptEnabled) {
+        if (startupScriptEnabled) buildPluginWebViewNetworkGuardScript(grantedUrlPrefixes) else ""
+    }
+    val runtimeGuardScript = remember(grantedUrlPrefixes, bridgeEnabled) {
         if (bridgeEnabled) buildPluginWebViewNetworkGuardScript(grantedUrlPrefixes) else ""
     }
     val state = remember { WebViewState(WebContent.NavigatorOnly) }.apply {
         webSettings.backgroundColor = themeBackgroundColor
         webSettings.desktopWebSettings.transparent = false
         webSettings.allowUniversalAccessFromFileURLs = false
-        webSettings.desktopWebSettings.initScript = if (bridgeEnabled) {
+        webSettings.desktopWebSettings.initScript = if (startupScriptEnabled) {
             mergeDesktopInitScript(
                 existing = webSettings.desktopWebSettings.initScript,
                 guardScript = guardScript,
@@ -170,6 +183,7 @@ private fun PluginWebViewSession(
                 PluginRuntimeLogJsBridgeHandler(),
                 PluginPathJsBridgeHandler(scope, sessionContext),
                 PluginFileJsBridgeHandler(scope, sessionContext),
+                PluginPreferencesJsBridgeHandler(scope, sessionContext),
                 PluginThemeJsBridgeHandler(scope),
             )
         }
@@ -187,20 +201,20 @@ private fun PluginWebViewSession(
         if (!isPlatformReady || hasLoadedInitialUrl) return@LaunchedEffect
         hasLoadedInitialUrl = true
         LogKit.i("Plugin WebView 开始加载: plugin=$pluginLabel url=$url")
-        navigator.loadUrl(url)
+        if (inlineHtml != null) {
+            navigator.loadHtml(inlineHtml)
+        } else {
+            navigator.loadUrl(url)
+        }
     }
 
-    LaunchedEffect(state.loadingState, state.lastLoadedUrl, bridgeEnabled) {
-        if (state.loadingState is LoadingState.Finished && state.lastLoadedUrl.isRealPageUrl()) {
+    LaunchedEffect(state.loadingState, state.lastLoadedUrl, bridgeEnabled, inlineHtml) {
+        if (state.loadingState is LoadingState.Finished && (state.lastLoadedUrl.isRealPageUrl() || inlineHtml != null)) {
             LogKit.i("Plugin WebView 页面加载完成: plugin=$pluginLabel loadedUrl=${state.lastLoadedUrl}")
-            if (bridgeEnabled) {
-                navigator.evaluateJavaScript(PluginWebViewBridge.pluginWebViewBridgeInjectionScript())
-            } else {
-                LogKit.w(
-                    "Plugin WebView 桌面 file:// 模式已禁用 JS bridge 与注入脚本，避免 wry IPC 崩溃: " +
-                        "plugin=$pluginLabel url=$url"
-                )
+            if (inlineHtml != null) {
+                navigator.evaluateJavaScript(runtimeGuardScript)
             }
+            navigator.evaluateJavaScript(PluginWebViewBridge.pluginWebViewBridgeInjectionScript())
         }
     }
 
@@ -214,7 +228,7 @@ private fun PluginWebViewSession(
     val isContentReady =
         mainFrameError == null &&
             state.loadingState is LoadingState.Finished &&
-            state.lastLoadedUrl.isRealPageUrl()
+            (state.lastLoadedUrl.isRealPageUrl() || inlineHtml != null)
 
     val loadingText =
         when {

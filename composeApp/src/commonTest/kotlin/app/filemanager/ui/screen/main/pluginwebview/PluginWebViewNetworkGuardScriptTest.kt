@@ -71,5 +71,8 @@ class PluginWebViewNetworkGuardScriptTest {
 
         assertTrue(script.contains("path.getPluginDataPath"))
         assertTrue(script.contains("path.getPluginCachePath"))
+        assertTrue(script.contains("preferences.getString"))
+        assertTrue(script.contains("preferences.putString"))
+        assertTrue(script.contains("preferences.removeByPrefix"))
     }
 }

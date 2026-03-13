@@ -10,6 +10,7 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
             var PATH_HANDLER = '${PluginWebViewBridge.PLUGIN_PATH_UTILS_HANDLER}';
             var FILE_HANDLER = '${PluginWebViewBridge.PLUGIN_FILE_UTILS_HANDLER}';
             var THEME_HANDLER = '${PluginWebViewBridge.PLUGIN_THEME_HANDLER}';
+            var PREFERENCES_HANDLER = '${PluginWebViewBridge.PLUGIN_PREFERENCES_HANDLER}';
             var existing = window.fileManager;
             var encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
             var decoder = typeof TextDecoder === 'function' ? new TextDecoder() : null;
@@ -80,6 +81,25 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                     throw new Error((fieldName || '数值') + ' 必须是非负数字');
                 }
                 return Math.floor(number);
+            }
+
+            function normalizeSafeInteger(value, fieldName) {
+                var number = Number(value);
+                if (!isFinite(number) || Math.floor(number) !== number) {
+                    throw new Error((fieldName || '整数') + ' 必须是整数');
+                }
+                if (Math.abs(number) > Number.MAX_SAFE_INTEGER) {
+                    throw new Error((fieldName || '整数') + ' 超出安全整数范围');
+                }
+                return number;
+            }
+
+            function normalizeFiniteNumber(value, fieldName) {
+                var number = Number(value);
+                if (!isFinite(number)) {
+                    throw new Error((fieldName || '数字') + ' 必须是有限数字');
+                }
+                return number;
             }
 
             function toUint8Array(data) {
@@ -200,6 +220,21 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                 }
                 if (typeof payload.content === 'string') {
                     parts.push(encodeStringField(13, payload.content));
+                }
+                if (typeof payload.key === 'string' && payload.key.length > 0) {
+                    parts.push(encodeStringField(14, payload.key));
+                }
+                if (typeof payload.prefix === 'string') {
+                    parts.push(encodeStringField(15, payload.prefix));
+                }
+                if (payload.limit !== undefined && payload.limit !== null) {
+                    parts.push(encodeVarintField(16, payload.limit));
+                }
+                if (typeof payload.cursor === 'string' && payload.cursor.length > 0) {
+                    parts.push(encodeStringField(17, payload.cursor));
+                }
+                if (payload.boolValue !== undefined && payload.boolValue !== null) {
+                    parts.push(encodeBooleanField(18, payload.boolValue));
                 }
                 return concatBytes(parts);
             }
@@ -885,6 +920,112 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                 });
             };
 
+            var preferences = createNamespace(PREFERENCES_HANDLER);
+            preferences.getString = function (key, defaultValue) {
+                return this.invoke('getString', { key: key }).then(function (response) {
+                    if (typeof response.stringValue === 'string') {
+                        return response.stringValue;
+                    }
+                    return defaultValue !== undefined ? defaultValue : null;
+                });
+            };
+            preferences.putString = function (key, value) {
+                return this.invoke('putString', { key: key, content: String(value) }).then(function (response) {
+                    return requireBoolean(response, 'putString');
+                });
+            };
+            preferences.getBoolean = function (key, defaultValue) {
+                return this.invoke('getBoolean', { key: key }).then(function (response) {
+                    if (typeof response.boolValue === 'boolean') {
+                        return response.boolValue;
+                    }
+                    return defaultValue !== undefined ? !!defaultValue : null;
+                });
+            };
+            preferences.putBoolean = function (key, value) {
+                return this.invoke('putBoolean', { key: key, boolValue: !!value }).then(function (response) {
+                    return requireBoolean(response, 'putBoolean');
+                });
+            };
+            preferences.getLong = function (key, defaultValue) {
+                return this.invoke('getLong', { key: key }).then(function (response) {
+                    if (typeof response.stringValue === 'string') {
+                        return normalizeSafeInteger(response.stringValue, 'getLong');
+                    }
+                    return defaultValue !== undefined ? normalizeSafeInteger(defaultValue, 'defaultValue') : null;
+                });
+            };
+            preferences.putLong = function (key, value) {
+                return this.invoke('putLong', {
+                    key: key,
+                    content: String(normalizeSafeInteger(value, 'value'))
+                }).then(function (response) {
+                    return requireBoolean(response, 'putLong');
+                });
+            };
+            preferences.getDouble = function (key, defaultValue) {
+                return this.invoke('getDouble', { key: key }).then(function (response) {
+                    if (typeof response.stringValue === 'string') {
+                        return normalizeFiniteNumber(response.stringValue, 'getDouble');
+                    }
+                    return defaultValue !== undefined ? normalizeFiniteNumber(defaultValue, 'defaultValue') : null;
+                });
+            };
+            preferences.putDouble = function (key, value) {
+                return this.invoke('putDouble', {
+                    key: key,
+                    content: String(normalizeFiniteNumber(value, 'value'))
+                }).then(function (response) {
+                    return requireBoolean(response, 'putDouble');
+                });
+            };
+            preferences.contains = function (key) {
+                return this.invoke('contains', { key: key }).then(function (response) {
+                    return requireBoolean(response, 'contains');
+                });
+            };
+            preferences.remove = function (key) {
+                return this.invoke('remove', { key: key }).then(function (response) {
+                    return requireBoolean(response, 'remove');
+                });
+            };
+            preferences.keys = function (options) {
+                var payload = {};
+                var normalized = options || {};
+                if (typeof normalized.prefix === 'string') {
+                    payload.prefix = normalized.prefix;
+                }
+                if (normalized.limit !== undefined && normalized.limit !== null) {
+                    var limit = normalizeInteger(normalized.limit, 'limit');
+                    if (limit < 1 || limit > 1000) {
+                        throw new Error('limit 必须在 1..1000 之间');
+                    }
+                    payload.limit = limit;
+                }
+                if (typeof normalized.cursor === 'string' && normalized.cursor.length > 0) {
+                    payload.cursor = normalized.cursor;
+                }
+                return this.invoke('keys', payload).then(function (response) {
+                    return {
+                        keys: response.stringList || [],
+                        nextCursor: typeof response.stringValue === 'string' ? response.stringValue : null
+                    };
+                });
+            };
+            preferences.removeByPrefix = function (prefix) {
+                if (typeof prefix !== 'string' || prefix.length === 0) {
+                    throw new Error('removeByPrefix 需要非空 prefix');
+                }
+                return this.invoke('removeByPrefix', { prefix: prefix }).then(function (response) {
+                    return requireLong(response, 'removeByPrefix');
+                });
+            };
+            preferences.clear = function () {
+                return this.invoke('clear').then(function (response) {
+                    return requireLong(response, 'clear');
+                });
+            };
+
             var nextFileManager = Object.assign({}, existing || {}, {
                 __pluginWebViewInjected: true,
                 bridgeName: BRIDGE_NAME,
@@ -896,7 +1037,8 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                 base64ToBytes: base64ToBytes,
                 path: path,
                 file: file,
-                theme: theme
+                theme: theme,
+                preferences: preferences
             });
             window.fileManager = nextFileManager;
         })();

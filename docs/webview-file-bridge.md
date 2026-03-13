@@ -1,6 +1,6 @@
 # WebView 文件桥接 ProtoBuf 调用说明
 
-本文档说明 `PluginWebViewPage` 注入的 `window.fileManager` API。页面侧调用 `window.fileManager.path` 与 `window.fileManager.file` 时，业务协议统一使用 ProtoBuf，不再使用 JSON 作为桥接请求/响应格式。
+本文档说明 `PluginWebViewPage` 注入的 `window.fileManager` API。页面侧调用 `window.fileManager.path`、`window.fileManager.file`、`window.fileManager.theme` 与 `window.fileManager.preferences` 时，业务协议统一使用 ProtoBuf，不再使用 JSON 作为桥接请求/响应格式。
 
 ## 概览
 
@@ -10,6 +10,8 @@
 - `window.fileManager`：本项目封装后的桥接入口
 - `window.fileManager.path`：`PathUtils` 的 ProtoBuf 调用封装
 - `window.fileManager.file`：`FileUtils` 的 ProtoBuf 调用封装
+- `window.fileManager.theme`：主题信息读取封装
+- `window.fileManager.preferences`：插件私有 preferences 调用封装
 
 判断桥接是否已注入：
 
@@ -57,6 +59,9 @@ const text = await window.fileManager.file.readFileText(appPath + '/demo.txt');
 - `window.fileManager.file.createRequest(action, params): Uint8Array`
 - `window.fileManager.file.call(packet): Promise<Uint8Array>`
 - `window.fileManager.file.decodeResponse(packet): PluginBridgeResponse`
+- `window.fileManager.preferences.createRequest(action, params): Uint8Array`
+- `window.fileManager.preferences.call(packet): Promise<Uint8Array>`
+- `window.fileManager.preferences.decodeResponse(packet): PluginBridgeResponse`
 
 示例：
 
@@ -89,6 +94,11 @@ console.log(response.stringValue);
 - `11 data: bytes`
 - `12 offset: uint64`
 - `13 content: string`
+- `14 key: string`
+- `15 prefix: string`
+- `16 limit: uint64`
+- `17 cursor: string`
+- `18 boolValue: bool`
 
 ### `PluginBridgeResponse`
 
@@ -208,6 +218,67 @@ await window.fileManager.file.writeBytes(
 await window.fileManager.file.writeText('./demo.txt', 'Hello');
 ```
 
+## `window.fileManager.theme`
+
+### 主题方法
+
+- `getLightTheme(): Promise<SerializableColorScheme>`
+- `getDarkTheme(): Promise<SerializableColorScheme>`
+- `getCurrentTheme(): Promise<SerializableColorScheme>`
+- `getCurrentThemeMode(): Promise<'light' | 'dark'>`
+
+## `window.fileManager.preferences`
+
+### 首选项方法
+
+- `getString(key, defaultValue?): Promise<string | null>`
+- `putString(key, value): Promise<boolean>`
+- `getBoolean(key, defaultValue?): Promise<boolean | null>`
+- `putBoolean(key, value): Promise<boolean>`
+- `getLong(key, defaultValue?): Promise<number | null>`
+- `putLong(key, value): Promise<boolean>`
+- `getDouble(key, defaultValue?): Promise<number | null>`
+- `putDouble(key, value): Promise<boolean>`
+- `contains(key): Promise<boolean>`
+- `remove(key): Promise<boolean>`
+- `keys(options?): Promise<{ keys: string[], nextCursor: string | null }>`
+- `removeByPrefix(prefix): Promise<number>`
+- `clear(): Promise<number>`
+
+### `getString`
+
+```js
+const theme = await window.fileManager.preferences.getString('prefs.theme', 'light');
+```
+
+### `putBoolean`
+
+```js
+await window.fileManager.preferences.putBoolean('prefs.enabled', true);
+```
+
+### `keys`
+
+```js
+const page = await window.fileManager.preferences.keys({
+  prefix: 'prefs.ui.',
+  limit: 20,
+  cursor: null
+});
+
+console.log(page.keys, page.nextCursor);
+```
+
+### 类型与分页约束
+
+- `key` 必须是非空字符串
+- `getXxx(...)` 在 key 缺失且未传 `defaultValue` 时返回 `null`
+- key 存在但类型不匹配时，Promise 会 reject
+- `putLong(...)` 仅接受 JS safe integer
+- `putDouble(...)` 仅接受有限数字
+- `keys(...)` 的 `limit` 当前限制为 `1..1000`
+- `removeByPrefix(prefix)` 的 `prefix` 必须非空
+
 ## 编码辅助
 
 注入层还提供以下字节辅助方法：
@@ -249,3 +320,26 @@ await window.fileManager.file.writeText('./demo.txt', 'Hello');
 - `createFile`
 - `readFileLines`
 - `appendToFile`
+
+### `theme`
+
+- `getLightTheme`
+- `getDarkTheme`
+- `getCurrentTheme`
+- `getCurrentThemeMode`
+
+### `preferences`
+
+- `getString`
+- `putString`
+- `getBoolean`
+- `putBoolean`
+- `getLong`
+- `putLong`
+- `getDouble`
+- `putDouble`
+- `contains`
+- `remove`
+- `keys`
+- `removeByPrefix`
+- `clear`

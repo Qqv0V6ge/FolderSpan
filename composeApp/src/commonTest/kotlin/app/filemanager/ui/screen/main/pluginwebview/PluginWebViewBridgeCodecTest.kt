@@ -24,6 +24,11 @@ class PluginWebViewBridgeCodecTest {
             data = byteArrayOf(1, 2, 3, 4),
             offset = 128L,
             content = "hello",
+            key = "prefs.theme",
+            prefix = "prefs.",
+            limit = 25L,
+            cursor = "prefs.cursor",
+            boolValue = true,
         )
 
         val decoded = decodePluginBridgeRequest(encodePluginBridgeRequest(request))
@@ -39,6 +44,11 @@ class PluginWebViewBridgeCodecTest {
         assertEquals(request.fileSize, decoded.fileSize)
         assertEquals(request.offset, decoded.offset)
         assertEquals(request.content, decoded.content)
+        assertEquals(request.key, decoded.key)
+        assertEquals(request.prefix, decoded.prefix)
+        assertEquals(request.limit, decoded.limit)
+        assertEquals(request.cursor, decoded.cursor)
+        assertEquals(request.boolValue, decoded.boolValue)
         assertContentEquals(request.data, decoded.data)
     }
 
@@ -111,6 +121,17 @@ class PluginWebViewBridgeCodecTest {
 
         assertEquals("getPluginDataPath", decoded.action)
         assertEquals(null, decoded.path)
+    }
+
+    @Test
+    fun keyPageResponse_carriesCursorAndKeys() {
+        val response = keyPageResponse(
+            keys = listOf("prefs.a", "prefs.b"),
+            nextCursor = "prefs.b",
+        )
+
+        assertEquals(listOf("prefs.a", "prefs.b"), response.stringList)
+        assertEquals("prefs.b", response.stringValue)
     }
 
     private fun sampleColorScheme(): SerializableColorScheme {
