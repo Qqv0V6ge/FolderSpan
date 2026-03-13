@@ -203,6 +203,8 @@ private fun PluginWebViewSession(
         LogKit.i("Plugin WebView 开始加载: plugin=$pluginLabel url=$url")
         if (inlineHtml != null) {
             navigator.loadHtml(inlineHtml)
+        } else if (pluginWebViewPlatformLoadInitialUrl(navigator, nativeWebView, url, sessionContext)) {
+            Unit
         } else {
             navigator.loadUrl(url)
         }
