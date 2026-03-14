@@ -5,6 +5,7 @@ package app.filemanager.service.http.server
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.SettingsUtils
 import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -29,14 +30,12 @@ import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.usePinned
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import platform.Foundation.NSLock
 import platform.posix.O_RDONLY
 import platform.posix.close
 import platform.posix.open
@@ -47,84 +46,122 @@ import platform.posix.pread
  */
 actual class HttpShareFileServer private actual constructor(fileShareState: FileShareState) :
     HttpShareFileServerCommon(fileShareState) {
-    private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var serverStartJob: Job? = null
+    private val serverStateLock = NSLock()
+    private var runningPort: Int? = null
+    private val serverScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
+            val port = serverStateLock.withLock {
+                server = null
+                val currentPort = runningPort
+                runningPort = null
+                fileShareState.updateHttpServerRunning(false)
+                currentPort
+            }
+            val message = port?.let { error.toServerStartFailureMessage(it) }
+                ?: (error.message ?: "简易分享服务发生未处理异常")
+            LogKit.e("HttpShareFileServer(iOS) 运行异常: $message", error)
+            if (port != null) {
+                if (error.isPortInUseFailure()) {
+                    notifyServerPortInUse("简易分享服务", port)
+                } else {
+                    notifyServerStartFailure("简易分享服务", port, error)
+                }
+            }
+        }
+    )
 
     actual companion object {
+        private val instanceLock = NSLock()
         private var instance: HttpShareFileServer? = null
 
         actual fun getInstance(fileShareState: FileShareState): HttpShareFileServer {
-            val existing = instance
-            if (existing != null) return existing
-            return HttpShareFileServer(fileShareState).also { item -> instance = item }
+            instanceLock.lock()
+            return try {
+                instance ?: HttpShareFileServer(fileShareState).also { item -> instance = item }
+            } finally {
+                instanceLock.unlock()
+            }
         }
     }
 
     actual override fun start(port: Int) {
-        if (serverStartJob?.isActive == true || isRunning()) {
-            LogKit.d("HttpShareFileServer(iOS) 已在运行，跳过重复启动")
-            fileShareState.updateHttpServerRunning(true)
+        if (SettingsUtils.fileShare.isEnabled() && SettingsUtils.fileShare.getPort() == port) {
+            val error = IllegalStateException("文件共享服务与简易分享服务不能使用相同端口 $port")
+            val message = error.toServerStartFailureMessage(port)
+            LogKit.e("启动 HttpShareFileServer(iOS) 失败: $message", error)
+            fileShareState.updateHttpServerRunning(false)
+            notifyServerStartFailure("简易分享服务", port, error)
             return
         }
 
         try {
-            LogKit.i("启动 HttpShareFileServer(iOS)，端口: $port")
-            val engine = embeddedServer(CIO, port) {
-                configureFileSharing()
-            }
-            server = engine
-            fileShareState.updateHttpServerRunning(true)
-            serverStartJob = serverScope.launch {
-                try {
-                    engine.start(wait = true)
-                } catch (_: CancellationException) {
-                    // stop() 触发协程取消属于正常流程
-                } catch (error: Throwable) {
-                    val message = error.toServerStartFailureMessage(port)
-                    LogKit.e("HttpShareFileServer(iOS) 运行失败: $message", error)
-                    if (server === engine) {
-                        server = null
-                    }
-                    fileShareState.updateHttpServerRunning(false)
-                    if (error.isPortInUseFailure()) {
-                        notifyServerPortInUse("简易分享服务", port)
-                    } else {
-                        notifyServerStartFailure("简易分享服务", port, error)
-                    }
+            serverStateLock.lock()
+            try {
+                if (server != null) {
+                    LogKit.d("HttpShareFileServer(iOS) 已在运行，跳过重复启动")
+                    fileShareState.updateHttpServerRunning(true)
+                    return
                 }
+
+                LogKit.i("启动 HttpShareFileServer(iOS)，端口: $port")
+                val engine = serverScope.embeddedServer(CIO, port) {
+                    configureFileSharing()
+                }
+                engine.start(wait = false)
+                server = engine
+                runningPort = port
+                fileShareState.updateHttpServerRunning(true)
+                LogKit.i("HttpShareFileServer(iOS) 启动请求已提交，端口: $port")
+            } finally {
+                serverStateLock.unlock()
             }
-            LogKit.i("HttpShareFileServer(iOS) 启动请求已提交，端口: $port")
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
             LogKit.e("启动 HttpShareFileServer(iOS) 失败: $message", e)
-            server = null
-            serverStartJob = null
-            fileShareState.updateHttpServerRunning(false)
-            notifyServerStartFailure("简易分享服务", port, e)
+            serverStateLock.lock()
+            try {
+                server = null
+                runningPort = null
+                fileShareState.updateHttpServerRunning(false)
+            } finally {
+                serverStateLock.unlock()
+            }
+            if (e.isPortInUseFailure()) {
+                notifyServerPortInUse("简易分享服务", port)
+            } else {
+                notifyServerStartFailure("简易分享服务", port, e)
+            }
         }
     }
 
     actual override suspend fun stop() {
+        val serverToStop: io.ktor.server.engine.EmbeddedServer<*, *>?
+        serverStateLock.lock()
+        try {
+            serverToStop = server
+            server = null
+            runningPort = null
+            fileShareState.updateHttpServerRunning(false)
+        } finally {
+            serverStateLock.unlock()
+        }
+
         withContext(Dispatchers.Default) {
             try {
-                server?.stop(500, 1000)
+                serverToStop?.stop(500, 1000)
             } catch (e: Exception) {
                 e.printStackTrace()
-            }
-            try {
-                serverStartJob?.cancelAndJoin()
-            } catch (e: Exception) {
-                LogKit.w("取消 HttpShareFileServer(iOS) 协程失败: ${e.message}", e)
-            } finally {
-                serverStartJob = null
-                server = null
-                fileShareState.updateHttpServerRunning(false)
             }
         }
     }
 
     actual override fun isRunning(): Boolean {
-        return server != null
+        serverStateLock.lock()
+        return try {
+            server != null
+        } finally {
+            serverStateLock.unlock()
+        }
     }
 
     override suspend fun ApplicationCall.downloadFile(filePath: String) {
@@ -230,4 +267,13 @@ private fun Int.toNetworkOrderPort(): UShort {
     val value = this and 0xFFFF
     val networkOrder = ((value and 0xFF) shl 8) or ((value ushr 8) and 0xFF)
     return networkOrder.toUShort()
+}
+
+private inline fun <T> NSLock.withLock(block: () -> T): T {
+    lock()
+    return try {
+        block()
+    } finally {
+        unlock()
+    }
 }
