@@ -3,7 +3,6 @@ package app.filemanager.ui.screen.main
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -30,6 +29,7 @@ import app.filemanager.extensions.timestampToLocalDateTime
 import app.filemanager.notification.*
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
+import app.filemanager.ui.components.combinedClickableWithContextClick
 import app.filemanager.ui.components.dialog.DeviceRoleSelectionDialog
 import app.filemanager.ui.components.dialog.DeviceShareSavePathDialog
 import app.filemanager.ui.notification.RequestNotificationInfo
@@ -574,7 +574,7 @@ private fun NotificationItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(
+            .combinedClickableWithContextClick(
                 onClick = onClick,
                 onLongClick = onLongClick
             ),

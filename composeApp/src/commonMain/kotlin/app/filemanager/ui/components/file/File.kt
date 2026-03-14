@@ -1,7 +1,6 @@
 package app.filemanager.ui.components.file
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +27,7 @@ import app.filemanager.db.FileFavorite
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.getFilterByExtension
 import app.filemanager.extensions.timestampToSyncDate
+import app.filemanager.ui.components.combinedClickableWithContextClick
 import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
@@ -146,7 +146,7 @@ fun FileGridCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .combinedClickable(
+            .combinedClickableWithContextClick(
                 onClick = onClick,
                 onLongClick = {
                     isMenuExpanded = true

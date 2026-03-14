@@ -1,7 +1,6 @@
 package app.filemanager.ui.screen.file
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -63,6 +62,7 @@ import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.ui.components.filter.FilterOptionChip
 import app.filemanager.ui.components.filter.FilterSectionCard
 import app.filemanager.ui.components.filter.FilterSheetFrame
+import app.filemanager.ui.components.combinedClickableWithContextClick
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.components.file.FileIcon
 import app.filemanager.ui.components.grid.GridList
@@ -463,7 +463,7 @@ class RecentScreen : Screen {
                             }
                         },
                         modifier = Modifier
-                            .combinedClickable(
+                            .combinedClickableWithContextClick(
                                 onClick = {
                                     if (isSelectionMode) {
                                         toggleSelection(recent)
