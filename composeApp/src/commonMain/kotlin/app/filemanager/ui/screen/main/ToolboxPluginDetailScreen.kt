@@ -1,8 +1,8 @@
 package app.filemanager.ui.screen.main
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,11 +11,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -49,9 +50,10 @@ import app.filemanager.ui.state.main.iconFilePathOrNull
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
+private val pluginDetailFabPadding = 96.dp
 
 internal class ToolboxPluginDetailScreen(
     private val pluginId: String,
@@ -138,17 +140,28 @@ internal class ToolboxPluginDetailScreen(
                     },
                     actions = {
                         if (plugin != null) {
-                            IconButton(onClick = { scope.launch { toggleEnabled() } }) {
-                                Icon(Icons.Default.PowerSettingsNew, contentDescription = if (plugin.enabled) "关闭插件" else "启动插件")
-                            }
                             IconButton(onClick = { scope.launch { confirmDelete() } }) {
-                                Icon(Icons.Default.Archive, contentDescription = "删除插件")
+                                Icon(Icons.Default.Delete, contentDescription = "删除插件")
                             }
                         }
                     }
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
+            floatingActionButton = {
+                if (plugin != null) {
+                    ExtendedFloatingActionButton(
+                        onClick = { scope.launch { toggleEnabled() } },
+                        icon = {
+                            Icon(
+                                Icons.Default.PowerSettingsNew,
+                                contentDescription = if (plugin.enabled) "关闭插件" else "启动插件",
+                            )
+                        },
+                        text = { Text(if (plugin.enabled) "关闭插件" else "启动插件") },
+                    )
+                }
+            },
         ) { paddingValues ->
             val details = detailResult?.getOrNull()
             val errorMessage = detailResult?.exceptionOrNull()?.message
@@ -157,6 +170,7 @@ internal class ToolboxPluginDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
+                contentPadding = PaddingValues(bottom = pluginDetailFabPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
@@ -178,11 +192,7 @@ internal class ToolboxPluginDetailScreen(
                             ) {
                                 val iconPath = details?.iconPath ?: plugin?.iconFilePathOrNull()
                                 if (iconPath != null) {
-                                    Image(
-                                        painter = rememberImagePainter(iconPath),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(48.dp),
-                                    )
+                                    PluginIcon(iconPath, Modifier.size(48.dp))
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.Extension,
@@ -210,16 +220,6 @@ internal class ToolboxPluginDetailScreen(
                                     label = { Text(if (plugin?.enabled == false) "已停用" else "已启用") },
                                 )
                             }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                FilledTonalButton(onClick = { scope.launch { toggleEnabled() } }) {
-                                    Text(if (plugin?.enabled == false) "启动" else "关闭")
-                                }
-                                FilledTonalButton(onClick = { scope.launch { confirmDelete() } }) {
-                                    Text("删除")
-                                }
-                            }
-
                             if (!errorMessage.isNullOrBlank()) {
                                 Text(
                                     text = errorMessage,
@@ -366,11 +366,7 @@ internal fun ToolboxPluginDetailDialog(
                             ) {
                                 val iconPath = details?.iconPath ?: plugin?.iconFilePathOrNull()
                                 if (iconPath != null) {
-                                    Image(
-                                        painter = rememberImagePainter(iconPath),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(48.dp),
-                                    )
+                                    PluginIcon(iconPath, Modifier.size(48.dp))
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.Extension,

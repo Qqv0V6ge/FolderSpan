@@ -2,7 +2,6 @@ package app.filemanager.ui.screen.main
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -17,36 +16,34 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.filemanager.PlatformType
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.device.DeviceType
 import app.filemanager.db.ToolboxPlugin
 import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.combinedClickableWithContextClick
+import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
 import app.filemanager.ui.screen.sync.SyncManageScreen
 import app.filemanager.ui.state.main.ToolboxPluginState
 import app.filemanager.ui.state.main.iconFilePathOrNull
-import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.seiko.imageloader.ImageLoader
+import com.seiko.imageloader.component.setupDefaultComponents
+import com.seiko.imageloader.component.setupSvgComponents
 import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
-
-private const val PLUGIN_WEBVIEW_TEST_PAGE_RELATIVE_PATH =
-    "src/commonMain/composeResources/files/plugin-webview/test-page.html"
-private const val ANDROID_PLUGIN_WEBVIEW_TEST_PAGE_URL =
-    "file:///android_asset/compose-resources/files/plugin-webview/test-page.html"
 
 internal class ToolboxScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -82,24 +79,6 @@ internal class ToolboxScreen : Screen {
                     title = "设备连接管理",
                     icon = Icons.Default.Devices,
                     onClick = { navigator.push(DeviceConnectionManagementScreen()) },
-                ),
-                ToolboxStaticEntry(
-                    id = "webview-test",
-                    title = "WebView 测试页",
-                    icon = Icons.Default.Public,
-                    onClick = {
-                        val testPageUrl = buildPluginWebViewTestPageUrl()
-                        if (testPageUrl != null) {
-                            navigator.push(
-                                PluginWebViewScreen(
-                                    title = "WebView Test",
-                                    url = testPageUrl,
-                                )
-                            )
-                        } else {
-                            LogKit.w("WebView 测试页不可用：未找到测试页面资源")
-                        }
-                    },
                 ),
             )
         }
@@ -162,21 +141,24 @@ internal class ToolboxScreen : Screen {
                         IconButton(onClick = { navigator.pop() }) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
                         }
-                    },
-                    actions = {
-                        IconButton(onClick = { showInstallDialog = true }) {
-                            Icon(Icons.Default.Archive, contentDescription = "安装插件")
-                        }
                     }
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = { showInstallDialog = true },
+                    icon = { Icon(Icons.Default.Archive, contentDescription = null) },
+                    text = { Text("安装插件") }
+                )
+            },
         ) { paddingValues ->
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 108.dp),
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
+                    .padding(paddingValues)
+                    .padding(bottom = GridListFabPadding),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ToolboxSectionHeader("内置工具")
@@ -257,24 +239,6 @@ private fun ToolboxSectionHeader(
     )
 }
 
-private fun buildPluginWebViewTestPagePath(): String {
-    val appPath = PathUtils.getAppPath().replace('\\', '/').removeSuffix("/")
-    return "$appPath/$PLUGIN_WEBVIEW_TEST_PAGE_RELATIVE_PATH"
-}
-
-private fun buildPluginWebViewTestPageUrl(): String? {
-    if (PlatformType == DeviceType.Android) {
-        return ANDROID_PLUGIN_WEBVIEW_TEST_PAGE_URL
-    }
-
-    val path = buildPluginWebViewTestPagePath()
-    return if (PathUtils.exists(path)) {
-        "file://$path"
-    } else {
-        null
-    }
-}
-
 private data class ToolboxStaticEntry(
     val id: String,
     val title: String,
@@ -314,26 +278,17 @@ private fun ToolboxPluginGridItem(
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember(plugin.pluginId) { mutableStateOf(false) }
-    val subtitle = if (plugin.enabled) {
-        null
-    } else {
-        "已停用"
-    }
 
     ToolboxGridCard(
-        modifier = modifier,
+        modifier = modifier.alpha(if (plugin.enabled) 1f else 0.45f),
         title = plugin.name,
-        subtitle = subtitle,
+        subtitle = null,
         onClick = onClick,
         onLongClick = { expanded = true },
         iconContent = {
             val iconPath = plugin.iconFilePathOrNull()
             if (iconPath != null) {
-                Image(
-                    painter = rememberImagePainter(iconPath),
-                    contentDescription = null,
-                    modifier = Modifier.size(38.dp),
-                )
+                PluginIcon(iconPath, Modifier.size(38.dp))
             } else {
                 Icon(
                     imageVector = Icons.Default.Extension,
@@ -391,9 +346,9 @@ private fun ToolboxGridCard(
     Card(
         modifier = modifier.then(
             if (onLongClick != null) {
-                Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                Modifier.combinedClickableWithContextClick(onClick = onClick, onLongClick = onLongClick)
             } else {
-                Modifier.combinedClickable(onClick = onClick)
+                Modifier.combinedClickableWithContextClick(onClick = onClick)
             }
         ),
         shape = RoundedCornerShape(0.dp),
@@ -486,4 +441,33 @@ private fun ToolboxPluginInstallDialog(
             }
         }
     )
+}
+
+@Composable
+internal fun PluginIcon(iconPath: String, modifier: Modifier = Modifier) {
+    val imageLoader = remember {
+        ImageLoader {
+            components {
+                setupDefaultComponents()
+                setupSvgComponents()
+            }
+        }
+    }
+    val imageData = remember(iconPath) { iconPath.toPluginIconImageSource() }
+    Image(
+        painter = rememberImagePainter(imageData, imageLoader),
+        contentDescription = null,
+        modifier = modifier,
+    )
+}
+
+private fun String.toPluginIconImageSource(): String {
+    if (contains("://")) return this
+
+    val normalizedPath = replace('\\', '/')
+    return when {
+        normalizedPath.startsWith("/") -> "file://$normalizedPath"
+        normalizedPath.matches(Regex("^[A-Za-z]:/.*")) -> "file:///$normalizedPath"
+        else -> normalizedPath
+    }
 }

@@ -118,6 +118,7 @@ compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = 
 compose-native-tray = { module = "io.github.kdroidfilter:composenativetray", version.ref = "compose-native-tray" }
 compose-webview = { module = "io.github.kdroidfilter:composewebview", version.ref = "compose-native-webview" }
 compose-image-loader = { module = "io.github.qdsfdhvh:image-loader", version.ref = "compose-image-loader" }
+compose-image-loader-svg = { module = "io.github.qdsfdhvh:image-loader-extension-svg", version.ref = "compose-image-loader" }
 compose-settings-ui = { module = "com.github.alorma.compose-settings:ui-tiles", version.ref = "compose-settings" }
 compose-settings-ui-extended = { module = "com.github.alorma.compose-settings:ui-tiles-extended", version.ref = "compose-settings" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "material-kolor" }

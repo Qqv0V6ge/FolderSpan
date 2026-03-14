@@ -192,6 +192,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.protobuf)
             implementation(libs.qrcoder)
             implementation(libs.compose.image.loader)
+            implementation(libs.compose.image.loader.svg)
             implementation(libs.reorderable)
             implementation(libs.sqldelight.driver.adapters)
             implementation(libs.korlibs.io)
