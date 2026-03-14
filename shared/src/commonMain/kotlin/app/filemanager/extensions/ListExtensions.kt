@@ -32,6 +32,7 @@ fun List<FileFilter>.getExtensions(type: FileFilterType): List<String> {
  * @param searchText 搜索文本，为空时不进行搜索过滤
  * @param sortType 排序类型
  * @param filterFileTypes 文件类型过滤器配置
+ * @param isFilterMatchAll true为AND逻辑（文件需匹配所有类型），false为OR逻辑（文件匹配任意一个类型即保留）
  * @return 过滤和排序后的文件列表
  */
 
@@ -41,6 +42,7 @@ fun List<FileSimpleInfo>.filter(
     searchText: String = "",
     sortType: FileFilterSort = FileFilterSort.NameAsc,
     filterFileTypes: List<FileFilter> = emptyList(),
+    isFilterMatchAll: Boolean = false,
 ): List<FileSimpleInfo> {
     var files = this
 
@@ -50,17 +52,18 @@ fun List<FileSimpleInfo>.filter(
     }
 
     // 根据文件类型进行过滤
-    for (type in filterFileExtensions) {
-        files = when (type) {
-            FileFilterType.Folder -> files.filter { item ->  item.isDirectory } // 只显示文件夹
+    if (filterFileExtensions.isNotEmpty()) {
+        val matchType: List<FileFilterType>.(predicate: (FileFilterType) -> Boolean) -> Boolean =
+            if (isFilterMatchAll) List<FileFilterType>::all else List<FileFilterType>::any
 
-            FileFilterType.File -> files.filter { item ->
-                !item.isDirectory && filterFileTypes.getFilterByExtension(item.mineType) == null
-            } // 只显示未分类的普通文件
-
-            else -> files.filter { item ->
-                filterFileTypes.getExtensions(type).contains(item.mineType)
-            } // 显示指定类型的文件
+        files = files.filter { item ->
+            filterFileExtensions.matchType { type ->
+                when (type) {
+                    FileFilterType.Folder -> item.isDirectory
+                    FileFilterType.File -> !item.isDirectory && filterFileTypes.getFilterByExtension(item.mineType) == null
+                    else -> filterFileTypes.getExtensions(type).contains(item.mineType)
+                }
+            }
         }
     }
 
