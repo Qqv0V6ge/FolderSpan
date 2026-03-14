@@ -5,6 +5,7 @@ import app.filemanager.data.main.network.*
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -18,7 +19,7 @@ import kotlin.test.assertTrue
 class WebDavNetworkClientTest {
     @Test
     fun listAddsTokenAndCustomHeadersAndParsesEntries() = runBlocking {
-        var captured: io.ktor.client.request.HttpRequestData? = null
+        var captured: HttpRequestData? = null
         val engine = MockEngine { request ->
             captured = request
             respond(

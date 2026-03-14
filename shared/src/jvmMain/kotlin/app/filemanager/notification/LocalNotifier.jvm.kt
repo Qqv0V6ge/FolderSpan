@@ -105,7 +105,7 @@ actual object LocalNotifier {
             val appClass = Class.forName("com.apple.eawt.Application")
             val getApp = appClass.getMethod("getApplication")
             val app = getApp.invoke(null)
-            val requestForeground = appClass.getMethod("requestForeground", java.lang.Boolean.TYPE)
+            val requestForeground = appClass.getMethod("requestForeground", Boolean::class.javaPrimitiveType)
             requestForeground.invoke(app, true)
         }
     }

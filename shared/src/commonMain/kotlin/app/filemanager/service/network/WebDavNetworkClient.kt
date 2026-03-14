@@ -11,6 +11,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.http.content.OutgoingContent
+import io.ktor.utils.io.ByteWriteChannel
 import kotlin.time.Instant
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.writeFully
@@ -161,7 +162,7 @@ internal class WebDavNetworkClient(
                 setBody(object : OutgoingContent.WriteChannelContent() {
                     override val contentLength: Long? = size.takeIf { it > 0L }
 
-                    override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
+                    override suspend fun writeTo(channel: ByteWriteChannel) {
                         var doneBytes = 0L
                         FileUtils.readFileChunks(localPath, WEBDAV_CHUNK_SIZE).collect { result ->
                             val chunk = result.getOrElse { error ->

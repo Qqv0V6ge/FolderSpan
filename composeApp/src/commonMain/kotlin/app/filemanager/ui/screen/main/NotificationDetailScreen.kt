@@ -10,6 +10,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Markunread
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,12 +58,14 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 // 通知详情页面
 data class NotificationDetailScreen(
     val notification: Notification
 ) : Screen {
-    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -98,7 +101,7 @@ data class NotificationDetailScreen(
                 RequestNotificationKind.DeviceConnect -> {
                     if (action == RequestAction.Reject) {
                         val requestedAt = deviceState.connectionRequest[info.deviceId]?.second
-                            ?: kotlin.time.Clock.System.now().toEpochMilliseconds()
+                            ?: Clock.System.now().toEpochMilliseconds()
                         deviceState.updateConnectionRequest(
                             deviceId = info.deviceId,
                             connectionType = DeviceConnectType.REJECTED,
@@ -347,7 +350,7 @@ data class NotificationDetailScreen(
                         deviceId = request.socketDevice.id,
                         connectionType = DeviceConnectType.REJECTED,
                         requestedAt = deviceState.connectionRequest[request.socketDevice.id]?.second
-                            ?: kotlin.time.Clock.System.now().toEpochMilliseconds(),
+                            ?: Clock.System.now().toEpochMilliseconds(),
                         deviceName = request.socketDevice.name
                     )
                     pendingRoleRequest = null
@@ -359,7 +362,7 @@ data class NotificationDetailScreen(
     }
 }
 
-@OptIn(kotlin.time.ExperimentalTime::class)
+@OptIn(ExperimentalTime::class)
 private fun buildNotificationMessage(
     notification: Notification,
     requestInfo: RequestNotificationInfo?,

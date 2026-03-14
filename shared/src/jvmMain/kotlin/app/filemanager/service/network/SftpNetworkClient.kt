@@ -5,7 +5,9 @@ import app.filemanager.PlatformType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.apache.sshd.client.SshClient
+import org.apache.sshd.client.session.ClientSession
 import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier
 import org.apache.sshd.client.keyverifier.ServerKeyVerifier
 import org.apache.sshd.client.config.hosts.KnownHostEntry
@@ -17,15 +19,15 @@ import org.apache.sshd.common.util.security.SecurityUtils
 import java.io.ByteArrayInputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.security.KeyPair
 import java.security.Security
 import kotlin.time.Instant
-import org.bouncycastle.jce.provider.BouncyCastleProvider
 
 internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     private fun <T> withClient(block: (SftpClient) -> T): Result<T> {
         ensureBouncyCastleProvider()
         var client: SshClient? = null
-        var session: org.apache.sshd.client.session.ClientSession? = null
+        var session: ClientSession? = null
         var sftp: SftpClient? = null
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 22)
         val host = resolved.host
@@ -222,8 +224,8 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
 
     private fun loadPrivateKeyPairs(
         privateKey: String,
-        session: org.apache.sshd.client.session.ClientSession?
-    ): Iterable<java.security.KeyPair> {
+        session: ClientSession?
+    ): Iterable<KeyPair> {
         val content = privateKey.trim()
         if (content.isBlank()) return emptyList()
         val resource = NamedResource.ofName("sftp-private-key")

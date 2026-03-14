@@ -10,6 +10,8 @@ import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.connection.Connection
+import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -18,8 +20,8 @@ import java.util.*
 internal class SmbNetworkClient(private val network: Network) : NetworkClient {
     private fun <T> withShare(block: (DiskShare) -> T): Result<T> {
         val client = SMBClient()
-        var connection: com.hierynomus.smbj.connection.Connection? = null
-        var session: com.hierynomus.smbj.session.Session? = null
+        var connection: Connection? = null
+        var session: Session? = null
         var share: DiskShare? = null
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 445)
         val host = resolved.host

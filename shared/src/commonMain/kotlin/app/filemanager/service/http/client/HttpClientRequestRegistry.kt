@@ -1,5 +1,6 @@
 package app.filemanager.service.http.client
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -21,7 +22,7 @@ class HttpClientRequestCancelledException(
     val requestId: HttpClientRequestId,
     val batchId: HttpClientBatchId?,
     message: String = "HTTP request cancelled",
-) : kotlinx.coroutines.CancellationException(message)
+) : CancellationException(message)
 
 internal class HttpClientRequestRegistry {
     private data class Entry(
@@ -74,7 +75,7 @@ internal class HttpClientRequestRegistry {
     ): Result<T> {
         return try {
             track(requestId, batchId, block)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             Result.failure(e)
         }
     }

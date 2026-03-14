@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.time.Clock
 
 private const val PATH_SORT_KEEP_LIMIT = 500L
 
@@ -72,7 +73,7 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
             val scopeSnapshot = currentSortScope
             if (scopeSnapshot != null) {
                 this.scope.launch(Dispatchers.Default) {
-                    val timestamp = kotlin.time.Clock.System.now().toEpochMilliseconds()
+                    val timestamp = Clock.System.now().toEpochMilliseconds()
                     val createdAt = database.filePathPreferenceQueries.queryByPath(
                         protocol = scopeSnapshot.protocol,
                         protocolId = scopeSnapshot.protocolId,

@@ -59,6 +59,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import org.koin.compose.koinInject
+import kotlin.time.Clock
 
 data class OnboardingGuideScreen(
     val openAsEntry: Boolean = false,
@@ -556,7 +557,7 @@ private fun demoFile(
         val suffix = name.substringAfterLast('.', "")
         if (suffix.isBlank()) "" else ".${suffix.lowercase()}"
     }
-    val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+    val now = Clock.System.now().toEpochMilliseconds()
     return FileSimpleInfo(
         name = name,
         description = description,

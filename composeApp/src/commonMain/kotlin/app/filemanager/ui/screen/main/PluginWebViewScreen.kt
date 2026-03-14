@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import app.filemanager.openUrl
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewSessionContext
 import app.filemanager.ui.screen.main.pluginwebview.isAppLocalUrl
@@ -97,7 +98,7 @@ internal class PluginWebViewScreen(
                             }
                         }
                         if (openExternallyUrl != null) {
-                            IconButton(onClick = { app.filemanager.openUrl(openExternallyUrl) }) {
+                            IconButton(onClick = { openUrl(openExternallyUrl) }) {
                                 Icon(Icons.Default.OpenInBrowser, contentDescription = "在浏览器打开页面")
                             }
                         }

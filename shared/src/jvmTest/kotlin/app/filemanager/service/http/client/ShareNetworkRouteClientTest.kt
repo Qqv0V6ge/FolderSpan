@@ -3,6 +3,7 @@ package app.filemanager.service.http.client
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -16,7 +17,7 @@ import kotlin.test.assertTrue
 class ShareNetworkRouteClientTest {
     @Test
     fun getListAddsApiHeaderAndPassword() = runBlocking {
-        var captured = null as io.ktor.client.request.HttpRequestData?
+        var captured = null as HttpRequestData?
         val engine = MockEngine { request ->
             captured = request
             respond(
@@ -45,7 +46,7 @@ class ShareNetworkRouteClientTest {
 
     @Test
     fun writeBytesAddsApiHeaderAndPassword() = runBlocking {
-        var captured = null as io.ktor.client.request.HttpRequestData?
+        var captured = null as HttpRequestData?
         val engine = MockEngine { request ->
             captured = request
             respond(

@@ -41,6 +41,7 @@ import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.SyncEndpointType
 import app.filemanager.ui.state.main.SyncRunRecord
+import app.filemanager.ui.state.main.SyncRunStatus
 import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.ui.state.main.SyncState
 import app.filemanager.ui.state.main.SyncTask
@@ -273,15 +274,15 @@ private fun SyncRunRecordCard(
     }
 }
 
-private fun statusLabel(status: app.filemanager.ui.state.main.SyncRunStatus): String {
+private fun statusLabel(status: SyncRunStatus): String {
     return when (status) {
-        app.filemanager.ui.state.main.SyncRunStatus.Idle -> "空闲"
-        app.filemanager.ui.state.main.SyncRunStatus.Queued -> "排队中"
-        app.filemanager.ui.state.main.SyncRunStatus.Running -> "执行中"
-        app.filemanager.ui.state.main.SyncRunStatus.Success -> "成功"
-        app.filemanager.ui.state.main.SyncRunStatus.PartialSuccess -> "部分成功"
-        app.filemanager.ui.state.main.SyncRunStatus.Failure -> "失败"
-        app.filemanager.ui.state.main.SyncRunStatus.Canceled -> "已取消"
+        SyncRunStatus.Idle -> "空闲"
+        SyncRunStatus.Queued -> "排队中"
+        SyncRunStatus.Running -> "执行中"
+        SyncRunStatus.Success -> "成功"
+        SyncRunStatus.PartialSuccess -> "部分成功"
+        SyncRunStatus.Failure -> "失败"
+        SyncRunStatus.Canceled -> "已取消"
     }
 }
 

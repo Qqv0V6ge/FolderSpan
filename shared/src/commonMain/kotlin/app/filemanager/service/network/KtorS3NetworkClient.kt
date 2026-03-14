@@ -17,10 +17,12 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
+import io.ktor.http.URLProtocol
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import io.ktor.http.takeFrom
+import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.writeFully
 import kotlin.time.Clock
@@ -388,7 +390,7 @@ internal class KtorS3NetworkClient(
                 setBody(object : OutgoingContent.WriteChannelContent() {
                     override val contentLength: Long? = localSize.takeIf { it >= 0L }
 
-                    override suspend fun writeTo(channel: io.ktor.utils.io.ByteWriteChannel) {
+                    override suspend fun writeTo(channel: ByteWriteChannel) {
                         var doneBytes = 0L
                         FileUtils.readFileChunks(localPath, 1024L * 1024L).collect { result ->
                             val chunk = result.getOrElse { error -> throw error }.second
@@ -1091,7 +1093,7 @@ internal class KtorS3NetworkClient(
             "s3.$region.amazonaws.com"
         }
         return S3EndpointConfig(
-            protocol = io.ktor.http.URLProtocol.HTTPS,
+            protocol = URLProtocol.HTTPS,
             host = resolvedHost,
             port = null,
             basePath = "",
@@ -1260,7 +1262,7 @@ internal class KtorS3NetworkClient(
     private fun twoDigits(value: Int): String = value.toString().padStart(2, '0')
 
     private data class S3EndpointConfig(
-        val protocol: io.ktor.http.URLProtocol,
+        val protocol: URLProtocol,
         val host: String,
         val port: Int?,
         val basePath: String,

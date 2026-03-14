@@ -5,6 +5,7 @@ package app.filemanager.extensions
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlin.math.abs
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -83,7 +84,7 @@ fun Long.timestampToLocalDateTime(): LocalDateTime =
  */
 fun Long.timestampToAdaptiveDateTime(): String {
     val localDateTime = Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.currentSystemDefault())
-    val diff = kotlin.math.abs(Clock.System.now().toEpochMilliseconds() - this)
+    val diff = abs(Clock.System.now().toEpochMilliseconds() - this)
 
     val month = (localDateTime.month.ordinal + 1).toString().padStart(2, '0')
     val day = localDateTime.day.toString().padStart(2, '0')

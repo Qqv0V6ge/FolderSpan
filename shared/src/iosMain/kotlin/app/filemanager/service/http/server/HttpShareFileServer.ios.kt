@@ -13,6 +13,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.cio.CIO
+import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.header
 import io.ktor.server.response.header
@@ -135,7 +136,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     }
 
     actual override suspend fun stop() {
-        val serverToStop: io.ktor.server.engine.EmbeddedServer<*, *>?
+        val serverToStop: EmbeddedServer<*, *>?
         serverStateLock.lock()
         try {
             serverToStop = server

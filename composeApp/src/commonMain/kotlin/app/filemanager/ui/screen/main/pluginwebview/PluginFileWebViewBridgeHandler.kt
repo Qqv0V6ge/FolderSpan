@@ -1,12 +1,13 @@
 package app.filemanager.ui.screen.main.pluginwebview
 
+import app.filemanager.ui.state.main.ToolboxPluginState
 import app.filemanager.utils.FileUtils
 import kotlinx.coroutines.flow.toList
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 private object PluginFileBridgeState : KoinComponent {
-    val pluginState: app.filemanager.ui.state.main.ToolboxPluginState by inject()
+    val pluginState: ToolboxPluginState by inject()
 }
 
 internal suspend fun handleFileUtilsRequest(

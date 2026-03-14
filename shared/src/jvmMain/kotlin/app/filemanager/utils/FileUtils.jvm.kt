@@ -13,6 +13,9 @@ import okio.buffer
 import java.awt.Desktop
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.Paths
+import java.nio.file.attribute.PosixFileAttributes
 import java.nio.file.attribute.PosixFilePermission.*
 
 actual object FileUtils {
@@ -28,8 +31,8 @@ actual object FileUtils {
         var user = ""
         var userGroup = ""
         try {
-            val p = java.nio.file.Paths.get(file.absolutePath)
-            val attrs = java.nio.file.Files.readAttributes(p, java.nio.file.attribute.PosixFileAttributes::class.java)
+            val p = Paths.get(file.absolutePath)
+            val attrs = Files.readAttributes(p, PosixFileAttributes::class.java)
             val perms = attrs.permissions()
             if (OWNER_READ in perms) permissions = 0 or (1 shl 8)
             if (OWNER_WRITE in perms) permissions = permissions or (1 shl 7)
@@ -44,7 +47,7 @@ actual object FileUtils {
             userGroup = attrs.group().name
         } catch (_: Throwable) {
             try {
-                user = java.nio.file.Files.getOwner(java.nio.file.Paths.get(file.absolutePath)).name
+                user = Files.getOwner(Paths.get(file.absolutePath)).name
             } catch (_: Throwable) {
             }
         }

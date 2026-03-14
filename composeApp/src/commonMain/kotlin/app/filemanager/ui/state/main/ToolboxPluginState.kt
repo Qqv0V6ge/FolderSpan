@@ -4,6 +4,7 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.db.ToolboxPlugin
 import app.filemanager.ui.screen.main.pluginwebview.*
+import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.*
 import korlibs.io.compression.zip.ZipFile
 import korlibs.io.file.std.localVfs
@@ -11,6 +12,7 @@ import korlibs.io.file.std.openAsZip
 import korlibs.io.lang.Charsets
 import korlibs.io.lang.FileNotFoundException
 import korlibs.io.stream.openAsync
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,11 +36,11 @@ private val toolboxPluginJson = Json {
 
 class ToolboxPluginState : KoinComponent {
     private val database by inject<FileManagerDatabase>()
-    private val settingsState by inject<app.filemanager.ui.state.settings.SettingsState>()
+    private val settingsState by inject<SettingsState>()
     private val mainScope = MainScope()
     private val promptMutex = Mutex()
     private val promptQueue = ArrayDeque<PluginPermissionPrompt>()
-    private val promptDeferreds = linkedMapOf<String, kotlinx.coroutines.CompletableDeferred<Boolean>>()
+    private val promptDeferreds = linkedMapOf<String, CompletableDeferred<Boolean>>()
 
     private val _plugins = MutableStateFlow<List<ToolboxPlugin>>(emptyList())
     val plugins: StateFlow<List<ToolboxPlugin>> = _plugins.asStateFlow()
@@ -251,7 +253,7 @@ class ToolboxPluginState : KoinComponent {
         val deferred = promptMutex.withLock {
             promptDeferreds[key]?.let { return@withLock it }
 
-            val created = kotlinx.coroutines.CompletableDeferred<Boolean>()
+            val created = CompletableDeferred<Boolean>()
             promptDeferreds[key] = created
             val prompt = PluginPermissionPrompt(
                 key = key,

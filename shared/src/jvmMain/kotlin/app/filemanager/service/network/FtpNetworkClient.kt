@@ -7,6 +7,8 @@ import org.apache.commons.net.ftp.*
 import java.io.ByteArrayInputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.FilterInputStream
+import java.io.FilterOutputStream
 
 internal class FtpNetworkClient(private val network: Network) : NetworkClient {
     private fun <T> withClient(block: (FTPClient) -> T): Result<T> {
@@ -161,7 +163,7 @@ private class ProgressInputStream(
     input: FileInputStream,
     private val totalBytes: Long,
     private val onProgress: (Long, Long) -> Unit
-) : java.io.FilterInputStream(input) {
+) : FilterInputStream(input) {
     private var doneBytes = 0L
 
     override fun read(): Int {
@@ -187,7 +189,7 @@ private class ProgressOutputStream(
     output: FileOutputStream,
     private val totalBytes: Long,
     private val onProgress: (Long, Long) -> Unit
-) : java.io.FilterOutputStream(output) {
+) : FilterOutputStream(output) {
     private var doneBytes = 0L
 
     override fun write(b: Int) {

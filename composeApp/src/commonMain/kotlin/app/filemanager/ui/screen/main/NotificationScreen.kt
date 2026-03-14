@@ -1,6 +1,7 @@
 package app.filemanager.ui.screen.main
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -18,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.device.DeviceConnectType
@@ -44,6 +46,8 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 class NotificationScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -99,7 +103,7 @@ class NotificationScreen : Screen {
                 RequestNotificationKind.DeviceConnect -> {
                     if (action == RequestAction.Reject) {
                         val requestedAt = deviceState.connectionRequest[info.deviceId]?.second
-                            ?: kotlin.time.Clock.System.now().toEpochMilliseconds()
+                            ?: Clock.System.now().toEpochMilliseconds()
                         deviceState.updateConnectionRequest(
                             deviceId = info.deviceId,
                             connectionType = DeviceConnectType.REJECTED,
@@ -479,7 +483,7 @@ class NotificationScreen : Screen {
                         deviceId = request.socketDevice.id,
                         connectionType = DeviceConnectType.REJECTED,
                         requestedAt = deviceState.connectionRequest[request.socketDevice.id]?.second
-                            ?: kotlin.time.Clock.System.now().toEpochMilliseconds(),
+                            ?: Clock.System.now().toEpochMilliseconds(),
                         deviceName = request.socketDevice.name
                     )
                     pendingRoleRequest = null
@@ -578,7 +582,7 @@ private fun NotificationItem(
             containerColor = containerColor
         ),
         border = if (selected) {
-            androidx.compose.foundation.BorderStroke(2.dp, colorScheme.primary)
+            BorderStroke(2.dp, colorScheme.primary)
         } else null,
         elevation = CardDefaults.cardElevation(
             defaultElevation = if (selected) 4.dp else 1.dp
@@ -657,9 +661,9 @@ private fun NotificationItem(
                             text = notification.title,
                             style = typography.titleMedium,
                             fontWeight = if (!notification.isRead) {
-                                androidx.compose.ui.text.font.FontWeight.Bold
+                                FontWeight.Bold
                             } else {
-                                androidx.compose.ui.text.font.FontWeight.Normal
+                                FontWeight.Normal
                             },
                             modifier = Modifier.weight(1f)
                         )
@@ -923,7 +927,7 @@ internal fun RequestActionRow(
     }
 }
 
-@OptIn(kotlin.time.ExperimentalTime::class)
+@OptIn(ExperimentalTime::class)
 internal fun buildAutoRejectHint(
     requestInfo: RequestNotificationInfo,
     requestTimestamp: Long
@@ -935,7 +939,7 @@ internal fun buildAutoRejectHint(
     }
     val deadline = requestTimestamp + CONNECT_TIMEOUT * 1000L
     val localDateTime = deadline.timestampToLocalDateTime()
-    val nowDateTime = kotlin.time.Clock.System.now().toEpochMilliseconds().timestampToLocalDateTime()
+    val nowDateTime = Clock.System.now().toEpochMilliseconds().timestampToLocalDateTime()
     val isSameDay = localDateTime.year == nowDateTime.year &&
             localDateTime.month == nowDateTime.month &&
             localDateTime.day == nowDateTime.day
