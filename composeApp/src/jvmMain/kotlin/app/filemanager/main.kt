@@ -69,8 +69,8 @@ fun main() {
             title = "FileManager",
             icon = painterResource(Res.drawable.tray_icon),
             state = rememberWindowState(
-                width = 800.dp * windowScale,
-                height = 600.dp * windowScale,
+                width = 800.dp,
+                height = 600.dp,
             ),
             visible = isWindowVisible,
             onCloseRequest = {
@@ -82,19 +82,12 @@ fun main() {
             },
         ) {
             ProvideDesktopDensity(systemScale = windowScale) {
-                val currentDensity = LocalDensity.current
-
                 LaunchedEffect(window) {
                     appWindow = window
                 }
 
-                DisposableEffect(window, currentDensity.density) {
-                    window.minimumSize = Dimension(
-                        (350 * currentDensity.density).roundToInt(),
-                        (600 * currentDensity.density).roundToInt()
-                    )
-                    onDispose { }
-                }
+                window.minimumSize = Dimension(350, 600)
+
 
                 DisposableEffect(fileState, homeState, window) {
                     val dispose = DesktopFileDropHandler.install(window, fileState, homeState)

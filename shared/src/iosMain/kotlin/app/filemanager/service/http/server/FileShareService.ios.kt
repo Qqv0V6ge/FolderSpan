@@ -10,22 +10,8 @@ import io.ktor.server.cio.CIO
 import io.ktor.server.engine.*
 import io.ktor.server.routing.*
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.sizeOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.ExperimentalSerializationApi
-import platform.posix.AF_INET
-import platform.posix.IPPROTO_TCP
-import platform.posix.SOCK_STREAM
-import platform.posix.bind
-import platform.posix.close
-import platform.posix.sockaddr
-import platform.posix.sockaddr_in
-import platform.posix.socket
 
 private var fileShareServiceStartingOrRunning = false
 
@@ -50,12 +36,6 @@ actual suspend fun startFileShareService() {
 
         // 从设置读取端口号
         val port = SettingsUtils.fileShare.getPort()
-        if (!isPortAvailable(port)) {
-            val message = portInUseMessage(port)
-            LogKit.w("文件共享服务未启动 (iOS): $message")
-            notifyServerPortInUse("文件共享服务", port)
-            return
-        }
 
         try {
             LogKit.i("启动文件共享服务 (CIO) 端口 $port")
@@ -78,38 +58,14 @@ actual suspend fun startFileShareService() {
         } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
             LogKit.e("文件共享服务启动失败 (iOS): $message", e)
-            notifyServerStartFailure("文件共享服务", port, e)
+            if (e.isPortInUseFailure()) {
+                notifyServerPortInUse("文件共享服务", port)
+            } else {
+                notifyServerStartFailure("文件共享服务", port, e)
+            }
             return
         }
     } finally {
         fileShareServiceStartingOrRunning = false
     }
-}
-
-@OptIn(ExperimentalForeignApi::class)
-private fun isPortAvailable(port: Int): Boolean {
-    val socketFd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
-    if (socketFd < 0) return false
-    return try {
-        memScoped {
-            val address = alloc<sockaddr_in>()
-            address.sin_len = sizeOf<sockaddr_in>().convert()
-            address.sin_family = AF_INET.convert()
-            address.sin_port = port.toNetworkOrderPort()
-            address.sin_addr.s_addr = 0u
-            bind(
-                socketFd,
-                address.ptr.reinterpret<sockaddr>(),
-                sizeOf<sockaddr_in>().convert()
-            ) == 0
-        }
-    } finally {
-        close(socketFd)
-    }
-}
-
-private fun Int.toNetworkOrderPort(): UShort {
-    val value = this and 0xFFFF
-    val networkOrder = ((value and 0xFF) shl 8) or ((value ushr 8) and 0xFF)
-    return networkOrder.toUShort()
 }

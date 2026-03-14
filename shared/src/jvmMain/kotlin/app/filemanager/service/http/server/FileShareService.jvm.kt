@@ -10,9 +10,6 @@ import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.ExperimentalSerializationApi
-import java.io.IOException
-import java.net.InetSocketAddress
-import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicBoolean
 
 private val fileShareServiceStartingOrRunning = AtomicBoolean(false)
@@ -38,13 +35,6 @@ actual suspend fun startFileShareService() {
         // 从设置读取端口号
         val port = SettingsUtils.fileShare.getPort()
 
-        if (!isPortAvailable(port)) {
-            val message = portInUseMessage(port)
-            LogKit.w("文件共享服务未启动 (JVM): $message")
-            notifyServerPortInUse("文件共享服务", port)
-            return
-        }
-
         try {
             LogKit.i("启动文件共享服务 (Netty) 端口 $port")
             embeddedServer(Netty, port) {
@@ -62,21 +52,13 @@ actual suspend fun startFileShareService() {
         } catch (e: Throwable) {
             val message = e.toServerStartFailureMessage(port)
             LogKit.e("文件共享服务启动失败 (JVM): $message", e)
-            notifyServerStartFailure("文件共享服务", port, e)
+            if (e.isPortInUseFailure()) {
+                notifyServerPortInUse("文件共享服务", port)
+            } else {
+                notifyServerStartFailure("文件共享服务", port, e)
+            }
         }
     } finally {
         fileShareServiceStartingOrRunning.set(false)
-    }
-}
-
-private fun isPortAvailable(port: Int): Boolean {
-    return try {
-        ServerSocket().use { socket ->
-            socket.reuseAddress = false
-            socket.bind(InetSocketAddress(port))
-        }
-        true
-    } catch (_: IOException) {
-        false
     }
 }

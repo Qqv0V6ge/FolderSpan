@@ -11,6 +11,9 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 fun Throwable.toServerStartFailureMessage(port: Int): String {
+    if (isPortInUseFailure()) {
+        return portInUseMessage(port)
+    }
     val detail = firstNonBlankMessage()
     return if (detail == null) {
         "服务启动失败，请稍后重试。"
@@ -27,6 +30,17 @@ private fun Throwable.firstNonBlankMessage(): String? {
     return generateSequence(this) { item -> item.cause }
         .mapNotNull { item -> item.message?.trim() }
         .firstOrNull { item -> item.isNotEmpty() }
+}
+
+fun Throwable.isPortInUseFailure(): Boolean {
+    return generateSequence(this) { item -> item.cause }
+        .mapNotNull { item -> item.message?.lowercase() }
+        .any { message ->
+            "address already in use" in message ||
+                "eaddrinuse" in message ||
+                "bind failed" in message && "in use" in message ||
+                "failed to bind" in message && "in use" in message
+        }
 }
 
 fun notifyServerPortInUse(serviceName: String, port: Int) {

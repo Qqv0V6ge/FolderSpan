@@ -37,17 +37,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import platform.posix.AF_INET
-import platform.posix.IPPROTO_TCP
 import platform.posix.O_RDONLY
-import platform.posix.SOCK_STREAM
-import platform.posix.bind
 import platform.posix.close
 import platform.posix.open
 import platform.posix.pread
-import platform.posix.sockaddr
-import platform.posix.sockaddr_in
-import platform.posix.socket
 
 /**
  * HttpShareFileServer的iOS平台实现类
@@ -75,15 +68,6 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         }
 
         try {
-            if (!isPortAvailable(port)) {
-                val message = portInUseMessage(port)
-                LogKit.w("启动 HttpShareFileServer(iOS) 失败: $message")
-                server = null
-                serverStartJob = null
-                fileShareState.updateHttpServerRunning(false)
-                notifyServerPortInUse("简易分享服务", port)
-                return
-            }
             LogKit.i("启动 HttpShareFileServer(iOS)，端口: $port")
             val engine = embeddedServer(CIO, port) {
                 configureFileSharing()
@@ -102,7 +86,11 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                         server = null
                     }
                     fileShareState.updateHttpServerRunning(false)
-                    notifyServerStartFailure("简易分享服务", port, error)
+                    if (error.isPortInUseFailure()) {
+                        notifyServerPortInUse("简易分享服务", port)
+                    } else {
+                        notifyServerStartFailure("简易分享服务", port, error)
+                    }
                 }
             }
             LogKit.i("HttpShareFileServer(iOS) 启动请求已提交，端口: $port")
@@ -234,26 +222,6 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         configureRoutes()
     }
 
-    private fun isPortAvailable(port: Int): Boolean {
-        val socketFd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP)
-        if (socketFd < 0) return false
-        return try {
-            memScoped {
-                val address = alloc<sockaddr_in>()
-                address.sin_len = sizeOf<sockaddr_in>().convert()
-                address.sin_family = AF_INET.convert()
-                address.sin_port = port.toNetworkOrderPort()
-                address.sin_addr.s_addr = 0u
-                bind(
-                    socketFd,
-                    address.ptr.reinterpret<sockaddr>(),
-                    sizeOf<sockaddr_in>().convert()
-                ) == 0
-            }
-        } finally {
-            close(socketFd)
-        }
-    }
 }
 
 private const val IO_BUFFER_SIZE = 8 * 1024

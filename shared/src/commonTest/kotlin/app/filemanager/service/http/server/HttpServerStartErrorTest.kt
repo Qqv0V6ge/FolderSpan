@@ -22,4 +22,13 @@ class HttpServerStartErrorTest {
         assertContains(result, "服务启动失败")
         assertContains(result, "network init timeout")
     }
+
+    @Test
+    fun `returns port occupied message for bind failure`() {
+        val error = RuntimeException("java.net.BindException: Address already in use")
+
+        val result = error.toServerStartFailureMessage(1204)
+
+        assertEquals("端口 1204 已被占用，请在设置中更换端口后重试，或关闭占用端口的应用。", result)
+    }
 }

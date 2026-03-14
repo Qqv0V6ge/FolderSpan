@@ -20,10 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.slf4j.LoggerFactory
 import java.io.File
-import java.io.IOException
 import java.io.InputStream
-import java.net.InetSocketAddress
-import java.net.ServerSocket
 import androidx.core.net.toUri
 
 /**
@@ -74,15 +71,6 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         }
 
         try {
-            if (!isPortAvailable(port)) {
-                val message = portInUseMessage(port)
-                LogKit.w("启动 HttpShareFileServer 失败: $message")
-                server = null
-                serverStartJob = null
-                fileShareState.updateHttpServerRunning(false)
-                notifyServerPortInUse("简易分享服务", port)
-                return
-            }
             LogKit.i("启动 HttpShareFileServer，端口: $port")
             val engine = embeddedServer(
                 CIO, // 使用CIO引擎，适合Android平台
@@ -106,7 +94,11 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                         server = null
                     }
                     fileShareState.updateHttpServerRunning(false)
-                    notifyServerStartFailure("简易分享服务", port, error)
+                    if (error.isPortInUseFailure()) {
+                        notifyServerPortInUse("简易分享服务", port)
+                    } else {
+                        notifyServerStartFailure("简易分享服务", port, error)
+                    }
                 }
             }
             LogKit.i("HttpShareFileServer 启动请求已提交，端口: $port")
@@ -319,18 +311,6 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     private fun ApplicationEngine.Configuration.envConfig(port: Int) {
         connector {
             this.port = port
-        }
-    }
-
-    private fun isPortAvailable(port: Int): Boolean {
-        return try {
-            ServerSocket().use { socket ->
-                socket.reuseAddress = false
-                socket.bind(InetSocketAddress(port))
-            }
-            true
-        } catch (_: IOException) {
-            false
         }
     }
 
