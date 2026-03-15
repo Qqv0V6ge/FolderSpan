@@ -88,7 +88,7 @@ internal class PluginWebViewScreen(
                     },
                     actions = {
                         val currentSessionContext = launchInfo?.sessionContext
-                        if (currentSessionContext != null) {
+                        if (currentSessionContext?.allowOpenDetails == true) {
                             IconButton(
                                 onClick = {
                                     navigator.push(ToolboxPluginDetailScreen(currentSessionContext.pluginId))

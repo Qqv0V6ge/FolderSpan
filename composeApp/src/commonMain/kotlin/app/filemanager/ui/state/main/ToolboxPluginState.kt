@@ -12,16 +12,12 @@ import korlibs.io.file.std.openAsZip
 import korlibs.io.lang.Charsets
 import korlibs.io.lang.FileNotFoundException
 import korlibs.io.stream.openAsync
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -53,6 +49,41 @@ class ToolboxPluginState : KoinComponent {
             database.toolboxPluginQueries.selectAll().executeAsListAwait()
         }
     }
+
+    internal suspend fun buildDebugWidgetLaunchInfo(): Result<ToolboxPluginLaunchInfo> =
+        withContext(Dispatchers.Default) {
+            runCatching {
+                require(settingsState.debugWidgetEnabled.value) { "开发者模式未开启" }
+                val configuredUrl = normalizeDebugWidgetHttpUrl(settingsState.debugWidgetHttpUrl.value)
+                    ?: throw IllegalStateException("请先在插件设置中填写有效的 http:// 地址")
+                // 开发者模式入口直接从远程 URL 加载，不是已安装插件，因此不做 manifest / file-tree 校验。
+                ToolboxPluginLaunchInfo(
+                    title = DEBUG_WIDGET_TITLE,
+                    url = configuredUrl,
+                    sessionContext = buildDebugWidgetSessionContext(configuredUrl),
+                )
+            }
+        }
+
+    internal suspend fun updateDebugWidgetHttpUrl(url: String): Result<DebugWidgetUrlUpdateResult> =
+        withContext(Dispatchers.Default) {
+            runCatching {
+                val normalizedUrl = normalizeDebugWidgetHttpUrl(url)
+                    ?: throw IllegalArgumentException("仅支持有效的 http:// 地址")
+                val currentStoredUrl = settingsState.debugWidgetHttpUrl.value.trim()
+                val currentComparableUrl = normalizeDebugWidgetHttpUrl(currentStoredUrl) ?: currentStoredUrl
+                val shouldClearPreviousData =
+                    currentComparableUrl.isNotBlank() && currentComparableUrl != normalizedUrl
+                if (shouldClearPreviousData) {
+                    clearDebugWidgetRuntimeDataInternal()
+                }
+                settingsState.setDebugWidgetHttpUrl(normalizedUrl)
+                DebugWidgetUrlUpdateResult(
+                    normalizedUrl = normalizedUrl,
+                    clearedPreviousData = shouldClearPreviousData,
+                )
+            }
+        }
 
     suspend fun installPlugin(zipFile: FileSimpleInfo): Result<ToolboxPlugin> = withContext(Dispatchers.Default) {
         runCatching {
@@ -327,6 +358,11 @@ internal data class ToolboxPluginLaunchInfo(
     val sessionContext: PluginWebViewSessionContext,
 )
 
+internal data class DebugWidgetUrlUpdateResult(
+    val normalizedUrl: String,
+    val clearedPreviousData: Boolean,
+)
+
 internal data class ToolboxPluginDetails(
     val plugin: ToolboxPlugin,
     val manifest: PluginWebViewManifest,
@@ -420,23 +456,23 @@ private suspend fun extractArchiveToPluginDirectory(
     try {
         var extractedCount = 0
         zipIndex.files.values.sortedBy { entry -> entry.path }.forEach { entry ->
-                val normalizedArchivePath = normalizeArchivePath(entry.path)
-                if (normalizedArchivePath.isEmpty()) return@forEach
-                if (!isArchivePathWithinPrefix(normalizedArchivePath, archiveInfo.archivePrefix)) return@forEach
+            val normalizedArchivePath = normalizeArchivePath(entry.path)
+            if (normalizedArchivePath.isEmpty()) return@forEach
+            if (!isArchivePathWithinPrefix(normalizedArchivePath, archiveInfo.archivePrefix)) return@forEach
 
-                val relativeArchivePath = stripArchivePrefix(normalizedArchivePath, archiveInfo.archivePrefix)
-                val relativeInstallPath = normalizeRelativePluginResourcePath(relativeArchivePath)
-                if (relativeInstallPath.isEmpty()) return@forEach
+            val relativeArchivePath = stripArchivePrefix(normalizedArchivePath, archiveInfo.archivePrefix)
+            val relativeInstallPath = normalizeRelativePluginResourcePath(relativeArchivePath)
+            if (relativeInstallPath.isEmpty()) return@forEach
 
-                val targetFile = destinationRoot[relativeInstallPath]
-                if (entry.isDirectory) {
-                    targetFile.mkdirs()
-                } else {
-                    targetFile.parent.mkdirs()
-                    zipRoot[normalizedArchivePath].copyTo(targetFile)
-                    extractedCount++
-                }
+            val targetFile = destinationRoot[relativeInstallPath]
+            if (entry.isDirectory) {
+                targetFile.mkdirs()
+            } else {
+                targetFile.parent.mkdirs()
+                zipRoot[normalizedArchivePath].copyTo(targetFile)
+                extractedCount++
             }
+        }
         LogKit.d("插件文件解压完成: pluginId=${archiveInfo.manifest.id} files=$extractedCount target=$destinationPath")
     } finally {
         runCatching { zipRoot.vfs.close() }
@@ -501,6 +537,14 @@ private fun ToolboxPlugin.toStoredFields(): PluginStoredFields {
         version = version,
         iconRelativePath = iconRelativePath,
     )
+}
+
+private suspend fun clearDebugWidgetRuntimeDataInternal() {
+    PluginPreferencesStoreManager.discard(DEBUG_WIDGET_PLUGIN_ID)
+    val debugWidgetPath = resolveDebugWidgetPluginPath()
+    if (PathUtils.exists(debugWidgetPath)) {
+        PathUtils.deleteDirectory(debugWidgetPath)
+    }
 }
 
 private fun ToolboxPlugin.toSessionContext(
@@ -760,13 +804,13 @@ private suspend fun collectInstalledPluginStaticFiles(
 
     PathUtils.traverse(pluginPath).collect { result ->
         result.getOrNull()?.filterNot { item -> item.isDirectory }?.forEach { item ->
-                val relativePath = toPluginTrackedRelativePath(pluginRoot, item.path) ?: return@forEach
-                val bytes = FileUtils.readFile(item.path).getOrElse { throwable -> throw throwable }
-                files[relativePath] = PluginTrackedFile(
-                    size = item.size.coerceAtLeast(0L),
-                    uniqueValue = sha256Hex(bytes),
-                )
-            }
+            val relativePath = toPluginTrackedRelativePath(pluginRoot, item.path) ?: return@forEach
+            val bytes = FileUtils.readFile(item.path).getOrElse { throwable -> throw throwable }
+            files[relativePath] = PluginTrackedFile(
+                size = item.size.coerceAtLeast(0L),
+                uniqueValue = sha256Hex(bytes),
+            )
+        }
     }
 
     return files.entries.sortedBy { entry -> entry.key }.associateTo(linkedMapOf()) { entry -> entry.toPair() }

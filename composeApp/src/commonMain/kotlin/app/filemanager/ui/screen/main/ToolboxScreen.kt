@@ -29,11 +29,13 @@ import app.filemanager.ui.components.file.FileSelector
 import app.filemanager.ui.components.combinedClickableWithContextClick
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.screen.main.pluginwebview.DEBUG_WIDGET_TITLE
 import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
 import app.filemanager.ui.screen.sync.SyncManageScreen
 import app.filemanager.ui.state.main.ToolboxPluginState
 import app.filemanager.ui.state.main.iconFilePathOrNull
+import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.PathUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -51,7 +53,9 @@ internal class ToolboxScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val pluginState = koinInject<ToolboxPluginState>()
+        val settingsState = koinInject<SettingsState>()
         val plugins by pluginState.plugins.collectAsState()
+        val debugWidgetEnabled by settingsState.debugWidgetEnabled.collectAsState()
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         var showInstallDialog by rememberSaveable { mutableStateOf(false) }
@@ -133,6 +137,22 @@ internal class ToolboxScreen : Screen {
             )
         }
 
+        suspend fun openDebugWidget() {
+            pluginState.buildDebugWidgetLaunchInfo()
+                .onSuccess { info ->
+                    navigator.push(
+                        PluginWebViewScreen(
+                            title = info.title,
+                            url = info.url,
+                            sessionContext = info.sessionContext,
+                        )
+                    )
+                }
+                .onFailure { throwable ->
+                    showMessage(throwable.message ?: "打开开发者模式入口失败")
+                }
+        }
+
         AppScaffold(
             topBar = {
                 TopAppBar(
@@ -175,6 +195,22 @@ internal class ToolboxScreen : Screen {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     ToolboxSectionHeader("插件")
+                }
+
+                if (debugWidgetEnabled) {
+                    item(key = "debug-widget") {
+                        ToolboxDebugWidgetGridItem(
+                            title = DEBUG_WIDGET_TITLE,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.95f),
+                            onClick = {
+                                scope.launch {
+                                    openDebugWidget()
+                                }
+                            },
+                        )
+                    }
                 }
 
                 items(plugins, key = { plugin -> plugin.pluginId }) { plugin ->
@@ -259,6 +295,28 @@ private fun ToolboxStaticGridItem(
         iconContent = {
             Icon(
                 imageVector = item.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(38.dp),
+            )
+        },
+    )
+}
+
+@Composable
+private fun ToolboxDebugWidgetGridItem(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ToolboxGridCard(
+        modifier = modifier,
+        title = title,
+        subtitle = null,
+        onClick = onClick,
+        iconContent = {
+            Icon(
+                imageVector = Icons.Default.Extension,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(38.dp),

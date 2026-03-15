@@ -141,6 +141,12 @@ internal object PluginPreferencesStoreManager {
         return store(sessionContext).clear()
     }
 
+    suspend fun discard(pluginId: String) {
+        storesMutex.withLock {
+            stores.remove(pluginId)
+        }
+    }
+
     private suspend fun store(sessionContext: PluginWebViewSessionContext): PluginPreferencesStore {
         return storesMutex.withLock {
             stores.getOrPut(sessionContext.pluginId) {

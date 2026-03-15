@@ -146,6 +146,7 @@ internal data class PluginWebViewSessionContext(
     val hostPermissions: List<String>,
     val optionalPermissions: List<String>,
     val grantedOptionalPermissions: MutableSet<String>,
+    val allowOpenDetails: Boolean = true,
 ) {
     private val autoGrantedRules = listOfNotNull(
         normalizeLocalPermissionPath(pluginDataPath)?.let { normalized ->
