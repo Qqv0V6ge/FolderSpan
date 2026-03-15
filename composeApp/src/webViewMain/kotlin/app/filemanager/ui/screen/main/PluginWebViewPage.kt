@@ -9,6 +9,7 @@ import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewSessionContext
 import app.filemanager.ui.screen.main.pluginwebview.buildPluginWebViewNetworkGuardScript
 import app.filemanager.ui.screen.main.pluginwebview.resolveInlinePluginHtml
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginNetworkGuardLogJsBridgeHandler
+import app.filemanager.ui.screen.main.pluginwebview.page.PluginDeviceJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginFileJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginPathJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginPreferencesJsBridgeHandler
@@ -181,6 +182,7 @@ private fun PluginWebViewSession(
             listOf(
                 PluginNetworkGuardLogJsBridgeHandler(),
                 PluginRuntimeLogJsBridgeHandler(),
+                PluginDeviceJsBridgeHandler(scope),
                 PluginPathJsBridgeHandler(scope, sessionContext),
                 PluginFileJsBridgeHandler(scope, sessionContext),
                 PluginPreferencesJsBridgeHandler(scope, sessionContext),

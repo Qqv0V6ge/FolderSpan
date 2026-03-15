@@ -1,6 +1,6 @@
 # WebView 文件桥接 ProtoBuf 调用说明
 
-本文档说明 `PluginWebViewPage` 注入的 `window.fileManager` API。页面侧调用 `window.fileManager.path`、`window.fileManager.file`、`window.fileManager.theme` 与 `window.fileManager.preferences` 时，业务协议统一使用 ProtoBuf，不再使用 JSON 作为桥接请求/响应格式。
+本文档说明 `PluginWebViewPage` 注入的 `window.fileManager` API。页面侧调用 `window.fileManager.device`、`window.fileManager.path`、`window.fileManager.file`、`window.fileManager.theme` 与 `window.fileManager.preferences` 时，业务协议统一使用 ProtoBuf，不再使用 JSON 作为桥接请求/响应格式。
 
 ## 概览
 
@@ -8,6 +8,7 @@
 
 - `window.kmpJsBridge`：ComposeNativeWebview 原始桥接对象
 - `window.fileManager`：本项目封装后的桥接入口
+- `window.fileManager.device`：设备信息读取封装
 - `window.fileManager.path`：`PathUtils` 的 ProtoBuf 调用封装
 - `window.fileManager.file`：`FileUtils` 的 ProtoBuf 调用封装
 - `window.fileManager.theme`：主题信息读取封装
@@ -53,6 +54,9 @@ const text = await window.fileManager.file.readFileText(appPath + '/demo.txt');
 
 ### 按命名空间接口
 
+- `window.fileManager.device.createRequest(action, params): Uint8Array`
+- `window.fileManager.device.call(packet): Promise<Uint8Array>`
+- `window.fileManager.device.decodeResponse(packet): PluginBridgeResponse`
 - `window.fileManager.path.createRequest(action, params): Uint8Array`
 - `window.fileManager.path.call(packet): Promise<Uint8Array>`
 - `window.fileManager.path.decodeResponse(packet): PluginBridgeResponse`
@@ -114,6 +118,8 @@ console.log(response.stringValue);
 - `10 pathInfoList: PathInfo[]`
 - `11 stringList: string[]`
 - `12 flowItems: PluginBridgeFlowItem[]`
+- `13 colorScheme: SerializableColorScheme`
+- `14 socketDevice: PluginBridgeSocketDevice`
 
 ### `PluginBridgeFlowItem`
 
@@ -122,6 +128,32 @@ console.log(response.stringValue);
 - `3 fileSimpleInfoList: FileSimpleInfo[]`
 - `4 chunkIndex: uint64`
 - `5 chunkBytes: bytes`
+
+### `PluginBridgeSocketDevice`
+
+- `1 id: string`
+- `2 name: string`
+- `3 pathSeparator: string`
+- `4 host: string`
+- `5 port: uint64/int32`
+- `6 type: string`
+- `7 connectType: string`
+
+## `window.fileManager.device`
+
+### 设备方法
+
+- `getPlatformType(): Promise<'Android' | 'IOS' | 'JVM' | 'JS'>`
+- `getSocketDevice(): Promise<{ id: string, name: string, pathSeparator: string, host: string, port: number, type: string, connectType: string }>`
+
+示例：
+
+```js
+const platformType = await window.fileManager.device.getPlatformType();
+const selfDevice = await window.fileManager.device.getSocketDevice();
+
+console.log(platformType, selfDevice.name, selfDevice.host, selfDevice.port);
+```
 
 ## `window.fileManager.path`
 

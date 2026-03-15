@@ -62,6 +62,7 @@ class PluginWebViewBridgeCodecTest {
             bytesValue = byteArrayOf(7, 8, 9),
             stringList = listOf("a", "b"),
             colorScheme = sampleColorScheme(),
+            socketDevice = sampleSocketDevice(),
             flowItems = listOf(
                 PluginBridgeFlowItem(
                     success = true,
@@ -79,6 +80,7 @@ class PluginWebViewBridgeCodecTest {
         assertEquals(response.longValue, decoded.longValue)
         assertEquals(response.stringList, decoded.stringList)
         assertEquals(response.colorScheme, decoded.colorScheme)
+        assertEquals(response.socketDevice, decoded.socketDevice)
         assertContentEquals(response.bytesValue, decoded.bytesValue)
         assertEquals(response.flowItems.single().success, decoded.flowItems.single().success)
         assertEquals(response.flowItems.single().chunkIndex, decoded.flowItems.single().chunkIndex)
@@ -171,6 +173,18 @@ class PluginWebViewBridgeCodecTest {
             surfaceContainer = 0xFF000021,
             surfaceContainerHigh = 0xFF000022,
             surfaceContainerHighest = 0xFF000023,
+        )
+    }
+
+    private fun sampleSocketDevice(): PluginBridgeSocketDevice {
+        return PluginBridgeSocketDevice(
+            id = "device-1",
+            name = "Desktop",
+            pathSeparator = "/",
+            host = "127.0.0.1",
+            port = 12040,
+            type = "JVM",
+            connectType = "Connect",
         )
     }
 }

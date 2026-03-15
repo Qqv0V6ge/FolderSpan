@@ -4,6 +4,7 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.service.data.SerializableColorScheme
+import app.filemanager.service.data.SocketDevice
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -89,6 +90,9 @@ internal fun flowItemsResponse(value: List<PluginBridgeFlowItem>): PluginBridgeR
 internal fun colorSchemeResponse(value: SerializableColorScheme): PluginBridgeResponse =
     PluginBridgeResponse(success = true, colorScheme = value)
 
+internal fun socketDeviceResponse(value: SocketDevice): PluginBridgeResponse =
+    PluginBridgeResponse(success = true, socketDevice = value.toBridgeSocketDevice())
+
 internal fun errorResponse(message: String): PluginBridgeResponse =
     PluginBridgeResponse(success = false, error = message)
 
@@ -117,6 +121,17 @@ internal fun ByteArray.toBase64(): String = Base64.encode(this)
 internal fun String.fromBase64(): ByteArray = Base64.decode(this)
 
 internal fun Throwable.readableMessage(): String = message?.takeIf { it.isNotBlank() } ?: this::class.simpleName.orEmpty()
+
+internal fun SocketDevice.toBridgeSocketDevice(): PluginBridgeSocketDevice =
+    PluginBridgeSocketDevice(
+        id = id,
+        name = name,
+        pathSeparator = pathSeparator,
+        host = host,
+        port = port,
+        type = type.name,
+        connectType = connectType.name,
+    )
 
 internal fun PluginBridgeRequest.requirePath(): String =
     path?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("缺少参数: path")

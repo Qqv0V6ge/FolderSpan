@@ -69,6 +69,8 @@ class PluginWebViewNetworkGuardScriptTest {
     fun bridgeScriptExposesPluginManagedPathApis() {
         val script = buildPluginWebViewBridgeInjectionScript()
 
+        assertTrue(script.contains("device.getPlatformType"))
+        assertTrue(script.contains("device.getSocketDevice"))
         assertTrue(script.contains("path.getPluginDataPath"))
         assertTrue(script.contains("path.getPluginCachePath"))
         assertTrue(script.contains("preferences.getString"))

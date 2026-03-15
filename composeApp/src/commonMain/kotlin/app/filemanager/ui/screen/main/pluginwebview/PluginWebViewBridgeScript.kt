@@ -7,6 +7,7 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
         (function () {
             var BRIDGE_NAME = '$PLUGIN_DEFAULT_BRIDGE_NAME';
             var BRIDGE_PACKET_PREFIX = '$PLUGIN_BRIDGE_ENVELOPE_PREFIX';
+            var DEVICE_HANDLER = '${PluginWebViewBridge.PLUGIN_DEVICE_HANDLER}';
             var PATH_HANDLER = '${PluginWebViewBridge.PLUGIN_PATH_UTILS_HANDLER}';
             var FILE_HANDLER = '${PluginWebViewBridge.PLUGIN_FILE_UTILS_HANDLER}';
             var THEME_HANDLER = '${PluginWebViewBridge.PLUGIN_THEME_HANDLER}';
@@ -476,6 +477,42 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                 return result;
             }
 
+            function decodeSocketDevice(reader) {
+                var result = {};
+                while (!reader.eof()) {
+                    var tag = reader.readVarint();
+                    var fieldNumber = Math.floor(tag / 8);
+                    var wireType = tag % 8;
+                    switch (fieldNumber) {
+                        case 1:
+                            result.id = reader.readString();
+                            break;
+                        case 2:
+                            result.name = reader.readString();
+                            break;
+                        case 3:
+                            result.pathSeparator = reader.readString();
+                            break;
+                        case 4:
+                            result.host = reader.readString();
+                            break;
+                        case 5:
+                            result.port = reader.readVarint();
+                            break;
+                        case 6:
+                            result.type = reader.readString();
+                            break;
+                        case 7:
+                            result.connectType = reader.readString();
+                            break;
+                        default:
+                            reader.skip(wireType);
+                            break;
+                    }
+                }
+                return result;
+            }
+
             function decodeColorScheme(reader) {
                 var result = {};
                 while (!reader.eof()) {
@@ -583,6 +620,9 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                         case 13:
                             result.colorScheme = readNestedMessage(reader, decodeColorScheme);
                             break;
+                        case 14:
+                            result.socketDevice = readNestedMessage(reader, decodeSocketDevice);
+                            break;
                         default:
                             reader.skip(wireType);
                             break;
@@ -675,6 +715,13 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                 return response.colorScheme;
             }
 
+            function requireSocketDevice(response, fieldName) {
+                if (!response.socketDevice || typeof response.socketDevice.id !== 'string') {
+                    throw new Error((fieldName || '响应') + ' 缺少 socketDevice');
+                }
+                return response.socketDevice;
+            }
+
             function mapTraverseItems(flowItems) {
                 return (flowItems || []).map(function (item) {
                     if (item.success) {
@@ -730,6 +777,18 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                     }
                 };
             }
+
+            var device = createNamespace(DEVICE_HANDLER);
+            device.getPlatformType = function () {
+                return this.invoke('getPlatformType').then(function (response) {
+                    return requireString(response, 'getPlatformType');
+                });
+            };
+            device.getSocketDevice = function () {
+                return this.invoke('getSocketDevice').then(function (response) {
+                    return requireSocketDevice(response, 'getSocketDevice');
+                });
+            };
 
             var path = createNamespace(PATH_HANDLER);
             path.getFileAndFolder = function (path) {
@@ -1035,6 +1094,7 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                 createRequestPacket: createRequestPacket,
                 bytesToBase64: bytesToBase64,
                 base64ToBytes: base64ToBytes,
+                device: device,
                 path: path,
                 file: file,
                 theme: theme,

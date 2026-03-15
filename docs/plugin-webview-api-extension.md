@@ -25,11 +25,13 @@
 - 请求/响应模型：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginWebViewBridgeModels.kt`
 - ProtoBuf 包络与编解码：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginWebViewBridgeCodec.kt`
 - 浏览器脚本注入：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginWebViewBridgeScript.kt`
+- 设备 API 映射：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginDeviceWebViewBridgeHandler.kt`
 - 路径 API 映射：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginPathWebViewBridgeHandler.kt`
 - 文件 API 映射：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginFileWebViewBridgeHandler.kt`
 - 主题 API 映射：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginThemeWebViewBridgeHandler.kt`
 - Preferences API 映射：`composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginPreferencesWebViewBridgeHandler.kt`
 - WebView 注册 handler：`composeApp/src/webViewMain/kotlin/app/filemanager/ui/screen/main/PluginWebViewPage.kt`
+- 设备 handler 适配：`composeApp/src/webViewMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/page/PluginDeviceJsBridgeHandler.kt`
 - 路径 handler 适配：`composeApp/src/webViewMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/page/PluginPathJsBridgeHandler.kt`
 - 文件 handler 适配：`composeApp/src/webViewMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/page/PluginFileJsBridgeHandler.kt`
 - 主题 handler 适配：`composeApp/src/webViewMain/kotlin/app/filemanager/ui/screen/main/pluginwebview/page/PluginThemeJsBridgeHandler.kt`
