@@ -19,7 +19,6 @@ enum class FileProtocol(type: String) {
     Local("Local"),
     Device("Device"),
     Share("Share"),
-    SystemShare("SystemShare"),
     Network("Network")
 }
 
@@ -38,7 +37,7 @@ fun FileProtocol.toIcon() {
             Spacer(Modifier.width(4.dp))
         }
 
-        FileProtocol.Share, FileProtocol.SystemShare -> {
+        FileProtocol.Share -> {
             Icon(
                 Icons.Default.Share,
                 null,

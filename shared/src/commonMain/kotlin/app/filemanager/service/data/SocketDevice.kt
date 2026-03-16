@@ -3,6 +3,7 @@ package app.filemanager.service.data
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.client.HttpShareRouteClientManager
@@ -55,6 +56,7 @@ data class SocketDevice(
             id = id,
             name = name,
             pathSeparator = pathSeparator,
+            protocol = ShareProtocol.Remote,
             type = type,
             clientManager = client,
         )

@@ -17,12 +17,7 @@ import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.service.data.*
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.NotificationState
-import app.filemanager.ui.state.main.NotificationType
-import app.filemanager.ui.state.main.Task
-import app.filemanager.ui.state.main.TaskState
-import app.filemanager.ui.state.main.TaskType
+import app.filemanager.ui.state.main.*
 import app.filemanager.utils.*
 import io.ktor.client.*
 import io.ktor.client.call.*
@@ -153,7 +148,7 @@ class HttpShareRouteClientManager : KoinComponent {
             }
             tempClient.close()
 
-            val (connectType, t) = connectResponse.getOrElse { item ->  throw item }
+            val (connectType, t) = connectResponse.getOrElse { item -> throw item }
             token =
                 if (connectType == DeviceConnectType.APPROVED || connectType == DeviceConnectType.AUTO_CONNECT) t else ""
             LogKit.d("共享连接结果: type=$connectType, tokenLen=${token.length}")
@@ -346,7 +341,7 @@ class HttpShareRouteClientManager : KoinComponent {
         val message = if (success) {
             "来自 $deviceName 的文件已保存到: $savePath"
         } else {
-            val reason = errorMessage?.takeIf { item ->  item.isNotBlank() } ?: "保存失败"
+            val reason = errorMessage?.takeIf { item -> item.isNotBlank() } ?: "保存失败"
             "来自 $deviceName 的文件保存失败: $reason\n保存路径: $savePath"
         }
         val bundle = RequestNotificationFactory.buildCustomNotification(
@@ -376,7 +371,7 @@ class HttpShareRouteClientManager : KoinComponent {
         val message = if (success) {
             "已连接到 $deviceName 的共享内容。"
         } else {
-            val reason = errorMessage?.takeIf { item ->  item.isNotBlank() } ?: "连接失败"
+            val reason = errorMessage?.takeIf { item -> item.isNotBlank() } ?: "连接失败"
             "无法连接到 $deviceName: $reason"
         }
         val bundle = RequestNotificationFactory.buildCustomNotification(
@@ -463,43 +458,41 @@ class HttpShareRouteClientManager : KoinComponent {
     ) {
         val reply = requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("共享列表请求（客户端）: path=$path")
-            val response = httpClient.post("/api/share/list") {
-                setBody(CryptoProtoBuf.encode(ListRequest(path)))
-            }
-            if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("共享列表失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
-            }
-
-            val body = response.body<ByteArray>()
-            val result =
-                CryptoProtoBuf.decode<SerializableResult<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>>(
-                    body
-                )
-                    .toResult()
-
-            if (result.isFailure) {
-                    return@trackResult Result.failure(result.exceptionOrNull()!!)
-            }
-
-            val fileSimpleInfos = mutableListOf<FileSimpleInfo>()
-            result.getOrDefault(mapOf()).forEach { (protocol, fileInfos) ->
-                val resolvedProtocol =
-                    if (protocol.first == FileProtocol.SystemShare) FileProtocol.Share else protocol.first
-                for (info in fileInfos) {
-                    fileSimpleInfos.add(info.apply {
-                        this.protocol = resolvedProtocol
-                        this.protocolId = protocol.second
-                        this.path = path + this.path
-                    })
+                LogKit.i("共享列表请求（客户端）: path=$path")
+                val response = httpClient.post("/api/share/list") {
+                    setBody(CryptoProtoBuf.encode(ListRequest(path)))
                 }
-            }
-            LogKit.d("共享列表成功: count=${fileSimpleInfos.size}")
+                if (!response.status.isSuccess()) {
+                    val text = response.bodyAsText()
+                    LogKit.w("共享列表失败: HTTP ${response.status.value} $text")
+                    throw Exception(text)
+                }
+
+                val body = response.body<ByteArray>()
+                val result =
+                    CryptoProtoBuf.decode<SerializableResult<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>>(
+                        body
+                    )
+                        .toResult()
+
+                if (result.isFailure) {
+                    return@trackResult Result.failure(result.exceptionOrNull()!!)
+                }
+
+                val fileSimpleInfos = mutableListOf<FileSimpleInfo>()
+                result.getOrDefault(mapOf()).forEach { (protocol, fileInfos) ->
+                    for (info in fileInfos) {
+                        fileSimpleInfos.add(info.apply {
+                            this.protocol = protocol.first
+                            this.protocolId = protocol.second
+                            this.path = path + this.path
+                        })
+                    }
+                }
+                LogKit.d("共享列表成功: count=${fileSimpleInfos.size}")
                 Result.success(fileSimpleInfos)
             } catch (e: Exception) {
-            LogKit.e("共享列表异常: ${e.message}", e)
+                LogKit.e("共享列表异常: ${e.message}", e)
                 Result.failure(e)
             }
         }
@@ -565,11 +558,9 @@ class HttpShareRouteClientManager : KoinComponent {
                                 )
                                 val list = mutableListOf<FileSimpleInfo>()
                                 map.forEach { (protocol, fileInfos) ->
-                                    val resolvedProtocol =
-                                        if (protocol.first == FileProtocol.SystemShare) FileProtocol.Share else protocol.first
                                     for (info in fileInfos) {
                                         list.add(info.apply {
-                                            this.protocol = resolvedProtocol
+                                            this.protocol = protocol.first
                                             this.protocolId = protocol.second
                                             this.path = path + this.path
                                         })
@@ -618,30 +609,30 @@ class HttpShareRouteClientManager : KoinComponent {
     ): Result<ByteArray> {
         return requestRegistry.trackResult(requestId, batchId) {
             try {
-            val response = httpClient.post("/api/share/read-bytes") {
-                setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
-            }
-            if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("共享读取范围失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
-            }
-            val bytes = response.body<ByteArray>()
-            val data: ByteArray = CryptoProtoBuf.decode(bytes)
-            val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
-            if (expectedSize > HttpRouteClientManager.MAX_LENGTH.toLong()) {
-                throw Exception("共享读取范围超过单块限制: ${HttpRouteClientManager.MAX_LENGTH}")
-            }
-            if (data.size != expectedSize.toInt()) {
-                throw Exception(
-                    "共享读取分片长度不匹配: expect=$expectedSize, actual=${data.size}, path=$path, range=$startOffset-$endOffset"
-                )
-            }
-            Result.success(data)
+                val response = httpClient.post("/api/share/read-bytes") {
+                    setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
+                }
+                if (!response.status.isSuccess()) {
+                    val text = response.bodyAsText()
+                    LogKit.w("共享读取范围失败: HTTP ${response.status.value} $text")
+                    throw Exception(text)
+                }
+                val bytes = response.body<ByteArray>()
+                val data: ByteArray = CryptoProtoBuf.decode(bytes)
+                val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
+                if (expectedSize > HttpRouteClientManager.MAX_LENGTH.toLong()) {
+                    throw Exception("共享读取范围超过单块限制: ${HttpRouteClientManager.MAX_LENGTH}")
+                }
+                if (data.size != expectedSize.toInt()) {
+                    throw Exception(
+                        "共享读取分片长度不匹配: expect=$expectedSize, actual=${data.size}, path=$path, range=$startOffset-$endOffset"
+                    )
+                }
+                Result.success(data)
             } catch (e: Exception) {
-            LogKit.e("共享读取范围异常: ${e.message}", e)
-            Result.failure(e)
-        }
+                LogKit.e("共享读取范围异常: ${e.message}", e)
+                Result.failure(e)
+            }
         }
     }
 
@@ -666,212 +657,212 @@ class HttpShareRouteClientManager : KoinComponent {
         destFileSimpleInfo: FileSimpleInfo
     ): Result<Boolean> {
         try {
-        LogKit.d("共享复制: $srcFileSimpleInfo -> $destFileSimpleInfo")
-        taskState.putValue(task, "path", destFileSimpleInfo.path)
-        taskState.putValue(task, "progressCur", "0")
+            LogKit.d("共享复制: $srcFileSimpleInfo -> $destFileSimpleInfo")
+            taskState.putValue(task, "path", destFileSimpleInfo.path)
+            taskState.putValue(task, "progressCur", "0")
 
-        val cancellation = CancellationException("任务已取消")
-        suspend fun ensureActive() {
-            if (!taskState.awaitIfPaused(task.key)) {
-                throw cancellation
+            val cancellation = CancellationException("任务已取消")
+            suspend fun ensureActive() {
+                if (!taskState.awaitIfPaused(task.key)) {
+                    throw cancellation
+                }
+                if (taskState.isTaskCancelled(task.key)) {
+                    throw cancellation
+                }
             }
-            if (taskState.isTaskCancelled(task.key)) {
-                throw cancellation
-            }
-        }
 
-        suspend fun recordHistory(success: Boolean, message: String = "") {
-            database.shareHistoryQueries.insert(
-                fileName = srcFileSimpleInfo.name,
-                filePath = srcFileSimpleInfo.path,
-                fileSize = srcFileSimpleInfo.size,
-                isDirectory = srcFileSimpleInfo.isDirectory,
-                sourceDeviceId = srcFileSimpleInfo.protocolId,
-                targetDeviceId = "",
-                isOutgoing = false,
-                status = if (success) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
-                errorMessage = message,
-                savePath = destFileSimpleInfo.path
-            ).awaitDatabaseReady()
-        }
-
-        // 单文件场景
-        if (!srcFileSimpleInfo.isDirectory) {
-            val chunkCount = srcFileSimpleInfo.getChunkCount(HttpRouteClientManager.MAX_LENGTH)
-            val totalChunks = if (chunkCount > 0) chunkCount else 1
-            taskState.putValue(task, "progressMax", totalChunks.toString())
-            ensureActive()
-            val result = writeBytes(
-                task,
-                srcFileSimpleInfo,
-                destFileSimpleInfo,
-                FileSimpleInfo.nullFileSimpleInfo().copy(
-                    name = srcFileSimpleInfo.name,
-                    description = srcFileSimpleInfo.description,
+            suspend fun recordHistory(success: Boolean, message: String = "") {
+                database.shareHistoryQueries.insert(
+                    fileName = srcFileSimpleInfo.name,
+                    filePath = srcFileSimpleInfo.path,
+                    fileSize = srcFileSimpleInfo.size,
                     isDirectory = srcFileSimpleInfo.isDirectory,
-                    isHidden = srcFileSimpleInfo.isHidden,
-                    mineType = srcFileSimpleInfo.mineType,
-                    size = srcFileSimpleInfo.size,
-                    createdDate = srcFileSimpleInfo.createdDate,
-                    updatedDate = srcFileSimpleInfo.updatedDate,
-                ),
-            ) { current, _ ->
-                taskState.putValue(task, "progressCur", current.toString())
+                    sourceDeviceId = srcFileSimpleInfo.protocolId,
+                    targetDeviceId = "",
+                    isOutgoing = false,
+                    status = if (success) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
+                    errorMessage = message,
+                    savePath = destFileSimpleInfo.path
+                ).awaitDatabaseReady()
             }
 
-            val success = result.isSuccess && result.getOrDefault(false)
-            val message = result.exceptionOrNull()?.message.orEmpty()
-            if (success) {
-                taskState.removeResult(task, destFileSimpleInfo.path)
-            } else {
-                taskState.putResult(task, destFileSimpleInfo.path, message.ifEmpty { "复制失败" })
-            }
-            recordHistory(success, message)
-            return result
-        }
+            // 单文件场景
+            if (!srcFileSimpleInfo.isDirectory) {
+                val chunkCount = srcFileSimpleInfo.getChunkCount(HttpRouteClientManager.MAX_LENGTH)
+                val totalChunks = if (chunkCount > 0) chunkCount else 1
+                taskState.putValue(task, "progressMax", totalChunks.toString())
+                ensureActive()
+                val result = writeBytes(
+                    task,
+                    srcFileSimpleInfo,
+                    destFileSimpleInfo,
+                    FileSimpleInfo.nullFileSimpleInfo().copy(
+                        name = srcFileSimpleInfo.name,
+                        description = srcFileSimpleInfo.description,
+                        isDirectory = srcFileSimpleInfo.isDirectory,
+                        isHidden = srcFileSimpleInfo.isHidden,
+                        mineType = srcFileSimpleInfo.mineType,
+                        size = srcFileSimpleInfo.size,
+                        createdDate = srcFileSimpleInfo.createdDate,
+                        updatedDate = srcFileSimpleInfo.updatedDate,
+                    ),
+                ) { current, _ ->
+                    taskState.putValue(task, "progressCur", current.toString())
+                }
 
-        // 空文件夹单独处理
-        if (srcFileSimpleInfo.size == 0L) {
-            taskState.putValue(task, "progressMax", "1")
-            ensureActive()
-            val result = FileUtils.createFolder(destFileSimpleInfo.path)
-            taskState.putValue(task, "progressCur", "1")
-            result.onSuccess { created ->
-                if (created) {
+                val success = result.isSuccess && result.getOrDefault(false)
+                val message = result.exceptionOrNull()?.message.orEmpty()
+                if (success) {
                     taskState.removeResult(task, destFileSimpleInfo.path)
                 } else {
-                    taskState.putResult(task, destFileSimpleInfo.path, "创建失败")
+                    taskState.putResult(task, destFileSimpleInfo.path, message.ifEmpty { "复制失败" })
                 }
-            }.onFailure { failure ->
-                taskState.putResult(task, destFileSimpleInfo.path, failure.message.orEmpty())
+                recordHistory(success, message)
+                return result
             }
-            val success = result.isSuccess && result.getOrDefault(false)
-            recordHistory(success, result.exceptionOrNull()?.message.orEmpty())
-            return result
-        }
 
-        val entries = mutableListOf<FileSimpleInfo>()
-        taskState.putResult(task, "", "正在获取需要复制的数据")
-        traversePath(srcFileSimpleInfo.path).collect { result ->
-            ensureActive()
-            if (result.isSuccess) {
-                entries.addAll(result.getOrDefault(emptyList()).map { item ->
-                    item.path = item.path.replaceFirst(srcFileSimpleInfo.path, "")
-                    item
-                })
-            } else {
-                LogKit.w("共享遍历失败: ${result.exceptionOrNull()?.message}")
-            }
-            taskState.putValue(task, "progressMax", entries.size.toString())
-        }
-        taskState.removeResult(task, "")
-
-        ensureActive()
-        if (entries.isEmpty()) {
-            taskState.putValue(task, "progressMax", "1")
-            taskState.putValue(task, "progressCur", "1")
-            taskState.removeResult(task, destFileSimpleInfo.path)
-            recordHistory(true)
-            return Result.success(true)
-        }
-
-        val totalCount = entries.size
-        taskState.putValue(task, "progressMax", totalCount.toString())
-
-        val progressMutex = Mutex()
-        var processed = 0
-        var successCount = 0
-        var failureCount = 0
-        var firstError: String? = null
-
-        suspend fun updateProgress(success: Boolean, path: String, message: String = "") {
-            progressMutex.withLock {
-                processed++
-                if (success) {
-                    successCount++
-                    if (message.isNotEmpty()) {
-                        taskState.putResult(task, path, message)
+            // 空文件夹单独处理
+            if (srcFileSimpleInfo.size == 0L) {
+                taskState.putValue(task, "progressMax", "1")
+                ensureActive()
+                val result = FileUtils.createFolder(destFileSimpleInfo.path)
+                taskState.putValue(task, "progressCur", "1")
+                result.onSuccess { created ->
+                    if (created) {
+                        taskState.removeResult(task, destFileSimpleInfo.path)
                     } else {
-                        taskState.removeResult(task, path)
+                        taskState.putResult(task, destFileSimpleInfo.path, "创建失败")
                     }
-                } else {
-                    failureCount++
-                    val errorText = message.ifEmpty { "复制失败" }
-                    taskState.putResult(task, path, errorText)
-                    if (firstError == null) {
-                        firstError = errorText
-                    }
+                }.onFailure { failure ->
+                    taskState.putResult(task, destFileSimpleInfo.path, failure.message.orEmpty())
                 }
-                taskState.putValue(task, "progressCur", processed.toString())
+                val success = result.isSuccess && result.getOrDefault(false)
+                recordHistory(success, result.exceptionOrNull()?.message.orEmpty())
+                return result
             }
-        }
 
-        val rootResult = FileUtils.createFolder(destFileSimpleInfo.path)
-        if (rootResult.isFailure) {
-            val message = rootResult.exceptionOrNull()?.message.orEmpty()
-            taskState.putResult(task, destFileSimpleInfo.path, message.ifEmpty { "文件夹创建失败" })
-            recordHistory(false, message)
-            return Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
-        }
-
-        val grouped = entries.sortedWith(
-            compareBy<FileSimpleInfo> { item ->  !item.isDirectory }
-                .thenBy { item ->  item.path.pathLevel() }
-        ).groupBy { item ->  item.isDirectory }
-
-        grouped[true]?.let { dirInfos ->
-            ensureActive()
-            taskState.putResult(task, "", "正在创建文件夹中...")
-            for (destPath in dirInfos.map { item ->
+            val entries = mutableListOf<FileSimpleInfo>()
+            taskState.putResult(task, "", "正在获取需要复制的数据")
+            traversePath(srcFileSimpleInfo.path).collect { result ->
                 ensureActive()
-                val path = srcFileSimpleInfo.path.replaceFirst(
-                    srcFileSimpleInfo.path,
-                    destFileSimpleInfo.path
-                ) + item.path
-                path
-            }) {
-                ensureActive()
-                val result = FileUtils.createFolder(destPath)
-                result.fold(
-                    onSuccess = { created ->
-                        updateProgress(created, destPath, if (created) "" else "创建失败")
-                    },
-                    onFailure = { failure ->
-                        updateProgress(false, destPath, failure.message.orEmpty())
-                    }
-                )
+                if (result.isSuccess) {
+                    entries.addAll(result.getOrDefault(emptyList()).map { item ->
+                        item.path = item.path.replaceFirst(srcFileSimpleInfo.path, "")
+                        item
+                    })
+                } else {
+                    LogKit.w("共享遍历失败: ${result.exceptionOrNull()?.message}")
+                }
+                taskState.putValue(task, "progressMax", entries.size.toString())
             }
             taskState.removeResult(task, "")
-        }
 
-        grouped[false]?.let { fileInfos ->
             ensureActive()
-            val semaphore = Semaphore(min(16, fileInfos.size.coerceAtLeast(1)))
-            coroutineScope {
-                fileInfos.map { file ->
-                    async(Dispatchers.Default) {
-                        ensureActive()
-                        semaphore.withPermit {
-                            ensureActive()
-                            val destPath = destFileSimpleInfo.path + file.path
-                            val result = writeBytes(task, srcFileSimpleInfo, destFileSimpleInfo, file)
-                            val success = result.isSuccess && result.getOrDefault(false)
-                            val message = result.exceptionOrNull()?.message.orEmpty()
-                            updateProgress(success, destPath, message)
-                            success
+            if (entries.isEmpty()) {
+                taskState.putValue(task, "progressMax", "1")
+                taskState.putValue(task, "progressCur", "1")
+                taskState.removeResult(task, destFileSimpleInfo.path)
+                recordHistory(true)
+                return Result.success(true)
+            }
+
+            val totalCount = entries.size
+            taskState.putValue(task, "progressMax", totalCount.toString())
+
+            val progressMutex = Mutex()
+            var processed = 0
+            var successCount = 0
+            var failureCount = 0
+            var firstError: String? = null
+
+            suspend fun updateProgress(success: Boolean, path: String, message: String = "") {
+                progressMutex.withLock {
+                    processed++
+                    if (success) {
+                        successCount++
+                        if (message.isNotEmpty()) {
+                            taskState.putResult(task, path, message)
+                        } else {
+                            taskState.removeResult(task, path)
+                        }
+                    } else {
+                        failureCount++
+                        val errorText = message.ifEmpty { "复制失败" }
+                        taskState.putResult(task, path, errorText)
+                        if (firstError == null) {
+                            firstError = errorText
                         }
                     }
-                }.awaitAll()
+                    taskState.putValue(task, "progressCur", processed.toString())
+                }
             }
-        }
 
-        val resultValue = successCount + failureCount == totalCount
-        val historySuccess = failureCount == 0 && successCount == totalCount
-        if (historySuccess) {
-            taskState.removeResult(task, destFileSimpleInfo.path)
-        }
-        recordHistory(historySuccess, firstError.orEmpty())
-        return Result.success(resultValue)
+            val rootResult = FileUtils.createFolder(destFileSimpleInfo.path)
+            if (rootResult.isFailure) {
+                val message = rootResult.exceptionOrNull()?.message.orEmpty()
+                taskState.putResult(task, destFileSimpleInfo.path, message.ifEmpty { "文件夹创建失败" })
+                recordHistory(false, message)
+                return Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
+            }
+
+            val grouped = entries.sortedWith(
+                compareBy<FileSimpleInfo> { item -> !item.isDirectory }
+                    .thenBy { item -> item.path.pathLevel() }
+            ).groupBy { item -> item.isDirectory }
+
+            grouped[true]?.let { dirInfos ->
+                ensureActive()
+                taskState.putResult(task, "", "正在创建文件夹中...")
+                for (destPath in dirInfos.map { item ->
+                    ensureActive()
+                    val path = srcFileSimpleInfo.path.replaceFirst(
+                        srcFileSimpleInfo.path,
+                        destFileSimpleInfo.path
+                    ) + item.path
+                    path
+                }) {
+                    ensureActive()
+                    val result = FileUtils.createFolder(destPath)
+                    result.fold(
+                        onSuccess = { created ->
+                            updateProgress(created, destPath, if (created) "" else "创建失败")
+                        },
+                        onFailure = { failure ->
+                            updateProgress(false, destPath, failure.message.orEmpty())
+                        }
+                    )
+                }
+                taskState.removeResult(task, "")
+            }
+
+            grouped[false]?.let { fileInfos ->
+                ensureActive()
+                val semaphore = Semaphore(min(16, fileInfos.size.coerceAtLeast(1)))
+                coroutineScope {
+                    fileInfos.map { file ->
+                        async(Dispatchers.Default) {
+                            ensureActive()
+                            semaphore.withPermit {
+                                ensureActive()
+                                val destPath = destFileSimpleInfo.path + file.path
+                                val result = writeBytes(task, srcFileSimpleInfo, destFileSimpleInfo, file)
+                                val success = result.isSuccess && result.getOrDefault(false)
+                                val message = result.exceptionOrNull()?.message.orEmpty()
+                                updateProgress(success, destPath, message)
+                                success
+                            }
+                        }
+                    }.awaitAll()
+                }
+            }
+
+            val resultValue = successCount + failureCount == totalCount
+            val historySuccess = failureCount == 0 && successCount == totalCount
+            if (historySuccess) {
+                taskState.removeResult(task, destFileSimpleInfo.path)
+            }
+            recordHistory(historySuccess, firstError.orEmpty())
+            return Result.success(resultValue)
         } catch (e: CancellationException) {
             return Result.failure(e)
         }
@@ -898,118 +889,118 @@ class HttpShareRouteClientManager : KoinComponent {
         onProgress: ((current: Int, total: Int) -> Unit)? = null
     ): Result<Boolean> {
         try {
-        val srcPath = srcFileSimpleInfo.path + fileSimpleInfo.path
-        val destPath = destFileSimpleInfo.path + fileSimpleInfo.path
+            val srcPath = srcFileSimpleInfo.path + fileSimpleInfo.path
+            val destPath = destFileSimpleInfo.path + fileSimpleInfo.path
 
-        taskState.putValue(task, "path", destPath)
+            taskState.putValue(task, "path", destPath)
 
-        val cancellation = CancellationException("任务已取消")
-        suspend fun ensureActive() {
-            if (!taskState.awaitIfPaused(task.key)) {
-                throw cancellation
-            }
-            if (taskState.isTaskCancelled(task.key)) {
-                throw cancellation
-            }
-        }
-
-        if (fileSimpleInfo.size == 0L) {
-            ensureActive()
-            val result = FileUtils.createFile(destPath)
-            result.onSuccess { created ->
-                if (created) {
-                    taskState.removeResult(task, destPath)
-                } else {
-                    taskState.putResult(task, destPath, "创建失败")
+            val cancellation = CancellationException("任务已取消")
+            suspend fun ensureActive() {
+                if (!taskState.awaitIfPaused(task.key)) {
+                    throw cancellation
                 }
+                if (taskState.isTaskCancelled(task.key)) {
+                    throw cancellation
+                }
+            }
+
+            if (fileSimpleInfo.size == 0L) {
+                ensureActive()
+                val result = FileUtils.createFile(destPath)
+                result.onSuccess { created ->
+                    if (created) {
+                        taskState.removeResult(task, destPath)
+                    } else {
+                        taskState.putResult(task, destPath, "创建失败")
+                    }
+                    onProgress?.invoke(1, 1)
+                }.onFailure { failure ->
+                    taskState.putResult(task, destPath, failure.message.orEmpty())
+                }
+                return result
+            }
+
+            val chunkCount = fileSimpleInfo.getChunkCount(HttpRouteClientManager.MAX_LENGTH)
+            if (chunkCount <= 0) {
+                ensureActive()
                 onProgress?.invoke(1, 1)
-            }.onFailure { failure ->
-                taskState.putResult(task, destPath, failure.message.orEmpty())
+                return Result.success(true)
             }
-            return result
-        }
 
-        val chunkCount = fileSimpleInfo.getChunkCount(HttpRouteClientManager.MAX_LENGTH)
-        if (chunkCount <= 0) {
-            ensureActive()
-            onProgress?.invoke(1, 1)
-            return Result.success(true)
-        }
+            val semaphore = Semaphore(min(16, chunkCount))
+            val progressMutex = Mutex()
+            val totalBlocks = chunkCount.toLong()
+            val totalBytes = fileSimpleInfo.size
+            val startMs = getTimeMillis()
+            var lastLogMs = startMs
+            var doneBlocks = 0L
+            var doneBytes = 0L
 
-        val semaphore = Semaphore(min(16, chunkCount))
-        val progressMutex = Mutex()
-        val totalBlocks = chunkCount.toLong()
-        val totalBytes = fileSimpleInfo.size
-        val startMs = getTimeMillis()
-        var lastLogMs = startMs
-        var doneBlocks = 0L
-        var doneBytes = 0L
-
-        suspend fun emitProgress(bytesProcessed: Long) {
-            progressMutex.withLock {
-                doneBlocks++
-                doneBytes += bytesProcessed
-                val now = getTimeMillis()
-                if (now - lastLogMs >= 1000 || doneBlocks == totalBlocks) {
-                    val elapsed = max(1L, now - startMs)
-                    val speedBps = if (elapsed > 0) (doneBytes * 1000.0) / elapsed else 0.0
-                    val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
-                    val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
-                    val resultText =
-                        "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
-                    LogKit.i(resultText)
-                    taskState.putResult(task, destPath, resultText)
-                    onProgress?.invoke(doneBlocks.toInt(), totalBlocks.toInt())
-                    lastLogMs = now
-                }
-            }
-        }
-
-        taskState.putResult(task, destPath, "开始下载")
-
-        val allOk = coroutineScope {
-            (0 until chunkCount).map { index ->
-                async(Dispatchers.Default) {
-                    semaphore.withPermit {
-                        ensureActive()
-                        val (startOffset, endOffset) = fileSimpleInfo.getChunkOffsets(
-                            index,
-                            HttpRouteClientManager.MAX_LENGTH
-                        )
-                        ensureActive()
-                        val read = readBytes(srcPath, startOffset, endOffset)
-                        if (read.isFailure) {
-                            val message = read.exceptionOrNull()?.message.orEmpty()
-                            taskState.putResult(task, destPath, message.ifEmpty { "读取失败" })
-                            return@withPermit false
-                        }
-                        val bytes = read.getOrNull() ?: return@withPermit false
-                        ensureActive()
-                        val write = FileUtils.writeBytes(
-                            path = destPath,
-                            fileSize = fileSimpleInfo.size,
-                            data = bytes,
-                            offset = startOffset
-                        )
-                        val ok = write.isSuccess && write.getOrDefault(false)
-                        if (!ok) {
-                            val message = write.exceptionOrNull()?.message.orEmpty()
-                            taskState.putResult(task, destPath, message.ifEmpty { "写入失败" })
-                            return@withPermit false
-                        }
-                        ensureActive()
-                        emitProgress(bytes.size.toLong())
-                        true
+            suspend fun emitProgress(bytesProcessed: Long) {
+                progressMutex.withLock {
+                    doneBlocks++
+                    doneBytes += bytesProcessed
+                    val now = getTimeMillis()
+                    if (now - lastLogMs >= 1000 || doneBlocks == totalBlocks) {
+                        val elapsed = max(1L, now - startMs)
+                        val speedBps = if (elapsed > 0) (doneBytes * 1000.0) / elapsed else 0.0
+                        val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
+                        val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                        val resultText =
+                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                        LogKit.i(resultText)
+                        taskState.putResult(task, destPath, resultText)
+                        onProgress?.invoke(doneBlocks.toInt(), totalBlocks.toInt())
+                        lastLogMs = now
                     }
                 }
-            }.awaitAll().all { item ->  item }
-        }
+            }
 
-        if (allOk) {
-            taskState.removeResult(task, destPath)
-        }
+            taskState.putResult(task, destPath, "开始下载")
 
-        return Result.success(allOk)
+            val allOk = coroutineScope {
+                (0 until chunkCount).map { index ->
+                    async(Dispatchers.Default) {
+                        semaphore.withPermit {
+                            ensureActive()
+                            val (startOffset, endOffset) = fileSimpleInfo.getChunkOffsets(
+                                index,
+                                HttpRouteClientManager.MAX_LENGTH
+                            )
+                            ensureActive()
+                            val read = readBytes(srcPath, startOffset, endOffset)
+                            if (read.isFailure) {
+                                val message = read.exceptionOrNull()?.message.orEmpty()
+                                taskState.putResult(task, destPath, message.ifEmpty { "读取失败" })
+                                return@withPermit false
+                            }
+                            val bytes = read.getOrNull() ?: return@withPermit false
+                            ensureActive()
+                            val write = FileUtils.writeBytes(
+                                path = destPath,
+                                fileSize = fileSimpleInfo.size,
+                                data = bytes,
+                                offset = startOffset
+                            )
+                            val ok = write.isSuccess && write.getOrDefault(false)
+                            if (!ok) {
+                                val message = write.exceptionOrNull()?.message.orEmpty()
+                                taskState.putResult(task, destPath, message.ifEmpty { "写入失败" })
+                                return@withPermit false
+                            }
+                            ensureActive()
+                            emitProgress(bytes.size.toLong())
+                            true
+                        }
+                    }
+                }.awaitAll().all { item -> item }
+            }
+
+            if (allOk) {
+                taskState.removeResult(task, destPath)
+            }
+
+            return Result.success(allOk)
         } catch (e: CancellationException) {
             return Result.failure(e)
         }

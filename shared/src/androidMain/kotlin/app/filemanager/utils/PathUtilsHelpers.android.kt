@@ -13,6 +13,7 @@ import app.filemanager.androidContext
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
+import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.toFileSimpleInfo
@@ -20,7 +21,7 @@ import app.filemanager.shizuku.ShizukuFileServiceClient
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.flow.FlowCollector
 import java.io.File
-import java.util.ArrayDeque
+import java.util.*
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -82,25 +83,26 @@ fun resolveSystemRootPathInfo(
 
 fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
     if (path == "share://") {
-        return Result.success(SharedUriFileRegistry.entries()
+        return Result.success(
+            SharedUriFileRegistry.entries()
             .filter { (uri, _) -> uri.isShareTopLevelEntry() }
             .map { (uri, files) ->
-            FileSimpleInfo(
-                name = uri.path?.split(PathUtils.getPathSeparator())?.last().orEmpty(),
-                description = uri.host.orEmpty(),
-                isDirectory = files.isNotEmpty(),
-                isHidden = false,
-                path = uri.toString(),
-                mineType = "file",
-                size = files.size.toLong(),
-                createdDate = Clock.System.now().toEpochMilliseconds(),
-                updatedDate = Clock.System.now().toEpochMilliseconds(),
-                protocol = FileProtocol.SystemShare,
-                protocolId = uri.host.orEmpty(),
-            )
-        })
+                FileSimpleInfo(
+                    name = uri.path?.split(PathUtils.getPathSeparator())?.last().orEmpty(),
+                    description = uri.host.orEmpty(),
+                    isDirectory = files.isNotEmpty(),
+                    isHidden = false,
+                    path = uri.toString(),
+                    mineType = "file",
+                    size = files.size.toLong(),
+                    createdDate = Clock.System.now().toEpochMilliseconds(),
+                    updatedDate = Clock.System.now().toEpochMilliseconds(),
+                    protocol = FileProtocol.Share,
+                    protocolId = SYSTEM_SHARE_DESK_ID,
+                )
+            })
     }
-    SharedUriFileRegistry.findByPath(path)?.let { item ->  return Result.success(item) }
+    SharedUriFileRegistry.findByPath(path)?.let { item -> return Result.success(item) }
     if (path.isEmpty()) return Result.failure(AuthorityException("目录错误"))
 
     val file = File(path)
@@ -123,8 +125,8 @@ fun localGetRootPaths(): Result<List<PathInfo>> = try {
         val normalized = path.normalizeRootPath()
         if (normalized.isEmpty() || discovered.containsKey(normalized)) return
         val statTarget = statSource
-            ?.takeIf { item ->  item.isNotBlank() }
-            ?: path?.takeIf { item ->  item.isNotBlank() }
+            ?.takeIf { item -> item.isNotBlank() }
+            ?: path?.takeIf { item -> item.isNotBlank() }
             ?: return
         runCatching {
             val stat = StatFs(statTarget)
@@ -139,7 +141,7 @@ fun localGetRootPaths(): Result<List<PathInfo>> = try {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
         val storageManager = ctx.getSystemService(StorageManager::class.java)
         storageManager?.storageVolumes
-            ?.filter { item ->  item.isMounted() }
+            ?.filter { item -> item.isMounted() }
             ?.forEach { volume ->
                 val rootPath = volume.resolveDirectoryPath()
                 if (!rootPath.isNullOrEmpty()) {
@@ -215,7 +217,7 @@ suspend fun traverseLocally(
         for (file in files) {
             runCatching { file.toFileSimpleInfo().getOrNull() }
                 .onFailure { error -> Napier.e(error) { "文件处理失败：${error.message}" } }
-                .getOrNull()?.let { item ->  fileList.add(item) }
+                .getOrNull()?.let { item -> fileList.add(item) }
         }
 
         collector.emit(Result.success(fileList))
@@ -226,7 +228,7 @@ suspend fun traverseLocally(
             }
         }
     } else {
-        val info = directory.toFileSimpleInfo().getOrElse { item ->  throw item }
+        val info = directory.toFileSimpleInfo().getOrElse { item -> throw item }
         collector.emit(Result.success(listOf(info)))
     }
 }
@@ -260,6 +262,6 @@ suspend fun traverseWithShizuku(
             continue
         }
         collector.emit(Result.success(entries))
-        entries.filter { item ->  item.isDirectory }.forEach { item ->  queue.add(item.path) }
+        entries.filter { item -> item.isDirectory }.forEach { item -> queue.add(item.path) }
     }
 }

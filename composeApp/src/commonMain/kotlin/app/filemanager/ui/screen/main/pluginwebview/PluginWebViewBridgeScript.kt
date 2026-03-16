@@ -15,7 +15,8 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
             var existing = window.fileManager;
             var encoder = typeof TextEncoder === 'function' ? new TextEncoder() : null;
             var decoder = typeof TextDecoder === 'function' ? new TextDecoder() : null;
-            var FILE_PROTOCOL_NAMES = ['Local', 'Device', 'Share', 'SystemShare', 'Network'];
+            var FILE_PROTOCOL_NAMES = ['Local', 'Device', 'Share', 'Network'];
+            var SHARE_PROTOCOL_NAMES = ['Remote', 'System'];
             var COLOR_SCHEME_FIELD_NAMES = [
                 'primary',
                 'onPrimary',
@@ -340,11 +341,19 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                 return FILE_PROTOCOL_NAMES[value] || value;
             }
 
+            function decodeShareProtocol(value) {
+                if (value === null || value === undefined) {
+                    return null;
+                }
+                return SHARE_PROTOCOL_NAMES[value] || value;
+            }
+
             function decodeFileSimpleInfo(reader) {
                 var result = {
                     description: '',
                     protocol: 'Local',
-                    protocolId: ''
+                    protocolId: '',
+                    shareProtocol: null
                 };
                 while (!reader.eof()) {
                     var tag = reader.readVarint();
@@ -383,6 +392,9 @@ internal fun buildPluginWebViewBridgeInjectionScript(): String {
                             break;
                         case 11:
                             result.protocolId = reader.readString();
+                            break;
+                        case 12:
+                            result.shareProtocol = decodeShareProtocol(reader.readVarint());
                             break;
                         default:
                             reader.skip(wireType);

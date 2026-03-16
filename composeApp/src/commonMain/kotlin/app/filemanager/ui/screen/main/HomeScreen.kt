@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
-import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.toIcon
 import app.filemanager.data.main.DiskMenuPermission
@@ -24,11 +23,7 @@ import app.filemanager.data.main.Local
 import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.parsePath
 import app.filemanager.ui.components.appbar.AppBarPath
-import app.filemanager.ui.components.dialog.BatchFileInfoDialog
-import app.filemanager.ui.components.dialog.FileType
-import app.filemanager.ui.components.dialog.FileWarningOperationDialog
-import app.filemanager.ui.components.dialog.TextFieldDialog
-import app.filemanager.ui.components.dialog.TextFieldWithTypeDialog
+import app.filemanager.ui.components.dialog.*
 import app.filemanager.ui.components.file.FileBottomAppMenu
 import app.filemanager.ui.components.file.FileIcon
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -208,10 +203,8 @@ object HomeScreen : Screen {
         val isPasteCopyFile by homeState.isPasteCopyFile.collectAsState()
         val isPasteMoveFile by homeState.isPasteMoveFile.collectAsState()
         val deskType by fileState.deskType.collectAsState()
-        val isShareType = deskType is Share
         val basePermission = deskType.menuPermission ?: DiskMenuPermission()
         val canPasteIntoCurrent = basePermission.paste
-        val canCopyFromCurrent = basePermission.copy
         val hasMenuPermission = basePermission.hasAnyPermission()
 
         val fileFilterState = koinInject<FileFilterState>()
@@ -232,12 +225,7 @@ object HomeScreen : Screen {
         }
 
         // 用户选择了分享文件，但是没有粘贴文件。
-        if (
-            deskType is Local &&
-            homeState.checkedFileSimpleInfo.any { item ->
-                item.protocol == FileProtocol.Share || item.protocol == FileProtocol.SystemShare
-            }
-        ) {
+        if (deskType is Local) {
             BottomAppBar(
                 actions = {
                     IconButton({
@@ -373,44 +361,6 @@ object HomeScreen : Screen {
                     }
                 }
             }
-        }
-
-        // 用户选择了分享文件
-        if (isShareType) {
-            BottomAppBar(
-                actions = {
-                    SelectionRowContainer()
-
-                    IconButton({
-                        if (isPasteCopyFile) homeState.cancelCopyFile()
-                        if (isPasteMoveFile) homeState.cancelMoveFile()
-                        homeState.clearCheckedFiles()
-                    }) {
-                        Icon(Icons.Filled.Close, null)
-                    }
-                },
-                floatingActionButton = {
-                    if (canCopyFromCurrent) {
-                        ExtendedFloatingActionButton(
-                            onClick = {
-                                fileState.updateDesk(FileProtocol.Local, Local())
-                                scope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        message = "请选择需要粘贴的位置",
-                                        withDismissAction = true,
-                                        duration = SnackbarDuration.Short
-                                    )
-                                }
-                            },
-                            icon = { Icon(Icons.Filled.ContentPaste, null) },
-                            text = { Text("粘贴") },
-                            containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
-                            elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
-                        )
-                    }
-                },
-            )
-            return
         }
 
 

@@ -19,19 +19,41 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.io.IOException
+import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+
+@Serializable
+enum class ShareProtocol {
+    Remote,
+    System,
+}
+
+const val SYSTEM_SHARE_DESK_ID = "system-share"
+
+fun buildSystemShareDesk(): Share {
+    return Share(
+        id = SYSTEM_SHARE_DESK_ID,
+        name = "来自其他应用",
+        pathSeparator = "/",
+        clientManager = HttpShareRouteClientManager(),
+        protocol = ShareProtocol.System,
+        type = DeviceType.Android,
+    )
+}
 
 data class Share(
     val id: String,
     override val name: String,
     override val pathSeparator: String,
     val clientManager: HttpShareRouteClientManager,
+    val protocol: ShareProtocol = ShareProtocol.Remote,
     val type: DeviceType,
     val token: String = "",
 ) : DiskBase(), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         copy = true,
+        share = true,
         info = true
     )
     private val fileState: FileState by inject()

@@ -7,12 +7,15 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
-import app.filemanager.data.main.*
+import app.filemanager.data.main.DiskBase
+import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.network.buildProtocolId
 import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.ShareProtocol
+import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.pathLevel
@@ -27,15 +30,15 @@ import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.*
-import kotlin.time.Clock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.time.Clock
 
 // 每个磁盘的稳定键（不包含敏感信息），用于会话内路径记忆。
 internal fun buildDiskPathKey(desk: DiskBase): String = when (desk) {
     is Local -> "local"
     is Device -> "device:${desk.id}"
-    is Share -> "share:${desk.id}"
+    is Share -> "share:${desk.protocol}:${desk.id}"
     is Network -> desk.buildProtocolId()
     else -> "disk:${desk.name}"
 }
@@ -253,7 +256,7 @@ class FileState : KoinComponent {
                 }
 
                 if (type is Share) {
-                    updatePath("/")
+                    updatePath(if (type.protocol == ShareProtocol.System) "share://" else "/")
                     return@withContext
                 }
 
@@ -289,7 +292,13 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> path.getFileAndFolder()
                 is Device -> desk.paths.getList(path, batchId = buildListRequestBatchId(desk))
-                is Share -> desk.getFileList(path, batchId = buildListRequestBatchId(desk))
+                is Share -> {
+                    if (desk.protocol == ShareProtocol.System) {
+                        path.getFileAndFolder()
+                    } else {
+                        desk.getFileList(path, batchId = buildListRequestBatchId(desk))
+                    }
+                }
                 is NetworkAccess -> desk.getList(path, batchId = buildListRequestBatchId(desk))
                 else -> Result.failure(EmptyDataException())
             }
@@ -346,7 +355,7 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> PathUtils.getRootPaths().getOrDefault(listOf())
                 is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
-                is Share -> listOf(PathInfo("/", 0L, 0L))
+                is Share -> listOf(PathInfo(if (desk.protocol == ShareProtocol.System) "share://" else "/", 0L, 0L))
                 is NetworkAccess -> desk.getRootPaths()
                 else -> listOf()
             }
@@ -361,6 +370,8 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> FileUtils.getFileInfo(path)
                 is Device -> desk.files.getInfo(path)
+                is Share -> if (desk.protocol == ShareProtocol.System) FileUtils.getFileInfo(path) else
+                    Result.failure(Exception("获取失败"))
                 else -> Result.failure(Exception("获取失败"))
             }
         }
@@ -976,8 +987,14 @@ class FileState : KoinComponent {
                         )
                     }
 
-                    srcFileSimpleInfo.protocol == FileProtocol.SystemShare &&
-                            destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                    destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                        ensureRunningOrThrow()
+                        srcFileSimpleInfo.copyTo(task, destFileSimpleInfo.path, taskState)
+                    }
+
+                    srcFileSimpleInfo.protocol == FileProtocol.Share &&
+                            destFileSimpleInfo.protocol == FileProtocol.Local &&
+                            srcFileSimpleInfo.protocolId == SYSTEM_SHARE_DESK_ID -> {
                         ensureRunningOrThrow()
                         srcFileSimpleInfo.copyTo(task, destFileSimpleInfo.path, taskState)
                     }
@@ -1098,7 +1115,14 @@ class FileState : KoinComponent {
                         device?.files?.copyTo(task, src, dest) ?: Result.failure(EmptyDataException())
                     }
 
-                    src.protocol == FileProtocol.SystemShare && dest.protocol == FileProtocol.Local -> {
+                    dest.protocol == FileProtocol.Local -> {
+                        ensureRunningOrThrow()
+                        src.copyTo(task, dest.path, taskState)
+                    }
+
+                    src.protocol == FileProtocol.Share &&
+                            dest.protocol == FileProtocol.Local &&
+                            src.protocolId == SYSTEM_SHARE_DESK_ID -> {
                         ensureRunningOrThrow()
                         src.copyTo(task, dest.path, taskState)
                     }
@@ -1612,6 +1636,8 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> FileUtils.getFile(path)
                 is Device -> desk.files.get(path)
+                is Share -> if (desk.protocol == ShareProtocol.System) FileUtils.getFile(path) else
+                    Result.failure(Exception("获取失败"))
                 is NetworkAccess -> desk.getFile(path)
                 else -> Result.failure(Exception("获取失败"))
             }

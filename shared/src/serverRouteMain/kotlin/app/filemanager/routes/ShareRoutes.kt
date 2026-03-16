@@ -3,11 +3,7 @@ package app.filemanager.routes
 import app.filemanager.createSettings
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.device.DeviceConnectType.APPROVED
-import app.filemanager.data.main.device.DeviceConnectType.AUTO_CONNECT
-import app.filemanager.data.main.device.DeviceConnectType.PERMANENTLY_BANNED
-import app.filemanager.data.main.device.DeviceConnectType.REJECTED
-import app.filemanager.data.main.device.DeviceConnectType.WAITING
+import app.filemanager.data.main.device.DeviceConnectType.*
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
@@ -16,26 +12,17 @@ import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
 import app.filemanager.extensions.replaceLast
-import app.filemanager.service.data.*
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.http.ShareResultMapListFileSimpleInfo
+import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.plugins.ProtobufRequest
 import app.filemanager.plugins.getAuthToken
 import app.filemanager.plugins.receiveProtobuf
 import app.filemanager.plugins.respondProtobuf
-import app.filemanager.notification.DeviceShareRequestAction
-import app.filemanager.ui.state.file.FileShareState
-import app.filemanager.ui.state.file.ShareDeviceToken
-import app.filemanager.ui.state.file.ShareTokenFingerprint
-import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.file.FileShareStatus
+import app.filemanager.service.data.*
+import app.filemanager.service.http.ShareResultMapListFileSimpleInfo
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.ui.state.file.*
 import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.utils.FileUtils
-import app.filemanager.utils.LogKit
-import app.filemanager.utils.PathUtils
-import app.filemanager.utils.SettingsUtils
-import app.filemanager.utils.SymmetricCrypto
-import app.filemanager.utils.executeAsOneOrNullAwait
+import app.filemanager.utils.*
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.*
@@ -94,8 +81,7 @@ fun Route.shareRoutes(): KoinComponent {
                                 fileSimpleInfoList
                                     .forEach { fileSimpleInfo ->
                                         val key = if (
-                                            fileSimpleInfo.protocol == FileProtocol.Local ||
-                                            fileSimpleInfo.protocol == FileProtocol.SystemShare
+                                            fileSimpleInfo.protocol == FileProtocol.Local
                                         )
                                             Pair(FileProtocol.Share, settings.getString("deviceId", ""))
                                         else
@@ -122,7 +108,7 @@ fun Route.shareRoutes(): KoinComponent {
                         try {
                             parentFileSimpleInfo = validatePathAndCheckHiddenFileAccess(
                                 request.path,
-                                fileSimpleInfoList.find { item ->  request.path.indexOf("/${item.name}") == 0 }
+                                fileSimpleInfoList.find { item -> request.path.indexOf("/${item.name}") == 0 }
                                     ?: return@post call.respondProtobuf(
                                         Result.failure<ShareResultMapListFileSimpleInfo>(
                                             EmptyDataException()
@@ -152,8 +138,7 @@ fun Route.shareRoutes(): KoinComponent {
                         return@post call.respondProtobuf(Result.success(mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
                             children.forEach { fileSimpleInfo ->
                                 val key = if (
-                                    fileSimpleInfo.protocol == FileProtocol.Local ||
-                                    fileSimpleInfo.protocol == FileProtocol.SystemShare
+                                    fileSimpleInfo.protocol == FileProtocol.Local
                                 )
                                     Pair(FileProtocol.Share, settings.getString("deviceId", ""))
                                 else
@@ -203,7 +188,8 @@ fun Route.shareRoutes(): KoinComponent {
                         val fileSimpleInfoList = validationResult.second
                             .filter { file -> if (validationResult.first) true else !file.isHidden }
 
-                        val rootFileSimpleInfo = fileSimpleInfoList.find { item ->  request.path.indexOf("/${item.name}") == 0 }
+                        val rootFileSimpleInfo =
+                            fileSimpleInfoList.find { item -> request.path.indexOf("/${item.name}") == 0 }
                         if (rootFileSimpleInfo == null) {
                             return@post call.respondProtobuf(
                                 Result.failure<ShareResultMapListFileSimpleInfo>(EmptyDataException())
@@ -244,13 +230,12 @@ fun Route.shareRoutes(): KoinComponent {
                                         if (!isFirst) {
                                             FileUtils.getFile(parentFileSimpleInfo.path).getOrNull()
                                                 ?.takeIf { file -> canAccessHidden || !file.isHidden }
-                                                ?.let { item ->  files.add(item) }
+                                                ?.let { item -> files.add(item) }
                                             isFirst = true
                                         }
                                         files.forEach { fileSimpleInfo ->
                                             val key = if (
-                                                fileSimpleInfo.protocol == FileProtocol.Local ||
-                                                fileSimpleInfo.protocol == FileProtocol.SystemShare
+                                                fileSimpleInfo.protocol == FileProtocol.Local
                                             )
                                                 Pair(FileProtocol.Share, settings.getString("deviceId", ""))
                                             else
@@ -328,7 +313,8 @@ fun Route.shareRoutes(): KoinComponent {
                         val fileSimpleInfoList = validationResult.second
                             .filter { file -> if (validationResult.first) true else !file.isHidden }
 
-                        val rootFileSimpleInfo = fileSimpleInfoList.find { item ->  request.path.indexOf("/${item.name}") == 0 }
+                        val rootFileSimpleInfo =
+                            fileSimpleInfoList.find { item -> request.path.indexOf("/${item.name}") == 0 }
                         if (rootFileSimpleInfo == null) {
                             return@post call.respondReadBytesFailure(EmptyDataException())
                         }
@@ -410,7 +396,7 @@ fun Route.shareRoutes(): KoinComponent {
 
                         LogKit.i("共享请求心跳: deviceId=${socketDevice.id}, name=${socketDevice.name}")
                         if (request.checkOnly) {
-                            val isConnected = deviceState.shares.any { item ->  item.id == socketDevice.id }
+                            val isConnected = deviceState.shares.any { item -> item.id == socketDevice.id }
                             val status = if (isConnected) FileShareStatus.COMPLETED else FileShareStatus.ERROR
                             call.respondProtobuf(
                                 ShareRequestPollResponse(
@@ -471,7 +457,7 @@ fun Route.shareRoutes(): KoinComponent {
                             return@post
                         }
 
-                        if (deviceState.shares.find { item ->  item.id == socketDevice.id } != null) {
+                        if (deviceState.shares.find { item -> item.id == socketDevice.id } != null) {
                             LogKit.i("共享请求已建立连接: id=${socketDevice.id}")
                             call.respondProtobuf(
                                 ShareRequestPollResponse(
@@ -543,7 +529,8 @@ fun Route.shareRoutes(): KoinComponent {
             path: String,
             fingerprint: ShareTokenFingerprint
         ): Pair<Boolean, List<FileSimpleInfo>> {
-            val deviceToken = fileShareState.deviceToken[token] ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+            val deviceToken =
+                fileShareState.deviceToken[token] ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
 
             if (!deviceToken.fingerprint.matches(fingerprint)) {
                 LogKit.w("共享验证失败：令牌指纹不匹配")
@@ -553,7 +540,8 @@ fun Route.shareRoutes(): KoinComponent {
             }
 
             val sharedFiles =
-                fileShareState.shareToDevices[deviceToken.deviceId] ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+                fileShareState.shareToDevices[deviceToken.deviceId]
+                    ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
 
             if (path.isEmpty()) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
 
@@ -623,6 +611,7 @@ fun Route.shareRoutes(): KoinComponent {
             val message = error.message ?: "读取文件失败"
             respond(status, message)
         }
+
         private fun ApplicationCall.buildShareTokenFingerprint(): ShareTokenFingerprint {
             val clientIp = request.headers["X-Forwarded-For"]?.split(",")?.firstOrNull()?.trim()
                 ?: request.origin.remoteHost

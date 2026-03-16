@@ -429,7 +429,7 @@ fun FileCardMenu(
     val isFavorite = currentFavorites.contains(file.path)
 
     val basePermission = deskType.menuPermission ?: DiskMenuPermission()
-    val applyPasteState = file.protocol != FileProtocol.Share && file.protocol != FileProtocol.SystemShare
+    val applyPasteState = file.protocol != FileProtocol.Share
     val menuPermission = DiskMenuPermission(
         paste = basePermission.paste && applyPasteState && (isPasteCopyFile || isPasteMoveFile) && !isFileChecked,
         copy = basePermission.copy &&
@@ -514,9 +514,7 @@ fun FileBottomAppMenu(
     val basePermission = deskType.menuPermission ?: DiskMenuPermission()
     val selectionProtocol = selectedFiles.firstOrNull()?.protocol
     val allSameProtocol = selectionProtocol != null && selectedFiles.all { item -> item.protocol == selectionProtocol }
-    val applyPasteState = !allSameProtocol || (
-            selectionProtocol != FileProtocol.Share && selectionProtocol != FileProtocol.SystemShare
-            )
+    val applyPasteState = !allSameProtocol || selectionProtocol != FileProtocol.Share
     // TODO: 批量重命名能力未实现，完成后恢复菜单入口。
     // TODO: 批量设置能力未实现，完成后恢复菜单入口。
     val menuPermission = DiskMenuPermission(

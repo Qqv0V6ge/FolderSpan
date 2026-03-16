@@ -2004,9 +2004,7 @@ class SyncState(
             FileProtocol.Local -> SyncEndpointType.Local
             FileProtocol.Device -> SyncEndpointType.Device
             FileProtocol.Network -> SyncEndpointType.Network
-            FileProtocol.Share,
-            FileProtocol.SystemShare,
-            -> null
+            FileProtocol.Share -> null
         }
     }
 

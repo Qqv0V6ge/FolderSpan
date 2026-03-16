@@ -44,7 +44,6 @@ internal fun FileProtocol.filterLabel(): String = when (this) {
     FileProtocol.Local -> "本地"
     FileProtocol.Device -> "设备"
     FileProtocol.Share -> "分享"
-    FileProtocol.SystemShare -> "系统分享"
     FileProtocol.Network -> "网络"
 }
 

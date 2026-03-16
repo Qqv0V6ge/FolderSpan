@@ -50,7 +50,7 @@ class DiskPathMemoryTest {
         // 本地、设备、分享键包含可识别标识
         assertEquals("local", buildDiskPathKey(Local()))
         assertEquals("device:dev-1", buildDiskPathKey(device))
-        assertEquals("share:share-1", buildDiskPathKey(share))
+        assertEquals("share:Remote:share-1", buildDiskPathKey(share))
         val networkKey = buildDiskPathKey(network)
         // 网络键不包含密码
         assertEquals("network:SMB:192.168.0.2:445:user:public", networkKey)

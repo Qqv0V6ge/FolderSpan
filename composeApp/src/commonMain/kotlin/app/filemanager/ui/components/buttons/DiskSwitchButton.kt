@@ -24,6 +24,7 @@ import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkProtocol
 import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.extensions.getIcon
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.NetworkState
@@ -69,7 +70,8 @@ fun DiskSwitchButton(
         return when {
             previous is Local && current is Local -> true
             previous is Device && current is Device -> previous.id == current.id
-            previous is Share && current is Share -> previous.id == current.id
+            previous is Share && current is Share ->
+                previous.id == current.id && previous.protocol == current.protocol
             previous is Network && current is Network -> previous.protocolId == current.protocolId
             else -> false
         }
@@ -84,7 +86,9 @@ fun DiskSwitchButton(
                 FileProtocol.Device to item
             }
 
-            is Share -> shares.firstOrNull { item -> item.id == previous.id }?.let { item ->
+            is Share -> shares.firstOrNull {
+                item -> item.id == previous.id && item.protocol == previous.protocol
+            }?.let { item ->
                 FileProtocol.Share to item
             }
 
@@ -179,7 +183,13 @@ fun DiskSwitchButton(
             modifier = longPressModifier,
             label = {
                 if (deskType is Share) {
-                    Text("来自${deskType.name}的分享")
+                    Text(
+                        if (deskType.protocol == ShareProtocol.System) {
+                            deskType.name
+                        } else {
+                            "来自${deskType.name}的分享"
+                        }
+                    )
                     return@FilterChip
                 }
                 Text(deskType.name)

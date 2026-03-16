@@ -3,8 +3,8 @@ package app.filemanager.service
 import app.cash.sqldelight.db.SqlDriver
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.utils.PathUtils
 import app.filemanager.utils.DatabaseReady
+import app.filemanager.utils.PathUtils
 import java.io.File
 import java.util.Locale
 

@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
@@ -19,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
+import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
@@ -49,7 +51,11 @@ fun AppDrawerShare() {
         for ((index, share) in deviceState.shares.withIndex()) {
             NavigationDrawerItem(
                 icon = {
-                    share.type.DeviceIcon()
+                    if (share.protocol == ShareProtocol.System) {
+                        Icon(Icons.Default.Share, contentDescription = "来自其他应用")
+                    } else {
+                        share.type.DeviceIcon()
+                    }
                 },
                 label = { Text(share.name) },
                 selected = false,
@@ -68,7 +74,9 @@ fun AppDrawerShare() {
                     )
                 },
                 onClick = {
-                    deviceState.shares.firstOrNull { item ->  item.id == share.id }?.let { item ->
+                    deviceState.shares.firstOrNull {
+                        item -> item.id == share.id && item.protocol == share.protocol
+                    }?.let { item ->
                         fileState.updateDesk(FileProtocol.Share, item)
                     }
                 },

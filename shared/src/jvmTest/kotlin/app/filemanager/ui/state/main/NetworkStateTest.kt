@@ -294,7 +294,7 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         ShareHistoryAdapter = ShareHistory.Adapter(
             statusAdapter = fileShareStatusAdapter,
         ),
-        SyncTaskAdapter = SyncTask.Adapter(
+        SyncTaskAdapter = app.filemanager.db.SyncTask.Adapter(
             sourceProtocolAdapter = fileProtocolAdapter,
             targetProtocolAdapter = fileProtocolAdapter,
             conflictPolicyAdapter = syncConflictPolicyAdapter,

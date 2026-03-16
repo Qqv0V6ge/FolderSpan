@@ -5,6 +5,8 @@ import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Local
+import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.extensions.replaceLast
 import app.filemanager.ui.state.file.FileOperationState
 import app.filemanager.ui.state.file.FileState
@@ -147,7 +149,10 @@ class HomeState : KoinComponent {
 
     fun openFile(file: FileSimpleInfo) {
         if (file.isDirectory) return
-        if (fileState.deskType.value is Local) {
+        if (
+            fileState.deskType.value is Local ||
+            (fileState.deskType.value is Share && (fileState.deskType.value as Share).protocol == ShareProtocol.System)
+        ) {
             FileUtils.openFile(file.path)
             return
         }

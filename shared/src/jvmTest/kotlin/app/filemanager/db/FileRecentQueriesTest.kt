@@ -204,6 +204,7 @@ class FileRecentQueriesTest {
         assertEquals(1, remaining.size)
         assertEquals("/b", remaining.single().path)
     }
+
 }
 
 private fun createInMemoryDatabase(): FileManagerDatabase {

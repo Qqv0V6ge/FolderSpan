@@ -15,13 +15,19 @@ import android.widget.Toast
 import androidx.core.net.toUri
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
+import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.buildSystemShareDesk
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.DeviceState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 import java.io.File
 
 /**
@@ -42,7 +48,7 @@ object SharedUriFileRegistry {
      */
     fun put(uri: Uri, files: List<FileSimpleInfo>) {
         // 根据路径去重，避免同一文件重复出现
-        val uniqueFiles = files.distinctBy { item ->  item.path }
+        val uniqueFiles = files.distinctBy { item -> item.path }
         synchronized(cache) {
             cache[uri] = uniqueFiles
         }
@@ -54,7 +60,7 @@ object SharedUriFileRegistry {
      * @return 所有缓存条目的列表，每个条目包含 URI 和对应的文件列表
      */
     fun entries(): List<Pair<Uri, List<FileSimpleInfo>>> = synchronized(cache) {
-        cache.entries.map { item ->  item.key to item.value }
+        cache.entries.map { item -> item.key to item.value }
     }
 
     /**
@@ -64,7 +70,7 @@ object SharedUriFileRegistry {
      * @return 匹配的文件列表，如果未找到则返回 null
      */
     fun findByPath(path: String): List<FileSimpleInfo>? = synchronized(cache) {
-        cache.entries.firstOrNull { item ->  item.key.toString() == path }?.value
+        cache.entries.firstOrNull { item -> item.key.toString() == path }?.value
     }
 }
 
@@ -74,9 +80,10 @@ object SharedUriFileRegistry {
  * 负责处理来自系统分享的各种类型内容（文本、单文件、多文件），
  * 并提供打开、保存等操作功能。
  */
-object ShareHandler {
+object ShareHandler : KoinComponent {
     // 互斥锁，用于串行化分享处理，避免并发更新导致列表出现重复 key
     private val shareMutex = Mutex()
+    private val deviceState: DeviceState by inject()
 
     private data class DroppedFileEntry(
         val sourcePath: String,
@@ -85,6 +92,12 @@ object ShareHandler {
         val mimeType: String?,
         val isDirectory: Boolean = false
     )
+
+    private fun ensureSystemShareDesk(): Share {
+        val existing = deviceState.shares.firstOrNull { item -> item.id == SYSTEM_SHARE_DESK_ID }
+        if (existing != null) return existing
+        return buildSystemShareDesk().also { share -> deviceState.shares.add(share) }
+    }
 
     /**
      * 处理打开单个文件
@@ -239,7 +252,7 @@ object ShareHandler {
             .setView(layout)
             .setPositiveButton("保存") { dialog, _ ->
                 // 获取用户输入的文件名，如果为空则使用默认名称
-                val targetFileName = fileNameEdit.text.toString().takeIf { item ->  item.isNotBlank() } ?: fileName
+                val targetFileName = fileNameEdit.text.toString().takeIf { item -> item.isNotBlank() } ?: fileName
                 val currentPath = fileState.path.value
 
                 // 在 IO 线程中执行文件写入
@@ -285,7 +298,7 @@ object ShareHandler {
      */
     fun handleSharedFiles(activity: Activity, fileState: FileState, uris: List<Uri>) {
         // 去除重复的 URI
-        val uniqueUris = uris.distinctBy { item ->  item.toString() }
+        val uniqueUris = uris.distinctBy { item -> item.toString() }
         if (uniqueUris.isEmpty()) {
             Toast.makeText(activity, "没有可处理的文件", Toast.LENGTH_SHORT).show()
             return
@@ -317,8 +330,8 @@ object ShareHandler {
                             size = info.size,
                             createdDate = now,
                             updatedDate = now,
-                            protocol = FileProtocol.SystemShare,
-                            protocolId = uri.toString()
+                            protocol = FileProtocol.Share,
+                            protocolId = SYSTEM_SHARE_DESK_ID,
                         )
                     }
                 }
@@ -332,8 +345,7 @@ object ShareHandler {
                 // 多文件分享用虚拟目录承载，便于在列表中展示
                 val bundleUri = "share://bundle/${System.currentTimeMillis()}".toUri()
                 SharedUriFileRegistry.put(bundleUri, sharedFiles)
-                // 导航到虚拟目录
-                fileState.updatePath(bundleUri.toString())
+                fileState.updateDesk(FileProtocol.Share, ensureSystemShareDesk(), pathOverride = bundleUri.toString())
             }
         }
     }
@@ -379,7 +391,11 @@ object ShareHandler {
                     registryEntries.forEach { (path, files) ->
                         SharedUriFileRegistry.put(path, files)
                     }
-                    fileState.updatePath(bundleUri.toString())
+                    fileState.updateDesk(
+                        FileProtocol.Share,
+                        ensureSystemShareDesk(),
+                        pathOverride = bundleUri.toString()
+                    )
                 }
             } finally {
                 onComplete()
@@ -402,7 +418,7 @@ object ShareHandler {
 
         val info = getFileInfoFromUri(resolver, uri) ?: return emptyList()
         val isDirectory = info.mimeType == DocumentsContract.Document.MIME_TYPE_DIR ||
-            info.mimeType == "vnd.android.document/directory"
+                info.mimeType == "vnd.android.document/directory"
         val resolvedLocalPath = resolveExternalStorageDocumentPath(activity, uri)
 
         if (isDirectory && resolvedLocalPath != null) {
@@ -488,8 +504,8 @@ object ShareHandler {
                     size = 0,
                     createdDate = now,
                     updatedDate = now,
-                    protocol = FileProtocol.SystemShare,
-                    protocolId = directoryPath
+                    protocol = FileProtocol.Share,
+                    protocolId = SYSTEM_SHARE_DESK_ID,
                 )
             }
             children(directoryPath)
@@ -529,8 +545,8 @@ object ShareHandler {
                     size = entry.size,
                     createdDate = now,
                     updatedDate = now,
-                    protocol = FileProtocol.SystemShare,
-                    protocolId = sourcePath
+                    protocol = FileProtocol.Share,
+                    protocolId = SYSTEM_SHARE_DESK_ID,
                 )
             }
         }
@@ -817,14 +833,13 @@ object ShareHandler {
                 size = fileInfo.size,
                 createdDate = now,
                 updatedDate = now,
-                protocol = FileProtocol.SystemShare,
-                protocolId = uri.toString()
+                protocol = FileProtocol.Share,
+                protocolId = SYSTEM_SHARE_DESK_ID,
             )
             // 将单个文件注册到缓存
             SharedUriFileRegistry.put(uri, listOf(sharedFile))
 
-            // 更新当前路径到该文件
-            fileState.updatePath(uri.toString())
+            fileState.updateDesk(FileProtocol.Share, ensureSystemShareDesk(), pathOverride = uri.toString())
 
 
             // 以下是注释掉的旧实现代码，保留用于参考

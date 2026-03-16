@@ -1,27 +1,27 @@
 package app.filemanager.utils
 
 import android.content.Intent
-import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import app.filemanager.androidContext
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.exception.AuthorityException
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.shizuku.ShizukuManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import java.io.File
-import java.util.*
-import androidx.core.net.toUri
 import okio.buffer
 import okio.sink
 import okio.source
+import java.io.File
+import java.util.*
 
 actual object FileUtils {
 
@@ -162,8 +162,8 @@ actual object FileUtils {
             return runCatching {
                 readContentUriRange(path, start, end)
             }.fold(
-                onSuccess = { item ->  Result.success(item) },
-                onFailure = { item ->  Result.failure(item) }
+                onSuccess = { item -> Result.success(item) },
+                onFailure = { item -> Result.failure(item) }
             )
         }
         return withShizukuFallback(
@@ -235,6 +235,7 @@ actual object FileUtils {
                         emit(Result.failure(Exception("无效的块大小")))
                         return@flow
                     }
+
                     else -> chunkSize.toInt()
                 }
                 val input = context.contentResolver.openInputStream(uri)
@@ -357,12 +358,12 @@ actual object FileUtils {
                 size = size,
                 createdDate = now,
                 updatedDate = now,
-                protocol = FileProtocol.SystemShare,
-                protocolId = path
+                protocol = FileProtocol.Share,
+                protocolId = SYSTEM_SHARE_DESK_ID,
             )
         }.fold(
-            onSuccess = { item ->  Result.success(item) },
-            onFailure = { item ->  Result.failure(item) }
+            onSuccess = { item -> Result.success(item) },
+            onFailure = { item -> Result.failure(item) }
         )
     }
 
