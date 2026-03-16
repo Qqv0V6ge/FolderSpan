@@ -26,10 +26,14 @@ import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.toServerStartFailureMessage
+import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.ui.components.crash.CrashBoundary
 import app.filemanager.ui.effects.OnAppResumeEffect
 import app.filemanager.ui.screen.crash.CrashScreen
+import app.filemanager.ui.screen.main.HomeScreen
 import app.filemanager.ui.screen.main.MainScreen
+import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.ColorSchemes
 import app.filemanager.ui.state.main.CrashState
@@ -44,9 +48,15 @@ import app.filemanager.ui.theme.*
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.calculateWindowSizeClass
+import cafe.adriel.voyager.core.screen.Screen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
+private const val SYSTEM_SHARE_RESUME_REFRESH_RETRY_INTERVAL_MS = 500L
+private const val SYSTEM_SHARE_RESUME_REFRESH_MAX_ATTEMPTS = 10
 
 @Composable
 fun FileManagerAppTheme(
@@ -116,11 +126,25 @@ fun FileManagerAppTheme(
     }
 }
 
+internal fun shouldRefreshFileScreenOnResume(
+    ignoreFirstResume: Boolean,
+    currentScreen: Screen?,
+    isFileLoading: Boolean
+): Boolean {
+    if (ignoreFirstResume || isFileLoading) return false
+    return currentScreen is HomeScreen
+}
+
+internal fun shouldRetrySystemShareResumeRefresh(previousPaths: Set<String>, currentPaths: Set<String>): Boolean {
+    return previousPaths == currentPaths
+}
+
 @Composable
 fun App(
     overlayContent: @Composable () -> Unit = {}
 ) {
     val deviceState = koinInject<DeviceState>()
+    val fileState = koinInject<FileState>()
     val mainState = koinInject<MainState>()
     val notificationState = koinInject<NotificationState>()
     val fileShareState = koinInject<FileShareState>()
@@ -128,9 +152,11 @@ fun App(
     val settings = createSettings()
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
+    val isFileLoading by fileState.isLoading.collectAsState()
     val crashInfo by crashState.crashInfo.collectAsState()
     val restartToken by crashState.restartToken.collectAsState()
     var ignoreFirstResume by remember { mutableStateOf(true) }
+    var pendingResumeRefreshJob by remember { mutableStateOf<Job?>(null) }
 
     LaunchedEffect(Unit) {
         installPlatformCrashHandler { item ->  crashState.recordCrash(item) }
@@ -166,11 +192,48 @@ fun App(
 
     // 应用从后台/隐藏恢复时触发设备扫描（扫描中则跳过）
     OnAppResumeEffect {
+        val isFirstResume = ignoreFirstResume
         if (ignoreFirstResume) {
             ignoreFirstResume = false
-            return@OnAppResumeEffect
         }
-        if (loadingDevices) return@OnAppResumeEffect
+
+        val currentScreen = mainState.navigator?.lastItem
+        if (shouldRefreshFileScreenOnResume(isFirstResume, currentScreen, isFileLoading)) {
+            pendingResumeRefreshJob?.cancel()
+            val resumeDesk = fileState.deskType.value
+            val resumePath = fileState.path.value
+            val initialVisiblePaths = fileState.fileAndFolder.map { item -> item.path }.toSet()
+            val isSystemShareDesk = resumeDesk is Share && resumeDesk.protocol == ShareProtocol.System
+
+            pendingResumeRefreshJob = scope.launch {
+                if (!isSystemShareDesk) {
+                    fileState.updateFileAndFolder()
+                    return@launch
+                }
+
+                repeat(SYSTEM_SHARE_RESUME_REFRESH_MAX_ATTEMPTS) { attempt ->
+                    val latestScreen = mainState.navigator?.lastItem
+                    if (!shouldRefreshFileScreenOnResume(false, latestScreen, fileState.isLoading.value)) {
+                        return@launch
+                    }
+                    if (fileState.deskType.value != resumeDesk || fileState.path.value != resumePath) {
+                        return@launch
+                    }
+
+                    fileState.updateFileAndFolder()
+
+                    val currentVisiblePaths = fileState.fileAndFolder.map { item -> item.path }.toSet()
+                    val isLastAttempt = attempt == SYSTEM_SHARE_RESUME_REFRESH_MAX_ATTEMPTS - 1
+                    if (!shouldRetrySystemShareResumeRefresh(initialVisiblePaths, currentVisiblePaths) || isLastAttempt) {
+                        return@launch
+                    }
+
+                    delay(SYSTEM_SHARE_RESUME_REFRESH_RETRY_INTERVAL_MS)
+                }
+            }
+        }
+
+        if (isFirstResume || loadingDevices) return@OnAppResumeEffect
 
         scope.launch(Dispatchers.Default) {
             deviceState.scanner(
