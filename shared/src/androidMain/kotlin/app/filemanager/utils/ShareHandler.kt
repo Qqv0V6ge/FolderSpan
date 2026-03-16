@@ -318,7 +318,6 @@ object ShareHandler : KoinComponent {
         CoroutineScope(Dispatchers.Main).launch {
             // 使用互斥锁避免并发问题
             shareMutex.withLock {
-                SharedUriFileRegistry.clear()
                 // 在 IO 线程中读取所有文件的元数据
                 val sharedFiles = withContext(Dispatchers.IO) {
                     uniqueUris.mapNotNull { uri ->
@@ -375,7 +374,6 @@ object ShareHandler : KoinComponent {
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 shareMutex.withLock {
-                    SharedUriFileRegistry.clear()
                     val droppedEntries = withContext(Dispatchers.IO) {
                         uniqueUris.flatMap { uri ->
                             collectDroppedEntries(activity, uri)

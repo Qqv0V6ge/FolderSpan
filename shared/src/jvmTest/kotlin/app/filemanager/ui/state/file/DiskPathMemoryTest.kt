@@ -81,4 +81,14 @@ class DiskPathMemoryTest {
         assertEquals("/remembered", resolveRememberedPath("  ", "/remembered"))
         assertNull(resolveRememberedPath(null, "  "))
     }
+
+    @Test
+    fun resolveSameDeskPathOverrideOnlyReturnsNewOverride() {
+        assertEquals(
+            "content://bundle/2",
+            resolveSameDeskPathOverride("content://bundle/1", "content://bundle/2")
+        )
+        assertNull(resolveSameDeskPathOverride("content://bundle/1", "content://bundle/1"))
+        assertNull(resolveSameDeskPathOverride("content://bundle/1", "   "))
+    }
 }
