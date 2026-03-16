@@ -94,8 +94,10 @@ fun AppBarPath() {
                     nowPath,
                     onClick = {
                         scope.launch(Dispatchers.Default) {
-                            val newPath = buildPath(rootPath.path, paths.subList(0, index + 1), pathSeparator)
-                            fileState.updatePath(newPath)
+                            if (deskType !is Share) {
+                                val newPath = buildPath(rootPath.path, paths.subList(0, index + 1), pathSeparator)
+                                fileState.updatePath(newPath)
+                            }
                         }
                     },
                     onSelected = { selectedPath ->
