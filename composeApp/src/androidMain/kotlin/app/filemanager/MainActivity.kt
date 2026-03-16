@@ -66,7 +66,8 @@ class MainActivity : ComponentActivity() {
                 navigator.lastItem != HomeScreen -> navigator.pop()
                 else -> {
                     val currentPath = fileState.path.value
-                    val root = when (fileState.deskType.value) {
+                    val diskBase = fileState.deskType.value
+                    val root = when (diskBase) {
                         is Share -> "/"
                         else -> fileState.rootPath.value.path
                     }
@@ -74,6 +75,12 @@ class MainActivity : ComponentActivity() {
                         // 在首页且已是根目录，退至后台
                         moveTaskToBack(true)
                     } else {
+                        if (diskBase is Share) {
+                            fileState.mainScope.launch {
+                                fileState.updatePath("/")
+                            }
+                            return
+                        }
                         // 在首页但非根目录，返回到上一级目录
                         val sep = PathUtils.getPathSeparator()
                         val trimmed = if (currentPath.endsWith(sep)) currentPath.removeSuffix(sep) else currentPath

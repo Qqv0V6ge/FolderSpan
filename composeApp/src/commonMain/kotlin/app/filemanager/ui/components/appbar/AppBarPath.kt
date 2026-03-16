@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.parsePath
 import app.filemanager.ui.components.buttons.DiskSwitchButton
@@ -29,10 +28,11 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.utils.NaturalOrderComparator
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.scrollToItemAfterFrame
+import com.eygraber.uri.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
 import org.jetbrains.compose.ui.tooling.preview.Preview
+import org.koin.compose.koinInject
 
 
 @Composable
@@ -48,7 +48,7 @@ fun AppBarPath() {
     fun splitPath(value: String): List<String> {
         if (value.isBlank()) return emptyList()
         return if (deskType is Share) {
-            value.split(pathSeparator).filter { item -> item.isNotBlank() }
+            listOf((Uri.parse(value).lastPathSegment ?: "/").split("/").last())
         } else {
             runCatching { value.parsePath() }.getOrDefault(emptyList())
         }
