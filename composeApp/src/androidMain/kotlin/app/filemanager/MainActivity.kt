@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.net.toUri
 import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.di.initKoin
 import app.filemanager.notification.LocalNotifier
 import app.filemanager.permission.PlatformPermissionProvider
@@ -66,8 +67,8 @@ class MainActivity : ComponentActivity() {
                 navigator.lastItem != HomeScreen -> navigator.pop()
                 else -> {
                     val currentPath = fileState.path.value
-                    val diskBase = fileState.deskType.value
-                    val root = when (diskBase) {
+                    val deskType = fileState.deskType.value
+                    val root = when (deskType) {
                         is Share -> "/"
                         else -> fileState.rootPath.value.path
                     }
@@ -75,7 +76,7 @@ class MainActivity : ComponentActivity() {
                         // 在首页且已是根目录，退至后台
                         moveTaskToBack(true)
                     } else {
-                        if (diskBase is Share) {
+                        if (deskType is Share && deskType.protocol == ShareProtocol.System) {
                             fileState.mainScope.launch {
                                 fileState.updatePath("/")
                             }

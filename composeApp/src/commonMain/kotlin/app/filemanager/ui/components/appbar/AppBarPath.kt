@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.extensions.parsePath
 import app.filemanager.ui.components.buttons.DiskSwitchButton
 import app.filemanager.ui.state.file.FileBookmarkState
@@ -47,7 +48,7 @@ fun AppBarPath() {
 
     fun splitPath(value: String): List<String> {
         if (value.isBlank()) return emptyList()
-        return if (deskType is Share) {
+        return if ((deskType is Share && (deskType as Share).protocol == ShareProtocol.System)) {
             listOf((Uri.parse(value).lastPathSegment ?: "/").split("/").last())
         } else {
             runCatching { value.parsePath() }.getOrDefault(emptyList())
@@ -94,7 +95,7 @@ fun AppBarPath() {
                     nowPath,
                     onClick = {
                         scope.launch(Dispatchers.Default) {
-                            if (deskType !is Share) {
+                            if (!(deskType is Share && (deskType as Share).protocol == ShareProtocol.System)) {
                                 val newPath = buildPath(rootPath.path, paths.subList(0, index + 1), pathSeparator)
                                 fileState.updatePath(newPath)
                             }
