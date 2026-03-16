@@ -22,6 +22,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.share.Share
 import app.filemanager.ui.screen.bookmark.BookmarkManageScreen
@@ -77,16 +79,14 @@ fun AppDrawerBookmark() {
                     tint = if (isFavorite) MaterialTheme.colorScheme.primary else LocalContentColor.current
                 )
                 Spacer(Modifier.width(8.dp))
-                if (deskType !is Share) {
-                    Icon(
-                        Icons.Default.BookmarkAdd,
-                        null,
-                        Modifier.clip(RoundedCornerShape(25.dp))
-                            .clickable {
-                                mainState.pushScreen(BookmarkManageScreen())
-                            }
-                    )
-                }
+                Icon(
+                    Icons.Default.BookmarkAdd,
+                    null,
+                    Modifier.clip(RoundedCornerShape(25.dp))
+                        .clickable {
+                            mainState.pushScreen(BookmarkManageScreen())
+                        }
+                )
                 Spacer(Modifier.width(8.dp))
                 Icon(
                     if (isExpandBookmark) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
@@ -105,7 +105,15 @@ fun AppDrawerBookmark() {
                 selected = !isFavorite && !isRecent && path == bookmark.path,
                 onClick = {
                     scope.launch(Dispatchers.Default) {
-                        fileState.updatePath(bookmark.path)
+                        if (deskType is Share) {
+                            fileState.updateDesk(
+                                protocol = FileProtocol.Local,
+                                type = Local(),
+                                pathOverride = bookmark.path
+                            )
+                        } else {
+                            fileState.updatePath(bookmark.path)
+                        }
                     }
                     if (mainState.navigator?.lastItem !is HomeScreen) {
                         mainState.navigator?.popUntilRoot()
