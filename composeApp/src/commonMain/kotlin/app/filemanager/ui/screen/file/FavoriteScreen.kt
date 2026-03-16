@@ -1,9 +1,9 @@
 package app.filemanager.ui.screen.file
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -14,23 +14,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.NetworkAccess
-import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileFavorite
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.replaceLast
-import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.service.data.ConnectType
-import app.filemanager.service.http.client.HttpShareRouteClientManager
+import app.filemanager.ui.components.dialog.FavoritePickerDialog
+import app.filemanager.ui.components.file.FileFavoriteCard
 import app.filemanager.ui.components.filter.FilterOptionChip
 import app.filemanager.ui.components.filter.FilterSectionCard
 import app.filemanager.ui.components.filter.FilterSheetFrame
-import app.filemanager.ui.components.dialog.FavoritePickerDialog
-import app.filemanager.ui.components.file.FileFavoriteCard
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -107,6 +103,7 @@ class FavoriteScreen : Screen {
         val query = searchText.trim()
         val filteredFavorites = fileFavoriteState.favorites
             .asSequence()
+            .filter { favorite -> favorite.protocol != FileProtocol.Share }
             .filter { favorite -> selectedProtocols.isEmpty() || favorite.protocol in selectedProtocols }
             .filter(::matchesEntryType)
             .filter(::matchesPin)
@@ -155,7 +152,6 @@ class FavoriteScreen : Screen {
             return when {
                 desk is Local && target is Local -> true
                 desk is Device && target is Device -> desk.id == target.id
-                desk is Share && target is Share -> desk.id == target.id
                 desk is NetworkAccess && target is NetworkAccess -> desk.protocolId == target.protocolId
                 else -> desk == target
             }
@@ -204,7 +200,7 @@ class FavoriteScreen : Screen {
             }
 
             when (protocol) {
-                FileProtocol.Local, FileProtocol.SystemShare -> {
+                FileProtocol.Local -> {
                     openOnDesk(Local())
                 }
 
@@ -241,38 +237,8 @@ class FavoriteScreen : Screen {
                 }
 
                 FileProtocol.Share -> {
-                    val resolvedId = protocolId.orEmpty()
-                    if (resolvedId.isBlank()) {
-                        snackbarHostState.showSnackbar("目标不可用")
-                        return
-                    }
-                    val connected = deviceState.shares.firstOrNull { item -> item.id == resolvedId }
-                    if (connected != null) {
-                        openOnDesk(connected)
-                        return
-                    }
-                    val socketDevice = deviceState.socketDevices.firstOrNull { item -> item.id == resolvedId }
-                    if (socketDevice == null) {
-                        snackbarHostState.showSnackbar("目标不可用")
-                        return
-                    }
-                    val share = try {
-                        withContext(Dispatchers.Default) {
-                            HttpShareRouteClientManager().share(
-                                socketDevice,
-                                action = DeviceShareRequestAction.View
-                            )
-                        }
-                        deviceState.shares.firstOrNull { item -> item.id == resolvedId }
-                    } catch (_: Exception) {
-                        snackbarHostState.showSnackbar("目标不可用")
-                        return
-                    }
-                    if (share == null) {
-                        snackbarHostState.showSnackbar("目标不可用")
-                        return
-                    }
-                    openOnDesk(share)
+                    snackbarHostState.showSnackbar("收藏不支持分享来源")
+                    return
                 }
 
                 FileProtocol.Network -> {
@@ -300,7 +266,7 @@ class FavoriteScreen : Screen {
 
         fun performBatchPin() {
             val selectedSet = selectedIds.toSet()
-            val selectedFavorites = fileFavoriteState.favorites.filter { item ->  item.id in selectedSet }
+            val selectedFavorites = fileFavoriteState.favorites.filter { item -> item.id in selectedSet }
             if (selectedFavorites.isEmpty()) {
                 clearSelection()
                 return
@@ -344,7 +310,7 @@ class FavoriteScreen : Screen {
 
         fun performBatchDelete() {
             val selectedSet = selectedIds.toSet()
-            val selectedFavorites = fileFavoriteState.favorites.filter { item ->  item.id in selectedSet }
+            val selectedFavorites = fileFavoriteState.favorites.filter { item -> item.id in selectedSet }
             if (selectedFavorites.isEmpty()) {
                 clearSelection()
                 return
@@ -370,7 +336,7 @@ class FavoriteScreen : Screen {
 
         LaunchedEffect(filteredFavorites) {
             val availableIds = filteredFavorites.map { item -> item.id }.toSet()
-            val removed = selectedIds.removeAll { item ->  item !in availableIds }
+            val removed = selectedIds.removeAll { item -> item !in availableIds }
             if (removed && selectedIds.isEmpty()) {
                 clearSelection()
             }
@@ -582,7 +548,7 @@ class FavoriteScreen : Screen {
                                 return@launch
                             }
 
-                            newFiles.forEach { item ->  fileFavoriteState.addFavorite(item) }
+                            newFiles.forEach { item -> fileFavoriteState.addFavorite(item) }
                             fileFavoriteState.sync()
 
                             val message = if (skippedCount > 0) {

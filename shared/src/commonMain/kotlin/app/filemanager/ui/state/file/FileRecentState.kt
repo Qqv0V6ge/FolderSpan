@@ -43,6 +43,9 @@ class FileRecentState : KoinComponent {
 
     @OptIn(ExperimentalTime::class)
     suspend fun record(file: FileSimpleInfo) {
+        if (file.protocol == app.filemanager.data.file.FileProtocol.Share) {
+            return
+        }
         val recents = withContext(Dispatchers.Default) {
             val now = Clock.System.now().toEpochMilliseconds()
             database.fileRecentQueries.upsert(

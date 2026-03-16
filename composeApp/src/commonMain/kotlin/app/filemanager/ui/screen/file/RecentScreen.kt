@@ -51,14 +51,11 @@ import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.network.NetworkAccess
-import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileRecent
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.replaceLast
 import app.filemanager.extensions.timestampToYearMonthDay
-import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.service.data.ConnectType
-import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.ui.components.filter.FilterOptionChip
 import app.filemanager.ui.components.filter.FilterSectionCard
 import app.filemanager.ui.components.filter.FilterSheetFrame
@@ -141,6 +138,7 @@ class RecentScreen : Screen {
         val nowMs = Clock.System.now().toEpochMilliseconds()
         val filteredRecents = recents
             .asSequence()
+            .filter { recent -> recent.protocol != FileProtocol.Share }
             .filter { recent -> selectedProtocols.isEmpty() || recent.protocol in selectedProtocols }
             .filter(::matchesEntryType)
             .filter { recent -> matchesTimeFilter(recent, nowMs) }
@@ -174,7 +172,6 @@ class RecentScreen : Screen {
             return when {
                 desk is Local && target is Local -> true
                 desk is Device && target is Device -> desk.id == target.id
-                desk is Share && target is Share -> desk.id == target.id
                 desk is NetworkAccess && target is NetworkAccess -> desk.protocolId == target.protocolId
                 else -> desk == target
             }
@@ -260,7 +257,7 @@ class RecentScreen : Screen {
                 }
 
                 when (recent.protocol) {
-                    FileProtocol.Local, FileProtocol.SystemShare -> {
+                    FileProtocol.Local -> {
                         openOnDesk(Local())
                     }
 
@@ -292,49 +289,19 @@ class RecentScreen : Screen {
                         if (target == null) {
                             snackbarHostState.showSnackbar("目标不可用")
                             return@launch
-                        }
-                        openOnDesk(target)
                     }
+                    openOnDesk(target)
+                }
 
-                    FileProtocol.Share -> {
-                        val resolvedId = recent.protocolId
-                        if (resolvedId.isBlank()) {
-                            snackbarHostState.showSnackbar("目标不可用")
-                            return@launch
-                        }
-                        val connected = deviceState.shares.firstOrNull { item -> item.id == resolvedId }
-                        if (connected != null) {
-                            openOnDesk(connected)
-                            return@launch
-                        }
-                        val socketDevice = deviceState.socketDevices.firstOrNull { item -> item.id == resolvedId }
-                        if (socketDevice == null) {
-                            snackbarHostState.showSnackbar("目标不可用")
-                            return@launch
-                        }
-                        val share = try {
-                            withContext(Dispatchers.Default) {
-                                HttpShareRouteClientManager().share(
-                                    socketDevice,
-                                    action = DeviceShareRequestAction.View
-                                )
-                            }
-                            deviceState.shares.firstOrNull { item -> item.id == resolvedId }
-                        } catch (_: Exception) {
-                            snackbarHostState.showSnackbar("目标不可用")
-                            return@launch
-                        }
-                        if (share == null) {
-                            snackbarHostState.showSnackbar("目标不可用")
-                            return@launch
-                        }
-                        openOnDesk(share)
-                    }
+                FileProtocol.Share -> {
+                    snackbarHostState.showSnackbar("最近记录不支持分享来源")
+                    return@launch
+                }
 
-                    FileProtocol.Network -> {
-                        val resolvedId = recent.protocolId
-                        if (resolvedId.isBlank()) {
-                            snackbarHostState.showSnackbar("目标不可用")
+                FileProtocol.Network -> {
+                    val resolvedId = recent.protocolId
+                    if (resolvedId.isBlank()) {
+                        snackbarHostState.showSnackbar("目标不可用")
                             return@launch
                         }
                         networkState.loadPersisted()
