@@ -33,7 +33,7 @@ import java.io.File
 /**
  * 共享 Uri 的临时缓存注册表
  *
- * 用于存储通过系统分享接收到的文件信息，供 share:// 协议路径读取和展示使用。
+ * 用于存储通过系统分享接收到的文件信息，供系统分享桌面的内部 content 路径读取和展示使用。
  * 使用 LinkedHashMap 保持插入顺序，便于按时间顺序显示分享历史。
  */
 object SharedUriFileRegistry {
@@ -61,6 +61,10 @@ object SharedUriFileRegistry {
      */
     fun entries(): List<Pair<Uri, List<FileSimpleInfo>>> = synchronized(cache) {
         cache.entries.map { item -> item.key to item.value }
+    }
+
+    fun clear() = synchronized(cache) {
+        cache.clear()
     }
 
     /**
@@ -314,6 +318,7 @@ object ShareHandler : KoinComponent {
         CoroutineScope(Dispatchers.Main).launch {
             // 使用互斥锁避免并发问题
             shareMutex.withLock {
+                SharedUriFileRegistry.clear()
                 // 在 IO 线程中读取所有文件的元数据
                 val sharedFiles = withContext(Dispatchers.IO) {
                     uniqueUris.mapNotNull { uri ->
@@ -343,7 +348,7 @@ object ShareHandler : KoinComponent {
 
                 // 创建虚拟目录 URI（使用时间戳确保唯一性）
                 // 多文件分享用虚拟目录承载，便于在列表中展示
-                val bundleUri = "share://bundle/${System.currentTimeMillis()}".toUri()
+                val bundleUri = "content://bundle/${System.currentTimeMillis()}".toUri()
                 SharedUriFileRegistry.put(bundleUri, sharedFiles)
                 fileState.updateDesk(FileProtocol.Share, ensureSystemShareDesk(), pathOverride = bundleUri.toString())
             }
@@ -370,6 +375,7 @@ object ShareHandler : KoinComponent {
         CoroutineScope(Dispatchers.Main).launch {
             try {
                 shareMutex.withLock {
+                    SharedUriFileRegistry.clear()
                     val droppedEntries = withContext(Dispatchers.IO) {
                         uniqueUris.flatMap { uri ->
                             collectDroppedEntries(activity, uri)
@@ -382,7 +388,7 @@ object ShareHandler : KoinComponent {
                     }
 
                     val now = System.currentTimeMillis()
-                    val bundleUri = "share://bundle/${System.currentTimeMillis()}".toUri()
+                    val bundleUri = "content://bundle/${System.currentTimeMillis()}".toUri()
                     val registryEntries = buildDroppedRegistryEntries(
                         bundlePath = bundleUri.toString(),
                         droppedEntries = droppedEntries,
@@ -836,7 +842,6 @@ object ShareHandler : KoinComponent {
                 protocol = FileProtocol.Share,
                 protocolId = SYSTEM_SHARE_DESK_ID,
             )
-            // 将单个文件注册到缓存
             SharedUriFileRegistry.put(uri, listOf(sharedFile))
 
             fileState.updateDesk(FileProtocol.Share, ensureSystemShareDesk(), pathOverride = uri.toString())

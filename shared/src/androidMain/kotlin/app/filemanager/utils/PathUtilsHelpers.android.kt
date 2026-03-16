@@ -28,7 +28,7 @@ import kotlin.time.ExperimentalTime
 const val SYSTEM_ROOT_PATH = "/"
 
 private fun Uri.isShareTopLevelEntry(): Boolean {
-    if (scheme != "share") return true
+    if (scheme != "content") return true
     if (host != "bundle") return true
     val segments = pathSegments.filter { item -> item.isNotBlank() }
     return segments.size <= 1
@@ -82,7 +82,7 @@ fun resolveSystemRootPathInfo(
 }
 
 fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
-    if (path == "share://") {
+    if (path == "content://") {
         return Result.success(
             SharedUriFileRegistry.entries()
             .filter { (uri, _) -> uri.isShareTopLevelEntry() }
@@ -173,14 +173,7 @@ fun localGetRootPaths(): Result<List<PathInfo>> = try {
         }
     }
 
-    val shareRoots = mutableListOf<PathInfo>()
-    SharedUriFileRegistry.entries().apply {
-        if (isNotEmpty()) {
-            shareRoots.add(PathInfo("share://", 0, 0))
-        }
-    }
-
-    Result.success(discovered.values.toList() + shareRoots)
+    Result.success(discovered.values.toList())
 } catch (e: SecurityException) {
     Result.failure(AuthorityException("没有权限访问目录"))
 } catch (e: Exception) {

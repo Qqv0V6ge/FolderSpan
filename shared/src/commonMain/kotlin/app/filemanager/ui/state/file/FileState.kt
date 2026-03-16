@@ -16,6 +16,7 @@ import app.filemanager.data.main.network.buildProtocolId
 import app.filemanager.data.main.share.Share
 import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
+import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.pathLevel
@@ -256,7 +257,7 @@ class FileState : KoinComponent {
                 }
 
                 if (type is Share) {
-                    updatePath(if (type.protocol == ShareProtocol.System) "share://" else "/")
+                    updatePath("/")
                     return@withContext
                 }
 
@@ -294,7 +295,11 @@ class FileState : KoinComponent {
                 is Device -> desk.paths.getList(path, batchId = buildListRequestBatchId(desk))
                 is Share -> {
                     if (desk.protocol == ShareProtocol.System) {
-                        path.getFileAndFolder()
+                        when {
+                            path == "/" -> "content://".getFileAndFolder()
+                            path.startsWith("content://") -> path.getFileAndFolder()
+                            else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
+                        }
                     } else {
                         desk.getFileList(path, batchId = buildListRequestBatchId(desk))
                     }
@@ -355,7 +360,7 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> PathUtils.getRootPaths().getOrDefault(listOf())
                 is Device -> desk.paths.getRootPaths().getOrDefault(listOf())
-                is Share -> listOf(PathInfo(if (desk.protocol == ShareProtocol.System) "share://" else "/", 0L, 0L))
+                is Share -> listOf(PathInfo("/", 0L, 0L))
                 is NetworkAccess -> desk.getRootPaths()
                 else -> listOf()
             }
@@ -370,8 +375,18 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> FileUtils.getFileInfo(path)
                 is Device -> desk.files.getInfo(path)
-                is Share -> if (desk.protocol == ShareProtocol.System) FileUtils.getFileInfo(path) else
-                    Result.failure(Exception("获取失败"))
+                is Share -> if (desk.protocol == ShareProtocol.System) {
+                    when {
+                        path == "/" -> Result.success(
+                            FileInfo.pathFileInfo("/").copy(
+                                protocol = FileProtocol.Share,
+                                protocolId = SYSTEM_SHARE_DESK_ID
+                            )
+                        )
+                        path.startsWith("content://") -> FileUtils.getFileInfo(path)
+                        else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
+                    }
+                } else Result.failure(Exception("获取失败"))
                 else -> Result.failure(Exception("获取失败"))
             }
         }
@@ -1636,8 +1651,18 @@ class FileState : KoinComponent {
             when (val desk = _deskType.value) {
                 is Local -> FileUtils.getFile(path)
                 is Device -> desk.files.get(path)
-                is Share -> if (desk.protocol == ShareProtocol.System) FileUtils.getFile(path) else
-                    Result.failure(Exception("获取失败"))
+                is Share -> if (desk.protocol == ShareProtocol.System) {
+                    when {
+                        path == "/" -> Result.success(
+                            FileSimpleInfo.pathFileSimpleInfo("/").withCopy(
+                                protocol = FileProtocol.Share,
+                                protocolId = SYSTEM_SHARE_DESK_ID
+                            )
+                        )
+                        path.startsWith("content://") -> FileUtils.getFile(path)
+                        else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
+                    }
+                } else Result.failure(Exception("获取失败"))
                 is NetworkAccess -> desk.getFile(path)
                 else -> Result.failure(Exception("获取失败"))
             }
