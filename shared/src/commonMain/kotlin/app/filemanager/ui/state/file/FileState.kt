@@ -978,12 +978,22 @@ class FileState : KoinComponent {
         return try {
             ensureRunningOrThrow()
             val result = withContext(Dispatchers.Default) {
-                when {
-                    srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                // Share/Network -> Local 必须先于通用 DirectToLocal 命中，
+                // 否则会错误走本地文件复制实现，远程保存大文件时会失败。
+                when (
+                    resolveCopyRoute(
+                        srcProtocol = srcFileSimpleInfo.protocol,
+                        destProtocol = destFileSimpleInfo.protocol,
+                        srcProtocolId = srcFileSimpleInfo.protocolId
+                    )
+                ) {
+                    CopyRoute.LocalToLocal,
+                    CopyRoute.DirectToLocal,
+                    CopyRoute.SystemShareToLocal -> {
                         srcFileSimpleInfo.copyTo(task, destFileSimpleInfo.path, taskState)
                     }
 
-                    srcFileSimpleInfo.protocol == FileProtocol.Device || destFileSimpleInfo.protocol == FileProtocol.Device -> {
+                    CopyRoute.DeviceRoute -> {
                         ensureRunningOrThrow()
                         var device: Device? = null
                         if (srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Device) {
@@ -1002,19 +1012,7 @@ class FileState : KoinComponent {
                         )
                     }
 
-                    destFileSimpleInfo.protocol == FileProtocol.Local -> {
-                        ensureRunningOrThrow()
-                        srcFileSimpleInfo.copyTo(task, destFileSimpleInfo.path, taskState)
-                    }
-
-                    srcFileSimpleInfo.protocol == FileProtocol.Share &&
-                            destFileSimpleInfo.protocol == FileProtocol.Local &&
-                            srcFileSimpleInfo.protocolId == SYSTEM_SHARE_DESK_ID -> {
-                        ensureRunningOrThrow()
-                        srcFileSimpleInfo.copyTo(task, destFileSimpleInfo.path, taskState)
-                    }
-
-                    srcFileSimpleInfo.protocol == FileProtocol.Share && destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                    CopyRoute.ShareToLocal -> {
                         ensureRunningOrThrow()
                         val share: Share =
                             deviceState.shares.firstOrNull { item -> item.id == srcFileSimpleInfo.protocolId }
@@ -1028,7 +1026,7 @@ class FileState : KoinComponent {
                         )
                     }
 
-                    srcFileSimpleInfo.protocol == FileProtocol.Network && destFileSimpleInfo.protocol == FileProtocol.Local -> {
+                    CopyRoute.NetworkToLocal -> {
                         ensureRunningOrThrow()
                         val networkAccess = when (val desk = _deskType.value) {
                             is NetworkAccess -> if (
@@ -1043,7 +1041,7 @@ class FileState : KoinComponent {
                             ?: Result.failure(EmptyDataException())
                     }
 
-                    srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Network -> {
+                    CopyRoute.LocalToNetwork -> {
                         ensureRunningOrThrow()
                         val networkAccess = when (val desk = _deskType.value) {
                             is NetworkAccess -> if (
@@ -1058,7 +1056,9 @@ class FileState : KoinComponent {
                             ?: Result.failure(EmptyDataException())
                     }
 
-                    else -> Result.failure(Exception("复制失败"))
+                    CopyRoute.NetworkToDevice,
+                    CopyRoute.DeviceToNetwork,
+                    CopyRoute.Unsupported -> Result.failure(Exception("复制失败"))
                 }
             }
             if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
@@ -1107,12 +1107,21 @@ class FileState : KoinComponent {
         return try {
             ensureRunningOrThrow()
             val result = withContext(Dispatchers.Default) {
-                when {
-                    src.protocol == FileProtocol.Local && dest.protocol == FileProtocol.Local -> {
+                // 跨端同步与普通复制复用同一套路由规则，避免两处逻辑再次分叉。
+                when (
+                    resolveCopyRoute(
+                        srcProtocol = src.protocol,
+                        destProtocol = dest.protocol,
+                        srcProtocolId = src.protocolId
+                    )
+                ) {
+                    CopyRoute.LocalToLocal,
+                    CopyRoute.DirectToLocal,
+                    CopyRoute.SystemShareToLocal -> {
                         src.copyTo(task, dest.path, taskState)
                     }
 
-                    src.protocol == FileProtocol.Device || dest.protocol == FileProtocol.Device -> {
+                    CopyRoute.DeviceRoute -> {
                         ensureRunningOrThrow()
                         val device: Device? = when {
                             src.protocol == FileProtocol.Device -> {
@@ -1130,19 +1139,7 @@ class FileState : KoinComponent {
                         device?.files?.copyTo(task, src, dest) ?: Result.failure(EmptyDataException())
                     }
 
-                    dest.protocol == FileProtocol.Local -> {
-                        ensureRunningOrThrow()
-                        src.copyTo(task, dest.path, taskState)
-                    }
-
-                    src.protocol == FileProtocol.Share &&
-                            dest.protocol == FileProtocol.Local &&
-                            src.protocolId == SYSTEM_SHARE_DESK_ID -> {
-                        ensureRunningOrThrow()
-                        src.copyTo(task, dest.path, taskState)
-                    }
-
-                    src.protocol == FileProtocol.Share && dest.protocol == FileProtocol.Local -> {
+                    CopyRoute.ShareToLocal -> {
                         ensureRunningOrThrow()
                         val share: Share =
                             deviceState.shares.firstOrNull { item -> item.id == src.protocolId }
@@ -1150,19 +1147,19 @@ class FileState : KoinComponent {
                         share.copyTo(task = task, srcFileSimpleInfo = src, destFileSimpleInfo = dest)
                     }
 
-                    src.protocol == FileProtocol.Network && dest.protocol == FileProtocol.Local -> {
+                    CopyRoute.NetworkToLocal -> {
                         ensureRunningOrThrow()
                         val networkAccess = resolveNetworkAccess(sourceDesk, src.protocolId)
                         networkAccess?.copyTo(task, src, dest) ?: Result.failure(EmptyDataException())
                     }
 
-                    src.protocol == FileProtocol.Local && dest.protocol == FileProtocol.Network -> {
+                    CopyRoute.LocalToNetwork -> {
                         ensureRunningOrThrow()
                         val networkAccess = resolveNetworkAccess(targetDesk, dest.protocolId)
                         networkAccess?.copyTo(task, src, dest) ?: Result.failure(EmptyDataException())
                     }
 
-                    src.protocol == FileProtocol.Network && dest.protocol == FileProtocol.Device -> {
+                    CopyRoute.NetworkToDevice -> {
                         ensureRunningOrThrow()
                         val networkAccess = resolveNetworkAccess(sourceDesk, src.protocolId)
                             ?: return@withContext Result.failure(EmptyDataException())
@@ -1194,7 +1191,7 @@ class FileState : KoinComponent {
                         }
                     }
 
-                    src.protocol == FileProtocol.Device && dest.protocol == FileProtocol.Network -> {
+                    CopyRoute.DeviceToNetwork -> {
                         ensureRunningOrThrow()
                         val device: Device = (sourceDesk as? Device)
                             ?: deviceState.devices.firstOrNull { item -> item.id == src.protocolId }
@@ -1226,7 +1223,7 @@ class FileState : KoinComponent {
                         }
                     }
 
-                    else -> Result.failure(Exception("复制失败"))
+                    CopyRoute.Unsupported -> Result.failure(Exception("复制失败"))
                 }
             }
             if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
