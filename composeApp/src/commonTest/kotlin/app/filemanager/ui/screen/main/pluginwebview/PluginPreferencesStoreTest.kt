@@ -63,6 +63,19 @@ class PluginPreferencesStoreTest {
     }
 
     @Test
+    fun usesPbFileExtension() = runBlocking {
+        withStore { store, sessionContext ->
+            store.putString("prefs.theme", "dark")
+
+            val currentFilePathString = resolvePluginPreferencesFilePath(sessionContext.pluginDataPath)
+            val currentFilePath = currentFilePathString.toPath()
+
+            assertTrue(currentFilePathString.endsWith("preferences.pb"))
+            assertTrue(FileSystem.SYSTEM.exists(currentFilePath))
+        }
+    }
+
+    @Test
     fun concurrentWritesKeepAllKeys() = runBlocking {
         withStore { store, _ ->
             (0 until 32).map { index ->

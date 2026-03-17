@@ -19,9 +19,9 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
 private const val PLUGIN_PREFERENCES_DIR_NAME = "preferences"
-private const val PLUGIN_PREFERENCES_LOG_FILE_NAME = "preferences.log"
-private const val PLUGIN_PREFERENCES_TEMP_FILE_NAME = "preferences.log.tmp"
-private const val PLUGIN_PREFERENCES_BACKUP_FILE_NAME = "preferences.log.bak"
+private const val PLUGIN_PREFERENCES_FILE_NAME = "preferences.pb"
+private const val PLUGIN_PREFERENCES_TEMP_FILE_NAME = "preferences.pb.tmp"
+private const val PLUGIN_PREFERENCES_BACKUP_FILE_NAME = "preferences.pb.bak"
 private const val MAX_PLUGIN_PREFERENCE_KEY_BYTES = 1024
 private const val MAX_PLUGIN_PREFERENCES_PAGE_SIZE = 1000L
 private const val PREFERENCES_COMPACT_OP_THRESHOLD = 128L
@@ -30,8 +30,8 @@ private const val PREFERENCES_COMPACT_BYTES_THRESHOLD = 128L * 1024L
 internal fun resolvePluginPreferencesDirectory(pluginDataPath: String): String =
     buildPluginPath(pluginDataPath, PLUGIN_PREFERENCES_DIR_NAME)
 
-internal fun resolvePluginPreferencesLogPath(pluginDataPath: String): String =
-    buildPluginPath(resolvePluginPreferencesDirectory(pluginDataPath), PLUGIN_PREFERENCES_LOG_FILE_NAME)
+internal fun resolvePluginPreferencesFilePath(pluginDataPath: String): String =
+    buildPluginPath(resolvePluginPreferencesDirectory(pluginDataPath), PLUGIN_PREFERENCES_FILE_NAME)
 
 private fun resolvePluginPreferencesTempPath(pluginDataPath: String): String =
     buildPluginPath(resolvePluginPreferencesDirectory(pluginDataPath), PLUGIN_PREFERENCES_TEMP_FILE_NAME)
@@ -178,13 +178,13 @@ internal class PluginPreferencesStore(
     private val loadMutex = Mutex()
     private val writeMutex = Mutex()
     private val preferencesDirectoryPathString = resolvePluginPreferencesDirectory(sessionContext.pluginDataPath)
-    private val logPathString = resolvePluginPreferencesLogPath(sessionContext.pluginDataPath)
-    private val tempPathString = resolvePluginPreferencesTempPath(sessionContext.pluginDataPath)
-    private val backupPathString = resolvePluginPreferencesBackupPath(sessionContext.pluginDataPath)
+    private val preferencesFilePathString = resolvePluginPreferencesFilePath(sessionContext.pluginDataPath)
+    private val tempFilePathString = resolvePluginPreferencesTempPath(sessionContext.pluginDataPath)
+    private val backupFilePathString = resolvePluginPreferencesBackupPath(sessionContext.pluginDataPath)
     private val preferencesDirectoryPath = preferencesDirectoryPathString.toPath()
-    private val logPath = logPathString.toPath()
-    private val tempPath = tempPathString.toPath()
-    private val backupPath = backupPathString.toPath()
+    private val preferencesFilePath = preferencesFilePathString.toPath()
+    private val tempFilePath = tempFilePathString.toPath()
+    private val backupFilePath = backupFilePathString.toPath()
 
     @Volatile
     private var loaded = false
@@ -423,12 +423,12 @@ internal class PluginPreferencesStore(
     ) {
         val recordBytes = encodeJournalRecord(operation)
         ensureDirectory()
-        val currentSize = currentLogSize()
+        val currentSize = currentPreferencesFileSize()
         quotaGuard(
-            logPathString,
+            preferencesFilePathString,
             currentSize + recordBytes.size.toLong(),
         )
-        fileSystem.appendingSink(logPath).buffer().use { sink ->
+        fileSystem.appendingSink(preferencesFilePath).buffer().use { sink ->
             sink.write(recordBytes)
             sink.flush()
         }
@@ -460,19 +460,19 @@ internal class PluginPreferencesStore(
         )
         val rewrittenBytes = encodeJournalRecord(resetOperation)
         ensureDirectory()
-        val currentSize = currentLogSize()
+        val currentSize = currentPreferencesFileSize()
         quotaGuard(
-            logPathString,
+            preferencesFilePathString,
             currentSize + rewrittenBytes.size.toLong(),
         )
-        fileSystem.delete(tempPath, mustExist = false)
-        writeFile(tempPath, rewrittenBytes)
-        if (fileSystem.exists(logPath)) {
-            fileSystem.delete(backupPath, mustExist = false)
-            fileSystem.atomicMove(logPath, backupPath)
+        fileSystem.delete(tempFilePath, mustExist = false)
+        writeFile(tempFilePath, rewrittenBytes)
+        if (fileSystem.exists(preferencesFilePath)) {
+            fileSystem.delete(backupFilePath, mustExist = false)
+            fileSystem.atomicMove(preferencesFilePath, backupFilePath)
         }
-        fileSystem.atomicMove(tempPath, logPath)
-        fileSystem.delete(backupPath, mustExist = false)
+        fileSystem.atomicMove(tempFilePath, preferencesFilePath)
+        fileSystem.delete(backupFilePath, mustExist = false)
         snapshot = PluginPreferencesSnapshot(
             entries = entries,
             journalSizeBytes = rewrittenBytes.size.toLong(),
@@ -484,24 +484,24 @@ internal class PluginPreferencesStore(
     private fun recoverJournalIfNeeded() {
         ensureDirectory()
         when {
-            fileSystem.exists(logPath) -> {
-                fileSystem.delete(tempPath, mustExist = false)
-                fileSystem.delete(backupPath, mustExist = false)
+            fileSystem.exists(preferencesFilePath) -> {
+                fileSystem.delete(tempFilePath, mustExist = false)
+                fileSystem.delete(backupFilePath, mustExist = false)
             }
-            fileSystem.exists(tempPath) -> {
-                fileSystem.delete(backupPath, mustExist = false)
-                fileSystem.atomicMove(tempPath, logPath)
+            fileSystem.exists(tempFilePath) -> {
+                fileSystem.delete(backupFilePath, mustExist = false)
+                fileSystem.atomicMove(tempFilePath, preferencesFilePath)
             }
-            fileSystem.exists(backupPath) -> fileSystem.atomicMove(backupPath, logPath)
+            fileSystem.exists(backupFilePath) -> fileSystem.atomicMove(backupFilePath, preferencesFilePath)
         }
     }
 
     @OptIn(ExperimentalSerializationApi::class)
     private fun readSnapshotFromDisk(): PluginPreferencesSnapshot {
-        if (!fileSystem.exists(logPath)) {
+        if (!fileSystem.exists(preferencesFilePath)) {
             return PluginPreferencesSnapshot()
         }
-        val bytes = fileSystem.source(logPath).buffer().use { source ->
+        val bytes = fileSystem.source(preferencesFilePath).buffer().use { source ->
             source.readByteArray()
         }
         if (bytes.isEmpty()) {
@@ -607,8 +607,8 @@ internal class PluginPreferencesStore(
         fileSystem.createDirectories(preferencesDirectoryPath)
     }
 
-    private fun currentLogSize(): Long {
-        return fileSystem.metadataOrNull(logPath)?.size ?: 0L
+    private fun currentPreferencesFileSize(): Long {
+        return fileSystem.metadataOrNull(preferencesFilePath)?.size ?: 0L
     }
 
     private fun writeFile(

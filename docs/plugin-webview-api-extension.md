@@ -281,7 +281,7 @@ theme.getCurrentThemeMode = function () {
 当前实现约定：
 
 - 存储目录：`plugin/<pluginId>/data/preferences/`
-- 持久化文件：`plugin/<pluginId>/data/preferences/preferences.log`
+- 持久化文件：`plugin/<pluginId>/data/preferences/preferences.pb`
 - 底层实现：append-only journal + 内存快照
 - 继续受插件 `data + cache` 总配额限制
 
