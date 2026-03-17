@@ -57,7 +57,7 @@ object LogKit {
     private fun ts(): String {
         val ldt = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
         val y = ldt.year.toString().padStart(4, '0')
-        val m = ldt.month.ordinal.toString().padStart(2, '0')
+        val m = (ldt.month.ordinal + 1).toString().padStart(2, '0')
         val d = ldt.day.toString().padStart(2, '0')
         val hh = ldt.hour.toString().padStart(2, '0')
         val mm = ldt.minute.toString().padStart(2, '0')
