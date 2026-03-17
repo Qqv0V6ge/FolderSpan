@@ -3,7 +3,9 @@ package app.filemanager.ui.screen.main.pluginwebview
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 
 class PluginDebugWidgetTest {
     @Test
@@ -22,12 +24,59 @@ class PluginDebugWidgetTest {
     }
 
     @Test
-    fun debugWidgetSessionAllowsSameOriginButHidesDetails() {
-        val context = buildDebugWidgetSessionContext("http://127.0.0.1:5173/widget")
+    fun resolvesManifestUrlFromEntryOrManifestAddress() {
+        assertEquals(
+            "http://127.0.0.1:5173/widget/manifest.json",
+            resolveDebugWidgetManifestUrl("http://127.0.0.1:5173/widget/index.html?mode=debug")
+        )
+        assertEquals(
+            "http://127.0.0.1:5173/widget/manifest.json",
+            resolveDebugWidgetManifestUrl("http://127.0.0.1:5173/widget")
+        )
+        assertEquals(
+            "http://127.0.0.1:5173/widget/manifest.json",
+            resolveDebugWidgetManifestUrl("http://127.0.0.1:5173/widget/manifest.json")
+        )
+    }
+
+    @Test
+    fun loadsRemoteManifestAndBuildsSessionContext() = runBlocking {
+        val manifestInfo = loadDebugWidgetRemoteManifestInfo("http://127.0.0.1:5173/widget/index.html?mode=debug") { url ->
+            assertEquals("http://127.0.0.1:5173/widget/manifest.json", url)
+            """
+                {
+                  "manifest_version": 1,
+                  "id": "debug-plugin",
+                  "name": "Debug Plugin",
+                  "version": "1.0.0",
+                  "entry": "index.html",
+                  "permissions": ["/tmp/debug/"],
+                  "host_permissions": ["http://api.local/"],
+                  "optional_permissions": ["/tmp/secret.txt"]
+                }
+            """.trimIndent()
+        }
+        val context = buildDebugWidgetSessionContext(manifestInfo)
 
         assertFalse(context.allowOpenDetails)
+        assertEquals("Debug Plugin", context.pluginName)
+        assertEquals("/tmp/debug/", context.mandatoryPermissions.single())
+        assertEquals("/tmp/secret.txt", context.optionalPermissions.single())
+        assertEquals("http://127.0.0.1:5173/widget/index.html", manifestInfo.entryUrl)
         assertTrue(context.isUrlAllowed("http://127.0.0.1:5173/assets/app.js"))
         assertTrue(context.isUrlAllowed("http://127.0.0.1:5173/api/ping"))
+        assertTrue(context.isUrlAllowed("http://api.local/ping"))
         assertFalse(context.isUrlAllowed("http://127.0.0.1:8080/api/ping"))
+    }
+
+    @Test
+    fun rejectsInvalidRemoteManifest() {
+        runBlocking {
+            assertFailsWith<IllegalArgumentException> {
+                loadDebugWidgetRemoteManifestInfo("http://127.0.0.1:5173/widget/index.html") {
+                    """{"manifest_version":1,"id":"debug-plugin","name":"","version":"1.0.0","entry":"index.html"}"""
+                }
+            }
+        }
     }
 }

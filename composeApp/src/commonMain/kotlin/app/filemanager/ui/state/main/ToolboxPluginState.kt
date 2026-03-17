@@ -56,11 +56,15 @@ class ToolboxPluginState : KoinComponent {
                 require(settingsState.debugWidgetEnabled.value) { "开发者模式未开启" }
                 val configuredUrl = normalizeDebugWidgetHttpUrl(settingsState.debugWidgetHttpUrl.value)
                     ?: throw IllegalStateException("请先在插件设置中填写有效的 http:// 地址")
-                // 开发者模式入口直接从远程 URL 加载，不是已安装插件，因此不做 manifest / file-tree 校验。
+                val remoteManifestInfo = loadDebugWidgetRemoteManifestInfo(configuredUrl)
+                LogKit.i(
+                    "开发者模式清单校验通过: manifest=${remoteManifestInfo.manifestUrl} " +
+                        "entry=${remoteManifestInfo.manifest.entry} url=${remoteManifestInfo.entryUrl}"
+                )
                 ToolboxPluginLaunchInfo(
-                    title = DEBUG_WIDGET_TITLE,
-                    url = configuredUrl,
-                    sessionContext = buildDebugWidgetSessionContext(configuredUrl),
+                    title = remoteManifestInfo.manifest.name,
+                    url = remoteManifestInfo.entryUrl,
+                    sessionContext = buildDebugWidgetSessionContext(remoteManifestInfo),
                 )
             }
         }
