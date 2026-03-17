@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
@@ -41,6 +42,7 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import org.koin.compose.koinInject
 
+private const val HIDDEN_FILE_ALPHA = 0.6f
 
 @Composable
 fun FileCard(
@@ -58,6 +60,7 @@ fun FileCard(
     val headlineColor = if (isSelected) colorScheme.onSecondaryContainer else colorScheme.onSurface
     val supportingColor =
         if (isSelected) colorScheme.onSecondaryContainer.copy(alpha = 0.8f) else colorScheme.outline
+    val itemAlpha = if (file.isHidden) HIDDEN_FILE_ALPHA else 1f
 
     ListItem(
         colors = ListItemDefaults.colors(
@@ -124,7 +127,9 @@ fun FileCard(
                 FileCardMenu(file, onRemove)
             }
         },
-        modifier = modifier.clickable(onClick = onClick)
+        modifier = modifier
+            .alpha(itemAlpha)
+            .clickable(onClick = onClick)
     )
 }
 
@@ -141,10 +146,12 @@ fun FileGridCard(
 ) {
     val containerColor = if (isSelected) colorScheme.secondaryContainer else Color.Transparent
     val headlineColor = if (isSelected) colorScheme.onSecondaryContainer else colorScheme.onSurface
+    val itemAlpha = if (file.isHidden) HIDDEN_FILE_ALPHA else 1f
     var isMenuExpanded by remember(file.path) { mutableStateOf(false) }
 
     Card(
         modifier = modifier
+            .alpha(itemAlpha)
             .fillMaxWidth()
             .combinedClickableWithContextClick(
                 onClick = onClick,
