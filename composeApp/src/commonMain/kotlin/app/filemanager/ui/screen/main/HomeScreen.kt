@@ -224,36 +224,6 @@ object HomeScreen : Screen {
             }
         }
 
-        // 用户选择了分享文件，但是没有粘贴文件。
-        if (deskType is Local) {
-            BottomAppBar(
-                actions = {
-                    IconButton({
-                        if (isPasteCopyFile) homeState.cancelCopyFile()
-                        if (isPasteMoveFile) homeState.cancelMoveFile()
-                        homeState.clearCheckedFiles()
-                    }) {
-                        Icon(Icons.Filled.Close, null)
-                    }
-                },
-                floatingActionButton = {
-                    FloatingActionButton(
-                        onClick = {
-                            scope.launch(Dispatchers.Default) {
-                                val fileSimpleInfo = fileState.getFile(path).getOrNull() ?: return@launch
-                                homeState.pasteCopyFile(fileSimpleInfo)
-                            }
-                        },
-                        containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
-                        elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
-                    ) {
-                        Icon(Icons.Filled.ContentPaste, null)
-                    }
-                }
-            )
-            return
-        }
-
         val files = fileFilterState.filter(fileState.fileAndFolder, updateKey)
         val isCheckedAll =
             homeState.checkedFileSimpleInfo.size == files.count { item ->
