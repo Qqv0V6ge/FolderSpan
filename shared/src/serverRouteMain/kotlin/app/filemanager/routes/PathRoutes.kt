@@ -9,14 +9,10 @@ import app.filemanager.plugins.*
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
-import app.filemanager.utils.SymmetricCrypto
 import io.ktor.http.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import io.ktor.utils.io.*
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.encodeToByteArray
-import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
  
@@ -31,73 +27,6 @@ fun Route.pathRoutes(): KoinComponent {
             route("/api/paths") {
                 install(AuthRequired)
                 install(ProtobufRequest)
-
-                post("/traverse") {
-                    try {
-                        val request = call.receiveProtobuf<TraversePathRequest>()
-                        LogKit.i("遍历路径请求: path=${request.path}")
-
-                        val token = call.getAuthToken()
-                        if (token != null && deviceCertificateState.checkPermission(
-                                token,
-                                request.path,
-                                "read"
-                            )
-                        ) {
-                            LogKit.w("遍历路径被拒绝：无权限 path=${request.path}")
-                            call.respond(HttpStatusCode.Forbidden, "没有权限访问该路径")
-                            return@post
-                        }
-
-                        // 设置流式传输响应头
-                        call.response.headers.append(HttpHeaders.CacheControl, "no-cache")
-                        call.response.headers.append(HttpHeaders.Connection, "keep-alive")
-                        call.response.headers.append("Access-Control-Allow-Origin", "*")
-
-                        // 使用respondBytesWriter流式返回二进制数据
-                        call.respondBytesWriter(contentType = ContentType.Application.OctetStream) {
-                            PathUtils.traverse(request.path).collect { fileAndFolder ->
-                                val result = if (fileAndFolder.isFailure) {
-                                    emptyMap()
-                                } else {
-                                    mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
-                                        val files: MutableList<FileSimpleInfo> = mutableListOf()
-                                        files.addAll(fileAndFolder.getOrDefault(listOf()))
-                                        files.forEach { fileSimpleInfo ->
-                                            val key = if (fileSimpleInfo.protocol == FileProtocol.Local)
-                                                Pair(FileProtocol.Device, settings.getString("deviceId", ""))
-                                            else
-                                                Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
-
-                                            if (!containsKey(key)) {
-                                                put(key, mutableListOf(fileSimpleInfo.apply {
-                                                    this.path = this.path.replace(request.path, "")
-                                                    this.protocol = FileProtocol.Local
-                                                    this.protocolId = ""
-                                                }))
-                                            } else {
-                                                get(key)?.add(fileSimpleInfo.apply {
-                                                    this.path = this.path.replace(request.path, "")
-                                                    this.protocol = FileProtocol.Local
-                                                    this.protocolId = ""
-                                                })
-                                            }
-                                        }
-                                    }
-                                }
-                                val responseBytes = ProtoBuf.encodeToByteArray(result)
-                                // 加密后直接写入长度前缀与字节数据
-                                val encryptedBytes = SymmetricCrypto.encrypt(responseBytes)
-                                writeInt(encryptedBytes.size)
-                                writeFully(encryptedBytes)
-                                flush()
-                            }
-                        }
-                    } catch (e: Exception) {
-                        LogKit.e("遍历路径失败: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "遍历路径失败: ${e.message}")
-                    }
-                }
 
                 // POST端点需要ProtobufRequest插件
                 post("/list") {

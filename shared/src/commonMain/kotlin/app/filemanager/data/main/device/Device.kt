@@ -7,7 +7,6 @@ import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
-import app.filemanager.service.data.TraversePathRequest
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
@@ -151,7 +150,7 @@ data class Device(
 
         fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> {
             return try {
-                getConnect().pathRouteClient.traversePath(TraversePathRequest(path))
+                getConnect().pathRouteClient.traversePath(path)
             } catch (e: Exception) {
                 LogKit.e("设备遍历路径失败: ${e.message}", e)
                 flowOf(Result.failure(e))

@@ -16,17 +16,13 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.util.date.*
-import io.ktor.utils.io.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.io.EOFException
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.protobuf.ProtoBuf
-import kotlinx.serialization.serializer
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -110,69 +106,47 @@ class PathRouteClient(
         }
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     fun traversePath(
-        request: TraversePathRequest,
+        path: String,
         requestId: String? = null,
         batchId: String? = null,
     ): Flow<Result<List<FileSimpleInfo>>> {
         return channelFlow {
+            val rootPath = normalizeTraversePath(path)
+            val pending = ArrayDeque<String>()
+            val visited = mutableSetOf<String>()
+
+            pending.add(rootPath)
+            visited.add(rootPath)
+
             manager.requestRegistry.track(requestId, batchId) {
                 try {
-                    LogKit.i("遍历路径（客户端）: path=${request.path}")
-                    val statement = httpClient.preparePost("/api/paths/traverse") {
-                        headers {
-                            append(HttpHeaders.Accept, ContentType.Application.OctetStream.toString())
+                    LogKit.i("遍历路径（客户端）: path=$path")
+                    while (pending.isNotEmpty()) {
+                        currentCoroutineContext().ensureActive()
+
+                        val currentPath = pending.removeFirst()
+                        val listResult = listPath(
+                            request = ListRequest(currentPath),
+                            batchId = batchId,
+                        )
+
+                        if (listResult.isFailure) {
+                            send(Result.failure(listResult.exceptionOrNull() ?: Exception("遍历失败")))
+                            continue
                         }
-                        setBody(CryptoProtoBuf.encode(request))
-                    }
 
-                    statement.execute { response ->
-                        if (!response.status.isSuccess()) {
-                            val text = response.bodyAsText()
-                            LogKit.w("遍历路径失败: HTTP ${response.status.value} $text")
-                            send(Result.failure(Exception(text)))
-                            return@execute
-                        }
-
-                        val channel = response.bodyAsChannel()
-                        while (true) {
-                            val size = try {
-                                channel.readInt()
-                            } catch (e: EOFException) {
-                                break
-                            } catch (e: Throwable) {
-                                if (channel.isClosedForRead) break else throw e
-                            }
-                            if (size == 0) continue
-
-                            val encryptedBytes = ByteArray(size)
-                            channel.readFully(encryptedBytes, 0, size)
-
-                            try {
-                                val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
-                                val decryptedBytes = SymmetricCrypto.decrypt(encryptedBytes)
-                                val responseBody = ProtoBuf.decodeFromByteArray(
-                                    serializer<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(),
-                                    decryptedBytes
-                                )
-
-                                responseBody.forEach { (protocol, fileInfos) ->
-                                    for (info in fileInfos) {
-                                        fileSimpleInfos.add(info.apply {
-                                            this.protocol = protocol.first
-                                            this.protocolId = protocol.second
-                                            this.path = request.path + this.path
-                                        })
-                                    }
+                        val fileSimpleInfos = listResult.getOrDefault(emptyList())
+                        fileSimpleInfos.forEach { info ->
+                            if (info.isDirectory) {
+                                val normalizedPath = normalizeTraversePath(info.path)
+                                if (visited.add(normalizedPath)) {
+                                    pending.add(normalizedPath)
                                 }
-
-                                send(Result.success(fileSimpleInfos))
-                            } catch (e: Exception) {
-                                LogKit.w("遍历路径流解析失败，忽略该行: ${e.message}")
-                                send(Result.failure(e))
                             }
                         }
+
+                        send(Result.success(fileSimpleInfos))
                     }
                 } catch (e: CancellationException) {
                     withContext(NonCancellable) {
@@ -184,6 +158,13 @@ class PathRouteClient(
                 }
             }
         }
+    }
+
+    private fun normalizeTraversePath(path: String): String {
+        val trimmed = path.trim()
+        if (trimmed.isEmpty() || trimmed == "/") return "/"
+        if (trimmed.matches(Regex("^[A-Za-z]:[/\\\\]$"))) return trimmed
+        return trimmed.trimEnd('/', '\\')
     }
 
     suspend fun copyTo(
@@ -336,7 +317,7 @@ class PathRouteClient(
                 "",
                 "正在获取需要复制的数据",
             )
-            manager.pathRouteClient.traversePath(TraversePathRequest(srcFileSimpleInfo.path))
+            manager.pathRouteClient.traversePath(srcFileSimpleInfo.path)
                 .collect { fileAndFolder ->
                     ensureActive()
                     if (fileAndFolder.isSuccess) {

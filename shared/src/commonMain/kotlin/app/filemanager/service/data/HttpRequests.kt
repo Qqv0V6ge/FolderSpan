@@ -98,12 +98,6 @@ data class ShareRequestPollResponse(
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class TraversePathRequest(
-    @ProtoNumber(1) val path: String
-)
-
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
 data class ListRequest(
     @ProtoNumber(1) val path: String
 )
