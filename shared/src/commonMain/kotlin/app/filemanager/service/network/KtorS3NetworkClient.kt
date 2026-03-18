@@ -23,6 +23,7 @@ private const val S3_DEFAULT_MULTIPART_SIZE = 8L * 1024L * 1024L
 private const val S3_MIN_MULTIPART_SIZE = 5L * 1024L * 1024L
 private const val S3_MAX_MULTIPART_PARTS = 10_000L
 private const val S3_MULTIPART_STATE_VERSION = "S3-MPU-V1"
+private const val S3_EMPTY_PAYLOAD_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 internal class KtorS3NetworkClient(
     private val network: Network,
@@ -882,6 +883,7 @@ internal class KtorS3NetworkClient(
         query: Map<String, String> = emptyMap(),
         extraHeaders: Map<String, String> = emptyMap(),
         signedHeaders: Map<String, String> = emptyMap(),
+        payloadHashOverride: String? = null,
         bodyBuilder: (HttpRequestBuilder.() -> Unit)? = null,
     ): HttpResponse {
         val now = Clock.System.now().toLocalDateTime(TimeZone.UTC)
@@ -891,7 +893,7 @@ internal class KtorS3NetworkClient(
         val requestHost = endpointConfig.hostWithBucket(bucketName)
         val canonicalHostHeader = endpointConfig.canonicalHost(bucketName)
         val path = endpointConfig.pathForKey(bucketName, key, ::awsPercentEncode)
-        val payloadHash = "UNSIGNED-PAYLOAD"
+        val payloadHash = payloadHashOverride ?: "UNSIGNED-PAYLOAD"
 
         val signingHeaders = linkedMapOf(
             "host" to canonicalHostHeader,
@@ -958,7 +960,9 @@ internal class KtorS3NetworkClient(
                 }
             }
             extraHeaders.forEach { (name, value) ->
-                header(name, value)
+                if (!signingHeaders.containsKey(name.lowercase())) {
+                    header(name, value)
+                }
             }
             header(HttpHeaders.Authorization, authorization)
             bodyBuilder?.invoke(this)
@@ -1038,7 +1042,10 @@ internal class KtorS3NetworkClient(
             method = HttpMethod.Put,
             key = normalizedTarget,
             signedHeaders = mapOf("x-amz-copy-source" to copySourceValue),
-            extraHeaders = mapOf("x-amz-copy-source" to copySourceValue)
+            payloadHashOverride = S3_EMPTY_PAYLOAD_SHA256,
+            bodyBuilder = {
+                setBody(ByteArray(0))
+            }
         )
         return if (response.status.isSuccess()) {
             Result.success(true)
