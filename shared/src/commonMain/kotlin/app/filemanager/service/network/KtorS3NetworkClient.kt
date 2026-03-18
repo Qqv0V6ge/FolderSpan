@@ -4,33 +4,17 @@ import app.filemanager.data.main.network.Network
 import app.filemanager.service.http.client.createNoProxyHttpClient
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
-import io.ktor.client.HttpClient
-import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.header
-import io.ktor.client.request.request
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsChannel
-import io.ktor.client.statement.bodyAsText
-import io.ktor.client.statement.HttpResponse
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpMethod
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.Url
-import io.ktor.http.URLProtocol
-import io.ktor.http.content.OutgoingContent
-import io.ktor.http.encodeURLPathPart
-import io.ktor.http.isSuccess
-import io.ktor.http.takeFrom
-import io.ktor.utils.io.ByteWriteChannel
-import io.ktor.utils.io.readAvailable
-import io.ktor.utils.io.writeFully
-import kotlin.time.Clock
-import kotlin.time.Instant
+import io.ktor.client.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.http.content.*
+import io.ktor.utils.io.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.collect
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 private const val S3_LIST_DELIMITER = "/"
 private const val S3_STREAM_BUFFER_SIZE = 64 * 1024
@@ -206,7 +190,8 @@ internal class KtorS3NetworkClient(
 
             val totalBytes = if (isPartialResponse) {
                 val contentRange = parseContentRange(response.headers[HttpHeaders.ContentRange])
-                contentRange?.total ?: (existingSize + (response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: 0L))
+                contentRange?.total ?: (existingSize + (response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                    ?: 0L))
             } else {
                 response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: expectedTotal
             }
@@ -273,6 +258,9 @@ internal class KtorS3NetworkClient(
                 return@runWithConfig Result.success(true)
             }
 
+            val ensureDirectories = ensureParentDirectoryMarkersForObject(key)
+            if (ensureDirectories.isFailure) return@runWithConfig ensureDirectories
+
             if (localSize >= S3_SINGLE_UPLOAD_THRESHOLD) {
                 val multipartResult = uploadMultipartWithResume(
                     localPath = localPath,
@@ -338,17 +326,8 @@ internal class KtorS3NetworkClient(
         if (key.isBlank()) return Result.success(true)
         val folderKey = ensureDirectoryKey(key)
         return runWithConfig(operation = "创建目录", detail = folderKey) {
-            val response = signedRequest(
-                method = HttpMethod.Put,
-                key = folderKey,
-                extraHeaders = mapOf(
-                    HttpHeaders.ContentType to ContentType.Application.OctetStream.toString()
-                ),
-                bodyBuilder = { setBody(ByteArray(0)) }
-            )
-            if (!response.status.isSuccess()) {
-                return@runWithConfig failureWithResponse("S3 创建目录失败", response)
-            }
+            val ensureResult = ensureDirectoryMarkerHierarchy(folderKey)
+            if (ensureResult.isFailure) return@runWithConfig ensureResult
             LogKit.i("S3 创建目录成功: $folderKey")
             Result.success(true)
         }
@@ -358,16 +337,14 @@ internal class KtorS3NetworkClient(
         val key = normalizeObjectKey(path, keepTrailingSlash = false)
         if (key.isBlank()) return Result.failure(IllegalArgumentException("S3 对象路径不能为空"))
         return runWithConfig(operation = "创建文件", detail = key) {
-            val response = signedRequest(
-                method = HttpMethod.Put,
-                key = key,
-                extraHeaders = mapOf(
-                    HttpHeaders.ContentType to ContentType.Application.OctetStream.toString()
-                ),
-                bodyBuilder = { setBody(ByteArray(0)) }
-            )
-            if (!response.status.isSuccess()) {
-                return@runWithConfig failureWithResponse("S3 创建文件失败", response)
+            val ensureDirectories = ensureParentDirectoryMarkersForObject(key)
+            if (ensureDirectories.isFailure) return@runWithConfig ensureDirectories
+
+            val response = putEmptyObject(key)
+            if (response.isFailure) {
+                return@runWithConfig Result.failure(
+                    response.exceptionOrNull() ?: Exception("S3 创建文件失败")
+                )
             }
             LogKit.i("S3 创建文件成功: $key")
             Result.success(true)
@@ -671,8 +648,56 @@ internal class KtorS3NetworkClient(
             response.status.isSuccess() -> {
                 Result.success(response.headers[HttpHeaders.ContentLength]?.toLongOrNull())
             }
+
             response.status == HttpStatusCode.NotFound -> Result.success(null)
             else -> failureWithResponse("S3 查询对象失败", response)
+        }
+    }
+
+    private suspend fun ensureParentDirectoryMarkersForObject(key: String): Result<Boolean> {
+        return ensureDirectoryMarkers(
+            keys = buildDirectoryMarkerKeys(key, includeSelf = false),
+            failureMessage = "S3 创建父目录失败"
+        )
+    }
+
+    private suspend fun ensureDirectoryMarkerHierarchy(key: String): Result<Boolean> {
+        return ensureDirectoryMarkers(
+            keys = buildDirectoryMarkerKeys(key, includeSelf = true),
+            failureMessage = "S3 创建目录失败"
+        )
+    }
+
+    private suspend fun ensureDirectoryMarkers(
+        keys: List<String>,
+        failureMessage: String,
+    ): Result<Boolean> {
+        keys.forEach { directoryKey ->
+            if (objectExists(directoryKey)) return@forEach
+
+            val createResult = putEmptyObject(directoryKey, failureMessage)
+            if (createResult.isFailure) return createResult
+            LogKit.i("S3 创建目录标记成功: $directoryKey")
+        }
+        return Result.success(true)
+    }
+
+    private suspend fun putEmptyObject(
+        key: String,
+        failureMessage: String = "S3 创建对象失败",
+    ): Result<Boolean> {
+        val response = signedRequest(
+            method = HttpMethod.Put,
+            key = key,
+            extraHeaders = mapOf(
+                HttpHeaders.ContentType to ContentType.Application.OctetStream.toString()
+            ),
+            bodyBuilder = { setBody(ByteArray(0)) }
+        )
+        return if (response.status.isSuccess()) {
+            Result.success(true)
+        } else {
+            failureWithResponse(failureMessage, response)
         }
     }
 
@@ -865,7 +890,7 @@ internal class KtorS3NetworkClient(
 
         val requestHost = endpointConfig.hostWithBucket(bucketName)
         val canonicalHostHeader = endpointConfig.canonicalHost(bucketName)
-        val path = endpointConfig.pathForKey(bucketName, key)
+        val path = endpointConfig.pathForKey(bucketName, key, ::awsPercentEncode)
         val payloadHash = "UNSIGNED-PAYLOAD"
 
         val signingHeaders = linkedMapOf(
@@ -919,7 +944,8 @@ internal class KtorS3NetworkClient(
             service = "s3"
         )
         val signature = S3SigV4Crypto.hmacSha256Hex(signingKey, stringToSign.encodeToByteArray())
-        val authorization = "AWS4-HMAC-SHA256 Credential=$accessKeyId/$credentialScope, SignedHeaders=$signedHeadersValue, Signature=$signature"
+        val authorization =
+            "AWS4-HMAC-SHA256 Credential=$accessKeyId/$credentialScope, SignedHeaders=$signedHeadersValue, Signature=$signature"
         val requestUrl = endpointConfig.requestUrl(requestHost, path, query, ::awsPercentEncode)
 
         return client.request {
@@ -1004,7 +1030,7 @@ internal class KtorS3NetworkClient(
     }
 
     private suspend fun copyObject(sourceKey: String, targetKey: String): Result<Boolean> {
-        val normalizedTarget = targetKey.trimEnd('/').ifBlank {
+        val normalizedTarget = targetKey.trim().ifBlank {
             return Result.failure(IllegalArgumentException("S3 目标路径不能为空"))
         }
         val copySourceValue = buildCopySource(sourceKey)
@@ -1132,16 +1158,45 @@ internal class KtorS3NetworkClient(
         return if (key.endsWith('/')) key else "$key/"
     }
 
+    private fun buildDirectoryMarkerKeys(key: String, includeSelf: Boolean): List<String> {
+        val normalizedKey = key.trim().trim('/')
+        if (normalizedKey.isBlank()) return emptyList()
+
+        val segments = normalizedKey.split('/').filter { it.isNotBlank() }
+        if (segments.isEmpty()) return emptyList()
+
+        val maxIndex = if (includeSelf) {
+            segments.lastIndex
+        } else {
+            segments.lastIndex - 1
+        }
+        if (maxIndex < 0) return emptyList()
+
+        val keys = ArrayList<String>(maxIndex + 1)
+        val builder = StringBuilder()
+        for (index in 0..maxIndex) {
+            if (builder.isNotEmpty()) builder.append('/')
+            builder.append(segments[index])
+            keys += builder.toString() + "/"
+        }
+        return keys
+    }
+
     private fun comparablePath(path: String): String {
         val normalized = normalizeRemotePath(path)
         return if (normalized == "/") normalized else normalized.trimEnd('/')
     }
 
     private fun buildCopySource(sourceKey: String): String {
-        val encodedKey = sourceKey
-            .split('/')
-            .joinToString("/") { segment -> segment.encodeURLPathPart() }
-        return "$bucketName/$encodedKey"
+        val rawKey = sourceKey.trim().takeIf { it.isNotBlank() } ?: return bucketName
+        val keepTrailingSlash = rawKey.endsWith('/')
+        val normalizedKey = rawKey.trim('/').takeIf { it.isNotBlank() }
+        val encodedKey = normalizedKey
+            ?.split('/')
+            ?.joinToString("/") { segment -> awsPercentEncode(segment) }
+            .orEmpty()
+        val prefix = if (encodedKey.isBlank()) bucketName else "$bucketName/$encodedKey"
+        return if (keepTrailingSlash && prefix != bucketName) "$prefix/" else prefix
     }
 
     private fun parseListObjectsPage(xml: String): ListObjectsPage {
@@ -1278,7 +1333,11 @@ internal class KtorS3NetworkClient(
             return requestHost + portSuffix
         }
 
-        fun pathForKey(bucket: String, key: String?): String {
+        fun pathForKey(
+            bucket: String,
+            key: String?,
+            encoder: (String) -> String,
+        ): String {
             val pathSegments = mutableListOf<String>()
             val cleanedBase = basePath.trim('/').takeIf { it.isNotBlank() }
             if (cleanedBase != null) {
@@ -1287,15 +1346,18 @@ internal class KtorS3NetworkClient(
             if (pathStyle) {
                 pathSegments += bucket
             }
-            val normalizedKey = key?.trim()?.trim('/')?.takeIf { it.isNotBlank() }
+            val rawKey = key?.trim()?.takeIf { it.isNotBlank() }
+            val keepTrailingSlash = rawKey?.endsWith('/') == true
+            val normalizedKey = rawKey?.trim('/')?.takeIf { it.isNotBlank() }
             if (normalizedKey != null) {
-                pathSegments += normalizedKey.split('/').map { segment -> segment.encodeURLPathPart() }
+                pathSegments += normalizedKey.split('/').map { segment -> encoder(segment) }
             }
-            return if (pathSegments.isEmpty()) {
+            val path = if (pathSegments.isEmpty()) {
                 "/"
             } else {
                 "/${pathSegments.joinToString("/")}"
             }
+            return if (keepTrailingSlash && path != "/") "$path/" else path
         }
 
         fun requestUrl(
