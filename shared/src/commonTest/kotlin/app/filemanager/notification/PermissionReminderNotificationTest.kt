@@ -56,6 +56,48 @@ class PermissionReminderNotificationTest {
         )
         assertTrue(RequestNotificationFactory.isPermissionReminderMetadata(bundle.notification.metadata))
         assertTrue(bundle.notification.message.contains("所有文件访问"))
+        assertTrue(bundle.notification.shouldShowInBell())
+        assertFalse(bundle.notification.shouldShowInBanner())
+        assertFalse(bundle.notification.displayOptions.sendSystemNotification)
+        assertNull(bundle.systemNotification)
+    }
+
+    @Test
+    fun buildDeviceConnectNotificationUsesProvidedDisplayOptions() {
+        val bundle = RequestNotificationFactory.buildDeviceConnectNotification(
+            deviceId = "device-1",
+            deviceName = "测试设备",
+            timestamp = 2000L,
+            config = NotificationFactoryConfig(
+                showInBell = true,
+                showInBanner = true,
+                sendSystemNotification = false
+            )
+        )
+
+        assertTrue(bundle.notification.shouldShowInBell())
+        assertTrue(bundle.notification.shouldShowInBanner())
+        assertFalse(bundle.notification.displayOptions.sendSystemNotification)
+        assertNull(bundle.systemNotification)
+    }
+
+    @Test
+    fun buildCustomNotificationHonorsDisplayOverrides() {
+        val bundle = RequestNotificationFactory.buildCustomNotification(
+            kind = "sync_finished",
+            title = "同步完成",
+            message = "已完成 3 项同步任务",
+            timestamp = 3000L,
+            config = NotificationFactoryConfig(
+                showInBell = false,
+                showInBanner = true,
+                sendSystemNotification = false
+            )
+        )
+
+        assertFalse(bundle.notification.shouldShowInBell())
+        assertTrue(bundle.notification.shouldShowInBanner())
+        assertFalse(bundle.notification.displayOptions.sendSystemNotification)
         assertNull(bundle.systemNotification)
     }
 

@@ -2,6 +2,7 @@ package app.filemanager.notification
 
 import app.filemanager.permission.PlatformPermission
 import app.filemanager.ui.state.main.Notification
+import app.filemanager.ui.state.main.NotificationDisplayOptions
 import app.filemanager.ui.state.main.NotificationType
 import kotlin.math.absoluteValue
 import kotlin.time.Clock
@@ -14,6 +15,8 @@ enum class RequestNotificationKind {
 }
 
 data class NotificationFactoryConfig(
+    val showInBell: Boolean = true,
+    val showInBanner: Boolean = false,
     val sendSystemNotification: Boolean = true
 )
 
@@ -144,6 +147,7 @@ object RequestNotificationFactory {
             META_NOTIFICATION_KIND to kind,
             META_REQUEST_ID to requestId
         )
+        val displayOptions = config.toDisplayOptions()
         val notification = Notification(
             id = notificationIdFor(requestId),
             title = title,
@@ -151,9 +155,10 @@ object RequestNotificationFactory {
             timestamp = timestamp,
             type = type,
             category = category,
-            metadata = mergedMetadata
+            metadata = mergedMetadata,
+            displayOptions = displayOptions
         )
-        val systemNotification = if (config.sendSystemNotification) {
+        val systemNotification = if (displayOptions.sendSystemNotification) {
             SystemNotificationPayload(
                 id = systemNotificationIdFor(requestId),
                 title = title,
@@ -181,6 +186,7 @@ object RequestNotificationFactory {
             META_OPEN_TARGET to OPEN_TARGET_PERMISSION_SETTINGS,
             META_MISSING_PERMISSION_IDS to missingIds.joinToString(",")
         )
+        val displayOptions = config.toDisplayOptions()
         val notification = Notification(
             id = notificationIdFor(requestId),
             title = "权限提醒",
@@ -188,9 +194,10 @@ object RequestNotificationFactory {
             timestamp = timestamp,
             type = NotificationType.Warning,
             category = "权限",
-            metadata = metadata
+            metadata = metadata,
+            displayOptions = displayOptions
         )
-        val systemNotification = if (config.sendSystemNotification) {
+        val systemNotification = if (displayOptions.sendSystemNotification) {
             SystemNotificationPayload(
                 id = systemNotificationIdFor(requestId),
                 title = notification.title,
@@ -220,6 +227,7 @@ object RequestNotificationFactory {
             META_DEVICE_NAME to deviceName,
             META_NOTIFICATION_KIND to kind.name
         )
+        val displayOptions = config.toDisplayOptions()
         val notification = Notification(
             id = notificationIdFor(requestId),
             title = title,
@@ -227,9 +235,10 @@ object RequestNotificationFactory {
             timestamp = timestamp,
             type = type,
             category = category,
-            metadata = metadata
+            metadata = metadata,
+            displayOptions = displayOptions
         )
-        val systemNotification = if (config.sendSystemNotification) {
+        val systemNotification = if (displayOptions.sendSystemNotification) {
             SystemNotificationPayload(
                 id = systemNotificationIdFor(requestId),
                 title = title,
@@ -256,4 +265,13 @@ object RequestNotificationFactory {
         val hash = input.hashCode()
         return if (hash == Int.MIN_VALUE) 0 else hash.absoluteValue
     }
+}
+
+private fun NotificationFactoryConfig.toDisplayOptions(
+): NotificationDisplayOptions {
+    return NotificationDisplayOptions(
+        showInBell = showInBell,
+        showInBanner = showInBanner,
+        sendSystemNotification = sendSystemNotification
+    )
 }

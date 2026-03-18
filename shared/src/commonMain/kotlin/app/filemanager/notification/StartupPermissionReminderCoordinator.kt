@@ -31,7 +31,11 @@ object StartupPermissionReminderCoordinator {
         val sendSystemNotification = missingPermissions.none { item -> item.id == PermissionIds.Notifications }
         val bundle = RequestNotificationFactory.buildPermissionReminderNotification(
             missingPermissions = missingPermissions,
-            config = NotificationFactoryConfig(sendSystemNotification = sendSystemNotification)
+            config = NotificationFactoryConfig(
+                showInBell = true,
+                showInBanner = false,
+                sendSystemNotification = sendSystemNotification
+            )
         )
         RequestNotificationDispatcher.post(notificationState, bundle)
     }

@@ -1,13 +1,6 @@
 package app.filemanager.ui.components.scaffold
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.banner.MaterialBanner
-import app.filemanager.ui.notification.isRequestNotification
 import app.filemanager.ui.screen.main.NotificationDetailScreen
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.NotificationState
@@ -42,15 +34,15 @@ fun AppScaffold(
     val mainState = koinInject<MainState>()
     val revision = notificationState.revision
     val existingNotificationIds = remember(revision) {
-        notificationState.notifications.map { item ->  item.id }.toSet()
+        notificationState.notifications.map { item -> item.id }.toSet()
     }
     LaunchedEffect(existingNotificationIds) {
         notificationState.pruneIgnoredBanners(existingNotificationIds)
     }
     val latestUnread = remember(revision) {
         notificationState.notifications
-            .filter { item ->  !item.isRead && item.isRequestNotification() }
-            .maxByOrNull { item ->  item.timestamp }
+            .filter { item -> !item.isRead && item.shouldShowInBanner() }
+            .maxByOrNull { item -> item.timestamp }
     }
     val showBanner = latestUnread != null && latestUnread.id !in notificationState.ignoredBannerIds
     val hasBanner = showBanner

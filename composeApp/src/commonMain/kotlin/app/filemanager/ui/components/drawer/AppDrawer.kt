@@ -51,7 +51,7 @@ fun AppDrawer() {
     val scope = rememberCoroutineScope()
     val revision = notificationState.revision
     val unreadCount = remember(revision) {
-        notificationState.notifications.count { item -> !item.isRead }
+        notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
     }
     val clipboardOpenState = rememberClipboardOpenState(fileState, homeState, scope)
 

@@ -50,7 +50,11 @@ class DeviceState : KoinComponent {
     private val fileShareState = inject<FileShareState>()
     private val notificationState by inject<NotificationState>()
     private val mainScope = MainScope()
-    private val notificationConfig = NotificationFactoryConfig()
+    private val notificationConfig = NotificationFactoryConfig(
+        showInBell = true,
+        showInBanner = true,
+        sendSystemNotification = true
+    )
     private val connectionTimeoutJobs = mutableMapOf<String, Job>()
     private val shareTimeoutJobs = mutableMapOf<String, Job>()
     private val client = HttpClient {

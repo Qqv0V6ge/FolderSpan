@@ -24,7 +24,11 @@ import kotlin.time.ExperimentalTime
 
 class FileShareState : KoinComponent {
     private val notificationState by inject<NotificationState>()
-    private val notificationConfig = NotificationFactoryConfig()
+    private val notificationConfig = NotificationFactoryConfig(
+        showInBell = true,
+        showInBanner = true,
+        sendSystemNotification = true
+    )
     val files = mutableStateListOf<FileSimpleInfo>()
 
     val checkedFiles = mutableStateListOf<FileSimpleInfo>()

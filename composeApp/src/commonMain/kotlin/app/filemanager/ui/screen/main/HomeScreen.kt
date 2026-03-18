@@ -19,7 +19,6 @@ import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.toIcon
 import app.filemanager.data.main.DiskMenuPermission
-import app.filemanager.data.main.Local
 import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.parsePath
 import app.filemanager.ui.components.appbar.AppBarPath
@@ -27,7 +26,6 @@ import app.filemanager.ui.components.dialog.*
 import app.filemanager.ui.components.file.FileBottomAppMenu
 import app.filemanager.ui.components.file.FileIcon
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.ui.notification.isRequestNotification
 import app.filemanager.ui.screen.file.FileScreen
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileOperationState
@@ -163,7 +161,7 @@ object HomeScreen : Screen {
         val notificationState = koinInject<NotificationState>()
         val revision = notificationState.revision
         val unreadCount = remember(revision) {
-            notificationState.notifications.count { item -> !item.isRead && item.isRequestNotification() }
+            notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
         }
 
         TopAppBar(

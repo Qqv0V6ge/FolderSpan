@@ -19,5 +19,3 @@ fun Notification.toRequestInfo(): RequestNotificationInfo? {
     val deviceName = metadata[RequestNotificationFactory.META_DEVICE_NAME] ?: deviceId
     return RequestNotificationInfo(requestId, kind, deviceId, deviceName)
 }
-
-fun Notification.isRequestNotification(): Boolean = toRequestInfo() != null
