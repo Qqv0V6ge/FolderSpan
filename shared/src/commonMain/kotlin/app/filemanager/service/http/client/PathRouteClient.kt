@@ -622,6 +622,96 @@ class PathRouteClient(
             }
         }
 
+        if (
+            srcFileSimpleInfo.protocol == FileProtocol.Device &&
+            destFileSimpleInfo.protocol == FileProtocol.Device &&
+            srcFileSimpleInfo.protocolId.isNotBlank() &&
+            srcFileSimpleInfo.protocolId == destFileSimpleInfo.protocolId
+        ) {
+            ensureActive()
+            val copyRequestId = "device-copy:${task.key}"
+            val cancelMonitor = CoroutineScope(Dispatchers.Default).launch {
+                var lastPaused: Boolean? = null
+                while (isActive) {
+                    if (taskState.isTaskCancelled(task.key)) {
+                        runCatching {
+                            manager.fileRouteClient.controlCopy(copyRequestId, CopyPathControlAction.Cancel)
+                        }
+                        manager.cancelRequest(copyRequestId, "任务已取消")
+                        break
+                    }
+
+                    val paused = taskState.isTaskPaused(task.key)
+                    if (lastPaused != paused) {
+                        if (paused) {
+                            taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端暂停")
+                            val result = runCatching {
+                                manager.fileRouteClient.controlCopy(copyRequestId, CopyPathControlAction.Pause)
+                            }.getOrNull()
+                            if (result?.isSuccess == true && result.getOrDefault(false)) {
+                                taskState.putResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
+                            } else {
+                                taskState.putResult(
+                                    task,
+                                    destFileSimpleInfo.path,
+                                    result?.exceptionOrNull()?.message ?: "远端暂停请求失败"
+                                )
+                            }
+                        } else if (lastPaused != null) {
+                            taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端继续")
+                            val result = runCatching {
+                                manager.fileRouteClient.controlCopy(copyRequestId, CopyPathControlAction.Resume)
+                            }.getOrNull()
+                            if (result?.isSuccess == true && result.getOrDefault(false)) {
+                                taskState.putResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
+                            } else {
+                                taskState.putResult(
+                                    task,
+                                    destFileSimpleInfo.path,
+                                    result?.exceptionOrNull()?.message ?: "远端继续请求失败"
+                                )
+                            }
+                        }
+                        lastPaused = paused
+                    }
+                    delay(100)
+                }
+            }
+            taskState.putValue(task, "progressCur", "0")
+            taskState.putValue(task, "progressMax", "0")
+            taskState.putResult(task, destFileSimpleInfo.path, "正在设备内复制")
+            val copyResult = try {
+                manager.fileRouteClient.copyPath(
+                    srcPath = srcFileSimpleInfo.path,
+                    destPath = destFileSimpleInfo.path,
+                    onProgress = { progress ->
+                        ensureActive()
+                        val targetPath = progress.path.ifBlank { destFileSimpleInfo.path }
+                        taskState.putValue(task, "path", targetPath)
+                        taskState.putValue(task, "progressCur", progress.progressCur.toString())
+                        taskState.putValue(task, "progressMax", progress.progressMax.toString())
+                        if (progress.message.isNotBlank()) {
+                            taskState.putResult(task, destFileSimpleInfo.path, progress.message)
+                        }
+                    },
+                    requestId = copyRequestId,
+                )
+            } finally {
+                cancelMonitor.cancel()
+                manager.cancelRequest(copyRequestId, "复制请求结束")
+            }
+            if (copyResult.isSuccess && copyResult.getOrDefault(false)) {
+                taskState.removeResult(task, destFileSimpleInfo.path)
+            } else {
+                taskState.putResult(
+                    task,
+                    destFileSimpleInfo.path,
+                    copyResult.exceptionOrNull()?.message ?: "复制失败"
+                )
+            }
+            return copyResult
+        }
+
         // 本地 to 远程
         if (srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Device) {
             if (fileSimpleInfo.size == 0L) {

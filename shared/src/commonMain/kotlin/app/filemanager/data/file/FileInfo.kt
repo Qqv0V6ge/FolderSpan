@@ -5,6 +5,7 @@ import app.filemanager.extensions.formatPercent
 import app.filemanager.extensions.formatSpeed
 import app.filemanager.extensions.pathLevel
 import app.filemanager.extensions.replaceLast
+import app.filemanager.service.data.CopyPathProgress
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
@@ -132,6 +133,256 @@ data class FileSimpleInfo(
             } else {
                 Result.failure(Exception("写入未完成"))
             }
+        } catch (cancel: CancellationException) {
+            Result.failure(cancel)
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
+    suspend fun copyTo(
+        destPath: String,
+        shouldContinue: suspend () -> Boolean = { true },
+        onProgress: (suspend (CopyPathProgress) -> Unit)? = null,
+    ): Result<Boolean> {
+        val cancellation = CancellationException("任务已取消")
+
+        suspend fun ensureRunning() {
+            if (!shouldContinue()) {
+                throw cancellation
+            }
+        }
+
+        class DetailedCopyProgressTracker(
+            private val totalBytes: Long,
+        ) {
+            private val startMs = Clock.System.now().toEpochMilliseconds()
+            private val samples = ArrayDeque<Pair<Long, Long>>()
+            private var doneBytes = 0L
+
+            fun setDone(doneBytes: Long) {
+                this.doneBytes = doneBytes.coerceIn(0L, totalBytes.coerceAtLeast(0L))
+            }
+
+            fun build(current: Long, total: Long, prefix: String): String {
+                val normalizedCurrent = current.coerceAtMost(total.coerceAtLeast(0L))
+                if (totalBytes <= 0L) {
+                    return "$prefix ($normalizedCurrent/$total)"
+                }
+
+                val now = Clock.System.now().toEpochMilliseconds()
+                val normalizedDoneBytes = doneBytes.coerceIn(0L, totalBytes)
+                samples.addLast(now to normalizedDoneBytes)
+                while (samples.size > 1 && now - samples.first().first > 1_500L) {
+                    samples.removeFirst()
+                }
+
+                val oldestSample = samples.firstOrNull() ?: (startMs to 0L)
+                val windowElapsed = now - oldestSample.first
+                val windowBytes = (normalizedDoneBytes - oldestSample.second).coerceAtLeast(0L)
+                val speedBps = if (windowElapsed >= 200L && windowBytes > 0L) {
+                    (windowBytes * 1000.0) / windowElapsed
+                } else {
+                    val elapsed = maxOf(1L, now - startMs)
+                    (normalizedDoneBytes * 1000.0) / elapsed
+                }
+                val remainingBytes = (totalBytes - normalizedDoneBytes).coerceAtLeast(0L)
+                val etaMs = if (speedBps > 0) {
+                    ((remainingBytes / speedBps) * 1000).toLong()
+                } else {
+                    -1L
+                }
+
+                return "$prefix ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedCurrent/$total), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+            }
+        }
+
+        suspend fun emitProgress(
+            current: Long,
+            total: Long,
+            path: String,
+            message: String,
+            done: Boolean = false,
+            success: Boolean = false,
+        ) {
+            onProgress?.invoke(
+                CopyPathProgress(
+                    progressCur = current,
+                    progressMax = total,
+                    path = path,
+                    message = message,
+                    done = done,
+                    success = success,
+                )
+            )
+        }
+
+        if (!isDirectory) {
+            val totalUnits = if (size == 0L) 1L else getChunkCount().toLong()
+            val progressTracker = DetailedCopyProgressTracker(size)
+            return if (size == 0L) {
+                val result = if (isDirectory) FileUtils.createFolder(destPath) else FileUtils.createFile(destPath)
+                if (result.isSuccess && result.getOrDefault(false)) {
+                    emitProgress(1, totalUnits, destPath, "复制完成")
+                }
+                result
+            } else {
+                writeToFile(
+                    destPath = destPath,
+                    onProgress = { current, total, doneBytes ->
+                        progressTracker.setDone(doneBytes)
+                        emitProgress(
+                            current = current.toLong(),
+                            total = total.toLong(),
+                            path = destPath,
+                            message = progressTracker.build(
+                                current = current.toLong(),
+                                total = total.toLong(),
+                                prefix = "复制进度"
+                            )
+                        )
+                    },
+                    shouldContinue = shouldContinue
+                ).onSuccess { success ->
+                    if (success) {
+                        emitProgress(totalUnits, totalUnits, destPath, "复制完成")
+                    }
+                }
+            }
+        }
+
+        val srcRootPath = path
+        val entries = mutableListOf<FileSimpleInfo>()
+
+        return try {
+            emitProgress(0, 0, destPath, "正在获取需要复制的数据")
+            ensureRunning()
+            PathUtils.traverse(srcRootPath).collect { fileAndFolder ->
+                ensureRunning()
+                if (fileAndFolder.isSuccess) {
+                    entries.addAll(fileAndFolder.getOrDefault(listOf()))
+                } else {
+                    throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
+                }
+            }
+
+            val totalUnits = 1L + entries.sumOf { item ->
+                when {
+                    item.isDirectory -> 1L
+                    item.size <= 0L -> 1L
+                    else -> item.getChunkCount().toLong()
+                }
+            }
+            val totalBytes = entries
+                .asSequence()
+                .filter { item -> !item.isDirectory }
+                .sumOf { item -> item.size.coerceAtLeast(0L) }
+            val progressTracker = DetailedCopyProgressTracker(totalBytes)
+            var completedUnits = 0L
+            var completedBytes = 0L
+
+            ensureRunning()
+            val rootFolder = FileUtils.createFolder(destPath)
+            if (rootFolder.isFailure) {
+                return Result.failure(rootFolder.exceptionOrNull() ?: Exception("创建文件夹失败"))
+            }
+            if (!rootFolder.getOrDefault(false)) {
+                return Result.failure(Exception("创建文件夹失败"))
+            }
+            completedUnits++
+            progressTracker.setDone(completedBytes)
+            emitProgress(
+                completedUnits,
+                totalUnits,
+                destPath,
+                progressTracker.build(completedUnits, totalUnits, "正在准备复制")
+            )
+
+            val grouped = entries.sortedWith(
+                compareBy<FileSimpleInfo> { item -> !item.isDirectory }
+                    .thenBy { item -> item.path.pathLevel() }
+            ).groupBy { item -> item.isDirectory }
+
+            for ((isDir, fileSimpleInfos) in grouped) {
+                ensureRunning()
+                if (isDir) {
+                    for (path in fileSimpleInfos.map { item ->
+                        item.path.replaceFirst(srcRootPath, destPath)
+                    }.chunked(30).flatten()) {
+                        ensureRunning()
+                        val created = FileUtils.createFolder(path)
+                        if (created.isFailure) {
+                            return Result.failure(created.exceptionOrNull() ?: Exception("创建文件夹失败"))
+                        }
+                        if (!created.getOrDefault(false)) {
+                            return Result.failure(Exception("创建文件夹失败"))
+                        }
+                        completedUnits++
+                        progressTracker.setDone(completedBytes)
+                        emitProgress(
+                            completedUnits,
+                            totalUnits,
+                            path,
+                            progressTracker.build(completedUnits, totalUnits, "正在创建文件夹")
+                        )
+                    }
+                } else {
+                    for (file in fileSimpleInfos) {
+                        ensureRunning()
+                        val targetFilePath = file.path.replaceFirst(srcRootPath, destPath)
+                        if (file.size == 0L) {
+                            val createFile = FileUtils.createFile(targetFilePath)
+                            if (createFile.isFailure) {
+                                return Result.failure(createFile.exceptionOrNull() ?: Exception("写入失败"))
+                            }
+                            if (!createFile.getOrDefault(false)) {
+                                return Result.failure(Exception("写入失败"))
+                            }
+                            completedUnits++
+                            progressTracker.setDone(completedBytes)
+                            emitProgress(
+                                completedUnits,
+                                totalUnits,
+                                targetFilePath,
+                                progressTracker.build(completedUnits, totalUnits, "已复制空文件")
+                            )
+                            continue
+                        }
+
+                        val fileBaseUnits = completedUnits
+                        val fileBaseBytes = completedBytes
+                        val fileTotalUnits = file.getChunkCount().toLong()
+                        val write = file.writeToFile(
+                            targetFilePath,
+                            onProgress = { current, total, doneBytes ->
+                                progressTracker.setDone(fileBaseBytes + doneBytes)
+                                emitProgress(
+                                    current = fileBaseUnits + current,
+                                    total = totalUnits,
+                                    path = targetFilePath,
+                                    message = progressTracker.build(
+                                        current = fileBaseUnits + current,
+                                        total = totalUnits,
+                                        prefix = "正在复制 ${file.name}"
+                                    )
+                                )
+                            },
+                            shouldContinue = shouldContinue
+                        )
+                        if (write.isFailure) {
+                            return Result.failure(write.exceptionOrNull() ?: Exception("写入失败"))
+                        }
+                        if (!write.getOrDefault(false)) {
+                            return Result.failure(Exception("写入失败"))
+                        }
+                        completedUnits += fileTotalUnits
+                        completedBytes += file.size.coerceAtLeast(0L)
+                    }
+                }
+            }
+
+            emitProgress(totalUnits, totalUnits, destPath, "复制完成")
+            Result.success(true)
         } catch (cancel: CancellationException) {
             Result.failure(cancel)
         } catch (error: Throwable) {

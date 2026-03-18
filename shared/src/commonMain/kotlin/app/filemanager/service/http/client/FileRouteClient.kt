@@ -10,6 +10,8 @@ import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.utils.io.*
+import kotlinx.io.EOFException
 
 class FileRouteClient(
     private val httpClient: HttpClient,
@@ -70,6 +72,91 @@ class FileRouteClient(
             LogKit.e("创建文件夹异常: ${e.message}", e)
             Result.failure(e)
         }
+        }
+    }
+
+    suspend fun copyPath(
+        srcPath: String,
+        destPath: String,
+        onProgress: (suspend (CopyPathProgress) -> Unit)? = null,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<Boolean> {
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            try {
+                LogKit.i("设备内复制（客户端）: src=$srcPath, dest=$destPath")
+                val statement = httpClient.preparePost("/api/files/copy") {
+                    headers {
+                        append(HttpHeaders.Accept, ContentType.Application.OctetStream.toString())
+                    }
+                    setBody(CryptoProtoBuf.encode(CopyPathRequest(srcPath, destPath, requestId.orEmpty())))
+                }
+
+                statement.execute { response ->
+                    if (!response.status.isSuccess()) {
+                        val text = response.bodyAsText()
+                        LogKit.w("设备内复制失败: HTTP ${response.status.value} $text")
+                        throw Exception(text)
+                    }
+
+                    val channel = response.bodyAsChannel()
+                    var terminal: CopyPathProgress? = null
+                    while (true) {
+                        val size = try {
+                            channel.readInt()
+                        } catch (e: EOFException) {
+                            break
+                        } catch (e: Throwable) {
+                            if (channel.isClosedForRead) break else throw e
+                        }
+                        if (size <= 0) continue
+
+                        val encryptedBytes = ByteArray(size)
+                        channel.readFully(encryptedBytes, 0, size)
+                        val progress = CryptoProtoBuf.decode<CopyPathProgress>(encryptedBytes)
+                        onProgress?.invoke(progress)
+                        if (progress.done) {
+                            terminal = progress
+                        }
+                    }
+
+                    val terminalEvent = terminal ?: throw Exception("复制进度中断")
+                    if (!terminalEvent.success) {
+                        throw Exception(terminalEvent.message.ifBlank { "复制失败" })
+                    }
+                    LogKit.d("设备内复制完成: success=true")
+                    Result.success(true)
+                }
+            } catch (e: Exception) {
+                LogKit.e("设备内复制异常: ${e.message}", e)
+                Result.failure(e)
+            }
+        }
+    }
+
+    suspend fun controlCopy(
+        requestId: String,
+        action: CopyPathControlAction,
+    ): Result<Boolean> {
+        return manager.requestRegistry.trackResult {
+            try {
+                val response = httpClient.post("/api/files/copy-control") {
+                    setBody(CryptoProtoBuf.encode(CopyPathControlRequest(requestId, action)))
+                }
+
+                if (!response.status.isSuccess()) {
+                    val text = response.bodyAsText()
+                    LogKit.w("设备复制控制失败: HTTP ${response.status.value} $text")
+                    throw Exception(text)
+                }
+
+                val bytes = response.body<ByteArray>()
+                val success: Boolean = CryptoProtoBuf.decode(bytes)
+                Result.success(success)
+            } catch (e: Exception) {
+                LogKit.e("设备复制控制异常: ${e.message}", e)
+                Result.failure(e)
+            }
         }
     }
 

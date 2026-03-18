@@ -3,19 +3,88 @@ package app.filemanager.routes
 import app.filemanager.createSettings
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.extensions.parentPath
+import app.filemanager.extensions.parsePath
+import app.filemanager.extensions.randomString
 import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.device.DeviceCertificateState
+import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import io.ktor.http.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.utils.io.*
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+
+private enum class RemoteCopyStatus {
+    Running,
+    Paused,
+    Cancelled,
+}
+
+private object RemoteCopyControlRegistry {
+    private val mutex = Mutex()
+    private val statuses = mutableMapOf<String, RemoteCopyStatus>()
+
+    suspend fun register(requestId: String) {
+        if (requestId.isBlank()) return
+        mutex.withLock {
+            statuses[requestId] = RemoteCopyStatus.Running
+        }
+    }
+
+    suspend fun update(requestId: String, status: RemoteCopyStatus): Boolean {
+        if (requestId.isBlank()) return false
+        return mutex.withLock {
+            if (!statuses.containsKey(requestId)) {
+                false
+            } else {
+                statuses[requestId] = status
+                true
+            }
+        }
+    }
+
+    suspend fun awaitRunning(
+        requestId: String,
+        onPaused: (suspend () -> Unit)? = null,
+    ): Boolean {
+        if (requestId.isBlank()) return true
+        var pauseNotified = false
+        while (true) {
+            val status = mutex.withLock { statuses[requestId] ?: return false }
+            when (status) {
+                RemoteCopyStatus.Running -> return true
+                RemoteCopyStatus.Paused -> {
+                    if (!pauseNotified) {
+                        onPaused?.invoke()
+                        pauseNotified = true
+                    }
+                    delay(150)
+                }
+
+                RemoteCopyStatus.Cancelled -> return false
+            }
+        }
+    }
+
+    suspend fun remove(requestId: String) {
+        if (requestId.isBlank()) return
+        mutex.withLock {
+            statuses.remove(requestId)
+        }
+    }
+}
 
 @OptIn(ExperimentalSerializationApi::class)
 fun Route.fileRoutes(): KoinComponent {
@@ -97,6 +166,269 @@ fun Route.fileRoutes(): KoinComponent {
                     } catch (e: Exception) {
                         LogKit.e("创建文件夹异常: ${e.message}", e)
                         call.respond(HttpStatusCode.InternalServerError, "创建文件夹失败: ${e.message}")
+                    }
+                }
+
+                post("/copy") {
+                    try {
+                        val request = call.receiveProtobuf<CopyPathRequest>()
+                        LogKit.i("设备内复制请求: src=${request.srcPath}, dest=${request.destPath}")
+
+                        if (request.srcPath.isBlank() || request.destPath.isBlank()) {
+                            call.respond(HttpStatusCode.BadRequest, "复制路径不能为空")
+                            return@post
+                        }
+
+                        val token = call.getAuthToken()
+                        if (token != null && deviceCertificateState.checkPermission(
+                                token,
+                                request.srcPath,
+                                "read"
+                            )
+                        ) {
+                            call.respond(HttpStatusCode.Forbidden, "没有权限读取该路径")
+                            return@post
+                        }
+
+                        val separator = PathUtils.getPathSeparator()
+                        val destParentPath = request.destPath.parentPath(separator)
+                        if (token != null && deviceCertificateState.checkPermission(
+                                token,
+                                destParentPath,
+                                "write"
+                            )
+                        ) {
+                            call.respond(HttpStatusCode.Forbidden, "没有权限写入该路径")
+                            return@post
+                        }
+
+                        val sourceInfo = FileUtils.getFile(request.srcPath)
+                        if (sourceInfo.isFailure) {
+                            val message = sourceInfo.exceptionOrNull()?.message ?: "源文件不存在"
+                            call.respond(HttpStatusCode.InternalServerError, message)
+                            return@post
+                        }
+
+                        call.response.headers.append(HttpHeaders.CacheControl, "no-cache")
+                        call.response.headers.append(HttpHeaders.Connection, "keep-alive")
+                        call.response.headers.append("Access-Control-Allow-Origin", "*")
+
+                        call.respondBytesWriter(contentType = ContentType.Application.OctetStream) {
+                            fun pathName(path: String): String {
+                                val normalized = if (path.endsWith(separator) && path.length > separator.length) {
+                                    path.dropLast(separator.length)
+                                } else {
+                                    path
+                                }
+                                return normalized.parsePath().lastOrNull()
+                                    ?: throw Exception("目标路径无效")
+                            }
+
+                            fun joinPath(parent: String, child: String): String {
+                                return when {
+                                    parent.isEmpty() -> child
+                                    parent.endsWith(separator) -> parent + child
+                                    parent == separator -> parent + child
+                                    else -> parent + separator + child
+                                }
+                            }
+
+                            fun cleanupPath(path: String) {
+                                if (!PathUtils.exists(path)) return
+                                val file = FileUtils.getFile(path).getOrNull()
+                                    ?: return
+                                if (file.isDirectory) {
+                                    PathUtils.deleteDirectory(path)
+                                } else {
+                                    val deleted = FileUtils.deleteFile(path)
+                                    if (deleted.isFailure || !deleted.getOrDefault(false)) {
+                                        throw deleted.exceptionOrNull() ?: Exception("删除临时文件失败")
+                                    }
+                                }
+                            }
+
+                            fun renamePath(oldPath: String, newPath: String): Result<Boolean> {
+                                val oldParent = oldPath.parentPath(separator)
+                                val newParent = newPath.parentPath(separator)
+                                if (oldParent != newParent) {
+                                    return Result.failure(Exception("仅支持同目录重命名"))
+                                }
+                                return FileUtils.rename(oldParent, pathName(oldPath), pathName(newPath))
+                            }
+
+                            fun mapProgressPath(rawPath: String, stagingPath: String, destPath: String): String {
+                                if (rawPath.isBlank()) return destPath
+                                return if (rawPath == stagingPath) {
+                                    destPath
+                                } else {
+                                    val normalizedPrefix = "$stagingPath${PathUtils.getPathSeparator()}"
+                                    if (rawPath.startsWith(normalizedPrefix)) {
+                                        destPath + rawPath.removePrefix(stagingPath)
+                                    } else {
+                                        destPath
+                                    }
+                                }
+                            }
+
+                            var latestProgress = CopyPathProgress(path = request.destPath)
+                            val destName = pathName(request.destPath)
+                            val parentDir = request.destPath.parentPath(separator)
+                            val stagePath = joinPath(
+                                parentDir,
+                                ".${destName}.copying-${16.randomString(includeSpecial = false)}"
+                            )
+                            val backupPath = joinPath(
+                                parentDir,
+                                ".${destName}.backup-${16.randomString(includeSpecial = false)}"
+                            )
+                            val destExists = PathUtils.exists(request.destPath)
+                            var backupCreated = false
+
+                            suspend fun emitProgress(progress: CopyPathProgress) {
+                                latestProgress = progress
+                                val bytes = CryptoProtoBuf.encode(progress)
+                                writeInt(bytes.size)
+                                writeFully(bytes)
+                                flush()
+                            }
+
+                            runCatching { cleanupPath(stagePath) }
+                            runCatching { cleanupPath(backupPath) }
+                            RemoteCopyControlRegistry.register(request.requestId)
+
+                            val copyResult = try {
+                                sourceInfo.getOrThrow().copyTo(
+                                    destPath = stagePath,
+                                    shouldContinue = {
+                                        currentCoroutineContext().isActive &&
+                                                RemoteCopyControlRegistry.awaitRunning(request.requestId) {
+                                                    emitProgress(
+                                                        CopyPathProgress(
+                                                            progressCur = latestProgress.progressCur,
+                                                            progressMax = latestProgress.progressMax,
+                                                            path = latestProgress.path.ifBlank { request.destPath },
+                                                            message = "已暂停，等待继续复制"
+                                                        )
+                                                    )
+                                                }
+                                    },
+                                    onProgress = { progress ->
+                                        emitProgress(
+                                            progress.copy(
+                                                path = mapProgressPath(progress.path, stagePath, request.destPath)
+                                            )
+                                        )
+                                    }
+                                ).fold(
+                                    onSuccess = { copied ->
+                                        if (!copied) {
+                                            Result.failure(Exception("复制失败"))
+                                        } else {
+                                            if (!currentCoroutineContext().isActive) {
+                                                cleanupPath(stagePath)
+                                                Result.failure(Exception("任务已取消"))
+                                            } else {
+                                                emitProgress(
+                                                    CopyPathProgress(
+                                                        progressCur = latestProgress.progressCur,
+                                                        progressMax = latestProgress.progressMax,
+                                                        path = request.destPath,
+                                                        message = "正在提交复制结果"
+                                                    )
+                                                )
+
+                                                if (destExists) {
+                                                    val backupResult = renamePath(request.destPath, backupPath)
+                                                    if (backupResult.isFailure || !backupResult.getOrDefault(false)) {
+                                                        cleanupPath(stagePath)
+                                                        return@fold Result.failure(
+                                                            backupResult.exceptionOrNull() ?: Exception("备份目标失败")
+                                                        )
+                                                    }
+                                                    backupCreated = true
+                                                }
+
+                                                val commitResult = renamePath(stagePath, request.destPath)
+                                                if (commitResult.isFailure || !commitResult.getOrDefault(false)) {
+                                                    runCatching { cleanupPath(stagePath) }
+                                                    if (backupCreated) {
+                                                        runCatching { renamePath(backupPath, request.destPath) }
+                                                        backupCreated = false
+                                                    }
+                                                    Result.failure(
+                                                        commitResult.exceptionOrNull() ?: Exception("提交复制结果失败")
+                                                    )
+                                                } else {
+                                                    if (backupCreated) {
+                                                        runCatching { cleanupPath(backupPath) }
+                                                        backupCreated = false
+                                                    }
+                                                    Result.success(true)
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onFailure = { error ->
+                                        runCatching { cleanupPath(stagePath) }
+                                        Result.failure(error)
+                                    }
+                                )
+                            } finally {
+                                RemoteCopyControlRegistry.remove(request.requestId)
+                                if (backupCreated && !PathUtils.exists(request.destPath)) {
+                                    runCatching { renamePath(backupPath, request.destPath) }
+                                }
+                                if (PathUtils.exists(stagePath)) {
+                                    runCatching { cleanupPath(stagePath) }
+                                }
+                            }
+
+                            emitProgress(
+                                CopyPathProgress(
+                                    progressCur = latestProgress.progressCur,
+                                    progressMax = latestProgress.progressMax,
+                                    path = request.destPath,
+                                    message = copyResult.exceptionOrNull()?.message
+                                        ?: if (copyResult.getOrDefault(false)) "复制完成" else "复制失败",
+                                    done = true,
+                                    success = copyResult.isSuccess && copyResult.getOrDefault(false),
+                                )
+                            )
+                        }
+                    } catch (e: Exception) {
+                        LogKit.e("设备内复制异常: ${e.message}", e)
+                        call.respond(HttpStatusCode.InternalServerError, "复制失败: ${e.message}")
+                    }
+                }
+
+                post("/copy-control") {
+                    try {
+                        val request = call.receiveProtobuf<CopyPathControlRequest>()
+                        if (request.requestId.isBlank()) {
+                            call.respond(HttpStatusCode.BadRequest, "请求标识不能为空")
+                            return@post
+                        }
+
+                        val updated = when (request.action) {
+                            CopyPathControlAction.Pause -> RemoteCopyControlRegistry.update(
+                                request.requestId,
+                                RemoteCopyStatus.Paused
+                            )
+
+                            CopyPathControlAction.Resume -> RemoteCopyControlRegistry.update(
+                                request.requestId,
+                                RemoteCopyStatus.Running
+                            )
+
+                            CopyPathControlAction.Cancel -> RemoteCopyControlRegistry.update(
+                                request.requestId,
+                                RemoteCopyStatus.Cancelled
+                            )
+                        }
+                        call.respondProtobuf(updated)
+                    } catch (e: Exception) {
+                        LogKit.e("设备复制控制异常: ${e.message}", e)
+                        call.respond(HttpStatusCode.InternalServerError, "复制控制失败: ${e.message}")
                     }
                 }
 

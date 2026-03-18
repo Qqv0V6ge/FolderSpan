@@ -104,6 +104,40 @@ data class ListRequest(
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
+data class CopyPathRequest(
+    @ProtoNumber(1) val srcPath: String,
+    @ProtoNumber(2) val destPath: String,
+    @ProtoNumber(3) val requestId: String = "",
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+enum class CopyPathControlAction {
+    Pause,
+    Resume,
+    Cancel,
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class CopyPathControlRequest(
+    @ProtoNumber(1) val requestId: String,
+    @ProtoNumber(2) val action: CopyPathControlAction,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class CopyPathProgress(
+    @ProtoNumber(1) val progressCur: Long = 0,
+    @ProtoNumber(2) val progressMax: Long = 0,
+    @ProtoNumber(3) val path: String = "",
+    @ProtoNumber(4) val message: String = "",
+    @ProtoNumber(5) val done: Boolean = false,
+    @ProtoNumber(6) val success: Boolean = false,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
 data class CreateBookmarkRequest(
     @ProtoNumber(1) val name: String,
     @ProtoNumber(2) val path: String,
