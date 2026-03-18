@@ -28,10 +28,7 @@ import io.ktor.server.application.*
 import io.ktor.server.plugins.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import io.ktor.utils.io.*
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.encodeToByteArray
-import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
@@ -160,115 +157,6 @@ fun Route.shareRoutes(): KoinComponent {
                     } catch (e: Exception) {
                         LogKit.e("共享列表异常: ${e.message}", e)
                         call.respond(HttpStatusCode.InternalServerError, "获取文件列表失败: ${e.message}")
-                    }
-                }
-
-                post("/traverse") {
-                    try {
-                        val request = call.receiveProtobuf<TraversePathRequest>()
-                        LogKit.i("共享遍历请求: path=${request.path}")
-                        val token = call.getAuthToken() ?: return@post call.respond(
-                            HttpStatusCode.Forbidden,
-                            "没有权限访问该路径"
-                        )
-
-                        val validationResult: Pair<Boolean, List<FileSimpleInfo>>
-                        try {
-                            validationResult = validateShareAndGetFiles(
-                                token,
-                                request.path,
-                                call.buildShareTokenFingerprint()
-                            )
-                        } catch (e: Exception) {
-                            return@post call.respondProtobuf(
-                                Result.failure<ShareResultMapListFileSimpleInfo>(e).toSerializableResult()
-                            )
-                        }
-
-                        val fileSimpleInfoList = validationResult.second
-                            .filter { file -> if (validationResult.first) true else !file.isHidden }
-
-                        val rootFileSimpleInfo =
-                            fileSimpleInfoList.find { item -> request.path.indexOf("/${item.name}") == 0 }
-                        if (rootFileSimpleInfo == null) {
-                            return@post call.respondProtobuf(
-                                Result.failure<ShareResultMapListFileSimpleInfo>(EmptyDataException())
-                                    .toSerializableResult()
-                            )
-                        }
-
-                        // 检查路径中的每个段落，判断是否包含隐藏文件
-                        val parentFileSimpleInfo: FileSimpleInfo
-                        try {
-                            parentFileSimpleInfo =
-                                validatePathAndCheckHiddenFileAccess(request.path, rootFileSimpleInfo, validationResult)
-                        } catch (e: Exception) {
-                            return@post call.respondProtobuf(
-                                Result.failure<ShareResultMapListFileSimpleInfo>(e).toSerializableResult()
-                            )
-                        }
-
-                        // 设置流式传输响应头
-                        call.response.headers.append(HttpHeaders.CacheControl, "no-cache")
-                        call.response.headers.append(HttpHeaders.Connection, "keep-alive")
-                        call.response.headers.append("Access-Control-Allow-Origin", "*")
-
-                        // 使用respondBytesWriter流式返回二进制数据
-                        call.respondBytesWriter(contentType = ContentType.Application.OctetStream) {
-                            val canAccessHidden = validationResult.first
-                            var isFirst = false
-                            PathUtils.traverse(parentFileSimpleInfo.path).collect { fileAndFolder ->
-                                val result = if (fileAndFolder.isFailure) {
-                                    emptyMap()
-                                } else {
-                                    mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
-                                        val files: MutableList<FileSimpleInfo> = mutableListOf()
-                                        files.addAll(
-                                            fileAndFolder.getOrDefault(listOf())
-                                                .filter { file -> canAccessHidden || !file.isHidden }
-                                        )
-                                        if (!isFirst) {
-                                            FileUtils.getFile(parentFileSimpleInfo.path).getOrNull()
-                                                ?.takeIf { file -> canAccessHidden || !file.isHidden }
-                                                ?.let { item -> files.add(item) }
-                                            isFirst = true
-                                        }
-                                        files.forEach { fileSimpleInfo ->
-                                            val key = if (
-                                                fileSimpleInfo.protocol == FileProtocol.Local
-                                            )
-                                                Pair(FileProtocol.Share, settings.getString("deviceId", ""))
-                                            else
-                                                Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
-
-                                            if (!containsKey(key)) {
-                                                put(key, mutableListOf(fileSimpleInfo.apply {
-                                                    this.path = this.path.replace(parentFileSimpleInfo.path, "")
-                                                    this.protocol = FileProtocol.Local
-                                                    this.protocolId = ""
-                                                }))
-                                            } else {
-                                                get(key)?.add(fileSimpleInfo.apply {
-                                                    this.path = this.path.replace(parentFileSimpleInfo.path, "")
-                                                    this.protocol = FileProtocol.Local
-                                                    this.protocolId = ""
-                                                })
-                                            }
-                                        }
-                                    }
-                                }
-
-                                val responseBytes = ProtoBuf.encodeToByteArray(result)
-                                // 加密后直接写入长度前缀与字节数据
-                                val encryptedBytes = SymmetricCrypto.encrypt(responseBytes)
-                                writeInt(encryptedBytes.size)
-                                writeFully(encryptedBytes)
-                                flush()
-                            }
-                        }
-                    } catch (e: Exception) {
-                        LogKit.e("共享遍历异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "遍历路径失败: ${e.message}")
                     }
                 }
 
