@@ -224,6 +224,22 @@ internal fun buildSyncRenamePath(
     return candidate
 }
 
+internal fun syncTargetInsideSourcePath(
+    sourcePath: String,
+    targetPath: String,
+    separator: String,
+): Boolean {
+    val normalizedSource = normalizePathForCompare(sourcePath, separator)
+    val normalizedTarget = normalizePathForCompare(targetPath, separator)
+    if (normalizedSource == normalizedTarget) return false
+    val prefix = if (isRootPath(normalizedSource, separator)) {
+        normalizedSource
+    } else {
+        normalizedSource + separator
+    }
+    return normalizedTarget.startsWith(prefix)
+}
+
 private fun sanitizeSyncMessage(rawMessage: String?): String {
     if (rawMessage.isNullOrBlank()) return ""
 
@@ -433,6 +449,19 @@ class SyncState(
         }
     }
 
+    private fun endpointSeparatorForValidation(type: SyncEndpointType, ref: String): String {
+        return when (type) {
+            SyncEndpointType.Local -> PathUtils.getPathSeparator()
+            SyncEndpointType.Device -> {
+                deviceState.devices.firstOrNull { item -> item.id == ref }?.pathSeparator ?: PathUtils.getPathSeparator()
+            }
+
+            SyncEndpointType.Network -> {
+                networkState.networks.firstOrNull { item -> item.buildProtocolId() == ref }?.pathSeparator ?: "/"
+            }
+        }
+    }
+
     fun validateTask(
         name: String,
         sourceType: SyncEndpointType,
@@ -457,6 +486,12 @@ class SyncState(
             normalizedSourcePath == normalizedTargetPath
         ) {
             return "来源与目标不能相同"
+        }
+        if (sourceType == targetType && sourceRef == targetRef) {
+            val separator = endpointSeparatorForValidation(sourceType, sourceRef)
+            if (syncTargetInsideSourcePath(normalizedSourcePath, normalizedTargetPath, separator)) {
+                return "目标路径不能位于来源目录内"
+            }
         }
 
         if (strictEndpointAvailability) {
@@ -1835,6 +1870,30 @@ class SyncState(
                     message = "来源路径不存在",
                     items = listOf(SyncRunItem(path = task.sourcePath, success = false, message = "来源路径不存在")),
                 )
+            }
+            if (sourceRoot.isDirectory && task.sourceType == task.targetType && task.sourceRef == task.targetRef) {
+                val separator = endpointSeparator(task.sourceType, sourceDesk)
+                if (syncTargetInsideSourcePath(task.sourcePath, task.targetPath, separator)) {
+                    return SyncRunRecord(
+                        runId = startedAt,
+                        taskId = task.id,
+                        trigger = trigger,
+                        startedAt = startedAt,
+                        endedAt = nowMillis(),
+                        status = SyncRunStatus.Failure,
+                        totalCount = 1,
+                        successCount = 0,
+                        failureCount = 1,
+                        message = "目标路径不能位于来源目录内",
+                        items = listOf(
+                            SyncRunItem(
+                                path = task.targetPath,
+                                success = false,
+                                message = "目标路径不能位于来源目录内",
+                            )
+                        ),
+                    )
+                }
             }
 
             val filters = parseSyncFilterPatterns(task.filterRaw)

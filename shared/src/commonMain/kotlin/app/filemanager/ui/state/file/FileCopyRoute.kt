@@ -28,6 +28,9 @@ internal enum class CopyRoute {
     // 网络存储同步到设备，需要经过本地临时文件中转。
     NetworkToDevice,
 
+    // 网络存储之间复制，使用本机临时文件中转。
+    NetworkToNetwork,
+
     // 网络存储保存到本地，走 Network 专用下载逻辑。
     NetworkToLocal,
 
@@ -45,6 +48,7 @@ internal fun resolveCopyRoute(
         srcProtocol == FileProtocol.Local && destProtocol == FileProtocol.Local -> CopyRoute.LocalToLocal
         srcProtocol == FileProtocol.Network && destProtocol == FileProtocol.Device -> CopyRoute.NetworkToDevice
         srcProtocol == FileProtocol.Device && destProtocol == FileProtocol.Network -> CopyRoute.DeviceToNetwork
+        srcProtocol == FileProtocol.Network && destProtocol == FileProtocol.Network -> CopyRoute.NetworkToNetwork
         srcProtocol == FileProtocol.Device || destProtocol == FileProtocol.Device -> CopyRoute.DeviceRoute
         srcProtocol == FileProtocol.Share &&
                 destProtocol == FileProtocol.Local &&

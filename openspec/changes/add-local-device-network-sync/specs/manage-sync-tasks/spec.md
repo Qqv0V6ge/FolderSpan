@@ -12,16 +12,25 @@ The system SHALL provide a `Sync` capability entry and SHALL expose exactly two 
 - **THEN** the system opens the `Sync Management` page
 
 ### Requirement: Local Device Network mutual sync scope
-The system SHALL allow sync tasks between `Local`, `Device`, and `Network` endpoints for any different source and target pair.
-The supported directed pairs SHALL include `Local -> Device`, `Device -> Local`, `Local -> Network`, `Network -> Local`, `Device -> Network`, and `Network -> Device`.
+The system SHALL allow sync tasks between `Local`, `Device`, and `Network` endpoints when source and target resolve to different effective locations.
+The supported directed pairs SHALL include `Local -> Device`, `Device -> Local`, `Local -> Network`, `Network -> Local`, `Device -> Network`, `Network -> Device`, and `Network -> Network`.
 The system SHALL reject configurations where source and target resolve to the same endpoint and path.
+The system SHALL reject configurations where source and target resolve to the same endpoint and the target path is inside the source path.
 
 #### Scenario: Create Local to Device sync task
 - **WHEN** the user selects Local as source and Device as target with valid paths
 - **THEN** the system saves the sync task
 
+#### Scenario: Create Network to Network sync task
+- **WHEN** the user selects Network as source and Network as target with different effective paths
+- **THEN** the system saves the sync task
+
 #### Scenario: Reject identical endpoint and path
 - **WHEN** source and target are the same endpoint and effective path
+- **THEN** the system blocks saving and shows a validation error
+
+#### Scenario: Reject nested target path on same endpoint
+- **WHEN** source and target are the same endpoint and the target path is inside the source path
 - **THEN** the system blocks saving and shows a validation error
 
 ### Requirement: One-way sync task model
@@ -89,12 +98,16 @@ The system SHALL support conflict policies `REPLACE`, `SKIP`, and `RENAME`.
 - **THEN** source files remain unchanged
 
 ### Requirement: Device Network transfer strategy
-For `Device <-> Network` sync tasks, the system SHALL execute file transfer through a local staging workflow.
+For `Device <-> Network` and `Network -> Network` sync tasks, the system SHALL execute file transfer through a local staging workflow.
 The system SHALL clean up staging files after the run completes or is canceled.
 
 #### Scenario: Device to Network via local staging
 - **WHEN** a `Device -> Network` sync run transfers files
 - **THEN** files are first staged locally and then uploaded to network target
+
+#### Scenario: Network to Network via local staging
+- **WHEN** a `Network -> Network` sync run transfers files
+- **THEN** files are first staged locally and then uploaded to the target network path
 
 ### Requirement: Run lifecycle and resilience
 The system SHALL track run lifecycle states including `QUEUED`, `RUNNING`, `SUCCESS`, `PARTIAL_SUCCESS`, `FAILED`, and `CANCELED`.

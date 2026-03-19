@@ -1,6 +1,6 @@
 ## 1. Specification
 - [ ] 1.1 新增 `manage-sync-tasks` 能力规范，定义同步入口、页面与任务模型。
-- [ ] 1.2 明确 `Local/Device/Network` 三端互相同步能力与 6 个有向方向。
+- [x] 1.2 明确 `Local/Device/Network` 三端互相同步能力与 6 个跨类型方向，并补充 `Network -> Network`。
 - [ ] 1.3 明确“单任务单向同步”语义、冲突策略与错误处理规则。
 
 ## 2. Data & Domain
@@ -19,8 +19,9 @@
 - [ ] 4.3 实现冲突策略（覆盖/跳过/重命名）与“应用到全部”。
 - [ ] 4.4 实现取消任务、失败重试、单任务运行锁。
 - [ ] 4.5 实现 `Device <-> Network` 本机中转策略。
+- [x] 4.6 实现 `Network -> Network` 本机中转策略，并阻止同端点目录嵌套复制。
 
 ## 5. Validation
-- [ ] 5.1 为六个方向补充最小验收用例（成功、冲突、断连重试）。
-- [ ] 5.2 运行并通过相关模块测试（至少 `:shared:jvmTest` 与 UI 相关测试）。
-- [ ] 5.3 运行 `openspec validate add-local-device-network-sync --strict`。
+- [ ] 5.1 为现有 6 个跨类型方向及 `Network -> Network` 补充最小验收用例（成功、冲突、断连重试）。
+- [x] 5.2 运行并通过相关模块测试（至少 `:shared:jvmTest`）。
+- [x] 5.3 运行 `openspec validate add-local-device-network-sync --strict`。

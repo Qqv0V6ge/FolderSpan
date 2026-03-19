@@ -16,3 +16,7 @@
 - ui/screen/network/form / 网络表单：composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/network/form/README.md
 - ui / UI Agents 概览：composeApp/src/commonMain/kotlin/app/filemanager/ui/AGENTS.md
 - ui/components / 组件规范：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/README.md
+- openspec/changes/add-local-device-network-sync / 提案（新增 Local/Device/Network 同步与 Network->Network）：openspec/changes/add-local-device-network-sync/proposal.md
+- openspec/changes/add-local-device-network-sync / 设计（同步执行、本机中转与同端点嵌套保护）：openspec/changes/add-local-device-network-sync/design.md
+- openspec/changes/add-local-device-network-sync / 任务清单（同步能力实现与验证）：openspec/changes/add-local-device-network-sync/tasks.md
+- openspec/changes/add-local-device-network-sync/specs/manage-sync-tasks / 规范增量（同步范围、Network->Network 与本机中转）：openspec/changes/add-local-device-network-sync/specs/manage-sync-tasks/spec.md

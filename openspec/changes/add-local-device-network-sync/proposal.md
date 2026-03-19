@@ -9,16 +9,17 @@
 - 新增两个页面：
   - 新增同步（创建/编辑）
   - 同步管理（列表、运行控制、详情、日志）
-- 同步端点支持 `Local`、`Device`、`Network` 三类，允许任意不同端点组合，覆盖 6 个方向：
+- 同步端点支持 `Local`、`Device`、`Network` 三类，覆盖 6 个跨类型方向，并新增 `Network -> Network`：
   - `Local -> Device`
   - `Device -> Local`
   - `Local -> Network`
   - `Network -> Local`
   - `Device -> Network`
   - `Network -> Device`
+  - `Network -> Network`
 - 执行语义为增量复制（不删除源端），支持冲突策略（覆盖/跳过/重命名）、失败重试、任务取消、运行日志。
 - 支持手动触发与定时触发（固定间隔或 cron）。
-- 对 `Device <-> Network` 路径采用“本机中转”执行模式，确保跨协议可落地。
+- 对 `Device <-> Network` 与 `Network -> Network` 路径采用“本机中转”执行模式，确保跨协议可落地。
 
 ## Impact
 - Affected specs: 新增 `specs/manage-sync-tasks/spec.md`。

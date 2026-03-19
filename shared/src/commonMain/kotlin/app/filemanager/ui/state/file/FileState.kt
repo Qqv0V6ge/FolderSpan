@@ -1113,7 +1113,26 @@ class FileState : KoinComponent {
                         )
                     }
 
-                    CopyRoute.Unsupported -> Result.failure(Exception("复制失败"))
+                    CopyRoute.NetworkToNetwork -> {
+                        ensureRunningOrThrow()
+                        val sourceNetworkAccess = resolveNetworkAccess(
+                            preferredDesk = _deskType.value,
+                            protocolId = srcFileSimpleInfo.protocolId,
+                        ) ?: return@withContext Result.failure(EmptyDataException())
+                        val targetNetworkAccess = resolveNetworkAccess(
+                            preferredDesk = _deskType.value,
+                            protocolId = destFileSimpleInfo.protocolId,
+                        ) ?: return@withContext Result.failure(EmptyDataException())
+                        copyNetworkToNetwork(
+                            task = task,
+                            source = srcFileSimpleInfo,
+                            destination = destFileSimpleInfo,
+                            sourceNetworkAccess = sourceNetworkAccess,
+                            targetNetworkAccess = targetNetworkAccess,
+                        )
+                    }
+
+                    CopyRoute.Unsupported -> Result.failure(Exception("不支持复制"))
                 }
             }
             if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
@@ -1236,7 +1255,22 @@ class FileState : KoinComponent {
                         )
                     }
 
-                    CopyRoute.Unsupported -> Result.failure(Exception("复制失败"))
+                    CopyRoute.NetworkToNetwork -> {
+                        ensureRunningOrThrow()
+                        val sourceNetworkAccess = resolveNetworkAccess(sourceDesk, src.protocolId)
+                            ?: return@withContext Result.failure(EmptyDataException())
+                        val targetNetworkAccess = resolveNetworkAccess(targetDesk, dest.protocolId)
+                            ?: return@withContext Result.failure(EmptyDataException())
+                        copyNetworkToNetwork(
+                            task = task,
+                            source = src,
+                            destination = dest,
+                            sourceNetworkAccess = sourceNetworkAccess,
+                            targetNetworkAccess = targetNetworkAccess,
+                        )
+                    }
+
+                    CopyRoute.Unsupported -> Result.failure(Exception("不支持复制"))
                 }
             }
             if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
@@ -1293,6 +1327,29 @@ class FileState : KoinComponent {
             source = source,
             copyToTemp = { tempInfo -> networkAccess.copyTo(task, source, tempInfo) },
             copyFromTemp = { tempInfo -> device.files.copyTo(task, tempInfo, destination) }
+        )
+    }
+
+    private suspend fun copyNetworkToNetwork(
+        task: Task,
+        source: FileSimpleInfo,
+        destination: FileSimpleInfo,
+        sourceNetworkAccess: NetworkAccess,
+        targetNetworkAccess: NetworkAccess,
+    ): Result<Boolean> {
+        val separator = (sourceNetworkAccess as? Network)?.pathSeparator ?: "/"
+        if (
+            source.isDirectory &&
+            sourceNetworkAccess.protocolId == targetNetworkAccess.protocolId &&
+            isParentPath(source.path, destination.path, separator)
+        ) {
+            return Result.failure(IllegalArgumentException("目标路径不能位于来源目录内"))
+        }
+
+        return copyViaLocalTemp(
+            source = source,
+            copyToTemp = { tempInfo -> sourceNetworkAccess.copyTo(task, source, tempInfo) },
+            copyFromTemp = { tempInfo -> targetNetworkAccess.copyTo(task, tempInfo, destination) }
         )
     }
 

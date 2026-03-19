@@ -57,4 +57,26 @@ class SyncStateTest {
 
         assertEquals("/target/a(3).txt", renamed)
     }
+
+    @Test
+    fun syncTargetInsideSourcePathDetectsNestedPath() {
+        assertTrue(
+            syncTargetInsideSourcePath(
+                sourcePath = "/remote/source",
+                targetPath = "/remote/source/backup",
+                separator = "/",
+            )
+        )
+    }
+
+    @Test
+    fun syncTargetInsideSourcePathIgnoresSiblingPath() {
+        assertFalse(
+            syncTargetInsideSourcePath(
+                sourcePath = "/remote/source",
+                targetPath = "/remote/source-copy",
+                separator = "/",
+            )
+        )
+    }
 }
