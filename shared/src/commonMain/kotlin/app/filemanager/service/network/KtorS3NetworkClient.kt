@@ -28,7 +28,7 @@ private const val S3_EMPTY_PAYLOAD_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427a
 internal class KtorS3NetworkClient(
     private val network: Network,
     private val overrideClient: HttpClient? = null,
-) : NetworkClient {
+) : NetworkClient, ChunkReadableNetworkClient {
     private val extras = network.extras.s3
     private val bucketName = extras.bucket.trim()
     private val region = extras.region.trim()
@@ -159,75 +159,112 @@ internal class KtorS3NetworkClient(
             } else {
                 emptyMap()
             }
-            val response = signedRequest(
+            executeSignedRequest(
                 method = HttpMethod.Get,
                 key = key,
                 extraHeaders = resumeHeaders
-            )
-            if (existingSize > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
-                val remoteTotal = parseUnsatisfiedRangeTotal(response.headers[HttpHeaders.ContentRange])
-                if (remoteTotal != null && existingSize >= remoteTotal) {
-                    onProgress(remoteTotal, remoteTotal)
-                    LogKit.i("S3 下载跳过(服务端范围不可满足，视为已完成): $key")
-                    return@runWithConfig Result.success(true)
+            ) { response ->
+                if (existingSize > 0L && response.status == HttpStatusCode.RequestedRangeNotSatisfiable) {
+                    val remoteTotal = parseUnsatisfiedRangeTotal(response.headers[HttpHeaders.ContentRange])
+                    if (remoteTotal != null && existingSize >= remoteTotal) {
+                        onProgress(remoteTotal, remoteTotal)
+                        LogKit.i("S3 下载跳过(服务端范围不可满足，视为已完成): $key")
+                        return@executeSignedRequest Result.success(true)
+                    }
                 }
-            }
-            if (!response.status.isSuccess()) {
-                return@runWithConfig failureWithResponse("S3 下载失败", response)
-            }
-
-            val isPartialResponse = existingSize > 0L && response.status == HttpStatusCode.PartialContent
-            val writeOffset = if (isPartialResponse) {
-                val contentRange = parseContentRange(response.headers[HttpHeaders.ContentRange])
-                if (contentRange == null || contentRange.start != existingSize) {
-                    return@runWithConfig Result.failure(
-                        Exception("S3 续传失败: 服务端返回范围与本地偏移不一致")
-                    )
+                if (!response.status.isSuccess()) {
+                    return@executeSignedRequest failureWithResponse("S3 下载失败", response)
                 }
-                existingSize
-            } else {
-                0L
-            }
 
-            val totalBytes = if (isPartialResponse) {
-                val contentRange = parseContentRange(response.headers[HttpHeaders.ContentRange])
-                contentRange?.total ?: (existingSize + (response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
-                    ?: 0L))
-            } else {
-                response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: expectedTotal
-            }
-
-            val prepareResult = prepareLocalFileForDownload(
-                localPath = localPath,
-                keepExisting = isPartialResponse
-            )
-            if (prepareResult.isFailure) {
-                val error = prepareResult.exceptionOrNull() ?: Exception("创建文件失败")
-                return@runWithConfig Result.failure(error)
-            }
-
-            onProgress(writeOffset, if (totalBytes > 0L) totalBytes else writeOffset)
-            val channel = response.bodyAsChannel()
-            val buffer = ByteArray(S3_STREAM_BUFFER_SIZE)
-            var offset = writeOffset
-            while (!channel.isClosedForRead) {
-                val read = channel.readAvailable(buffer, 0, buffer.size)
-                if (read <= 0) break
-                val chunk = buffer.copyOf(read)
-                val fileSize = if (totalBytes > 0L) totalBytes else offset + read
-                val writeResult = FileUtils.writeBytes(localPath, fileSize, chunk, offset)
-                if (writeResult.isFailure) {
-                    val error = writeResult.exceptionOrNull() ?: Exception("写入失败")
-                    return@runWithConfig Result.failure(error)
+                val isPartialResponse = existingSize > 0L && response.status == HttpStatusCode.PartialContent
+                val writeOffset = if (isPartialResponse) {
+                    val contentRange = parseContentRange(response.headers[HttpHeaders.ContentRange])
+                    if (contentRange == null || contentRange.start != existingSize) {
+                        return@executeSignedRequest Result.failure(
+                            Exception("S3 续传失败: 服务端返回范围与本地偏移不一致")
+                        )
+                    }
+                    existingSize
+                } else {
+                    0L
                 }
-                offset += read
+
+                val totalBytes = if (isPartialResponse) {
+                    val contentRange = parseContentRange(response.headers[HttpHeaders.ContentRange])
+                    contentRange?.total ?: (existingSize + (response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                        ?: 0L))
+                } else {
+                    response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: expectedTotal
+                }
+
+                val prepareResult = prepareLocalFileForDownload(
+                    localPath = localPath,
+                    keepExisting = isPartialResponse
+                )
+                if (prepareResult.isFailure) {
+                    val error = prepareResult.exceptionOrNull() ?: Exception("创建文件失败")
+                    return@executeSignedRequest Result.failure(error)
+                }
+
+                onProgress(writeOffset, if (totalBytes > 0L) totalBytes else writeOffset)
+                val channel = response.bodyAsChannel()
+                val buffer = ByteArray(S3_STREAM_BUFFER_SIZE)
+                var offset = writeOffset
+                while (!channel.isClosedForRead) {
+                    val read = channel.readAvailable(buffer, 0, buffer.size)
+                    if (read <= 0) break
+                    val chunk = buffer.copyOf(read)
+                    val fileSize = if (totalBytes > 0L) totalBytes else offset + read
+                    val writeResult = FileUtils.writeBytes(localPath, fileSize, chunk, offset)
+                    if (writeResult.isFailure) {
+                        val error = writeResult.exceptionOrNull() ?: Exception("写入失败")
+                        return@executeSignedRequest Result.failure(error)
+                    }
+                    offset += read
+                    val progressTotal = if (totalBytes > 0L) totalBytes else offset
+                    onProgress(offset, progressTotal)
+                }
                 val progressTotal = if (totalBytes > 0L) totalBytes else offset
                 onProgress(offset, progressTotal)
+                LogKit.i("S3 下载成功: $key")
+                Result.success(true)
             }
-            val progressTotal = if (totalBytes > 0L) totalBytes else offset
-            onProgress(offset, progressTotal)
-            LogKit.i("S3 下载成功: $key")
-            Result.success(true)
+        }
+    }
+
+    override suspend fun downloadByChunks(
+        remotePath: String,
+        size: Long,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean> {
+        val key = normalizeObjectKey(remotePath, keepTrailingSlash = false)
+        if (key.isBlank()) return Result.failure(IllegalArgumentException("S3 对象路径不能为空"))
+
+        return runWithConfig(operation = "流式下载", detail = key) {
+            executeSignedRequest(
+                method = HttpMethod.Get,
+                key = key,
+            ) { response ->
+                if (!response.status.isSuccess()) {
+                    return@executeSignedRequest failureWithResponse("S3 流式下载失败", response)
+                }
+
+                val totalBytes = response.contentLength()?.takeIf { it > 0L } ?: size.coerceAtLeast(0L)
+                val channel = response.bodyAsChannel()
+                val buffer = ByteArray(S3_STREAM_BUFFER_SIZE)
+                while (!channel.isClosedForRead) {
+                    val read = channel.readAvailable(buffer, 0, buffer.size)
+                    if (read <= 0) break
+                    val chunkResult = onChunk(buffer.copyOf(read), totalBytes)
+                    if (chunkResult.isFailure) {
+                        return@executeSignedRequest Result.failure(
+                            chunkResult.exceptionOrNull() ?: Exception("S3 流式下载失败")
+                        )
+                    }
+                }
+                LogKit.i("S3 流式下载成功: $key")
+                Result.success(true)
+            }
         }
     }
 
@@ -886,6 +923,55 @@ internal class KtorS3NetworkClient(
         payloadHashOverride: String? = null,
         bodyBuilder: (HttpRequestBuilder.() -> Unit)? = null,
     ): HttpResponse {
+        val plan = buildSignedRequestPlan(
+            method = method,
+            key = key,
+            query = query,
+            extraHeaders = extraHeaders,
+            signedHeaders = signedHeaders,
+            payloadHashOverride = payloadHashOverride,
+            bodyBuilder = bodyBuilder,
+        )
+        return client.request {
+            applySignedRequestPlan(plan)
+        }
+    }
+
+    private suspend fun <T> executeSignedRequest(
+        method: HttpMethod,
+        key: String?,
+        query: Map<String, String> = emptyMap(),
+        extraHeaders: Map<String, String> = emptyMap(),
+        signedHeaders: Map<String, String> = emptyMap(),
+        payloadHashOverride: String? = null,
+        bodyBuilder: (HttpRequestBuilder.() -> Unit)? = null,
+        block: suspend (HttpResponse) -> Result<T>,
+    ): Result<T> {
+        val plan = buildSignedRequestPlan(
+            method = method,
+            key = key,
+            query = query,
+            extraHeaders = extraHeaders,
+            signedHeaders = signedHeaders,
+            payloadHashOverride = payloadHashOverride,
+            bodyBuilder = bodyBuilder,
+        )
+        return client.prepareRequest {
+            applySignedRequestPlan(plan)
+        }.execute { response ->
+            block(response)
+        }
+    }
+
+    private fun buildSignedRequestPlan(
+        method: HttpMethod,
+        key: String?,
+        query: Map<String, String>,
+        extraHeaders: Map<String, String>,
+        signedHeaders: Map<String, String>,
+        payloadHashOverride: String?,
+        bodyBuilder: (HttpRequestBuilder.() -> Unit)?,
+    ): SignedRequestPlan {
         val now = Clock.System.now().toLocalDateTime(TimeZone.UTC)
         val dateStamp = "${now.year}${twoDigits(now.month.ordinal + 1)}${twoDigits(now.day)}"
         val amzDate = "${dateStamp}T${twoDigits(now.hour)}${twoDigits(now.minute)}${twoDigits(now.second)}Z"
@@ -949,24 +1035,31 @@ internal class KtorS3NetworkClient(
         val authorization =
             "AWS4-HMAC-SHA256 Credential=$accessKeyId/$credentialScope, SignedHeaders=$signedHeadersValue, Signature=$signature"
         val requestUrl = endpointConfig.requestUrl(requestHost, path, query, ::awsPercentEncode)
+        return SignedRequestPlan(
+            method = method,
+            requestUrl = requestUrl,
+            signingHeaders = signingHeaders,
+            extraHeaders = extraHeaders,
+            authorization = authorization,
+            bodyBuilder = bodyBuilder,
+        )
+    }
 
-        return client.request {
-            this.method = method
-            url.takeFrom(requestUrl)
-            signingHeaders.forEach { (name, value) ->
-                // Host is derived from URL and cannot be reliably overridden on browser runtimes.
-                if (name != "host") {
-                    header(name, value)
-                }
+    private fun HttpRequestBuilder.applySignedRequestPlan(plan: SignedRequestPlan) {
+        method = plan.method
+        url.takeFrom(plan.requestUrl)
+        plan.signingHeaders.forEach { (name, value) ->
+            if (name != "host") {
+                header(name, value)
             }
-            extraHeaders.forEach { (name, value) ->
-                if (!signingHeaders.containsKey(name.lowercase())) {
-                    header(name, value)
-                }
-            }
-            header(HttpHeaders.Authorization, authorization)
-            bodyBuilder?.invoke(this)
         }
+        plan.extraHeaders.forEach { (name, value) ->
+            if (!plan.signingHeaders.containsKey(name.lowercase())) {
+                header(name, value)
+            }
+        }
+        header(HttpHeaders.Authorization, plan.authorization)
+        plan.bodyBuilder?.invoke(this)
     }
 
     private suspend fun movePrefix(sourcePrefix: String, targetPrefix: String): Result<Boolean> {
@@ -1418,6 +1511,15 @@ internal class KtorS3NetworkClient(
         val start: Long,
         val end: Long,
         val total: Long?,
+    )
+
+    private data class SignedRequestPlan(
+        val method: HttpMethod,
+        val requestUrl: String,
+        val signingHeaders: Map<String, String>,
+        val extraHeaders: Map<String, String>,
+        val authorization: String,
+        val bodyBuilder: (HttpRequestBuilder.() -> Unit)?,
     )
 
     private companion object {

@@ -463,7 +463,14 @@ fun Route.fileRoutes(): KoinComponent {
                 post("/write-bytes") {
                     try {
                         val request = call.receiveProtobuf<WriteBytesRequest>()
-                        LogKit.d("写入块请求: path=${request.path}, idx=${request.blockIndex}, len=${request.blockLength}")
+                        val resolvedFileSize = request.resolveFileSize().getOrElse { error ->
+                            LogKit.w("写入块失败：文件大小无效")
+                            call.respond(HttpStatusCode.BadRequest, error.message ?: "文件大小无效")
+                            return@post
+                        }
+                        LogKit.d(
+                            "写入块请求: path=${request.path}, idx=${request.blockIndex}, len=${request.blockLength}, size=$resolvedFileSize"
+                        )
 
                         val token = call.getAuthToken()
                         if (token != null && deviceCertificateState.checkPermission(
@@ -477,7 +484,7 @@ fun Route.fileRoutes(): KoinComponent {
                             return@post
                         }
 
-                        if (request.fileSize < 0L || request.blockIndex < 0L || request.blockLength < 0L || request.path.isEmpty()) {
+                        if (request.blockIndex < 0L || request.blockLength < 0L || request.path.isEmpty()) {
                             LogKit.w("写入块失败：参数无效")
                             call.respond(HttpStatusCode.BadRequest, "写入参数无效")
                             return@post
@@ -494,6 +501,14 @@ fun Route.fileRoutes(): KoinComponent {
                             return@post
                         }
 
+                        val blockOffset = request.blockIndex * MAX_LENGTH
+                        val blockEnd = blockOffset + request.blockLength
+                        if (blockEnd > resolvedFileSize) {
+                            LogKit.w("写入块失败：块范围超过文件大小")
+                            call.respond(HttpStatusCode.BadRequest, "块范围超过文件大小")
+                            return@post
+                        }
+
                         // 检查实际数据大小是否与声明的大小匹配
                         if (request.byteArray.size.toLong() != request.blockLength) {
                             LogKit.w("写入块失败：长度不匹配")
@@ -503,9 +518,9 @@ fun Route.fileRoutes(): KoinComponent {
 
                         val writeResult = FileUtils.writeBytes(
                             request.path,
-                            request.fileSize,
+                            resolvedFileSize,
                             request.byteArray,
-                            request.blockIndex * MAX_LENGTH
+                            blockOffset
                         )
                         val success = writeResult.isSuccess && writeResult.getOrDefault(false)
                         if (!success) {

@@ -10,6 +10,7 @@ import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.network.ChunkReadableNetworkAccess
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.network.buildProtocolId
@@ -18,10 +19,15 @@ import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
+import app.filemanager.exception.NetworkUnsupportedException
+import app.filemanager.extensions.formatDuration
+import app.filemanager.extensions.formatPercent
+import app.filemanager.extensions.formatSpeed
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.pathLevel
 import app.filemanager.extensions.replaceLast
 import app.filemanager.service.data.RenameInfo
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.file.FileOperationType.*
 import app.filemanager.ui.state.main.*
 import app.filemanager.ui.theme.toColorScheme
@@ -48,6 +54,11 @@ internal fun buildDiskPathKey(desk: DiskBase): String = when (desk) {
 internal fun resolveRememberedPath(pathOverride: String?, rememberedPath: String?): String? {
     val overridePath = pathOverride?.takeIf { item -> item.isNotBlank() }
     return overridePath ?: rememberedPath?.takeIf { item -> item.isNotBlank() }
+}
+
+internal fun resolveSameDeskPathOverride(currentPath: String, pathOverride: String?): String? {
+    val overridePath = pathOverride?.takeIf { item -> item.isNotBlank() } ?: return null
+    return overridePath.takeIf { item -> item != currentPath }
 }
 
 internal fun resolveFavoriteContext(desk: DiskBase): Pair<FileProtocol, String> {
@@ -206,7 +217,18 @@ class FileState : KoinComponent {
         pathOverride: String? = null
     ) {
         val previousDesk = _deskType.value
-        if (previousDesk == type) return
+        if (previousDesk == type) {
+            val overridePath = resolveSameDeskPathOverride(_path.value, pathOverride) ?: return
+            if (!isRefresh) {
+                _path.value = overridePath
+                rememberPathForDesk(type, overridePath)
+                return
+            }
+            mainScope.launch {
+                updatePath(overridePath)
+            }
+            return
+        }
         rememberPathForDesk(previousDesk, _path.value)
         _deskType.value = type
         if (!isRefresh) return
@@ -1043,21 +1065,54 @@ class FileState : KoinComponent {
 
                     CopyRoute.LocalToNetwork -> {
                         ensureRunningOrThrow()
-                        val networkAccess = when (val desk = _deskType.value) {
-                            is NetworkAccess -> if (
-                                destFileSimpleInfo.protocolId.isBlank() ||
-                                desk.protocolId == destFileSimpleInfo.protocolId
-                            ) desk else null
-
-                            else -> null
-                        } ?: networkState.networks
-                            .firstOrNull { item -> item.protocolId == destFileSimpleInfo.protocolId }
+                        val networkAccess = resolveNetworkAccess(
+                            preferredDesk = _deskType.value,
+                            protocolId = destFileSimpleInfo.protocolId,
+                        )
                         networkAccess?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
                             ?: Result.failure(EmptyDataException())
                     }
 
-                    CopyRoute.NetworkToDevice,
-                    CopyRoute.DeviceToNetwork,
+                    CopyRoute.NetworkToDevice -> {
+                        ensureRunningOrThrow()
+                        val networkAccess = resolveNetworkAccess(
+                            preferredDesk = _deskType.value,
+                            protocolId = srcFileSimpleInfo.protocolId,
+                        ) ?: return@withContext Result.failure(EmptyDataException())
+                        val device = resolveDevice(
+                            preferredDesk = _deskType.value,
+                            deviceId = destFileSimpleInfo.protocolId,
+                        ) ?: return@withContext Result.failure(EmptyDataException())
+                        copyNetworkToDevice(
+                            task = task,
+                            source = srcFileSimpleInfo,
+                            destination = destFileSimpleInfo,
+                            networkAccess = networkAccess,
+                            device = device,
+                            ensureRunning = ::ensureRunningOrThrow,
+                        )
+                    }
+
+                    CopyRoute.DeviceToNetwork -> {
+                        ensureRunningOrThrow()
+                        val device = resolveDevice(
+                            preferredDesk = _deskType.value,
+                            deviceId = srcFileSimpleInfo.protocolId,
+                        ) ?: return@withContext Result.failure(EmptyDataException())
+                        val networkAccess = resolveNetworkAccess(
+                            preferredDesk = _deskType.value,
+                            protocolId = destFileSimpleInfo.protocolId,
+                        ) ?: return@withContext Result.failure(EmptyDataException())
+                        copyDeviceToNetwork(
+                            task = task,
+                            source = srcFileSimpleInfo,
+                            destination = destFileSimpleInfo,
+                            device = device,
+                            networkAccess = networkAccess,
+                            ensureRunning = ::ensureRunningOrThrow,
+                        )
+                    }
+
                     CopyRoute.Unsupported -> Result.failure(Exception("复制失败"))
                 }
             }
@@ -1083,16 +1138,6 @@ class FileState : KoinComponent {
         sourceDesk: DiskBase,
         targetDesk: DiskBase,
     ): Result<Boolean> {
-        suspend fun resolveNetworkAccess(
-            desk: DiskBase,
-            protocolId: String,
-        ): NetworkAccess? {
-            if (desk is NetworkAccess && (protocolId.isBlank() || desk.protocolId == protocolId)) {
-                return desk
-            }
-            return networkState.networks.firstOrNull { item -> item.protocolId == protocolId }
-        }
-
         val cancellation = CancellationException("任务已取消")
 
         suspend fun ensureRunningOrThrow() {
@@ -1163,64 +1208,32 @@ class FileState : KoinComponent {
                         ensureRunningOrThrow()
                         val networkAccess = resolveNetworkAccess(sourceDesk, src.protocolId)
                             ?: return@withContext Result.failure(EmptyDataException())
-                        val tempPath = buildSyncTempPath(src.name)
-                        val tempInfo = FileSimpleInfo.nullFileSimpleInfo().copy(
-                            name = src.name,
-                            description = src.description,
-                            isDirectory = src.isDirectory,
-                            isHidden = src.isHidden,
-                            path = tempPath,
-                            mineType = src.mineType,
-                            size = src.size,
-                            createdDate = src.createdDate,
-                            updatedDate = src.updatedDate,
-                            protocol = FileProtocol.Local,
-                            protocolId = "",
-                        )
-                        val downloadResult = networkAccess.copyTo(task, src, tempInfo)
-                        if (downloadResult.isFailure || !downloadResult.getOrDefault(false)) {
-                            return@withContext downloadResult
-                        }
-                        val device: Device = (targetDesk as? Device)
-                            ?: deviceState.devices.firstOrNull { item -> item.id == dest.protocolId }
+                        val device = resolveDevice(targetDesk, dest.protocolId)
                             ?: return@withContext Result.failure(EmptyDataException())
-                        try {
-                            device.files.copyTo(task, tempInfo, dest)
-                        } finally {
-                            runCatching { FileUtils.deleteFile(tempPath) }
-                        }
+                        copyNetworkToDevice(
+                            task = task,
+                            source = src,
+                            destination = dest,
+                            networkAccess = networkAccess,
+                            device = device,
+                            ensureRunning = ::ensureRunningOrThrow,
+                        )
                     }
 
                     CopyRoute.DeviceToNetwork -> {
                         ensureRunningOrThrow()
-                        val device: Device = (sourceDesk as? Device)
-                            ?: deviceState.devices.firstOrNull { item -> item.id == src.protocolId }
+                        val device = resolveDevice(sourceDesk, src.protocolId)
                             ?: return@withContext Result.failure(EmptyDataException())
-                        val tempPath = buildSyncTempPath(src.name)
-                        val tempInfo = FileSimpleInfo.nullFileSimpleInfo().copy(
-                            name = src.name,
-                            description = src.description,
-                            isDirectory = src.isDirectory,
-                            isHidden = src.isHidden,
-                            path = tempPath,
-                            mineType = src.mineType,
-                            size = src.size,
-                            createdDate = src.createdDate,
-                            updatedDate = src.updatedDate,
-                            protocol = FileProtocol.Local,
-                            protocolId = "",
-                        )
-                        val downloadResult = device.files.copyTo(task, src, tempInfo)
-                        if (downloadResult.isFailure || !downloadResult.getOrDefault(false)) {
-                            return@withContext downloadResult
-                        }
                         val networkAccess = resolveNetworkAccess(targetDesk, dest.protocolId)
                             ?: return@withContext Result.failure(EmptyDataException())
-                        try {
-                            networkAccess.copyTo(task, tempInfo, dest)
-                        } finally {
-                            runCatching { FileUtils.deleteFile(tempPath) }
-                        }
+                        copyDeviceToNetwork(
+                            task = task,
+                            source = src,
+                            destination = dest,
+                            device = device,
+                            networkAccess = networkAccess,
+                            ensureRunning = ::ensureRunningOrThrow,
+                        )
                     }
 
                     CopyRoute.Unsupported -> Result.failure(Exception("复制失败"))
@@ -1235,6 +1248,337 @@ class FileState : KoinComponent {
             taskState.clearSignals(task.key)
             Result.failure(cancel)
         }
+    }
+
+    private fun resolveNetworkAccess(
+        preferredDesk: DiskBase?,
+        protocolId: String,
+    ): NetworkAccess? {
+        if (preferredDesk is NetworkAccess && (protocolId.isBlank() || preferredDesk.protocolId == protocolId)) {
+            return preferredDesk
+        }
+        return networkState.networks.firstOrNull { item -> item.protocolId == protocolId }
+    }
+
+    private fun resolveDevice(
+        preferredDesk: DiskBase?,
+        deviceId: String,
+    ): Device? {
+        if (preferredDesk is Device && (deviceId.isBlank() || preferredDesk.id == deviceId)) {
+            return preferredDesk
+        }
+        return deviceState.devices.firstOrNull { item -> item.id == deviceId }
+    }
+
+    private suspend fun copyNetworkToDevice(
+        task: Task,
+        source: FileSimpleInfo,
+        destination: FileSimpleInfo,
+        networkAccess: NetworkAccess,
+        device: Device,
+        ensureRunning: suspend () -> Unit,
+    ): Result<Boolean> {
+        val directResult = copyNetworkFileToDeviceDirect(
+            task = task,
+            source = source,
+            destination = destination,
+            networkAccess = networkAccess,
+            device = device,
+            ensureRunning = ensureRunning,
+        )
+        if (directResult != null) {
+            return directResult
+        }
+        return copyViaLocalTemp(
+            source = source,
+            copyToTemp = { tempInfo -> networkAccess.copyTo(task, source, tempInfo) },
+            copyFromTemp = { tempInfo -> device.files.copyTo(task, tempInfo, destination) }
+        )
+    }
+
+    private suspend fun copyDeviceToNetwork(
+        task: Task,
+        source: FileSimpleInfo,
+        destination: FileSimpleInfo,
+        device: Device,
+        networkAccess: NetworkAccess,
+        ensureRunning: suspend () -> Unit,
+    ): Result<Boolean> {
+        if (source.isDirectory) {
+            return copyViaLocalTemp(
+                source = source,
+                copyToTemp = { tempInfo -> device.files.copyTo(task, source, tempInfo) },
+                copyFromTemp = { tempInfo -> networkAccess.copyTo(task, tempInfo, destination) }
+            )
+        }
+
+        val tempPath = buildSyncTempPath(source.name)
+        val tempInfo = buildSyncTempInfo(source, tempPath)
+        return try {
+            val stageResult = stageDeviceFileToLocalForNetworkUpload(
+                task = task,
+                source = source,
+                displayPath = destination.path,
+                tempInfo = tempInfo,
+                device = device,
+                ensureRunning = ensureRunning,
+            )
+            if (stageResult.isFailure || !stageResult.getOrDefault(false)) {
+                return stageResult
+            }
+            networkAccess.copyTo(task, tempInfo, destination)
+        } finally {
+            runCatching { FileUtils.deleteFile(tempPath) }
+        }
+    }
+
+    private suspend fun copyNetworkFileToDeviceDirect(
+        task: Task,
+        source: FileSimpleInfo,
+        destination: FileSimpleInfo,
+        networkAccess: NetworkAccess,
+        device: Device,
+        ensureRunning: suspend () -> Unit,
+    ): Result<Boolean>? {
+        if (source.isDirectory) {
+            return null
+        }
+        val chunkReadable = networkAccess as? ChunkReadableNetworkAccess ?: return null
+        val clientManager = device.host.values.firstOrNull() ?: return Result.failure(EmptyDataException())
+        val declaredSize = source.size.coerceAtLeast(0L)
+        taskState.putValue(task, "path", destination.path)
+
+        if (declaredSize == 0L) {
+            val createResult = clientManager.fileRouteClient.createFiles(listOf(destination.path))
+            return createResult.fold(
+                onSuccess = { results ->
+                    results.firstOrNull() ?: Result.success(false)
+                },
+                onFailure = { error -> Result.failure(error) }
+            )
+        }
+
+        var resolvedSize = declaredSize
+        var stagedBytes = 0
+        var blockIndex = 0L
+        var writtenBytes = 0L
+        val startMs = Clock.System.now().toEpochMilliseconds()
+        var lastLogMs = startMs
+        val relayBuffer = ByteArray(MAX_LENGTH)
+        taskState.putValue(task, "progressCur", "0")
+        taskState.putValue(task, "progressMax", totalRelayBlocks(resolvedSize).toString())
+        taskState.putResult(task, destination.path, "开始传输")
+
+        fun updateRelayProgress(force: Boolean = false) {
+            val now = Clock.System.now().toEpochMilliseconds()
+            if (!force && now - lastLogMs < 1000L && writtenBytes < resolvedSize) {
+                return
+            }
+            val elapsed = maxOf(1L, now - startMs)
+            val speedBps = (writtenBytes * 1000.0) / elapsed
+            val remainingBytes = (resolvedSize - writtenBytes).coerceAtLeast(0L)
+            val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+            val totalBlocks = totalRelayBlocks(resolvedSize)
+            val doneBlocks = ((writtenBytes + MAX_LENGTH - 1L) / MAX_LENGTH)
+                .coerceIn(0L, totalBlocks.toLong())
+            val resultText =
+                "传输进度 ${writtenBytes.formatPercent(resolvedSize)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+            taskState.putResult(task, destination.path, resultText)
+            lastLogMs = now
+        }
+
+        suspend fun flushRelayBuffer(): Result<Unit> {
+            if (stagedBytes <= 0) return Result.success(Unit)
+            ensureRunning()
+            val blockBytes = stagedBytes
+            val writeResult = clientManager.fileRouteClient.writeBytes(
+                fileSize = resolvedSize,
+                blockIndex = blockIndex,
+                blockLength = blockBytes.toLong(),
+                path = destination.path,
+                byteArray = relayBuffer.copyOf(blockBytes),
+            )
+            if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+                return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+            }
+            blockIndex++
+            writtenBytes += blockBytes
+            stagedBytes = 0
+            taskState.putValue(
+                task,
+                "progressCur",
+                blockIndex.coerceAtMost(totalRelayBlocks(resolvedSize).toLong()).toString()
+            )
+            updateRelayProgress()
+            return Result.success(Unit)
+        }
+
+        val directResult = try {
+            chunkReadable.downloadFileByChunks(task, source) { chunk, totalBytes ->
+                ensureRunning()
+                if (totalBytes > 0L) {
+                    resolvedSize = totalBytes
+                    taskState.putValue(task, "progressMax", totalRelayBlocks(resolvedSize).toString())
+                }
+                var chunkOffset = 0
+                while (chunkOffset < chunk.size) {
+                    val copySize = minOf(MAX_LENGTH - stagedBytes, chunk.size - chunkOffset)
+                    chunk.copyInto(
+                        relayBuffer,
+                        destinationOffset = stagedBytes,
+                        startIndex = chunkOffset,
+                        endIndex = chunkOffset + copySize,
+                    )
+                    stagedBytes += copySize
+                    chunkOffset += copySize
+                    if (stagedBytes == MAX_LENGTH) {
+                        val flushResult = flushRelayBuffer()
+                        if (flushResult.isFailure) {
+                            return@downloadFileByChunks Result.failure(
+                                flushResult.exceptionOrNull() ?: Exception("写入失败")
+                            )
+                        }
+                    }
+                }
+                Result.success(Unit)
+            }
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+
+        if (directResult.isFailure) {
+            val error = directResult.exceptionOrNull()
+            if (error is NetworkUnsupportedException) {
+                return null
+            }
+            return Result.failure(error ?: Exception("流式中继失败"))
+        }
+
+        val finalFlush = flushRelayBuffer()
+        if (finalFlush.isFailure) {
+            return Result.failure(finalFlush.exceptionOrNull() ?: Exception("写入失败"))
+        }
+        updateRelayProgress(force = true)
+        taskState.putValue(task, "progressCur", totalRelayBlocks(resolvedSize).toString())
+        taskState.removeResult(task, destination.path)
+        return Result.success(true)
+    }
+
+    private suspend fun stageDeviceFileToLocalForNetworkUpload(
+        task: Task,
+        source: FileSimpleInfo,
+        displayPath: String,
+        tempInfo: FileSimpleInfo,
+        device: Device,
+        ensureRunning: suspend () -> Unit,
+    ): Result<Boolean> {
+        val clientManager = device.host.values.firstOrNull() ?: return Result.failure(EmptyDataException())
+        val declaredSize = source.size.coerceAtLeast(0L)
+        taskState.putValue(task, "path", displayPath)
+
+        if (declaredSize == 0L) {
+            val createResult = FileUtils.createFile(tempInfo.path)
+            if (createResult.isFailure || !createResult.getOrDefault(false)) {
+                return Result.failure(createResult.exceptionOrNull() ?: Exception("创建临时文件失败"))
+            }
+            return Result.success(true)
+        }
+
+        val totalBlocks = totalRelayBlocks(declaredSize)
+        val startMs = Clock.System.now().toEpochMilliseconds()
+        var lastLogMs = startMs
+        var writtenBytes = 0L
+        taskState.putValue(task, "progressCur", "0")
+        taskState.putValue(task, "progressMax", totalBlocks.toString())
+        taskState.putResult(task, displayPath, "开始传输")
+
+        fun updateStageProgress(force: Boolean = false) {
+            val now = Clock.System.now().toEpochMilliseconds()
+            if (!force && now - lastLogMs < 1000L && writtenBytes < declaredSize) {
+                return
+            }
+            val elapsed = maxOf(1L, now - startMs)
+            val speedBps = (writtenBytes * 1000.0) / elapsed
+            val remainingBytes = (declaredSize - writtenBytes).coerceAtLeast(0L)
+            val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+            val doneBlocks = ((writtenBytes + MAX_LENGTH - 1L) / MAX_LENGTH)
+                .coerceIn(0L, totalBlocks.toLong())
+            val resultText =
+                "传输进度 ${writtenBytes.formatPercent(declaredSize)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+            taskState.putResult(task, displayPath, resultText)
+            lastLogMs = now
+        }
+
+        val chunkCount = source.getChunkCount()
+        for (index in 0 until chunkCount) {
+            ensureRunning()
+            val (startOffset, endOffset) = source.getChunkOffsets(index)
+            val read = clientManager.fileRouteClient.readBytes(
+                source.path,
+                startOffset,
+                endOffset
+            )
+            if (read.isFailure) {
+                return Result.failure(read.exceptionOrNull() ?: Exception("读取失败"))
+            }
+
+            val bytes = read.getOrNull() ?: return Result.failure(Exception("读取失败"))
+            val write = FileUtils.writeBytes(
+                path = tempInfo.path,
+                fileSize = declaredSize,
+                data = bytes,
+                offset = startOffset
+            )
+            if (write.isFailure || !write.getOrDefault(false)) {
+                return Result.failure(write.exceptionOrNull() ?: Exception("写入失败"))
+            }
+
+            writtenBytes += bytes.size
+            taskState.putValue(task, "progressCur", (index + 1).toString())
+            updateStageProgress()
+        }
+
+        updateStageProgress(force = true)
+        return Result.success(true)
+    }
+
+    private fun totalRelayBlocks(totalBytes: Long): Int {
+        if (totalBytes <= 0L) return 1
+        return ((totalBytes + MAX_LENGTH - 1L) / MAX_LENGTH).coerceAtLeast(1L).toInt()
+    }
+
+    private suspend fun copyViaLocalTemp(
+        source: FileSimpleInfo,
+        copyToTemp: suspend (FileSimpleInfo) -> Result<Boolean>,
+        copyFromTemp: suspend (FileSimpleInfo) -> Result<Boolean>,
+    ): Result<Boolean> {
+        val tempPath = buildSyncTempPath(source.name)
+        val tempInfo = buildSyncTempInfo(source, tempPath)
+        return try {
+            val stageResult = copyToTemp(tempInfo)
+            if (stageResult.isFailure || !stageResult.getOrDefault(false)) {
+                return stageResult
+            }
+            copyFromTemp(tempInfo)
+        } finally {
+            runCatching { FileUtils.deleteFile(tempPath) }
+        }
+    }
+
+    private fun buildSyncTempInfo(source: FileSimpleInfo, tempPath: String): FileSimpleInfo {
+        return FileSimpleInfo.nullFileSimpleInfo().copy(
+            name = source.name,
+            description = source.description,
+            isDirectory = source.isDirectory,
+            isHidden = source.isHidden,
+            path = tempPath,
+            mineType = source.mineType,
+            size = source.size,
+            createdDate = source.createdDate,
+            updatedDate = source.updatedDate,
+            protocol = FileProtocol.Local,
+            protocolId = "",
+        )
     }
 
     private fun buildSyncTempPath(name: String): String {

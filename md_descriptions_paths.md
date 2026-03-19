@@ -7,6 +7,7 @@
 - docs / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/network-protocol-requirements.md
 - docs / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/ios-native-libs.md
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
+- docs / Local/Device/Share/Network 任务传输与状态提示文本说明：docs/transfer-task-status-texts.md
 - docs / WebView 文件桥接 ProtoBuf 调用说明：docs/webview-file-bridge.md
 - docs / Plugin WebView 交互 API 扩展说明：docs/plugin-webview-api-extension.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md

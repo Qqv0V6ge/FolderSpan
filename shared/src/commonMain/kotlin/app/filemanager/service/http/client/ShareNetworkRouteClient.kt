@@ -474,28 +474,30 @@ class ShareNetworkRouteClient(
     ): Result<Boolean> {
         return requestRegistry.trackResult(requestId, batchId) {
             try {
-                val response = httpClient.get {
+                httpClient.prepareRequest {
+                    method = HttpMethod.Get
                     applyRequestDefaults(path)
-                }
-                if (!response.status.isSuccess()) {
-                    val text = response.bodyAsText()
-                    LogKit.w("链接分享下载失败: HTTP ${response.status.value} $text")
-                    return@trackResult Result.failure(Exception(text))
-                }
-                val channel = response.bodyAsChannel()
-                val contentLength = response.contentLength()
-                val buffer = ByteArray(HttpRouteClientManager.MAX_LENGTH)
-                var offset = 0L
-                while (true) {
-                    val read = channel.readAvailable(buffer, 0, buffer.size)
-                    if (read <= 0) break
-                    val result = onChunk(buffer.copyOf(read), offset, contentLength)
-                    if (result.isFailure) {
-                        return@trackResult Result.failure(result.exceptionOrNull() ?: Exception("下载失败"))
+                }.execute { response ->
+                    if (!response.status.isSuccess()) {
+                        val text = response.bodyAsText()
+                        LogKit.w("链接分享下载失败: HTTP ${response.status.value} $text")
+                        return@execute Result.failure(Exception(text))
                     }
-                    offset += read
+                    val channel = response.bodyAsChannel()
+                    val contentLength = response.contentLength()
+                    val buffer = ByteArray(HttpRouteClientManager.MAX_LENGTH)
+                    var offset = 0L
+                    while (true) {
+                        val read = channel.readAvailable(buffer, 0, buffer.size)
+                        if (read <= 0) break
+                        val result = onChunk(buffer.copyOf(read), offset, contentLength)
+                        if (result.isFailure) {
+                            return@execute Result.failure(result.exceptionOrNull() ?: Exception("下载失败"))
+                        }
+                        offset += read
+                    }
+                    Result.success(true)
                 }
-                Result.success(true)
             } catch (e: Exception) {
                 LogKit.e("链接分享下载异常: ${e.message}", e)
                 Result.failure(e)

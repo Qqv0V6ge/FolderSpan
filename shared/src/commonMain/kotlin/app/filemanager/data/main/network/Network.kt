@@ -5,11 +5,14 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.DiskMenuPermission
+import app.filemanager.exception.NetworkUnsupportedException
 import app.filemanager.extensions.formatBytes
 import app.filemanager.extensions.formatDuration
 import app.filemanager.extensions.formatPercent
 import app.filemanager.extensions.formatSpeed
+import app.filemanager.service.network.NetworkClient
 import app.filemanager.service.network.NetworkClientFactory
+import app.filemanager.service.network.ChunkReadableNetworkClient
 import app.filemanager.service.network.NetworkFileEntry
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
@@ -44,7 +47,7 @@ open class Network(
     open val password: String,
     open val pinned: Boolean = false,
     open val extras: NetworkDriveExtras = NetworkDriveExtras(),
-) : DiskBase(), NetworkAccess, KoinComponent {
+) : DiskBase(), NetworkAccess, ChunkReadableNetworkAccess, KoinComponent {
     override val menuPermission: DiskMenuPermission
         get() = when (protocol) {
             NetworkProtocol.FTP.name,
@@ -65,8 +68,8 @@ open class Network(
             else -> DiskMenuPermission()
         }
 
-    private val client by lazy { NetworkClientFactory.create(this) }
-    private val taskState: TaskState by inject()
+    protected open val client: NetworkClient by lazy { NetworkClientFactory.create(this) }
+    protected open val taskState: TaskState by inject()
     override val protocolId: String
         get() = buildProtocolId()
 
@@ -142,6 +145,32 @@ open class Network(
     private fun updateTaskProgress(task: Task, current: Int, total: Int) {
         taskState.putValue(task, "progressMax", total.toString())
         taskState.putValue(task, "progressCur", current.coerceAtLeast(0).toString())
+    }
+
+    private fun buildBatchFailureMessage(
+        operation: String,
+        failureCount: Int,
+        firstFailedPath: String?,
+        firstError: String?,
+    ): String {
+        val normalizedCount = failureCount.coerceAtLeast(1)
+        val normalizedPath = firstFailedPath?.trim().orEmpty()
+        val normalizedError = firstError?.trim().orEmpty()
+        return buildString {
+            append("批量")
+            append(operation)
+            append("部分失败：")
+            append(normalizedCount)
+            append(" 个条目失败")
+            if (normalizedPath.isNotEmpty()) {
+                append("；首个失败项：")
+                append(normalizedPath)
+            }
+            if (normalizedError.isNotEmpty()) {
+                append("；错误：")
+                append(normalizedError)
+            }
+        }
     }
 
     private fun calculateTotalBlocks(totalBytes: Long): Int {
@@ -267,63 +296,137 @@ open class Network(
                             srcFileSimpleInfo.path + localSeparator
                         }
                         ensureRunning()
-                        client.createFolder(destFileSimpleInfo.path)
+                        val rootCreateResult = client.createFolder(destFileSimpleInfo.path)
+                        if (rootCreateResult.isFailure || !rootCreateResult.getOrDefault(false)) {
+                            val message = rootCreateResult.exceptionOrNull()?.message
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "创建目标文件夹失败"
+                            taskState.putResult(task, destFileSimpleInfo.path, message)
+                            return Result.failure(rootCreateResult.exceptionOrNull() ?: Exception(message))
+                        }
                         val entries = mutableListOf<FileSimpleInfo>()
+                        var traverseError: String? = null
                         PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
                             ensureRunning()
                             if (result.isSuccess) {
                                 entries.addAll(result.getOrDefault(emptyList()))
+                            } else if (traverseError == null) {
+                                traverseError = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                    ?: "遍历源目录失败"
                             }
+                        }
+                        val sourceTraverseError = traverseError
+                        if (sourceTraverseError != null) {
+                            taskState.putResult(task, srcFileSimpleInfo.path, sourceTraverseError)
+                            return Result.failure(Exception(sourceTraverseError))
                         }
                         updateTaskPath(task, destFileSimpleInfo.path)
                         updateTaskProgress(task, 0, entries.size)
                         val sorted = entries.sortedBy { item -> item.path.length }
+                        val directoryEntries = sorted.filter { item -> item.isDirectory }
+                        val fileEntries = sorted.filterNot { item -> item.isDirectory }
                         var processed = 0
-                        for (entry in sorted) {
-                            ensureRunning()
+                        var failureCount = 0
+                        var firstFailedPath: String? = null
+                        var firstError: String? = null
+
+                        fun recordFailure(path: String, message: String) {
+                            val errorText = message.ifBlank { "上传失败" }
+                            taskState.putResult(task, path, errorText)
+                            failureCount++
+                            if (firstFailedPath == null) {
+                                firstFailedPath = path
+                            }
+                            if (firstError == null) {
+                                firstError = errorText
+                            }
+                        }
+
+                        fun buildRemotePath(entry: FileSimpleInfo): String {
                             val relative = entry.path.removePrefix(srcRoot)
-                            if (relative.isBlank()) continue
-                            val remotePath = joinPath(
+                            return joinPath(
                                 destFileSimpleInfo.path,
                                 relative.replace(localSeparator, pathSeparator)
                             )
+                        }
+
+                        for (entry in directoryEntries) {
+                            ensureRunning()
+                            val relative = entry.path.removePrefix(srcRoot)
+                            if (relative.isBlank()) continue
+                            val remotePath = buildRemotePath(entry)
                             updateTaskPath(task, remotePath)
-                            if (entry.isDirectory) {
-                                client.createFolder(remotePath)
+                            val result = client.createFolder(remotePath)
+                            if (result.isSuccess && result.getOrDefault(false)) {
+                                taskState.removeResult(task, remotePath)
                             } else {
-                                val totalBytes = entry.size.coerceAtLeast(0L)
-                                val totalBlocks = calculateTotalBlocks(totalBytes)
-                                taskState.putResult(task, remotePath, "开始上传")
-                                val tracker = NetworkProgressTracker(
-                                    task = task,
-                                    destPath = remotePath,
-                                    totalBytes = totalBytes,
-                                    totalBlocks = totalBlocks,
-                                    taskState = taskState
+                                recordFailure(
+                                    remotePath,
+                                    result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                        ?: "创建文件夹失败"
                                 )
-                                val result = client.upload(
-                                    localPath = entry.path,
-                                    remotePath = remotePath,
-                                    size = entry.size,
-                                    onProgress = { doneBytes, total ->
-                                        if (taskState.isTaskCancelled(task.key)) {
-                                            throw cancellation
-                                        }
-                                        tracker.update(doneBytes, "上传进度")
-                                    }
-                                )
-                                if (result.isSuccess) {
-                                    tracker.update(totalBytes, "上传进度")
-                                    taskState.removeResult(task, remotePath)
-                                } else if (result.exceptionOrNull() is CancellationException) {
-                                    throw cancellation
-                                }
                             }
                             processed++
                             updateTaskProgress(task, processed, entries.size)
                             ensureRunning()
                         }
-                        Result.success(true)
+
+                        for (entry in fileEntries) {
+                            ensureRunning()
+                            val relative = entry.path.removePrefix(srcRoot)
+                            if (relative.isBlank()) continue
+                            val remotePath = buildRemotePath(entry)
+                            updateTaskPath(task, remotePath)
+                            val totalBytes = entry.size.coerceAtLeast(0L)
+                            val totalBlocks = calculateTotalBlocks(totalBytes)
+                            taskState.putResult(task, remotePath, "开始上传")
+                            val tracker = NetworkProgressTracker(
+                                task = task,
+                                destPath = remotePath,
+                                totalBytes = totalBytes,
+                                totalBlocks = totalBlocks,
+                                taskState = taskState
+                            )
+                            val result = client.upload(
+                                localPath = entry.path,
+                                remotePath = remotePath,
+                                size = entry.size,
+                                onProgress = { doneBytes, total ->
+                                    if (taskState.isTaskCancelled(task.key)) {
+                                        throw cancellation
+                                    }
+                                    tracker.update(doneBytes, "上传进度")
+                                }
+                            )
+                            if (result.isSuccess) {
+                                tracker.update(totalBytes, "上传进度")
+                                taskState.removeResult(task, remotePath)
+                            } else if (result.exceptionOrNull() is CancellationException) {
+                                throw cancellation
+                            } else {
+                                recordFailure(
+                                    remotePath,
+                                    result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                        ?: "上传失败"
+                                )
+                            }
+                            processed++
+                            updateTaskProgress(task, processed, entries.size)
+                            ensureRunning()
+                        }
+                        if (failureCount > 0) {
+                            val summary = buildBatchFailureMessage(
+                                operation = "上传",
+                                failureCount = failureCount,
+                                firstFailedPath = firstFailedPath,
+                                firstError = firstError
+                            )
+                            taskState.putResult(task, destFileSimpleInfo.path, summary)
+                            Result.failure(Exception(summary))
+                        } else {
+                            taskState.removeResult(task, destFileSimpleInfo.path)
+                            Result.success(true)
+                        }
                     }
                 }
 
@@ -471,6 +574,23 @@ open class Network(
 
     override suspend fun createFile(path: String, name: String): Result<Boolean> {
         return client.createFile(joinPath(path, name))
+    }
+
+    override suspend fun downloadFileByChunks(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean> {
+        if (srcFileSimpleInfo.isDirectory) {
+            return Result.failure(NetworkUnsupportedException("目录暂不支持流式中继"))
+        }
+        val chunkClient = client as? ChunkReadableNetworkClient
+            ?: return Result.failure(NetworkUnsupportedException("当前协议暂不支持流式中继"))
+        return chunkClient.downloadByChunks(
+            remotePath = srcFileSimpleInfo.path,
+            size = srcFileSimpleInfo.size,
+            onChunk = onChunk,
+        )
     }
 
     override fun equals(other: Any?): Boolean {

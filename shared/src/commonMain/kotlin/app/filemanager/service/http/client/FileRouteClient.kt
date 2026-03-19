@@ -201,15 +201,20 @@ class FileRouteClient(
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
             LogKit.d("写入块: path=$path, idx=$blockIndex, len=$blockLength, size=$fileSize")
+            val encodedFileSize = when {
+                fileSize <= Int.MAX_VALUE.toLong() -> fileSize
+                else -> Int.MAX_VALUE.toLong()
+            }
             val response = httpClient.post("/api/files/write-bytes") {
                 setBody(
                     CryptoProtoBuf.encode(
                         WriteBytesRequest(
-                            fileSize = fileSize,
+                            fileSize = encodedFileSize,
                             blockIndex = blockIndex,
                             blockLength = blockLength,
                             path = path,
-                            byteArray = byteArray
+                            byteArray = byteArray,
+                            actualFileSizeText = fileSize.toString(),
                         )
                     )
                 )

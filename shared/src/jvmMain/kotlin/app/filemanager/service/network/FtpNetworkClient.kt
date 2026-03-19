@@ -10,8 +10,8 @@ import java.io.FileOutputStream
 import java.io.FilterInputStream
 import java.io.FilterOutputStream
 
-internal class FtpNetworkClient(private val network: Network) : NetworkClient {
-    private fun <T> withClient(block: (FTPClient) -> T): Result<T> {
+internal class FtpNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
+    private suspend fun <T> withClient(block: suspend (FTPClient) -> T): Result<T> {
         val ftpExtras = network.extras.ftp
         val client: FTPClient = if (ftpExtras.ftpsEnabled) FTPSClient() else FTPClient()
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 21)
@@ -95,6 +95,25 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
                 if (!success) {
                     throw IllegalStateException("FTP 下载失败: ${client.replyString}")
                 }
+            }
+            true
+        }
+    }
+
+    override suspend fun downloadByChunks(
+        remotePath: String,
+        size: Long,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean> {
+        return withClient { client ->
+            val success = client.retrieveFileStream(normalizePath(remotePath))?.use { input ->
+                relayStreamByChunks(input, size.coerceAtLeast(0L), onChunk).getOrElse { error ->
+                    throw error
+                }
+                client.completePendingCommand()
+            } ?: false
+            if (!success) {
+                throw IllegalStateException("FTP 流式下载失败: ${client.replyString}")
             }
             true
         }

@@ -32,8 +32,21 @@ data class WriteBytesRequest(
     @ProtoNumber(2) val blockIndex: Long,
     @ProtoNumber(3) val blockLength: Long,
     @ProtoNumber(4) val path: String,
-    @ProtoNumber(5) val byteArray: ByteArray
-)
+    @ProtoNumber(5) val byteArray: ByteArray,
+    @ProtoNumber(6) val actualFileSizeText: String = "",
+) {
+    fun resolveFileSize(): Result<Long> {
+        val parsedSize = actualFileSizeText
+            .takeIf { it.isNotBlank() }
+            ?.toLongOrNull()
+            ?: fileSize
+        return if (parsedSize >= 0L) {
+            Result.success(parsedSize)
+        } else {
+            Result.failure(IllegalArgumentException("文件大小无效"))
+        }
+    }
+}
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable

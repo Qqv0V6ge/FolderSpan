@@ -25,3 +25,20 @@ internal fun copyStreamWithProgress(
         onProgress(doneBytes, totalBytes)
     }
 }
+
+internal suspend fun relayStreamByChunks(
+    input: InputStream,
+    totalBytes: Long,
+    onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+): Result<Boolean> {
+    val buffer = ByteArray(NETWORK_STREAM_BUFFER_SIZE)
+    while (true) {
+        val read = input.read(buffer)
+        if (read <= 0) break
+        val chunkResult = onChunk(buffer.copyOf(read), totalBytes)
+        if (chunkResult.isFailure) {
+            return Result.failure(chunkResult.exceptionOrNull() ?: Exception("流式传输失败"))
+        }
+    }
+    return Result.success(true)
+}

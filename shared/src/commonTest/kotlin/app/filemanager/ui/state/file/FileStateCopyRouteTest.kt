@@ -30,6 +30,28 @@ class FileStateCopyRouteTest {
     }
 
     @Test
+    fun networkToDeviceUsesStagingRoute() {
+        val route = resolveCopyRoute(
+            srcProtocol = FileProtocol.Network,
+            destProtocol = FileProtocol.Device,
+            srcProtocolId = "smb://test"
+        )
+
+        assertEquals(CopyRoute.NetworkToDevice, route)
+    }
+
+    @Test
+    fun deviceToNetworkUsesStagingRoute() {
+        val route = resolveCopyRoute(
+            srcProtocol = FileProtocol.Device,
+            destProtocol = FileProtocol.Network,
+            srcProtocolId = "device-id"
+        )
+
+        assertEquals(CopyRoute.DeviceToNetwork, route)
+    }
+
+    @Test
     fun systemShareToLocalUsesSystemShareRoute() {
         val route = resolveCopyRoute(
             srcProtocol = FileProtocol.Share,

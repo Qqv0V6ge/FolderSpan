@@ -17,8 +17,8 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.*
 
-internal class SmbNetworkClient(private val network: Network) : NetworkClient {
-    private fun <T> withShare(block: (DiskShare) -> T): Result<T> {
+internal class SmbNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
+    private suspend fun <T> withShare(block: suspend (DiskShare) -> T): Result<T> {
         val client = SMBClient()
         var connection: Connection? = null
         var session: Session? = null
@@ -97,6 +97,31 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
                 opened.inputStream.use { input ->
                     FileOutputStream(localPath).use { output ->
                         copyStreamWithProgress(input, output, size, onProgress)
+                    }
+                }
+            }
+            true
+        }
+    }
+
+    override suspend fun downloadByChunks(
+        remotePath: String,
+        size: Long,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean> {
+        return withShare { share ->
+            val file = share.openFile(
+                normalizePath(remotePath),
+                EnumSet.of(AccessMask.GENERIC_READ),
+                null,
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OPEN,
+                EnumSet.noneOf(SMB2CreateOptions::class.java)
+            )
+            file.use { opened ->
+                opened.inputStream.use { input ->
+                    relayStreamByChunks(input, size.coerceAtLeast(0L), onChunk).getOrElse { error ->
+                        throw error
                     }
                 }
             }

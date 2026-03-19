@@ -23,8 +23,8 @@ import java.security.KeyPair
 import java.security.Security
 import kotlin.time.Instant
 
-internal class SftpNetworkClient(private val network: Network) : NetworkClient {
-    private fun <T> withClient(block: (SftpClient) -> T): Result<T> {
+internal class SftpNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
+    private suspend fun <T> withClient(block: suspend (SftpClient) -> T): Result<T> {
         ensureBouncyCastleProvider()
         var client: SshClient? = null
         var session: ClientSession? = null
@@ -131,6 +131,21 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
             client.read(normalizePath(remotePath)).use { input ->
                 FileOutputStream(localPath).use { output ->
                     copyStreamWithProgress(input, output, size, onProgress)
+                }
+            }
+            true
+        }
+    }
+
+    override suspend fun downloadByChunks(
+        remotePath: String,
+        size: Long,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean> {
+        return withClient { client ->
+            client.read(normalizePath(remotePath)).use { input ->
+                relayStreamByChunks(input, size.coerceAtLeast(0L), onChunk).getOrElse { error ->
+                    throw error
                 }
             }
             true

@@ -36,7 +36,7 @@ class NetworkShare(
         info = true,
     )
 
-    private val client = ShareNetworkRouteClient(
+    private val routeClient = ShareNetworkRouteClient(
         baseUrl = host,
         password = password,
         userAgent = userAgent
@@ -47,7 +47,7 @@ class NetworkShare(
         get() = host
 
     override fun disconnect(): Boolean {
-        return client.disconnect()
+        return routeClient.disconnect()
     }
 
     override fun getRootPaths(): List<PathInfo> = listOf(PathInfo("/", 0L, 0L))
@@ -57,7 +57,7 @@ class NetworkShare(
         requestId: String?,
         batchId: String?,
     ): Result<List<FileSimpleInfo>> {
-        return client.getList(path, requestId, batchId)
+        return routeClient.getList(path, requestId, batchId)
             .map { entries -> tagEntries(entries) }
     }
 
@@ -66,7 +66,7 @@ class NetworkShare(
         requestId: String?,
         batchId: String?,
     ): Flow<Result<List<FileSimpleInfo>>> {
-        return client.traversePath(path, requestId, batchId)
+        return routeClient.traversePath(path, requestId, batchId)
             .map { result -> result.map { entries -> tagEntries(entries) } }
     }
 
@@ -79,11 +79,27 @@ class NetworkShare(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> {
-        return client.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
+        return routeClient.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
+    }
+
+    override suspend fun downloadFileByChunks(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean> {
+        if (srcFileSimpleInfo.isDirectory) {
+            return Result.failure(NetworkUnsupportedException("目录暂不支持流式中继"))
+        }
+        return routeClient.writeBytes(
+            path = srcFileSimpleInfo.path,
+            requestId = "network-share-relay:${task.key}",
+        ) { chunk, _, contentLength ->
+            onChunk(chunk, contentLength ?: srcFileSimpleInfo.size)
+        }
     }
 
     override suspend fun cancelBatch(batchId: String, reason: String): Int {
-        return client.cancelBatch(batchId, reason)
+        return routeClient.cancelBatch(batchId, reason)
     }
 
     override suspend fun rename(path: String, oldName: String, newName: String): Result<Boolean> {

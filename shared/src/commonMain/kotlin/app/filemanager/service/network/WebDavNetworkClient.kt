@@ -23,7 +23,7 @@ private const val WEBDAV_CHUNK_SIZE = 1024L * 1024L
 internal class WebDavNetworkClient(
     private val network: Network,
     private val overrideClient: HttpClient? = null,
-) : NetworkClient {
+) : NetworkClient, ChunkReadableNetworkClient {
     private val extras = network.extras.webdav
     private val hasCustomAuthorization = extras.headers.keys.any { key ->
         key.trim().equals(HttpHeaders.Authorization, ignoreCase = true)
@@ -104,42 +104,82 @@ internal class WebDavNetworkClient(
         LogKit.i("WebDav 下载开始: $target")
         val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
         return try {
-            val response = client.request {
+            client.prepareRequest {
                 method = HttpMethod.Get
                 url(buildUrl(baseUrlValue, target))
                 applyWebDavHeaders(this)
-            }
-            if (!response.status.isSuccess()) {
-                val body = response.bodyAsText()
-                LogKit.w("WebDav 下载失败: HTTP ${response.status.value} $body")
-                return Result.failure(Exception(body))
-            }
-            val createResult = FileUtils.createFile(localPath)
-            if (createResult.isFailure) {
-                return Result.failure(createResult.exceptionOrNull() ?: Exception("创建文件失败"))
-            }
-            val channel = response.bodyAsChannel()
-            val buffer = ByteArray(WEBDAV_STREAM_BUFFER_SIZE)
-            var offset = 0L
-            while (!channel.isClosedForRead) {
-                val read = channel.readAvailable(buffer, 0, buffer.size)
-                if (read <= 0) break
-                val chunk = buffer.copyOf(read)
-                val fileSize = maxOf(size, offset + read)
-                val writeResult = FileUtils.writeBytes(localPath, fileSize, chunk, offset)
-                if (writeResult.isFailure) {
-                    return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+            }.execute { response ->
+                if (!response.status.isSuccess()) {
+                    val body = response.bodyAsText()
+                    LogKit.w("WebDav 下载失败: HTTP ${response.status.value} $body")
+                    return@execute Result.failure(Exception(body))
                 }
-                offset += read
+                val createResult = FileUtils.createFile(localPath)
+                if (createResult.isFailure) {
+                    return@execute Result.failure(createResult.exceptionOrNull() ?: Exception("创建文件失败"))
+                }
+                val channel = response.bodyAsChannel()
+                val buffer = ByteArray(WEBDAV_STREAM_BUFFER_SIZE)
+                var offset = 0L
+                while (!channel.isClosedForRead) {
+                    val read = channel.readAvailable(buffer, 0, buffer.size)
+                    if (read <= 0) break
+                    val chunk = buffer.copyOf(read)
+                    val fileSize = maxOf(size, offset + read)
+                    val writeResult = FileUtils.writeBytes(localPath, fileSize, chunk, offset)
+                    if (writeResult.isFailure) {
+                        return@execute Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                    }
+                    offset += read
+                    val total = if (size > 0L) size else offset
+                    onProgress(offset, total)
+                }
                 val total = if (size > 0L) size else offset
                 onProgress(offset, total)
+                LogKit.i("WebDav 下载成功: $target")
+                Result.success(true)
             }
-            val total = if (size > 0L) size else offset
-            onProgress(offset, total)
-            LogKit.i("WebDav 下载成功: $target")
-            Result.success(true)
         } catch (e: Exception) {
             LogKit.w("WebDav 下载失败: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    override suspend fun downloadByChunks(
+        remotePath: String,
+        size: Long,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean> {
+        val target = normalizeRemotePath(remotePath)
+        LogKit.i("WebDav 流式下载开始: $target")
+        val baseUrlValue = baseUrlParsed ?: return Result.failure(IllegalArgumentException("链接地址格式错误"))
+        return try {
+            client.prepareRequest {
+                method = HttpMethod.Get
+                url(buildUrl(baseUrlValue, target))
+                applyWebDavHeaders(this)
+            }.execute { response ->
+                if (!response.status.isSuccess()) {
+                    val body = response.bodyAsText()
+                    LogKit.w("WebDav 流式下载失败: HTTP ${response.status.value} $body")
+                    return@execute Result.failure(Exception(body))
+                }
+                val totalBytes = response.contentLength()?.takeIf { it > 0L } ?: size.coerceAtLeast(0L)
+                val channel = response.bodyAsChannel()
+                val buffer = ByteArray(WEBDAV_STREAM_BUFFER_SIZE)
+                while (!channel.isClosedForRead) {
+                    val read = channel.readAvailable(buffer, 0, buffer.size)
+                    if (read <= 0) break
+                    val chunkResult = onChunk(buffer.copyOf(read), totalBytes)
+                    if (chunkResult.isFailure) {
+                        return@execute Result.failure(chunkResult.exceptionOrNull() ?: Exception("流式下载失败"))
+                    }
+                }
+                LogKit.i("WebDav 流式下载成功: $target")
+                Result.success(true)
+            }
+        } catch (e: Exception) {
+            LogKit.w("WebDav 流式下载失败: ${e.message}", e)
             Result.failure(e)
         }
     }

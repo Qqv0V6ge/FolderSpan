@@ -41,3 +41,11 @@ interface NetworkAccess {
 
     suspend fun cancelBatch(batchId: String, reason: String = "取消列表请求"): Int = 0
 }
+
+internal interface ChunkReadableNetworkAccess {
+    suspend fun downloadFileByChunks(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean>
+}

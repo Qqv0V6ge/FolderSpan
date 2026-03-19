@@ -44,6 +44,14 @@ interface NetworkClient {
     suspend fun createFile(path: String): Result<Boolean>
 }
 
+internal interface ChunkReadableNetworkClient {
+    suspend fun downloadByChunks(
+        remotePath: String,
+        size: Long,
+        onChunk: suspend (chunk: ByteArray, totalBytes: Long) -> Result<Unit>,
+    ): Result<Boolean>
+}
+
 class UnsupportedNetworkClient(
     private val message: String
 ) : NetworkClient {

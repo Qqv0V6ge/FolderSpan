@@ -1,0 +1,41 @@
+package app.filemanager.service.data
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class WriteBytesRequestTest {
+
+    @Test
+    fun resolveFileSizeUsesActualFileSizeTextWhenPresent() {
+        val request = WriteBytesRequest(
+            fileSize = Int.MAX_VALUE.toLong(),
+            blockIndex = 0L,
+            blockLength = 1024L,
+            path = "/large.bin",
+            byteArray = byteArrayOf(1, 2, 3),
+            actualFileSizeText = "2285763977",
+        )
+
+        val resolved = request.resolveFileSize()
+
+        assertTrue(resolved.isSuccess)
+        assertEquals(2285763977L, resolved.getOrThrow())
+    }
+
+    @Test
+    fun resolveFileSizeFallsBackToLegacyField() {
+        val request = WriteBytesRequest(
+            fileSize = 1024L,
+            blockIndex = 0L,
+            blockLength = 1024L,
+            path = "/small.bin",
+            byteArray = byteArrayOf(1, 2, 3),
+        )
+
+        val resolved = request.resolveFileSize()
+
+        assertTrue(resolved.isSuccess)
+        assertEquals(1024L, resolved.getOrThrow())
+    }
+}
