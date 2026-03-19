@@ -282,6 +282,7 @@ data class FileSimpleInfo(
             var completedBytes = 0L
 
             ensureRunning()
+            emitProgress(0, totalUnits, destPath, "正在创建文件夹中...")
             val rootFolder = FileUtils.createFolder(destPath)
             if (rootFolder.isFailure) {
                 return Result.failure(rootFolder.exceptionOrNull() ?: Exception("创建文件夹失败"))
@@ -295,7 +296,7 @@ data class FileSimpleInfo(
                 completedUnits,
                 totalUnits,
                 destPath,
-                progressTracker.build(completedUnits, totalUnits, "正在准备复制")
+                progressTracker.build(completedUnits, totalUnits, "正在创建文件夹中...")
             )
 
             val grouped = entries.sortedWith(
@@ -323,7 +324,7 @@ data class FileSimpleInfo(
                             completedUnits,
                             totalUnits,
                             path,
-                            progressTracker.build(completedUnits, totalUnits, "正在创建文件夹")
+                            progressTracker.build(completedUnits, totalUnits, "正在创建文件夹中...")
                         )
                     }
                 } else {
@@ -467,7 +468,7 @@ data class FileSimpleInfo(
                     -1L
                 }
                 val normalizedBlocks = doneBlocks.coerceAtMost(totalBlocks)
-                return "进度 ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedBlocks/$totalBlocks), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                return "传输进度 ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedBlocks/$totalBlocks), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
             }
         }
 
@@ -476,7 +477,7 @@ data class FileSimpleInfo(
             val targetFilePath = path.replaceFirst(path, destPath)
             val totalBlocks = getChunkCount()
             val progressTracker = UploadProgressTracker(size, totalBlocks)
-            taskState.putResult(task, targetFilePath, "开始")
+            taskState.putResult(task, targetFilePath, "开始传输")
             return try {
                 ensureRunning()
                 writeToFile(
@@ -570,7 +571,7 @@ data class FileSimpleInfo(
                                 val targetFilePath = file.path.replaceFirst(path, destPath)
                                 val totalBlocks = file.getChunkCount()
                                 val progressTracker = UploadProgressTracker(file.size, totalBlocks)
-                                taskState.putResult(task, targetFilePath, "开始")
+                                taskState.putResult(task, targetFilePath, "开始传输")
                                 val write = file.writeToFile(
                                     targetFilePath,
                                     onProgress = { current, total, doneBytes ->

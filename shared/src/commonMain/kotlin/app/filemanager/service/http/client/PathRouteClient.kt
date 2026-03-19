@@ -224,6 +224,7 @@ class PathRouteClient(
                 val fileService: FileRouteClient = socketDevice.httpClient!!.fileRouteClient
 
                 taskState.putValue(task, "progressMax", "1")
+                taskState.putResult(task, "", "正在创建文件夹中...")
                 val result = fileService.createFolders(
                     listOf(destFileSimpleInfo.path)
                 )
@@ -232,40 +233,47 @@ class PathRouteClient(
                 return result.fold(
                     onSuccess = { results ->
                         if (results.isNotEmpty()) {
-                            taskState.putResult(
-                                task,
-                                destFileSimpleInfo.path,
-                                result.exceptionOrNull()?.message.orEmpty()
-                            )
-                            results.first()
+                            val first = results.first()
+                            if (first.isSuccess && first.getOrDefault(false)) {
+                                taskState.removeResult(task, "")
+                            } else {
+                                taskState.putResult(
+                                    task,
+                                    destFileSimpleInfo.path,
+                                    first.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败"
+                                )
+                            }
+                            first
                         } else {
+                            taskState.putResult(task, destFileSimpleInfo.path, "文件夹创建失败")
                             Result.success(false)
                         }
                     },
                     onFailure = { item ->
-                        taskState.putResult(task, destFileSimpleInfo.path, result.exceptionOrNull()?.message.orEmpty())
+                        taskState.putResult(task, destFileSimpleInfo.path, item.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败")
                         Result.failure(item)
                     }
                 )
             }
 
             taskState.putValue(task, "progressMax", "1")
+            taskState.putResult(task, "", "正在创建文件夹中...")
             val result = FileUtils.createFolder(destFileSimpleInfo.path)
             taskState.putValue(task, "progressCur", "1")
             return result.fold(
                 onSuccess = { status ->
-                    taskState.putResult(
-                        task,
-                        destFileSimpleInfo.path,
-                        result.exceptionOrNull()?.message.orEmpty()
-                    )
+                    if (status) {
+                        taskState.removeResult(task, "")
+                    } else {
+                        taskState.putResult(task, destFileSimpleInfo.path, "文件夹创建失败")
+                    }
                     Result.success(status)
                 },
                 onFailure = { item ->
                     taskState.putResult(
                         task,
                         destFileSimpleInfo.path,
-                        result.exceptionOrNull()?.message.orEmpty()
+                        item.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败"
                     )
                     Result.failure(item)
                 }
@@ -280,14 +288,22 @@ class PathRouteClient(
             // 只有一个文件夹或文件
             if (srcFileSimpleInfo.size == 0L) {
                 ensureActive()
+                if (srcFileSimpleInfo.isDirectory) {
+                    taskState.putResult(task, "", "正在创建文件夹中...")
+                }
                 val result = if (srcFileSimpleInfo.isDirectory)
                     FileUtils.createFolder(destFileSimpleInfo.path)
                 else
                     FileUtils.createFile(destFileSimpleInfo.path)
 
                 taskState.putValue(task, "progressCur", "1")
+                if (srcFileSimpleInfo.isDirectory && result.isSuccess && result.getOrDefault(false)) {
+                    taskState.removeResult(task, "")
+                }
                 result.onFailure { failure ->
-                    taskState.putResult(task, destFileSimpleInfo.path, failure.message.orEmpty())
+                    taskState.putResult(task, destFileSimpleInfo.path, failure.message?.ifBlank {
+                        if (srcFileSimpleInfo.isDirectory) "文件夹创建失败" else "写入失败"
+                    } ?: if (srcFileSimpleInfo.isDirectory) "文件夹创建失败" else "写入失败")
                 }
                 return result
             }
@@ -337,13 +353,14 @@ class PathRouteClient(
             ensureActive()
             if (destFileSimpleInfo.protocol == FileProtocol.Local) {
                 ensureActive()
+                taskState.putResult(task, "", "正在创建文件夹中...")
                 val createFolder = FileUtils.createFolder(destFileSimpleInfo.path)
                 taskState.putValue(task, "progressCur", "1")
                 if (createFolder.isFailure) {
                     taskState.putResult(
                         task,
                         destFileSimpleInfo.path,
-                        createFolder.exceptionOrNull()?.message.orEmpty()
+                        createFolder.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败"
                     )
                     return Result.failure(createFolder.exceptionOrNull() ?: Exception())
                 }
@@ -351,6 +368,7 @@ class PathRouteClient(
 
             if (destFileSimpleInfo.protocol == FileProtocol.Device) {
                 ensureActive()
+                taskState.putResult(task, "", "正在创建文件夹中...")
                 var fileService: FileRouteClient = manager.fileRouteClient
                 if (srcFileSimpleInfo.protocol == FileProtocol.Device) {
                     ensureActive()
@@ -369,7 +387,7 @@ class PathRouteClient(
                     taskState.putResult(
                         task,
                         destFileSimpleInfo.path,
-                        createFolder.exceptionOrNull()?.message.orEmpty()
+                        createFolder.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败"
                     )
                     return Result.failure(createFolder.exceptionOrNull() ?: Exception())
                 } else {
@@ -379,13 +397,13 @@ class PathRouteClient(
                             taskState.putResult(
                                 task,
                                 destFileSimpleInfo.path,
-                                results.first().exceptionOrNull()?.message.orEmpty()
+                                results.first().exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败"
                             )
                             return Result.failure(results.first().exceptionOrNull() ?: Exception())
                         }
                     } else {
-                        taskState.putResult(task, destFileSimpleInfo.path, "创建失败")
-                        return Result.failure(Exception("创建失败"))
+                        taskState.putResult(task, destFileSimpleInfo.path, "文件夹创建失败")
+                        return Result.failure(Exception("文件夹创建失败"))
                     }
                 }
             }
@@ -457,6 +475,7 @@ class PathRouteClient(
 
                     taskState.removeResult(task, "")
                 } else {
+                    taskState.removeResult(task, "")
                     ensureActive()
                     val jobs = mutableListOf<Job>()
                     for (files in fileSimpleInfos.chunked(maxOf(30, fileSimpleInfos.size / 30))) {

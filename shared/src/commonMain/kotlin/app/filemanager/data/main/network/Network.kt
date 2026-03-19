@@ -296,14 +296,7 @@ open class Network(
                             srcFileSimpleInfo.path + localSeparator
                         }
                         ensureRunning()
-                        val rootCreateResult = client.createFolder(destFileSimpleInfo.path)
-                        if (rootCreateResult.isFailure || !rootCreateResult.getOrDefault(false)) {
-                            val message = rootCreateResult.exceptionOrNull()?.message
-                                ?.takeIf { it.isNotBlank() }
-                                ?: "创建目标文件夹失败"
-                            taskState.putResult(task, destFileSimpleInfo.path, message)
-                            return Result.failure(rootCreateResult.exceptionOrNull() ?: Exception(message))
-                        }
+                        taskState.putResult(task, "", "正在获取需要复制的数据")
                         val entries = mutableListOf<FileSimpleInfo>()
                         var traverseError: String? = null
                         PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
@@ -315,10 +308,21 @@ open class Network(
                                     ?: "遍历源目录失败"
                             }
                         }
+                        taskState.removeResult(task, "")
                         val sourceTraverseError = traverseError
                         if (sourceTraverseError != null) {
                             taskState.putResult(task, srcFileSimpleInfo.path, sourceTraverseError)
                             return Result.failure(Exception(sourceTraverseError))
+                        }
+                        taskState.putResult(task, "", "正在创建文件夹中...")
+                        val rootCreateResult = client.createFolder(destFileSimpleInfo.path)
+                        if (rootCreateResult.isFailure || !rootCreateResult.getOrDefault(false)) {
+                            taskState.removeResult(task, "")
+                            val message = rootCreateResult.exceptionOrNull()?.message
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "创建目标文件夹失败"
+                            taskState.putResult(task, destFileSimpleInfo.path, message)
+                            return Result.failure(rootCreateResult.exceptionOrNull() ?: Exception(message))
                         }
                         updateTaskPath(task, destFileSimpleInfo.path)
                         updateTaskProgress(task, 0, entries.size)
@@ -370,6 +374,7 @@ open class Network(
                             updateTaskProgress(task, processed, entries.size)
                             ensureRunning()
                         }
+                        taskState.removeResult(task, "")
 
                         for (entry in fileEntries) {
                             ensureRunning()
@@ -484,7 +489,7 @@ open class Network(
                         }
                         val destRoot = destFileSimpleInfo.path
                         ensureRunning()
-                        FileUtils.createFolder(destRoot)
+                        taskState.putResult(task, "", "正在获取需要复制的数据")
                         val collected = mutableListOf<NetworkFileEntry>()
                         suspend fun collectRecursive(path: String) {
                             ensureRunning()
@@ -498,6 +503,16 @@ open class Network(
                             }
                         }
                         collectRecursive(srcFileSimpleInfo.path)
+                        taskState.removeResult(task, "")
+                        taskState.putResult(task, "", "正在创建文件夹中...")
+                        val rootFolder = FileUtils.createFolder(destRoot)
+                        if (rootFolder.isFailure || !rootFolder.getOrDefault(false)) {
+                            taskState.removeResult(task, "")
+                            val message = rootFolder.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                ?: "创建目标文件夹失败"
+                            taskState.putResult(task, destRoot, message)
+                            return Result.failure(rootFolder.exceptionOrNull() ?: Exception(message))
+                        }
                         updateTaskPath(task, destRoot)
                         updateTaskProgress(task, 0, collected.size)
                         val sorted = collected.sortedBy { item -> item.path.length }
@@ -513,8 +528,16 @@ open class Network(
                             }
                             updateTaskPath(task, localPath)
                             if (entry.isDirectory) {
-                                FileUtils.createFolder(localPath)
+                                val createFolder = FileUtils.createFolder(localPath)
+                                if (createFolder.isFailure || !createFolder.getOrDefault(false)) {
+                                    taskState.removeResult(task, "")
+                                    val message = createFolder.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                        ?: "文件夹创建失败"
+                                    taskState.putResult(task, localPath, message)
+                                    return Result.failure(createFolder.exceptionOrNull() ?: Exception(message))
+                                }
                             } else {
+                                taskState.removeResult(task, "")
                                 val totalBytes = entry.size.coerceAtLeast(0L)
                                 val totalBlocks = calculateTotalBlocks(totalBytes)
                                 taskState.putResult(task, localPath, "开始下载")
@@ -547,6 +570,7 @@ open class Network(
                             updateTaskProgress(task, processed, collected.size)
                             ensureRunning()
                         }
+                        taskState.removeResult(task, "")
                         Result.success(true)
                     }
                 }
