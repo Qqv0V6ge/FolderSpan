@@ -16,6 +16,7 @@ import app.filemanager.service.network.ChunkReadableNetworkClient
 import app.filemanager.service.network.NetworkFileEntry
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
+import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.CancellationException
@@ -145,32 +146,6 @@ open class Network(
     private fun updateTaskProgress(task: Task, current: Int, total: Int) {
         taskState.putValue(task, "progressMax", total.toString())
         taskState.putValue(task, "progressCur", current.coerceAtLeast(0).toString())
-    }
-
-    private fun buildBatchFailureMessage(
-        operation: String,
-        failureCount: Int,
-        firstFailedPath: String?,
-        firstError: String?,
-    ): String {
-        val normalizedCount = failureCount.coerceAtLeast(1)
-        val normalizedPath = firstFailedPath?.trim().orEmpty()
-        val normalizedError = firstError?.trim().orEmpty()
-        return buildString {
-            append("批量")
-            append(operation)
-            append("部分失败：")
-            append(normalizedCount)
-            append(" 个条目失败")
-            if (normalizedPath.isNotEmpty()) {
-                append("；首个失败项：")
-                append(normalizedPath)
-            }
-            if (normalizedError.isNotEmpty()) {
-                append("；错误：")
-                append(normalizedError)
-            }
-        }
     }
 
     private fun calculateTotalBlocks(totalBytes: Long): Int {
@@ -420,7 +395,7 @@ open class Network(
                             ensureRunning()
                         }
                         if (failureCount > 0) {
-                            val summary = buildBatchFailureMessage(
+                            val summary = buildBatchTaskFailureMessage(
                                 operation = "上传",
                                 failureCount = failureCount,
                                 firstFailedPath = firstFailedPath,
@@ -491,19 +466,33 @@ open class Network(
                         ensureRunning()
                         taskState.putResult(task, "", "正在获取需要复制的数据")
                         val collected = mutableListOf<NetworkFileEntry>()
+                        var traverseError: String? = null
                         suspend fun collectRecursive(path: String) {
                             ensureRunning()
                             val listResult = client.list(path)
+                            if (listResult.isFailure) {
+                                traverseError = listResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                    ?: "遍历源目录失败"
+                                return
+                            }
                             val items = listResult.getOrDefault(emptyList())
                             for (entry in items) {
                                 collected.add(entry)
                                 if (entry.isDirectory) {
                                     collectRecursive(entry.path)
+                                    if (traverseError != null) {
+                                        return
+                                    }
                                 }
                             }
                         }
                         collectRecursive(srcFileSimpleInfo.path)
                         taskState.removeResult(task, "")
+                        val sourceTraverseError = traverseError
+                        if (sourceTraverseError != null) {
+                            taskState.putResult(task, srcFileSimpleInfo.path, sourceTraverseError)
+                            return Result.failure(Exception(sourceTraverseError))
+                        }
                         taskState.putResult(task, "", "正在创建文件夹中...")
                         val rootFolder = FileUtils.createFolder(destRoot)
                         if (rootFolder.isFailure || !rootFolder.getOrDefault(false)) {
@@ -517,6 +506,21 @@ open class Network(
                         updateTaskProgress(task, 0, collected.size)
                         val sorted = collected.sortedBy { item -> item.path.length }
                         var processed = 0
+                        var failureCount = 0
+                        var firstFailedPath: String? = null
+                        var firstError: String? = null
+
+                        fun recordFailure(path: String, message: String) {
+                            val errorText = message.ifBlank { "下载失败" }
+                            taskState.putResult(task, path, errorText)
+                            failureCount++
+                            if (firstFailedPath == null) {
+                                firstFailedPath = path
+                            }
+                            if (firstError == null) {
+                                firstError = errorText
+                            }
+                        }
                         for (entry in sorted) {
                             ensureRunning()
                             val relative = entry.path.removePrefix(srcRoot)
@@ -530,11 +534,11 @@ open class Network(
                             if (entry.isDirectory) {
                                 val createFolder = FileUtils.createFolder(localPath)
                                 if (createFolder.isFailure || !createFolder.getOrDefault(false)) {
-                                    taskState.removeResult(task, "")
-                                    val message = createFolder.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                                        ?: "文件夹创建失败"
-                                    taskState.putResult(task, localPath, message)
-                                    return Result.failure(createFolder.exceptionOrNull() ?: Exception(message))
+                                    recordFailure(
+                                        localPath,
+                                        createFolder.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                            ?: "文件夹创建失败",
+                                    )
                                 }
                             } else {
                                 taskState.removeResult(task, "")
@@ -564,6 +568,12 @@ open class Network(
                                     taskState.removeResult(task, localPath)
                                 } else if (result.exceptionOrNull() is CancellationException) {
                                     throw cancellation
+                                } else {
+                                    recordFailure(
+                                        localPath,
+                                        result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                            ?: "下载失败",
+                                    )
                                 }
                             }
                             processed++
@@ -571,7 +581,19 @@ open class Network(
                             ensureRunning()
                         }
                         taskState.removeResult(task, "")
-                        Result.success(true)
+                        if (failureCount > 0) {
+                            val summary = buildBatchTaskFailureMessage(
+                                operation = "下载",
+                                failureCount = failureCount,
+                                firstFailedPath = firstFailedPath,
+                                firstError = firstError,
+                            )
+                            taskState.putResult(task, destRoot, summary)
+                            Result.failure(Exception(summary))
+                        } else {
+                            taskState.removeResult(task, destRoot)
+                            Result.success(true)
+                        }
                     }
                 }
 

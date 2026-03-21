@@ -6,6 +6,8 @@ import app.filemanager.extensions.formatPercent
 import app.filemanager.extensions.formatSpeed
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
+import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
+import app.filemanager.ui.state.main.toTaskFailureMessage
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
@@ -194,6 +196,8 @@ class ShareNetworkRouteClient(
                     var processed = 0
                     var successCount = 0
                     var failureCount = 0
+                    var firstFailedPath: String? = null
+                    var firstError: String? = null
                     var emittedMax = 0
                     var lastMaxUpdateMs = 0L
 
@@ -224,6 +228,12 @@ class ShareNetworkRouteClient(
                                 failureCount++
                                 val errorText = message.ifEmpty { "复制失败" }
                                 taskState.putResult(task, destPath, errorText)
+                                if (firstFailedPath == null) {
+                                    firstFailedPath = destPath
+                                }
+                                if (firstError == null) {
+                                    firstError = errorText
+                                }
                             }
                             val now = getTimeMillis()
                             if (processed > emittedMax) {
@@ -252,8 +262,8 @@ class ShareNetworkRouteClient(
 
                     ensureRunning()
                     val rootResult = FileUtils.createFolder(destFileSimpleInfo.path)
-                    if (rootResult.isFailure) {
-                        val message = rootResult.exceptionOrNull()?.message.orEmpty()
+                    if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
+                        val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
                         taskState.putResult(task, destFileSimpleInfo.path, message.ifEmpty { "文件夹创建失败" })
                         return@coroutineScope Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
                     }
@@ -313,20 +323,23 @@ class ShareNetworkRouteClient(
                                     )
                                 }
                                 val success = result.isSuccess && result.getOrDefault(false)
-                                val message = result.exceptionOrNull()?.message.orEmpty()
+                                val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
                                 updateProgress(success, destPath, message)
                             }
                         }
                     }
 
                     taskState.putResult(task, "", "正在获取需要复制的数据")
+                    var traversalError: String? = null
                     while (pendingDirs.isNotEmpty()) {
                         ensureRunning()
                         val currentPath = pendingDirs.removeFirst()
                         val listResult = getList(currentPath, batchId = batchId)
                         if (listResult.isFailure) {
-                            LogKit.w("链接分享遍历失败: ${listResult.exceptionOrNull()?.message}")
-                            continue
+                            traversalError = listResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                                ?: "遍历源目录失败"
+                            LogKit.w("链接分享遍历失败: $traversalError")
+                            break
                         }
 
                         val list = listResult.getOrDefault(emptyList())
@@ -376,6 +389,12 @@ class ShareNetworkRouteClient(
                     fileChannel.close()
                     workers.joinAll()
 
+                    val sourceTraversalError = traversalError
+                    if (sourceTraversalError != null) {
+                        taskState.putResult(task, srcFileSimpleInfo.path, sourceTraversalError)
+                        return@coroutineScope Result.failure(Exception(sourceTraversalError))
+                    }
+
                     if (discovered == 0) {
                         taskState.putValue(task, "progressMax", "1")
                         taskState.putValue(task, "progressCur", "1")
@@ -384,7 +403,19 @@ class ShareNetworkRouteClient(
 
                     updateProgressMax(force = true)
                     taskState.putValue(task, "progressCur", processed.toString())
-                    Result.success(successCount + failureCount == discovered)
+                    if (failureCount > 0) {
+                        val summary = buildBatchTaskFailureMessage(
+                            operation = "复制",
+                            failureCount = failureCount,
+                            firstFailedPath = firstFailedPath,
+                            firstError = firstError,
+                        )
+                        taskState.putResult(task, destFileSimpleInfo.path, summary)
+                        Result.failure(Exception(summary))
+                    } else {
+                        taskState.removeResult(task, destFileSimpleInfo.path)
+                        Result.success(successCount == discovered)
+                    }
                 }
             } catch (e: CancellationException) {
                 Result.failure(e)
@@ -450,6 +481,12 @@ class ShareNetworkRouteClient(
             )
             if (result.isSuccess && result.getOrDefault(false)) {
                 taskState.removeResult(task, destFileSimpleInfo.path)
+            } else {
+                taskState.putResult(
+                    task,
+                    destFileSimpleInfo.path,
+                    result.exceptionOrNull().toTaskFailureMessage("复制失败")
+                )
             }
             result
         } catch (e: CancellationException) {

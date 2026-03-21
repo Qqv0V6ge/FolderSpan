@@ -268,12 +268,12 @@ class HomeState : KoinComponent {
                         taskState.delete(task)
                         fileState.updateFileAndFolder()
                     } else {
-                        val message = when (val exception = result.exceptionOrNull()) {
-                            is CancellationException -> "任务已取消"
-                            else -> exception?.message?.takeIf { it.isNotBlank() }
-                                ?: taskState.getMeaningfulResult(task, dest.path)
-                                ?: "文件复制失败"
-                        }
+                        val message = taskState.resolveTaskFailureMessage(
+                            task = task,
+                            preferredPath = dest.path,
+                            error = result.exceptionOrNull(),
+                            fallback = "文件复制失败",
+                        )
                         taskState.putResult(task, dest.path, message)
                         taskState.updateStatus(task, StatusEnum.FAILURE)
                     }

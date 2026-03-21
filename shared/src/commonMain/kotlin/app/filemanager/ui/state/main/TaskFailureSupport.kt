@@ -1,0 +1,83 @@
+package app.filemanager.ui.state.main
+
+import app.filemanager.exception.TimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlinx.coroutines.CancellationException
+
+internal open class TaskEndpointUnavailableException(
+    message: String,
+) : IllegalStateException(message)
+
+internal class DeviceEndpointUnavailableException(
+    message: String,
+) : TaskEndpointUnavailableException(message)
+
+internal class ShareSessionUnavailableException(
+    message: String = "共享会话已失效",
+) : TaskEndpointUnavailableException(message)
+
+internal fun buildBatchTaskFailureMessage(
+    operation: String,
+    failureCount: Int,
+    firstFailedPath: String?,
+    firstError: String?,
+): String {
+    val normalizedCount = failureCount.coerceAtLeast(1)
+    val normalizedPath = firstFailedPath?.trim().orEmpty()
+    val normalizedError = firstError?.trim().orEmpty()
+    return buildString {
+        append("批量")
+        append(operation)
+        append("部分失败：")
+        append(normalizedCount)
+        append(" 个条目失败")
+        if (normalizedPath.isNotEmpty()) {
+            append("；首个失败项：")
+            append(normalizedPath)
+        }
+        if (normalizedError.isNotEmpty()) {
+            append("；错误：")
+            append(normalizedError)
+        }
+    }
+}
+
+internal fun Throwable?.toTaskFailureMessage(fallback: String): String {
+    val defaultMessage = fallback.ifBlank { "操作失败" }
+    return when (this) {
+        is CancellationException -> message?.takeIf { it.isNotBlank() } ?: "任务已取消"
+        is TaskEndpointUnavailableException -> message?.takeIf { it.isNotBlank() } ?: defaultMessage
+        is HttpRequestTimeoutException -> "请求超时，请检查连接状态"
+        is TimeoutException -> message.takeIf { !it.isNullOrBlank() } ?: "请求超时，请检查连接状态"
+        else -> this?.message?.takeIf { it.isNotBlank() } ?: defaultMessage
+    }
+}
+
+internal fun TaskState.resolveTaskFailureMessage(
+    task: Task,
+    preferredPath: String? = null,
+    error: Throwable? = null,
+    fallback: String,
+): String {
+    val meaningful = preferredPath?.let { path -> getMeaningfulResult(task, path) } ?: getMeaningfulResult(task)
+    return error.toTaskFailureMessage(meaningful ?: fallback)
+}
+
+internal fun String.isTransientTaskResultMessage(): Boolean {
+    val message = trim()
+    if (message.isEmpty()) return true
+    val transientPrefixes = listOf(
+        "开始",
+        "正在",
+        "复制进度",
+        "上传进度",
+        "下载进度",
+        "传输进度",
+        "暂停请求",
+        "已暂停",
+        "正在请求远端",
+        "正在设备内复制",
+        "已恢复",
+    )
+    return transientPrefixes.any { prefix -> message.startsWith(prefix) }
+}

@@ -48,6 +48,8 @@ class HttpRouteClientManager : KoinComponent {
                 protobuf()
             }
 
+            install(HttpTimeout)
+
             // 当服务端返回 401 时，立刻终止本次请求，并关闭 HttpRouteClientManager
             install(CloseOnUnauthorized) {
                 onUnauthorized = onCancelConnect

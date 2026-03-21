@@ -1139,7 +1139,13 @@ class FileState : KoinComponent {
             if (taskState.isTaskCancelled(task.key)) throw cancellation
             result
         } catch (cancel: CancellationException) {
-            taskState.putResult(task, destFileSimpleInfo.path, cancel.message ?: "任务已取消")
+            val message = taskState.resolveTaskFailureMessage(
+                task = task,
+                preferredPath = destFileSimpleInfo.path,
+                error = cancel,
+                fallback = "任务已取消",
+            )
+            taskState.putResult(task, destFileSimpleInfo.path, message)
             taskState.updateStatus(task, StatusEnum.FAILURE)
             taskState.clearSignals(task.key)
             Result.failure(cancel)
@@ -1277,7 +1283,13 @@ class FileState : KoinComponent {
             if (taskState.isTaskCancelled(task.key)) throw cancellation
             result
         } catch (cancel: CancellationException) {
-            taskState.putResult(task, dest.path, cancel.message ?: "任务已取消")
+            val message = taskState.resolveTaskFailureMessage(
+                task = task,
+                preferredPath = dest.path,
+                error = cancel,
+                fallback = "任务已取消",
+            )
+            taskState.putResult(task, dest.path, message)
             taskState.updateStatus(task, StatusEnum.FAILURE)
             taskState.clearSignals(task.key)
             Result.failure(cancel)
@@ -1304,6 +1316,46 @@ class FileState : KoinComponent {
         return deviceState.devices.firstOrNull { item -> item.id == deviceId }
     }
 
+    private fun ensureConnectedDevice(deviceId: String, label: String) {
+        if (deviceId.isBlank()) return
+        val isConnected = deviceState.socketDevices.any { device ->
+            device.id == deviceId && device.httpClient != null
+        }
+        if (!isConnected) {
+            throw DeviceEndpointUnavailableException("${label}已断开连接")
+        }
+    }
+
+    private suspend fun <T> runWithDeviceDisconnectWatcher(
+        task: Task,
+        deviceId: String,
+        label: String,
+        preferredPath: String,
+        block: suspend () -> Result<T>,
+    ): Result<T> = coroutineScope {
+        ensureConnectedDevice(deviceId, label)
+        val disconnectMessage = "${label}已断开连接"
+        val watcher = launch(Dispatchers.Default) {
+            while (isActive && !taskState.isTaskCancelled(task.key)) {
+                val isConnected = deviceState.socketDevices.any { device ->
+                    device.id == deviceId && device.httpClient != null
+                }
+                if (!isConnected) {
+                    taskState.putResult(task, preferredPath, disconnectMessage)
+                    taskState.updateStatus(task, StatusEnum.FAILURE)
+                    taskState.requestCancel(task, disconnectMessage)
+                    break
+                }
+                delay(300)
+            }
+        }
+        try {
+            block()
+        } finally {
+            watcher.cancel()
+        }
+    }
+
     private suspend fun copyNetworkToDevice(
         task: Task,
         source: FileSimpleInfo,
@@ -1312,22 +1364,29 @@ class FileState : KoinComponent {
         device: Device,
         ensureRunning: suspend () -> Unit,
     ): Result<Boolean> {
-        val directResult = copyNetworkFileToDeviceDirect(
+        return runWithDeviceDisconnectWatcher(
             task = task,
-            source = source,
-            destination = destination,
-            networkAccess = networkAccess,
-            device = device,
-            ensureRunning = ensureRunning,
-        )
-        if (directResult != null) {
-            return directResult
+            deviceId = device.id,
+            label = "目标设备",
+            preferredPath = destination.path,
+        ) {
+            val directResult = copyNetworkFileToDeviceDirect(
+                task = task,
+                source = source,
+                destination = destination,
+                networkAccess = networkAccess,
+                device = device,
+                ensureRunning = ensureRunning,
+            )
+            if (directResult != null) {
+                return@runWithDeviceDisconnectWatcher directResult
+            }
+            copyViaLocalTemp(
+                source = source,
+                copyToTemp = { tempInfo -> networkAccess.copyTo(task, source, tempInfo) },
+                copyFromTemp = { tempInfo -> device.files.copyTo(task, tempInfo, destination) }
+            )
         }
-        return copyViaLocalTemp(
-            source = source,
-            copyToTemp = { tempInfo -> networkAccess.copyTo(task, source, tempInfo) },
-            copyFromTemp = { tempInfo -> device.files.copyTo(task, tempInfo, destination) }
-        )
     }
 
     private suspend fun copyNetworkToNetwork(
@@ -1361,31 +1420,38 @@ class FileState : KoinComponent {
         networkAccess: NetworkAccess,
         ensureRunning: suspend () -> Unit,
     ): Result<Boolean> {
-        if (source.isDirectory) {
-            return copyViaLocalTemp(
-                source = source,
-                copyToTemp = { tempInfo -> device.files.copyTo(task, source, tempInfo) },
-                copyFromTemp = { tempInfo -> networkAccess.copyTo(task, tempInfo, destination) }
-            )
-        }
-
-        val tempPath = buildSyncTempPath(source.name)
-        val tempInfo = buildSyncTempInfo(source, tempPath)
-        return try {
-            val stageResult = stageDeviceFileToLocalForNetworkUpload(
-                task = task,
-                source = source,
-                displayPath = destination.path,
-                tempInfo = tempInfo,
-                device = device,
-                ensureRunning = ensureRunning,
-            )
-            if (stageResult.isFailure || !stageResult.getOrDefault(false)) {
-                return stageResult
+        return runWithDeviceDisconnectWatcher(
+            task = task,
+            deviceId = device.id,
+            label = "源设备",
+            preferredPath = source.path,
+        ) {
+            if (source.isDirectory) {
+                return@runWithDeviceDisconnectWatcher copyViaLocalTemp(
+                    source = source,
+                    copyToTemp = { tempInfo -> device.files.copyTo(task, source, tempInfo) },
+                    copyFromTemp = { tempInfo -> networkAccess.copyTo(task, tempInfo, destination) }
+                )
             }
-            networkAccess.copyTo(task, tempInfo, destination)
-        } finally {
-            runCatching { FileUtils.deleteFile(tempPath) }
+
+            val tempPath = buildSyncTempPath(source.name)
+            val tempInfo = buildSyncTempInfo(source, tempPath)
+            try {
+                val stageResult = stageDeviceFileToLocalForNetworkUpload(
+                    task = task,
+                    source = source,
+                    displayPath = destination.path,
+                    tempInfo = tempInfo,
+                    device = device,
+                    ensureRunning = ensureRunning,
+                )
+                if (stageResult.isFailure || !stageResult.getOrDefault(false)) {
+                    return@runWithDeviceDisconnectWatcher stageResult
+                }
+                networkAccess.copyTo(task, tempInfo, destination)
+            } finally {
+                runCatching { FileUtils.deleteFile(tempPath) }
+            }
         }
     }
 
@@ -1405,7 +1471,12 @@ class FileState : KoinComponent {
         val declaredSize = source.size.coerceAtLeast(0L)
         taskState.putValue(task, "path", destination.path)
 
+        fun ensureTargetDeviceConnected() {
+            ensureConnectedDevice(device.id, "目标设备")
+        }
+
         if (declaredSize == 0L) {
+            ensureTargetDeviceConnected()
             val createResult = clientManager.fileRouteClient.createFiles(listOf(destination.path))
             return createResult.fold(
                 onSuccess = { results ->
@@ -1447,6 +1518,7 @@ class FileState : KoinComponent {
         suspend fun flushRelayBuffer(): Result<Unit> {
             if (stagedBytes <= 0) return Result.success(Unit)
             ensureRunning()
+            ensureTargetDeviceConnected()
             val blockBytes = stagedBytes
             val writeResult = clientManager.fileRouteClient.writeBytes(
                 fileSize = resolvedSize,
@@ -1473,6 +1545,7 @@ class FileState : KoinComponent {
         val directResult = try {
             chunkReadable.downloadFileByChunks(task, source) { chunk, totalBytes ->
                 ensureRunning()
+                ensureTargetDeviceConnected()
                 if (totalBytes > 0L) {
                     resolvedSize = totalBytes
                     taskState.putValue(task, "progressMax", totalRelayBlocks(resolvedSize).toString())
@@ -1533,7 +1606,12 @@ class FileState : KoinComponent {
         val declaredSize = source.size.coerceAtLeast(0L)
         taskState.putValue(task, "path", displayPath)
 
+        fun ensureSourceDeviceConnected() {
+            ensureConnectedDevice(device.id, "源设备")
+        }
+
         if (declaredSize == 0L) {
+            ensureSourceDeviceConnected()
             val createResult = FileUtils.createFile(tempInfo.path)
             if (createResult.isFailure || !createResult.getOrDefault(false)) {
                 return Result.failure(createResult.exceptionOrNull() ?: Exception("创建临时文件失败"))
@@ -1569,6 +1647,7 @@ class FileState : KoinComponent {
         val chunkCount = source.getChunkCount()
         for (index in 0 until chunkCount) {
             ensureRunning()
+            ensureSourceDeviceConnected()
             val (startOffset, endOffset) = source.getChunkOffsets(index)
             val read = clientManager.fileRouteClient.readBytes(
                 source.path,
@@ -1771,13 +1850,12 @@ class FileState : KoinComponent {
                         taskState.delete(task)
                         updateFileAndFolder()
                     } else {
-                        val exception = result.exceptionOrNull()
-                        val message = when (exception) {
-                            is CancellationException -> "任务已取消"
-                            else -> exception?.message?.takeIf { it.isNotBlank() }
-                                ?: taskState.getMeaningfulResult(task, operation.second.path)
-                                ?: "文件复制失败"
-                        }
+                        val message = taskState.resolveTaskFailureMessage(
+                            task = task,
+                            preferredPath = operation.second.path,
+                            error = result.exceptionOrNull(),
+                            fallback = "文件复制失败",
+                        )
                         taskState.putResult(task, operation.second.path, message)
                         taskState.updateStatus(task, StatusEnum.FAILURE)
                     }
@@ -1916,11 +1994,12 @@ class FileState : KoinComponent {
                         deleteFile(task, operation.first)
                         return@registerTaskHandler
                     } else {
-                        val exception = result.exceptionOrNull()
-                        val message = when (exception) {
-                            is CancellationException -> "任务已取消"
-                            else -> exception?.message ?: "文件移动失败"
-                        }
+                        val message = taskState.resolveTaskFailureMessage(
+                            task = task,
+                            preferredPath = operation.second.path,
+                            error = result.exceptionOrNull(),
+                            fallback = "文件移动失败",
+                        )
                         taskState.putResult(task, operation.second.path, message)
                         taskState.updateStatus(task, StatusEnum.FAILURE)
                     }
@@ -1968,11 +2047,12 @@ class FileState : KoinComponent {
                     taskState.delete(task)
                     FileUtils.openFile(targetPath)
                 } else {
-                    val exception = result.exceptionOrNull()
-                    val message = when (exception) {
-                        is CancellationException -> "任务已取消"
-                        else -> exception?.message ?: "文件下载失败"
-                    }
+                    val message = taskState.resolveTaskFailureMessage(
+                        task = task,
+                        preferredPath = destFileInfo.path,
+                        error = result.exceptionOrNull(),
+                        fallback = "文件下载失败",
+                    )
                     taskState.putResult(task, destFileInfo.path, message)
                     taskState.updateStatus(task, StatusEnum.FAILURE)
                 }

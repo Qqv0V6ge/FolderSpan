@@ -481,7 +481,5 @@ class TaskState {
 private fun String.isMeaningfulTaskResult(): Boolean {
     val message = trim()
     if (message.isEmpty()) return false
-    return !message.startsWith("开始") &&
-        !message.startsWith("正在") &&
-        !message.startsWith("进度 ")
+    return !message.isTransientTaskResultMessage()
 }

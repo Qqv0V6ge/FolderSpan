@@ -92,7 +92,8 @@ class DeviceRouteClient(
         var retryCount = 0
         var consecutiveFailures = 0
         val maxRetries = 10  // 最大重试次数
-        val heartbeatIntervalMs = 5_000L
+        val heartbeatIntervalMs = 3_000L
+        val heartbeatTimeoutMs = 3_000L
 
         while (true) {
             try {
@@ -102,9 +103,9 @@ class DeviceRouteClient(
                 )
                 val response = httpClient.post("/api/devices/heartbeat") {
                     timeout {
-                        requestTimeoutMillis = 5_000L  // 5秒请求超时
-                        connectTimeoutMillis = 5_000L  // 5秒连接超时
-                        socketTimeoutMillis = 5_000L   // 5秒 socket 超时
+                        requestTimeoutMillis = heartbeatTimeoutMs
+                        connectTimeoutMillis = heartbeatTimeoutMs
+                        socketTimeoutMillis = heartbeatTimeoutMs
                     }
                     setBody(CryptoProtoBuf.encode(request))
                 }
@@ -142,16 +143,16 @@ class DeviceRouteClient(
                 }
 
                 // 检查连续失败次数
-                if (connectedOnce && consecutiveFailures >= 5) {
+                if (connectedOnce && consecutiveFailures >= 2) {
                     runCatching { manager.disconnect() }
                     LogKit.e("心跳连续失败 $consecutiveFailures 次，停止: ${e.message}")
                     throw Exception("心跳连续失败 $consecutiveFailures 次")
                 }
 
-                if (now - lastSuccessTime >= 30_000L) {
+                if (now - lastSuccessTime >= 10_000L) {
                     runCatching { manager.disconnect() }
-                    LogKit.e("心跳在 30 秒内多次连接失败，停止: ${e.message}")
-                    throw Exception("心跳在 30 秒内多次连接失败")
+                    LogKit.e("心跳在 10 秒内多次连接失败，停止: ${e.message}")
+                    throw Exception("心跳在 10 秒内多次连接失败")
                 }
 
                 delay(backoffMs)

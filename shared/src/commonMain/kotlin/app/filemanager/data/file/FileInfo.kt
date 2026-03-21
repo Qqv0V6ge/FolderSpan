@@ -9,6 +9,7 @@ import app.filemanager.service.data.CopyPathProgress
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
+import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.CancellationException
@@ -523,12 +524,20 @@ data class FileSimpleInfo(
 
         // 复制文件夹
         val list = mutableListOf<FileSimpleInfo>()
+        var traverseError: Throwable? = null
         taskState.putResult(task, "", "正在获取需要复制的数据")
         PathUtils.traverse(path).collect { fileAndFolder ->
             ensureRunning()
             if (fileAndFolder.isSuccess) {
                 list.addAll(fileAndFolder.getOrDefault(listOf()))
+            } else if (traverseError == null) {
+                traverseError = fileAndFolder.exceptionOrNull() ?: Exception("读取失败")
             }
+        }
+        val sourceTraverseError = traverseError
+        if (sourceTraverseError != null) {
+            taskState.putResult(task, path, sourceTraverseError.message ?: "读取失败")
+            return Result.failure(sourceTraverseError)
         }
         taskState.putValue(task, "progressMax", list.size.toString())
         taskState.removeResult(task, "")
@@ -538,6 +547,20 @@ data class FileSimpleInfo(
             taskState.putValue(task, "progressCur", 1.toString())
             taskState.putResult(task, destPath, rootFolder.exceptionOrNull()?.message ?: "")
             return rootFolder
+        }
+
+        var firstFailedPath: String? = null
+        var firstError: String? = null
+
+        fun recordFailure(path: String, message: String) {
+            val normalizedMessage = message.ifBlank { "写入失败" }
+            taskState.putResult(task, path, normalizedMessage)
+            if (firstFailedPath == null) {
+                firstFailedPath = path
+            }
+            if (firstError == null) {
+                firstError = normalizedMessage
+            }
         }
 
         val grouped = list.sortedWith(
@@ -550,16 +573,21 @@ data class FileSimpleInfo(
                 ensureRunning()
                 if (isDir) {
                     taskState.putResult(task, "", "正在创建文件夹中...")
-                    for (paths in fileSimpleInfos.map { item ->  item.path.replaceFirst(path, destPath) }
-                        .chunked(30)) {
+                    for (paths in fileSimpleInfos.map { item -> item.path.replaceFirst(path, destPath) }.chunked(30)) {
                         ensureRunning()
-                        val count = paths.count { item ->
-                            FileUtils.createFolder(item).getOrDefault(false)
+                        paths.forEach { item ->
+                            val result = FileUtils.createFolder(item)
+                            if (result.isSuccess && result.getOrDefault(false)) {
+                                successCount++
+                            } else {
+                                failureCount++
+                                recordFailure(
+                                    item,
+                                    result.exceptionOrNull()?.message ?: "文件夹创建失败",
+                                )
+                            }
+                            taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                         }
-
-                        successCount += count
-                        failureCount += paths.size - count
-                        taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                     }
                     taskState.removeResult(task, "")
                 } else {
@@ -599,7 +627,7 @@ data class FileSimpleInfo(
                                     if (write.exceptionOrNull() is CancellationException) throw write.exceptionOrNull()!!
                                     failureCount++
                                     val message = write.exceptionOrNull()?.message ?: "写入失败"
-                                    taskState.putResult(task, targetFilePath, message)
+                                    recordFailure(targetFilePath, message)
                                 }
                                 taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                             }
@@ -607,7 +635,19 @@ data class FileSimpleInfo(
                     }
                 }
             }
-            Result.success(list.size == successCount && failureCount == 0)
+            if (failureCount > 0) {
+                val summary = buildBatchTaskFailureMessage(
+                    operation = "复制",
+                    failureCount = failureCount,
+                    firstFailedPath = firstFailedPath,
+                    firstError = firstError,
+                )
+                taskState.putResult(task, destPath, summary)
+                Result.failure(Exception(summary))
+            } else {
+                taskState.removeResult(task, destPath)
+                Result.success(list.size == successCount)
+            }
         } catch (cancel: CancellationException) {
             Result.failure(cancel)
         }

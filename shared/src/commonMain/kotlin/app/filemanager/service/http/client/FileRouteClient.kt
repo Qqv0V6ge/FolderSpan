@@ -7,11 +7,15 @@ import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
 import io.ktor.client.*
 import io.ktor.client.call.*
+import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.*
 import kotlinx.io.EOFException
+
+private const val DEVICE_COPY_STREAM_TIMEOUT_MS = 10_000L
+private const val DEVICE_COPY_BLOCK_TIMEOUT_MS = 8_000L
 
 class FileRouteClient(
     private val httpClient: HttpClient,
@@ -86,6 +90,11 @@ class FileRouteClient(
             try {
                 LogKit.i("设备内复制（客户端）: src=$srcPath, dest=$destPath")
                 val statement = httpClient.preparePost("/api/files/copy") {
+                    timeout {
+                        requestTimeoutMillis = DEVICE_COPY_STREAM_TIMEOUT_MS
+                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        socketTimeoutMillis = DEVICE_COPY_STREAM_TIMEOUT_MS
+                    }
                     headers {
                         append(HttpHeaders.Accept, ContentType.Application.OctetStream.toString())
                     }
@@ -206,6 +215,11 @@ class FileRouteClient(
                 else -> Int.MAX_VALUE.toLong()
             }
             val response = httpClient.post("/api/files/write-bytes") {
+                timeout {
+                    requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                    connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                    socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                }
                 setBody(
                     CryptoProtoBuf.encode(
                         WriteBytesRequest(
@@ -248,6 +262,11 @@ class FileRouteClient(
             try {
             LogKit.d("读取范围: path=$path, start=$startOffset, end=$endOffset")
             val response = httpClient.post("/api/files/read-bytes") {
+                timeout {
+                    requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                    connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                    socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                }
                 setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
             }
 

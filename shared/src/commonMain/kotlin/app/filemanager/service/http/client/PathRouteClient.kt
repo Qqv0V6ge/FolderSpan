@@ -7,8 +7,12 @@ import app.filemanager.extensions.*
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
+import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
+import app.filemanager.ui.state.main.resolveTaskFailureMessage
+import app.filemanager.ui.state.main.toTaskFailureMessage
 import app.filemanager.utils.*
 import io.ktor.client.*
 import io.ktor.client.call.*
@@ -32,6 +36,35 @@ class PathRouteClient(
 ) : KoinComponent {
     private val deviceState: DeviceState by inject()
     private val taskState: TaskState by inject()
+
+    private fun findConnectedDevice(deviceId: String) =
+        deviceState.socketDevices.firstOrNull { device -> device.id == deviceId && device.httpClient != null }
+
+    private fun ensureDeviceConnected(deviceId: String, label: String) {
+        if (deviceId.isBlank()) return
+        if (findConnectedDevice(deviceId) == null) {
+            throw DeviceEndpointUnavailableException("${label}已断开连接")
+        }
+    }
+
+    private suspend fun ensureCopyActive(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo? = null,
+        destFileSimpleInfo: FileSimpleInfo? = null,
+    ) {
+        if (!taskState.awaitIfPaused(task.key)) {
+            throw CancellationException("任务已取消")
+        }
+        if (taskState.isTaskCancelled(task.key)) {
+            throw CancellationException("任务已取消")
+        }
+        if (srcFileSimpleInfo?.protocol == FileProtocol.Device) {
+            ensureDeviceConnected(srcFileSimpleInfo.protocolId, "源设备")
+        }
+        if (destFileSimpleInfo?.protocol == FileProtocol.Device) {
+            ensureDeviceConnected(destFileSimpleInfo.protocolId, "目标设备")
+        }
+    }
 
     suspend fun getRootPaths(
         requestId: String? = null,
@@ -177,14 +210,22 @@ class PathRouteClient(
         val mainScope = MainScope()
         var successCount = 0
         var failureCount = 0
-
-        val cancellation = CancellationException("任务已取消")
         suspend fun ensureActive() {
-            if (!taskState.awaitIfPaused(task.key)) {
-                throw cancellation
+            ensureCopyActive(task, srcFileSimpleInfo, destFileSimpleInfo)
+        }
+
+        var firstFailedPath: String? = null
+        var firstError: String? = null
+
+        fun recordFailure(path: String, message: String) {
+            val errorText = message.ifBlank { "复制失败" }
+            taskState.putResult(task, path, errorText)
+            failureCount++
+            if (firstFailedPath == null) {
+                firstFailedPath = path
             }
-            if (taskState.isTaskCancelled(task.key)) {
-                throw cancellation
+            if (firstError == null) {
+                firstError = errorText
             }
         }
 
@@ -219,7 +260,7 @@ class PathRouteClient(
                 val socketDevice =
                     deviceState.socketDevices.firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
                 if (socketDevice == null) {
-                    return Result.failure(Exception("设备离线"))
+                    return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
                 }
                 val fileService: FileRouteClient = socketDevice.httpClient!!.fileRouteClient
 
@@ -312,6 +353,7 @@ class PathRouteClient(
                 "",
                 "正在获取需要复制的数据",
             )
+            var traverseError: Throwable? = null
             // 获取所有文件和文件夹
             PathUtils.traverse(srcFileSimpleInfo.path).collect { fileAndFolder ->
                 ensureActive()
@@ -320,7 +362,14 @@ class PathRouteClient(
                         item.path = item.path.replaceFirst(srcFileSimpleInfo.path, "")
                         item
                     })
+                } else if (traverseError == null) {
+                    traverseError = fileAndFolder.exceptionOrNull() ?: Exception("读取失败")
                 }
+            }
+            val sourceTraverseError = traverseError
+            if (sourceTraverseError != null) {
+                taskState.putResult(task, srcFileSimpleInfo.path, sourceTraverseError.message ?: "读取失败")
+                return Result.failure(sourceTraverseError)
             }
             taskState.putValue(task, "progressMax", list.size.toString())
             taskState.removeResult(task, "")
@@ -333,6 +382,7 @@ class PathRouteClient(
                 "",
                 "正在获取需要复制的数据",
             )
+            var traverseError: Throwable? = null
             manager.pathRouteClient.traversePath(srcFileSimpleInfo.path)
                 .collect { fileAndFolder ->
                     ensureActive()
@@ -343,8 +393,15 @@ class PathRouteClient(
                                 item
                             })
                         }
+                    } else if (traverseError == null) {
+                        traverseError = fileAndFolder.exceptionOrNull() ?: Exception("遍历失败")
                     }
                 }
+            val sourceTraverseError = traverseError
+            if (sourceTraverseError != null) {
+                taskState.putResult(task, srcFileSimpleInfo.path, sourceTraverseError.message ?: "遍历失败")
+                return Result.failure(sourceTraverseError)
+            }
             taskState.putValue(task, "progressMax", list.size.toString())
             taskState.removeResult(task, "")
         }
@@ -376,7 +433,7 @@ class PathRouteClient(
                         deviceState.socketDevices
                             .firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
                     if (socketDevice == null) {
-                        return Result.failure(Exception("设备离线"))
+                        return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
                     }
                     fileService = socketDevice.httpClient!!.fileRouteClient
                 }
@@ -429,7 +486,7 @@ class PathRouteClient(
                                 .firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
                         if (socketDevice == null) {
                             taskState.removeResult(task, "")
-                            return Result.failure(Exception("设备离线"))
+                            return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
                         }
                         fileService = socketDevice.httpClient!!.fileRouteClient
                     }
@@ -447,10 +504,15 @@ class PathRouteClient(
                             paths.forEach { path ->
                                 ensureActive()
                                 FileUtils.createFolder(path)
-                                    .onSuccess { success -> if (success) successCount++ else failureCount++ }
+                                    .onSuccess { success ->
+                                        if (success) {
+                                            successCount++
+                                        } else {
+                                            recordFailure(path, "文件夹创建失败")
+                                        }
+                                    }
                                     .onFailure { item ->
-                                        failureCount++
-                                        taskState.putResult(task, path, item.message.orEmpty())
+                                        recordFailure(path, item.message.orEmpty())
                                     }
                                 taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                             }
@@ -459,16 +521,22 @@ class PathRouteClient(
                         if (destFileSimpleInfo.protocol == FileProtocol.Device) {
                             val result = fileService.createFolders(paths)
                             if (result.isSuccess) {
-                                result.getOrDefault(listOf()).forEach { item ->
+                                result.getOrDefault(listOf()).forEachIndexed { index, item ->
                                     ensureActive()
                                     when {
                                         item.isSuccess && item.getOrDefault(false) -> successCount++
-                                        else -> failureCount++
+                                        else -> recordFailure(
+                                            paths.getOrNull(index) ?: destFileSimpleInfo.path,
+                                            item.exceptionOrNull()?.message.orEmpty(),
+                                        )
                                     }
                                     taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                                 }
                             } else {
-                                failureCount += paths.size
+                                paths.forEach { path ->
+                                    recordFailure(path, result.exceptionOrNull()?.message.orEmpty())
+                                }
+                                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                             }
                         }
                     }
@@ -492,7 +560,19 @@ class PathRouteClient(
                                 if (result.getOrNull() == true) {
                                     successCount++
                                 } else {
-                                    failureCount++
+                                    val targetPath = srcFileSimpleInfo.path.replaceFirst(
+                                        srcFileSimpleInfo.path,
+                                        destFileSimpleInfo.path
+                                    ) + file.path
+                                    recordFailure(
+                                        targetPath,
+                                        taskState.resolveTaskFailureMessage(
+                                            task = task,
+                                            preferredPath = targetPath,
+                                            error = result.exceptionOrNull(),
+                                            fallback = "复制失败",
+                                        ),
+                                    )
                                 }
                                 taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                             }
@@ -504,7 +584,18 @@ class PathRouteClient(
                 }
             }
 
-        return Result.success(successCount + failureCount == list.size)
+        if (failureCount > 0) {
+            val summary = buildBatchTaskFailureMessage(
+                operation = "复制",
+                failureCount = failureCount,
+                firstFailedPath = firstFailedPath,
+                firstError = firstError,
+            )
+            taskState.putResult(task, destFileSimpleInfo.path, summary)
+            return Result.failure(Exception(summary))
+        }
+
+        return Result.success(successCount == list.size)
         } catch (e: CancellationException) {
             return Result.failure(e)
         }
@@ -631,14 +722,8 @@ class PathRouteClient(
         // 当前处理路径用于 UI 展示
         taskState.putValue(task, "path", destFileSimpleInfoPath)
 
-        val cancellation = CancellationException("任务已取消")
         suspend fun ensureActive() {
-            if (!taskState.awaitIfPaused(task.key)) {
-                throw cancellation
-            }
-            if (taskState.isTaskCancelled(task.key)) {
-                throw cancellation
-            }
+            ensureCopyActive(task, srcFileSimpleInfo, destFileSimpleInfo)
         }
 
         if (
@@ -725,7 +810,12 @@ class PathRouteClient(
                 taskState.putResult(
                     task,
                     destFileSimpleInfo.path,
-                    copyResult.exceptionOrNull()?.message ?: "复制失败"
+                    taskState.resolveTaskFailureMessage(
+                        task = task,
+                        preferredPath = destFileSimpleInfo.path,
+                        error = copyResult.exceptionOrNull(),
+                        fallback = "复制失败",
+                    )
                 )
             }
             return copyResult
@@ -742,7 +832,7 @@ class PathRouteClient(
                             if (item.isNotEmpty()) {
                                 val first = item.first()
                                 if (first.isFailure) {
-                                    val msg = first.exceptionOrNull()?.message.orEmpty()
+                                    val msg = first.exceptionOrNull().toTaskFailureMessage("创建失败")
                                     taskState.putResult(task, destFileSimpleInfoPath, msg)
                                 }
                                 first
@@ -751,7 +841,11 @@ class PathRouteClient(
                             }
                         },
                         onFailure = { error ->
-                            taskState.putResult(task, destFileSimpleInfoPath, error.message.orEmpty())
+                            taskState.putResult(
+                                task,
+                                destFileSimpleInfoPath,
+                                error.toTaskFailureMessage("创建失败")
+                            )
                             Result.failure(error)
                         }
                     )
@@ -774,7 +868,7 @@ class PathRouteClient(
                 val readResult = FileUtils.readFileRange(srcFileSimpleInfoPath, start, end)
 
                 if (readResult.isFailure) {
-                    val msg = readResult.exceptionOrNull()?.message.orEmpty()
+                    val msg = readResult.exceptionOrNull().toTaskFailureMessage("读取失败")
                     taskState.putResult(task, destFileSimpleInfoPath, msg)
                     return@processConcurrentChunks false
                 }
@@ -792,7 +886,7 @@ class PathRouteClient(
 
                 val writeOk = writeResult.isSuccess && writeResult.getOrDefault(false)
                 if (!writeOk) {
-                    val msg = writeResult.exceptionOrNull()?.message.orEmpty()
+                    val msg = writeResult.exceptionOrNull().toTaskFailureMessage("写入失败")
                     taskState.putResult(task, destFileSimpleInfoPath, msg)
                     return@processConcurrentChunks false
                 }
@@ -817,7 +911,11 @@ class PathRouteClient(
                     .fold(
                         onSuccess = { item ->  Result.success(item) },
                         onFailure = { failure ->
-                            taskState.putResult(task, destFileSimpleInfoPath, failure.message.orEmpty())
+                            taskState.putResult(
+                                task,
+                                destFileSimpleInfoPath,
+                                failure.toTaskFailureMessage("写入失败")
+                            )
                             Result.failure(failure)
                         }
                     )
@@ -845,7 +943,7 @@ class PathRouteClient(
                     taskState.putResult(
                         task,
                         destFileSimpleInfoPath,
-                        read.exceptionOrNull()?.message.orEmpty()
+                        read.exceptionOrNull().toTaskFailureMessage("读取失败")
                     )
                     return@processConcurrentChunks false
                 }
@@ -860,8 +958,11 @@ class PathRouteClient(
                 )
                 val ok = write.isSuccess && write.getOrDefault(false)
                 if (!ok) {
-                    val msg = write.exceptionOrNull()?.message.orEmpty()
-                    taskState.putResult(task, destFileSimpleInfoPath, msg.ifEmpty { "写入失败" })
+                    taskState.putResult(
+                        task,
+                        destFileSimpleInfoPath,
+                        write.exceptionOrNull().toTaskFailureMessage("写入失败")
+                    )
                     return@processConcurrentChunks false
                 }
 
@@ -886,8 +987,9 @@ class PathRouteClient(
                 val socketDevice =
                     deviceState.socketDevices.firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
                 if (socketDevice == null) {
-                    taskState.putResult(task, destFileSimpleInfoPath, "设备离线")
-                    return Result.failure(Exception("设备离线"))
+                    val error = DeviceEndpointUnavailableException("目标设备已断开连接")
+                    taskState.putResult(task, destFileSimpleInfoPath, error.message ?: "复制失败")
+                    return Result.failure(error)
                 }
                 destFileService = socketDevice.httpClient!!.fileRouteClient
             }
@@ -899,7 +1001,7 @@ class PathRouteClient(
                             if (item.isNotEmpty()) {
                                 val first = item.first()
                                 if (first.isFailure) {
-                                    val msg = first.exceptionOrNull()?.message.orEmpty()
+                                    val msg = first.exceptionOrNull().toTaskFailureMessage("创建失败")
                                     taskState.putResult(task, destFileSimpleInfoPath, msg)
                                 }
                                 first
@@ -908,7 +1010,11 @@ class PathRouteClient(
                             }
                         },
                         onFailure = { error ->
-                            taskState.putResult(task, destFileSimpleInfoPath, error.message.orEmpty())
+                            taskState.putResult(
+                                task,
+                                destFileSimpleInfoPath,
+                                error.toTaskFailureMessage("创建失败")
+                            )
                             Result.failure(error)
                         }
                     )
@@ -935,7 +1041,7 @@ class PathRouteClient(
                     taskState.putResult(
                         task,
                         destFileSimpleInfoPath,
-                        read.exceptionOrNull()?.message.orEmpty()
+                        read.exceptionOrNull().toTaskFailureMessage("读取失败")
                     )
                     return@processConcurrentChunks false
                 }
@@ -951,8 +1057,11 @@ class PathRouteClient(
                 )
                 val ok = write.isSuccess && write.getOrDefault(false)
                 if (!ok) {
-                    val msg = write.exceptionOrNull()?.message.orEmpty()
-                    taskState.putResult(task, destFileSimpleInfoPath, msg.ifEmpty { "写入失败" })
+                    taskState.putResult(
+                        task,
+                        destFileSimpleInfoPath,
+                        write.exceptionOrNull().toTaskFailureMessage("写入失败")
+                    )
                     return@processConcurrentChunks false
                 }
 
