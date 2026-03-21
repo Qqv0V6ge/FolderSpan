@@ -5,28 +5,28 @@ android-compile-sdk = "36"
 android-min-sdk = "24"
 android-target-sdk = "36"
 android-material3 = "1.13.0"
-androidx-activity-compose = "1.12.4"
+androidx-activity-compose = "1.13.0"
 androidx-appcompat = "1.7.1"
-androidx-core = "1.17.0"
-androidx-webkit = "1.13.0"
+androidx-core = "1.18.0"
+androidx-webkit = "1.15.0"
 androidx-espresso = "3.7.0"
-androidx-lifecycle = "2.9.6"
+androidx-lifecycle = "2.10.0"
 androidx-test-ext = "1.3.0"
-datastore = "1.2.0"
+datastore = "1.2.1"
 glance = "1.1.1"
 security-crypto = "1.1.0"
 shizuku = "13.1.5"
 
 # Kotlin 基础
-kotlin = "2.3.10"
+kotlin = "2.3.20"
 kotlinx-coroutines = "1.10.2"
 kotlinx-datetime = "0.7.1"
 kotlinx-serialization = "1.10.0"
 
 # Compose 界面
-compose = "1.10.2"
+compose = "1.10.3"
 compose-hot-reload = "1.0.0"
-compose-ui-tooling = "1.10.4"
+compose-ui-tooling = "1.10.5"
 compose-image-loader = "1.10.0"
 compose-settings = "3.1.0"
 compose-native-tray = "1.1.0"
@@ -42,11 +42,11 @@ voyager = "1.1.0-beta03"
 ktor = "3.4.1"
 
 # 依赖注入 (Koin)
-koin = "4.1.1"
+koin = "4.2.0"
 koin-compose = "4.1.1"
 
 # 数据库 (SQLDelight)
-sqldelight = "2.2.1"
+sqldelight = "2.3.2"
 
 # 加密 / 安全
 jasypt = "1.9.3"
@@ -54,7 +54,7 @@ tink = "1.20.0"
 bcprov = "1.83"
 
 # 远程协议
-commons-net = "3.12.0"
+commons-net = "3.13.0"
 sshd = "2.17.1"
 smbj = "0.14.0"
 
@@ -67,7 +67,7 @@ napier = "2.7.1"
 logback-classic = "1.5.32"
 
 # 存储 / IO
-okio = "3.16.4"
+okio = "3.17.0"
 korlibs = "6.0.2"
 multiplatform-settings = "1.3.0"
 
