@@ -75,7 +75,9 @@ data class TransferProgress(
     val status: TransferStatus,
     val errorMessage: String? = null,
     val averageSpeedBytesPerSec: Long = 0L,
-    val elapsedMs: Long = 0L
+    val elapsedMs: Long = 0L,
+    val peerId: String? = null,
+    val peerName: String? = null
 )
 
 @Serializable

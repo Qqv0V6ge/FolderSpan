@@ -14,6 +14,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -36,11 +37,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.formatFileSize
+import app.filemanager.service.webrtc.MultiPeerWebRtcTestController
 import app.filemanager.service.webrtc.TransferDirection
 import app.filemanager.service.webrtc.TransferProgress
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
+import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
 import app.filemanager.service.webrtc.WebRtcTestConfig
-import app.filemanager.service.webrtc.WebRtcTestController
 import app.filemanager.service.webrtc.generateRoomId
 import app.filemanager.service.webrtc.isValidRoomId
 import app.filemanager.ui.components.dialog.WebRtcFileSelectorDialog
@@ -64,7 +66,7 @@ class WebRtcTestSettingsScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
         val scope = rememberCoroutineScope()
-        val controller = remember { WebRtcTestController(scope) }
+        val controller = remember { MultiPeerWebRtcTestController(scope) }
 
         val wssUrl by settingsState.webrtcTestWssUrl.collectAsState()
         val roomId by settingsState.webrtcTestRoomId.collectAsState()
@@ -74,7 +76,8 @@ class WebRtcTestSettingsScreen : Screen {
         val connectionStatus by controller.connectionStatus.collectAsState()
         val transfers by controller.transfers.collectAsState()
         val lastError by controller.lastError.collectAsState()
-        val availablePeers by controller.availablePeers.collectAsState()
+        val peerSessionStates by controller.peerSessionStates.collectAsState()
+        val selectedTransferPeerId by controller.selectedTransferPeerId.collectAsState()
         val suggestedRemoteId by controller.suggestedRemoteId.collectAsState()
         val roomIdValid = remember(roomId) { roomId.isBlank() || isValidRoomId(roomId) }
 
@@ -93,6 +96,7 @@ class WebRtcTestSettingsScreen : Screen {
             val suggested = suggestedRemoteId
             if (remoteId.isBlank() && !suggested.isNullOrBlank()) {
                 settingsState.setWebRtcTestRemoteDeviceId(suggested)
+                controller.updateRemoteDeviceId(suggested)
             }
         }
 
@@ -203,39 +207,50 @@ class WebRtcTestSettingsScreen : Screen {
                     )
                 }
 
-                if (availablePeers.isNotEmpty()) {
+                if (peerSessionStates.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            text = "在线设备",
+                            text = "在线设备 / Peer 会话",
                             style = MaterialTheme.typography.titleSmall,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
 
-                    availablePeers.forEach { peer ->
-                        val label = peer.name?.takeIf { it.isNotBlank() }
+                    peerSessionStates.forEach { peerState ->
+                        val peer = peerState.peer
+                        val peerRoomConnected = peerState.status == WebRtcConnectionStatus.Connected
+                        val peerRoomConnecting = peerState.status == WebRtcConnectionStatus.Connecting
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Row(
+                            PeerSessionListItem(
+                                peerState = peerState,
+                                selectedTransferPeerId = selectedTransferPeerId,
+                                onSelectTarget = {
+                                    settingsState.setWebRtcTestRemoteDeviceId(peer.id)
+                                    controller.updateRemoteDeviceId(peer.id)
+                                },
+                                onToggleConnection = {
+                                    if (peerRoomConnected || peerRoomConnecting) {
+                                        controller.disconnectPeer(peer.id)
+                                    } else {
+                                        controller.connectPeer(peer.id)
+                                    }
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(text = label ?: "设备")
-                                    Text(text = peer.id, style = MaterialTheme.typography.bodySmall)
-                                }
-                                TextButton(
-                                    onClick = {
-                                        settingsState.setWebRtcTestRemoteDeviceId(peer.id)
-                                        controller.updateRemoteDeviceId(peer.id)
-                                    }
-                                ) {
-                                    Text(if (peer.id == remoteId) "已选择" else "使用")
-                                }
-                            }
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
                         }
+                    }
+                } else if (connectionStatus == WebRtcConnectionStatus.Connected) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = "当前房间暂无其他在线设备",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                 }
 
@@ -246,11 +261,11 @@ class WebRtcTestSettingsScreen : Screen {
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val isConnected = connectionStatus == WebRtcConnectionStatus.Connected
-                        val isConnecting = connectionStatus == WebRtcConnectionStatus.Connecting
+                        val roomConnected = connectionStatus == WebRtcConnectionStatus.Connected
+                        val roomConnecting = connectionStatus == WebRtcConnectionStatus.Connecting
                         Button(
                             onClick = {
-                                if (isConnected || isConnecting) {
+                                if (roomConnected || roomConnecting) {
                                     controller.disconnect()
                                 } else {
                                     controller.connect(
@@ -265,19 +280,24 @@ class WebRtcTestSettingsScreen : Screen {
                                 }
                             }
                         ) {
-                            Text(
-                                when {
-                                    isConnecting -> "断开"
-                                    isConnected -> "断开"
-                                    else -> "连接"
-                                }
-                            )
+                            Text(if (roomConnected || roomConnecting) "离开房间" else "加入房间")
                         }
                         Text(
-                            text = "状态：${connectionStatus.name}",
+                            text = "房间状态：${connectionStatus.toChineseLabel()}",
                             modifier = Modifier.padding(top = 12.dp)
                         )
                     }
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    val targetText = selectedTransferPeerId ?: remoteId.ifBlank { "未选择" }
+                    Text(
+                        text = "当前发送目标：$targetText",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
 
                 if (!lastError.isNullOrBlank()) {
@@ -350,7 +370,7 @@ class WebRtcTestSettingsScreen : Screen {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("非可靠/无序（仅测速）")
                             Text(
-                                text = "ordered=false / maxRetransmits=0，需重新连接生效",
+                                text = "maxRetransmits=0，需重新连接生效",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -406,6 +426,52 @@ class WebRtcTestSettingsScreen : Screen {
 }
 
 @Composable
+private fun PeerSessionListItem(
+    peerState: WebRtcPeerSessionSummary,
+    selectedTransferPeerId: String?,
+    onSelectTarget: () -> Unit,
+    onToggleConnection: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val peer = peerState.peer
+    val label = peer.name?.takeIf { it.isNotBlank() } ?: "设备"
+    val isConnected = peerState.status == WebRtcConnectionStatus.Connected
+    val isConnecting = peerState.status == WebRtcConnectionStatus.Connecting
+    val roleTags = buildList {
+        if (peerState.isPreferredPeer) add("首选")
+        if (peerState.isSelectedTarget || selectedTransferPeerId == peer.id) add("目标")
+        if (peerState.isOfferer) add("offerer")
+    }
+
+    ListItem(
+        headlineContent = { Text(label) },
+        overlineContent = {
+            if (roleTags.isNotEmpty()) {
+                Text(roleTags.joinToString(" · "))
+            }
+        },
+        supportingContent = {
+            Text(
+                buildPeerSummaryText(
+                    peerState = peerState
+                )
+            )
+        },
+        trailingContent = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onSelectTarget) {
+                    Text(if (peerState.isSelectedTarget) "目标中" else "设为目标")
+                }
+                TextButton(onClick = onToggleConnection) {
+                    Text(if (isConnected || isConnecting) "断开" else "连接")
+                }
+            }
+        },
+        modifier = modifier
+    )
+}
+
+@Composable
 private fun TransferProgressItem(item: TransferProgress) {
     val directionLabel = if (item.direction == TransferDirection.Send) "发送" else "接收"
     val totalText = if (item.totalBytes > 0) item.totalBytes.formatFileSize() else "--"
@@ -423,6 +489,12 @@ private fun TransferProgressItem(item: TransferProgress) {
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Text("$directionLabel：${item.name}")
+        item.peerId?.let { peerId ->
+            Text(
+                text = "设备：${item.peerName?.takeIf { it.isNotBlank() } ?: peerId}",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         LinearProgressIndicator(
             progress = { progress },
             modifier = Modifier
@@ -434,4 +506,26 @@ private fun TransferProgressItem(item: TransferProgress) {
             Text(message, color = MaterialTheme.colorScheme.error)
         }
     }
+}
+
+private fun WebRtcConnectionStatus.toChineseLabel(): String {
+    return when (this) {
+        WebRtcConnectionStatus.Idle -> "未连接"
+        WebRtcConnectionStatus.Connecting -> "连接中"
+        WebRtcConnectionStatus.Connected -> "已连接"
+        WebRtcConnectionStatus.Disconnected -> "已断开"
+        WebRtcConnectionStatus.Error -> "错误"
+    }
+}
+
+private fun buildPeerSummaryText(
+    peerState: WebRtcPeerSessionSummary
+): String {
+    val tags = mutableListOf<String>()
+    tags += "ID=${peerState.peer.id}"
+    tags += "会话=${peerState.status.toChineseLabel()}"
+    peerState.peer.type?.takeIf { it.isNotBlank() }?.let { type ->
+        tags += "类型=$type"
+    }
+    return tags.joinToString(" · ")
 }

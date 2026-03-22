@@ -1,0 +1,1642 @@
+package app.filemanager.service.webrtc
+
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.extensions.formatFileSize
+import app.filemanager.extensions.randomString
+import app.filemanager.getSocketDevice
+import app.filemanager.utils.FileUtils
+import app.filemanager.utils.LogKit
+import kotlin.math.min
+import kotlin.random.Random
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+data class WebRtcPeerSessionSummary(
+    val peer: SignalingDevice,
+    val status: WebRtcConnectionStatus,
+    val isOfferer: Boolean,
+    val isSelectedTarget: Boolean,
+    val isPreferredPeer: Boolean
+)
+
+internal fun buildWebRtcTransferProgressId(peerId: String, transferId: String): String {
+    return "$peerId::$transferId"
+}
+
+internal fun chooseTransferTargetPeerId(
+    selectedPeerId: String?,
+    preferredPeerId: String?,
+    connectedPeerIds: Set<String>,
+    availablePeerIds: Set<String>
+): String? {
+    return when {
+        !selectedPeerId.isNullOrBlank() && selectedPeerId in connectedPeerIds -> selectedPeerId
+        !preferredPeerId.isNullOrBlank() && preferredPeerId in connectedPeerIds -> preferredPeerId
+        connectedPeerIds.isNotEmpty() -> connectedPeerIds.sorted().first()
+        !selectedPeerId.isNullOrBlank() && selectedPeerId in availablePeerIds -> selectedPeerId
+        !preferredPeerId.isNullOrBlank() && preferredPeerId in availablePeerIds -> preferredPeerId
+        availablePeerIds.isNotEmpty() -> availablePeerIds.sorted().first()
+        else -> null
+    }
+}
+
+class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
+    @Serializable
+    private data class FileMeta(
+        val id: String,
+        val name: String,
+        val size: Long,
+        val mime: String? = null,
+        val streams: Int? = null,
+        val chunkSize: Int? = null
+    )
+
+    private enum class ChannelRole {
+        Control,
+        Legacy,
+        Stream
+    }
+
+    private enum class ChannelOrigin {
+        Local,
+        Remote
+    }
+
+    private data class StreamLabelInfo(
+        val transferId: String,
+        val transferIdBytes: ByteArray,
+        val streamIndex: Int
+    )
+
+    private data class ReceiveTransferState(
+        val progressId: String,
+        val rawTransferId: String,
+        val name: String,
+        val totalBytes: Long,
+        val tracker: SpeedTracker,
+        val striped: Boolean,
+        val receivedRangeTracker: ReceivedByteRangeTracker? = null,
+        var receivedBytes: Long = 0L,
+        var lastProgressBytes: Long = 0L,
+        var lastProgressAtMs: Long = 0L,
+        val mutex: Mutex = Mutex()
+    )
+
+    private data class ReceiveProgressDecision(
+        val receivedBytes: Long,
+        val snapshot: SpeedSnapshot,
+        val addedBytes: Long,
+        val shouldPublish: Boolean
+    )
+
+    private inner class PeerSession(initialPeer: SignalingDevice) {
+        var peer: SignalingDevice = initialPeer
+        var status: WebRtcConnectionStatus = WebRtcConnectionStatus.Idle
+        var isOfferer: Boolean = false
+        var connectRequested: Boolean = false
+        var manualDisconnect: Boolean = false
+        var started: Boolean = false
+        var generation: Int = 0
+        var reconnectAttempts: Int = 0
+        var reconnectJob: Job? = null
+        var keepAliveJob: Job? = null
+        var peerConnection: WebRtcPeerConnection? = null
+        var controlChannel: WebRtcDataChannel? = null
+        var legacyChannel: WebRtcDataChannel? = null
+        val activeChannels = mutableSetOf<WebRtcDataChannel>()
+        val inboundStreamChannels = mutableMapOf<String, MutableList<WebRtcDataChannel>>()
+        val receiveTransfers = mutableMapOf<String, ReceiveTransferState>()
+        val pendingStripedRanges = mutableMapOf<String, ReceivedByteRangeTracker>()
+        val receiveOrder = ArrayDeque<String>()
+        val receiveMutex = Mutex()
+        val sendMutex = Mutex()
+
+        val remoteId: String
+            get() = peer.id
+
+        fun primaryChannel(): WebRtcDataChannel? {
+            return controlChannel?.takeIf { it.state == WebRtcDataChannelState.Open }
+                ?: legacyChannel?.takeIf { it.state == WebRtcDataChannelState.Open }
+        }
+
+        fun isConnected(): Boolean {
+            return status == WebRtcConnectionStatus.Connected && primaryChannel() != null
+        }
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val transferLogIntervalMs = 1000L
+    private val transferPublishIntervalMs = 100L
+    private val transferPublishStepBytes = 512 * 1024L
+    private val controlLabel = "control"
+    private val legacyLabel = "file"
+    private val streamLabelPrefix = "file:"
+    private val frameKeepAlive: Byte = 0
+    private val frameMeta: Byte = 1
+    private val frameChunk: Byte = 2
+    private val frameTransport: Byte = 3
+    private val keepAliveIntervalMs = 5000L
+    private val reliableChunkSize = 128 * 1024
+    private val unreliableChunkSize = 48 * 1024
+    private val bufferedAmountLimitBytes = 4L * 1024L * 1024L
+    private val bufferedAmountDelayMs = 2L
+
+    private val peerSessions = mutableMapOf<String, PeerSession>()
+    private val latestTransfers = mutableMapOf<String, TransferProgress>()
+    private val loggedTransferProgress = mutableMapOf<String, Int>()
+    private val loggedTransferTimeMs = mutableMapOf<String, Long>()
+    private val publishedTransferBytes = mutableMapOf<String, Long>()
+    private val publishedTransferTimeMs = mutableMapOf<String, Long>()
+
+    private var signalingClient: WebRtcSignalingClient? = null
+    private var signalingJob: Job? = null
+    private var sendJob: Job? = null
+    private var sendScope: CoroutineScope? = null
+    private var currentConfig: WebRtcTestConfig? = null
+
+    private val _connectionStatus = MutableStateFlow(WebRtcConnectionStatus.Idle)
+    val connectionStatus: StateFlow<WebRtcConnectionStatus> = _connectionStatus.asStateFlow()
+
+    private val _transfers = MutableStateFlow<Map<String, TransferProgress>>(emptyMap())
+    val transfers: StateFlow<Map<String, TransferProgress>> = _transfers.asStateFlow()
+
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    private val _availablePeers = MutableStateFlow<List<SignalingDevice>>(emptyList())
+    val availablePeers: StateFlow<List<SignalingDevice>> = _availablePeers.asStateFlow()
+
+    private val _suggestedRemoteId = MutableStateFlow<String?>(null)
+    val suggestedRemoteId: StateFlow<String?> = _suggestedRemoteId.asStateFlow()
+
+    private val _selectedTransferPeerId = MutableStateFlow<String?>(null)
+    val selectedTransferPeerId: StateFlow<String?> = _selectedTransferPeerId.asStateFlow()
+
+    private val _peerSessionStates = MutableStateFlow<List<WebRtcPeerSessionSummary>>(emptyList())
+    val peerSessionStates: StateFlow<List<WebRtcPeerSessionSummary>> = _peerSessionStates.asStateFlow()
+
+    fun connect(config: WebRtcTestConfig) {
+        disconnectInternal(clearConfig = true, clearTransfers = true)
+        resetSendScope()
+        currentConfig = config
+        _selectedTransferPeerId.value = config.remoteDeviceId.takeIf { it.isNotBlank() }
+        _suggestedRemoteId.value = config.remoteDeviceId.takeIf { it.isNotBlank() }
+        if (config.wssUrl.isBlank() || config.roomId.isBlank() || config.localDeviceId.isBlank()) {
+            _lastError.value = "连接参数不完整"
+            _connectionStatus.value = WebRtcConnectionStatus.Error
+            return
+        }
+        if (!isValidRoomId(config.roomId)) {
+            _lastError.value = "Room ID 无效（需 base64url 256-bit）"
+            _connectionStatus.value = WebRtcConnectionStatus.Error
+            return
+        }
+
+        LogKit.i(
+            "WebRTC room connect: wss=${config.wssUrl} room=${config.roomId} " +
+                "local=${config.localDeviceId} preferred=${config.remoteDeviceId} unreliable=${config.unreliableMode}"
+        )
+
+        _connectionStatus.value = WebRtcConnectionStatus.Connecting
+        val signaling = WebRtcSignalingClient(config.wssUrl)
+        signalingClient = signaling
+        signaling.connect(scope)
+        signalingJob = signaling.messages.onEach { message ->
+            handleSignal(message)
+        }.launchIn(scope)
+
+        scope.launch {
+            sendSignaling(
+                SignalingMessage(
+                    type = "join",
+                    roomId = config.roomId,
+                    from = resolveLocalDevice(config),
+                    ts = nowMs()
+                )
+            )
+        }
+    }
+
+    fun disconnect() {
+        disconnectInternal(clearConfig = true, clearTransfers = true)
+    }
+
+    fun updateRemoteDeviceId(remoteId: String) {
+        val config = currentConfig
+        if (config != null && config.remoteDeviceId != remoteId) {
+            currentConfig = config.copy(remoteDeviceId = remoteId)
+        }
+        _selectedTransferPeerId.value = remoteId.takeIf { it.isNotBlank() }
+        _suggestedRemoteId.value = remoteId.takeIf { it.isNotBlank() }
+        publishPeerSessionStates()
+        if (remoteId.isNotBlank() && _connectionStatus.value != WebRtcConnectionStatus.Idle) {
+            connectPeer(remoteId)
+        }
+    }
+
+    fun connectPeer(remoteId: String) {
+        val config = currentConfig ?: run {
+            _lastError.value = "请先加入房间"
+            return
+        }
+        if (remoteId.isBlank()) {
+            _lastError.value = "远端 Device ID 不能为空"
+            return
+        }
+        val session = ensureSession(remoteId)
+        session.manualDisconnect = false
+        session.connectRequested = true
+        session.isOfferer = config.localDeviceId < remoteId
+        if (session.peerConnection == null) {
+            setupPeerConnection(session)
+        } else if (session.status == WebRtcConnectionStatus.Idle) {
+            session.status = WebRtcConnectionStatus.Connecting
+        }
+        if (_selectedTransferPeerId.value.isNullOrBlank()) {
+            _selectedTransferPeerId.value = remoteId
+        }
+        publishPeerSessionStates()
+        if (session.isOfferer && isPeerAvailable(remoteId)) {
+            startOfferIfNeeded(session)
+        }
+    }
+
+    fun disconnectPeer(remoteId: String) {
+        val session = peerSessions.remove(remoteId) ?: return
+        session.manualDisconnect = true
+        session.connectRequested = false
+        session.reconnectJob?.cancel()
+        session.reconnectJob = null
+        failActiveTransfersForPeer(remoteId, "连接已关闭")
+        closeSessionResources(session, reason = "连接已关闭")
+        publishPeerSessionStates()
+    }
+
+    fun sendFiles(files: List<FileSimpleInfo>) {
+        if (files.isEmpty()) return
+        val session = resolveActiveTransferSession() ?: run {
+            _lastError.value = "未选择已连接的目标设备"
+            return
+        }
+        val senderScope = sendScope ?: run {
+            _lastError.value = "连接未就绪"
+            return
+        }
+        senderScope.launch(Dispatchers.Default) {
+            session.sendMutex.withLock {
+                files.forEach { file ->
+                    sendFile(session, file)
+                }
+            }
+        }
+    }
+
+    fun sendRandomData(sizeBytes: Long) {
+        if (sizeBytes <= 0L) return
+        val session = resolveActiveTransferSession() ?: run {
+            _lastError.value = "未选择已连接的目标设备"
+            return
+        }
+        val senderScope = sendScope ?: run {
+            _lastError.value = "连接未就绪"
+            return
+        }
+        senderScope.launch(Dispatchers.Default) {
+            session.sendMutex.withLock {
+                sendRandomPayload(session, sizeBytes)
+            }
+        }
+    }
+
+    private fun disconnectInternal(clearConfig: Boolean, clearTransfers: Boolean) {
+        signalingJob?.cancel()
+        signalingJob = null
+        sendJob?.cancel()
+        sendJob = null
+        sendScope = null
+        val client = signalingClient
+        signalingClient = null
+        scope.launch {
+            client?.close()
+        }
+
+        val sessions = peerSessions.values.toList()
+        peerSessions.clear()
+        sessions.forEach { session ->
+            session.manualDisconnect = true
+            session.connectRequested = false
+            closeSessionResources(session, reason = "房间连接已关闭")
+        }
+
+        _availablePeers.value = emptyList()
+        _peerSessionStates.value = emptyList()
+        _selectedTransferPeerId.value = null
+        _suggestedRemoteId.value = null
+        _lastError.value = null
+        _connectionStatus.value = WebRtcConnectionStatus.Idle
+
+        if (clearTransfers) {
+            latestTransfers.clear()
+            loggedTransferProgress.clear()
+            loggedTransferTimeMs.clear()
+            publishedTransferBytes.clear()
+            publishedTransferTimeMs.clear()
+            _transfers.value = emptyMap()
+        }
+        if (clearConfig) {
+            currentConfig = null
+        }
+    }
+
+    private fun resetSendScope() {
+        sendJob?.cancel()
+        sendJob = SupervisorJob()
+        sendScope = CoroutineScope(scope.coroutineContext + sendJob!!)
+    }
+
+    private fun handleSignal(message: SignalingMessage) {
+        val config = currentConfig ?: return
+        LogKit.d(
+            "Signal recv: type=${message.type} from=${message.from?.id} to=${message.to?.id} room=${message.roomId}"
+        )
+        message.from?.let { updatePeers(config.localDeviceId, listOf(it), appendOnly = true) }
+        when (message.type) {
+            "joined" -> {
+                val peers = message.peers.orEmpty()
+                _connectionStatus.value = WebRtcConnectionStatus.Connected
+                updatePeers(config.localDeviceId, peers)
+                maybeAutoConnectPreferredPeer()
+            }
+
+            "peer-joined" -> {
+                message.from?.let { peer ->
+                    updatePeers(config.localDeviceId, listOf(peer), appendOnly = true)
+                    if (config.remoteDeviceId == peer.id || _selectedTransferPeerId.value == peer.id) {
+                        connectPeer(peer.id)
+                    }
+                }
+            }
+
+            "offer" -> {
+                val sdp = message.sdp ?: return
+                val remote = message.from ?: return
+                val session = ensureSession(remote.id, remote)
+                session.manualDisconnect = false
+                session.connectRequested = true
+                session.isOfferer = false
+                _suggestedRemoteId.value = remote.id
+                if (_selectedTransferPeerId.value.isNullOrBlank()) {
+                    _selectedTransferPeerId.value = remote.id
+                }
+                if (session.peerConnection == null) {
+                    setupPeerConnection(session)
+                }
+                scope.launch {
+                    val pc = session.peerConnection ?: return@launch
+                    runCatching {
+                        pc.setRemoteDescription(WebRtcSessionDescription(WebRtcSdpType.Offer, sdp))
+                        val answer = pc.createAnswer()
+                        pc.setLocalDescription(answer)
+                        sendSignaling(
+                            SignalingMessage(
+                                type = "answer",
+                                roomId = config.roomId,
+                                from = resolveLocalDevice(config),
+                                to = session.peer.asTargetDevice(),
+                                sdp = answer.sdp,
+                                ts = nowMs()
+                            )
+                        )
+                    }.onFailure { error ->
+                        session.status = WebRtcConnectionStatus.Error
+                        publishPeerSessionStates()
+                        _lastError.value = error.message ?: "处理 offer 失败"
+                        LogKit.w("处理 WebRTC offer 失败: remote=${session.remoteId} ${error.message}")
+                    }
+                }
+            }
+
+            "answer" -> {
+                val sdp = message.sdp ?: return
+                val remote = message.from ?: return
+                val session = ensureSession(remote.id, remote)
+                scope.launch {
+                    runCatching {
+                        session.peerConnection?.setRemoteDescription(
+                            WebRtcSessionDescription(WebRtcSdpType.Answer, sdp)
+                        )
+                    }.onFailure { error ->
+                        session.status = WebRtcConnectionStatus.Error
+                        publishPeerSessionStates()
+                        _lastError.value = error.message ?: "处理 answer 失败"
+                        LogKit.w("处理 WebRTC answer 失败: remote=${session.remoteId} ${error.message}")
+                    }
+                }
+            }
+
+            "ice" -> {
+                val candidate = message.candidate ?: return
+                val remote = message.from ?: return
+                val session = ensureSession(remote.id, remote)
+                if (session.peerConnection == null) {
+                    setupPeerConnection(session)
+                }
+                scope.launch {
+                    runCatching {
+                        session.peerConnection?.addIceCandidate(
+                            WebRtcIceCandidate(
+                                sdpMid = candidate.sdpMid,
+                                sdpMLineIndex = candidate.sdpMLineIndex,
+                                candidate = candidate.candidate
+                            )
+                        )
+                    }.onFailure { error ->
+                        LogKit.w("添加 ICE 失败: remote=${session.remoteId} ${error.message}")
+                    }
+                }
+            }
+
+            "peer-left" -> {
+                val remoteId = message.from?.id ?: return
+                updatePeers(config.localDeviceId, listOf(SignalingDevice(id = remoteId)), removeOnly = true)
+                peerSessions.remove(remoteId)?.let { session ->
+                    session.manualDisconnect = true
+                    session.connectRequested = false
+                    failActiveTransfersForPeer(remoteId, "远端已离线")
+                    closeSessionResources(session, reason = "远端已离线")
+                }
+                publishPeerSessionStates()
+            }
+
+            "error" -> {
+                _lastError.value = message.errorMessage ?: message.code ?: "信令错误"
+                _connectionStatus.value = WebRtcConnectionStatus.Error
+            }
+        }
+    }
+
+    private fun ensureSession(remoteId: String, incomingPeer: SignalingDevice? = null): PeerSession {
+        val existing = peerSessions[remoteId]
+        if (existing != null) {
+            if (incomingPeer != null) {
+                existing.peer = mergeSignalingDevice(existing.peer, incomingPeer)
+            } else {
+                _availablePeers.value.firstOrNull { it.id == remoteId }?.let { peer ->
+                    existing.peer = mergeSignalingDevice(existing.peer, peer)
+                }
+            }
+            publishPeerSessionStates()
+            return existing
+        }
+
+        val peer = incomingPeer
+            ?: _availablePeers.value.firstOrNull { it.id == remoteId }
+            ?: SignalingDevice(id = remoteId)
+        val session = PeerSession(peer)
+        session.isOfferer = currentConfig?.localDeviceId?.let { it < remoteId } == true
+        peerSessions[remoteId] = session
+        publishPeerSessionStates()
+        return session
+    }
+
+    private fun setupPeerConnection(session: PeerSession) {
+        closeSessionPeerConnection(session)
+        val config = currentConfig ?: return
+        val pc = WebRtcPeerConnection()
+        val generation = session.generation + 1
+        session.generation = generation
+        session.peerConnection = pc
+        session.status = WebRtcConnectionStatus.Connecting
+        session.started = false
+        publishPeerSessionStates()
+
+        pc.onIceCandidate.onEach { candidate ->
+            if (generation != session.generation) return@onEach
+            if (candidate.candidate.isBlank()) return@onEach
+            sendSignaling(
+                SignalingMessage(
+                    type = "ice",
+                    roomId = config.roomId,
+                    from = resolveLocalDevice(config),
+                    to = session.peer.asTargetDevice(),
+                    candidate = SignalingIceCandidate(
+                        sdpMid = candidate.sdpMid,
+                        sdpMLineIndex = candidate.sdpMLineIndex,
+                        candidate = candidate.candidate
+                    ),
+                    ts = nowMs()
+                )
+            )
+        }.launchIn(scope)
+
+        pc.onDataChannel.onEach { channel ->
+            if (generation != session.generation) return@onEach
+            attachDataChannel(session, channel, generation, ChannelOrigin.Remote)
+        }.launchIn(scope)
+
+        pc.onConnectionStateChange.onEach { state ->
+            if (generation != session.generation) return@onEach
+            val mapped = when (state) {
+                WebRtcPeerConnectionState.New,
+                WebRtcPeerConnectionState.Connecting -> WebRtcConnectionStatus.Connecting
+                WebRtcPeerConnectionState.Connected -> {
+                    if (session.primaryChannel() != null) {
+                        WebRtcConnectionStatus.Connected
+                    } else {
+                        WebRtcConnectionStatus.Connecting
+                    }
+                }
+                WebRtcPeerConnectionState.Disconnected -> WebRtcConnectionStatus.Disconnected
+                WebRtcPeerConnectionState.Failed -> WebRtcConnectionStatus.Error
+                WebRtcPeerConnectionState.Closed -> WebRtcConnectionStatus.Disconnected
+            }
+            session.status = mapped
+            publishPeerSessionStates()
+            if (
+                state == WebRtcPeerConnectionState.Disconnected ||
+                state == WebRtcPeerConnectionState.Failed ||
+                state == WebRtcPeerConnectionState.Closed
+            ) {
+                LogKit.w("PeerConnection state: remote=${session.remoteId} state=$state")
+                if (!session.manualDisconnect && session.connectRequested) {
+                    scheduleReconnect(session, "PeerConnection $state")
+                }
+            }
+        }.launchIn(scope)
+    }
+
+    private fun startOfferIfNeeded(session: PeerSession) {
+        val config = currentConfig ?: return
+        if (session.started) return
+        if (!session.isOfferer) return
+        val pc = session.peerConnection ?: return
+        session.started = true
+        val generation = session.generation
+        val options = resolveChannelOptions(config)
+        val channel = pc.createDataChannel(
+            label = controlLabel,
+            ordered = options.ordered,
+            maxRetransmits = options.maxRetransmits
+        )
+        if (channel != null) {
+            attachDataChannel(session, channel, generation, ChannelOrigin.Local)
+        } else {
+            LogKit.w("Create control channel failed: remote=${session.remoteId}")
+        }
+        scope.launch {
+            runCatching {
+                val offer = pc.createOffer()
+                pc.setLocalDescription(offer)
+                sendSignaling(
+                    SignalingMessage(
+                        type = "offer",
+                        roomId = config.roomId,
+                        from = resolveLocalDevice(config),
+                        to = session.peer.asTargetDevice(),
+                        sdp = offer.sdp,
+                        ts = nowMs()
+                    )
+                )
+            }.onFailure { error ->
+                session.started = false
+                session.status = WebRtcConnectionStatus.Error
+                publishPeerSessionStates()
+                _lastError.value = error.message ?: "创建 offer 失败"
+                LogKit.w("创建 WebRTC offer 失败: remote=${session.remoteId} ${error.message}")
+            }
+        }
+    }
+
+    private fun attachDataChannel(
+        session: PeerSession,
+        channel: WebRtcDataChannel,
+        generation: Int,
+        origin: ChannelOrigin
+    ) {
+        val channelLabel = channel.label
+        val role = resolveChannelRole(channelLabel)
+        val streamInfo = if (role == ChannelRole.Stream) parseStreamLabel(channelLabel) else null
+        when (role) {
+            ChannelRole.Control -> {
+                if (session.controlChannel != null && session.controlChannel != channel) {
+                    LogKit.w("Duplicate control channel ignored: remote=${session.remoteId} label=$channelLabel")
+                    runCatching { channel.close() }
+                    return
+                }
+                session.controlChannel = channel
+            }
+            ChannelRole.Legacy -> {
+                session.legacyChannel = channel
+            }
+            ChannelRole.Stream -> {
+                if (origin == ChannelOrigin.Remote && streamInfo != null) {
+                    session.inboundStreamChannels.getOrPut(streamInfo.transferId) { mutableListOf() }.add(channel)
+                }
+            }
+        }
+        session.activeChannels.add(channel)
+        LogKit.i(
+            "DataChannel attached: remote=${session.remoteId} label=$channelLabel role=$role origin=$origin state=${channel.state}"
+        )
+
+        suspend fun handleOpenEvent() {
+            if (generation != session.generation) return
+            if (role == ChannelRole.Control || (role == ChannelRole.Legacy && session.controlChannel == null)) {
+                session.reconnectAttempts = 0
+                session.status = WebRtcConnectionStatus.Connected
+                publishPeerSessionStates()
+                startKeepAlive(session, channel, generation)
+            }
+        }
+
+        channel.onOpen.onEach {
+            handleOpenEvent()
+        }.launchIn(scope)
+
+        if (channel.state == WebRtcDataChannelState.Open) {
+            scope.launch(Dispatchers.Default) {
+                handleOpenEvent()
+            }
+        }
+
+        channel.onClose.onEach {
+            if (generation != session.generation) return@onEach
+            session.activeChannels.remove(channel)
+            if (role == ChannelRole.Control && session.controlChannel == channel) {
+                session.controlChannel = null
+            }
+            if (role == ChannelRole.Legacy && session.legacyChannel == channel) {
+                session.legacyChannel = null
+            }
+            if (role == ChannelRole.Stream) {
+                handleStreamClosed(session, channelLabel)
+            }
+            LogKit.w(
+                "DataChannel closed: remote=${session.remoteId} label=$channelLabel role=$role buffered=${channel.bufferedAmount}"
+            )
+            if (role == ChannelRole.Control || (role == ChannelRole.Legacy && session.controlChannel == null)) {
+                stopKeepAlive(session)
+                session.status = WebRtcConnectionStatus.Disconnected
+                publishPeerSessionStates()
+                if (!session.manualDisconnect && session.connectRequested) {
+                    scheduleReconnect(session, "DataChannel closed")
+                }
+            }
+        }.launchIn(scope)
+
+        scope.launch(Dispatchers.Default) {
+            channel.onMessage.collect { data ->
+                if (generation != session.generation) return@collect
+                handleIncomingData(session, data, role, channelLabel, streamInfo)
+            }
+        }
+    }
+
+    private suspend fun handleIncomingData(
+        session: PeerSession,
+        payload: ByteArray,
+        role: ChannelRole,
+        label: String,
+        streamInfo: StreamLabelInfo?
+    ) {
+        if (payload.isEmpty()) return
+        when (payload[0]) {
+            frameKeepAlive -> return
+            frameMeta -> handleMetaFrame(session, payload)
+            frameChunk -> handleChunkFrame(session, payload, role, label, streamInfo)
+            frameTransport -> {
+                LogKit.d("Ignore transport frame: remote=${session.remoteId} label=$label role=$role")
+            }
+        }
+    }
+
+    private suspend fun handleMetaFrame(session: PeerSession, payload: ByteArray) {
+        val meta = runCatching {
+            json.decodeFromString(
+                FileMeta.serializer(),
+                payload.decodeToString(startIndex = 1, endIndex = payload.size)
+            )
+        }.getOrNull() ?: return
+
+        val state = session.receiveMutex.withLock {
+            if (session.receiveTransfers.containsKey(meta.id)) {
+                return@withLock null
+            }
+            val striped = meta.streams != null
+            val rangeTracker = if (striped) {
+                session.pendingStripedRanges.remove(meta.id)?.also { it.clampTo(meta.size) }
+                    ?: ReceivedByteRangeTracker().apply { clampTo(meta.size) }
+            } else {
+                null
+            }
+            val receivedBytes = if (striped) rangeTracker?.totalBytes ?: 0L else 0L
+            val tracker = SpeedTracker(::nowMs)
+            tracker.start(receivedBytes)
+            val newState = ReceiveTransferState(
+                progressId = buildWebRtcTransferProgressId(session.remoteId, meta.id),
+                rawTransferId = meta.id,
+                name = meta.name,
+                totalBytes = meta.size,
+                tracker = tracker,
+                striped = striped,
+                receivedRangeTracker = rangeTracker,
+                receivedBytes = receivedBytes,
+                lastProgressBytes = receivedBytes,
+                lastProgressAtMs = nowMs()
+            )
+            session.receiveTransfers[meta.id] = newState
+            if (!striped) {
+                session.receiveOrder.add(meta.id)
+            }
+            newState
+        } ?: return
+
+        val (receivedBytes, snapshot) = state.mutex.withLock {
+            state.receivedBytes to state.tracker.snapshot()
+        }
+        logTransferMeta(TransferDirection.Receive, meta, session, pendingBytes = receivedBytes)
+        updateTransfer(
+            TransferProgress(
+                id = state.progressId,
+                name = meta.name,
+                totalBytes = meta.size,
+                transferredBytes = receivedBytes,
+                speedBytesPerSec = snapshot.instantBytesPerSec,
+                direction = TransferDirection.Receive,
+                status = TransferStatus.InProgress,
+                averageSpeedBytesPerSec = snapshot.averageBytesPerSec,
+                elapsedMs = snapshot.elapsedMs,
+                peerId = session.remoteId,
+                peerName = session.peer.name
+            )
+        )
+        if (meta.size == 0L || receivedBytes >= meta.size) {
+            markTransferCompleted(state.progressId, receivedBytes)
+            closeInboundStreams(session, meta.id)
+            session.receiveMutex.withLock {
+                session.receiveTransfers.remove(meta.id)
+                session.receiveOrder.remove(meta.id)
+            }
+        }
+    }
+
+    private suspend fun handleChunkFrame(
+        session: PeerSession,
+        payload: ByteArray,
+        role: ChannelRole,
+        label: String,
+        streamInfo: StreamLabelInfo?
+    ) {
+        if (role == ChannelRole.Stream && streamInfo != null) {
+            val decoded = WebRtcChunkCodec.decodeViewForKnownStream(
+                buffer = payload,
+                transferId = streamInfo.transferId,
+                transferIdBytes = streamInfo.transferIdBytes,
+                streamIndex = streamInfo.streamIndex,
+                startIndex = 1
+            )
+            if (decoded != null) {
+                handleStripedChunk(session, decoded)
+                return
+            }
+            LogKit.w("Striped chunk decode failed: remote=${session.remoteId} label=$label")
+            return
+        }
+
+        val decoded = WebRtcChunkCodec.decodeView(payload, startIndex = 1)
+        val knownTransfer = if (decoded != null) {
+            session.receiveMutex.withLock {
+                session.receiveTransfers.containsKey(decoded.transferId) ||
+                    session.pendingStripedRanges.containsKey(decoded.transferId)
+            }
+        } else {
+            false
+        }
+        if (decoded != null && knownTransfer) {
+            handleStripedChunk(session, decoded)
+            return
+        }
+        handleLegacyChunk(session, (payload.size - 1).coerceAtLeast(0))
+    }
+
+    private suspend fun handleStripedChunk(
+        session: PeerSession,
+        chunk: WebRtcChunkCodec.DecodedChunkView
+    ) {
+        val payloadSize = chunk.payloadSize.toLong()
+        if (payloadSize <= 0L) return
+        val state = session.receiveMutex.withLock { session.receiveTransfers[chunk.transferId] }
+        if (state == null) {
+            session.receiveMutex.withLock {
+                session.pendingStripedRanges.getOrPut(chunk.transferId) { ReceivedByteRangeTracker() }
+                    .add(chunk.offset, payloadSize)
+            }
+            return
+        }
+        val rangeTracker = state.receivedRangeTracker ?: return
+        val decision = state.mutex.withLock {
+            val added = rangeTracker.add(chunk.offset, payloadSize)
+            if (added <= 0L) {
+                return@withLock ReceiveProgressDecision(
+                    receivedBytes = state.receivedBytes,
+                    snapshot = state.tracker.snapshot(state.receivedBytes),
+                    addedBytes = 0L,
+                    shouldPublish = false
+                )
+            }
+            state.receivedBytes = rangeTracker.totalBytes.coerceAtMost(state.totalBytes)
+            val now = nowMs()
+            val shouldPublish =
+                state.receivedBytes >= state.totalBytes ||
+                    shouldRefreshTransferProgress(
+                        lastProgressBytes = state.lastProgressBytes,
+                        currentBytes = state.receivedBytes,
+                        lastProgressAtMs = state.lastProgressAtMs,
+                        now = now
+                    )
+            val snapshot = if (shouldPublish) {
+                state.lastProgressBytes = state.receivedBytes
+                state.lastProgressAtMs = now
+                state.tracker.update(state.receivedBytes)
+            } else {
+                state.tracker.snapshot(state.receivedBytes)
+            }
+            ReceiveProgressDecision(
+                receivedBytes = state.receivedBytes,
+                snapshot = snapshot,
+                addedBytes = added,
+                shouldPublish = shouldPublish
+            )
+        }
+        if (decision.addedBytes <= 0L) return
+        if (decision.shouldPublish) {
+            updateTransfer(
+                TransferProgress(
+                    id = state.progressId,
+                    name = state.name,
+                    totalBytes = state.totalBytes,
+                    transferredBytes = decision.receivedBytes,
+                    speedBytesPerSec = decision.snapshot.instantBytesPerSec,
+                    direction = TransferDirection.Receive,
+                    status = TransferStatus.InProgress,
+                    averageSpeedBytesPerSec = decision.snapshot.averageBytesPerSec,
+                    elapsedMs = decision.snapshot.elapsedMs,
+                    peerId = session.remoteId,
+                    peerName = session.peer.name
+                )
+            )
+        }
+        if (decision.receivedBytes >= state.totalBytes) {
+            markTransferCompleted(state.progressId, decision.receivedBytes)
+            closeInboundStreams(session, state.rawTransferId)
+            session.receiveMutex.withLock {
+                session.receiveTransfers.remove(state.rawTransferId)
+                session.receiveOrder.remove(state.rawTransferId)
+            }
+        }
+    }
+
+    private suspend fun handleLegacyChunk(session: PeerSession, bodySize: Int) {
+        if (bodySize <= 0) return
+        val currentId = session.receiveMutex.withLock { session.receiveOrder.firstOrNull() } ?: return
+        val state = session.receiveMutex.withLock { session.receiveTransfers[currentId] } ?: return
+        val decision = state.mutex.withLock {
+            state.receivedBytes += bodySize
+            val now = nowMs()
+            val shouldPublish =
+                state.receivedBytes >= state.totalBytes ||
+                    shouldRefreshTransferProgress(
+                        lastProgressBytes = state.lastProgressBytes,
+                        currentBytes = state.receivedBytes,
+                        lastProgressAtMs = state.lastProgressAtMs,
+                        now = now
+                    )
+            val snapshot = if (shouldPublish) {
+                state.lastProgressBytes = state.receivedBytes
+                state.lastProgressAtMs = now
+                state.tracker.update(state.receivedBytes)
+            } else {
+                state.tracker.snapshot(state.receivedBytes)
+            }
+            ReceiveProgressDecision(
+                receivedBytes = state.receivedBytes,
+                snapshot = snapshot,
+                addedBytes = bodySize.toLong(),
+                shouldPublish = shouldPublish
+            )
+        }
+        if (decision.shouldPublish) {
+            updateTransfer(
+                TransferProgress(
+                    id = state.progressId,
+                    name = state.name,
+                    totalBytes = state.totalBytes,
+                    transferredBytes = decision.receivedBytes,
+                    speedBytesPerSec = decision.snapshot.instantBytesPerSec,
+                    direction = TransferDirection.Receive,
+                    status = TransferStatus.InProgress,
+                    averageSpeedBytesPerSec = decision.snapshot.averageBytesPerSec,
+                    elapsedMs = decision.snapshot.elapsedMs,
+                    peerId = session.remoteId,
+                    peerName = session.peer.name
+                )
+            )
+        }
+        if (decision.receivedBytes >= state.totalBytes) {
+            markTransferCompleted(state.progressId, decision.receivedBytes)
+            session.receiveMutex.withLock {
+                session.receiveTransfers.remove(state.rawTransferId)
+                if (session.receiveOrder.isNotEmpty()) {
+                    session.receiveOrder.removeFirst()
+                }
+            }
+        }
+    }
+
+    private suspend fun handleStreamClosed(session: PeerSession, label: String) {
+        val info = parseStreamLabel(label) ?: return
+        session.receiveMutex.withLock {
+            session.inboundStreamChannels[info.transferId]?.let { list ->
+                list.removeAll { it.label == label }
+                if (list.isEmpty()) {
+                    session.inboundStreamChannels.remove(info.transferId)
+                }
+            }
+        }
+        val state = session.receiveMutex.withLock { session.receiveTransfers[info.transferId] } ?: return
+        val incomplete = state.mutex.withLock { state.receivedBytes < state.totalBytes }
+        if (incomplete) {
+            markTransferFailed(state.progressId, "数据通道已关闭")
+            session.receiveMutex.withLock {
+                session.receiveTransfers.remove(info.transferId)
+                session.receiveOrder.remove(info.transferId)
+            }
+            closeInboundStreams(session, info.transferId)
+        }
+    }
+
+    private suspend fun closeInboundStreams(session: PeerSession, transferId: String) {
+        val channels = session.receiveMutex.withLock { session.inboundStreamChannels.remove(transferId) } ?: return
+        channels.forEach { channel ->
+            runCatching { channel.close() }
+        }
+    }
+
+    private fun startKeepAlive(session: PeerSession, channel: WebRtcDataChannel, generation: Int) {
+        stopKeepAlive(session)
+        session.keepAliveJob = scope.launch(Dispatchers.Default) {
+            val ping = byteArrayOf(frameKeepAlive)
+            while (generation == session.generation && channel.state == WebRtcDataChannelState.Open) {
+                channel.send(ping)
+                delay(keepAliveIntervalMs)
+            }
+        }
+    }
+
+    private fun stopKeepAlive(session: PeerSession) {
+        session.keepAliveJob?.cancel()
+        session.keepAliveJob = null
+    }
+
+    private fun scheduleReconnect(session: PeerSession, reason: String) {
+        if (session.manualDisconnect || !session.connectRequested) return
+        if (session.reconnectJob?.isActive == true) return
+        val attempt = session.reconnectAttempts + 1
+        val delayMs = (1000L shl session.reconnectAttempts.coerceAtMost(5)).coerceAtMost(30000L)
+        session.reconnectAttempts = attempt.coerceAtMost(10)
+        LogKit.w("Schedule WebRTC reconnect: remote=${session.remoteId} attempt=$attempt delay=${delayMs}ms reason=$reason")
+        session.reconnectJob = scope.launch {
+            delay(delayMs)
+            if (session.manualDisconnect || !session.connectRequested) return@launch
+            if (!isPeerAvailable(session.remoteId)) {
+                LogKit.w("Skip reconnect: remote=${session.remoteId} not available")
+                return@launch
+            }
+            LogKit.i("WebRTC reconnecting: remote=${session.remoteId} attempt=$attempt")
+            setupPeerConnection(session)
+            if (session.isOfferer) {
+                startOfferIfNeeded(session)
+            }
+        }
+    }
+
+    private fun closeSessionResources(session: PeerSession, reason: String) {
+        stopKeepAlive(session)
+        session.reconnectJob?.cancel()
+        session.reconnectJob = null
+        closeSessionPeerConnection(session)
+        clearSessionReceiveState(session, reason)
+    }
+
+    private fun closeSessionPeerConnection(session: PeerSession) {
+        val pc = session.peerConnection
+        val channels = session.activeChannels.toList()
+        session.peerConnection = null
+        session.controlChannel = null
+        session.legacyChannel = null
+        session.activeChannels.clear()
+        session.started = false
+        channels.forEach { channel ->
+            runCatching { channel.close() }
+        }
+        pc?.close()
+    }
+
+    private fun clearSessionReceiveState(session: PeerSession, reason: String) {
+        val inProgressIds = session.receiveTransfers.values.map { it.progressId }
+        inProgressIds.forEach { progressId ->
+            markTransferFailed(progressId, reason)
+        }
+        val pendingChannels = session.inboundStreamChannels.values.flatten()
+        pendingChannels.forEach { channel ->
+            runCatching { channel.close() }
+        }
+        session.inboundStreamChannels.clear()
+        session.receiveTransfers.clear()
+        session.pendingStripedRanges.clear()
+        session.receiveOrder.clear()
+    }
+
+    private fun failActiveTransfersForPeer(peerId: String, reason: String) {
+        val active = buildMap {
+            latestTransfers.values.forEach { progress ->
+                if (progress.peerId == peerId) {
+                    put(progress.id, progress)
+                }
+            }
+            _transfers.value.values.forEach { progress ->
+                if (progress.peerId == peerId) {
+                    put(progress.id, progress)
+                }
+            }
+        }
+        active.values
+            .filter { it.status == TransferStatus.InProgress }
+            .forEach { progress ->
+                markTransferFailed(progress.id, reason)
+            }
+    }
+
+    private fun resolveActiveTransferSession(): PeerSession? {
+        val preferred = currentConfig?.remoteDeviceId
+        val selected = chooseTransferTargetPeerId(
+            selectedPeerId = _selectedTransferPeerId.value,
+            preferredPeerId = preferred,
+            connectedPeerIds = peerSessions.values.filter { it.isConnected() }.mapTo(mutableSetOf()) { it.remoteId },
+            availablePeerIds = _availablePeers.value.mapTo(mutableSetOf()) { it.id }
+        )
+        if (selected != _selectedTransferPeerId.value) {
+            _selectedTransferPeerId.value = selected
+            publishPeerSessionStates()
+        }
+        return selected?.let { peerSessions[it] }?.takeIf { it.isConnected() }
+    }
+
+    private suspend fun sendFile(session: PeerSession, file: FileSimpleInfo) {
+        if (file.isDirectory) {
+            updateTransfer(
+                TransferProgress(
+                    id = buildWebRtcTransferProgressId(session.remoteId, "${file.path}-${nowMs()}"),
+                    name = file.name,
+                    totalBytes = 0L,
+                    transferredBytes = 0L,
+                    speedBytesPerSec = 0L,
+                    direction = TransferDirection.Send,
+                    status = TransferStatus.Failed,
+                    errorMessage = "暂不支持目录发送",
+                    peerId = session.remoteId,
+                    peerName = session.peer.name
+                ),
+                force = true
+            )
+            return
+        }
+
+        val channel = session.primaryChannel() ?: run {
+            _lastError.value = "目标设备数据通道未打开"
+            return
+        }
+        val rawTransferId = 12.randomString(includeSpecial = false)
+        val progressId = buildWebRtcTransferProgressId(session.remoteId, rawTransferId)
+        val tracker = SpeedTracker(::nowMs)
+        val chunkSize = resolveChunkSize()
+
+        updateTransfer(
+            TransferProgress(
+                id = progressId,
+                name = file.name,
+                totalBytes = file.size,
+                transferredBytes = 0L,
+                speedBytesPerSec = 0L,
+                direction = TransferDirection.Send,
+                status = TransferStatus.InProgress,
+                peerId = session.remoteId,
+                peerName = session.peer.name
+            )
+        )
+
+        val meta = FileMeta(
+            id = rawTransferId,
+            name = file.name,
+            size = file.size,
+            mime = file.mineType,
+            chunkSize = chunkSize
+        )
+        val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
+        if (!sendFrameWithBackpressure(channel, wrapFrame(frameMeta, metaPayload))) {
+            markTransferFailed(progressId, "发送文件信息失败")
+            return
+        }
+        logTransferMeta(TransferDirection.Send, meta, session)
+
+        if (file.size == 0L) {
+            markTransferCompleted(progressId, 0L)
+            return
+        }
+
+        tracker.start()
+        var sentBytes = 0L
+        try {
+            FileUtils.readFileChunks(file.path, chunkSize.toLong()).collect { result ->
+                if (result.isFailure) {
+                    throw IllegalStateException("读取文件失败")
+                }
+                val (_, data) = result.getOrNull() ?: return@collect
+                val frame = wrapFrame(frameChunk, data)
+                if (!sendFrameWithBackpressure(channel, frame)) {
+                    throw IllegalStateException("数据通道已关闭")
+                }
+                sentBytes += data.size
+                val snapshot = tracker.update(sentBytes)
+                updateTransfer(
+                    TransferProgress(
+                        id = progressId,
+                        name = file.name,
+                        totalBytes = file.size,
+                        transferredBytes = sentBytes,
+                        speedBytesPerSec = snapshot.instantBytesPerSec,
+                        direction = TransferDirection.Send,
+                        status = TransferStatus.InProgress,
+                        averageSpeedBytesPerSec = snapshot.averageBytesPerSec,
+                        elapsedMs = snapshot.elapsedMs,
+                        peerId = session.remoteId,
+                        peerName = session.peer.name
+                    )
+                )
+            }
+            markTransferCompleted(progressId, sentBytes)
+        } catch (error: Throwable) {
+            if (_transfers.value[progressId]?.status != TransferStatus.Failed) {
+                markTransferFailed(progressId, error.message ?: "发送失败")
+            }
+        }
+    }
+
+    private suspend fun sendRandomPayload(session: PeerSession, sizeBytes: Long) {
+        val channel = session.primaryChannel() ?: run {
+            _lastError.value = "目标设备数据通道未打开"
+            return
+        }
+        val rawTransferId = 12.randomString(includeSpecial = false)
+        val progressId = buildWebRtcTransferProgressId(session.remoteId, rawTransferId)
+        val tracker = SpeedTracker(::nowMs)
+        val chunkSize = resolveChunkSize()
+        val displaySize = sizeBytes.formatFileSize()
+        val random = Random.Default
+        val buffer = ByteArray(chunkSize)
+
+        updateTransfer(
+            TransferProgress(
+                id = progressId,
+                name = "随机数据 $displaySize",
+                totalBytes = sizeBytes,
+                transferredBytes = 0L,
+                speedBytesPerSec = 0L,
+                direction = TransferDirection.Send,
+                status = TransferStatus.InProgress,
+                peerId = session.remoteId,
+                peerName = session.peer.name
+            )
+        )
+
+        val meta = FileMeta(
+            id = rawTransferId,
+            name = "random-$displaySize",
+            size = sizeBytes,
+            mime = "application/octet-stream",
+            chunkSize = chunkSize
+        )
+        val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
+        if (!sendFrameWithBackpressure(channel, wrapFrame(frameMeta, metaPayload))) {
+            markTransferFailed(progressId, "发送文件信息失败")
+            return
+        }
+        logTransferMeta(TransferDirection.Send, meta, session)
+
+        tracker.start()
+        var sentBytes = 0L
+        try {
+            while (sentBytes < sizeBytes) {
+                val remaining = sizeBytes - sentBytes
+                val chunkBytes = min(chunkSize.toLong(), remaining).toInt()
+                val payload = if (chunkBytes == buffer.size) {
+                    random.nextBytes(buffer)
+                    buffer
+                } else {
+                    val tail = ByteArray(chunkBytes)
+                    random.nextBytes(tail)
+                    tail
+                }
+                if (!sendFrameWithBackpressure(channel, wrapFrame(frameChunk, payload))) {
+                    throw IllegalStateException("数据通道已关闭")
+                }
+                sentBytes += chunkBytes
+                val snapshot = tracker.update(sentBytes)
+                updateTransfer(
+                    TransferProgress(
+                        id = progressId,
+                        name = "随机数据 $displaySize",
+                        totalBytes = sizeBytes,
+                        transferredBytes = sentBytes,
+                        speedBytesPerSec = snapshot.instantBytesPerSec,
+                        direction = TransferDirection.Send,
+                        status = TransferStatus.InProgress,
+                        averageSpeedBytesPerSec = snapshot.averageBytesPerSec,
+                        elapsedMs = snapshot.elapsedMs,
+                        peerId = session.remoteId,
+                        peerName = session.peer.name
+                    )
+                )
+            }
+            markTransferCompleted(progressId, sentBytes)
+        } catch (error: Throwable) {
+            if (_transfers.value[progressId]?.status != TransferStatus.Failed) {
+                markTransferFailed(progressId, error.message ?: "发送失败")
+            }
+        }
+    }
+
+    private suspend fun sendFrameWithBackpressure(channel: WebRtcDataChannel, frame: ByteArray): Boolean {
+        while (channel.state == WebRtcDataChannelState.Open) {
+            val buffered = channel.bufferedAmount
+            if (buffered + frame.size < bufferedAmountLimitBytes) {
+                return channel.send(frame)
+            }
+            delay(bufferedAmountDelayMs)
+        }
+        return false
+    }
+
+    private fun resolveChunkSize(): Int {
+        return if (currentConfig?.unreliableMode == true) unreliableChunkSize else reliableChunkSize
+    }
+
+    private data class ChannelOptions(
+        val ordered: Boolean,
+        val maxRetransmits: Int?
+    )
+
+    private fun resolveChannelOptions(config: WebRtcTestConfig): ChannelOptions {
+        return if (config.unreliableMode) {
+            ChannelOptions(ordered = true, maxRetransmits = 0)
+        } else {
+            ChannelOptions(ordered = true, maxRetransmits = null)
+        }
+    }
+
+    private suspend fun sendSignaling(message: SignalingMessage) {
+        runCatching {
+            signalingClient?.send(message)
+        }.onFailure { error ->
+            LogKit.w("发送信令失败: type=${message.type} to=${message.to?.id} ${error.message}")
+        }
+    }
+
+    private fun maybeAutoConnectPreferredPeer() {
+        val preferred = currentConfig?.remoteDeviceId?.takeIf { it.isNotBlank() } ?: return
+        if (isPeerAvailable(preferred)) {
+            connectPeer(preferred)
+        }
+    }
+
+    private fun isPeerAvailable(remoteId: String): Boolean {
+        return _availablePeers.value.any { it.id == remoteId }
+    }
+
+    private fun publishPeerSessionStates() {
+        val peersById = linkedMapOf<String, SignalingDevice>()
+        _availablePeers.value.forEach { peer ->
+            peersById[peer.id] = peer
+        }
+        peerSessions.values.forEach { session ->
+            peersById[session.remoteId] = mergeSignalingDevice(peersById[session.remoteId], session.peer)
+        }
+
+        val preferred = currentConfig?.remoteDeviceId
+        val normalizedTarget = chooseTransferTargetPeerId(
+            selectedPeerId = _selectedTransferPeerId.value,
+            preferredPeerId = preferred,
+            connectedPeerIds = peerSessions.values.filter { it.isConnected() }.mapTo(mutableSetOf()) { it.remoteId },
+            availablePeerIds = peersById.keys
+        )
+        if (normalizedTarget != _selectedTransferPeerId.value) {
+            _selectedTransferPeerId.value = normalizedTarget
+        }
+
+        _peerSessionStates.value = peersById.values
+            .sortedWith(compareBy<SignalingDevice> { it.name ?: it.id }.thenBy { it.id })
+            .map { peer ->
+                val session = peerSessions[peer.id]
+                WebRtcPeerSessionSummary(
+                    peer = peer,
+                    status = session?.status ?: WebRtcConnectionStatus.Idle,
+                    isOfferer = session?.isOfferer ?: (currentConfig?.localDeviceId?.let { it < peer.id } == true),
+                    isSelectedTarget = normalizedTarget == peer.id,
+                    isPreferredPeer = preferred == peer.id
+                )
+            }
+    }
+
+    private fun mergeSignalingDevice(current: SignalingDevice?, incoming: SignalingDevice): SignalingDevice {
+        if (current == null) return incoming
+        return SignalingDevice(
+            id = incoming.id.ifBlank { current.id },
+            name = incoming.name ?: current.name,
+            pathSeparator = incoming.pathSeparator ?: current.pathSeparator,
+            host = incoming.host ?: current.host,
+            port = incoming.port ?: current.port,
+            type = incoming.type ?: current.type,
+            connectType = incoming.connectType ?: current.connectType
+        )
+    }
+
+    private fun updatePeers(
+        localId: String,
+        peers: List<SignalingDevice>,
+        appendOnly: Boolean = false,
+        removeOnly: Boolean = false
+    ) {
+        val filtered = peers.filter { it.id.isNotBlank() && it.id != localId }
+        if (filtered.isEmpty()) {
+            if (!appendOnly && !removeOnly) {
+                _availablePeers.value = emptyList()
+                publishPeerSessionStates()
+            }
+            return
+        }
+
+        val current = _availablePeers.value.toMutableList()
+        when {
+            removeOnly -> {
+                filtered.forEach { peer -> current.removeAll { it.id == peer.id } }
+            }
+            appendOnly -> {
+                filtered.forEach { peer ->
+                    val index = current.indexOfFirst { it.id == peer.id }
+                    if (index >= 0) {
+                        current[index] = mergeSignalingDevice(current[index], peer)
+                    } else {
+                        current.add(peer)
+                    }
+                }
+            }
+            else -> {
+                current.clear()
+                filtered
+                    .groupBy { it.id }
+                    .values
+                    .map { peersForId ->
+                        peersForId.drop(1).fold(peersForId.first()) { merged, peer ->
+                            mergeSignalingDevice(merged, peer)
+                        }
+                    }
+                    .forEach(current::add)
+            }
+        }
+
+        _availablePeers.value = current
+        current.forEach { peer ->
+            peerSessions[peer.id]?.peer = mergeSignalingDevice(peerSessions[peer.id]?.peer, peer)
+        }
+        if (_suggestedRemoteId.value.isNullOrBlank()) {
+            _suggestedRemoteId.value = current.firstOrNull()?.id
+        }
+        publishPeerSessionStates()
+    }
+
+    private fun updateTransfer(progress: TransferProgress, force: Boolean = false) {
+        latestTransfers[progress.id] = progress
+        val now = nowMs()
+        val lastPublishedBytes = publishedTransferBytes[progress.id] ?: Long.MIN_VALUE
+        val lastPublishedAt = publishedTransferTimeMs[progress.id] ?: 0L
+        val bytesDelta = if (lastPublishedBytes == Long.MIN_VALUE) {
+            Long.MAX_VALUE
+        } else {
+            (progress.transferredBytes - lastPublishedBytes).coerceAtLeast(0L)
+        }
+        val shouldPublish =
+            force ||
+                progress.status != TransferStatus.InProgress ||
+                lastPublishedBytes == Long.MIN_VALUE ||
+                progress.transferredBytes >= progress.totalBytes ||
+                bytesDelta >= transferPublishStepBytes ||
+                now - lastPublishedAt >= transferPublishIntervalMs
+        if (shouldPublish) {
+            publishedTransferBytes[progress.id] = progress.transferredBytes
+            publishedTransferTimeMs[progress.id] = now
+            _transfers.update { current ->
+                current + (progress.id to progress)
+            }
+        }
+        logTransferProgress(progress)
+    }
+
+    private fun markTransferCompleted(id: String, bytes: Long) {
+        val current = latestTransfers[id] ?: _transfers.value[id] ?: return
+        val completed = current.copy(
+            transferredBytes = bytes,
+            speedBytesPerSec = current.speedBytesPerSec,
+            status = TransferStatus.Completed
+        )
+        updateTransfer(completed, force = true)
+        clearLoggedTransferProgress(completed)
+        val totalText = completed.totalBytes.formatFileSize()
+        val averageSpeed = completed.averageSpeedBytesPerSec.takeIf { it > 0L } ?: completed.speedBytesPerSec
+        LogKit.i(
+            "Transfer completed: id=${completed.id} peer=${completed.peerId} name=${completed.name} " +
+                "direction=${completed.direction} bytes=${completed.transferredBytes}/${completed.totalBytes}($totalText) " +
+                "instant=${completed.speedBytesPerSec.formatFileSize()}/s " +
+                "avg=${averageSpeed.formatFileSize()}/s elapsed=${formatElapsed(completed.elapsedMs)}"
+        )
+    }
+
+    private fun markTransferFailed(id: String, reason: String) {
+        val current = latestTransfers[id] ?: _transfers.value[id]
+        if (current != null) {
+            val failed = current.copy(
+                status = TransferStatus.Failed,
+                errorMessage = reason
+            )
+            updateTransfer(failed, force = true)
+            clearLoggedTransferProgress(failed)
+            LogKit.e(
+                "Transfer failed: id=${failed.id} peer=${failed.peerId} name=${failed.name} " +
+                    "direction=${failed.direction} bytes=${failed.transferredBytes}/${failed.totalBytes} " +
+                    "instant=${failed.speedBytesPerSec.formatFileSize()}/s " +
+                    "avg=${failed.averageSpeedBytesPerSec.formatFileSize()}/s " +
+                    "elapsed=${formatElapsed(failed.elapsedMs)} reason=$reason"
+            )
+        } else {
+            LogKit.e("Transfer failed: id=$id reason=$reason")
+        }
+        _lastError.value = reason
+    }
+
+    private fun logTransferMeta(
+        direction: TransferDirection,
+        meta: FileMeta,
+        session: PeerSession,
+        pendingBytes: Long = 0L
+    ) {
+        val mode = if (meta.streams != null) "striped" else "legacy"
+        val streams = meta.streams ?: 1
+        val chunkSize = meta.chunkSize?.toString() ?: "-"
+        val mime = meta.mime ?: "-"
+        val pendingSuffix = if (direction == TransferDirection.Receive) {
+            " pending=$pendingBytes"
+        } else {
+            ""
+        }
+        LogKit.i(
+            "Transfer ${directionLabel(direction)} meta: peer=${session.remoteId} name=${session.peer.name ?: "-"} " +
+                "id=${meta.id} file=${meta.name} size=${meta.size}(${meta.size.formatFileSize()}) " +
+                "mime=$mime streams=$streams chunk=$chunkSize mode=$mode$pendingSuffix"
+        )
+    }
+
+    private fun shouldRefreshTransferProgress(
+        lastProgressBytes: Long,
+        currentBytes: Long,
+        lastProgressAtMs: Long,
+        now: Long
+    ): Boolean {
+        if (currentBytes <= lastProgressBytes) return false
+        val bytesDelta = currentBytes - lastProgressBytes
+        return bytesDelta >= transferPublishStepBytes || now - lastProgressAtMs >= transferPublishIntervalMs
+    }
+
+    private fun logTransferProgress(progress: TransferProgress) {
+        if (progress.status != TransferStatus.InProgress) return
+        if (progress.transferredBytes <= 0L || progress.totalBytes <= 0L) return
+        val key = transferLogKey(progress)
+        val cappedBytes = progress.transferredBytes.coerceAtMost(progress.totalBytes)
+        val percent = ((cappedBytes * 100) / progress.totalBytes).toInt().coerceIn(0, 100)
+        val bucket = (percent / 10) * 10
+        val now = nowMs()
+        val lastBucket = loggedTransferProgress[key]
+        val lastLoggedAt = loggedTransferTimeMs[key] ?: 0L
+        val shouldLogBucket = lastBucket == null || bucket > lastBucket
+        val shouldLogInterval = now - lastLoggedAt >= transferLogIntervalMs
+        if (!shouldLogBucket && !shouldLogInterval) return
+        loggedTransferProgress[key] = maxOf(bucket, lastBucket ?: bucket)
+        loggedTransferTimeMs[key] = now
+        LogKit.d(
+            "Transfer progress: id=${progress.id} peer=${progress.peerId} name=${progress.name} " +
+                "direction=${progress.direction} bytes=${progress.transferredBytes}/${progress.totalBytes} " +
+                "percent=$percent instant=${progress.speedBytesPerSec.formatFileSize()}/s " +
+                "avg=${progress.averageSpeedBytesPerSec.formatFileSize()}/s elapsed=${formatElapsed(progress.elapsedMs)}"
+        )
+    }
+
+    private fun clearLoggedTransferProgress(progress: TransferProgress) {
+        val key = transferLogKey(progress)
+        loggedTransferProgress.remove(key)
+        loggedTransferTimeMs.remove(key)
+        latestTransfers.remove(progress.id)
+        publishedTransferBytes.remove(progress.id)
+        publishedTransferTimeMs.remove(progress.id)
+    }
+
+    private fun transferLogKey(progress: TransferProgress): String {
+        return "${progress.direction}:${progress.id}"
+    }
+
+    private fun formatElapsed(elapsedMs: Long): String {
+        val safeElapsedMs = elapsedMs.coerceAtLeast(0L)
+        return when {
+            safeElapsedMs < 1_000L -> "${safeElapsedMs}ms"
+            safeElapsedMs < 60_000L -> {
+                val seconds = safeElapsedMs / 1_000L
+                val tenths = (safeElapsedMs % 1_000L) / 100L
+                "${seconds}.${tenths}s"
+            }
+            else -> {
+                val minutes = safeElapsedMs / 60_000L
+                val seconds = (safeElapsedMs % 60_000L) / 1_000L
+                "${minutes}m${seconds}s"
+            }
+        }
+    }
+
+    private fun directionLabel(direction: TransferDirection): String {
+        return when (direction) {
+            TransferDirection.Send -> "send"
+            TransferDirection.Receive -> "recv"
+        }
+    }
+
+    private fun wrapFrame(type: Byte, payload: ByteArray): ByteArray {
+        val buffer = ByteArray(payload.size + 1)
+        buffer[0] = type
+        payload.copyInto(buffer, 1)
+        return buffer
+    }
+
+    private fun resolveChannelRole(label: String): ChannelRole {
+        return when {
+            label == controlLabel -> ChannelRole.Control
+            label == legacyLabel -> ChannelRole.Legacy
+            label.startsWith(streamLabelPrefix) -> ChannelRole.Stream
+            else -> ChannelRole.Stream
+        }
+    }
+
+    private fun parseStreamLabel(label: String): StreamLabelInfo? {
+        if (!label.startsWith(streamLabelPrefix)) return null
+        val parts = label.split(":")
+        if (parts.size < 3) return null
+        val transferId = parts[1]
+        val streamIndex = parts[2].toIntOrNull() ?: return null
+        return StreamLabelInfo(
+            transferId = transferId,
+            transferIdBytes = transferId.encodeToByteArray(),
+            streamIndex = streamIndex
+        )
+    }
+
+    private fun resolveLocalDevice(config: WebRtcTestConfig): SignalingDevice {
+        val device = runCatching { getSocketDevice() }.getOrNull()
+        return device?.toSignalingDevice(overriddenId = config.localDeviceId)
+            ?: SignalingDevice(id = config.localDeviceId)
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
+}
