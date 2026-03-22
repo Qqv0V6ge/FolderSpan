@@ -20,3 +20,8 @@
 - openspec/changes/add-local-device-network-sync / 设计（同步执行、本机中转与同端点嵌套保护）：openspec/changes/add-local-device-network-sync/design.md
 - openspec/changes/add-local-device-network-sync / 任务清单（同步能力实现与验证）：openspec/changes/add-local-device-network-sync/tasks.md
 - openspec/changes/add-local-device-network-sync/specs/manage-sync-tasks / 规范增量（同步范围、Network->Network 与本机中转）：openspec/changes/add-local-device-network-sync/specs/manage-sync-tasks/spec.md
+- openspec/changes/add-webrtc-data-channel-test / 提案（扩展 WebRTC 测试为多 peer 会话）：openspec/changes/add-webrtc-data-channel-test/proposal.md
+- openspec/changes/add-webrtc-data-channel-test / 设计（单房间信令与多 PeerSession 管理）：openspec/changes/add-webrtc-data-channel-test/design.md
+- openspec/changes/add-webrtc-data-channel-test / 任务清单（多会话连接、目标选择与验证）：openspec/changes/add-webrtc-data-channel-test/tasks.md
+- openspec/changes/add-webrtc-data-channel-test/specs/view-webrtc-test-settings / 规范增量（WebRTC 测试页多 peer 控制）：openspec/changes/add-webrtc-data-channel-test/specs/view-webrtc-test-settings/spec.md
+- openspec/changes/add-webrtc-data-channel-test/specs/webrtc-data-channel-file-transfer / 规范增量（多 peer 数据通道会话与定向传输）：openspec/changes/add-webrtc-data-channel-test/specs/webrtc-data-channel-file-transfer/spec.md
