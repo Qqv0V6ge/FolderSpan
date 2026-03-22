@@ -2,12 +2,15 @@ package app.filemanager.ui.screen.main
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -19,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +34,9 @@ import app.filemanager.ui.components.combinedClickableWithContextClick
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.main.pluginwebview.DEBUG_WIDGET_TITLE
+import app.filemanager.ui.screen.main.pluginwebview.PluginBridgeCapability
+import app.filemanager.ui.screen.main.pluginwebview.parsePluginBridgeCapabilityPermission
+import app.filemanager.ui.state.main.PluginPermissionPromptEntry
 import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
 import app.filemanager.ui.screen.sync.SyncManageScreen
@@ -56,6 +63,7 @@ internal class ToolboxScreen : Screen {
         val settingsState = koinInject<SettingsState>()
         val plugins by pluginState.plugins.collectAsState()
         val debugWidgetEnabled by settingsState.debugWidgetEnabled.collectAsState()
+        val permissionPrompt by pluginState.permissionPrompt.collectAsState()
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         var showInstallDialog by rememberSaveable { mutableStateOf(false) }
@@ -129,17 +137,32 @@ internal class ToolboxScreen : Screen {
                 showMessage("插件已停用")
                 return
             }
-            navigator.push(
-                PluginWebViewScreen(
-                    title = plugin.name,
-                    pluginId = plugin.pluginId,
-                )
-            )
+            pluginState.buildLaunchInfo(plugin.pluginId)
+                .onSuccess { info ->
+                    pluginState.requestOptionalPermissions(
+                        context = info.sessionContext,
+                        permissions = info.sessionContext.optionalPermissions,
+                    )
+                    navigator.push(
+                        PluginWebViewScreen(
+                            title = info.title,
+                            url = info.url,
+                            sessionContext = info.sessionContext,
+                        )
+                    )
+                }
+                .onFailure { throwable ->
+                    showMessage(throwable.message ?: "打开插件失败")
+                }
         }
 
         suspend fun openDebugWidget() {
             pluginState.buildDebugWidgetLaunchInfo()
                 .onSuccess { info ->
+                    pluginState.requestOptionalPermissions(
+                        context = info.sessionContext,
+                        permissions = info.sessionContext.optionalPermissions,
+                    )
                     navigator.push(
                         PluginWebViewScreen(
                             title = info.title,
@@ -259,6 +282,274 @@ internal class ToolboxScreen : Screen {
                 onDismiss = { showInstallDialog = false },
             )
         }
+
+        val permissionSelections = remember(permissionPrompt?.key) {
+            mutableStateMapOf<String, Boolean>().apply {
+                permissionPrompt?.permissions?.forEach { permission ->
+                    this[permission] = false
+                }
+            }
+        }
+
+        if (permissionPrompt != null) {
+            PluginPermissionsDialog(
+                title = "插件权限请求",
+                headline = "${permissionPrompt?.pluginName} 想在打开前获取以下能力：",
+                helperText = "左侧图标表示能力类型，右侧勾选表示本次允许授予；未勾选的能力会在当前会话中保持拒绝。",
+                permissions = permissionPrompt?.permissions.orEmpty(),
+                items = permissionPrompt?.items.orEmpty(),
+                selectionState = permissionSelections,
+                confirmText = "确认",
+                dismissText = "取消",
+                onDismiss = {
+                    scope.launch {
+                        pluginState.respondToPermissionPrompt(emptyList())
+                    }
+                },
+                onConfirm = { selectedPermissions ->
+                    scope.launch {
+                        pluginState.respondToPermissionPrompt(selectedPermissions)
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PluginPermissionsDialog(
+    title: String,
+    headline: String,
+    helperText: String,
+    permissions: List<String>,
+    items: List<PluginPermissionPromptEntry>,
+    selectionState: MutableMap<String, Boolean>,
+    confirmText: String,
+    dismissText: String,
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit,
+) {
+    val sortedPromptItems = remember(items) {
+        items.sortedBy { item -> permissionPromptRiskOrder(item.permission) }
+    }
+    val selectedCount = permissions.count { permission -> selectionState[permission] == true }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(headline)
+                Text(
+                    text = helperText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "已选择 $selectedCount/${permissions.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = {
+                            permissions.forEach { permission ->
+                                selectionState[permission] = true
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text("全部开启")
+                    }
+                    TextButton(
+                        onClick = {
+                            permissions.forEach { permission ->
+                                selectionState[permission] = false
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    ) {
+                        Text("全部关闭")
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    sortedPromptItems.forEachIndexed { index, item ->
+                        val checked = selectionState[item.permission] == true
+                        val visuals = permissionPromptVisuals(item.permission)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            ListItem(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = checked,
+                                        role = Role.Checkbox,
+                                        onValueChange = { enabled ->
+                                            selectionState[item.permission] = enabled
+                                        },
+                                    ),
+                                colors = ListItemDefaults.colors(
+                                    containerColor = visuals.containerColor,
+                                    headlineColor = visuals.contentColor,
+                                    leadingIconColor = visuals.iconColor,
+                                    supportingColor = visuals.supportingColor,
+                                    overlineColor = visuals.accentColor,
+                                ),
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = permissionPromptIcon(item.permission),
+                                        contentDescription = null,
+                                    )
+                                },
+                                overlineContent = {
+                                    permissionPromptRiskLabel(item.permission)?.let { riskLabel ->
+                                        Text(
+                                            text = riskLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                },
+                                headlineContent = {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = item.description,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                },
+                                trailingContent = {
+                                    Checkbox(
+                                        checked = checked,
+                                        onCheckedChange = null,
+                                        colors = CheckboxDefaults.colors(
+                                            checkedColor = visuals.switchCheckedThumbColor,
+                                            uncheckedColor = visuals.supportingColor,
+                                        ),
+                                    )
+                                },
+                            )
+                            if (index < sortedPromptItems.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 0.5.dp,
+                                    color = visuals.accentColor.copy(alpha = 0.35f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(permissions.filter { permission -> selectionState[permission] == true })
+                },
+            ) {
+                Text(confirmText)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(dismissText)
+            }
+        },
+    )
+}
+
+private data class PermissionPromptVisuals(
+    val containerColor: Color,
+    val contentColor: Color,
+    val supportingColor: Color,
+    val iconColor: Color,
+    val accentColor: Color,
+    val switchCheckedThumbColor: Color,
+    val switchCheckedTrackColor: Color,
+)
+
+@Composable
+private fun permissionPromptVisuals(permission: String): PermissionPromptVisuals {
+    val colorScheme = MaterialTheme.colorScheme
+    return when (permissionPromptRiskOrder(permission)) {
+        0,
+        1,
+        -> PermissionPromptVisuals(
+            containerColor = colorScheme.errorContainer.copy(alpha = 0.55f),
+            contentColor = colorScheme.onErrorContainer,
+            supportingColor = colorScheme.onErrorContainer.copy(alpha = 0.82f),
+            iconColor = colorScheme.onErrorContainer,
+            accentColor = colorScheme.error,
+            switchCheckedThumbColor = colorScheme.error,
+            switchCheckedTrackColor = colorScheme.error.copy(alpha = 0.45f),
+        )
+
+        2,
+        3,
+        -> PermissionPromptVisuals(
+            containerColor = colorScheme.secondaryContainer.copy(alpha = 0.5f),
+            contentColor = colorScheme.onSecondaryContainer,
+            supportingColor = colorScheme.onSecondaryContainer.copy(alpha = 0.82f),
+            iconColor = colorScheme.onSecondaryContainer,
+            accentColor = colorScheme.secondary,
+            switchCheckedThumbColor = colorScheme.secondary,
+            switchCheckedTrackColor = colorScheme.secondary.copy(alpha = 0.45f),
+        )
+
+        else -> PermissionPromptVisuals(
+            containerColor = colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            contentColor = colorScheme.onSurface,
+            supportingColor = colorScheme.onSurfaceVariant,
+            iconColor = colorScheme.onSurfaceVariant,
+            accentColor = colorScheme.primary,
+            switchCheckedThumbColor = colorScheme.primary,
+            switchCheckedTrackColor = colorScheme.primary.copy(alpha = 0.45f),
+        )
+    }
+}
+
+private fun permissionPromptRiskOrder(permission: String): Int {
+    return when (parsePluginBridgeCapabilityPermission(permission)) {
+        PluginBridgeCapability.File -> 0
+        PluginBridgeCapability.Path -> 1
+        PluginBridgeCapability.Network -> 2
+        PluginBridgeCapability.Preferences -> 3
+        PluginBridgeCapability.Device -> 4
+        PluginBridgeCapability.Theme -> 5
+        null -> 6
+    }
+}
+
+private fun permissionPromptRiskLabel(permission: String): String? {
+    return when (parsePluginBridgeCapabilityPermission(permission)) {
+        PluginBridgeCapability.File -> "高风险"
+        PluginBridgeCapability.Path -> "高风险"
+        PluginBridgeCapability.Network -> "高风险"
+        PluginBridgeCapability.Preferences -> "中风险"
+        else -> null
+    }
+}
+
+private fun permissionPromptIcon(permission: String): ImageVector {
+    return when (parsePluginBridgeCapabilityPermission(permission)) {
+        PluginBridgeCapability.Network -> Icons.Default.Language
+        PluginBridgeCapability.Device -> Icons.Default.Devices
+        PluginBridgeCapability.Path -> Icons.Default.Folder
+        PluginBridgeCapability.File -> Icons.Default.Description
+        PluginBridgeCapability.Theme -> Icons.Default.Palette
+        PluginBridgeCapability.Preferences -> Icons.Default.Tune
+        null -> Icons.Default.Info
     }
 }
 

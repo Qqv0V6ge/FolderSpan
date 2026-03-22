@@ -16,6 +16,7 @@ internal suspend fun handleFileUtilsRequest(
 ): PluginBridgeResponse =
     when (request.action) {
         "getFile" -> {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             val result = if (request.fileName.isNullOrBlank()) {
                 FileUtils.getFile(request.requirePath())
@@ -25,31 +26,38 @@ internal suspend fun handleFileUtilsRequest(
             result.asResponse(::fileSimpleInfoResponse)
         }
         "getFileInfo" -> resultOf {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             FileUtils.getFileInfo(request.requirePath()).asResponse(::fileInfoResponse)
         }
         "openFile" -> {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.file ?: request.requirePath())
             sideEffectResponse { FileUtils.openFile(request.file ?: request.requirePath()) }
         }
         "deleteFile" -> resultOf {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             FileUtils.deleteFile(request.requirePath()).asResponse(::booleanResponse)
         }
         "totalSpace" -> {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             longResponse(FileUtils.totalSpace(request.requirePath()))
         }
         "freeSpace" -> {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             longResponse(FileUtils.freeSpace(request.requirePath()))
         }
         "createFolder" -> resultOf {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             ensureLocalWriteQuota(sessionContext, request.requirePath(), 0L)
             FileUtils.createFolder(request.requirePath()).asResponse(::booleanResponse)
         }
         "rename" -> resultOf {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             FileUtils.rename(
                 path = request.requirePath(),
@@ -58,10 +66,12 @@ internal suspend fun handleFileUtilsRequest(
             ).asResponse(::booleanResponse)
         }
         "readFile" -> resultOf {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             FileUtils.readFile(request.requirePath()).asResponse(::bytesResponse)
         }
         "readFileRange" -> resultOf {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             FileUtils.readFileRange(
                 path = request.requirePath(),
@@ -70,6 +80,7 @@ internal suspend fun handleFileUtilsRequest(
             ).asResponse(::bytesResponse)
         }
         "readFileChunks" -> {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             val chunks = FileUtils.readFileChunks(
                 path = request.requirePath(),
@@ -89,6 +100,7 @@ internal suspend fun handleFileUtilsRequest(
             flowItemsResponse(chunks)
         }
         "writeBytes" -> resultOf {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             ensureLocalWriteQuota(
                 sessionContext = sessionContext,
@@ -103,15 +115,18 @@ internal suspend fun handleFileUtilsRequest(
             ).asResponse(::booleanResponse)
         }
         "createFile" -> resultOf {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             ensureLocalWriteQuota(sessionContext, request.requirePath(), 0L)
             FileUtils.createFile(request.requirePath()).asResponse(::booleanResponse)
         }
         "readFileLines" -> {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             stringListResponse(FileUtils.readFileLines(request.requirePath()))
         }
         "appendToFile" -> {
+            ensureFileCapability(sessionContext)
             ensureLocalFilePermission(sessionContext, request.requirePath())
             ensureLocalWriteQuota(
                 sessionContext = sessionContext,
@@ -123,20 +138,17 @@ internal suspend fun handleFileUtilsRequest(
         else -> errorResponse("不支持的 FileUtils 方法: ${request.action}")
     }
 
+private suspend fun ensureFileCapability(sessionContext: PluginWebViewSessionContext?) {
+    ensureBridgeCapability(sessionContext, PluginBridgeCapability.File, PluginFileBridgeState.pluginState)
+}
+
 private suspend fun ensureLocalFilePermission(
     sessionContext: PluginWebViewSessionContext?,
     path: String,
 ) {
     if (sessionContext == null) return
     if (sessionContext.isLocalPathAllowed(path)) return
-
-    val optionalPermission = sessionContext.findOptionalLocalPermission(path)
-    if (optionalPermission != null) {
-        val granted = PluginFileBridgeState.pluginState.requestOptionalPermission(sessionContext, optionalPermission)
-        if (granted) return
-    }
-
-    throw IllegalStateException("未授予访问文件权限: $path")
+    throw IllegalStateException("未授予访问文件范围权限: $path")
 }
 
 private suspend fun ensureLocalWriteQuota(

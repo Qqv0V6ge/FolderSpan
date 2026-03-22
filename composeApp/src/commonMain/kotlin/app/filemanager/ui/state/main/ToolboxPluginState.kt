@@ -30,13 +30,15 @@ private val toolboxPluginJson = Json {
     ignoreUnknownKeys = true
 }
 
+private const val DEBUG_WIDGET_PERMISSION_STATE_FILE_NAME = "optional-permissions.json"
+
 class ToolboxPluginState : KoinComponent {
     private val database by inject<FileManagerDatabase>()
     private val settingsState by inject<SettingsState>()
     private val mainScope = MainScope()
     private val promptMutex = Mutex()
     private val promptQueue = ArrayDeque<PluginPermissionPrompt>()
-    private val promptDeferreds = linkedMapOf<String, CompletableDeferred<Boolean>>()
+    private val promptDeferreds = linkedMapOf<String, CompletableDeferred<Set<String>>>()
 
     private val _plugins = MutableStateFlow<List<ToolboxPlugin>>(emptyList())
     val plugins: StateFlow<List<ToolboxPlugin>> = _plugins.asStateFlow()
@@ -61,10 +63,12 @@ class ToolboxPluginState : KoinComponent {
                     "开发者模式清单校验通过: manifest=${remoteManifestInfo.manifestUrl} " +
                         "entry=${remoteManifestInfo.manifest.entry} url=${remoteManifestInfo.entryUrl}"
                 )
+                val sessionContext = buildDebugWidgetSessionContext(remoteManifestInfo)
+                hydrateDebugWidgetOptionalPermissions(sessionContext)
                 ToolboxPluginLaunchInfo(
                     title = remoteManifestInfo.manifest.name,
                     url = remoteManifestInfo.entryUrl,
-                    sessionContext = buildDebugWidgetSessionContext(remoteManifestInfo),
+                    sessionContext = sessionContext,
                 )
             }
         }
@@ -102,7 +106,15 @@ class ToolboxPluginState : KoinComponent {
                 "插件安装解析完成: pluginId=${archiveInfo.manifest.id} " + "manifest=${archiveInfo.manifestArchivePath} entry=${archiveInfo.manifest.entry} " + "target=$pluginPath"
             )
             val preservedGrantedPermissions = existing?.grantedOptionalPermissions()
-                ?.filter { permission -> permission in archiveInfo.manifest.optionalPermissions }.orEmpty()
+                ?.filter { permission ->
+                    parsePluginBridgeCapabilityPermission(permission) != null &&
+                        permission in archiveInfo.manifest.optionalPermissions
+                }.orEmpty()
+            val preservedReviewedPermissions = existing?.reviewedOptionalPermissions()
+                ?.filter { permission ->
+                    parsePluginBridgeCapabilityPermission(permission) != null &&
+                        permission in archiveInfo.manifest.optionalPermissions
+                }.orEmpty()
             val preservedInstalledAt = existing?.installedAt ?: nowEpochMillis()
             val preservedEnabled = existing?.enabled ?: true
 
@@ -140,6 +152,9 @@ class ToolboxPluginState : KoinComponent {
                     pluginPath = pluginPath,
                     enabled = preservedEnabled,
                     grantedOptionalPermissionsJson = encodeGrantedOptionalPermissions(preservedGrantedPermissions),
+                    reviewedOptionalPermissionsJson = encodeGrantedOptionalPermissions(
+                        (preservedReviewedPermissions + preservedGrantedPermissions).distinct()
+                    ),
                     installedAt = preservedInstalledAt,
                     updatedAt = nowEpochMillis(),
                 ).awaitDatabaseReady()
@@ -283,19 +298,41 @@ class ToolboxPluginState : KoinComponent {
         permission: String,
     ): Boolean {
         if (permission in context.grantedOptionalPermissions) return true
+        return requestOptionalPermissions(context, listOf(permission)).contains(permission)
+    }
 
-        val key = promptKey(context.pluginId, permission)
+    internal suspend fun requestOptionalPermissions(
+        context: PluginWebViewSessionContext,
+        permissions: List<String>,
+    ): Set<String> {
+        val requestedPermissions = permissions
+            .map { permission -> permission.trim() }
+            .filter { permission -> permission.isNotEmpty() }
+            .distinct()
+        if (requestedPermissions.isEmpty()) return emptySet()
+
+        val alreadyGrantedPermissions = requestedPermissions
+            .filter { permission -> permission in context.grantedOptionalPermissions }
+            .toSet()
+        val pendingPermissions = requestedPermissions
+            .filter { permission -> !context.isOptionalPermissionReviewed(permission) }
+
+        if (pendingPermissions.isEmpty()) return alreadyGrantedPermissions
+
+        val key = promptKey(context.pluginId, pendingPermissions)
         val deferred = promptMutex.withLock {
             promptDeferreds[key]?.let { return@withLock it }
 
-            val created = CompletableDeferred<Boolean>()
+            val created = CompletableDeferred<Set<String>>()
             promptDeferreds[key] = created
             val prompt = PluginPermissionPrompt(
                 key = key,
                 pluginId = context.pluginId,
                 pluginName = context.pluginName,
-                permission = permission,
-                description = parsePluginPermissionRule(permission)?.describe() ?: permission,
+                permissions = pendingPermissions,
+                items = pendingPermissions.map { permission ->
+                    buildPluginPermissionPromptEntry(permission)
+                },
             )
             if (_permissionPrompt.value == null) {
                 _permissionPrompt.value = prompt
@@ -305,27 +342,50 @@ class ToolboxPluginState : KoinComponent {
             created
         }
 
-        val approved = deferred.await()
-        if (approved) {
-            context.grantedOptionalPermissions.add(permission)
-            LogKit.i("插件可选权限已授予: pluginId=${context.pluginId} permission=$permission")
-        } else {
-            LogKit.w("插件可选权限被拒绝: pluginId=${context.pluginId} permission=$permission")
+        val grantedPendingPermissions = deferred.await()
+        val declinedPendingPermissions = pendingPermissions.toSet() - grantedPendingPermissions
+
+        if (grantedPendingPermissions.isNotEmpty()) {
+            context.grantedOptionalPermissions.addAll(grantedPendingPermissions)
+            LogKit.i(
+                "插件可选权限已授予: pluginId=${context.pluginId} permissions=${grantedPendingPermissions.joinToString()}"
+            )
         }
-        return approved
+        context.reviewedOptionalPermissions.addAll(pendingPermissions)
+        if (declinedPendingPermissions.isNotEmpty()) {
+            LogKit.w("插件可选权限未授予: pluginId=${context.pluginId} permissions=${declinedPendingPermissions.joinToString()}")
+        }
+        return alreadyGrantedPermissions + grantedPendingPermissions
     }
 
-    suspend fun respondToPermissionPrompt(approved: Boolean) {
+    suspend fun respondToPermissionPrompt(approvedPermissions: List<String>) {
         val currentPrompt = _permissionPrompt.value ?: return
-        if (approved) {
-            grantOptionalPermission(
+        val grantedPermissions = approvedPermissions
+            .map { permission -> permission.trim() }
+            .filter { permission -> permission in currentPrompt.permissions }
+            .distinct()
+        if (grantedPermissions.isNotEmpty()) {
+            grantedPermissions.forEach { permission ->
+                grantOptionalPermission(
+                    pluginId = currentPrompt.pluginId,
+                    permission = permission,
+                )
+            }
+        }
+        if (currentPrompt.pluginId == DEBUG_WIDGET_PLUGIN_ID) {
+            persistDebugWidgetOptionalPermissionState(
+                reviewedPermissions = currentPrompt.permissions,
+                grantedPermissions = grantedPermissions,
+            )
+        } else {
+            markOptionalPermissionsReviewed(
                 pluginId = currentPrompt.pluginId,
-                permission = currentPrompt.permission,
+                permissions = currentPrompt.permissions,
             )
         }
 
         promptMutex.withLock {
-            promptDeferreds.remove(currentPrompt.key)?.complete(approved)
+            promptDeferreds.remove(currentPrompt.key)?.complete(grantedPermissions.toSet())
             _permissionPrompt.value = if (promptQueue.isEmpty()) {
                 null
             } else {
@@ -340,13 +400,58 @@ class ToolboxPluginState : KoinComponent {
         permission: String,
     ) {
         withContext(Dispatchers.Default) {
+            if (pluginId == DEBUG_WIDGET_PLUGIN_ID) {
+                return@withContext
+            }
             val plugin = requirePlugin(pluginId)
             val nextPermissions = (plugin.grantedOptionalPermissions() + permission).distinct().sorted()
             database.toolboxPluginQueries.updateGrantedOptionalPermissions(
                 pluginId = pluginId,
                 grantedOptionalPermissionsJson = encodeGrantedOptionalPermissions(nextPermissions),
+                reviewedOptionalPermissionsJson = encodeGrantedOptionalPermissions(
+                    (plugin.reviewedOptionalPermissions() + permission).distinct()
+                ),
                 updatedAt = nowEpochMillis(),
             ).awaitDatabaseReady()
+        }
+    }
+
+    private suspend fun markOptionalPermissionsReviewed(
+        pluginId: String,
+        permissions: List<String>,
+    ) {
+        withContext(Dispatchers.Default) {
+            val plugin = requirePlugin(pluginId)
+            val nextReviewedPermissions = (plugin.reviewedOptionalPermissions() + permissions).distinct().sorted()
+            database.toolboxPluginQueries.updateGrantedOptionalPermissions(
+                pluginId = pluginId,
+                grantedOptionalPermissionsJson = plugin.grantedOptionalPermissionsJson,
+                reviewedOptionalPermissionsJson = encodeGrantedOptionalPermissions(nextReviewedPermissions),
+                updatedAt = nowEpochMillis(),
+            ).awaitDatabaseReady()
+        }
+    }
+
+    internal suspend fun updateOptionalPermissionsSelection(
+        pluginId: String,
+        grantedPermissions: List<String>,
+    ): Result<Unit> = withContext(Dispatchers.Default) {
+        runCatching {
+            val plugin = requirePlugin(pluginId)
+            val manifestInfo = readInstalledManifestInfo(plugin.pluginPath).getOrElse { throwable -> throw throwable }
+            val allowedOptionalPermissions = manifestInfo.manifest.optionalPermissions.distinct()
+            val nextGrantedPermissions = grantedPermissions
+                .map { permission -> permission.trim() }
+                .filter { permission -> permission in allowedOptionalPermissions }
+                .distinct()
+                .sorted()
+            database.toolboxPluginQueries.updateGrantedOptionalPermissions(
+                pluginId = pluginId,
+                grantedOptionalPermissionsJson = encodeGrantedOptionalPermissions(nextGrantedPermissions),
+                reviewedOptionalPermissionsJson = encodeGrantedOptionalPermissions(allowedOptionalPermissions.sorted()),
+                updatedAt = nowEpochMillis(),
+            ).awaitDatabaseReady()
+            loadAll()
         }
     }
 
@@ -367,6 +472,12 @@ internal data class DebugWidgetUrlUpdateResult(
     val clearedPreviousData: Boolean,
 )
 
+@Serializable
+private data class DebugWidgetOptionalPermissionState(
+    val granted: List<String> = emptyList(),
+    val reviewed: List<String> = emptyList(),
+)
+
 internal data class ToolboxPluginDetails(
     val plugin: ToolboxPlugin,
     val manifest: PluginWebViewManifest,
@@ -379,7 +490,13 @@ data class PluginPermissionPrompt(
     val key: String,
     val pluginId: String,
     val pluginName: String,
+    val permissions: List<String>,
+    val items: List<PluginPermissionPromptEntry>,
+)
+
+data class PluginPermissionPromptEntry(
     val permission: String,
+    val title: String,
     val description: String,
 )
 
@@ -512,13 +629,16 @@ private fun validatePluginManifest(manifest: PluginWebViewManifest) {
     normalizeRelativePluginResourcePath(manifest.entry)
 
     manifest.permissions.forEach { permission ->
-        require(parsePluginPermissionRule(permission) != null) { "存在非法 permissions 权限: $permission" }
+        require(
+            parsePluginBridgeCapabilityPermission(permission) != null ||
+                parsePluginLocalPermissionRule(permission) != null
+        ) { "存在非法 permissions 权限: $permission" }
     }
     manifest.hostPermissions.forEach { permission ->
-        require(parsePluginPermissionRule(permission) != null) { "存在非法 host_permissions 权限: $permission" }
+        require(parsePluginUrlPermissionRule(permission) != null) { "存在非法 host_permissions 权限: $permission" }
     }
     manifest.optionalPermissions.forEach { permission ->
-        require(parsePluginPermissionRule(permission) != null) { "存在非法 optional_permissions 权限: $permission" }
+        require(parsePluginBridgeCapabilityPermission(permission) != null) { "存在非法 optional_permissions 权限: $permission" }
     }
 }
 
@@ -558,10 +678,21 @@ private fun ToolboxPlugin.toSessionContext(
         pluginId = pluginId,
         pluginName = name,
         pluginPath = pluginPath,
-        mandatoryPermissions = manifest.permissions,
+        permissions = manifest.permissions,
         hostPermissions = manifest.hostPermissions,
         optionalPermissions = manifest.optionalPermissions,
-        grantedOptionalPermissions = grantedOptionalPermissions().toMutableSet(),
+        grantedOptionalPermissions = grantedOptionalPermissions()
+            .filter { permission ->
+                parsePluginBridgeCapabilityPermission(permission) != null &&
+                    permission in manifest.optionalPermissions
+            }
+            .toMutableSet(),
+        reviewedOptionalPermissions = reviewedOptionalPermissions()
+            .filter { permission ->
+                parsePluginBridgeCapabilityPermission(permission) != null &&
+                    permission in manifest.optionalPermissions
+            }
+            .toMutableSet(),
     )
 }
 
@@ -726,9 +857,63 @@ private fun ToolboxPlugin.grantedOptionalPermissions(): List<String> {
     }.getOrDefault(emptyList())
 }
 
+private fun ToolboxPlugin.reviewedOptionalPermissions(): List<String> {
+    return runCatching {
+        toolboxPluginJson.decodeFromString(ListSerializer(String.serializer()), reviewedOptionalPermissionsJson)
+    }.getOrDefault(emptyList())
+}
+
 private fun encodeGrantedOptionalPermissions(permissions: List<String>): String {
     return toolboxPluginJson.encodeToString(ListSerializer(String.serializer()), permissions.sorted())
 }
+
+private suspend fun hydrateDebugWidgetOptionalPermissions(
+    sessionContext: PluginWebViewSessionContext,
+) {
+    val state = readDebugWidgetOptionalPermissionState()
+    sessionContext.grantedOptionalPermissions.addAll(
+        state.granted.filter { permission -> permission in sessionContext.optionalPermissions }
+    )
+    sessionContext.reviewedOptionalPermissions.addAll(
+        state.reviewed.filter { permission -> permission in sessionContext.optionalPermissions }
+    )
+}
+
+private suspend fun persistDebugWidgetOptionalPermissionState(
+    reviewedPermissions: List<String>,
+    grantedPermissions: List<String>,
+) {
+    withContext(Dispatchers.Default) {
+        val currentState = readDebugWidgetOptionalPermissionState()
+        val nextState = DebugWidgetOptionalPermissionState(
+            granted = (currentState.granted + grantedPermissions).distinct().sorted(),
+            reviewed = (currentState.reviewed + reviewedPermissions).distinct().sorted(),
+        )
+        val debugWidgetPath = resolveDebugWidgetPluginPath()
+        PathUtils.createDirectoryIfNotExists(debugWidgetPath)
+        val statePath = buildPluginPath(debugWidgetPath, DEBUG_WIDGET_PERMISSION_STATE_FILE_NAME)
+        localVfs(statePath, async = true).writeString(
+            toolboxPluginJson.encodeToString(DebugWidgetOptionalPermissionState.serializer(), nextState),
+            charset = Charsets.UTF8,
+        )
+    }
+}
+
+private suspend fun readDebugWidgetOptionalPermissionState(): DebugWidgetOptionalPermissionState =
+    withContext(Dispatchers.Default) {
+        val debugWidgetPath = resolveDebugWidgetPluginPath()
+        val statePath = buildPluginPath(debugWidgetPath, DEBUG_WIDGET_PERMISSION_STATE_FILE_NAME)
+        if (!PathUtils.exists(statePath)) {
+            return@withContext DebugWidgetOptionalPermissionState()
+        }
+        runCatching {
+            val bytes = FileUtils.readFile(statePath).getOrElse { throwable -> throw throwable }
+            toolboxPluginJson.decodeFromString(
+                DebugWidgetOptionalPermissionState.serializer(),
+                bytes.decodeToString(),
+            )
+        }.getOrDefault(DebugWidgetOptionalPermissionState())
+    }
 
 private suspend fun ensureInstalledFileTreeSnapshot(
     pluginPath: String,
@@ -1015,7 +1200,24 @@ private fun currentFileSize(path: String): Long {
 
 private fun nowEpochMillis(): Long = Clock.System.now().toEpochMilliseconds()
 
-private fun promptKey(pluginId: String, permission: String): String = "$pluginId::$permission"
+private fun promptKey(pluginId: String, permissions: List<String>): String =
+    permissions.sorted().joinToString(prefix = "$pluginId::", separator = ",")
+
+internal fun buildPluginPermissionPromptEntry(permission: String): PluginPermissionPromptEntry {
+    val capability = parsePluginBridgeCapabilityPermission(permission)
+    if (capability != null) {
+        return PluginPermissionPromptEntry(
+            permission = capability.permissionId,
+            title = capability.title(),
+            description = capability.detailDescription(),
+        )
+    }
+    return PluginPermissionPromptEntry(
+        permission = permission,
+        title = permission,
+        description = describePluginPermission(permission),
+    )
+}
 
 private val WINDOWS_PATH_PREFIX = Regex("^[A-Za-z]:/")
 private const val PLUGIN_FILE_TREE_NAME = "file-tree.json"

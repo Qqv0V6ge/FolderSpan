@@ -50,9 +50,9 @@ class PluginDebugWidgetTest {
                   "name": "Debug Plugin",
                   "version": "1.0.0",
                   "entry": "index.html",
-                  "permissions": ["/tmp/debug/"],
+                  "permissions": ["network", "path", "/tmp/debug/"],
                   "host_permissions": ["http://api.local/"],
-                  "optional_permissions": ["/tmp/secret.txt"]
+                  "optional_permissions": ["file"]
                 }
             """.trimIndent()
         }
@@ -60,8 +60,11 @@ class PluginDebugWidgetTest {
 
         assertFalse(context.allowOpenDetails)
         assertEquals("Debug Plugin", context.pluginName)
-        assertEquals("/tmp/debug/", context.mandatoryPermissions.single())
-        assertEquals("/tmp/secret.txt", context.optionalPermissions.single())
+        assertEquals(listOf("network", "path", "/tmp/debug/"), context.permissions)
+        assertEquals(listOf("file"), context.optionalPermissions)
+        assertTrue(context.hasBridgeCapability(PluginBridgeCapability.Network))
+        assertTrue(context.hasBridgeCapability(PluginBridgeCapability.Path))
+        assertEquals("file", context.findOptionalBridgePermission(PluginBridgeCapability.File))
         assertEquals("http://127.0.0.1:5173/widget/index.html", manifestInfo.entryUrl)
         assertTrue(context.isUrlAllowed("http://127.0.0.1:5173/assets/app.js"))
         assertTrue(context.isUrlAllowed("http://127.0.0.1:5173/api/ping"))

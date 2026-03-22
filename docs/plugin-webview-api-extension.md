@@ -40,6 +40,23 @@
 - 现有桥接测试：`composeApp/src/commonTest/kotlin/app/filemanager/ui/screen/main/pluginwebview/PluginWebViewBridgeCodecTest.kt`
 - 对外使用说明：`docs/webview-file-bridge.md`
 
+## Plugin WebView 权限模型
+
+- `permissions`
+  - 启动即授予的 bridge 能力或本地路径范围
+  - bridge 能力标识：`network`、`device`、`path`、`file`、`theme`、`preferences`
+- `host_permissions`
+  - 外部网络 URL 前缀白名单
+- `optional_permissions`
+  - 仅用于运行时按需申请 bridge 能力，不再接受路径或 URL 前缀
+
+当前维护规则：
+
+- 新增 `window.fileManager.<namespace>` 时，要明确它对应哪个 bridge capability
+- `path` / `file` 这类会触碰本地资源的命名空间，除了 capability 校验，还要保留路径范围校验
+- `theme` / `device` / `preferences` 这类不触碰外部资源的命名空间，只做 capability 校验
+- 外部网络先看 `network` capability，再看 `host_permissions`
+
 ## Plugin WebView 网络拦截说明
 
 当前 `PluginWebViewPage.kt` 已启用“默认禁止外部请求”的网络拦截，分为两层：
@@ -64,7 +81,7 @@
 
 - 允许：`file:`、`about:`、`data:`、`blob:`
 - 拒绝：`http:`、`https:`、`ws:`、`wss:`、`ftp:` 以及其他未知 scheme
-- 白名单：当前未实现，只在 Kotlin URL 判定入口留了 `TODO`，后续接 `PluginWebViewManifest.hostPermissions`
+- 白名单：`PluginWebViewManifest.hostPermissions`
 
 ## 场景一：给 `window.fileManager.path` 新增方法
 

@@ -116,7 +116,7 @@ class PluginPreferencesStoreTest {
             pluginId = "demo-plugin",
             pluginName = "Demo Plugin",
             pluginPath = pluginPath,
-            mandatoryPermissions = emptyList(),
+            permissions = emptyList(),
             hostPermissions = emptyList(),
             optionalPermissions = emptyList(),
             grantedOptionalPermissions = mutableSetOf(),

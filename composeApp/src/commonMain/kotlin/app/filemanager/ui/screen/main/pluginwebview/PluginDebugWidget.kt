@@ -101,7 +101,7 @@ internal fun buildDebugWidgetSessionContext(manifestInfo: DebugWidgetRemoteManif
         pluginId = DEBUG_WIDGET_PLUGIN_ID,
         pluginName = manifestInfo.manifest.name,
         pluginPath = resolveDebugWidgetPluginPath(),
-        mandatoryPermissions = manifestInfo.manifest.permissions,
+        permissions = manifestInfo.manifest.permissions,
         hostPermissions = listOf(originPermission, *manifestInfo.manifest.hostPermissions.toTypedArray()).distinct(),
         optionalPermissions = manifestInfo.manifest.optionalPermissions,
         grantedOptionalPermissions = mutableSetOf(),
@@ -148,13 +148,16 @@ private fun validateDebugWidgetManifest(manifest: PluginWebViewManifest) {
     normalizeDebugWidgetRelativeResourcePath(manifest.entry)
 
     manifest.permissions.forEach { permission ->
-        require(parsePluginPermissionRule(permission) != null) { "存在非法 permissions 权限: $permission" }
+        require(
+            parsePluginBridgeCapabilityPermission(permission) != null ||
+                parsePluginLocalPermissionRule(permission) != null
+        ) { "存在非法 permissions 权限: $permission" }
     }
     manifest.hostPermissions.forEach { permission ->
-        require(parsePluginPermissionRule(permission) != null) { "存在非法 host_permissions 权限: $permission" }
+        require(parsePluginUrlPermissionRule(permission) != null) { "存在非法 host_permissions 权限: $permission" }
     }
     manifest.optionalPermissions.forEach { permission ->
-        require(parsePluginPermissionRule(permission) != null) { "存在非法 optional_permissions 权限: $permission" }
+        require(parsePluginBridgeCapabilityPermission(permission) != null) { "存在非法 optional_permissions 权限: $permission" }
     }
 }
 

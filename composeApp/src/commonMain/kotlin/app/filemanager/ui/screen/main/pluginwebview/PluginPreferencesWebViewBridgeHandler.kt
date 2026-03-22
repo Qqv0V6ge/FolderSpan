@@ -1,10 +1,19 @@
 package app.filemanager.ui.screen.main.pluginwebview
 
+import app.filemanager.ui.state.main.ToolboxPluginState
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+
+private object PluginPreferencesBridgeState : KoinComponent {
+    val pluginState: ToolboxPluginState by inject()
+}
+
 internal suspend fun handlePreferencesRequest(
     sessionContext: PluginWebViewSessionContext?,
     request: PluginBridgeRequest,
 ): PluginBridgeResponse {
     val context = sessionContext ?: return errorResponse("当前调用缺少插件上下文")
+    ensureBridgeCapability(context, PluginBridgeCapability.Preferences, PluginPreferencesBridgeState.pluginState)
 
     return when (request.action) {
         "getString" -> resultOf {

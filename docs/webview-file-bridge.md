@@ -22,6 +22,38 @@ if (window.fileManager?.__pluginWebViewInjected) {
 }
 ```
 
+## 权限模型
+
+插件 manifest 当前使用三组权限字段：
+
+- `permissions`
+  - 用于声明启动即授予的桥接能力，支持：`network`、`device`、`path`、`file`、`theme`、`preferences`
+  - 也用于声明本地路径范围，例如 `/tmp/workspace/`、`C:/Users/Alice/Desktop/`
+- `host_permissions`
+  - 仅用于声明允许访问的外部 URL 前缀
+- `optional_permissions`
+  - 仅用于声明运行时按需申请的桥接能力，支持：`network`、`device`、`path`、`file`、`theme`、`preferences`
+
+示例：
+
+```json
+{
+  "permissions": ["path", "file", "/tmp/workspace/"],
+  "host_permissions": ["https://api.example.com/base/"],
+  "optional_permissions": ["theme", "preferences", "network"]
+}
+```
+
+行为说明：
+
+- 调 `window.fileManager.theme.*` 前，需要已授予 `theme` 能力
+- 调 `window.fileManager.file.*` 前，需要已授予 `file` 能力
+- 外部网络请求前，需要已授予 `network` 能力
+- `file` / `path` 除了能力权限，还会继续检查目标路径是否落在 manifest 允许的本地路径范围内
+- 外部网络请求既要有 `network` 能力，也要命中 `host_permissions`
+- 插件自己的 `data/` 和 `cache/` 目录仍然自动授权，但访问它们前仍需要对应的 `path` 或 `file` 能力
+- 工具箱里点击插件时，宿主会先在 Toolbox 层把本次声明的 `optional_permissions` 合并成一份说明弹窗，再进入 WebView，避免弹窗被 WebView 遮挡
+
 ## 传输约束
 
 - 业务请求包与响应包都是 ProtoBuf 二进制 `Uint8Array`

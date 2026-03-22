@@ -18,10 +18,10 @@ internal object PluginWebViewBridge {
         val response = runCatching {
             val request = decodePluginBridgeRequest(rawParams)
             when (handlerName) {
-                PLUGIN_DEVICE_HANDLER -> handleDeviceRequest(request)
+                PLUGIN_DEVICE_HANDLER -> handleDeviceRequest(sessionContext, request)
                 PLUGIN_PATH_UTILS_HANDLER -> handlePathUtilsRequest(sessionContext, request)
                 PLUGIN_FILE_UTILS_HANDLER -> handleFileUtilsRequest(sessionContext, request)
-                PLUGIN_THEME_HANDLER -> handleThemeRequest(request)
+                PLUGIN_THEME_HANDLER -> handleThemeRequest(sessionContext, request)
                 PLUGIN_PREFERENCES_HANDLER -> handlePreferencesRequest(sessionContext, request)
                 else -> errorResponse("不支持的处理器: $handlerName")
             }

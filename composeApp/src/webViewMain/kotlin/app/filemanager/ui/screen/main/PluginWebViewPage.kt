@@ -3,6 +3,7 @@ package app.filemanager.ui.screen.main
 import app.filemanager.PlatformType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewBridge
+import app.filemanager.ui.screen.main.pluginwebview.PluginBridgeCapability
 import app.filemanager.ui.screen.main.pluginwebview.PLUGIN_WEBVIEW_NETWORK_GUARD_MARKER
 import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewRequestPolicy
 import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewSessionContext
@@ -15,7 +16,6 @@ import app.filemanager.ui.screen.main.pluginwebview.page.PluginPathJsBridgeHandl
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginPreferencesJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginRuntimeLogJsBridgeHandler
 import app.filemanager.ui.screen.main.pluginwebview.page.PluginThemeJsBridgeHandler
-import app.filemanager.ui.state.main.ToolboxPluginState
 import app.filemanager.utils.LogKit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -48,26 +48,25 @@ import io.github.kdroidfilter.webview.web.WebViewNavigator
 import io.github.kdroidfilter.webview.web.WebViewState
 import io.github.kdroidfilter.webview.web.rememberWebViewNavigator
 import kotlinx.coroutines.delay
-import org.koin.compose.koinInject
 
 private const val DESKTOP_BACKEND_INIT_TIMEOUT_MILLIS = 6000L
 
 private class PluginWebViewNavigationInterceptor(
     private val sessionContext: PluginWebViewSessionContext?,
-    private val pluginState: ToolboxPluginState,
 ) : RequestInterceptor {
     override fun onInterceptUrlRequest(
         request: WebRequest,
         navigator: WebViewNavigator,
     ): WebRequestInterceptResult {
-        val allowedPrefixes = sessionContext?.grantedUrlPrefixes.orEmpty()
+        val allowedPrefixes = if (sessionContext?.hasBridgeCapability(PluginBridgeCapability.Network) != false) {
+            sessionContext?.grantedUrlPrefixes.orEmpty()
+        } else {
+            emptyList()
+        }
         val pluginLabel = sessionContext?.pluginId ?: "standalone"
         return if (PluginWebViewRequestPolicy.isAllowed(request.url, allowedPrefixes)) {
             WebRequestInterceptResult.Allow
         } else {
-            sessionContext
-                ?.findOptionalUrlPermission(request.url)
-                ?.let { permission -> pluginState.enqueueOptionalPermissionPrompt(sessionContext, permission) }
             LogKit.w(
                 "Plugin WebView 已拦截外部请求: plugin=$pluginLabel " +
                     "kind=native:${request.method}:${if (request.isForMainFrame) "main-frame" else "sub-resource"}, " +
@@ -132,9 +131,12 @@ private fun PluginWebViewSession(
     modifier: Modifier,
     onPlatformFailure: (String) -> Unit,
 ) {
-    val pluginState = koinInject<ToolboxPluginState>()
     val themeBackgroundColor = MaterialTheme.colorScheme.background
-    val grantedUrlPrefixes = sessionContext?.grantedUrlPrefixes.orEmpty()
+    val grantedUrlPrefixes = if (sessionContext?.hasBridgeCapability(PluginBridgeCapability.Network) != false) {
+        sessionContext?.grantedUrlPrefixes.orEmpty()
+    } else {
+        emptyList()
+    }
     val pluginLabel = remember(sessionContext) { sessionContext?.pluginId ?: "standalone" }
     val inlineHtml = remember(url) {
         if (PlatformType == DeviceType.JVM) {
@@ -165,8 +167,8 @@ private fun PluginWebViewSession(
             webSettings.desktopWebSettings.initScript
         }
     }
-    val requestInterceptor = remember(sessionContext, pluginState) {
-        PluginWebViewNavigationInterceptor(sessionContext, pluginState)
+    val requestInterceptor = remember(sessionContext) {
+        PluginWebViewNavigationInterceptor(sessionContext)
     }
     val navigator = rememberWebViewNavigator(requestInterceptor = requestInterceptor)
     val jsBridge = if (bridgeEnabled) rememberWebViewJsBridge(navigator) else null

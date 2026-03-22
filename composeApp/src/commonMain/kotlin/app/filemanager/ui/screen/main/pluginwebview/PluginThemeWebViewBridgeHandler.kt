@@ -1,5 +1,6 @@
 package app.filemanager.ui.screen.main.pluginwebview
 
+import app.filemanager.ui.state.main.ToolboxPluginState
 import app.filemanager.ui.state.main.ColorSchemes
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.theme.getDefaultColorScheme
@@ -9,9 +10,14 @@ import org.koin.core.component.inject
 
 private object PluginThemeBridgeState : KoinComponent {
     val mainState: MainState by inject()
+    val pluginState: ToolboxPluginState by inject()
 }
 
-internal fun handleThemeRequest(request: PluginBridgeRequest): PluginBridgeResponse {
+internal suspend fun handleThemeRequest(
+    sessionContext: PluginWebViewSessionContext?,
+    request: PluginBridgeRequest,
+): PluginBridgeResponse {
+    ensureBridgeCapability(sessionContext, PluginBridgeCapability.Theme, PluginThemeBridgeState.pluginState)
     val schemes =
         PluginThemeBridgeState.mainState.currentColorSchemes.value
             ?: ColorSchemes(

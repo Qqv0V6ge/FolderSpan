@@ -16,35 +16,42 @@ internal suspend fun handlePathUtilsRequest(
 ): PluginBridgeResponse =
     when (request.action) {
         "getFileAndFolder" -> resultOf {
+            ensurePathCapability(sessionContext)
             ensureLocalPermission(sessionContext, request.requirePath())
             PathUtils.getFileAndFolder(request.requirePath()).asResponse(::fileSimpleInfoListResponse)
         }
         "getPluginDataPath" -> {
             val context = sessionContext ?: return errorResponse("当前调用缺少插件上下文")
+            ensurePathCapability(context)
             stringResponse(PluginPathBridgeState.pluginState.getPluginDataPath(context))
         }
         "getPluginCachePath" -> {
             val context = sessionContext ?: return errorResponse("当前调用缺少插件上下文")
+            ensurePathCapability(context)
             stringResponse(PluginPathBridgeState.pluginState.getPluginCachePath(context))
         }
         "getAppPath" -> {
-            ensureMetadataPermission(sessionContext)
+            ensurePathCapability(sessionContext)
             stringResponse(PathUtils.getAppPath())
         }
         "getHomePath" -> {
-            ensureMetadataPermission(sessionContext)
+            ensurePathCapability(sessionContext)
             stringResponse(PathUtils.getHomePath())
         }
         "getCachePath" -> {
-            ensureMetadataPermission(sessionContext)
+            ensurePathCapability(sessionContext)
             stringResponse(PathUtils.getCachePath())
         }
-        "getPathSeparator" -> stringResponse(PathUtils.getPathSeparator())
+        "getPathSeparator" -> {
+            ensurePathCapability(sessionContext)
+            stringResponse(PathUtils.getPathSeparator())
+        }
         "getRootPaths" -> resultOf {
-            ensureMetadataPermission(sessionContext)
+            ensurePathCapability(sessionContext)
             PathUtils.getRootPaths().asResponse(::pathInfoListResponse)
         }
         "traverse" -> {
+            ensurePathCapability(sessionContext)
             ensureLocalPermission(sessionContext, request.requirePath())
             val items = PathUtils.traverse(request.requirePath()).toList().map { result ->
                 result.fold(
@@ -60,19 +67,26 @@ internal suspend fun handlePathUtilsRequest(
             flowItemsResponse(items)
         }
         "exists" -> {
+            ensurePathCapability(sessionContext)
             ensureLocalPermission(sessionContext, request.requirePath())
             booleanResponse(PathUtils.exists(request.requirePath()))
         }
         "createDirectoryIfNotExists" -> {
+            ensurePathCapability(sessionContext)
             ensureLocalPermission(sessionContext, request.requirePath())
             sideEffectResponse { PathUtils.createDirectoryIfNotExists(request.requirePath()) }
         }
         "deleteDirectory" -> {
+            ensurePathCapability(sessionContext)
             ensureLocalPermission(sessionContext, request.requirePath())
             sideEffectResponse { PathUtils.deleteDirectory(request.requirePath()) }
         }
         else -> errorResponse("不支持的 PathUtils 方法: ${request.action}")
     }
+
+private suspend fun ensurePathCapability(sessionContext: PluginWebViewSessionContext?) {
+    ensureBridgeCapability(sessionContext, PluginBridgeCapability.Path, PluginPathBridgeState.pluginState)
+}
 
 private suspend fun ensureLocalPermission(
     sessionContext: PluginWebViewSessionContext?,
@@ -80,20 +94,5 @@ private suspend fun ensureLocalPermission(
 ) {
     if (sessionContext == null) return
     if (sessionContext.isLocalPathAllowed(path)) return
-
-    val optionalPermission = sessionContext.findOptionalLocalPermission(path)
-    if (optionalPermission != null) {
-        val granted = PluginPathBridgeState.pluginState.requestOptionalPermission(sessionContext, optionalPermission)
-        if (granted) return
-    }
-
-    throw IllegalStateException("未授予访问路径权限: $path")
-}
-
-private suspend fun ensureMetadataPermission(sessionContext: PluginWebViewSessionContext?) {
-    if (sessionContext == null) return
-    if (sessionContext.mandatoryPermissions.isNotEmpty() || sessionContext.grantedOptionalPermissions.isNotEmpty()) {
-        return
-    }
-    throw IllegalStateException("插件未声明本地路径权限")
+    throw IllegalStateException("未授予访问路径范围权限: $path")
 }
