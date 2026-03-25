@@ -13,6 +13,7 @@ import app.filemanager.ui.state.main.toTaskFailureMessage
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.withFileIoWakeLockSuspend
 import io.ktor.client.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
@@ -165,7 +166,9 @@ class ShareNetworkRouteClient(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
-    ): Result<Boolean> {
+    ): Result<Boolean> = withFileIoWakeLockSuspend(
+        "linkShareCopy:${srcFileSimpleInfo.path}->${destFileSimpleInfo.path}"
+    ) {
         val cancellation = CancellationException("任务已取消")
         fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
             val entry = buildCopyRetryEntry(task.taskType, src, dest)

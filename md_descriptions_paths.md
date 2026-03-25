@@ -25,3 +25,7 @@
 - openspec/changes/add-webrtc-data-channel-test / 任务清单（多会话连接、目标选择与验证）：openspec/changes/add-webrtc-data-channel-test/tasks.md
 - openspec/changes/add-webrtc-data-channel-test/specs/view-webrtc-test-settings / 规范增量（WebRTC 测试页多 peer 控制）：openspec/changes/add-webrtc-data-channel-test/specs/view-webrtc-test-settings/spec.md
 - openspec/changes/add-webrtc-data-channel-test/specs/webrtc-data-channel-file-transfer / 规范增量（多 peer 数据通道会话与定向传输）：openspec/changes/add-webrtc-data-channel-test/specs/webrtc-data-channel-file-transfer/spec.md
+- openspec/changes/add-file-io-wake-lock / 提案（为活跃文件读写新增全平台防休眠）：openspec/changes/add-file-io-wake-lock/proposal.md
+- openspec/changes/add-file-io-wake-lock / 设计（统一引用计数锁、平台降级与接入点）：openspec/changes/add-file-io-wake-lock/design.md
+- openspec/changes/add-file-io-wake-lock / 任务清单（防休眠抽象、平台实现与验证）：openspec/changes/add-file-io-wake-lock/tasks.md
+- openspec/changes/add-file-io-wake-lock/specs/manage-file-io-wake-lock / 规范增量（活跃文件内容读写期间防休眠）：openspec/changes/add-file-io-wake-lock/specs/manage-file-io-wake-lock/spec.md

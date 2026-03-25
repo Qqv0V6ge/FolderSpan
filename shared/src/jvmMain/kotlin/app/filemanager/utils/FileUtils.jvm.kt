@@ -138,8 +138,8 @@ actual object FileUtils {
         }
     }
 
-    actual fun readFile(path: String): Result<ByteArray> {
-        return try {
+    actual fun readFile(path: String): Result<ByteArray> = withFileIoWakeLock("readFile:$path") {
+        try {
             val file = File(path)
             if (!file.exists()) {
                 Result.failure(Exception("文件不存在"))
@@ -157,35 +157,36 @@ actual object FileUtils {
         }
     }
 
-    actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
-        try {
-            val file = File(path)
-            if (!file.exists()) {
-                return Result.failure(Exception("文件不存在"))
-            }
-            if (!file.canRead()) {
-                return Result.failure(AuthorityException("没有权限读取该文件"))
-            }
-
-            val fileLength = file.length()
-            if (start < 0 || end > fileLength || start > end) {
-                return Result.failure(Exception("无效的范围"))
-            }
-
-            return Result.success(
-                // 范围读取必须是随机访问；否则每个分片都从文件头跳过会让后半段越来越慢。
-                fileSystem.openReadOnly(path.toOkioPath()).use { handle ->
-                    handle.source(start).buffer().use { source ->
-                        source.readByteArray(end - start)
-                    }
+    actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> =
+        withFileIoWakeLock("readFileRange:$path") {
+            try {
+                val file = File(path)
+                if (!file.exists()) {
+                    return@withFileIoWakeLock Result.failure(Exception("文件不存在"))
                 }
-            )
-        } catch (e: SecurityException) {
-            return Result.failure(AuthorityException("没有权限"))
-        } catch (e: Exception) {
-            return Result.failure(Exception(e.message))
+                if (!file.canRead()) {
+                    return@withFileIoWakeLock Result.failure(AuthorityException("没有权限读取该文件"))
+                }
+
+                val fileLength = file.length()
+                if (start < 0 || end > fileLength || start > end) {
+                    return@withFileIoWakeLock Result.failure(Exception("无效的范围"))
+                }
+
+                Result.success(
+                    // 范围读取必须是随机访问；否则每个分片都从文件头跳过会让后半段越来越慢。
+                    fileSystem.openReadOnly(path.toOkioPath()).use { handle ->
+                        handle.source(start).buffer().use { source ->
+                            source.readByteArray(end - start)
+                        }
+                    }
+                )
+            } catch (e: SecurityException) {
+                Result.failure(AuthorityException("没有权限"))
+            } catch (e: Exception) {
+                Result.failure(Exception(e.message))
+            }
         }
-    }
 
     actual fun readFileChunks(path: String, chunkSize: Long): Flow<Result<Pair<Long, ByteArray>>> = flow {
         val file = File(path)
@@ -234,14 +235,14 @@ actual object FileUtils {
                 currentIndex++
             }
         }
-    }
+    }.withFileIoWakeLock("readFileChunks:$path")
 
     actual suspend fun writeBytes(
         path: String,
         fileSize: Long,
         data: ByteArray,
         offset: Long
-    ): Result<Boolean> {
+    ): Result<Boolean> = withFileIoWakeLockSuspend("writeBytes:$path") {
         try {
             val file = File(path)
 
@@ -250,7 +251,7 @@ actual object FileUtils {
             }
 
             if (fileSize == 0L) {
-                return Result.success(true)
+                return@withFileIoWakeLockSuspend Result.success(true)
             }
 
             RandomAccessFile(file, "rw").use { raf ->
@@ -261,15 +262,15 @@ actual object FileUtils {
                 raf.write(data)
             }
 
-            return Result.success(true)
+            Result.success(true)
         } catch (e: SecurityException) {
-            return Result.failure(AuthorityException("没有权限写入文件"))
+            Result.failure(AuthorityException("没有权限写入文件"))
         } catch (e: Exception) {
-            return Result.failure(Exception(e.messageWithType(), e))
+            Result.failure(Exception(e.messageWithType(), e))
         }
     }
 
-    actual fun createFile(path: String): Result<Boolean> {
+    actual fun createFile(path: String): Result<Boolean> = withFileIoWakeLock("createFile:$path") {
         try {
             val file = File(path)
 
@@ -277,9 +278,9 @@ actual object FileUtils {
                 fileSystem.sink(path.toOkioPath()).buffer().use { }
             }
 
-            return Result.success(file.exists())
+            Result.success(file.exists())
         } catch (e: Exception) {
-            return Result.failure(Exception(e.message))
+            Result.failure(Exception(e.message))
         }
     }
 
@@ -289,10 +290,11 @@ actual object FileUtils {
         }
     }
 
-    actual fun appendToFile(path: String, content: String) {
+    actual fun appendToFile(path: String, content: String) = withFileIoWakeLock("appendToFile:$path") {
         fileSystem.appendingSink(path.toOkioPath()).buffer().use { sink ->
             sink.writeUtf8(content)
         }
+        Unit
     }
 
     private fun BufferedSource.readChunkOrNull(chunkSize: Int): ByteArray? {

@@ -132,9 +132,9 @@ actual object FileUtils {
         )
     }
 
-    actual fun readFile(path: String): Result<ByteArray> {
+    actual fun readFile(path: String): Result<ByteArray> = withFileIoWakeLock("readFile:$path") {
         if (path.startsWith("content://")) {
-            return runCatching {
+            return@withFileIoWakeLock runCatching {
                 val context = androidContext()
                 val uri = path.toUri()
                 context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
@@ -151,26 +151,27 @@ actual object FileUtils {
                 onFailure = { item -> Result.failure(item) }
             )
         }
-        return withShizukuFallback(
+        withShizukuFallback(
             primary = { localReadFile(path) },
             fallback = { client -> remoteReadFile(client, path) }
         )
     }
 
-    actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
-        if (path.startsWith("content://")) {
-            return runCatching {
-                readContentUriRange(path, start, end)
-            }.fold(
-                onSuccess = { item -> Result.success(item) },
-                onFailure = { item -> Result.failure(item) }
+    actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> =
+        withFileIoWakeLock("readFileRange:$path") {
+            if (path.startsWith("content://")) {
+                return@withFileIoWakeLock runCatching {
+                    readContentUriRange(path, start, end)
+                }.fold(
+                    onSuccess = { item -> Result.success(item) },
+                    onFailure = { item -> Result.failure(item) }
+                )
+            }
+            withShizukuFallback(
+                primary = { localReadFileRange(path, start, end) },
+                fallback = { client -> remoteReadFileRange(client, path, start, end) }
             )
         }
-        return withShizukuFallback(
-            primary = { localReadFileRange(path, start, end) },
-            fallback = { client -> remoteReadFileRange(client, path, start, end) }
-        )
-    }
 
     private fun readContentUriRange(path: String, start: Long, end: Long): ByteArray {
         val context = androidContext()
@@ -251,9 +252,10 @@ actual object FileUtils {
                         index++
                     }
                 }
-            }
+            }.withFileIoWakeLock("readFileChunks:$path")
         }
         return readFileChunksWithFallback(path, chunkSize)
+            .withFileIoWakeLock("readFileChunks:$path")
     }
 
     actual suspend fun writeBytes(
@@ -261,17 +263,17 @@ actual object FileUtils {
         fileSize: Long,
         data: ByteArray,
         offset: Long
-    ): Result<Boolean> {
-        if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        return withShizukuFallback(
+    ): Result<Boolean> = withFileIoWakeLockSuspend("writeBytes:$path") {
+        if (path.startsWith("content://")) return@withFileIoWakeLockSuspend contentUriReadOnlyFailure()
+        withShizukuFallback(
             primary = { localWriteBytes(path, fileSize, data, offset) },
             fallback = { client -> remoteWriteBytes(client, path, fileSize, data, offset) }
         )
     }
 
-    actual fun createFile(path: String): Result<Boolean> {
-        if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        return withShizukuFallback(
+    actual fun createFile(path: String): Result<Boolean> = withFileIoWakeLock("createFile:$path") {
+        if (path.startsWith("content://")) return@withFileIoWakeLock contentUriReadOnlyFailure()
+        withShizukuFallback(
             primary = { localCreateFile(path) },
             fallback = { client -> client.createFile(path) }
         )
@@ -299,7 +301,7 @@ actual object FileUtils {
         }
     }
 
-    actual fun appendToFile(path: String, content: String) {
+    actual fun appendToFile(path: String, content: String) = withFileIoWakeLock("appendToFile:$path") {
         if (path.startsWith("content://")) {
             throw contentUriReadOnlyException()
         }
@@ -321,6 +323,7 @@ actual object FileUtils {
                 }
             }.getOrElse { throw t }
         }
+        Unit
     }
 
     private fun contentUriReadOnlyFailure(): Result<Boolean> = Result.failure(contentUriReadOnlyException())

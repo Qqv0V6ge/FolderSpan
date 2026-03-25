@@ -16,6 +16,7 @@ import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
 import app.filemanager.ui.state.main.resolveTaskFailureMessage
 import app.filemanager.ui.state.main.toTaskFailureMessage
 import app.filemanager.utils.*
+import app.filemanager.utils.withFileIoWakeLockSuspend
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
@@ -206,7 +207,9 @@ class PathRouteClient(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo
-    ): Result<Boolean> {
+    ): Result<Boolean> = withFileIoWakeLockSuspend(
+        "deviceCopy:${srcFileSimpleInfo.path}->${destFileSimpleInfo.path}"
+    ) {
         try {
         LogKit.d("copyFile: $srcFileSimpleInfo -> $destFileSimpleInfo")
         val mainScope = MainScope()

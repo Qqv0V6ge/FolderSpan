@@ -21,6 +21,7 @@ import app.filemanager.ui.state.main.buildCopyRetryEntry
 import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.withFileIoWakeLockSuspend
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -206,7 +207,9 @@ open class Network(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
-    ): Result<Boolean> {
+    ): Result<Boolean> = withFileIoWakeLockSuspend(
+        "networkCopy:${srcFileSimpleInfo.path}->${destFileSimpleInfo.path}"
+    ) {
         val cancellation = CancellationException("任务已取消")
 
         fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
