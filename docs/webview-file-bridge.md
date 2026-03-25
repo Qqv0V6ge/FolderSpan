@@ -1,6 +1,6 @@
 # WebView 文件桥接 ProtoBuf 调用说明
 
-本文档说明 `PluginWebViewPage` 注入的 `window.fileManager` API。页面侧调用 `window.fileManager.device`、`window.fileManager.path`、`window.fileManager.file`、`window.fileManager.theme` 与 `window.fileManager.preferences` 时，业务协议统一使用 ProtoBuf，不再使用 JSON 作为桥接请求/响应格式。
+本文档说明 `PluginWebViewPage` 注入的 `window.fileManager` API。页面侧调用 `window.fileManager.path` 与 `window.fileManager.file` 时，业务协议统一使用 ProtoBuf，不再使用 JSON 作为桥接请求/响应格式。
 
 ## 概览
 
@@ -8,11 +8,8 @@
 
 - `window.kmpJsBridge`：ComposeNativeWebview 原始桥接对象
 - `window.fileManager`：本项目封装后的桥接入口
-- `window.fileManager.device`：设备信息读取封装
 - `window.fileManager.path`：`PathUtils` 的 ProtoBuf 调用封装
 - `window.fileManager.file`：`FileUtils` 的 ProtoBuf 调用封装
-- `window.fileManager.theme`：主题信息读取封装
-- `window.fileManager.preferences`：插件私有 preferences 调用封装
 
 判断桥接是否已注入：
 
@@ -21,38 +18,6 @@ if (window.fileManager?.__pluginWebViewInjected) {
   console.log('bridge ready');
 }
 ```
-
-## 权限模型
-
-插件 manifest 当前使用三组权限字段：
-
-- `permissions`
-  - 用于声明启动即授予的桥接能力，支持：`network`、`device`、`path`、`file`、`theme`、`preferences`
-  - 也用于声明本地路径范围，例如 `/tmp/workspace/`、`C:/Users/Alice/Desktop/`
-- `host_permissions`
-  - 仅用于声明允许访问的外部 URL 前缀
-- `optional_permissions`
-  - 仅用于声明运行时按需申请的桥接能力，支持：`network`、`device`、`path`、`file`、`theme`、`preferences`
-
-示例：
-
-```json
-{
-  "permissions": ["path", "file", "/tmp/workspace/"],
-  "host_permissions": ["https://api.example.com/base/"],
-  "optional_permissions": ["theme", "preferences", "network"]
-}
-```
-
-行为说明：
-
-- 调 `window.fileManager.theme.*` 前，需要已授予 `theme` 能力
-- 调 `window.fileManager.file.*` 前，需要已授予 `file` 能力
-- 外部网络请求前，需要已授予 `network` 能力
-- `file` / `path` 除了能力权限，还会继续检查目标路径是否落在 manifest 允许的本地路径范围内
-- 外部网络请求既要有 `network` 能力，也要命中 `host_permissions`
-- 插件自己的 `data/` 和 `cache/` 目录仍然自动授权，但访问它们前仍需要对应的 `path` 或 `file` 能力
-- 工具箱里点击插件时，宿主会先在 Toolbox 层把本次声明的 `optional_permissions` 合并成一份说明弹窗，再进入 WebView，避免弹窗被 WebView 遮挡
 
 ## 传输约束
 
@@ -86,18 +51,12 @@ const text = await window.fileManager.file.readFileText(appPath + '/demo.txt');
 
 ### 按命名空间接口
 
-- `window.fileManager.device.createRequest(action, params): Uint8Array`
-- `window.fileManager.device.call(packet): Promise<Uint8Array>`
-- `window.fileManager.device.decodeResponse(packet): PluginBridgeResponse`
 - `window.fileManager.path.createRequest(action, params): Uint8Array`
 - `window.fileManager.path.call(packet): Promise<Uint8Array>`
 - `window.fileManager.path.decodeResponse(packet): PluginBridgeResponse`
 - `window.fileManager.file.createRequest(action, params): Uint8Array`
 - `window.fileManager.file.call(packet): Promise<Uint8Array>`
 - `window.fileManager.file.decodeResponse(packet): PluginBridgeResponse`
-- `window.fileManager.preferences.createRequest(action, params): Uint8Array`
-- `window.fileManager.preferences.call(packet): Promise<Uint8Array>`
-- `window.fileManager.preferences.decodeResponse(packet): PluginBridgeResponse`
 
 示例：
 
@@ -130,11 +89,6 @@ console.log(response.stringValue);
 - `11 data: bytes`
 - `12 offset: uint64`
 - `13 content: string`
-- `14 key: string`
-- `15 prefix: string`
-- `16 limit: uint64`
-- `17 cursor: string`
-- `18 boolValue: bool`
 
 ### `PluginBridgeResponse`
 
@@ -150,8 +104,6 @@ console.log(response.stringValue);
 - `10 pathInfoList: PathInfo[]`
 - `11 stringList: string[]`
 - `12 flowItems: PluginBridgeFlowItem[]`
-- `13 colorScheme: SerializableColorScheme`
-- `14 socketDevice: PluginBridgeSocketDevice`
 
 ### `PluginBridgeFlowItem`
 
@@ -160,32 +112,6 @@ console.log(response.stringValue);
 - `3 fileSimpleInfoList: FileSimpleInfo[]`
 - `4 chunkIndex: uint64`
 - `5 chunkBytes: bytes`
-
-### `PluginBridgeSocketDevice`
-
-- `1 id: string`
-- `2 name: string`
-- `3 pathSeparator: string`
-- `4 host: string`
-- `5 port: uint64/int32`
-- `6 type: string`
-- `7 connectType: string`
-
-## `window.fileManager.device`
-
-### 设备方法
-
-- `getPlatformType(): Promise<'Android' | 'IOS' | 'JVM' | 'JS'>`
-- `getSocketDevice(): Promise<{ id: string, name: string, pathSeparator: string, host: string, port: number, type: string, connectType: string }>`
-
-示例：
-
-```js
-const platformType = await window.fileManager.device.getPlatformType();
-const selfDevice = await window.fileManager.device.getSocketDevice();
-
-console.log(platformType, selfDevice.name, selfDevice.host, selfDevice.port);
-```
 
 ## `window.fileManager.path`
 
@@ -282,67 +208,6 @@ await window.fileManager.file.writeBytes(
 await window.fileManager.file.writeText('./demo.txt', 'Hello');
 ```
 
-## `window.fileManager.theme`
-
-### 主题方法
-
-- `getLightTheme(): Promise<SerializableColorScheme>`
-- `getDarkTheme(): Promise<SerializableColorScheme>`
-- `getCurrentTheme(): Promise<SerializableColorScheme>`
-- `getCurrentThemeMode(): Promise<'light' | 'dark'>`
-
-## `window.fileManager.preferences`
-
-### 首选项方法
-
-- `getString(key, defaultValue?): Promise<string | null>`
-- `putString(key, value): Promise<boolean>`
-- `getBoolean(key, defaultValue?): Promise<boolean | null>`
-- `putBoolean(key, value): Promise<boolean>`
-- `getLong(key, defaultValue?): Promise<number | null>`
-- `putLong(key, value): Promise<boolean>`
-- `getDouble(key, defaultValue?): Promise<number | null>`
-- `putDouble(key, value): Promise<boolean>`
-- `contains(key): Promise<boolean>`
-- `remove(key): Promise<boolean>`
-- `keys(options?): Promise<{ keys: string[], nextCursor: string | null }>`
-- `removeByPrefix(prefix): Promise<number>`
-- `clear(): Promise<number>`
-
-### `getString`
-
-```js
-const theme = await window.fileManager.preferences.getString('prefs.theme', 'light');
-```
-
-### `putBoolean`
-
-```js
-await window.fileManager.preferences.putBoolean('prefs.enabled', true);
-```
-
-### `keys`
-
-```js
-const page = await window.fileManager.preferences.keys({
-  prefix: 'prefs.ui.',
-  limit: 20,
-  cursor: null
-});
-
-console.log(page.keys, page.nextCursor);
-```
-
-### 类型与分页约束
-
-- `key` 必须是非空字符串
-- `getXxx(...)` 在 key 缺失且未传 `defaultValue` 时返回 `null`
-- key 存在但类型不匹配时，Promise 会 reject
-- `putLong(...)` 仅接受 JS safe integer
-- `putDouble(...)` 仅接受有限数字
-- `keys(...)` 的 `limit` 当前限制为 `1..1000`
-- `removeByPrefix(prefix)` 的 `prefix` 必须非空
-
 ## 编码辅助
 
 注入层还提供以下字节辅助方法：
@@ -384,26 +249,3 @@ console.log(page.keys, page.nextCursor);
 - `createFile`
 - `readFileLines`
 - `appendToFile`
-
-### `theme`
-
-- `getLightTheme`
-- `getDarkTheme`
-- `getCurrentTheme`
-- `getCurrentThemeMode`
-
-### `preferences`
-
-- `getString`
-- `putString`
-- `getBoolean`
-- `putBoolean`
-- `getLong`
-- `putLong`
-- `getDouble`
-- `putDouble`
-- `contains`
-- `remove`
-- `keys`
-- `removeByPrefix`
-- `clear`

@@ -9,14 +9,6 @@ import kotlin.test.assertTrue
 class PluginPermissionRulesTest {
 
     @Test
-    fun parsesBridgeCapabilityPermission() {
-        assertEquals(PluginBridgeCapability.File, parsePluginBridgeCapabilityPermission("file"))
-        assertEquals(PluginBridgeCapability.Network, parsePluginBridgeCapabilityPermission("network"))
-        assertEquals(PluginBridgeCapability.Theme, parsePluginBridgeCapabilityPermission(" Theme "))
-        assertEquals(null, parsePluginBridgeCapabilityPermission("/tmp/test/"))
-    }
-
-    @Test
     fun parsesExplicitWebsitePermission() {
         val rule = parsePluginPermissionRule("http://test.com/test/")
         assertTrue(rule is PluginPermissionRule.UrlPrefix)
@@ -64,7 +56,7 @@ class PluginPermissionRulesTest {
             pluginId = "demo",
             pluginName = "Demo",
             pluginPath = "/plugins/demo",
-            permissions = emptyList(),
+            mandatoryPermissions = emptyList(),
             hostPermissions = emptyList(),
             optionalPermissions = emptyList(),
             grantedOptionalPermissions = mutableSetOf(),
@@ -77,45 +69,21 @@ class PluginPermissionRulesTest {
     }
 
     @Test
-    fun sessionContextSeparatesBridgeCapabilitiesAndResourceScopes() {
+    fun sessionContextFindsOptionalPermissions() {
         val context = PluginWebViewSessionContext(
             pluginId = "demo",
             pluginName = "Demo",
             pluginPath = "/plugins/demo",
-            permissions = listOf("network", "path", "/tmp/base/"),
+            mandatoryPermissions = listOf("/tmp/base/"),
             hostPermissions = listOf("https://api.example.com/base/"),
-            optionalPermissions = listOf("file", "theme"),
+            optionalPermissions = listOf("/tmp/secret/", "https://api.example.com/extra/"),
             grantedOptionalPermissions = mutableSetOf(),
         )
 
-        assertTrue(context.hasBridgeCapability(PluginBridgeCapability.Network))
-        assertTrue(context.hasBridgeCapability(PluginBridgeCapability.Path))
-        assertFalse(context.hasBridgeCapability(PluginBridgeCapability.File))
-        assertEquals("file", context.findOptionalBridgePermission(PluginBridgeCapability.File))
-        assertEquals("theme", context.findOptionalBridgePermission(PluginBridgeCapability.Theme))
-        assertEquals(null, context.findOptionalBridgePermission(PluginBridgeCapability.Path))
-        assertTrue(context.isLocalPathAllowed("/tmp/base/readme.txt"))
-        assertFalse(context.isLocalPathAllowed("/tmp/secret/notes.txt"))
-        assertTrue(context.isUrlAllowed("https://api.example.com/base/list"))
-        assertFalse(context.isUrlAllowed("https://api.example.com/extra/list"))
-    }
-
-    @Test
-    fun sessionContextReflectsRuntimeGrantedOptionalCapabilities() {
-        val context = PluginWebViewSessionContext(
-            pluginId = "demo",
-            pluginName = "Demo",
-            pluginPath = "/plugins/demo",
-            permissions = listOf("/tmp/base/"),
-            hostPermissions = emptyList(),
-            optionalPermissions = listOf("theme"),
-            grantedOptionalPermissions = mutableSetOf(),
-        )
-
-        assertFalse(context.hasBridgeCapability(PluginBridgeCapability.Theme))
-        context.grantedOptionalPermissions.add("theme")
-        assertTrue(context.hasBridgeCapability(PluginBridgeCapability.Theme))
-        assertEquals(null, context.findOptionalBridgePermission(PluginBridgeCapability.Theme))
+        assertEquals("/tmp/secret/", context.findOptionalLocalPermission("/tmp/secret/notes.txt"))
+        assertEquals("https://api.example.com/extra/", context.findOptionalUrlPermission("https://api.example.com/extra/list"))
+        assertEquals(null, context.findOptionalLocalPermission("/tmp/base/readme.txt"))
+        assertEquals(null, context.findOptionalUrlPermission("https://api.example.com/base/list"))
     }
 
     @Test

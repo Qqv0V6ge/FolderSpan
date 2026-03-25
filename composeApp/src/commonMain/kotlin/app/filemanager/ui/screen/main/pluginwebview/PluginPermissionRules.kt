@@ -5,41 +5,6 @@ private val WINDOWS_ABSOLUTE_PATH_REGEX = Regex("^[A-Za-z]:[/\\\\].*")
 private val WINDOWS_DRIVE_ROOT_REGEX = Regex("^[A-Za-z]:/$")
 private val WINDOWS_DRIVE_PREFIX_REGEX = Regex("^[A-Za-z]:")
 
-internal enum class PluginBridgeCapability(
-    val permissionId: String,
-    private val displayName: String,
-) {
-    Network("network", "联网"),
-    Device("device", "设备"),
-    Path("path", "路径"),
-    File("file", "文件"),
-    Theme("theme", "主题"),
-    Preferences("preferences", "插件首选项"),
-    ;
-
-    fun describe(): String = "使用$displayName API"
-
-    fun title(): String = displayName
-
-    fun detailDescription(): String {
-        return when (this) {
-            Network -> "允许插件向 manifest 里声明过的 host_permissions 目标发起网络请求；未声明的站点仍会被拦截。"
-            Device -> "读取当前平台类型与本机设备连接信息，不直接访问文件内容或外部网络。"
-            Path -> "读取应用/缓存/根目录路径，遍历目录、检查路径是否存在，以及创建或删除目录。仍受插件声明的本地路径范围限制。"
-            File -> "读取文件信息、读写文件内容、创建或删除文件/文件夹，以及调用宿主打开文件。仍受插件声明的本地路径范围限制。"
-            Theme -> "读取宿主当前主题模式以及浅色/深色配色，用于页面跟随宿主外观。"
-            Preferences -> "读写当前插件自己的私有首选项，数据只保存在该插件的数据目录中，不影响其他插件。"
-        }
-    }
-
-    companion object {
-        fun fromPermission(raw: String): PluginBridgeCapability? {
-            val normalized = raw.trim().lowercase()
-            return values().firstOrNull { capability -> capability.permissionId == normalized }
-        }
-    }
-}
-
 internal sealed interface PluginPermissionRule {
     val raw: String
 
@@ -84,21 +49,6 @@ internal fun parsePluginPermissionRule(raw: String): PluginPermissionRule? {
             )
         }
     }
-}
-
-internal fun parsePluginBridgeCapabilityPermission(raw: String): PluginBridgeCapability? =
-    PluginBridgeCapability.fromPermission(raw)
-
-internal fun parsePluginLocalPermissionRule(raw: String): PluginPermissionRule? =
-    parsePluginPermissionRule(raw)?.takeUnless { rule -> rule is PluginPermissionRule.UrlPrefix }
-
-internal fun parsePluginUrlPermissionRule(raw: String): PluginPermissionRule.UrlPrefix? =
-    parsePluginPermissionRule(raw) as? PluginPermissionRule.UrlPrefix
-
-internal fun describePluginPermission(raw: String): String {
-    parsePluginBridgeCapabilityPermission(raw)?.let { capability -> return capability.describe() }
-    parsePluginPermissionRule(raw)?.let { rule -> return rule.describe() }
-    return raw
 }
 
 internal fun normalizeUrlPermissionPrefix(raw: String): String? {
@@ -192,12 +142,10 @@ internal data class PluginWebViewSessionContext(
     val pluginPath: String,
     val pluginDataPath: String = resolvePluginDataPath(pluginPath),
     val pluginCachePath: String = resolvePluginCachePath(pluginPath),
-    val permissions: List<String>,
+    val mandatoryPermissions: List<String>,
     val hostPermissions: List<String>,
     val optionalPermissions: List<String>,
     val grantedOptionalPermissions: MutableSet<String>,
-    val reviewedOptionalPermissions: MutableSet<String> = mutableSetOf(),
-    val allowOpenDetails: Boolean = true,
 ) {
     private val autoGrantedRules = listOfNotNull(
         normalizeLocalPermissionPath(pluginDataPath)?.let { normalized ->
@@ -214,34 +162,29 @@ internal data class PluginWebViewSessionContext(
         },
     )
 
-    private val localRules = buildList {
+    private val grantedRules = buildList {
         addAll(autoGrantedRules)
-        addAll(permissions.mapNotNull(::parsePluginLocalPermissionRule))
+        addAll((mandatoryPermissions + hostPermissions).mapNotNull(::parsePluginPermissionRule))
+        addAll(grantedOptionalPermissions.mapNotNull(::parsePluginPermissionRule))
     }
 
-    private val hostRules = hostPermissions.mapNotNull(::parsePluginUrlPermissionRule)
-
-    private val startupGrantedCapabilities = permissions.mapNotNull(::parsePluginBridgeCapabilityPermission).toSet()
-
-    private val optionalCapabilities = optionalPermissions.mapNotNull(::parsePluginBridgeCapabilityPermission).toSet()
+    private val optionalRules = optionalPermissions.mapNotNull(::parsePluginPermissionRule)
 
     val grantedUrlPrefixes: List<String> =
-        hostRules.map { rule -> rule.normalizedPrefix }.distinct()
+        grantedRules.filterIsInstance<PluginPermissionRule.UrlPrefix>().map { rule -> rule.normalizedPrefix }.distinct()
 
-    val grantedBridgeCapabilities: Set<PluginBridgeCapability>
-        get() = startupGrantedCapabilities + grantedOptionalPermissions.mapNotNull(::parsePluginBridgeCapabilityPermission).toSet()
+    fun isUrlAllowed(url: String): Boolean = findBestMatchingUrlPermission(grantedRules, url) != null
 
-    fun hasBridgeCapability(capability: PluginBridgeCapability): Boolean = capability in grantedBridgeCapabilities
+    fun isLocalPathAllowed(path: String): Boolean = findBestMatchingLocalPermission(grantedRules, path) != null
 
-    fun isOptionalPermissionReviewed(permission: String): Boolean = permission in reviewedOptionalPermissions
+    fun findOptionalUrlPermission(url: String): String? {
+        if (isUrlAllowed(url)) return null
+        return findBestMatchingUrlPermission(optionalRules, url)?.raw
+    }
 
-    fun isUrlAllowed(url: String): Boolean = findBestMatchingUrlPermission(hostRules, url) != null
-
-    fun isLocalPathAllowed(path: String): Boolean = findBestMatchingLocalPermission(localRules, path) != null
-
-    fun findOptionalBridgePermission(capability: PluginBridgeCapability): String? {
-        if (hasBridgeCapability(capability)) return null
-        return optionalCapabilities.firstOrNull { item -> item == capability }?.permissionId
+    fun findOptionalLocalPermission(path: String): String? {
+        if (isLocalPathAllowed(path)) return null
+        return findBestMatchingLocalPermission(optionalRules, path)?.raw
     }
 
     fun isManagedStoragePath(path: String): Boolean {

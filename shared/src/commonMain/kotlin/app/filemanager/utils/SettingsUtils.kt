@@ -46,8 +46,6 @@ object SettingsUtils {
     const val KEY_WEBRTC_TEST_LOCAL_DEVICE_ID = "webrtc.test.localDeviceId"
     const val KEY_WEBRTC_TEST_REMOTE_DEVICE_ID = "webrtc.test.remoteDeviceId"
     const val KEY_PLUGIN_STORAGE_QUOTA_MB = "plugin.storageQuotaMb"
-    const val KEY_PLUGIN_DEBUG_WIDGET_ENABLED = "plugin.debugWidget.enabled"
-    const val KEY_PLUGIN_DEBUG_WIDGET_HTTP_URL = "plugin.debugWidget.httpUrl"
     const val KEY_NETWORK_FILTER_PROTOCOL = "network.filter.protocol"
     const val KEY_DRAWER_EXPAND_BOOKMARK = "drawer.expand.bookmark"
     const val KEY_DRAWER_EXPAND_DEVICE = "drawer.expand.device"

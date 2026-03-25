@@ -9,7 +9,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import app.filemanager.ui.screen.main.pluginwebview.PluginWebViewSessionContext
 import io.github.kdroidfilter.webview.request.WebRequest
 import io.github.kdroidfilter.webview.request.WebRequestInterceptResult
 import io.github.kdroidfilter.webview.web.NativeWebView
@@ -27,13 +26,6 @@ internal actual fun pluginWebViewPlatformBlockingMessage(): String? {
 }
 
 internal actual fun shouldUsePluginWebViewStartupTimeoutFallback(): Boolean = false
-
-internal actual fun pluginWebViewPlatformLoadInitialUrl(
-    navigator: WebViewNavigator,
-    nativeWebView: NativeWebView?,
-    url: String,
-    sessionContext: PluginWebViewSessionContext?,
-): Boolean = false
 
 @Composable
 internal actual fun rememberPluginWebViewFactory(

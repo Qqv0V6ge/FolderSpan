@@ -1,10 +1,9 @@
 package app.filemanager.ui.screen.main
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,13 +11,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -37,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,23 +43,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.ui.screen.main.pluginwebview.PluginBridgeCapability
-import app.filemanager.ui.screen.main.pluginwebview.parsePluginBridgeCapabilityPermission
-import app.filemanager.ui.state.main.PluginPermissionPromptEntry
 import app.filemanager.ui.state.main.ToolboxPluginDetails
 import app.filemanager.ui.state.main.ToolboxPluginState
-import app.filemanager.ui.state.main.buildPluginPermissionPromptEntry
 import app.filemanager.ui.state.main.iconFilePathOrNull
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.launch
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import org.koin.compose.koinInject
-
-private val pluginDetailFabPadding = 96.dp
 
 internal class ToolboxPluginDetailScreen(
     private val pluginId: String,
@@ -78,7 +66,6 @@ internal class ToolboxPluginDetailScreen(
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         var detailResult by remember { mutableStateOf<Result<ToolboxPluginDetails>?>(null) }
-        var showOptionalPermissionsDialog by remember { mutableStateOf(false) }
 
         suspend fun reloadDetails() {
             detailResult = pluginState.loadPluginDetails(pluginId)
@@ -151,28 +138,17 @@ internal class ToolboxPluginDetailScreen(
                     },
                     actions = {
                         if (plugin != null) {
+                            IconButton(onClick = { scope.launch { toggleEnabled() } }) {
+                                Icon(Icons.Default.PowerSettingsNew, contentDescription = if (plugin.enabled) "关闭插件" else "启动插件")
+                            }
                             IconButton(onClick = { scope.launch { confirmDelete() } }) {
-                                Icon(Icons.Default.Delete, contentDescription = "删除插件")
+                                Icon(Icons.Default.Archive, contentDescription = "删除插件")
                             }
                         }
                     }
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
-            floatingActionButton = {
-                if (plugin != null) {
-                    ExtendedFloatingActionButton(
-                        onClick = { scope.launch { toggleEnabled() } },
-                        icon = {
-                            Icon(
-                                Icons.Default.PowerSettingsNew,
-                                contentDescription = if (plugin.enabled) "关闭插件" else "启动插件",
-                            )
-                        },
-                        text = { Text(if (plugin.enabled) "关闭插件" else "启动插件") },
-                    )
-                }
-            },
         ) { paddingValues ->
             val details = detailResult?.getOrNull()
             val errorMessage = detailResult?.exceptionOrNull()?.message
@@ -181,7 +157,6 @@ internal class ToolboxPluginDetailScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                contentPadding = PaddingValues(bottom = pluginDetailFabPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
@@ -203,7 +178,11 @@ internal class ToolboxPluginDetailScreen(
                             ) {
                                 val iconPath = details?.iconPath ?: plugin?.iconFilePathOrNull()
                                 if (iconPath != null) {
-                                    PluginIcon(iconPath, Modifier.size(48.dp))
+                                    Image(
+                                        painter = rememberImagePainter(iconPath),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(48.dp),
+                                    )
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.Extension,
@@ -231,6 +210,16 @@ internal class ToolboxPluginDetailScreen(
                                     label = { Text(if (plugin?.enabled == false) "已停用" else "已启用") },
                                 )
                             }
+
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                FilledTonalButton(onClick = { scope.launch { toggleEnabled() } }) {
+                                    Text(if (plugin?.enabled == false) "启动" else "关闭")
+                                }
+                                FilledTonalButton(onClick = { scope.launch { confirmDelete() } }) {
+                                    Text("删除")
+                                }
+                            }
+
                             if (!errorMessage.isNullOrBlank()) {
                                 Text(
                                     text = errorMessage,
@@ -262,74 +251,16 @@ internal class ToolboxPluginDetailScreen(
                         PluginDetailItem("分类", info.manifest.category.name)
                     }
                     item {
-                        PluginDetailItem("启动权限", info.manifest.permissions.joinToString().ifBlank { "无" })
+                        PluginDetailItem("默认权限", info.manifest.permissions.joinToString().ifBlank { "无" })
                     }
                     item {
                         PluginDetailItem("网站权限", info.manifest.hostPermissions.joinToString().ifBlank { "无" })
                     }
                     item {
-                        PluginDetailItem("可选能力", info.manifest.optionalPermissions.joinToString().ifBlank { "无" })
-                    }
-                    if (info.manifest.optionalPermissions.isNotEmpty()) {
-                        item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                FilledTonalButton(
-                                    onClick = { showOptionalPermissionsDialog = true },
-                                ) {
-                                    Icon(Icons.Default.Tune, contentDescription = null)
-                                    Spacer(Modifier.size(8.dp))
-                                    Text("管理可选能力")
-                                }
-                            }
-                        }
+                        PluginDetailItem("可选权限", info.manifest.optionalPermissions.joinToString().ifBlank { "无" })
                     }
                 }
             }
-        }
-
-        val detailInfo = detailResult?.getOrNull()
-        val detailPermissionSelections = remember(detailInfo?.plugin?.updatedAt, detailInfo?.manifest?.optionalPermissions) {
-            mutableStateMapOf<String, Boolean>().apply {
-                val grantedPermissions = detailInfo?.let { info ->
-                    decodePermissionsJson(info.plugin.grantedOptionalPermissionsJson)
-                }.orEmpty()
-                detailInfo?.manifest?.optionalPermissions.orEmpty().forEach { permission ->
-                    this[permission] = permission in grantedPermissions
-                }
-            }
-        }
-        if (showOptionalPermissionsDialog && detailInfo != null) {
-            PluginPermissionsDialog(
-                title = "管理可选能力",
-                headline = "${detailInfo.manifest.name} 的可选能力设置",
-                helperText = "这里的修改会直接影响后续打开插件时的可用能力。",
-                permissions = detailInfo.manifest.optionalPermissions,
-                items = detailInfo.manifest.optionalPermissions.map { permission ->
-                    buildPluginPermissionPromptEntry(permission)
-                },
-                selectionState = detailPermissionSelections,
-                confirmText = "保存",
-                dismissText = "取消",
-                onDismiss = { showOptionalPermissionsDialog = false },
-                onConfirm = { selectedPermissions ->
-                    scope.launch {
-                        pluginState.updateOptionalPermissionsSelection(pluginId, selectedPermissions)
-                            .onSuccess {
-                                showOptionalPermissionsDialog = false
-                                showMessage("已更新可选能力")
-                                reloadDetails()
-                            }
-                            .onFailure { throwable ->
-                                showMessage(throwable.message ?: "更新可选能力失败")
-                            }
-                    }
-                },
-            )
         }
     }
 }
@@ -346,7 +277,6 @@ internal fun ToolboxPluginDetailDialog(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var detailResult by remember { mutableStateOf<Result<ToolboxPluginDetails>?>(null) }
-    var showOptionalPermissionsDialog by remember { mutableStateOf(false) }
 
     suspend fun reloadDetails() {
         detailResult = pluginState.loadPluginDetails(pluginId)
@@ -436,7 +366,11 @@ internal fun ToolboxPluginDetailDialog(
                             ) {
                                 val iconPath = details?.iconPath ?: plugin?.iconFilePathOrNull()
                                 if (iconPath != null) {
-                                    PluginIcon(iconPath, Modifier.size(48.dp))
+                                    Image(
+                                        painter = rememberImagePainter(iconPath),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(48.dp),
+                                    )
                                 } else {
                                     Icon(
                                         imageVector = Icons.Default.Extension,
@@ -492,25 +426,9 @@ internal fun ToolboxPluginDetailDialog(
                     item { PluginDetailItem("入口文件", info.entryPath ?: "未找到入口文件") }
                     item { PluginDetailItem("描述", info.manifest.description.ifBlank { "无" }) }
                     item { PluginDetailItem("分类", info.manifest.category.name) }
-                    item { PluginDetailItem("启动权限", info.manifest.permissions.joinToString().ifBlank { "无" }) }
+                    item { PluginDetailItem("默认权限", info.manifest.permissions.joinToString().ifBlank { "无" }) }
                     item { PluginDetailItem("网站权限", info.manifest.hostPermissions.joinToString().ifBlank { "无" }) }
-                    item { PluginDetailItem("可选能力", info.manifest.optionalPermissions.joinToString().ifBlank { "无" }) }
-                    if (info.manifest.optionalPermissions.isNotEmpty()) {
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                            ) {
-                                FilledTonalButton(
-                                    onClick = { showOptionalPermissionsDialog = true },
-                                ) {
-                                    Icon(Icons.Default.Tune, contentDescription = null)
-                                    Spacer(Modifier.size(8.dp))
-                                    Text("管理可选能力")
-                                }
-                            }
-                        }
-                    }
+                    item { PluginDetailItem("可选权限", info.manifest.optionalPermissions.joinToString().ifBlank { "无" }) }
                 }
             }
         },
@@ -521,45 +439,6 @@ internal fun ToolboxPluginDetailDialog(
         },
         dismissButton = null,
     )
-
-    val detailPermissionSelections = remember(details?.plugin?.updatedAt, details?.manifest?.optionalPermissions) {
-        mutableStateMapOf<String, Boolean>().apply {
-            val grantedPermissions = details?.let { info ->
-                decodePermissionsJson(info.plugin.grantedOptionalPermissionsJson)
-            }.orEmpty()
-            details?.manifest?.optionalPermissions.orEmpty().forEach { permission ->
-                this[permission] = permission in grantedPermissions
-            }
-        }
-    }
-    if (showOptionalPermissionsDialog && details != null) {
-        PluginPermissionsDialog(
-            title = "管理可选能力",
-            headline = "${details.manifest.name} 的可选能力设置",
-            helperText = "这里的修改会直接影响后续打开插件时的可用能力。",
-            permissions = details.manifest.optionalPermissions,
-            items = details.manifest.optionalPermissions.map { permission ->
-                buildPluginPermissionPromptEntry(permission)
-            },
-            selectionState = detailPermissionSelections,
-            confirmText = "保存",
-            dismissText = "取消",
-            onDismiss = { showOptionalPermissionsDialog = false },
-            onConfirm = { selectedPermissions ->
-                scope.launch {
-                    pluginState.updateOptionalPermissionsSelection(pluginId, selectedPermissions)
-                        .onSuccess {
-                            showOptionalPermissionsDialog = false
-                            showMessage("已更新可选能力")
-                            reloadDetails()
-                        }
-                        .onFailure { throwable ->
-                            showMessage(throwable.message ?: "更新可选能力失败")
-                        }
-                }
-            },
-        )
-    }
 }
 
 @Composable
@@ -577,12 +456,4 @@ private fun PluginDetailItem(
             )
         },
     )
-}
-
-private val detailScreenJson = Json { ignoreUnknownKeys = true }
-
-private fun decodePermissionsJson(raw: String): List<String> {
-    return runCatching {
-        detailScreenJson.decodeFromString(ListSerializer(String.serializer()), raw)
-    }.getOrDefault(emptyList())
 }

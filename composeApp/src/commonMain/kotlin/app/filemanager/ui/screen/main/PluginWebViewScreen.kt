@@ -8,17 +8,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import app.filemanager.openUrl
@@ -30,6 +35,7 @@ import app.filemanager.ui.state.main.ToolboxPluginLaunchInfo
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 private fun String.isLocalPluginUrl(): Boolean = isAppLocalUrl(this)
@@ -45,6 +51,7 @@ internal class PluginWebViewScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val pluginState = koinInject<ToolboxPluginState>()
+        val scope = rememberCoroutineScope()
         val backgroundColor = MaterialTheme.colorScheme.background
         val launchInfoState = remember(pluginId, url, sessionContext) {
             mutableStateOf<ToolboxPluginLaunchInfo?>(sessionContext?.let { context ->
@@ -55,6 +62,7 @@ internal class PluginWebViewScreen(
         val launchInfo = launchInfoState.value
         val launchError = launchErrorState.value
         val openExternallyUrl = launchInfo?.url?.takeUnless { it.isLocalPluginUrl() }
+        val permissionPrompt by pluginState.permissionPrompt.collectAsState()
 
         LaunchedEffect(pluginId, url, sessionContext) {
             if (pluginId == null || sessionContext != null) return@LaunchedEffect
@@ -80,7 +88,7 @@ internal class PluginWebViewScreen(
                     },
                     actions = {
                         val currentSessionContext = launchInfo?.sessionContext
-                        if (currentSessionContext?.allowOpenDetails == true) {
+                        if (currentSessionContext != null) {
                             IconButton(
                                 onClick = {
                                     navigator.push(ToolboxPluginDetailScreen(currentSessionContext.pluginId))
@@ -102,8 +110,8 @@ internal class PluginWebViewScreen(
                 launchInfo != null -> {
                     PluginWebViewPage(
                         title = title,
-                        url = launchInfo.url,
-                        sessionContext = launchInfo.sessionContext,
+                        url = launchInfo!!.url,
+                        sessionContext = launchInfo!!.sessionContext,
                         modifier = Modifier
                             .fillMaxSize()
                             .background(backgroundColor)
@@ -135,6 +143,43 @@ internal class PluginWebViewScreen(
                     }
                 }
             }
+        }
+
+        val currentSessionContext = launchInfo?.sessionContext
+        if (currentSessionContext != null && permissionPrompt?.pluginId == currentSessionContext.pluginId) {
+            AlertDialog(
+                onDismissRequest = {
+                    scope.launch {
+                        pluginState.respondToPermissionPrompt(approved = false)
+                    }
+                },
+                title = { Text("插件权限请求") },
+                text = {
+                    Text("${permissionPrompt?.pluginName} 请求授权：${permissionPrompt?.description.orEmpty()}")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                pluginState.respondToPermissionPrompt(approved = true)
+                            }
+                        }
+                    ) {
+                        Text("允许")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                pluginState.respondToPermissionPrompt(approved = false)
+                            }
+                        }
+                    ) {
+                        Text("拒绝")
+                    }
+                }
+            )
         }
     }
 }

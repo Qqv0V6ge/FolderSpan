@@ -459,7 +459,6 @@ kotlin {
 
             implementation(libs.voyager.navigator)
             implementation(libs.compose.image.loader)
-            implementation(libs.compose.image.loader.svg)
             implementation(libs.napier)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)

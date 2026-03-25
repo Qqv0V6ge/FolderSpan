@@ -4,7 +4,6 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.service.data.SerializableColorScheme
-import app.filemanager.service.data.SocketDevice
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -48,9 +47,6 @@ internal fun sideEffectResponse(block: () -> Unit): PluginBridgeResponse =
 internal fun stringResponse(value: String): PluginBridgeResponse =
     PluginBridgeResponse(success = true, stringValue = value)
 
-internal fun nullableStringResponse(value: String?): PluginBridgeResponse =
-    PluginBridgeResponse(success = true, stringValue = value)
-
 internal fun booleanResponse(value: Boolean): PluginBridgeResponse =
     PluginBridgeResponse(success = true, boolValue = value)
 
@@ -75,23 +71,11 @@ internal fun pathInfoListResponse(value: List<PathInfo>): PluginBridgeResponse =
 internal fun stringListResponse(value: List<String>): PluginBridgeResponse =
     PluginBridgeResponse(success = true, stringList = value)
 
-internal fun keyPageResponse(
-    keys: List<String>,
-    nextCursor: String?,
-): PluginBridgeResponse = PluginBridgeResponse(
-    success = true,
-    stringList = keys,
-    stringValue = nextCursor,
-)
-
 internal fun flowItemsResponse(value: List<PluginBridgeFlowItem>): PluginBridgeResponse =
     PluginBridgeResponse(success = true, flowItems = value)
 
 internal fun colorSchemeResponse(value: SerializableColorScheme): PluginBridgeResponse =
     PluginBridgeResponse(success = true, colorScheme = value)
-
-internal fun socketDeviceResponse(value: SocketDevice): PluginBridgeResponse =
-    PluginBridgeResponse(success = true, socketDevice = value.toBridgeSocketDevice())
 
 internal fun errorResponse(message: String): PluginBridgeResponse =
     PluginBridgeResponse(success = false, error = message)
@@ -122,17 +106,6 @@ internal fun String.fromBase64(): ByteArray = Base64.decode(this)
 
 internal fun Throwable.readableMessage(): String = message?.takeIf { it.isNotBlank() } ?: this::class.simpleName.orEmpty()
 
-internal fun SocketDevice.toBridgeSocketDevice(): PluginBridgeSocketDevice =
-    PluginBridgeSocketDevice(
-        id = id,
-        name = name,
-        pathSeparator = pathSeparator,
-        host = host,
-        port = port,
-        type = type.name,
-        connectType = connectType.name,
-    )
-
 internal fun PluginBridgeRequest.requirePath(): String =
     path?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("缺少参数: path")
 
@@ -160,18 +133,3 @@ internal fun PluginBridgeRequest.requireData(): ByteArray =
     data ?: throw IllegalArgumentException("缺少参数: data")
 
 internal fun PluginBridgeRequest.requireContent(): String = content ?: ""
-
-internal fun PluginBridgeRequest.requireKey(): String =
-    key?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("缺少参数: key")
-
-internal fun PluginBridgeRequest.requirePrefix(): String =
-    prefix?.takeIf { it.isNotEmpty() } ?: throw IllegalArgumentException("缺少参数: prefix")
-
-internal fun PluginBridgeRequest.requireBooleanValue(): Boolean =
-    boolValue ?: throw IllegalArgumentException("缺少参数: boolValue")
-
-internal fun PluginBridgeRequest.requireLongString(): String =
-    content?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("缺少参数: long")
-
-internal fun PluginBridgeRequest.requireDoubleString(): String =
-    content?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("缺少参数: double")

@@ -10,7 +10,6 @@ CREATE TABLE ToolboxPlugin
     pluginPath                      TEXT                NOT NULL,
     enabled                         INTEGER AS Boolean  NOT NULL DEFAULT 1,
     grantedOptionalPermissionsJson  TEXT                NOT NULL DEFAULT '[]',
-    reviewedOptionalPermissionsJson TEXT                NOT NULL DEFAULT '[]',
     installedAt                     INTEGER             NOT NULL,
     updatedAt                       INTEGER             NOT NULL
 );
@@ -38,7 +37,6 @@ INSERT OR REPLACE INTO ToolboxPlugin (
     pluginPath,
     enabled,
     grantedOptionalPermissionsJson,
-    reviewedOptionalPermissionsJson,
     installedAt,
     updatedAt
 )
@@ -50,7 +48,6 @@ VALUES (
     :pluginPath,
     :enabled,
     :grantedOptionalPermissionsJson,
-    :reviewedOptionalPermissionsJson,
     :installedAt,
     :updatedAt
 );
@@ -64,7 +61,6 @@ WHERE pluginId = :pluginId;
 updateGrantedOptionalPermissions:
 UPDATE ToolboxPlugin
 SET grantedOptionalPermissionsJson = :grantedOptionalPermissionsJson,
-    reviewedOptionalPermissionsJson = :reviewedOptionalPermissionsJson,
     updatedAt = :updatedAt
 WHERE pluginId = :pluginId;
 

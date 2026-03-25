@@ -30,8 +30,6 @@ import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_PORT
 import app.filemanager.utils.SettingsUtils.KEY_PLUGIN_STORAGE_QUOTA_MB
-import app.filemanager.utils.SettingsUtils.KEY_PLUGIN_DEBUG_WIDGET_ENABLED
-import app.filemanager.utils.SettingsUtils.KEY_PLUGIN_DEBUG_WIDGET_HTTP_URL
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_LOCAL_DEVICE_ID
@@ -190,12 +188,6 @@ class SettingsState(private val settings: Settings) {
     private val _pluginStorageQuotaMb = MutableStateFlow(settings.getInt(KEY_PLUGIN_STORAGE_QUOTA_MB, 50))
     val pluginStorageQuotaMb = _pluginStorageQuotaMb.asStateFlow()
 
-    private val _debugWidgetEnabled = MutableStateFlow(settings.getBoolean(KEY_PLUGIN_DEBUG_WIDGET_ENABLED, false))
-    val debugWidgetEnabled = _debugWidgetEnabled.asStateFlow()
-
-    private val _debugWidgetHttpUrl = MutableStateFlow(settings.getString(KEY_PLUGIN_DEBUG_WIDGET_HTTP_URL, ""))
-    val debugWidgetHttpUrl = _debugWidgetHttpUrl.asStateFlow()
-
     // 保存设备名称
     fun setDeviceName(value: String) {
         settings.putString(KEY_DEVICE_NAME, value)
@@ -241,16 +233,6 @@ class SettingsState(private val settings: Settings) {
     fun setPluginStorageQuotaMb(value: Int) {
         settings.putInt(KEY_PLUGIN_STORAGE_QUOTA_MB, value)
         _pluginStorageQuotaMb.value = value
-    }
-
-    fun setDebugWidgetEnabled(enabled: Boolean) {
-        settings.putBoolean(KEY_PLUGIN_DEBUG_WIDGET_ENABLED, enabled)
-        _debugWidgetEnabled.value = enabled
-    }
-
-    fun setDebugWidgetHttpUrl(value: String) {
-        settings.putString(KEY_PLUGIN_DEBUG_WIDGET_HTTP_URL, value)
-        _debugWidgetHttpUrl.value = value
     }
 
     // EasyFileShare 设置方法
