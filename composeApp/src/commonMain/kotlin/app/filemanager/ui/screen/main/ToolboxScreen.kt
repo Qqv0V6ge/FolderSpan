@@ -146,12 +146,19 @@ internal class ToolboxScreen : Screen {
                 showMessage("插件已停用")
                 return
             }
-            navigator.push(
-                PluginWebViewScreen(
-                    title = plugin.name,
-                    pluginId = plugin.pluginId,
-                )
-            )
+            pluginState.buildLaunchInfo(plugin.pluginId)
+                .onSuccess { launchInfo ->
+                    navigator.push(
+                        PluginWebViewScreen(
+                            title = launchInfo.title,
+                            url = launchInfo.url,
+                            sessionContext = launchInfo.sessionContext,
+                        )
+                    )
+                }
+                .onFailure { throwable ->
+                    showMessage(throwable.message ?: "打开插件失败")
+                }
         }
 
         AppScaffold(

@@ -40,11 +40,6 @@ class SettingsScreen : Screen {
                 onClick = { navigator.push(PageSettingsScreen()) }
             ),
             SettingItem(
-                title = "插件",
-                subtitle = "配置插件存储上限",
-                onClick = { navigator.push(PluginSettingsScreen()) }
-            ),
-            SettingItem(
                 title = "文件共享",
                 subtitle = "配置文件共享服务设置",
                 onClick = { navigator.push(FileShareSettingsScreen()) }

@@ -59,13 +59,12 @@ class ToolboxPluginState : KoinComponent {
             LogKit.i("插件安装开始: source=${zipFile.path} name=${zipFile.name}")
             val zipBytes = FileUtils.readFile(zipFile.path).getOrElse { throwable -> throw throwable }
             val archiveInfo = readPluginArchiveInfo(zipBytes)
-            val existing =
-                database.toolboxPluginQueries.selectByPluginId(archiveInfo.manifest.id).executeAsOneOrNullAwait()
+            val existing = database.toolboxPluginQueries.selectByPluginId(archiveInfo.manifest.id).executeAsOneOrNullAwait()
             val pluginPath = resolvePluginInstallPath(archiveInfo.manifest.id)
             LogKit.i(
                 "插件安装解析完成: pluginId=${archiveInfo.manifest.id} " +
-                        "manifest=${archiveInfo.manifestArchivePath} entry=${archiveInfo.manifest.entry} " +
-                        "target=$pluginPath"
+                    "manifest=${archiveInfo.manifestArchivePath} entry=${archiveInfo.manifest.entry} " +
+                    "target=$pluginPath"
             )
             val preservedGrantedPermissions = existing
                 ?.grantedOptionalPermissions()
@@ -87,8 +86,7 @@ class ToolboxPluginState : KoinComponent {
                 )
                 repairInstalledPluginHtmlFiles(pluginPath)
                 writeInstalledFileTreeSnapshot(pluginPath)
-                val installedManifestInfo =
-                    readInstalledManifestInfo(pluginPath).getOrElse { throwable -> throw throwable }
+                val installedManifestInfo = readInstalledManifestInfo(pluginPath).getOrElse { throwable -> throw throwable }
                 validateStoredFields(
                     stored = PluginStoredFields(
                         pluginId = archiveInfo.manifest.id,
@@ -118,9 +116,8 @@ class ToolboxPluginState : KoinComponent {
                 throw throwable
             }
 
-            val stored =
-                database.toolboxPluginQueries.selectByPluginId(archiveInfo.manifest.id).executeAsOneOrNullAwait()
-                    ?: throw IllegalStateException("插件安装后未找到数据库记录")
+            val stored = database.toolboxPluginQueries.selectByPluginId(archiveInfo.manifest.id).executeAsOneOrNullAwait()
+                ?: throw IllegalStateException("插件安装后未找到数据库记录")
             loadAll()
             stored
         }
@@ -148,64 +145,59 @@ class ToolboxPluginState : KoinComponent {
         }
     }
 
-    internal suspend fun loadPluginDetails(pluginId: String): Result<ToolboxPluginDetails> =
-        withContext(Dispatchers.Default) {
-            runCatching {
-                val stored = requirePlugin(pluginId)
-                val manifestInfo =
-                    readInstalledManifestInfo(stored.pluginPath).getOrElse { throwable -> throw throwable }
-                val entryPath = resolvePluginFilePath(stored.pluginPath, manifestInfo.manifest.entry, required = false)
-                ToolboxPluginDetails(
-                    plugin = stored,
-                    manifest = manifestInfo.manifest,
-                    manifestPath = manifestInfo.manifestPath,
-                    entryPath = entryPath,
-                    iconPath = buildPluginIconPath(stored.pluginPath, manifestInfo.normalizedIconRelativePath),
-                )
-            }
+    internal suspend fun loadPluginDetails(pluginId: String): Result<ToolboxPluginDetails> = withContext(Dispatchers.Default) {
+        runCatching {
+            val stored = requirePlugin(pluginId)
+            val manifestInfo = readInstalledManifestInfo(stored.pluginPath).getOrElse { throwable -> throw throwable }
+            val entryPath = resolvePluginFilePath(stored.pluginPath, manifestInfo.manifest.entry, required = false)
+            ToolboxPluginDetails(
+                plugin = stored,
+                manifest = manifestInfo.manifest,
+                manifestPath = manifestInfo.manifestPath,
+                entryPath = entryPath,
+                iconPath = buildPluginIconPath(stored.pluginPath, manifestInfo.normalizedIconRelativePath),
+            )
         }
+    }
 
-    internal suspend fun buildLaunchInfo(pluginId: String): Result<ToolboxPluginLaunchInfo> =
-        withContext(Dispatchers.Default) {
-            runCatching {
-                val stored = requirePlugin(pluginId)
-                require(stored.enabled) { "插件已停用" }
-                val (manifestInfo, entryPath) = runCatching {
-                    val repaired = repairInstalledPluginHtmlFiles(stored.pluginPath)
-                    ensureInstalledFileTreeSnapshot(stored.pluginPath, forceRewrite = repaired)
-                    validateInstalledFileTreeSnapshot(stored.pluginPath)
-                    val manifestInfo =
-                        readInstalledManifestInfo(stored.pluginPath).getOrElse { throwable -> throw throwable }
-                    validateStoredFields(
-                        stored = stored.toStoredFields(),
-                        manifestInfo = manifestInfo,
-                    )
-                    val entryPath =
-                        resolvePluginFilePath(stored.pluginPath, manifestInfo.manifest.entry, required = true)
-                            ?: throw FileNotFoundException("未找到插件入口文件")
-                    manifestInfo to entryPath
-                }.getOrElse { throwable ->
-                    LogKit.e(
-                        "插件启动校验失败: pluginId=${stored.pluginId} path=${stored.pluginPath} reason=${throwable.message}",
-                        throwable
-                    )
-                    throw IllegalStateException("插件校验失败，请删除后重新安装")
-                }
-                val resolvedUrl = resolvePluginEntryUrl(entryPath)
-                LogKit.i(
-                    "插件启动校验通过: pluginId=${stored.pluginId} entry=${manifestInfo.manifest.entry} " +
-                            "entryPath=$entryPath url=$resolvedUrl hosts=${manifestInfo.manifest.hostPermissions.size} " +
-                            "permissions=${manifestInfo.manifest.permissions.size} optional=${manifestInfo.manifest.optionalPermissions.size}"
+    internal suspend fun buildLaunchInfo(pluginId: String): Result<ToolboxPluginLaunchInfo> = withContext(Dispatchers.Default) {
+        runCatching {
+            val stored = requirePlugin(pluginId)
+            require(stored.enabled) { "插件已停用" }
+            val (manifestInfo, entryPath) = runCatching {
+                val repaired = repairInstalledPluginHtmlFiles(stored.pluginPath)
+                ensureInstalledFileTreeSnapshot(stored.pluginPath, forceRewrite = repaired)
+                validateInstalledFileTreeSnapshot(stored.pluginPath)
+                val manifestInfo = readInstalledManifestInfo(stored.pluginPath).getOrElse { throwable -> throw throwable }
+                validateStoredFields(
+                    stored = stored.toStoredFields(),
+                    manifestInfo = manifestInfo,
                 )
-                ToolboxPluginLaunchInfo(
-                    title = stored.name,
-                    url = resolvedUrl,
-                    sessionContext = stored.toSessionContext(
-                        manifest = manifestInfo.manifest,
-                    ),
+                val entryPath = resolvePluginFilePath(stored.pluginPath, manifestInfo.manifest.entry, required = true)
+                    ?: throw FileNotFoundException("未找到插件入口文件")
+                manifestInfo to entryPath
+            }.getOrElse { throwable ->
+                LogKit.e(
+                    "插件启动校验失败: pluginId=${stored.pluginId} path=${stored.pluginPath} reason=${throwable.message}",
+                    throwable
                 )
+                throw IllegalStateException("插件校验失败，请删除后重新安装")
             }
+            val resolvedUrl = resolvePluginEntryUrl(entryPath)
+            LogKit.i(
+                "插件启动校验通过: pluginId=${stored.pluginId} entry=${manifestInfo.manifest.entry} " +
+                    "entryPath=$entryPath url=$resolvedUrl hosts=${manifestInfo.manifest.hostPermissions.size} " +
+                    "permissions=${manifestInfo.manifest.permissions.size} optional=${manifestInfo.manifest.optionalPermissions.size}"
+            )
+            ToolboxPluginLaunchInfo(
+                title = stored.name,
+                url = resolvedUrl,
+                sessionContext = stored.toSessionContext(
+                    manifest = manifestInfo.manifest,
+                ),
+            )
         }
+    }
 
     internal fun enqueueOptionalPermissionPrompt(context: PluginWebViewSessionContext, permission: String) {
         mainScope.launch {
@@ -238,12 +230,10 @@ class ToolboxPluginState : KoinComponent {
             val currentUsage = calculateManagedStorageUsageBytes(sessionContext)
             val existingSize = currentFileSize(targetPath)
             val projectedUsage = (currentUsage - existingSize + targetFileSize).coerceAtLeast(0L)
-            val quotaMb = settingsState.pluginStorageQuotaMb.value.coerceAtLeast(DEFAULT_PLUGIN_STORAGE_QUOTA_MB)
-            val quotaBytes = pluginStorageQuotaBytes(quotaMb)
-            if (projectedUsage > quotaBytes) {
+            if (projectedUsage > PLUGIN_STORAGE_QUOTA_BYTES) {
                 throw IllegalStateException(
                     "插件存储空间超过限制: 当前 ${(currentUsage / 1024L)} KB, " +
-                            "写入后 ${(projectedUsage / 1024L)} KB, 上限 ${(quotaBytes / 1024L)} KB"
+                        "写入后 ${(projectedUsage / 1024L)} KB, 上限 ${(PLUGIN_STORAGE_QUOTA_BYTES / 1024L)} KB"
                 )
             }
         }
@@ -398,11 +388,10 @@ private suspend fun readPluginArchiveInfo(zipBytes: ByteArray): PluginArchiveInf
         val manifestText = zipRoot[manifestArchivePath].readString()
         val manifest = toolboxPluginJson.decodeFromString(PluginWebViewManifest.serializer(), manifestText)
         validatePluginManifest(manifest)
-        val normalizedIconRelativePath =
-            manifest.icon?.takeIf { icon -> icon.isNotBlank() }?.let(::normalizeRelativePluginResourcePathOrNull)
+        val normalizedIconRelativePath = manifest.icon?.takeIf { icon -> icon.isNotBlank() }?.let(::normalizeRelativePluginResourcePathOrNull)
         LogKit.d(
             "插件压缩包解析: manifest=$manifestArchivePath prefix=${archivePrefix.ifBlank { "." }} " +
-                    "pluginId=${manifest.id} entry=${manifest.entry}"
+                "pluginId=${manifest.id} entry=${manifest.entry}"
         )
         return PluginArchiveInfo(
             manifest = manifest,
@@ -452,25 +441,23 @@ private suspend fun extractArchiveToPluginDirectory(
     }
 }
 
-private suspend fun readInstalledManifestInfo(pluginPath: String): Result<InstalledManifestInfo> =
-    withContext(Dispatchers.Default) {
-        runCatching {
-            val manifestPath = buildPluginManifestPath(pluginPath)
-            require(PathUtils.exists(manifestPath)) { "未找到 manifest.json" }
-            val manifestBytes = FileUtils.readFile(manifestPath).getOrElse { throwable -> throw throwable }
-            val manifest = toolboxPluginJson.decodeFromString(
-                PluginWebViewManifest.serializer(),
-                manifestBytes.decodeToString(),
-            )
-            validatePluginManifest(manifest)
-            InstalledManifestInfo(
-                manifest = manifest,
-                manifestPath = manifestPath,
-                normalizedIconRelativePath = manifest.icon?.takeIf { icon -> icon.isNotBlank() }
-                    ?.let(::normalizeRelativePluginResourcePathOrNull),
-            )
-        }
+private suspend fun readInstalledManifestInfo(pluginPath: String): Result<InstalledManifestInfo> = withContext(Dispatchers.Default) {
+    runCatching {
+        val manifestPath = buildPluginManifestPath(pluginPath)
+        require(PathUtils.exists(manifestPath)) { "未找到 manifest.json" }
+        val manifestBytes = FileUtils.readFile(manifestPath).getOrElse { throwable -> throw throwable }
+        val manifest = toolboxPluginJson.decodeFromString(
+            PluginWebViewManifest.serializer(),
+            manifestBytes.decodeToString(),
+        )
+        validatePluginManifest(manifest)
+        InstalledManifestInfo(
+            manifest = manifest,
+            manifestPath = manifestPath,
+            normalizedIconRelativePath = manifest.icon?.takeIf { icon -> icon.isNotBlank() }?.let(::normalizeRelativePluginResourcePathOrNull),
+        )
     }
+}
 
 private fun validatePluginManifest(manifest: PluginWebViewManifest) {
     require(manifest.manifestVersion == 1) { "仅支持 manifest_version = 1" }
@@ -498,9 +485,7 @@ private fun validateStoredFields(
     require(stored.pluginId == manifestInfo.manifest.id) { "插件 id 与数据库记录不一致" }
     require(stored.name == manifestInfo.manifest.name) { "插件名称与数据库记录不一致" }
     require(stored.version == manifestInfo.manifest.version) { "插件版本与数据库记录不一致" }
-    require(
-        (stored.iconRelativePath ?: "") == (manifestInfo.normalizedIconRelativePath ?: "")
-    ) { "插件图标与数据库记录不一致" }
+    require((stored.iconRelativePath ?: "") == (manifestInfo.normalizedIconRelativePath ?: "")) { "插件图标与数据库记录不一致" }
 }
 
 private fun ToolboxPlugin.toStoredFields(): PluginStoredFields {
@@ -626,7 +611,7 @@ private suspend fun repairInstalledPluginHtmlFiles(pluginPath: String): Boolean 
             changed = true
             LogKit.i(
                 "插件 HTML 资源路径已修正: html=$htmlPath prefix=$relativePrefix " +
-                        "targets=${matchedTargets.joinToString()}"
+                "targets=${matchedTargets.joinToString()}"
             )
         } else {
             LogKit.d("插件 HTML 资源检查通过: html=$htmlPath rootRelativeTargets=${matchedTargets.size}")
@@ -721,15 +706,14 @@ private suspend fun writeInstalledFileTreeSnapshot(pluginPath: String) {
     LogKit.i("插件 file-tree 快照已写入: path=$snapshotPath")
 }
 
-private suspend fun readInstalledFileTreeSnapshot(pluginPath: String): Result<PluginFileTreeSnapshot> =
-    withContext(Dispatchers.Default) {
-        runCatching {
-            val snapshotPath = buildPluginPath(pluginPath, PLUGIN_FILE_TREE_NAME)
-            require(PathUtils.exists(snapshotPath)) { "未找到 $PLUGIN_FILE_TREE_NAME" }
-            val snapshotBytes = FileUtils.readFile(snapshotPath).getOrElse { throwable -> throw throwable }
-            toolboxPluginJson.decodeFromString(PluginFileTreeSnapshot.serializer(), snapshotBytes.decodeToString())
-        }
+private suspend fun readInstalledFileTreeSnapshot(pluginPath: String): Result<PluginFileTreeSnapshot> = withContext(Dispatchers.Default) {
+    runCatching {
+        val snapshotPath = buildPluginPath(pluginPath, PLUGIN_FILE_TREE_NAME)
+        require(PathUtils.exists(snapshotPath)) { "未找到 $PLUGIN_FILE_TREE_NAME" }
+        val snapshotBytes = FileUtils.readFile(snapshotPath).getOrElse { throwable -> throw throwable }
+        toolboxPluginJson.decodeFromString(PluginFileTreeSnapshot.serializer(), snapshotBytes.decodeToString())
     }
+}
 
 private suspend fun validateInstalledFileTreeSnapshot(pluginPath: String) {
     val snapshot = readInstalledFileTreeSnapshot(pluginPath).getOrElse { throwable -> throw throwable }
@@ -887,9 +871,9 @@ private fun sha256Hex(input: ByteArray): String {
         for (i in 0 until 16) {
             val j = offset + i * 4
             w[i] = ((padded[j].toInt() and 0xff) shl 24) or
-                    ((padded[j + 1].toInt() and 0xff) shl 16) or
-                    ((padded[j + 2].toInt() and 0xff) shl 8) or
-                    (padded[j + 3].toInt() and 0xff)
+                ((padded[j + 1].toInt() and 0xff) shl 16) or
+                ((padded[j + 2].toInt() and 0xff) shl 8) or
+                (padded[j + 3].toInt() and 0xff)
         }
         for (i in 16 until 64) {
             val s0 = rotr(w[i - 15], 7) xor rotr(w[i - 15], 18) xor (w[i - 15] ushr 3)

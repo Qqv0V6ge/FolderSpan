@@ -29,7 +29,6 @@ import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_PORT
-import app.filemanager.utils.SettingsUtils.KEY_PLUGIN_STORAGE_QUOTA_MB
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_LOCAL_DEVICE_ID
@@ -185,9 +184,6 @@ class SettingsState(private val settings: Settings) {
     private val _webrtcTestRemoteDeviceId = MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_REMOTE_DEVICE_ID, ""))
     val webrtcTestRemoteDeviceId = _webrtcTestRemoteDeviceId.asStateFlow()
 
-    private val _pluginStorageQuotaMb = MutableStateFlow(settings.getInt(KEY_PLUGIN_STORAGE_QUOTA_MB, 50))
-    val pluginStorageQuotaMb = _pluginStorageQuotaMb.asStateFlow()
-
     // 保存设备名称
     fun setDeviceName(value: String) {
         settings.putString(KEY_DEVICE_NAME, value)
@@ -228,11 +224,6 @@ class SettingsState(private val settings: Settings) {
     fun setRemoteOpenDownloadDirectory(path: String) {
         settings.putString(KEY_REMOTE_OPEN_DOWNLOAD_DIR, path)
         _remoteOpenDownloadDirectory.value = path
-    }
-
-    fun setPluginStorageQuotaMb(value: Int) {
-        settings.putInt(KEY_PLUGIN_STORAGE_QUOTA_MB, value)
-        _pluginStorageQuotaMb.value = value
     }
 
     // EasyFileShare 设置方法

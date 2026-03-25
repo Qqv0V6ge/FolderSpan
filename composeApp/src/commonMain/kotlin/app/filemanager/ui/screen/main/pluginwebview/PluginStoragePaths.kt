@@ -2,10 +2,7 @@ package app.filemanager.ui.screen.main.pluginwebview
 
 import app.filemanager.utils.PathUtils
 
-internal const val DEFAULT_PLUGIN_STORAGE_QUOTA_MB: Int = 50
-
-internal fun pluginStorageQuotaBytes(quotaMb: Int): Long =
-    quotaMb.coerceAtLeast(1).toLong() * 1024L * 1024L
+internal const val PLUGIN_STORAGE_QUOTA_BYTES: Long = 50L * 1024L * 1024L
 
 internal fun resolvePluginDirectory(): String {
     val separator = PathUtils.getPathSeparator()
