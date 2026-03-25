@@ -8,7 +8,6 @@ android-material3 = "1.13.0"
 androidx-activity-compose = "1.13.0"
 androidx-appcompat = "1.7.1"
 androidx-core = "1.18.0"
-androidx-webkit = "1.15.0"
 androidx-espresso = "3.7.0"
 androidx-lifecycle = "2.10.0"
 androidx-test-ext = "1.3.0"
@@ -30,7 +29,6 @@ compose-ui-tooling = "1.10.5"
 compose-image-loader = "1.10.0"
 compose-settings = "3.1.0"
 compose-native-tray = "1.1.0"
-compose-native-webview = "1.0.0-beta-01"
 material-kolor = "4.1.1"
 reorderable = "3.0.0"
 libres = "1.2.4"
@@ -90,7 +88,6 @@ androidx-espresso-core = { module = "androidx.test.espresso:espresso-core", vers
 
 # Android 平台
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core" }
-androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "androidx-webkit" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "androidx-appcompat" }
 androidx-material3 = { module = "com.google.android.material:material", version.ref = "android-material3" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity-compose" }
@@ -116,7 +113,6 @@ kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.
 # Compose 界面
 compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "compose-ui-tooling" }
 compose-native-tray = { module = "io.github.kdroidfilter:composenativetray", version.ref = "compose-native-tray" }
-compose-webview = { module = "io.github.kdroidfilter:composewebview", version.ref = "compose-native-webview" }
 compose-image-loader = { module = "io.github.qdsfdhvh:image-loader", version.ref = "compose-image-loader" }
 compose-settings-ui = { module = "com.github.alorma.compose-settings:ui-tiles", version.ref = "compose-settings" }
 compose-settings-ui-extended = { module = "com.github.alorma.compose-settings:ui-tiles-extended", version.ref = "compose-settings" }
@@ -226,4 +222,3 @@ sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }
 libres = { id = "io.github.skeptick.libres", version.ref = "libres" }
 build-config = { id = "com.github.gmazzo.buildconfig", version.ref = "build-config" }
 aboutlibraries = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "aboutlibraries" }
-

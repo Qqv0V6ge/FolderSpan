@@ -136,23 +136,16 @@ kotlin {
         val jsMain = getByName("jsMain")
         val jvmMain = getByName("jvmMain")
         val wasmJsMain = getByName("wasmJsMain")
-        val webViewMain = maybeCreate("webViewMain")
 
         iosMain.dependsOn(commonMain)
         iosArm64Main.dependsOn(iosMain)
         iosSimulatorArm64Main.dependsOn(iosMain)
-
-        webViewMain.dependsOn(commonMain)
-        androidMain.dependsOn(webViewMain)
-        iosMain.dependsOn(webViewMain)
-        jvmMain.dependsOn(webViewMain)
 
         androidMain.dependencies {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.appcompat)
             implementation(libs.androidx.core.ktx)
-            implementation(libs.androidx.webkit)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.androidx.glance.appwidget)
             implementation(libs.androidx.glance.material3)
@@ -199,9 +192,6 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
-        }
-        webViewMain.dependencies {
-            implementation(libs.compose.webview)
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
