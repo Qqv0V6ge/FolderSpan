@@ -170,7 +170,9 @@ class SettingsState(private val settings: Settings) {
         MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_WSS_URL, "ws://10.0.0.168:8443/ws"))
     val webrtcTestWssUrl = _webrtcTestWssUrl.asStateFlow()
 
-    private val _webrtcTestRoomId = MutableStateFlow("3gTeBGjLq8USYYOhcnXoagm0_vJ7pf5iuMmYS25e-RE")
+    private val _webrtcTestRoomId = MutableStateFlow(
+        settings.getString(KEY_WEBRTC_TEST_ROOM_ID, "3gTeBGjLq8USYYOhcnXoagm0_vJ7pf5iuMmYS25e-RE")
+    )
     val webrtcTestRoomId = _webrtcTestRoomId.asStateFlow()
 
     private val _webrtcTestLocalDeviceId = MutableStateFlow(

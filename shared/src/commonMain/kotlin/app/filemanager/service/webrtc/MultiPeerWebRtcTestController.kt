@@ -246,9 +246,6 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
         _selectedTransferPeerId.value = remoteId.takeIf { it.isNotBlank() }
         _suggestedRemoteId.value = remoteId.takeIf { it.isNotBlank() }
         publishPeerSessionStates()
-        if (remoteId.isNotBlank() && _connectionStatus.value != WebRtcConnectionStatus.Idle) {
-            connectPeer(remoteId)
-        }
     }
 
     fun connectPeer(remoteId: String) {
@@ -287,6 +284,10 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
         failActiveTransfersForPeer(remoteId, "连接已关闭")
         closeSessionResources(session, reason = "连接已关闭")
         publishPeerSessionStates()
+    }
+
+    private fun isPeerAvailable(remoteId: String): Boolean {
+        return _availablePeers.value.any { it.id == remoteId }
     }
 
     fun sendFiles(files: List<FileSimpleInfo>) {
@@ -382,15 +383,11 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
                 val peers = message.peers.orEmpty()
                 _connectionStatus.value = WebRtcConnectionStatus.Connected
                 updatePeers(config.localDeviceId, peers)
-                maybeAutoConnectPreferredPeer()
             }
 
             "peer-joined" -> {
                 message.from?.let { peer ->
                     updatePeers(config.localDeviceId, listOf(peer), appendOnly = true)
-                    if (config.remoteDeviceId == peer.id || _selectedTransferPeerId.value == peer.id) {
-                        connectPeer(peer.id)
-                    }
                 }
             }
 
@@ -1327,17 +1324,6 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
         }.onFailure { error ->
             LogKit.w("发送信令失败: type=${message.type} to=${message.to?.id} ${error.message}")
         }
-    }
-
-    private fun maybeAutoConnectPreferredPeer() {
-        val preferred = currentConfig?.remoteDeviceId?.takeIf { it.isNotBlank() } ?: return
-        if (isPeerAvailable(preferred)) {
-            connectPeer(preferred)
-        }
-    }
-
-    private fun isPeerAvailable(remoteId: String): Boolean {
-        return _availablePeers.value.any { it.id == remoteId }
     }
 
     private fun publishPeerSessionStates() {

@@ -48,6 +48,7 @@ object SettingsUtils {
     const val KEY_NETWORK_FILTER_PROTOCOL = "network.filter.protocol"
     const val KEY_DRAWER_EXPAND_BOOKMARK = "drawer.expand.bookmark"
     const val KEY_DRAWER_EXPAND_DEVICE = "drawer.expand.device"
+    const val KEY_DRAWER_EXPAND_WEBRTC = "drawer.expand.webrtc"
     const val KEY_DRAWER_EXPAND_SHARE = "drawer.expand.share"
     const val KEY_DRAWER_EXPAND_NETWORK = "drawer.expand.network"
     const val KEY_DRAWER_EXPAND_SYNC = "drawer.expand.sync"

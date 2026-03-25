@@ -105,6 +105,8 @@ fun AppDrawer() {
                 item { AppDrawerDevice() }
                 item { HorizontalDivider() }
             }
+            item { AppDrawerWebRtc() }
+            item { HorizontalDivider() }
             // 展示文件共享服务状态
             item { AppDrawerFileShare() }
             item { AppDrawerShare() }

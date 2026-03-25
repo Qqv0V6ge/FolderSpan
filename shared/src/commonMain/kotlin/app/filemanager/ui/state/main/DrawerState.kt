@@ -25,6 +25,15 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_DEVICE, value)
     }
 
+    private val _isExpandWebRtc: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_WEBRTC, true))
+    val isExpandWebRtc: StateFlow<Boolean> = _isExpandWebRtc
+    fun updateExpandWebRtc(value: Boolean) {
+        if (_isExpandWebRtc.value == value) return
+        _isExpandWebRtc.value = value
+        settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_WEBRTC, value)
+    }
+
     private val _isExpandShare: MutableStateFlow<Boolean> =
         MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_SHARE, true))
     val isExpandShare: StateFlow<Boolean> = _isExpandShare

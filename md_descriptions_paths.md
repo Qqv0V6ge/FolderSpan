@@ -27,3 +27,6 @@
 - openspec/changes/add-file-io-wake-lock / 设计（统一引用计数锁、平台降级与接入点）：openspec/changes/add-file-io-wake-lock/design.md
 - openspec/changes/add-file-io-wake-lock / 任务清单（防休眠抽象、平台实现与验证）：openspec/changes/add-file-io-wake-lock/tasks.md
 - openspec/changes/add-file-io-wake-lock/specs/manage-file-io-wake-lock / 规范增量（活跃文件内容读写期间防休眠）：openspec/changes/add-file-io-wake-lock/specs/manage-file-io-wake-lock/spec.md
+- openspec/changes/add-drawer-webrtc-server-connections / 提案（在抽屉中新增 WebRTC 房间入口与成员展示）：openspec/changes/add-drawer-webrtc-server-connections/proposal.md
+- openspec/changes/add-drawer-webrtc-server-connections / 任务清单（抽屉 WebRTC 分组实现与验证）：openspec/changes/add-drawer-webrtc-server-connections/tasks.md
+- openspec/changes/add-drawer-webrtc-server-connections/specs/drawer-webrtc-server-connections / 规范增量（抽屉内加入房间与展示在线设备）：openspec/changes/add-drawer-webrtc-server-connections/specs/drawer-webrtc-server-connections/spec.md
