@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
+import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.utils.scrollToAfterFrame
@@ -26,6 +27,7 @@ fun TaskInfoDialog(
     onToResult: () -> Unit
 ) {
     val taskState = koinInject<TaskState>()
+    val fileState = koinInject<FileState>()
     val revision = taskState.revision
     val latestTask = remember(revision, task) {
         taskState.tasks.firstOrNull { item ->  item.key == task.key } ?: task
@@ -48,6 +50,13 @@ fun TaskInfoDialog(
             when (latestTask.status) {
                 StatusEnum.SUCCESS -> Box(Modifier.size(0.dp))
                 StatusEnum.FAILURE -> Row {
+                    if (taskState.hasFailedRetryEntries(latestTask)) {
+                        TextButton(
+                            onClick = { fileState.retryFailedTask(latestTask) }
+                        ) {
+                            Text("重试失败项")
+                        }
+                    }
                     TextButton(onToResult) {
                         Text("查看结果")
                     }

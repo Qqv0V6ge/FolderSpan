@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.error.ErrorEmptyData
 import app.filemanager.ui.components.text.HighlightedText
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
@@ -37,6 +38,7 @@ class TaskResultScreen(
 
         val mainState = koinInject<MainState>()
         val taskState = koinInject<TaskState>()
+        val fileState = koinInject<FileState>()
 
         val revision = taskState.revision
         val currentTask = remember(revision) { taskState.tasks.firstOrNull { item ->  item.key == task.key } }
@@ -103,7 +105,16 @@ class TaskResultScreen(
                         ) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
                         }
-                    }
+                    },
+                    actions = {
+                        if (taskState.hasFailedRetryEntries(displayTask)) {
+                            TextButton(
+                                onClick = { fileState.retryFailedTask(displayTask) }
+                            ) {
+                                Text("重试失败项")
+                            }
+                        }
+                    },
                 )
             }
         ) { paddingValues ->

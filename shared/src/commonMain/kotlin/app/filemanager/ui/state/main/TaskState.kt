@@ -53,6 +53,7 @@ data class Task(
     @ProtoNumber(5) val result: Map<String, String> = emptyMap(),
     @ProtoNumber(6) val protocol: FileProtocol = FileProtocol.Local,
     @ProtoNumber(7) val protocolId: String = "",
+    @ProtoNumber(8) val retryEntries: List<TaskRetryEntry> = emptyList(),
 ) {
     @Composable
     fun ToTitle(style: TextStyle = TextStyle.Default) {
@@ -188,6 +189,36 @@ data class Task(
     }
 
     fun clearResult(): Task = if (result.isEmpty()) this else copy(result = emptyMap())
+
+    fun withRetryEntries(entries: List<TaskRetryEntry>): Task {
+        if (retryEntries == entries) return this
+        return copy(retryEntries = entries)
+    }
+
+    fun withRetryEntry(entry: TaskRetryEntry): Task {
+        val index = retryEntries.indexOfFirst { item -> item.entryKey == entry.entryKey }
+        if (index < 0) {
+            return copy(retryEntries = retryEntries + entry)
+        }
+        if (retryEntries[index] == entry) return this
+        val newEntries = retryEntries.toMutableList()
+        newEntries[index] = entry
+        return copy(retryEntries = newEntries)
+    }
+
+    fun updateRetryEntryState(entryKey: String, state: TaskRetryState): Task {
+        val index = retryEntries.indexOfFirst { item -> item.entryKey == entryKey }
+        if (index < 0) return this
+        val entry = retryEntries[index]
+        if (entry.state == state) return this
+        val newEntries = retryEntries.toMutableList()
+        newEntries[index] = entry.withState(state)
+        return copy(retryEntries = newEntries)
+    }
+
+    fun failedRetryEntries(): List<TaskRetryEntry> {
+        return retryEntries.filter { item -> item.state == TaskRetryState.FAILURE }
+    }
 }
 
 class TaskState {
@@ -389,6 +420,82 @@ class TaskState {
             result[key]?.takeIf { it.isMeaningfulTaskResult() }?.let { return it }
         }
         return result.entries.lastOrNull { (_, value) -> value.isMeaningfulTaskResult() }?.value
+    }
+
+    fun getTask(taskKey: Long): Task? = tasks.firstOrNull { item -> item.key == taskKey }
+
+    fun replaceRetryEntries(task: Task, entries: List<TaskRetryEntry>): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            replaceTask(index, tasks[index].withRetryEntries(entries))
+        } else {
+            false
+        }
+    }
+
+    fun upsertRetryEntry(task: Task, entry: TaskRetryEntry): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            replaceTask(index, tasks[index].withRetryEntry(entry))
+        } else {
+            false
+        }
+    }
+
+    fun updateRetryEntryState(task: Task, entryKey: String, state: TaskRetryState): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            replaceTask(index, tasks[index].updateRetryEntryState(entryKey, state))
+        } else {
+            false
+        }
+    }
+
+    fun resetRetryEntries(task: Task, entryKeys: Collection<String>): Boolean {
+        if (entryKeys.isEmpty()) return false
+        val index = findIndexByKey(task.key)
+        if (index < 0) return false
+        var target = tasks[index]
+        var changed = false
+        entryKeys.forEach { entryKey ->
+            val updated = target.updateRetryEntryState(entryKey, TaskRetryState.PENDING)
+            if (updated != target) {
+                target = updated
+                changed = true
+            }
+        }
+        return if (changed) replaceTask(index, target) else false
+    }
+
+    fun getRetryEntries(task: Task): List<TaskRetryEntry> {
+        return getTask(task.key)?.retryEntries ?: task.retryEntries
+    }
+
+    fun getFailedRetryEntries(task: Task): List<TaskRetryEntry> {
+        return getRetryEntries(task).filter { item -> item.state == TaskRetryState.FAILURE }
+    }
+
+    fun hasFailedRetryEntries(task: Task): Boolean = getFailedRetryEntries(task).isNotEmpty()
+
+    fun hasRetryEntry(task: Task, entryKey: String): Boolean {
+        return getRetryEntries(task).any { item -> item.entryKey == entryKey }
+    }
+
+    fun recordRetryFailure(
+        task: Task,
+        entry: TaskRetryEntry,
+        message: String,
+        fallback: String,
+    ): String {
+        val normalized = message.ifBlank { fallback }
+        upsertRetryEntry(task, entry.withState(TaskRetryState.FAILURE))
+        putResult(task, entry.resultPath, normalized)
+        return normalized
+    }
+
+    fun recordRetrySuccess(task: Task, entry: TaskRetryEntry) {
+        upsertRetryEntry(task, entry.withState(TaskRetryState.SUCCESS))
+        removeResult(task, entry.resultPath)
     }
 
 

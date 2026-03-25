@@ -530,9 +530,31 @@ class FileState : KoinComponent {
             var successCount = 0
             var failureCount = 0
             var progressMax = 0
+            val retryStage = if (task.taskType == TaskType.Move) {
+                TaskRetryStage.DELETE_SOURCE
+            } else {
+                TaskRetryStage.DELETE
+            }
 
             // 删除失败的文件
             val deleteFailureFilePaths = mutableSetOf<String>()
+
+            fun recordDeleteFailure(
+                file: FileSimpleInfo,
+                message: String,
+                fallback: String = "删除失败",
+            ) {
+                taskState.recordRetryFailure(
+                    task = task,
+                    entry = buildDeleteRetryEntry(task.taskType, file, retryStage),
+                    message = message,
+                    fallback = fallback,
+                )
+            }
+
+            fun recordSkippedDirectoryFailure(file: FileSimpleInfo) {
+                recordDeleteFailure(file, "子项删除失败", "子项删除失败")
+            }
 
             try {
                 when (val desk = _deskType.value) {
@@ -557,11 +579,7 @@ class FileState : KoinComponent {
                                 failureCount++
                                 onFailure()
                                 LogKit.e("删除失败: ${file.path}", deleteFile.exceptionOrNull())
-                                taskState.putResult(
-                                    task,
-                                    file.path,
-                                    deleteFile.exceptionOrNull()?.message ?: ""
-                                )
+                                recordDeleteFailure(file, deleteFile.exceptionOrNull()?.message ?: "")
                             }
                             taskState.putValue(
                                 task,
@@ -607,6 +625,10 @@ class FileState : KoinComponent {
                                             }
                                         }
                                     }
+                                    if (item.isFailure) {
+                                        val failure = item.exceptionOrNull() ?: Exception("读取失败")
+                                        recordDeleteFailure(deleteFileSimpleInfo, failure.message ?: "读取失败", "读取失败")
+                                    }
                                 }
                             }
                             // traverse() 只会返回子项，补上目录本身（最后删除）
@@ -636,11 +658,7 @@ class FileState : KoinComponent {
                                 LogKit.e("删除失败: ${target.path}", deleteFile.exceptionOrNull())
                                 failureCount++
                                 taskState.updateStatus(task, StatusEnum.FAILURE)
-                                taskState.putResult(
-                                    task,
-                                    target.path,
-                                    deleteFile.exceptionOrNull()?.message ?: ""
-                                )
+                                recordDeleteFailure(target, deleteFile.exceptionOrNull()?.message ?: "")
                             }
                             updateFileAndFolder()
                             return@taskRun
@@ -658,6 +676,8 @@ class FileState : KoinComponent {
                                     deleteFailureFilePaths
                                 )
                             ) {
+                                failureCount++
+                                recordSkippedDirectoryFailure(file)
                                 continue
                             }
                             deleteFileInternal(
@@ -706,6 +726,10 @@ class FileState : KoinComponent {
                                         onFailure(file)
                                         failureCount++
                                         LogKit.e("远程设备删除失败: ${file.path}")
+                                        recordDeleteFailure(
+                                            file,
+                                            results.getOrNull(index)?.exceptionOrNull()?.message.orEmpty(),
+                                        )
                                     }
                                 }
                                 if (results.size > files.size) {
@@ -723,6 +747,7 @@ class FileState : KoinComponent {
                                     if (!ensureRunning()) throw CancellationException("task cancelled")
                                     onFailure(file)
                                     LogKit.e("远程设备删除失败: ${file.path}")
+                                    recordDeleteFailure(file, deleteResults.exceptionOrNull()?.message.orEmpty())
                                 }
                                 failureCount += files.size
                             }
@@ -769,6 +794,10 @@ class FileState : KoinComponent {
                                                     }
                                                 }
                                             }
+                                            if (result.isFailure) {
+                                                val failure = result.exceptionOrNull() ?: Exception("遍历失败")
+                                                recordDeleteFailure(deleteFileSimpleInfo, failure.message ?: "遍历失败", "遍历失败")
+                                            }
                                         }
                                 }
                             }
@@ -805,6 +834,7 @@ class FileState : KoinComponent {
                                 taskState.delete(task)
                             } else {
                                 LogKit.e("远程设备删除失败: ${target.path}", result.exceptionOrNull())
+                                recordDeleteFailure(target, result.exceptionOrNull()?.message.orEmpty())
                                 taskState.updateStatus(task, StatusEnum.FAILURE)
                             }
                             updateFileAndFolder()
@@ -822,6 +852,16 @@ class FileState : KoinComponent {
                                     desk.pathSeparator,
                                     deleteFailureFilePaths
                                 ))
+                            }
+                            chunk.filter { file ->
+                                file.isDirectory && shouldSkipDirectory(
+                                    file.path,
+                                    desk.pathSeparator,
+                                    deleteFailureFilePaths
+                                )
+                            }.forEach { file ->
+                                failureCount++
+                                recordSkippedDirectoryFailure(file)
                             }
                             if (filter.isEmpty()) continue
                             deleteFileInternal(
@@ -862,11 +902,7 @@ class FileState : KoinComponent {
                                 failureCount++
                                 onFailure()
                                 LogKit.e("网络删除失败: ${file.path}", deleteResult.exceptionOrNull())
-                                taskState.putResult(
-                                    task,
-                                    file.path,
-                                    deleteResult.exceptionOrNull()?.message ?: ""
-                                )
+                                recordDeleteFailure(file, deleteResult.exceptionOrNull()?.message ?: "")
                             }
                             taskState.putValue(task, "progressCur", successCount.toString())
                         }
@@ -899,6 +935,9 @@ class FileState : KoinComponent {
                                                 }
                                             }
                                         }
+                                    } else {
+                                        val failure = result.exceptionOrNull() ?: Exception("读取失败")
+                                        recordDeleteFailure(deleteFileSimpleInfo, failure.message ?: "读取失败", "读取失败")
                                     }
                                 }
                             }
@@ -920,6 +959,7 @@ class FileState : KoinComponent {
                             if (deleteResult.isSuccess && deleteResult.getOrDefault(false)) {
                                 taskState.delete(task)
                             } else {
+                                recordDeleteFailure(target, deleteResult.exceptionOrNull()?.message.orEmpty())
                                 taskState.updateStatus(task, StatusEnum.FAILURE)
                             }
                             updateFileAndFolder()
@@ -938,6 +978,8 @@ class FileState : KoinComponent {
                                     deleteFailureFilePaths
                                 )
                             ) {
+                                failureCount++
+                                recordSkippedDirectoryFailure(file)
                                 continue
                             }
                             deleteFileInternal(file, onFailure = { deleteFailureFilePaths.add(file.path) })
@@ -1293,6 +1335,193 @@ class FileState : KoinComponent {
             taskState.updateStatus(task, StatusEnum.FAILURE)
             taskState.clearSignals(task.key)
             Result.failure(cancel)
+        }
+    }
+
+    fun retryFailedTask(task: Task) {
+        val latestTask = taskState.getTask(task.key) ?: task
+        val failedEntries = taskState.getFailedRetryEntries(latestTask)
+            .sortedWith(
+                compareBy<TaskRetryEntry> {
+                    when (it.stage) {
+                        TaskRetryStage.COPY -> 0
+                        TaskRetryStage.DELETE_SOURCE -> 1
+                        TaskRetryStage.DELETE -> 2
+                    }
+                }.thenBy { it.resultPath }
+            )
+        if (failedEntries.isEmpty()) return
+
+        taskState.clearSignals(latestTask.key)
+        taskState.updateStatus(latestTask, StatusEnum.LOADING)
+        taskState.putValue(latestTask, "progressMax", failedEntries.size.toString())
+        taskState.putValue(latestTask, "progressCur", "0")
+        taskState.putValue(latestTask, "path", failedEntries.first().resultPath)
+        taskState.resetRetryEntries(latestTask, failedEntries.map { item -> item.entryKey })
+
+        val currentTask = taskState.getTask(latestTask.key) ?: latestTask.withStatus(StatusEnum.LOADING)
+        val resultKeysToClear = currentTask.result.keys.toList()
+        resultKeysToClear.forEach { key ->
+            taskState.removeResult(currentTask, key)
+        }
+
+        taskState.registerTaskHandler(currentTask) {
+            try {
+                var processed = 0
+                failedEntries.forEach { entry ->
+                    val latest = taskState.getTask(currentTask.key) ?: currentTask
+                    taskState.putValue(latest, "path", entry.resultPath)
+                    val result = when (entry.stage) {
+                        TaskRetryStage.COPY -> retryCopyEntry(latest, entry)
+                        TaskRetryStage.DELETE,
+                        TaskRetryStage.DELETE_SOURCE -> retryDeleteEntry(latest, entry)
+                    }
+                    if (result.isSuccess && result.getOrDefault(false)) {
+                        taskState.recordRetrySuccess(latest, entry)
+                    } else {
+                        val fallback = when (entry.stage) {
+                            TaskRetryStage.COPY -> if (entry.isDirectory) "文件夹创建失败" else "复制失败"
+                            TaskRetryStage.DELETE -> "删除失败"
+                            TaskRetryStage.DELETE_SOURCE -> "删除失败"
+                        }
+                        taskState.recordRetryFailure(
+                            latest,
+                            entry,
+                            result.exceptionOrNull().toTaskFailureMessage(fallback),
+                            fallback,
+                        )
+                    }
+                    processed++
+                    taskState.putValue(latest, "progressCur", processed.toString())
+                }
+
+                val remaining = taskState.getFailedRetryEntries(currentTask)
+                if (remaining.isEmpty()) {
+                    taskState.delete(currentTask)
+                } else {
+                    taskState.updateStatus(currentTask, StatusEnum.FAILURE)
+                    val first = remaining.first()
+                    val summary = buildBatchTaskFailureMessage(
+                        operation = when (currentTask.taskType) {
+                            TaskType.Copy -> "复制"
+                            TaskType.Move -> "移动"
+                            TaskType.Delete -> "删除"
+                        },
+                        failureCount = remaining.size,
+                        firstFailedPath = first.resultPath,
+                        firstError = taskState.getMeaningfulResult(currentTask, first.resultPath),
+                    )
+                    taskState.putResult(currentTask, first.resultPath, taskState.getMeaningfulResult(currentTask, first.resultPath) ?: summary)
+                }
+            } finally {
+                taskState.clearSignals(currentTask.key)
+            }
+        }
+    }
+
+    private suspend fun retryCopyEntry(
+        task: Task,
+        entry: TaskRetryEntry,
+    ): Result<Boolean> {
+        val src = buildRetryFileSimpleInfo(
+            path = entry.srcPath,
+            protocol = entry.srcProtocol,
+            protocolId = entry.srcProtocolId,
+            isDirectory = entry.isDirectory,
+            size = entry.size,
+        )
+        val dest = buildRetryFileSimpleInfo(
+            path = entry.destPath,
+            protocol = entry.destProtocol,
+            protocolId = entry.destProtocolId,
+            isDirectory = entry.isDirectory,
+            size = entry.size,
+        )
+        val sourceDesk = resolveDeskForProtocol(entry.srcProtocol, entry.srcProtocolId)
+            ?: return Result.failure(resolveMissingEndpointError(entry.srcProtocol, true))
+        val targetDesk = resolveDeskForProtocol(entry.destProtocol, entry.destProtocolId)
+            ?: return Result.failure(resolveMissingEndpointError(entry.destProtocol, false))
+        return runCopyAcrossEndpoints(task, src, dest, sourceDesk, targetDesk)
+    }
+
+    private suspend fun retryDeleteEntry(
+        task: Task,
+        entry: TaskRetryEntry,
+    ): Result<Boolean> {
+        suspend fun ensureRunning() {
+            if (!taskState.awaitIfPaused(task.key)) {
+                throw CancellationException("任务已取消")
+            }
+            if (taskState.isTaskCancelled(task.key)) {
+                throw CancellationException("任务已取消")
+            }
+        }
+
+        ensureRunning()
+        return when (entry.srcProtocol) {
+            FileProtocol.Local -> runCatching {
+                if (entry.isDirectory) {
+                    PathUtils.deleteDirectory(entry.srcPath)
+                    true
+                } else {
+                    FileUtils.deleteFile(entry.srcPath).getOrElse { failure -> throw failure }
+                }
+            }.fold(
+                onSuccess = { Result.success(it) },
+                onFailure = { failure -> Result.failure(failure) }
+            )
+
+            FileProtocol.Device -> {
+                val device = resolveDevice(_deskType.value, entry.srcProtocolId)
+                    ?: return Result.failure(DeviceEndpointUnavailableException("来源设备已断开连接"))
+                if (entry.isDirectory) {
+                    device.paths.deleteDirectory(entry.srcPath)
+                } else {
+                    device.files.delete(listOf(entry.srcPath)).fold(
+                        onSuccess = { results ->
+                            results.firstOrNull() ?: Result.failure(Exception("删除失败"))
+                        },
+                        onFailure = { failure -> Result.failure(failure) }
+                    )
+                }
+            }
+
+            FileProtocol.Network -> {
+                val networkAccess = resolveNetworkAccess(_deskType.value, entry.srcProtocolId)
+                    ?: return Result.failure(TaskEndpointUnavailableException("来源网络已断开连接"))
+                networkAccess.delete(entry.srcPath, entry.isDirectory)
+            }
+
+            else -> Result.failure(Exception("删除失败"))
+        }
+    }
+
+    private fun resolveDeskForProtocol(
+        protocol: FileProtocol,
+        protocolId: String,
+    ): DiskBase? {
+        return when (protocol) {
+            FileProtocol.Local -> Local()
+            FileProtocol.Device -> resolveDevice(_deskType.value, protocolId)
+            FileProtocol.Share -> {
+                if (protocolId == SYSTEM_SHARE_DESK_ID) Local()
+                else deviceState.shares.firstOrNull { item -> item.id == protocolId }
+            }
+
+            FileProtocol.Network -> resolveNetworkAccess(_deskType.value, protocolId) as? DiskBase
+        }
+    }
+
+    private fun resolveMissingEndpointError(
+        protocol: FileProtocol,
+        isSource: Boolean,
+    ): Throwable {
+        val label = if (isSource) "来源" else "目标"
+        return when (protocol) {
+            FileProtocol.Device -> DeviceEndpointUnavailableException("${label}设备已断开连接")
+            FileProtocol.Share -> ShareSessionUnavailableException("${label}共享会话已失效")
+            FileProtocol.Network -> TaskEndpointUnavailableException("${label}网络已断开连接")
+            FileProtocol.Local -> Exception("${label}路径不可用")
         }
     }
 
@@ -1856,6 +2085,14 @@ class FileState : KoinComponent {
                             error = result.exceptionOrNull(),
                             fallback = "文件复制失败",
                         )
+                        if (!taskState.hasFailedRetryEntries(task)) {
+                            taskState.recordRetryFailure(
+                                task = task,
+                                entry = buildCopyRetryEntry(task.taskType, operation.first, operation.second),
+                                message = message,
+                                fallback = "文件复制失败",
+                            )
+                        }
                         taskState.putResult(task, operation.second.path, message)
                         taskState.updateStatus(task, StatusEnum.FAILURE)
                     }
@@ -2000,6 +2237,14 @@ class FileState : KoinComponent {
                             error = result.exceptionOrNull(),
                             fallback = "文件移动失败",
                         )
+                        if (!taskState.hasFailedRetryEntries(task)) {
+                            taskState.recordRetryFailure(
+                                task = task,
+                                entry = buildCopyRetryEntry(task.taskType, operation.first, operation.second),
+                                message = message,
+                                fallback = "文件移动失败",
+                            )
+                        }
                         taskState.putResult(task, operation.second.path, message)
                         taskState.updateStatus(task, StatusEnum.FAILURE)
                     }
@@ -2053,6 +2298,14 @@ class FileState : KoinComponent {
                         error = result.exceptionOrNull(),
                         fallback = "文件下载失败",
                     )
+                    if (!taskState.hasFailedRetryEntries(task)) {
+                        taskState.recordRetryFailure(
+                            task = task,
+                            entry = buildCopyRetryEntry(task.taskType, file, destFileInfo),
+                            message = message,
+                            fallback = "文件下载失败",
+                        )
+                    }
                     taskState.putResult(task, destFileInfo.path, message)
                     taskState.updateStatus(task, StatusEnum.FAILURE)
                 }

@@ -7,6 +7,8 @@ import app.filemanager.extensions.formatSpeed
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
+import app.filemanager.ui.state.main.buildCopyRetryEntry
+import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
 import app.filemanager.ui.state.main.toTaskFailureMessage
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
@@ -165,6 +167,24 @@ class ShareNetworkRouteClient(
         destFileSimpleInfo: FileSimpleInfo,
     ): Result<Boolean> {
         val cancellation = CancellationException("任务已取消")
+        fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
+            val entry = buildCopyRetryEntry(task.taskType, src, dest)
+            if (taskState.hasRetryEntry(task, entry.entryKey)) {
+                taskState.recordRetrySuccess(task, entry)
+            } else {
+                taskState.removeResult(task, dest.path)
+            }
+        }
+
+        fun markCopyFailure(src: FileSimpleInfo, dest: FileSimpleInfo, message: String, fallback: String): String {
+            return taskState.recordRetryFailure(
+                task = task,
+                entry = buildCopyRetryEntry(task.taskType, src, dest),
+                message = message,
+                fallback = fallback,
+            )
+        }
+
         suspend fun ensureRunning() {
             if (!taskState.awaitIfPaused(task.key)) {
                 if (taskState.isTaskCancelled(task.key)) {
@@ -227,7 +247,6 @@ class ShareNetworkRouteClient(
                             } else {
                                 failureCount++
                                 val errorText = message.ifEmpty { "复制失败" }
-                                taskState.putResult(task, destPath, errorText)
                                 if (firstFailedPath == null) {
                                     firstFailedPath = destPath
                                 }
@@ -264,7 +283,7 @@ class ShareNetworkRouteClient(
                     val rootResult = FileUtils.createFolder(destFileSimpleInfo.path)
                     if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
                         val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
-                        taskState.putResult(task, destFileSimpleInfo.path, message.ifEmpty { "文件夹创建失败" })
+                        markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message.ifEmpty { "文件夹创建失败" }, "文件夹创建失败")
                         return@coroutineScope Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
                     }
 
@@ -324,6 +343,35 @@ class ShareNetworkRouteClient(
                                 }
                                 val success = result.isSuccess && result.getOrDefault(false)
                                 val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
+                                if (success) {
+                                    markCopySuccess(
+                                        src = entry.info.copy(
+                                            protocol = srcFileSimpleInfo.protocol,
+                                            protocolId = srcFileSimpleInfo.protocolId,
+                                        ),
+                                        dest = buildRetryFileSimpleInfo(
+                                            path = destPath,
+                                            protocol = destFileSimpleInfo.protocol,
+                                            protocolId = destFileSimpleInfo.protocolId,
+                                            isDirectory = false,
+                                        ),
+                                    )
+                                } else {
+                                    markCopyFailure(
+                                        src = entry.info.copy(
+                                            protocol = srcFileSimpleInfo.protocol,
+                                            protocolId = srcFileSimpleInfo.protocolId,
+                                        ),
+                                        dest = buildRetryFileSimpleInfo(
+                                            path = destPath,
+                                            protocol = destFileSimpleInfo.protocol,
+                                            protocolId = destFileSimpleInfo.protocolId,
+                                            isDirectory = false,
+                                        ),
+                                        message = message,
+                                        fallback = "复制失败",
+                                    )
+                                }
                                 updateProgress(success, destPath, message)
                             }
                         }
@@ -372,9 +420,42 @@ class ShareNetworkRouteClient(
                                     val result = FileUtils.createFolder(destPath)
                                     result.fold(
                                         onSuccess = { created ->
+                                            if (created) {
+                                                val sourcePath = normalizeSharePath(entry.info.path)
+                                                markCopySuccess(
+                                                    src = buildRetryFileSimpleInfo(
+                                                        path = sourcePath,
+                                                        protocol = srcFileSimpleInfo.protocol,
+                                                        protocolId = srcFileSimpleInfo.protocolId,
+                                                        isDirectory = true,
+                                                    ),
+                                                    dest = buildRetryFileSimpleInfo(
+                                                        path = destPath,
+                                                        protocol = destFileSimpleInfo.protocol,
+                                                        protocolId = destFileSimpleInfo.protocolId,
+                                                        isDirectory = true,
+                                                    ),
+                                                )
+                                            }
                                             updateProgress(created, destPath, if (created) "" else "创建失败")
                                         },
                                         onFailure = { failure ->
+                                            markCopyFailure(
+                                                src = buildRetryFileSimpleInfo(
+                                                    path = normalizeSharePath(entry.info.path),
+                                                    protocol = srcFileSimpleInfo.protocol,
+                                                    protocolId = srcFileSimpleInfo.protocolId,
+                                                    isDirectory = true,
+                                                ),
+                                                dest = buildRetryFileSimpleInfo(
+                                                    path = destPath,
+                                                    protocol = destFileSimpleInfo.protocol,
+                                                    protocolId = destFileSimpleInfo.protocolId,
+                                                    isDirectory = true,
+                                                ),
+                                                message = failure.message.orEmpty(),
+                                                fallback = "创建失败",
+                                            )
                                             updateProgress(false, destPath, failure.message.orEmpty())
                                         }
                                     )
@@ -391,7 +472,7 @@ class ShareNetworkRouteClient(
 
                     val sourceTraversalError = traversalError
                     if (sourceTraversalError != null) {
-                        taskState.putResult(task, srcFileSimpleInfo.path, sourceTraversalError)
+                        markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, sourceTraversalError, "遍历源目录失败")
                         return@coroutineScope Result.failure(Exception(sourceTraversalError))
                     }
 
@@ -480,12 +561,13 @@ class ShareNetworkRouteClient(
                 }
             )
             if (result.isSuccess && result.getOrDefault(false)) {
-                taskState.removeResult(task, destFileSimpleInfo.path)
+                markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
             } else {
-                taskState.putResult(
-                    task,
-                    destFileSimpleInfo.path,
-                    result.exceptionOrNull().toTaskFailureMessage("复制失败")
+                markCopyFailure(
+                    srcFileSimpleInfo,
+                    destFileSimpleInfo,
+                    result.exceptionOrNull().toTaskFailureMessage("复制失败"),
+                    "复制失败",
                 )
             }
             result

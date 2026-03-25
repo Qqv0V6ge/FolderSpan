@@ -17,6 +17,8 @@ import app.filemanager.service.network.NetworkFileEntry
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
+import app.filemanager.ui.state.main.buildCopyRetryEntry
+import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.CancellationException
@@ -207,6 +209,29 @@ open class Network(
     ): Result<Boolean> {
         val cancellation = CancellationException("任务已取消")
 
+        fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
+            val entry = buildCopyRetryEntry(task.taskType, src, dest)
+            if (taskState.hasRetryEntry(task, entry.entryKey)) {
+                taskState.recordRetrySuccess(task, entry)
+            } else {
+                taskState.removeResult(task, dest.path)
+            }
+        }
+
+        fun markCopyFailure(
+            src: FileSimpleInfo,
+            dest: FileSimpleInfo,
+            message: String,
+            fallback: String,
+        ): String {
+            return taskState.recordRetryFailure(
+                task = task,
+                entry = buildCopyRetryEntry(task.taskType, src, dest),
+                message = message,
+                fallback = fallback,
+            )
+        }
+
         suspend fun ensureRunning() {
             if (!taskState.awaitIfPaused(task.key)) {
                 throw cancellation
@@ -257,10 +282,18 @@ open class Network(
                         if (result.isSuccess) {
                             updateTaskProgress(task, totalBlocks, totalBlocks)
                             tracker.update(totalBytes, "上传进度")
-                            taskState.removeResult(task, destFileSimpleInfo.path)
+                            markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                         }
                         if (taskState.isTaskCancelled(task.key)) {
                             throw cancellation
+                        }
+                        if (result.isFailure) {
+                            markCopyFailure(
+                                srcFileSimpleInfo,
+                                destFileSimpleInfo,
+                                result.exceptionOrNull()?.message.orEmpty(),
+                                "上传失败",
+                            )
                         }
                         result
                     } else {
@@ -286,7 +319,12 @@ open class Network(
                         taskState.removeResult(task, "")
                         val sourceTraverseError = traverseError
                         if (sourceTraverseError != null) {
-                            taskState.putResult(task, srcFileSimpleInfo.path, sourceTraverseError)
+                            markCopyFailure(
+                                srcFileSimpleInfo,
+                                destFileSimpleInfo,
+                                sourceTraverseError,
+                                "遍历源目录失败",
+                            )
                             return Result.failure(Exception(sourceTraverseError))
                         }
                         taskState.putResult(task, "", "正在创建文件夹中...")
@@ -296,7 +334,7 @@ open class Network(
                             val message = rootCreateResult.exceptionOrNull()?.message
                                 ?.takeIf { it.isNotBlank() }
                                 ?: "创建目标文件夹失败"
-                            taskState.putResult(task, destFileSimpleInfo.path, message)
+                            markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "创建目标文件夹失败")
                             return Result.failure(rootCreateResult.exceptionOrNull() ?: Exception(message))
                         }
                         updateTaskPath(task, destFileSimpleInfo.path)
@@ -309,9 +347,30 @@ open class Network(
                         var firstFailedPath: String? = null
                         var firstError: String? = null
 
-                        fun recordFailure(path: String, message: String) {
+                        fun recordFailure(path: String, message: String, isDirectory: Boolean) {
                             val errorText = message.ifBlank { "上传失败" }
-                            taskState.putResult(task, path, errorText)
+                            val relative = path.removePrefix(destFileSimpleInfo.path).removePrefix(pathSeparator)
+                            val srcPath = if (relative.isBlank()) {
+                                srcFileSimpleInfo.path
+                            } else {
+                                srcRoot.removeSuffix(localSeparator) + localSeparator + relative.replace(pathSeparator, localSeparator)
+                            }
+                            markCopyFailure(
+                                src = buildRetryFileSimpleInfo(
+                                    path = srcPath,
+                                    protocol = srcFileSimpleInfo.protocol,
+                                    protocolId = srcFileSimpleInfo.protocolId,
+                                    isDirectory = isDirectory,
+                                ),
+                                dest = buildRetryFileSimpleInfo(
+                                    path = path,
+                                    protocol = destFileSimpleInfo.protocol,
+                                    protocolId = destFileSimpleInfo.protocolId,
+                                    isDirectory = isDirectory,
+                                ),
+                                message = errorText,
+                                fallback = "上传失败",
+                            )
                             failureCount++
                             if (firstFailedPath == null) {
                                 firstFailedPath = path
@@ -337,12 +396,21 @@ open class Network(
                             updateTaskPath(task, remotePath)
                             val result = client.createFolder(remotePath)
                             if (result.isSuccess && result.getOrDefault(false)) {
-                                taskState.removeResult(task, remotePath)
+                                markCopySuccess(
+                                    src = entry.copy(protocol = srcFileSimpleInfo.protocol, protocolId = srcFileSimpleInfo.protocolId),
+                                    dest = buildRetryFileSimpleInfo(
+                                        path = remotePath,
+                                        protocol = destFileSimpleInfo.protocol,
+                                        protocolId = destFileSimpleInfo.protocolId,
+                                        isDirectory = true,
+                                    ),
+                                )
                             } else {
                                 recordFailure(
                                     remotePath,
                                     result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                                        ?: "创建文件夹失败"
+                                        ?: "创建文件夹失败",
+                                    true,
                                 )
                             }
                             processed++
@@ -380,14 +448,23 @@ open class Network(
                             )
                             if (result.isSuccess) {
                                 tracker.update(totalBytes, "上传进度")
-                                taskState.removeResult(task, remotePath)
+                                markCopySuccess(
+                                    src = entry.copy(protocol = srcFileSimpleInfo.protocol, protocolId = srcFileSimpleInfo.protocolId),
+                                    dest = buildRetryFileSimpleInfo(
+                                        path = remotePath,
+                                        protocol = destFileSimpleInfo.protocol,
+                                        protocolId = destFileSimpleInfo.protocolId,
+                                        isDirectory = false,
+                                    ),
+                                )
                             } else if (result.exceptionOrNull() is CancellationException) {
                                 throw cancellation
                             } else {
                                 recordFailure(
                                     remotePath,
                                     result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
-                                        ?: "上传失败"
+                                        ?: "上传失败",
+                                    false,
                                 )
                             }
                             processed++
@@ -449,10 +526,18 @@ open class Network(
                         if (result.isSuccess) {
                             updateTaskProgress(task, totalBlocks, totalBlocks)
                             tracker.update(totalBytes, "下载进度")
-                            taskState.removeResult(task, destFileSimpleInfo.path)
+                            markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                         }
                         if (taskState.isTaskCancelled(task.key)) {
                             throw cancellation
+                        }
+                        if (result.isFailure) {
+                            markCopyFailure(
+                                srcFileSimpleInfo,
+                                destFileSimpleInfo,
+                                result.exceptionOrNull()?.message.orEmpty(),
+                                "下载失败",
+                            )
                         }
                         result
                     } else {
@@ -490,7 +575,12 @@ open class Network(
                         taskState.removeResult(task, "")
                         val sourceTraverseError = traverseError
                         if (sourceTraverseError != null) {
-                            taskState.putResult(task, srcFileSimpleInfo.path, sourceTraverseError)
+                            markCopyFailure(
+                                srcFileSimpleInfo,
+                                destFileSimpleInfo,
+                                sourceTraverseError,
+                                "遍历源目录失败",
+                            )
                             return Result.failure(Exception(sourceTraverseError))
                         }
                         taskState.putResult(task, "", "正在创建文件夹中...")
@@ -499,7 +589,7 @@ open class Network(
                             taskState.removeResult(task, "")
                             val message = rootFolder.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                                 ?: "创建目标文件夹失败"
-                            taskState.putResult(task, destRoot, message)
+                            markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "创建目标文件夹失败")
                             return Result.failure(rootFolder.exceptionOrNull() ?: Exception(message))
                         }
                         updateTaskPath(task, destRoot)
@@ -510,9 +600,30 @@ open class Network(
                         var firstFailedPath: String? = null
                         var firstError: String? = null
 
-                        fun recordFailure(path: String, message: String) {
+                        fun recordFailure(path: String, message: String, isDirectory: Boolean) {
                             val errorText = message.ifBlank { "下载失败" }
-                            taskState.putResult(task, path, errorText)
+                            val relative = path.removePrefix(destRoot).removePrefix(localSeparator)
+                            val remotePath = if (relative.isBlank()) {
+                                srcFileSimpleInfo.path
+                            } else {
+                                srcRoot.removeSuffix(pathSeparator) + pathSeparator + relative.replace(localSeparator, pathSeparator)
+                            }
+                            markCopyFailure(
+                                src = buildRetryFileSimpleInfo(
+                                    path = remotePath,
+                                    protocol = srcFileSimpleInfo.protocol,
+                                    protocolId = srcFileSimpleInfo.protocolId,
+                                    isDirectory = isDirectory,
+                                ),
+                                dest = buildRetryFileSimpleInfo(
+                                    path = path,
+                                    protocol = destFileSimpleInfo.protocol,
+                                    protocolId = destFileSimpleInfo.protocolId,
+                                    isDirectory = isDirectory,
+                                ),
+                                message = errorText,
+                                fallback = "下载失败",
+                            )
                             failureCount++
                             if (firstFailedPath == null) {
                                 firstFailedPath = path
@@ -538,6 +649,22 @@ open class Network(
                                         localPath,
                                         createFolder.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                                             ?: "文件夹创建失败",
+                                        true,
+                                    )
+                                } else {
+                                    markCopySuccess(
+                                        src = buildRetryFileSimpleInfo(
+                                            path = entry.path,
+                                            protocol = srcFileSimpleInfo.protocol,
+                                            protocolId = srcFileSimpleInfo.protocolId,
+                                            isDirectory = true,
+                                        ),
+                                        dest = buildRetryFileSimpleInfo(
+                                            path = localPath,
+                                            protocol = destFileSimpleInfo.protocol,
+                                            protocolId = destFileSimpleInfo.protocolId,
+                                            isDirectory = true,
+                                        ),
                                     )
                                 }
                             } else {
@@ -565,7 +692,20 @@ open class Network(
                                 )
                                 if (result.isSuccess) {
                                     tracker.update(totalBytes, "下载进度")
-                                    taskState.removeResult(task, localPath)
+                                    markCopySuccess(
+                                        src = buildRetryFileSimpleInfo(
+                                            path = entry.path,
+                                            protocol = srcFileSimpleInfo.protocol,
+                                            protocolId = srcFileSimpleInfo.protocolId,
+                                            isDirectory = false,
+                                        ),
+                                        dest = buildRetryFileSimpleInfo(
+                                            path = localPath,
+                                            protocol = destFileSimpleInfo.protocol,
+                                            protocolId = destFileSimpleInfo.protocolId,
+                                            isDirectory = false,
+                                        ),
+                                    )
                                 } else if (result.exceptionOrNull() is CancellationException) {
                                     throw cancellation
                                 } else {
@@ -573,6 +713,7 @@ open class Network(
                                         localPath,
                                         result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                                             ?: "下载失败",
+                                        false,
                                     )
                                 }
                             }

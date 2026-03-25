@@ -657,6 +657,24 @@ class HttpShareRouteClientManager : KoinComponent {
             taskState.putValue(task, "path", destFileSimpleInfo.path)
             taskState.putValue(task, "progressCur", "0")
 
+            fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
+                val entry = buildCopyRetryEntry(task.taskType, src, dest)
+                if (taskState.hasRetryEntry(task, entry.entryKey)) {
+                    taskState.recordRetrySuccess(task, entry)
+                } else {
+                    taskState.removeResult(task, dest.path)
+                }
+            }
+
+            fun markCopyFailure(src: FileSimpleInfo, dest: FileSimpleInfo, message: String, fallback: String): String {
+                return taskState.recordRetryFailure(
+                    task = task,
+                    entry = buildCopyRetryEntry(task.taskType, src, dest),
+                    message = message,
+                    fallback = fallback,
+                )
+            }
+
             val cancellation = CancellationException("任务已取消")
             suspend fun ensureActive() {
                 if (!taskState.awaitIfPaused(task.key)) {
@@ -710,9 +728,9 @@ class HttpShareRouteClientManager : KoinComponent {
                 val success = result.isSuccess && result.getOrDefault(false)
                 val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
                 if (success) {
-                    taskState.removeResult(task, destFileSimpleInfo.path)
+                    markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                 } else {
-                    taskState.putResult(task, destFileSimpleInfo.path, message)
+                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "复制失败")
                 }
                 recordHistory(success, message)
                 return result
@@ -726,12 +744,12 @@ class HttpShareRouteClientManager : KoinComponent {
                 taskState.putValue(task, "progressCur", "1")
                 result.onSuccess { created ->
                     if (created) {
-                        taskState.removeResult(task, destFileSimpleInfo.path)
+                        markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                     } else {
-                        taskState.putResult(task, destFileSimpleInfo.path, "创建失败")
+                        markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, "创建失败", "创建失败")
                     }
                 }.onFailure { failure ->
-                    taskState.putResult(task, destFileSimpleInfo.path, failure.message.orEmpty())
+                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, failure.message.orEmpty(), "创建失败")
                 }
                 val success = result.isSuccess && result.getOrDefault(false)
                 val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("创建失败")
@@ -758,7 +776,7 @@ class HttpShareRouteClientManager : KoinComponent {
             val sourceTraverseError = traverseError
             if (sourceTraverseError != null) {
                 val message = sourceTraverseError.toTaskFailureMessage("遍历源目录失败")
-                taskState.putResult(task, srcFileSimpleInfo.path, message)
+                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "遍历源目录失败")
                 recordHistory(false, message)
                 return Result.failure(sourceTraverseError)
             }
@@ -810,7 +828,7 @@ class HttpShareRouteClientManager : KoinComponent {
             val rootResult = FileUtils.createFolder(destFileSimpleInfo.path)
             if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
                 val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
-                taskState.putResult(task, destFileSimpleInfo.path, message.ifEmpty { "文件夹创建失败" })
+                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message.ifEmpty { "文件夹创建失败" }, "文件夹创建失败")
                 recordHistory(false, message)
                 return Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
             }
@@ -835,9 +853,61 @@ class HttpShareRouteClientManager : KoinComponent {
                     val result = FileUtils.createFolder(destPath)
                     result.fold(
                         onSuccess = { created ->
+                            if (created) {
+                                val srcPath = srcFileSimpleInfo.path + destPath.removePrefix(destFileSimpleInfo.path)
+                                markCopySuccess(
+                                    src = buildRetryFileSimpleInfo(
+                                        path = srcPath,
+                                        protocol = srcFileSimpleInfo.protocol,
+                                        protocolId = srcFileSimpleInfo.protocolId,
+                                        isDirectory = true,
+                                    ),
+                                    dest = buildRetryFileSimpleInfo(
+                                        path = destPath,
+                                        protocol = destFileSimpleInfo.protocol,
+                                        protocolId = destFileSimpleInfo.protocolId,
+                                        isDirectory = true,
+                                    ),
+                                )
+                            } else {
+                                val srcPath = srcFileSimpleInfo.path + destPath.removePrefix(destFileSimpleInfo.path)
+                                markCopyFailure(
+                                    src = buildRetryFileSimpleInfo(
+                                        path = srcPath,
+                                        protocol = srcFileSimpleInfo.protocol,
+                                        protocolId = srcFileSimpleInfo.protocolId,
+                                        isDirectory = true,
+                                    ),
+                                    dest = buildRetryFileSimpleInfo(
+                                        path = destPath,
+                                        protocol = destFileSimpleInfo.protocol,
+                                        protocolId = destFileSimpleInfo.protocolId,
+                                        isDirectory = true,
+                                    ),
+                                    message = "创建失败",
+                                    fallback = "创建失败",
+                                )
+                            }
                             updateProgress(created, destPath, if (created) "" else "创建失败")
                         },
                         onFailure = { failure ->
+                            val srcPath = srcFileSimpleInfo.path + destPath.removePrefix(destFileSimpleInfo.path)
+                            markCopyFailure(
+                                src = buildRetryFileSimpleInfo(
+                                    path = srcPath,
+                                    protocol = srcFileSimpleInfo.protocol,
+                                    protocolId = srcFileSimpleInfo.protocolId,
+                                    isDirectory = true,
+                                ),
+                                dest = buildRetryFileSimpleInfo(
+                                    path = destPath,
+                                    protocol = destFileSimpleInfo.protocol,
+                                    protocolId = destFileSimpleInfo.protocolId,
+                                    isDirectory = true,
+                                ),
+                                message = failure.message.orEmpty(),
+                                fallback = "创建失败",
+                            )
                             updateProgress(false, destPath, failure.message.orEmpty())
                         }
                     )
@@ -858,6 +928,37 @@ class HttpShareRouteClientManager : KoinComponent {
                                 val result = writeBytes(task, srcFileSimpleInfo, destFileSimpleInfo, file)
                                 val success = result.isSuccess && result.getOrDefault(false)
                                 val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
+                                if (success) {
+                                    markCopySuccess(
+                                        src = file.copy(
+                                            path = srcFileSimpleInfo.path + file.path,
+                                            protocol = srcFileSimpleInfo.protocol,
+                                            protocolId = srcFileSimpleInfo.protocolId,
+                                        ),
+                                        dest = buildRetryFileSimpleInfo(
+                                            path = destPath,
+                                            protocol = destFileSimpleInfo.protocol,
+                                            protocolId = destFileSimpleInfo.protocolId,
+                                            isDirectory = false,
+                                        ),
+                                    )
+                                } else {
+                                    markCopyFailure(
+                                        src = file.copy(
+                                            path = srcFileSimpleInfo.path + file.path,
+                                            protocol = srcFileSimpleInfo.protocol,
+                                            protocolId = srcFileSimpleInfo.protocolId,
+                                        ),
+                                        dest = buildRetryFileSimpleInfo(
+                                            path = destPath,
+                                            protocol = destFileSimpleInfo.protocol,
+                                            protocolId = destFileSimpleInfo.protocolId,
+                                            isDirectory = false,
+                                        ),
+                                        message = message,
+                                        fallback = "复制失败",
+                                    )
+                                }
                                 updateProgress(success, destPath, message)
                                 success
                             }

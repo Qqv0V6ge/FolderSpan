@@ -9,6 +9,8 @@ import app.filemanager.service.data.CopyPathProgress
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
+import app.filemanager.ui.state.main.buildCopyRetryEntry
+import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
 import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
@@ -438,6 +440,42 @@ data class FileSimpleInfo(
         var successCount = 0
         var failureCount = 0
 
+        fun retryEntry(src: FileSimpleInfo, targetPath: String): app.filemanager.ui.state.main.TaskRetryEntry {
+            return buildCopyRetryEntry(
+                taskType = task.taskType,
+                src = src,
+                dest = buildRetryFileSimpleInfo(
+                    path = targetPath,
+                    protocol = FileProtocol.Local,
+                    protocolId = "",
+                    isDirectory = src.isDirectory,
+                )
+            )
+        }
+
+        fun markSuccess(src: FileSimpleInfo, targetPath: String) {
+            val entry = retryEntry(src, targetPath)
+            if (taskState.hasRetryEntry(task, entry.entryKey)) {
+                taskState.recordRetrySuccess(task, entry)
+            } else {
+                taskState.removeResult(task, targetPath)
+            }
+        }
+
+        fun markFailure(
+            src: FileSimpleInfo,
+            targetPath: String,
+            message: String,
+            fallback: String,
+        ): String {
+            return taskState.recordRetryFailure(
+                task = task,
+                entry = retryEntry(src, targetPath),
+                message = message,
+                fallback = fallback,
+            )
+        }
+
         class UploadProgressTracker(
             private val totalBytes: Long,
             private val defaultTotalBlocks: Int
@@ -505,15 +543,15 @@ data class FileSimpleInfo(
                 ).onSuccess { success ->
                     if (success) {
                         successCount++
-                        taskState.removeResult(task, targetFilePath)
+                        markSuccess(this, targetFilePath)
                     } else {
                         failureCount++
-                        taskState.putResult(task, targetFilePath, "写入失败")
+                        markFailure(this, targetFilePath, "写入失败", "写入失败")
                     }
                 }
                     .onFailure { item ->
                         if (item is CancellationException) throw item
-                        taskState.putResult(task, targetFilePath, item.message ?: "")
+                        markFailure(this, targetFilePath, item.message ?: "", "写入失败")
                         failureCount++
                     }
                 Result.success(successCount == 1 && failureCount == 0)
@@ -536,7 +574,7 @@ data class FileSimpleInfo(
         }
         val sourceTraverseError = traverseError
         if (sourceTraverseError != null) {
-            taskState.putResult(task, path, sourceTraverseError.message ?: "读取失败")
+            markFailure(this, destPath, sourceTraverseError.message ?: "读取失败", "读取失败")
             return Result.failure(sourceTraverseError)
         }
         taskState.putValue(task, "progressMax", list.size.toString())
@@ -545,7 +583,7 @@ data class FileSimpleInfo(
         val rootFolder = FileUtils.createFolder(destPath)
         if (rootFolder.isFailure) {
             taskState.putValue(task, "progressCur", 1.toString())
-            taskState.putResult(task, destPath, rootFolder.exceptionOrNull()?.message ?: "")
+            markFailure(this, destPath, rootFolder.exceptionOrNull()?.message ?: "", "文件夹创建失败")
             return rootFolder
         }
 
@@ -579,11 +617,26 @@ data class FileSimpleInfo(
                             val result = FileUtils.createFolder(item)
                             if (result.isSuccess && result.getOrDefault(false)) {
                                 successCount++
+                                markSuccess(
+                                    src = FileSimpleInfo.pathFileSimpleInfo(item.replaceFirst(destPath, path)).copy(
+                                        protocol = protocol,
+                                        protocolId = protocolId,
+                                    ),
+                                    targetPath = item,
+                                )
                             } else {
                                 failureCount++
                                 recordFailure(
                                     item,
-                                    result.exceptionOrNull()?.message ?: "文件夹创建失败",
+                                    markFailure(
+                                        src = FileSimpleInfo.pathFileSimpleInfo(item.replaceFirst(destPath, path)).copy(
+                                            protocol = protocol,
+                                            protocolId = protocolId,
+                                        ),
+                                        targetPath = item,
+                                        message = result.exceptionOrNull()?.message ?: "文件夹创建失败",
+                                        fallback = "文件夹创建失败",
+                                    ),
                                 )
                             }
                             taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
@@ -622,11 +675,16 @@ data class FileSimpleInfo(
 
                                 if (write.isSuccess && write.getOrDefault(false)) {
                                     successCount++
-                                    taskState.removeResult(task, targetFilePath)
+                                    markSuccess(file, targetFilePath)
                                 } else {
                                     if (write.exceptionOrNull() is CancellationException) throw write.exceptionOrNull()!!
                                     failureCount++
-                                    val message = write.exceptionOrNull()?.message ?: "写入失败"
+                                    val message = markFailure(
+                                        src = file,
+                                        targetPath = targetFilePath,
+                                        message = write.exceptionOrNull()?.message ?: "写入失败",
+                                        fallback = "写入失败",
+                                    )
                                     recordFailure(targetFilePath, message)
                                 }
                                 taskState.putValue(task, "progressCur", (successCount + failureCount).toString())

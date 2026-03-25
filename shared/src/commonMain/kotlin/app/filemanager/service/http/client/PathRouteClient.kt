@@ -11,6 +11,8 @@ import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
+import app.filemanager.ui.state.main.buildCopyRetryEntry
+import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
 import app.filemanager.ui.state.main.resolveTaskFailureMessage
 import app.filemanager.ui.state.main.toTaskFailureMessage
 import app.filemanager.utils.*
@@ -210,6 +212,47 @@ class PathRouteClient(
         val mainScope = MainScope()
         var successCount = 0
         var failureCount = 0
+
+        fun buildTrackedEntry(srcPath: String, destPath: String, isDirectory: Boolean) = buildCopyRetryEntry(
+            taskType = task.taskType,
+            src = buildRetryFileSimpleInfo(
+                path = srcPath,
+                protocol = srcFileSimpleInfo.protocol,
+                protocolId = srcFileSimpleInfo.protocolId,
+                isDirectory = isDirectory,
+            ),
+            dest = buildRetryFileSimpleInfo(
+                path = destPath,
+                protocol = destFileSimpleInfo.protocol,
+                protocolId = destFileSimpleInfo.protocolId,
+                isDirectory = isDirectory,
+            ),
+        )
+
+        fun markCopySuccess(srcPath: String, destPath: String, isDirectory: Boolean) {
+            val entry = buildTrackedEntry(srcPath, destPath, isDirectory)
+            if (taskState.hasRetryEntry(task, entry.entryKey)) {
+                taskState.recordRetrySuccess(task, entry)
+            } else {
+                taskState.removeResult(task, destPath)
+            }
+        }
+
+        fun markCopyFailure(
+            srcPath: String,
+            destPath: String,
+            isDirectory: Boolean,
+            message: String,
+            fallback: String,
+        ): String {
+            return taskState.recordRetryFailure(
+                task = task,
+                entry = buildTrackedEntry(srcPath, destPath, isDirectory),
+                message = message,
+                fallback = fallback,
+            )
+        }
+
         suspend fun ensureActive() {
             ensureCopyActive(task, srcFileSimpleInfo, destFileSimpleInfo)
         }
@@ -217,9 +260,21 @@ class PathRouteClient(
         var firstFailedPath: String? = null
         var firstError: String? = null
 
-        fun recordFailure(path: String, message: String) {
+        fun recordFailure(path: String, message: String, isDirectory: Boolean) {
             val errorText = message.ifBlank { "复制失败" }
-            taskState.putResult(task, path, errorText)
+            val relativePath = path.removePrefix(destFileSimpleInfo.path)
+            val resolvedSrcPath = if (relativePath.isBlank()) {
+                srcFileSimpleInfo.path
+            } else {
+                srcFileSimpleInfo.path + relativePath
+            }
+            markCopyFailure(
+                srcPath = resolvedSrcPath,
+                destPath = path,
+                isDirectory = isDirectory,
+                message = errorText,
+                fallback = if (isDirectory) "文件夹创建失败" else "复制失败",
+            )
             failureCount++
             if (firstFailedPath == null) {
                 firstFailedPath = path
@@ -250,6 +305,17 @@ class PathRouteClient(
                 taskState.putValue(task, "progressMax", total.toString())
                 taskState.putValue(task, "progressCur", current.toString())
             }
+            if (result.isSuccess && result.getOrDefault(false)) {
+                markCopySuccess(srcFileSimpleInfo.path, destFileSimpleInfo.path, false)
+            } else if (result.isFailure) {
+                markCopyFailure(
+                    srcFileSimpleInfo.path,
+                    destFileSimpleInfo.path,
+                    false,
+                    result.exceptionOrNull()?.message.orEmpty(),
+                    "复制失败",
+                )
+            }
             return result
         }
 
@@ -277,21 +343,30 @@ class PathRouteClient(
                             val first = results.first()
                             if (first.isSuccess && first.getOrDefault(false)) {
                                 taskState.removeResult(task, "")
+                                markCopySuccess(srcFileSimpleInfo.path, destFileSimpleInfo.path, true)
                             } else {
-                                taskState.putResult(
-                                    task,
+                                markCopyFailure(
+                                    srcFileSimpleInfo.path,
                                     destFileSimpleInfo.path,
-                                    first.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败"
+                                    true,
+                                    first.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
+                                    "文件夹创建失败",
                                 )
                             }
                             first
                         } else {
-                            taskState.putResult(task, destFileSimpleInfo.path, "文件夹创建失败")
+                            markCopyFailure(srcFileSimpleInfo.path, destFileSimpleInfo.path, true, "文件夹创建失败", "文件夹创建失败")
                             Result.success(false)
                         }
                     },
                     onFailure = { item ->
-                        taskState.putResult(task, destFileSimpleInfo.path, item.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败")
+                        markCopyFailure(
+                            srcFileSimpleInfo.path,
+                            destFileSimpleInfo.path,
+                            true,
+                            item.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
+                            "文件夹创建失败",
+                        )
                         Result.failure(item)
                     }
                 )
@@ -305,16 +380,19 @@ class PathRouteClient(
                 onSuccess = { status ->
                     if (status) {
                         taskState.removeResult(task, "")
+                        markCopySuccess(srcFileSimpleInfo.path, destFileSimpleInfo.path, true)
                     } else {
-                        taskState.putResult(task, destFileSimpleInfo.path, "文件夹创建失败")
+                        markCopyFailure(srcFileSimpleInfo.path, destFileSimpleInfo.path, true, "文件夹创建失败", "文件夹创建失败")
                     }
                     Result.success(status)
                 },
                 onFailure = { item ->
-                    taskState.putResult(
-                        task,
+                    markCopyFailure(
+                        srcFileSimpleInfo.path,
                         destFileSimpleInfo.path,
-                        item.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败"
+                        true,
+                        item.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
+                        "文件夹创建失败",
                     )
                     Result.failure(item)
                 }
@@ -340,11 +418,18 @@ class PathRouteClient(
                 taskState.putValue(task, "progressCur", "1")
                 if (srcFileSimpleInfo.isDirectory && result.isSuccess && result.getOrDefault(false)) {
                     taskState.removeResult(task, "")
+                    markCopySuccess(srcFileSimpleInfo.path, destFileSimpleInfo.path, true)
                 }
                 result.onFailure { failure ->
-                    taskState.putResult(task, destFileSimpleInfo.path, failure.message?.ifBlank {
-                        if (srcFileSimpleInfo.isDirectory) "文件夹创建失败" else "写入失败"
-                    } ?: if (srcFileSimpleInfo.isDirectory) "文件夹创建失败" else "写入失败")
+                    markCopyFailure(
+                        srcFileSimpleInfo.path,
+                        destFileSimpleInfo.path,
+                        srcFileSimpleInfo.isDirectory,
+                        failure.message?.ifBlank {
+                            if (srcFileSimpleInfo.isDirectory) "文件夹创建失败" else "写入失败"
+                        } ?: if (srcFileSimpleInfo.isDirectory) "文件夹创建失败" else "写入失败",
+                        if (srcFileSimpleInfo.isDirectory) "文件夹创建失败" else "写入失败",
+                    )
                 }
                 return result
             }
@@ -368,7 +453,13 @@ class PathRouteClient(
             }
             val sourceTraverseError = traverseError
             if (sourceTraverseError != null) {
-                taskState.putResult(task, srcFileSimpleInfo.path, sourceTraverseError.message ?: "读取失败")
+                markCopyFailure(
+                    srcFileSimpleInfo.path,
+                    destFileSimpleInfo.path,
+                    true,
+                    sourceTraverseError.message ?: "读取失败",
+                    "读取失败",
+                )
                 return Result.failure(sourceTraverseError)
             }
             taskState.putValue(task, "progressMax", list.size.toString())
@@ -399,7 +490,13 @@ class PathRouteClient(
                 }
             val sourceTraverseError = traverseError
             if (sourceTraverseError != null) {
-                taskState.putResult(task, srcFileSimpleInfo.path, sourceTraverseError.message ?: "遍历失败")
+                markCopyFailure(
+                    srcFileSimpleInfo.path,
+                    destFileSimpleInfo.path,
+                    true,
+                    sourceTraverseError.message ?: "遍历失败",
+                    "遍历失败",
+                )
                 return Result.failure(sourceTraverseError)
             }
             taskState.putValue(task, "progressMax", list.size.toString())
@@ -414,12 +511,16 @@ class PathRouteClient(
                 val createFolder = FileUtils.createFolder(destFileSimpleInfo.path)
                 taskState.putValue(task, "progressCur", "1")
                 if (createFolder.isFailure) {
-                    taskState.putResult(
-                        task,
+                    markCopyFailure(
+                        srcFileSimpleInfo.path,
                         destFileSimpleInfo.path,
-                        createFolder.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败"
+                        true,
+                        createFolder.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
+                        "文件夹创建失败",
                     )
                     return Result.failure(createFolder.exceptionOrNull() ?: Exception())
+                } else {
+                    markCopySuccess(srcFileSimpleInfo.path, destFileSimpleInfo.path, true)
                 }
             }
 
@@ -441,25 +542,30 @@ class PathRouteClient(
                 val path = destFileSimpleInfo.path
                 val createFolder = fileService.createFolders(listOf(path))
                 if (!createFolder.isSuccess) {
-                    taskState.putResult(
-                        task,
+                    markCopyFailure(
+                        srcFileSimpleInfo.path,
                         destFileSimpleInfo.path,
-                        createFolder.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败"
+                        true,
+                        createFolder.exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
+                        "文件夹创建失败",
                     )
                     return Result.failure(createFolder.exceptionOrNull() ?: Exception())
                 } else {
                     val results = createFolder.getOrDefault(listOf())
                     if (results.isNotEmpty()) {
                         if (!results.first().isSuccess) {
-                            taskState.putResult(
-                                task,
+                            markCopyFailure(
+                                srcFileSimpleInfo.path,
                                 destFileSimpleInfo.path,
-                                results.first().exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败"
+                                true,
+                                results.first().exceptionOrNull()?.message?.ifBlank { "文件夹创建失败" } ?: "文件夹创建失败",
+                                "文件夹创建失败",
                             )
                             return Result.failure(results.first().exceptionOrNull() ?: Exception())
                         }
+                        markCopySuccess(srcFileSimpleInfo.path, destFileSimpleInfo.path, true)
                     } else {
-                        taskState.putResult(task, destFileSimpleInfo.path, "文件夹创建失败")
+                        markCopyFailure(srcFileSimpleInfo.path, destFileSimpleInfo.path, true, "文件夹创建失败", "文件夹创建失败")
                         return Result.failure(Exception("文件夹创建失败"))
                     }
                 }
@@ -507,12 +613,14 @@ class PathRouteClient(
                                     .onSuccess { success ->
                                         if (success) {
                                             successCount++
+                                            val relativePath = path.removePrefix(destFileSimpleInfo.path)
+                                            markCopySuccess(srcFileSimpleInfo.path + relativePath, path, true)
                                         } else {
-                                            recordFailure(path, "文件夹创建失败")
+                                            recordFailure(path, "文件夹创建失败", true)
                                         }
                                     }
                                     .onFailure { item ->
-                                        recordFailure(path, item.message.orEmpty())
+                                        recordFailure(path, item.message.orEmpty(), true)
                                     }
                                 taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                             }
@@ -524,17 +632,23 @@ class PathRouteClient(
                                 result.getOrDefault(listOf()).forEachIndexed { index, item ->
                                     ensureActive()
                                     when {
-                                        item.isSuccess && item.getOrDefault(false) -> successCount++
+                                        item.isSuccess && item.getOrDefault(false) -> {
+                                            successCount++
+                                            val targetPath = paths.getOrNull(index) ?: return@forEachIndexed
+                                            val relativePath = targetPath.removePrefix(destFileSimpleInfo.path)
+                                            markCopySuccess(srcFileSimpleInfo.path + relativePath, targetPath, true)
+                                        }
                                         else -> recordFailure(
                                             paths.getOrNull(index) ?: destFileSimpleInfo.path,
                                             item.exceptionOrNull()?.message.orEmpty(),
+                                            true,
                                         )
                                     }
                                     taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                                 }
                             } else {
                                 paths.forEach { path ->
-                                    recordFailure(path, result.exceptionOrNull()?.message.orEmpty())
+                                    recordFailure(path, result.exceptionOrNull()?.message.orEmpty(), true)
                                 }
                                 taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                             }
@@ -559,6 +673,11 @@ class PathRouteClient(
                                 )
                                 if (result.getOrNull() == true) {
                                     successCount++
+                                    val targetPath = srcFileSimpleInfo.path.replaceFirst(
+                                        srcFileSimpleInfo.path,
+                                        destFileSimpleInfo.path
+                                    ) + file.path
+                                    markCopySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
                                 } else {
                                     val targetPath = srcFileSimpleInfo.path.replaceFirst(
                                         srcFileSimpleInfo.path,
@@ -572,6 +691,7 @@ class PathRouteClient(
                                             error = result.exceptionOrNull(),
                                             fallback = "复制失败",
                                         ),
+                                        false,
                                     )
                                 }
                                 taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
