@@ -1,6 +1,6 @@
 [versions]
 # Android 平台
-agp = "8.12.3"
+agp = "8.13.2"
 android-compile-sdk = "36"
 android-min-sdk = "24"
 android-target-sdk = "36"
@@ -43,7 +43,7 @@ ktor = "3.4.1"
 
 # 依赖注入 (Koin)
 koin = "4.2.0"
-koin-compose = "4.1.1"
+koin-compose = "4.2.0"
 
 # 数据库 (SQLDelight)
 sqldelight = "2.3.2"
