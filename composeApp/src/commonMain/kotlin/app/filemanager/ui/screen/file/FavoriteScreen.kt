@@ -22,6 +22,7 @@ import app.filemanager.db.FileFavorite
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.replaceLast
 import app.filemanager.service.data.ConnectType
+import app.filemanager.service.data.DeviceTransportType
 import app.filemanager.ui.components.dialog.FavoritePickerDialog
 import app.filemanager.ui.components.file.FileFavoriteCard
 import app.filemanager.ui.components.filter.FilterOptionChip
@@ -160,7 +161,7 @@ class FavoriteScreen : Screen {
         fun updateDeviceConnectType(deviceId: String, newConnectType: ConnectType) {
             deviceState.devices.removeAll { item -> item.id == deviceId }
             val updatedDevices = deviceState.socketDevices.map { item ->
-                if (item.id == deviceId) {
+                if (item.id == deviceId && item.transportType == DeviceTransportType.Http) {
                     val keepClient = newConnectType == ConnectType.Connect || newConnectType == ConnectType.Loading
                     item.withCopy(connectType = newConnectType, httpClient = if (keepClient) item.httpClient else null)
                 } else {
@@ -215,7 +216,9 @@ class FavoriteScreen : Screen {
                         openOnDesk(connected)
                         return
                     }
-                    val socketDevice = deviceState.socketDevices.firstOrNull { item -> item.id == resolvedId }
+                    val socketDevice = deviceState.socketDevices.firstOrNull { item ->
+                        item.id == resolvedId && item.transportType == DeviceTransportType.Http
+                    }
                     if (socketDevice == null) {
                         snackbarHostState.showSnackbar("目标不可用")
                         return

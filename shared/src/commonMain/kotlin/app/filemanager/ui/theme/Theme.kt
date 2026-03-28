@@ -289,5 +289,7 @@ data class WidgetSnapshotDevice(
     @SerialName("type")
     val type: String,
     @SerialName("connectType")
-    val connectType: String
+    val connectType: String,
+    @SerialName("transportType")
+    val transportType: String = "Http"
 )

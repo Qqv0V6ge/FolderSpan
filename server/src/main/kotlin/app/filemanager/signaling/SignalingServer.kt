@@ -148,7 +148,7 @@ private suspend fun handleSignalingSession(
                     return
                 }
 
-                "offer", "answer", "ice" -> {
+                "connect-request", "connect-approved", "connect-rejected", "offer", "answer", "ice" -> {
                     val roomId = joinedRoomId
                     val device = selfDevice
                     if (roomId == null || device == null) {

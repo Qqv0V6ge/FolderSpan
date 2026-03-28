@@ -1,12 +1,14 @@
 package app.filemanager.service.webrtc
 
 import app.filemanager.PlatformType
+import app.filemanager.createSettings
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.randomString
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.getSocketDevice
+import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -2051,12 +2053,12 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         if (current == null) return incoming
         return SignalingDevice(
             id = incoming.id.ifBlank { current.id },
-            name = incoming.name ?: current.name,
-            pathSeparator = incoming.pathSeparator ?: current.pathSeparator,
-            host = incoming.host ?: current.host,
+            name = incoming.name?.takeIf { it.isNotBlank() } ?: current.name,
+            pathSeparator = incoming.pathSeparator?.takeIf { it.isNotBlank() } ?: current.pathSeparator,
+            host = incoming.host?.takeIf { it.isNotBlank() } ?: current.host,
             port = incoming.port ?: current.port,
-            type = incoming.type ?: current.type,
-            connectType = incoming.connectType ?: current.connectType
+            type = incoming.type?.takeIf { it.isNotBlank() } ?: current.type,
+            connectType = incoming.connectType?.takeIf { it.isNotBlank() } ?: current.connectType
         )
     }
 
@@ -2911,7 +2913,15 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     private fun resolveLocalDevice(config: WebRtcTestConfig): SignalingDevice {
         val device = runCatching { getSocketDevice() }.getOrNull()
         return device?.toSignalingDevice(overriddenId = config.localDeviceId)
-            ?: SignalingDevice(id = config.localDeviceId)
+            ?: run {
+                val settings = runCatching { createSettings() }.getOrNull()
+                SignalingDevice(
+                    id = config.localDeviceId,
+                    name = settings?.getString("deviceName", "")?.ifBlank { null } ?: PlatformType.name,
+                    pathSeparator = PathUtils.getPathSeparator(),
+                    type = PlatformType.name
+                )
+            }
     }
 
     @OptIn(ExperimentalTime::class)

@@ -24,6 +24,12 @@ enum class ConnectType(type: String) {
     Rejected("Rejected"),
 }
 
+@Serializable
+enum class DeviceTransportType(type: String) {
+    Http("Http"),
+    WebRtc("WebRtc"),
+}
+
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable(with = SocketDeviceSerializer::class)
 data class SocketDevice(
@@ -34,11 +40,19 @@ data class SocketDevice(
     @ProtoNumber(5) var port: Int = PORT,
     @ProtoNumber(6) val type: DeviceType,
     @ProtoNumber(7) var connectType: ConnectType = ConnectType.New,
+    @ProtoNumber(8) val transportType: DeviceTransportType = DeviceTransportType.Http,
     @Transient
     var token: String = ""
 ) {
     @Transient
     var httpClient: HttpRouteClientManager? = null
+
+    val stableKey: String
+        get() = "$id:${transportType.name}"
+
+    fun matchesRecord(other: SocketDevice): Boolean {
+        return id == other.id && transportType == other.transportType
+    }
 
     fun toDevice(includeHost: Boolean = true): Device {
         return Device(
@@ -70,11 +84,19 @@ data class SocketDevice(
         port: Int = this.port,
         type: DeviceType = this.type,
         connectType: ConnectType = this.connectType,
+        transportType: DeviceTransportType = this.transportType,
         token: String = this.token,
         httpClient: HttpRouteClientManager? = this.httpClient
     ): SocketDevice {
-        return SocketDevice(id, name, pathSeparator, host, port, type, connectType, token).apply {
+        return SocketDevice(id, name, pathSeparator, host, port, type, connectType, transportType, token).apply {
             this.httpClient = httpClient
+        }
+    }
+
+    fun hasActiveConnection(): Boolean {
+        return when (transportType) {
+            DeviceTransportType.Http -> httpClient != null
+            DeviceTransportType.WebRtc -> connectType == ConnectType.Connect || connectType == ConnectType.Loading
         }
     }
 }

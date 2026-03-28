@@ -23,21 +23,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.formatFileSize
-import app.filemanager.service.webrtc.MultiPeerWebRtcTestController
 import app.filemanager.service.webrtc.TransferDirection
 import app.filemanager.service.webrtc.TransferProgress
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
@@ -48,6 +45,7 @@ import app.filemanager.service.webrtc.isValidRoomId
 import app.filemanager.ui.components.dialog.WebRtcFileSelectorDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.PathUtils
 import cafe.adriel.voyager.core.screen.Screen
@@ -65,20 +63,19 @@ class WebRtcTestSettingsScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
-        val scope = rememberCoroutineScope()
-        val controller = remember { MultiPeerWebRtcTestController(scope) }
+        val deviceState = koinInject<DeviceState>()
 
         val wssUrl by settingsState.webrtcTestWssUrl.collectAsState()
         val roomId by settingsState.webrtcTestRoomId.collectAsState()
         val localId by settingsState.webrtcTestLocalDeviceId.collectAsState()
         val remoteId by settingsState.webrtcTestRemoteDeviceId.collectAsState()
 
-        val connectionStatus by controller.connectionStatus.collectAsState()
-        val transfers by controller.transfers.collectAsState()
-        val lastError by controller.lastError.collectAsState()
-        val peerSessionStates by controller.peerSessionStates.collectAsState()
-        val selectedTransferPeerId by controller.selectedTransferPeerId.collectAsState()
-        val suggestedRemoteId by controller.suggestedRemoteId.collectAsState()
+        val connectionStatus by deviceState.webRtcConnectionStatus.collectAsState()
+        val transfers by deviceState.webRtcTransfers.collectAsState()
+        val lastError by deviceState.webRtcLastError.collectAsState()
+        val peerSessionStates by deviceState.webRtcPeerSessionStates.collectAsState()
+        val selectedTransferPeerId by deviceState.webRtcSelectedTransferPeerId.collectAsState()
+        val suggestedRemoteId by deviceState.webRtcSuggestedRemoteId.collectAsState()
         val roomIdValid = remember(roomId) { roomId.isBlank() || isValidRoomId(roomId) }
 
         var showFileSelector by remember { mutableStateOf(false) }
@@ -88,15 +85,11 @@ class WebRtcTestSettingsScreen : Screen {
         val randomSizeGbInt = remember(randomSizeGb) { randomSizeGb.roundToInt().coerceIn(1, 10) }
         var unreliableMode by remember { mutableStateOf(false) }
 
-        DisposableEffect(Unit) {
-            onDispose { controller.disconnect() }
-        }
-
         LaunchedEffect(suggestedRemoteId) {
             val suggested = suggestedRemoteId
             if (remoteId.isBlank() && !suggested.isNullOrBlank()) {
                 settingsState.setWebRtcTestRemoteDeviceId(suggested)
-                controller.updateRemoteDeviceId(suggested)
+                deviceState.updateWebRtcRemoteDeviceId(suggested)
             }
         }
 
@@ -197,7 +190,7 @@ class WebRtcTestSettingsScreen : Screen {
                         value = remoteId,
                         onValueChange = { value ->
                             settingsState.setWebRtcTestRemoteDeviceId(value)
-                            controller.updateRemoteDeviceId(value)
+                            deviceState.updateWebRtcRemoteDeviceId(value)
                         },
                         label = { Text("远端 Device ID") },
                         modifier = Modifier
@@ -227,13 +220,13 @@ class WebRtcTestSettingsScreen : Screen {
                                 selectedTransferPeerId = selectedTransferPeerId,
                                 onSelectTarget = {
                                     settingsState.setWebRtcTestRemoteDeviceId(peer.id)
-                                    controller.updateRemoteDeviceId(peer.id)
+                                    deviceState.updateWebRtcRemoteDeviceId(peer.id)
                                 },
                                 onToggleConnection = {
                                     if (peerRoomConnected || peerRoomConnecting) {
-                                        controller.disconnectPeer(peer.id)
+                                        deviceState.disconnectWebRtcPeer(peer.id)
                                     } else {
-                                        controller.connectPeer(peer.id)
+                                        deviceState.connectWebRtcPeer(peer.id)
                                     }
                                 },
                                 modifier = Modifier
@@ -266,9 +259,9 @@ class WebRtcTestSettingsScreen : Screen {
                         Button(
                             onClick = {
                                 if (roomConnected || roomConnecting) {
-                                    controller.disconnect()
+                                    deviceState.disconnectWebRtcRoom()
                                 } else {
-                                    controller.connect(
+                                    deviceState.connectWebRtcRoom(
                                         WebRtcTestConfig(
                                             wssUrl = wssUrl,
                                             roomId = roomId,
@@ -391,7 +384,7 @@ class WebRtcTestSettingsScreen : Screen {
                         Button(
                             onClick = {
                                 val sizeBytes = randomSizeGbInt.toLong() * 1024L * 1024L * 1024L
-                                controller.sendRandomData(sizeBytes)
+                                deviceState.sendWebRtcRandomData(sizeBytes)
                             }
                         ) {
                             Text("发送随机数据")
@@ -416,7 +409,7 @@ class WebRtcTestSettingsScreen : Screen {
                 initialSelectedFiles = selectedFiles,
                 onConfirm = { files ->
                     showFileSelector = false
-                    controller.sendFiles(files)
+                    deviceState.sendWebRtcFiles(files)
                     selectedFiles.clear()
                 },
                 onDismiss = { showFileSelector = false }

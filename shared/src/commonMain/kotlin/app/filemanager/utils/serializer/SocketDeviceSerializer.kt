@@ -2,6 +2,7 @@ package app.filemanager.utils.serializer
 
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.service.data.ConnectType
+import app.filemanager.service.data.DeviceTransportType
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.utils.SymmetricCrypto
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -32,7 +33,8 @@ class SocketDeviceSerializer : KSerializer<SocketDevice> {
             "host" to value.host,
             "port" to value.port.toString(),
             "type" to value.type.toString(),
-            "connectType" to value.connectType.toString()
+            "connectType" to value.connectType.toString(),
+            "transportType" to value.transportType.toString()
         )
 
         // 使用 Protobuf 序列化为字节数组
@@ -65,7 +67,9 @@ class SocketDeviceSerializer : KSerializer<SocketDevice> {
             host = map["host"].orEmpty(),
             port = map["port"]?.toIntOrNull() ?: 0,
             type = map["type"]?.let { item ->  enumValueOf<DeviceType>(item) } ?: DeviceType.JVM,
-            connectType = map["connectType"]?.let { item ->  enumValueOf<ConnectType>(item) } ?: ConnectType.New
+            connectType = map["connectType"]?.let { item ->  enumValueOf<ConnectType>(item) } ?: ConnectType.New,
+            transportType = map["transportType"]?.let { item -> enumValueOf<DeviceTransportType>(item) }
+                ?: DeviceTransportType.Http
         )
     }
 }

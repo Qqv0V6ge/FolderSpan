@@ -86,6 +86,58 @@ class SignalingWebSocketTest {
             jobA.join()
         }
     }
+
+    @Test
+    fun connectRequestRouting() = testApplication {
+        application {
+            module(testConfig())
+        }
+        val client = createClient {
+            install(WebSockets)
+        }
+
+        runBlocking {
+            val roomId = randomRoomId()
+            val deviceA = testDevice("a")
+            val deviceB = testDevice("b")
+
+            val readyA = CompletableDeferred<Unit>()
+            val readyB = CompletableDeferred<Unit>()
+            val connectRequestOnB = CompletableDeferred<JsonObject>()
+
+            val jobA = launch {
+                client.webSocket("/ws") {
+                    send(Frame.Text(buildJoin(roomId, deviceA)))
+                    incoming.receive()
+                    readyA.complete(Unit)
+                    readyB.await()
+                    send(Frame.Text(buildDirectedMessage("connect-request", roomId, deviceA, deviceB)))
+                    send(Frame.Text(buildLeave(roomId)))
+                }
+            }
+
+            readyA.await()
+
+            val jobB = launch {
+                client.webSocket("/ws") {
+                    send(Frame.Text(buildJoin(roomId, deviceB)))
+                    incoming.receive()
+                    readyB.complete(Unit)
+                    val requestText = (incoming.receive() as Frame.Text).readText()
+                    connectRequestOnB.complete(parseJson(requestText))
+                    send(Frame.Text(buildLeave(roomId)))
+                }
+            }
+
+            val requestObj = withTimeout(3_000) { connectRequestOnB.await() }
+            assertEquals("connect-request", requestObj["type"]?.jsonPrimitive?.content)
+            assertEquals(deviceA.id, requestObj["from"]?.jsonObject?.get("id")?.jsonPrimitive?.content)
+            assertEquals(deviceB.id, requestObj["to"]?.jsonObject?.get("id")?.jsonPrimitive?.content)
+
+            jobB.join()
+            jobA.join()
+        }
+    }
 }
 
 private fun testConfig(): SignalingConfig {
@@ -124,6 +176,22 @@ private fun buildLeave(roomId: String): String {
     val payload = buildJsonObject {
         put("type", "leave")
         put("roomId", roomId)
+        put("ts", System.currentTimeMillis())
+    }
+    return SignalingJson.json.encodeToString(JsonObject.serializer(), payload)
+}
+
+private fun buildDirectedMessage(
+    type: String,
+    roomId: String,
+    from: SocketDevice,
+    to: SocketDevice
+): String {
+    val payload = buildJsonObject {
+        put("type", type)
+        put("roomId", roomId)
+        put("from", buildDevice(from))
+        put("to", buildDevice(to))
         put("ts", System.currentTimeMillis())
     }
     return SignalingJson.json.encodeToString(JsonObject.serializer(), payload)

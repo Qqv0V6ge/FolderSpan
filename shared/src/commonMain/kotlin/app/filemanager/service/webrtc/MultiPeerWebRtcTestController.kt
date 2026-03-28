@@ -1,11 +1,14 @@
 package app.filemanager.service.webrtc
 
+import app.filemanager.PlatformType
+import app.filemanager.createSettings
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.PathUtils
 import kotlin.math.min
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -15,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,7 +37,13 @@ data class WebRtcPeerSessionSummary(
     val status: WebRtcConnectionStatus,
     val isOfferer: Boolean,
     val isSelectedTarget: Boolean,
-    val isPreferredPeer: Boolean
+    val isPreferredPeer: Boolean,
+    val isAwaitingApproval: Boolean
+)
+
+data class WebRtcConnectRequestEvent(
+    val peer: SignalingDevice,
+    val roomId: String
 )
 
 internal fun buildWebRtcTransferProgressId(peerId: String, transferId: String): String {
@@ -164,6 +174,9 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
     private val loggedTransferTimeMs = mutableMapOf<String, Long>()
     private val publishedTransferBytes = mutableMapOf<String, Long>()
     private val publishedTransferTimeMs = mutableMapOf<String, Long>()
+    private val pendingOutboundApprovalIds = mutableSetOf<String>()
+    private val pendingInboundApprovalIds = mutableSetOf<String>()
+    private val approvedPeerIds = mutableSetOf<String>()
 
     private var signalingClient: WebRtcSignalingClient? = null
     private var signalingJob: Job? = null
@@ -191,6 +204,44 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
 
     private val _peerSessionStates = MutableStateFlow<List<WebRtcPeerSessionSummary>>(emptyList())
     val peerSessionStates: StateFlow<List<WebRtcPeerSessionSummary>> = _peerSessionStates.asStateFlow()
+    private val _connectRequests = MutableSharedFlow<WebRtcConnectRequestEvent>(extraBufferCapacity = 16)
+    val connectRequests = _connectRequests
+
+    fun requestPeerConnection(remoteId: String) {
+        val config = currentConfig ?: run {
+            _lastError.value = "请先加入房间"
+            return
+        }
+        if (remoteId.isBlank()) {
+            _lastError.value = "远端 Device ID 不能为空"
+            return
+        }
+        if (!isPeerAvailable(remoteId)) {
+            _lastError.value = "目标设备已离线"
+            return
+        }
+        val session = ensureSession(remoteId)
+        session.manualDisconnect = false
+        session.connectRequested = false
+        session.status = WebRtcConnectionStatus.Connecting
+        pendingOutboundApprovalIds += remoteId
+        approvedPeerIds.remove(remoteId)
+        if (_selectedTransferPeerId.value.isNullOrBlank()) {
+            _selectedTransferPeerId.value = remoteId
+        }
+        publishPeerSessionStates()
+        scope.launch {
+            sendSignaling(
+                SignalingMessage(
+                    type = "connect-request",
+                    roomId = config.roomId,
+                    from = resolveLocalDevice(config),
+                    to = session.peer.asTargetDevice(),
+                    ts = nowMs()
+                )
+            )
+        }
+    }
 
     fun connect(config: WebRtcTestConfig) {
         disconnectInternal(clearConfig = true, clearTransfers = true)
@@ -276,6 +327,9 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
     }
 
     fun disconnectPeer(remoteId: String) {
+        pendingOutboundApprovalIds.remove(remoteId)
+        pendingInboundApprovalIds.remove(remoteId)
+        approvedPeerIds.remove(remoteId)
         val session = peerSessions.remove(remoteId) ?: return
         session.manualDisconnect = true
         session.connectRequested = false
@@ -340,6 +394,9 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
 
         val sessions = peerSessions.values.toList()
         peerSessions.clear()
+        pendingOutboundApprovalIds.clear()
+        pendingInboundApprovalIds.clear()
+        approvedPeerIds.clear()
         sessions.forEach { session ->
             session.manualDisconnect = true
             session.connectRequested = false
@@ -391,9 +448,52 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
                 }
             }
 
+            "connect-request" -> {
+                val remote = message.from ?: return
+                ensureSession(remote.id, remote)
+                pendingInboundApprovalIds += remote.id
+                approvedPeerIds.remove(remote.id)
+                publishPeerSessionStates()
+                _connectRequests.tryEmit(
+                    WebRtcConnectRequestEvent(
+                        peer = remote,
+                        roomId = message.roomId ?: config.roomId
+                    )
+                )
+            }
+
+            "connect-approved" -> {
+                val remote = message.from ?: return
+                ensureSession(remote.id, remote)
+                pendingOutboundApprovalIds.remove(remote.id)
+                pendingInboundApprovalIds.remove(remote.id)
+                approvedPeerIds.add(remote.id)
+                publishPeerSessionStates()
+                connectPeer(remote.id)
+            }
+
+            "connect-rejected" -> {
+                val remote = message.from ?: return
+                val session = ensureSession(remote.id, remote)
+                pendingOutboundApprovalIds.remove(remote.id)
+                pendingInboundApprovalIds.remove(remote.id)
+                approvedPeerIds.remove(remote.id)
+                session.connectRequested = false
+                session.status = WebRtcConnectionStatus.Error
+                session.manualDisconnect = true
+                closeSessionPeerConnection(session)
+                publishPeerSessionStates()
+                _lastError.value = message.errorMessage ?: "远端拒绝了连接请求"
+            }
+
             "offer" -> {
                 val sdp = message.sdp ?: return
                 val remote = message.from ?: return
+                if (remote.id !in approvedPeerIds) {
+                    _lastError.value = "未获授权的 WebRTC 连接请求"
+                    LogKit.w("忽略未授权 offer: remote=${remote.id}")
+                    return
+                }
                 val session = ensureSession(remote.id, remote)
                 session.manualDisconnect = false
                 session.connectRequested = true
@@ -473,6 +573,9 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
             "peer-left" -> {
                 val remoteId = message.from?.id ?: return
                 updatePeers(config.localDeviceId, listOf(SignalingDevice(id = remoteId)), removeOnly = true)
+                pendingOutboundApprovalIds.remove(remoteId)
+                pendingInboundApprovalIds.remove(remoteId)
+                approvedPeerIds.remove(remoteId)
                 peerSessions.remove(remoteId)?.let { session ->
                     session.manualDisconnect = true
                     session.connectRequested = false
@@ -1355,21 +1458,64 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
                     status = session?.status ?: WebRtcConnectionStatus.Idle,
                     isOfferer = session?.isOfferer ?: (currentConfig?.localDeviceId?.let { it < peer.id } == true),
                     isSelectedTarget = normalizedTarget == peer.id,
-                    isPreferredPeer = preferred == peer.id
+                    isPreferredPeer = preferred == peer.id,
+                    isAwaitingApproval = peer.id in pendingOutboundApprovalIds
                 )
             }
+    }
+
+    fun approveConnectRequest(remoteId: String) {
+        val config = currentConfig ?: return
+        val session = ensureSession(remoteId)
+        pendingInboundApprovalIds.remove(remoteId)
+        pendingOutboundApprovalIds.remove(remoteId)
+        approvedPeerIds.add(remoteId)
+        publishPeerSessionStates()
+        scope.launch {
+            sendSignaling(
+                SignalingMessage(
+                    type = "connect-approved",
+                    roomId = config.roomId,
+                    from = resolveLocalDevice(config),
+                    to = session.peer.asTargetDevice(),
+                    ts = nowMs()
+                )
+            )
+        }
+        connectPeer(remoteId)
+    }
+
+    fun rejectConnectRequest(remoteId: String, message: String = "连接请求已被拒绝") {
+        val config = currentConfig ?: return
+        val session = ensureSession(remoteId)
+        pendingInboundApprovalIds.remove(remoteId)
+        pendingOutboundApprovalIds.remove(remoteId)
+        approvedPeerIds.remove(remoteId)
+        publishPeerSessionStates()
+        scope.launch {
+            sendSignaling(
+                SignalingMessage(
+                    type = "connect-rejected",
+                    roomId = config.roomId,
+                    from = resolveLocalDevice(config),
+                    to = session.peer.asTargetDevice(),
+                    ts = nowMs(),
+                    errorMessage = message
+                )
+            )
+        }
     }
 
     private fun mergeSignalingDevice(current: SignalingDevice?, incoming: SignalingDevice): SignalingDevice {
         if (current == null) return incoming
         return SignalingDevice(
             id = incoming.id.ifBlank { current.id },
-            name = incoming.name ?: current.name,
-            pathSeparator = incoming.pathSeparator ?: current.pathSeparator,
-            host = incoming.host ?: current.host,
+            name = incoming.name?.takeIf { it.isNotBlank() } ?: current.name,
+            pathSeparator = incoming.pathSeparator?.takeIf { it.isNotBlank() } ?: current.pathSeparator,
+            host = incoming.host?.takeIf { it.isNotBlank() } ?: current.host,
             port = incoming.port ?: current.port,
-            type = incoming.type ?: current.type,
-            connectType = incoming.connectType ?: current.connectType
+            type = incoming.type?.takeIf { it.isNotBlank() } ?: current.type,
+            connectType = incoming.connectType?.takeIf { it.isNotBlank() } ?: current.connectType
         )
     }
 
@@ -1620,7 +1766,15 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
     private fun resolveLocalDevice(config: WebRtcTestConfig): SignalingDevice {
         val device = runCatching { getSocketDevice() }.getOrNull()
         return device?.toSignalingDevice(overriddenId = config.localDeviceId)
-            ?: SignalingDevice(id = config.localDeviceId)
+            ?: run {
+                val settings = runCatching { createSettings() }.getOrNull()
+                SignalingDevice(
+                    id = config.localDeviceId,
+                    name = settings?.getString("deviceName", "")?.ifBlank { null } ?: PlatformType.name,
+                    pathSeparator = PathUtils.getPathSeparator(),
+                    type = PlatformType.name
+                )
+            }
     }
 
     @OptIn(ExperimentalTime::class)

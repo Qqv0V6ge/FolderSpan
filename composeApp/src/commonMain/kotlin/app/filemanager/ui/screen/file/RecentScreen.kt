@@ -56,6 +56,7 @@ import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.replaceLast
 import app.filemanager.extensions.timestampToYearMonthDay
 import app.filemanager.service.data.ConnectType
+import app.filemanager.service.data.DeviceTransportType
 import app.filemanager.ui.components.filter.FilterOptionChip
 import app.filemanager.ui.components.filter.FilterSectionCard
 import app.filemanager.ui.components.filter.FilterSheetFrame
@@ -180,7 +181,7 @@ class RecentScreen : Screen {
         fun updateDeviceConnectType(deviceId: String, newConnectType: ConnectType) {
             deviceState.devices.removeAll { item -> item.id == deviceId }
             val updatedDevices = deviceState.socketDevices.map { item ->
-                if (item.id == deviceId) {
+                if (item.id == deviceId && item.transportType == DeviceTransportType.Http) {
                     val keepClient = newConnectType == ConnectType.Connect || newConnectType == ConnectType.Loading
                     item.withCopy(connectType = newConnectType, httpClient = if (keepClient) item.httpClient else null)
                 } else {
@@ -272,7 +273,9 @@ class RecentScreen : Screen {
                             openOnDesk(connected)
                             return@launch
                         }
-                        val socketDevice = deviceState.socketDevices.firstOrNull { item -> item.id == resolvedId }
+                        val socketDevice = deviceState.socketDevices.firstOrNull { item ->
+                            item.id == resolvedId && item.transportType == DeviceTransportType.Http
+                        }
                         if (socketDevice == null) {
                             snackbarHostState.showSnackbar("目标不可用")
                             return@launch

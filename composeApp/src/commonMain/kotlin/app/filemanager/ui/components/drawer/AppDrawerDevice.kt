@@ -22,6 +22,7 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.*
+import app.filemanager.service.data.DeviceTransportType
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
@@ -50,29 +51,14 @@ private fun updateDeviceStateAndConnect(
     connectType: ConnectType,
     shouldConnect: Boolean = false
 ) {
-    // 通用的设备状态更新逻辑
-    fun updateDeviceConnectType(deviceId: String, newConnectType: ConnectType) {
-        deviceState.devices.removeAll { item -> item.id == deviceId }
-        val updatedDevices = deviceState.socketDevices.map { item ->
-            if (item.id == deviceId) {
-                val keepClient = newConnectType == Connect || newConnectType == Loading
-                item.withCopy(connectType = newConnectType, httpClient = if (keepClient) item.httpClient else null)
-            } else {
-                item
-            }
-        }
-        deviceState.socketDevices.clear()
-        deviceState.socketDevices.addAll(updatedDevices)
-    }
-
-    updateDeviceConnectType(device.id, connectType)
+    deviceState.updateSocketDeviceConnectType(device, connectType)
 
     if (shouldConnect) {
         scope.launch {
             try {
                 deviceState.connect(device)
             } catch (e: Exception) {
-                updateDeviceConnectType(device.id, Fail)
+                deviceState.updateSocketDeviceConnectType(device, Fail)
                 fileState.updateDesk(FileProtocol.Local, Local())
             }
         }
@@ -176,78 +162,38 @@ fun AppDrawerDevice() {
         }
     ) {
         if (!isExpandDevice) return@AppDrawerItem
-        for ((index, device) in deviceState.socketDevices.sortedByDescending { item -> item.httpClient != null }
-            .withIndex()) {
-            NavigationDrawerItem(
-                icon = {
-                    if (device.connectType == Loading) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                        return@NavigationDrawerItem
-                    }
+        val sortedDevices = deviceState.socketDevices.sortedWith(
+            compareByDescending<SocketDevice> { item -> item.hasActiveConnection() }
+                .thenBy { item -> item.transportType != DeviceTransportType.Http }
+                .thenBy { item -> item.name.lowercase() }
+        )
+        val httpDevices = sortedDevices.filter { item -> item.transportType == DeviceTransportType.Http }
+        val webRtcDevices = sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
 
-                    device.type.DeviceIcon()
-                },
-                badge = {
-                    when (device.connectType) {
-                        Connect -> Icon(
-                            Icons.Default.Close,
-                            "取消连接",
-                            Modifier
-                                .clip(RoundedCornerShape(25.dp))
-                                .clickable {
-                                    if (device.httpClient?.disconnect() == true) {
-                                        // 安全地更新设备状态，避免索引越界
-                                        updateDeviceStateAndConnect(fileState, deviceState, scope, device, UnConnect)
-                                        deviceState.devices.remove(deviceState.devices.firstOrNull { item -> item.id == device.id })
-                                    }
-                                }
-                        )
+        if (httpDevices.isNotEmpty()) {
+            DeviceTransportSectionLabel("HTTP")
+            for (device in httpDevices) {
+                DeviceDrawerListItem(
+                    device = device,
+                    fileState = fileState,
+                    deviceState = deviceState,
+                    scope = scope,
+                    onRequireNewDeviceDialog = { socketDevice = it }
+                )
+            }
+        }
 
-                        Fail -> Badge { Text("连接失败") }
-                        UnConnect -> Badge { Text("未连接") }
-                        Loading -> Badge(
-                            containerColor = MaterialTheme.colorScheme.tertiary
-                        ) { Text("连接中") }
-
-                        New -> Badge { Text("新-未连接") }
-                        Rejected -> Badge { Text("拒绝连接") }
-                    }
-                },
-                label = { Text(device.name) },
-                selected = false,
-                onClick = {
-                    when (device.connectType) {
-                        UnConnect, Fail, Rejected -> {
-                            // 连接设备并更新状态
-                            updateDeviceStateAndConnect(
-                                fileState,
-                                deviceState,
-                                scope,
-                                device,
-                                Loading,
-                                shouldConnect = true
-                            )
-                        }
-
-                        New -> {
-                            socketDevice = device
-                        }
-
-                        Connect -> {
-                            deviceState.devices.firstOrNull { item -> item.id == device.id }?.let { item ->
-                                fileState.updateDesk(FileProtocol.Device, item)
-                            }
-                        }
-
-                        Loading -> {
-                            // 取消连接中的状态
-                            device.httpClient?.disconnect()
-                            updateDeviceStateAndConnect(fileState, deviceState, scope, device, UnConnect)
-                        }
-                    }
-                },
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
+        if (webRtcDevices.isNotEmpty()) {
+            DeviceTransportSectionLabel("WebRTC")
+            for (device in webRtcDevices) {
+                DeviceDrawerListItem(
+                    device = device,
+                    fileState = fileState,
+                    deviceState = deviceState,
+                    scope = scope,
+                    onRequireNewDeviceDialog = { socketDevice = it }
+                )
+            }
         }
     }
 
@@ -257,6 +203,95 @@ fun AppDrawerDevice() {
             onCancel = { socketDevice = null },
         )
     }
+}
+
+@Composable
+private fun DeviceTransportSectionLabel(
+    title: String
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+    )
+}
+
+@Composable
+private fun DeviceDrawerListItem(
+    device: SocketDevice,
+    fileState: FileState,
+    deviceState: DeviceState,
+    scope: CoroutineScope,
+    onRequireNewDeviceDialog: (SocketDevice) -> Unit
+) {
+    NavigationDrawerItem(
+        icon = {
+            if (device.connectType == Loading) {
+                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                return@NavigationDrawerItem
+            }
+
+            device.type.DeviceIcon()
+        },
+        badge = {
+            when (device.connectType) {
+                Connect -> Icon(
+                    Icons.Default.Close,
+                    "取消连接",
+                    Modifier
+                        .clip(RoundedCornerShape(25.dp))
+                        .clickable {
+                            if (deviceState.disconnectSocketDevice(device)) {
+                                updateDeviceStateAndConnect(fileState, deviceState, scope, device, UnConnect)
+                                deviceState.devices.remove(deviceState.devices.firstOrNull { item -> item.id == device.id })
+                            }
+                        }
+                )
+
+                Fail -> Badge { Text("连接失败") }
+                UnConnect -> Badge { Text("未连接") }
+                Loading -> Badge(
+                    containerColor = MaterialTheme.colorScheme.tertiary
+                ) { Text("连接中") }
+
+                New -> Badge { Text("新-未连接") }
+                Rejected -> Badge { Text("拒绝连接") }
+            }
+        },
+        label = { Text(device.name) },
+        selected = false,
+        onClick = {
+            when (device.connectType) {
+                UnConnect, Fail, Rejected -> {
+                    updateDeviceStateAndConnect(
+                        fileState,
+                        deviceState,
+                        scope,
+                        device,
+                        Loading,
+                        shouldConnect = true
+                    )
+                }
+
+                New -> {
+                    onRequireNewDeviceDialog(device)
+                }
+
+                Connect -> {
+                    deviceState.devices.firstOrNull { item -> item.id == device.id }?.let { item ->
+                        fileState.updateDesk(FileProtocol.Device, item)
+                    }
+                }
+
+                Loading -> {
+                    deviceState.disconnectSocketDevice(device)
+                    updateDeviceStateAndConnect(fileState, deviceState, scope, device, UnConnect)
+                }
+            }
+        },
+        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+    )
 }
 
 @Composable

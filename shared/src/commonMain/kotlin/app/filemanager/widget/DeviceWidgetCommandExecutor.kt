@@ -76,7 +76,7 @@ object DeviceWidgetCommandExecutor {
 
     private suspend fun disconnectDevice(device: SocketDevice, deviceState: DeviceState) {
         withContext(Dispatchers.Main) {
-            device.httpClient?.disconnect()
+            deviceState.disconnectSocketDevice(device)
         }
         updateDeviceState(device, deviceState, ConnectType.UnConnect)
         withContext(Dispatchers.Main) {
@@ -86,7 +86,7 @@ object DeviceWidgetCommandExecutor {
 
     private suspend fun cancelConnect(device: SocketDevice, deviceState: DeviceState) {
         withContext(Dispatchers.Main) {
-            device.httpClient?.disconnect()
+            deviceState.disconnectSocketDevice(device)
         }
         updateDeviceState(device, deviceState, ConnectType.UnConnect)
     }
