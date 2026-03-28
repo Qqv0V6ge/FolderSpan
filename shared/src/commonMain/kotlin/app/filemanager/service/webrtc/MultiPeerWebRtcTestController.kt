@@ -3,9 +3,20 @@ package app.filemanager.service.webrtc
 import app.filemanager.PlatformType
 import app.filemanager.createSettings
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.file.PathInfo
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
+import app.filemanager.service.data.CreateDirectoryRequest
+import app.filemanager.service.data.DeleteDirectoryRequest
+import app.filemanager.service.data.ListRequest
+import app.filemanager.service.data.PathExistsRequest
+import app.filemanager.service.data.SerializableResult
+import app.filemanager.service.data.toResult
+import app.filemanager.service.data.toSerializableResult
+import app.filemanager.service.path.DevicePathEntries
+import app.filemanager.service.path.DevicePathService
+import app.filemanager.service.path.restoreDevicePathEntries
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
@@ -13,6 +24,7 @@ import kotlin.math.min
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,8 +41,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.protobuf.ProtoBuf
+import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
+import kotlinx.coroutines.withTimeout
 
 data class WebRtcPeerSessionSummary(
     val peer: SignalingDevice,
@@ -67,7 +84,11 @@ internal fun chooseTransferTargetPeerId(
     }
 }
 
-class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
+@OptIn(ExperimentalSerializationApi::class)
+class MultiPeerWebRtcTestController(
+    private val scope: CoroutineScope,
+    private val pathService: DevicePathService? = null,
+) {
     @Serializable
     private data class FileMeta(
         val id: String,
@@ -162,11 +183,13 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
     private val frameMeta: Byte = 1
     private val frameChunk: Byte = 2
     private val frameTransport: Byte = 3
+    private val frameRpc: Byte = 4
     private val keepAliveIntervalMs = 5000L
     private val reliableChunkSize = 128 * 1024
     private val unreliableChunkSize = 48 * 1024
     private val bufferedAmountLimitBytes = 4L * 1024L * 1024L
     private val bufferedAmountDelayMs = 2L
+    private val pathRpcTimeoutMs = 10_000L
 
     private val peerSessions = mutableMapOf<String, PeerSession>()
     private val latestTransfers = mutableMapOf<String, TransferProgress>()
@@ -177,6 +200,9 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
     private val pendingOutboundApprovalIds = mutableSetOf<String>()
     private val pendingInboundApprovalIds = mutableSetOf<String>()
     private val approvedPeerIds = mutableSetOf<String>()
+    private val peerPathAuthTokens = mutableMapOf<String, String>()
+    private val pendingPathRpcRequests = mutableMapOf<String, CompletableDeferred<WebRtcPathRpcEnvelope>>()
+    private val pendingPathRpcMutex = Mutex()
 
     private var signalingClient: WebRtcSignalingClient? = null
     private var signalingJob: Job? = null
@@ -330,6 +356,7 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
         pendingOutboundApprovalIds.remove(remoteId)
         pendingInboundApprovalIds.remove(remoteId)
         approvedPeerIds.remove(remoteId)
+        peerPathAuthTokens.remove(remoteId)
         val session = peerSessions.remove(remoteId) ?: return
         session.manualDisconnect = true
         session.connectRequested = false
@@ -380,6 +407,59 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
         }
     }
 
+    suspend fun getPeerRootPaths(remoteId: String): Result<List<PathInfo>> {
+        return requestPathRpc(
+            remoteId = remoteId,
+            method = WebRtcPathRpcMethod.RootPaths,
+            requestPayload = null,
+        ) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                Result.success(ProtoBuf.decodeFromByteArray<List<PathInfo>>(envelope.payload))
+            }
+        }
+    }
+
+    suspend fun listPeerPath(remoteId: String, request: ListRequest): Result<List<FileSimpleInfo>> {
+        return requestPathRpc(
+            remoteId = remoteId,
+            method = WebRtcPathRpcMethod.List,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        ) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                val result = ProtoBuf.decodeFromByteArray<SerializableResult<DevicePathEntries>>(envelope.payload).toResult()
+                result.map { entries -> restoreDevicePathEntries(request.path, entries) }
+            }
+        }
+    }
+
+    suspend fun existsPeerPath(remoteId: String, request: PathExistsRequest): Result<Boolean> {
+        return requestBooleanPathRpc(
+            remoteId = remoteId,
+            method = WebRtcPathRpcMethod.Exists,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
+    suspend fun createPeerDirectory(remoteId: String, request: CreateDirectoryRequest): Result<Boolean> {
+        return requestBooleanPathRpc(
+            remoteId = remoteId,
+            method = WebRtcPathRpcMethod.CreateDirectory,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
+    suspend fun deletePeerDirectory(remoteId: String, request: DeleteDirectoryRequest): Result<Boolean> {
+        return requestBooleanPathRpc(
+            remoteId = remoteId,
+            method = WebRtcPathRpcMethod.DeleteDirectory,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
     private fun disconnectInternal(clearConfig: Boolean, clearTransfers: Boolean) {
         signalingJob?.cancel()
         signalingJob = null
@@ -397,6 +477,8 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
         pendingOutboundApprovalIds.clear()
         pendingInboundApprovalIds.clear()
         approvedPeerIds.clear()
+        peerPathAuthTokens.clear()
+        failPendingPathRpcRequests("房间连接已关闭")
         sessions.forEach { session ->
             session.manualDisconnect = true
             session.connectRequested = false
@@ -468,6 +550,9 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
                 pendingOutboundApprovalIds.remove(remote.id)
                 pendingInboundApprovalIds.remove(remote.id)
                 approvedPeerIds.add(remote.id)
+                message.authToken?.takeIf { it.isNotBlank() }?.let { token ->
+                    peerPathAuthTokens[remote.id] = token
+                }
                 publishPeerSessionStates()
                 connectPeer(remote.id)
             }
@@ -478,6 +563,7 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
                 pendingOutboundApprovalIds.remove(remote.id)
                 pendingInboundApprovalIds.remove(remote.id)
                 approvedPeerIds.remove(remote.id)
+                peerPathAuthTokens.remove(remote.id)
                 session.connectRequested = false
                 session.status = WebRtcConnectionStatus.Error
                 session.manualDisconnect = true
@@ -576,6 +662,7 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
                 pendingOutboundApprovalIds.remove(remoteId)
                 pendingInboundApprovalIds.remove(remoteId)
                 approvedPeerIds.remove(remoteId)
+                peerPathAuthTokens.remove(remoteId)
                 peerSessions.remove(remoteId)?.let { session ->
                     session.manualDisconnect = true
                     session.connectRequested = false
@@ -821,10 +908,129 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
             frameKeepAlive -> return
             frameMeta -> handleMetaFrame(session, payload)
             frameChunk -> handleChunkFrame(session, payload, role, label, streamInfo)
+            frameRpc -> handleRpcFrame(session, payload)
             frameTransport -> {
                 LogKit.d("Ignore transport frame: remote=${session.remoteId} label=$label role=$role")
             }
         }
+    }
+
+    private suspend fun handleRpcFrame(session: PeerSession, payload: ByteArray) {
+        val envelope = runCatching {
+            decodeWebRtcPathRpcEnvelope(
+                payload.copyOfRange(1, payload.size)
+            )
+        }.getOrElse { error ->
+            LogKit.w("RPC 帧解码失败: remote=${session.remoteId} msg=${error.message}")
+            return
+        }
+
+        if (envelope.isResponse) {
+            val pending = pendingPathRpcMutex.withLock {
+                pendingPathRpcRequests.remove(envelope.requestId)
+            }
+            pending?.complete(envelope)
+            return
+        }
+
+        val service = pathService ?: run {
+            sendRpcError(session, envelope, "当前设备未启用路径 RPC")
+            return
+        }
+
+        val response = try {
+            when (envelope.method) {
+                WebRtcPathRpcMethod.RootPaths -> {
+                    val result = service.rootPaths(envelope.authToken)
+                    if (result.isFailure) {
+                        WebRtcPathRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            errorMessage = result.exceptionOrNull()?.message ?: "获取根路径失败"
+                        )
+                    } else {
+                        WebRtcPathRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            payload = ProtoBuf.encodeToByteArray(result.getOrDefault(emptyList()))
+                        )
+                    }
+                }
+
+                WebRtcPathRpcMethod.List -> {
+                    val request = ProtoBuf.decodeFromByteArray<ListRequest>(envelope.payload)
+                    val result = service.list(envelope.authToken, request).toSerializableResult()
+                    WebRtcPathRpcEnvelope(
+                        requestId = envelope.requestId,
+                        method = envelope.method,
+                        isResponse = true,
+                        payload = ProtoBuf.encodeToByteArray(result)
+                    )
+                }
+
+                WebRtcPathRpcMethod.Exists -> {
+                    val request = ProtoBuf.decodeFromByteArray<PathExistsRequest>(envelope.payload)
+                    encodeBooleanRpcResponse(envelope, service.exists(envelope.authToken, request))
+                }
+
+                WebRtcPathRpcMethod.CreateDirectory -> {
+                    val request = ProtoBuf.decodeFromByteArray<CreateDirectoryRequest>(envelope.payload)
+                    encodeBooleanRpcResponse(envelope, service.createDirectory(envelope.authToken, request))
+                }
+
+                WebRtcPathRpcMethod.DeleteDirectory -> {
+                    val request = ProtoBuf.decodeFromByteArray<DeleteDirectoryRequest>(envelope.payload)
+                    encodeBooleanRpcResponse(envelope, service.deleteDirectory(envelope.authToken, request))
+                }
+            }
+        } catch (error: Throwable) {
+            WebRtcPathRpcEnvelope(
+                requestId = envelope.requestId,
+                method = envelope.method,
+                isResponse = true,
+                errorMessage = error.message ?: "路径 RPC 处理失败"
+            )
+        }
+
+        sendRpcEnvelope(session, response)
+    }
+
+    private fun encodeBooleanRpcResponse(
+        requestEnvelope: WebRtcPathRpcEnvelope,
+        result: Result<Boolean>,
+    ): WebRtcPathRpcEnvelope {
+        return WebRtcPathRpcEnvelope(
+            requestId = requestEnvelope.requestId,
+            method = requestEnvelope.method,
+            isResponse = true,
+            payload = ProtoBuf.encodeToByteArray(result.toSerializableResult())
+        )
+    }
+
+    private suspend fun sendRpcEnvelope(session: PeerSession, envelope: WebRtcPathRpcEnvelope) {
+        val channel = session.primaryChannel() ?: return
+        val frame = wrapFrame(frameRpc, encodeWebRtcPathRpcEnvelope(envelope))
+        if (!sendFrameWithBackpressure(channel, frame)) {
+            LogKit.w("发送路径 RPC 响应失败: remote=${session.remoteId} requestId=${envelope.requestId}")
+        }
+    }
+
+    private suspend fun sendRpcError(
+        session: PeerSession,
+        requestEnvelope: WebRtcPathRpcEnvelope,
+        message: String,
+    ) {
+        sendRpcEnvelope(
+            session,
+            WebRtcPathRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                errorMessage = message
+            )
+        )
     }
 
     private suspend fun handleMetaFrame(session: PeerSession, payload: ByteArray) {
@@ -1429,6 +1635,73 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
         }
     }
 
+    private suspend fun requestBooleanPathRpc(
+        remoteId: String,
+        method: WebRtcPathRpcMethod,
+        requestPayload: ByteArray,
+    ): Result<Boolean> {
+        return requestPathRpc(remoteId, method, requestPayload) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                ProtoBuf.decodeFromByteArray<SerializableResult<Boolean>>(envelope.payload).toResult()
+            }
+        }
+    }
+
+    private suspend fun <T> requestPathRpc(
+        remoteId: String,
+        method: WebRtcPathRpcMethod,
+        requestPayload: ByteArray?,
+        decoder: (WebRtcPathRpcEnvelope) -> Result<T>,
+    ): Result<T> {
+        val session = peerSessions[remoteId]
+            ?.takeIf { it.isConnected() }
+            ?: return Result.failure(IllegalStateException("目标设备未连接"))
+        val channel = session.primaryChannel()
+            ?: return Result.failure(IllegalStateException("目标设备数据通道未打开"))
+        val authToken = peerPathAuthTokens[remoteId]
+            ?: return Result.failure(IllegalStateException("远端未签发访问令牌"))
+        val requestId = "path:${method.name}:${12.randomString(includeSpecial = false)}"
+        val deferred = CompletableDeferred<WebRtcPathRpcEnvelope>()
+
+        pendingPathRpcMutex.withLock {
+            pendingPathRpcRequests[requestId] = deferred
+        }
+
+        return try {
+            val envelope = WebRtcPathRpcEnvelope(
+                requestId = requestId,
+                method = method,
+                isResponse = false,
+                authToken = authToken,
+                payload = requestPayload ?: byteArrayOf()
+            )
+            val sent = sendFrameWithBackpressure(channel, wrapFrame(frameRpc, encodeWebRtcPathRpcEnvelope(envelope)))
+            if (!sent) {
+                return Result.failure(IllegalStateException("数据通道已关闭"))
+            }
+            val response = withTimeout(pathRpcTimeoutMs) {
+                deferred.await()
+            }
+            decoder(response)
+        } catch (error: Throwable) {
+            Result.failure(error)
+        } finally {
+            pendingPathRpcMutex.withLock {
+                pendingPathRpcRequests.remove(requestId)
+            }
+        }
+    }
+
+    private fun failPendingPathRpcRequests(reason: String) {
+        val pending = pendingPathRpcRequests.values.toList()
+        pendingPathRpcRequests.clear()
+        pending.forEach { deferred ->
+            deferred.completeExceptionally(IllegalStateException(reason))
+        }
+    }
+
     private fun publishPeerSessionStates() {
         val peersById = linkedMapOf<String, SignalingDevice>()
         _availablePeers.value.forEach { peer ->
@@ -1464,7 +1737,7 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
             }
     }
 
-    fun approveConnectRequest(remoteId: String) {
+    fun approveConnectRequest(remoteId: String, authToken: String) {
         val config = currentConfig ?: return
         val session = ensureSession(remoteId)
         pendingInboundApprovalIds.remove(remoteId)
@@ -1478,6 +1751,7 @@ class MultiPeerWebRtcTestController(private val scope: CoroutineScope) {
                     roomId = config.roomId,
                     from = resolveLocalDevice(config),
                     to = session.peer.asTargetDevice(),
+                    authToken = authToken,
                     ts = nowMs()
                 )
             )

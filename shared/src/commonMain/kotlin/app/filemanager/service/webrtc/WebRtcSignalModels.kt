@@ -33,6 +33,7 @@ data class SignalingMessage(
     val peers: List<SignalingDevice>? = null,
     val ts: Long? = null,
     val code: String? = null,
+    val authToken: String? = null,
     @SerialName("message")
     val errorMessage: String? = null
 )

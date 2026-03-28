@@ -35,6 +35,23 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
     }
 
     /**
+     * 为临时会话 token 直接授予权限。
+     * 不会写入 deviceId -> token 绑定，适用于不依赖 HTTP 心跳的短生命周期传输。
+     */
+    fun setTokenPermission(token: String, roleId: Long) {
+        authState.update { state ->
+            val nextState = if (state.tokenDeviceIds.containsKey(token)) {
+                removeTokenFromState(state, token)
+            } else {
+                state
+            }
+            nextState.copy(
+                permissions = nextState.permissions + (token to roleId)
+            )
+        }
+    }
+
+    /**
      * 设置设备token和权限
      * @param deviceId 设备ID
      * @param token 连接token

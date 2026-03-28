@@ -1,15 +1,13 @@
 package app.filemanager.routes
 
-import app.filemanager.createSettings
-import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.extensions.getFileAndFolder
+import app.filemanager.exception.AuthorityException
 import app.filemanager.service.data.*
+import app.filemanager.service.path.DevicePathService
 import app.filemanager.plugins.*
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.LogKit
-import app.filemanager.utils.PathUtils
 import io.ktor.http.*
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -19,9 +17,8 @@ import org.koin.core.component.inject
 @OptIn(ExperimentalSerializationApi::class)
 fun Route.pathRoutes(): KoinComponent {
     return object : KoinComponent {
-        val settings = createSettings()
-
         private val deviceCertificateState by inject<DeviceCertificateState>()
+        private val pathService by lazy { DevicePathService(deviceCertificateState) }
 
         init {
             route("/api/paths") {
@@ -33,55 +30,29 @@ fun Route.pathRoutes(): KoinComponent {
                     try {
                         val request = call.receiveProtobuf<ListRequest>()
                         LogKit.i("列出路径请求: path=${request.path}")
+                        val token = call.getAuthToken().orEmpty()
+                        val result = pathService.list(token, request)
+                        if (result.isFailure) {
+                            val error = result.exceptionOrNull()
+                            when (error) {
+                                is AuthorityException -> {
+                                    LogKit.w("列出路径被拒绝：path=${request.path}, msg=${error.message}")
+                                    call.respond(HttpStatusCode.Forbidden, error.message ?: "没有权限访问该路径")
+                                }
 
-                        val token = call.getAuthToken()
-                        if (token != null && deviceCertificateState.checkPermission(
-                                token,
-                                request.path,
-                                "read"
-                            )
-                        ) {
-                            LogKit.w("列出路径被拒绝：无权限 path=${request.path}")
-                            call.respond(HttpStatusCode.Forbidden, "没有权限访问该路径")
-                            return@post
-                        }
+                                is IllegalArgumentException -> {
+                                    LogKit.w("列出路径失败：路径参数无效 path=${request.path}")
+                                    call.respond(HttpStatusCode.BadRequest, error.message ?: "路径不能为空")
+                                }
 
-                        // 直接实现list逻辑，返回文件映射
-                        if (request.path.isEmpty()) {
-                            LogKit.w("列出路径失败：路径为空")
-                            call.respond(HttpStatusCode.BadRequest, "路径不能为空")
-                            return@post
-                        }
-
-                        val fileAndFolder = request.path.getFileAndFolder()
-                        if (fileAndFolder.isFailure) {
-                            call.respondProtobuf(fileAndFolder.toSerializableResult())
-                            return@post
-                        }
-
-                        LogKit.d("列出路径成功: path=${request.path}")
-                        call.respondProtobuf(Result.success(mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
-                            fileAndFolder.getOrNull()?.forEach { fileSimpleInfo ->
-                                val key = if (fileSimpleInfo.protocol == FileProtocol.Local)
-                                    Pair(FileProtocol.Device, settings.getString("deviceId", ""))
-                                else
-                                    Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
-
-                                if (!containsKey(key)) {
-                                    put(key, mutableListOf(fileSimpleInfo.apply {
-                                        this.path = this.path.replace(request.path, "")
-                                        this.protocol = FileProtocol.Local
-                                        this.protocolId = ""
-                                    }))
-                                } else {
-                                    get(key)?.add(fileSimpleInfo.apply {
-                                        this.path = this.path.replace(request.path, "")
-                                        this.protocol = FileProtocol.Local
-                                        this.protocolId = ""
-                                    })
+                                else -> {
+                                    call.respondProtobuf(result.toSerializableResult())
                                 }
                             }
-                        }).toSerializableResult())
+                            return@post
+                        }
+                        LogKit.d("列出路径成功: path=${request.path}")
+                        call.respondProtobuf(result.toSerializableResult())
                     } catch (e: Exception) {
                         LogKit.e("获取文件列表失败: ${e.message}", e)
                         call.respond(HttpStatusCode.InternalServerError, "获取文件列表失败: ${e.message}")
@@ -91,16 +62,17 @@ fun Route.pathRoutes(): KoinComponent {
                 post("/rootPaths") {
                     try {
                         LogKit.d("获取根路径请求")
-                        // 直接实现rootPaths逻辑，返回路径列表
-                        val rootPaths = PathUtils.getRootPaths()
-                        val result = if (rootPaths.isFailure) {
-                            emptyList()
-                        } else {
-                            rootPaths.getOrNull() ?: emptyList()
+                        val token = call.getAuthToken().orEmpty()
+                        val result = pathService.rootPaths(token)
+                        if (result.isFailure) {
+                            val error = result.exceptionOrNull()
+                            LogKit.w("获取根路径被拒绝: ${error?.message}")
+                            call.respond(HttpStatusCode.Unauthorized, error?.message ?: "无效的认证令牌")
+                            return@post
                         }
 
-                        LogKit.d("获取根路径成功: count=${result.size}")
-                        call.respondProtobuf(result)
+                        LogKit.d("获取根路径成功: count=${result.getOrDefault(emptyList()).size}")
+                        call.respondProtobuf(result.getOrDefault(emptyList()))
                     } catch (e: Exception) {
                         LogKit.e("获取根路径失败: ${e.message}", e)
                         call.respond(HttpStatusCode.InternalServerError, "获取根路径失败: ${e.message}")
@@ -111,28 +83,14 @@ fun Route.pathRoutes(): KoinComponent {
                     try {
                         val request = call.receiveProtobuf<PathExistsRequest>()
                         LogKit.i("检查路径存在请求: path=${request.path}")
-
-                        val token = call.getAuthToken()
-                        if (token != null && deviceCertificateState.checkPermission(
-                                token,
-                                request.path,
-                                "read"
-                            )
-                        ) {
-                            LogKit.w("检查路径存在被拒绝：无权限 path=${request.path}")
-                            call.respond(HttpStatusCode.Forbidden, "没有权限访问该路径")
-                            return@post
-                        }
-
-                        if (request.path.isEmpty()) {
-                            LogKit.w("检查路径存在失败：路径为空")
-                            call.respond(HttpStatusCode.BadRequest, "路径不能为空")
-                            return@post
-                        }
-
-                        val exists = PathUtils.exists(request.path)
-                        LogKit.d("检查路径存在完成: path=${request.path}, exists=$exists")
-                        call.respondProtobuf(exists)
+                        val token = call.getAuthToken().orEmpty()
+                        call.respondBooleanPathResult(
+                            result = pathService.exists(token, request),
+                            path = request.path,
+                            forbiddenMessage = "没有权限访问该路径",
+                            badRequestMessage = "路径不能为空",
+                            successLogPrefix = "检查路径存在完成"
+                        )
                     } catch (e: Exception) {
                         LogKit.e("检查路径存在失败: ${e.message}", e)
                         call.respond(HttpStatusCode.InternalServerError, "检查路径存在失败: ${e.message}")
@@ -143,28 +101,14 @@ fun Route.pathRoutes(): KoinComponent {
                     try {
                         val request = call.receiveProtobuf<CreateDirectoryRequest>()
                         LogKit.i("创建目录请求: path=${request.path}")
-
-                        val token = call.getAuthToken()
-                        if (token != null && deviceCertificateState.checkPermission(
-                                token,
-                                request.path,
-                                "write"
-                            )
-                        ) {
-                            LogKit.w("创建目录被拒绝：无权限 path=${request.path}")
-                            call.respond(HttpStatusCode.Forbidden, "没有权限创建该目录")
-                            return@post
-                        }
-
-                        if (request.path.isEmpty()) {
-                            LogKit.w("创建目录失败：路径为空")
-                            call.respond(HttpStatusCode.BadRequest, "路径不能为空")
-                            return@post
-                        }
-
-                        PathUtils.createDirectoryIfNotExists(request.path)
-                        LogKit.d("创建目录成功: path=${request.path}")
-                        call.respondProtobuf(true)
+                        val token = call.getAuthToken().orEmpty()
+                        call.respondBooleanPathResult(
+                            result = pathService.createDirectory(token, request),
+                            path = request.path,
+                            forbiddenMessage = "没有权限创建该目录",
+                            badRequestMessage = "路径不能为空",
+                            successLogPrefix = "创建目录成功"
+                        )
                     } catch (e: Exception) {
                         LogKit.e("创建目录失败: ${e.message}", e)
                         call.respond(HttpStatusCode.InternalServerError, "创建目录失败: ${e.message}")
@@ -175,32 +119,50 @@ fun Route.pathRoutes(): KoinComponent {
                     try {
                         val request = call.receiveProtobuf<DeleteDirectoryRequest>()
                         LogKit.i("删除目录请求: path=${request.path}")
-
-                        val token = call.getAuthToken()
-                        if (token != null && deviceCertificateState.checkPermission(
-                                token,
-                                request.path,
-                                "remove"
-                            )
-                        ) {
-                            LogKit.w("删除目录被拒绝：无权限 path=${request.path}")
-                            call.respond(HttpStatusCode.Forbidden, "没有权限删除该目录")
-                            return@post
-                        }
-
-                        if (request.path.isEmpty()) {
-                            LogKit.w("删除目录失败：路径为空")
-                            call.respond(HttpStatusCode.BadRequest, "路径不能为空")
-                            return@post
-                        }
-
-                        PathUtils.deleteDirectory(request.path)
-                        LogKit.d("删除目录成功: path=${request.path}")
-                        call.respondProtobuf(true)
+                        val token = call.getAuthToken().orEmpty()
+                        call.respondBooleanPathResult(
+                            result = pathService.deleteDirectory(token, request),
+                            path = request.path,
+                            forbiddenMessage = "没有权限删除该目录",
+                            badRequestMessage = "路径不能为空",
+                            successLogPrefix = "删除目录成功"
+                        )
                     } catch (e: Exception) {
                         LogKit.e("删除目录失败: ${e.message}", e)
                         call.respond(HttpStatusCode.InternalServerError, "删除目录失败: ${e.message}")
                     }
+                }
+            }
+        }
+
+        private suspend fun ApplicationCall.respondBooleanPathResult(
+            result: Result<Boolean>,
+            path: String,
+            forbiddenMessage: String,
+            badRequestMessage: String,
+            successLogPrefix: String,
+        ) {
+            if (result.isSuccess) {
+                LogKit.d("$successLogPrefix: path=$path")
+                respondProtobuf(result.getOrDefault(false))
+                return
+            }
+
+            when (val error = result.exceptionOrNull()) {
+                is AuthorityException -> {
+                    LogKit.w("$successLogPrefix 被拒绝: path=$path, msg=${error.message}")
+                    respond(HttpStatusCode.Forbidden, error.message ?: forbiddenMessage)
+                }
+
+                is IllegalArgumentException -> {
+                    LogKit.w("$successLogPrefix 失败: path=$path, msg=${error.message}")
+                    respond(HttpStatusCode.BadRequest, error.message ?: badRequestMessage)
+                }
+
+                else -> {
+                    val failureMessage = error?.message ?: "未知错误"
+                    LogKit.e("$successLogPrefix 失败: $failureMessage", error)
+                    respond(HttpStatusCode.InternalServerError, failureMessage)
                 }
             }
         }

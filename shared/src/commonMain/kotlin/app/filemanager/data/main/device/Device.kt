@@ -8,6 +8,7 @@ import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.http.client.HttpRouteClientManager
+import app.filemanager.service.path.DevicePathClient
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileState
@@ -97,6 +98,7 @@ data class Device(
     val host: MutableMap<String, HttpRouteClientManager>,
     val type: DeviceType,
     val token: String,
+    val pathClient: DevicePathClient? = null,
 ) : DiskBase(), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         paste = true,
@@ -114,7 +116,7 @@ data class Device(
     private val deviceState: DeviceState by inject()
 
     private fun getConnect(): HttpRouteClientManager {
-        return host.values.first()
+        return host.values.firstOrNull() ?: throw IllegalStateException("当前设备未建立 HTTP 连接")
     }
 
     val paths: PathOperations = PathOperations()
@@ -122,9 +124,13 @@ data class Device(
     val files: FileOperations = FileOperations()
 
     inner class PathOperations {
+        private fun getPathClient(): DevicePathClient {
+            return pathClient ?: getConnect().pathRouteClient
+        }
+
         suspend fun getRootPaths(): Result<List<PathInfo>> {
             return try {
-                getConnect().pathRouteClient.getRootPaths()
+                getPathClient().getRootPaths()
             } catch (e: Exception) {
                 LogKit.e("设备获取根目录失败: ${e.message}", e)
                 Result.failure(e)
@@ -137,7 +143,7 @@ data class Device(
             batchId: String? = null,
         ): Result<List<FileSimpleInfo>> {
             return try {
-                getConnect().pathRouteClient.listPath(
+                getPathClient().listPath(
                     request = ListRequest(path),
                     requestId = requestId,
                     batchId = batchId,
@@ -150,7 +156,7 @@ data class Device(
 
         fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> {
             return try {
-                getConnect().pathRouteClient.traversePath(path)
+                getPathClient().traversePath(path)
             } catch (e: Exception) {
                 LogKit.e("设备遍历路径失败: ${e.message}", e)
                 flowOf(Result.failure(e))
@@ -159,7 +165,7 @@ data class Device(
 
         suspend fun exists(path: String): Result<Boolean> {
             return try {
-                getConnect().pathRouteClient.exists(path)
+                getPathClient().exists(path)
             } catch (e: Exception) {
                 LogKit.e("设备检查路径存在失败: ${e.message}", e)
                 Result.failure(e)
@@ -168,7 +174,7 @@ data class Device(
 
         suspend fun createDirectory(path: String): Result<Boolean> {
             return try {
-                getConnect().pathRouteClient.createDirectory(path)
+                getPathClient().createDirectory(path)
             } catch (e: Exception) {
                 LogKit.e("设备创建目录失败: ${e.message}", e)
                 Result.failure(e)
@@ -177,7 +183,7 @@ data class Device(
 
         suspend fun deleteDirectory(path: String): Result<Boolean> {
             return try {
-                getConnect().pathRouteClient.deleteDirectory(path)
+                getPathClient().deleteDirectory(path)
             } catch (e: Exception) {
                 LogKit.e("设备删除目录失败: ${e.message}", e)
                 Result.failure(e)

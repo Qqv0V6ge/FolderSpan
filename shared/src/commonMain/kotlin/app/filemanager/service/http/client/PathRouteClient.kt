@@ -6,6 +6,8 @@ import app.filemanager.data.file.PathInfo
 import app.filemanager.extensions.*
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.path.DevicePathClient
+import app.filemanager.service.path.normalizeDeviceTraversePath
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
 import app.filemanager.ui.state.main.Task
@@ -36,7 +38,7 @@ import org.koin.core.component.inject
 class PathRouteClient(
     private val httpClient: HttpClient,
     private val manager: HttpRouteClientManager
-) : KoinComponent {
+) : DevicePathClient, KoinComponent {
     private val deviceState: DeviceState by inject()
     private val taskState: TaskState by inject()
 
@@ -69,9 +71,13 @@ class PathRouteClient(
         }
     }
 
-    suspend fun getRootPaths(
-        requestId: String? = null,
-        batchId: String? = null,
+    suspend fun getRootPaths(): Result<List<PathInfo>> {
+        return getRootPaths(requestId = null, batchId = null)
+    }
+
+    override suspend fun getRootPaths(
+        requestId: String?,
+        batchId: String?,
     ): Result<List<PathInfo>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
@@ -98,8 +104,14 @@ class PathRouteClient(
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun listPath(
         request: ListRequest,
-        requestId: String? = null,
-        batchId: String? = null,
+    ): Result<List<FileSimpleInfo>> {
+        return listPath(request = request, requestId = null, batchId = null)
+    }
+
+    override suspend fun listPath(
+        request: ListRequest,
+        requestId: String?,
+        batchId: String?,
     ): Result<List<FileSimpleInfo>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
@@ -144,11 +156,17 @@ class PathRouteClient(
 
     fun traversePath(
         path: String,
-        requestId: String? = null,
-        batchId: String? = null,
+    ): Flow<Result<List<FileSimpleInfo>>> {
+        return traversePath(path = path, requestId = null, batchId = null)
+    }
+
+    override fun traversePath(
+        path: String,
+        requestId: String?,
+        batchId: String?,
     ): Flow<Result<List<FileSimpleInfo>>> {
         return channelFlow {
-            val rootPath = normalizeTraversePath(path)
+            val rootPath = normalizeDeviceTraversePath(path)
             val pending = ArrayDeque<String>()
             val visited = mutableSetOf<String>()
 
@@ -175,7 +193,7 @@ class PathRouteClient(
                         val fileSimpleInfos = listResult.getOrDefault(emptyList())
                         fileSimpleInfos.forEach { info ->
                             if (info.isDirectory) {
-                                val normalizedPath = normalizeTraversePath(info.path)
+                                val normalizedPath = normalizeDeviceTraversePath(info.path)
                                 if (visited.add(normalizedPath)) {
                                     pending.add(normalizedPath)
                                 }
@@ -194,13 +212,6 @@ class PathRouteClient(
                 }
             }
         }
-    }
-
-    private fun normalizeTraversePath(path: String): String {
-        val trimmed = path.trim()
-        if (trimmed.isEmpty() || trimmed == "/") return "/"
-        if (trimmed.matches(Regex("^[A-Za-z]:[/\\\\]$"))) return trimmed
-        return trimmed.trimEnd('/', '\\')
     }
 
     suspend fun copyTo(
@@ -1206,6 +1217,10 @@ class PathRouteClient(
         }
     }
 
+    override suspend fun exists(path: String): Result<Boolean> {
+        return exists(path = path, requestId = null, batchId = null)
+    }
+
     suspend fun exists(
         path: String,
         requestId: String? = null,
@@ -1236,6 +1251,10 @@ class PathRouteClient(
         }
     }
 
+    override suspend fun createDirectory(path: String): Result<Boolean> {
+        return createDirectory(path = path, requestId = null, batchId = null)
+    }
+
     suspend fun createDirectory(
         path: String,
         requestId: String? = null,
@@ -1264,6 +1283,10 @@ class PathRouteClient(
             Result.failure(e)
         }
         }
+    }
+
+    override suspend fun deleteDirectory(path: String): Result<Boolean> {
+        return deleteDirectory(path = path, requestId = null, batchId = null)
     }
 
     suspend fun deleteDirectory(

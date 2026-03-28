@@ -146,6 +146,12 @@ class HttpRouteClientManager : KoinComponent {
             handleCancelConnect()
         }
 
+        // 初始化使用带鉴权 HttpClient 的路由客户端
+        deviceRouteClient = DeviceRouteClient(sharedHttpClient, this)
+        bookmarkRouteClient = BookmarkRouteClient(sharedHttpClient, this)
+        fileRouteClient = FileRouteClient(sharedHttpClient, this)
+        pathRouteClient = PathRouteClient(sharedHttpClient, this)
+
         val socketDevice = connectDevice.withCopy(
             connectType = if (result.getOrThrow().connectType == DeviceConnectType.APPROVED)
                 ConnectType.Connect
@@ -163,12 +169,6 @@ class HttpRouteClientManager : KoinComponent {
         if (socketDevice.connectType == ConnectType.Connect) {
             deviceState.devices.add(socketDevice.toDevice())
         }
-
-        // 初始化使用带鉴权 HttpClient 的路由客户端
-        deviceRouteClient = DeviceRouteClient(sharedHttpClient, this)
-        bookmarkRouteClient = BookmarkRouteClient(sharedHttpClient, this)
-        fileRouteClient = FileRouteClient(sharedHttpClient, this)
-        pathRouteClient = PathRouteClient(sharedHttpClient, this)
     }
 
     /**

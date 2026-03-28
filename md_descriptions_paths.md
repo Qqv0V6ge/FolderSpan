@@ -8,6 +8,10 @@
 - docs / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/ios-native-libs.md
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
 - docs / Local/Device/Share/Network 任务传输与状态提示文本说明：docs/transfer-task-status-texts.md
+- openspec/changes/add-webrtc-path-rpc / 变更提案：openspec/changes/add-webrtc-path-rpc/proposal.md
+- openspec/changes/add-webrtc-path-rpc / 技术设计：openspec/changes/add-webrtc-path-rpc/design.md
+- openspec/changes/add-webrtc-path-rpc / 实施任务：openspec/changes/add-webrtc-path-rpc/tasks.md
+- openspec/changes/add-webrtc-path-rpc/specs/webrtc-device-path-rpc / WebRTC 路径 RPC 规格增量：openspec/changes/add-webrtc-path-rpc/specs/webrtc-device-path-rpc/spec.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md

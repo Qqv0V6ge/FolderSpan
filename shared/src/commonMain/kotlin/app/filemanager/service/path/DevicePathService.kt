@@ -1,0 +1,176 @@
+package app.filemanager.service.path
+
+import app.filemanager.createSettings
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.file.PathInfo
+import app.filemanager.exception.AuthorityException
+import app.filemanager.extensions.getFileAndFolder
+import app.filemanager.service.data.CreateDirectoryRequest
+import app.filemanager.service.data.DeleteDirectoryRequest
+import app.filemanager.service.data.ListRequest
+import app.filemanager.service.data.PathExistsRequest
+import app.filemanager.ui.state.device.DeviceCertificateState
+import app.filemanager.utils.LogKit
+import app.filemanager.utils.PathUtils
+
+typealias DevicePathEntries = Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>
+
+class DevicePathService(
+    private val deviceCertificateState: DeviceCertificateState,
+    private val localDeviceIdProvider: () -> String = {
+        createSettings().getString("deviceId", "")
+    }
+) {
+    suspend fun list(authToken: String, request: ListRequest): Result<DevicePathEntries> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) {
+            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+        }
+        val denied = deviceCertificateState.checkPermission(authToken, request.path, "read")
+        if (denied) {
+            return Result.failure(AuthorityException("没有权限访问该路径"))
+        }
+        if (request.path.isEmpty()) {
+            return Result.failure(IllegalArgumentException("路径不能为空"))
+        }
+
+        val fileAndFolder = request.path.getFileAndFolder()
+        if (fileAndFolder.isFailure) {
+            return Result.failure(fileAndFolder.exceptionOrNull() ?: Exception("获取路径失败"))
+        }
+
+        val localDeviceId = localDeviceIdProvider()
+        return Result.success(
+            buildDevicePathEntries(
+                requestPath = request.path,
+                localDeviceId = localDeviceId,
+                fileSimpleInfos = fileAndFolder.getOrDefault(emptyList())
+            )
+        )
+    }
+
+    fun rootPaths(authToken: String): Result<List<PathInfo>> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) {
+            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+        }
+        val rootPaths = PathUtils.getRootPaths()
+        val result = if (rootPaths.isFailure) {
+            emptyList()
+        } else {
+            rootPaths.getOrNull() ?: emptyList()
+        }
+        return Result.success(result)
+    }
+
+    suspend fun exists(authToken: String, request: PathExistsRequest): Result<Boolean> {
+        return executeBooleanPathOperation(
+            authToken = authToken,
+            path = request.path,
+            permission = "read",
+            emptyPathMessage = "路径不能为空",
+        ) {
+            PathUtils.exists(request.path)
+        }
+    }
+
+    suspend fun createDirectory(authToken: String, request: CreateDirectoryRequest): Result<Boolean> {
+        return executeBooleanPathOperation(
+            authToken = authToken,
+            path = request.path,
+            permission = "write",
+            emptyPathMessage = "路径不能为空",
+        ) {
+            PathUtils.createDirectoryIfNotExists(request.path)
+            true
+        }
+    }
+
+    suspend fun deleteDirectory(authToken: String, request: DeleteDirectoryRequest): Result<Boolean> {
+        return executeBooleanPathOperation(
+            authToken = authToken,
+            path = request.path,
+            permission = "remove",
+            emptyPathMessage = "路径不能为空",
+        ) {
+            PathUtils.deleteDirectory(request.path)
+            true
+        }
+    }
+
+    private suspend fun executeBooleanPathOperation(
+        authToken: String,
+        path: String,
+        permission: String,
+        emptyPathMessage: String,
+        block: () -> Boolean,
+    ): Result<Boolean> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) {
+            return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+        }
+        val denied = deviceCertificateState.checkPermission(authToken, path, permission)
+        if (denied) {
+            return Result.failure(AuthorityException("没有权限访问该路径"))
+        }
+        if (path.isEmpty()) {
+            return Result.failure(IllegalArgumentException(emptyPathMessage))
+        }
+        return runCatching(block).onFailure { error ->
+            LogKit.e("设备路径操作失败: path=$path, permission=$permission, msg=${error.message}", error)
+        }
+    }
+
+    private fun ensureAuthorized(authToken: String): Result<Unit> {
+        if (authToken.isBlank()) {
+            return Result.failure(AuthorityException("无效的认证令牌"))
+        }
+        if (!deviceCertificateState.isTokenValid(authToken)) {
+            return Result.failure(AuthorityException("无效的认证令牌"))
+        }
+        return Result.success(Unit)
+    }
+}
+
+fun buildDevicePathEntries(
+    requestPath: String,
+    localDeviceId: String,
+    fileSimpleInfos: List<FileSimpleInfo>,
+): DevicePathEntries {
+    return mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
+        fileSimpleInfos.forEach { fileSimpleInfo ->
+            val key = if (fileSimpleInfo.protocol == FileProtocol.Local) {
+                Pair(FileProtocol.Device, localDeviceId)
+            } else {
+                Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
+            }
+
+            val normalizedInfo = fileSimpleInfo.withCopy(
+                path = fileSimpleInfo.path.replace(requestPath, ""),
+                protocol = FileProtocol.Local,
+                protocolId = ""
+            )
+            getOrPut(key) { mutableListOf() }.add(normalizedInfo)
+        }
+    }
+}
+
+fun restoreDevicePathEntries(
+    requestPath: String,
+    entries: DevicePathEntries,
+): List<FileSimpleInfo> {
+    return buildList {
+        entries.forEach { (protocol, fileInfos) ->
+            fileInfos.forEach { info ->
+                add(
+                    info.withCopy(
+                        protocol = protocol.first,
+                        protocolId = protocol.second,
+                        path = requestPath + info.path
+                    )
+                )
+            }
+        }
+    }
+}

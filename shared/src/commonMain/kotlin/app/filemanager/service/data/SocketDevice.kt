@@ -7,6 +7,7 @@ import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.client.HttpShareRouteClientManager
+import app.filemanager.service.path.DevicePathClient
 import app.filemanager.utils.serializer.SocketDeviceSerializer
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -54,14 +55,18 @@ data class SocketDevice(
         return id == other.id && transportType == other.transportType
     }
 
-    fun toDevice(includeHost: Boolean = true): Device {
+    fun toDevice(
+        includeHost: Boolean = true,
+        pathClient: DevicePathClient? = httpClient?.pathRouteClient,
+    ): Device {
         return Device(
             id = id,
             name = name,
             pathSeparator = pathSeparator,
             host = if (includeHost && httpClient != null) mutableMapOf(host to httpClient!!) else mutableMapOf(),
             type = type,
-            token = token
+            token = token,
+            pathClient = pathClient,
         )
     }
 
