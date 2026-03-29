@@ -7,29 +7,33 @@ import kotlinx.serialization.protobuf.ProtoNumber
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
-enum class WebRtcPathRpcMethod {
+enum class WebRtcDeviceRpcMethod {
     RootPaths,
     List,
     Exists,
     CreateDirectory,
     DeleteDirectory,
+    GetBookmarks,
+    CreateBookmark,
+    UpdateBookmark,
+    DeleteBookmark,
 }
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
-data class WebRtcPathRpcEnvelope(
+data class WebRtcDeviceRpcEnvelope(
     @ProtoNumber(1) val requestId: String,
-    @ProtoNumber(2) val method: WebRtcPathRpcMethod,
+    @ProtoNumber(2) val method: WebRtcDeviceRpcMethod,
     @ProtoNumber(3) val isResponse: Boolean = false,
     @ProtoNumber(4) val authToken: String = "",
     @ProtoNumber(5) val payload: ByteArray = byteArrayOf(),
     @ProtoNumber(6) val errorMessage: String = "",
 )
 
-fun encodeWebRtcPathRpcEnvelope(envelope: WebRtcPathRpcEnvelope): ByteArray {
+fun encodeWebRtcDeviceRpcEnvelope(envelope: WebRtcDeviceRpcEnvelope): ByteArray {
     return CryptoProtoBuf.encode(envelope)
 }
 
-fun decodeWebRtcPathRpcEnvelope(bytes: ByteArray): WebRtcPathRpcEnvelope {
+fun decodeWebRtcDeviceRpcEnvelope(bytes: ByteArray): WebRtcDeviceRpcEnvelope {
     return CryptoProtoBuf.decode(bytes)
 }

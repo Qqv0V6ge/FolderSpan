@@ -7,6 +7,7 @@ import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.DiskMenuPermission
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
+import app.filemanager.service.bookmark.DeviceBookmarkClient
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.ui.state.file.DrawerBookmark
@@ -99,6 +100,7 @@ data class Device(
     val type: DeviceType,
     val token: String,
     val pathClient: DevicePathClient? = null,
+    val bookmarkClient: DeviceBookmarkClient? = null,
 ) : DiskBase(), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         paste = true,
@@ -192,9 +194,13 @@ data class Device(
     }
 
     inner class BookmarkOperations {
+        private fun getBookmarkClient(): DeviceBookmarkClient {
+            return bookmarkClient ?: getConnect().bookmarkRouteClient
+        }
+
         suspend fun get(): Result<List<DrawerBookmark>> {
             return try {
-                getConnect().bookmarkRouteClient.getBookmarks()
+                getBookmarkClient().getBookmarks()
             } catch (e: Exception) {
                 LogKit.e("设备获取书签失败: ${e.message}", e)
                 Result.failure(e)
@@ -208,7 +214,7 @@ data class Device(
             iconPath: String = ""
         ): Result<Boolean> {
             try {
-                return getConnect().bookmarkRouteClient.createBookmark(name, path, iconType, iconPath)
+                return getBookmarkClient().createBookmark(name, path, iconType, iconPath)
             } catch (e: Exception) {
                 LogKit.e("设备创建书签失败: ${e.message}", e)
                 return Result.failure(e)
@@ -223,7 +229,7 @@ data class Device(
             iconPath: String = "",
         ): Result<Boolean> {
             try {
-                return getConnect().bookmarkRouteClient.updateBookmark(id, name, path, iconType, iconPath)
+                return getBookmarkClient().updateBookmark(id, name, path, iconType, iconPath)
             } catch (e: Exception) {
                 LogKit.e("设备更新书签失败: ${e.message}", e)
                 return Result.failure(e)
@@ -232,7 +238,7 @@ data class Device(
 
         suspend fun delete(id: Long): Result<Boolean> {
             try {
-                return getConnect().bookmarkRouteClient.deleteBookmark(id)
+                return getBookmarkClient().deleteBookmark(id)
             } catch (e: Exception) {
                 LogKit.e("设备删除书签失败: ${e.message}", e)
                 return Result.failure(e)

@@ -45,18 +45,18 @@ class MultiPeerWebRtcTestControllerTest {
     }
 
     @Test
-    fun pathRpcEnvelopeRoundTrips() {
+    fun deviceRpcEnvelopeRoundTrips() {
         SettingsUtils.init(createSettings())
-        val envelope = WebRtcPathRpcEnvelope(
+        val envelope = WebRtcDeviceRpcEnvelope(
             requestId = "req-1",
-            method = WebRtcPathRpcMethod.List,
+            method = WebRtcDeviceRpcMethod.GetBookmarks,
             isResponse = true,
             authToken = "token-1",
             payload = byteArrayOf(1, 2, 3),
             errorMessage = "boom"
         )
 
-        val decoded = decodeWebRtcPathRpcEnvelope(encodeWebRtcPathRpcEnvelope(envelope))
+        val decoded = decodeWebRtcDeviceRpcEnvelope(encodeWebRtcDeviceRpcEnvelope(envelope))
 
         assertEquals(envelope.requestId, decoded.requestId)
         assertEquals(envelope.method, decoded.method)

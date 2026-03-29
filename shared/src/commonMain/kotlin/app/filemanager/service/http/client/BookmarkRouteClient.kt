@@ -3,6 +3,7 @@ package app.filemanager.service.http.client
 import app.filemanager.service.data.CreateBookmarkRequest
 import app.filemanager.service.data.SerializableResult
 import app.filemanager.service.data.UpdateBookmarkRequest
+import app.filemanager.service.bookmark.DeviceBookmarkClient
 import app.filemanager.service.data.toResult
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
@@ -17,7 +18,11 @@ import io.ktor.http.*
 class BookmarkRouteClient(
     private val httpClient: HttpClient,
     private val manager: HttpRouteClientManager
-) {
+) : DeviceBookmarkClient {
+
+    override suspend fun getBookmarks(): Result<List<DrawerBookmark>> {
+        return getBookmarks(requestId = null, batchId = null)
+    }
 
     suspend fun getBookmarks(
         requestId: String? = null,
@@ -43,6 +48,22 @@ class BookmarkRouteClient(
             Result.failure(e)
         }
         }
+    }
+
+    override suspend fun createBookmark(
+        name: String,
+        path: String,
+        iconType: DrawerBookmarkType,
+        iconPath: String,
+    ): Result<Boolean> {
+        return createBookmark(
+            name = name,
+            path = path,
+            iconType = iconType,
+            iconPath = iconPath,
+            requestId = null,
+            batchId = null,
+        )
     }
 
     suspend fun createBookmark(
@@ -84,6 +105,24 @@ class BookmarkRouteClient(
         }
     }
 
+    override suspend fun updateBookmark(
+        id: Long,
+        name: String,
+        path: String,
+        iconType: DrawerBookmarkType,
+        iconPath: String,
+    ): Result<Boolean> {
+        return updateBookmark(
+            id = id,
+            name = name,
+            path = path,
+            iconType = iconType,
+            iconPath = iconPath,
+            requestId = null,
+            batchId = null,
+        )
+    }
+
     suspend fun updateBookmark(
         id: Long,
         name: String,
@@ -122,6 +161,10 @@ class BookmarkRouteClient(
             Result.failure(e)
         }
         }
+    }
+
+    override suspend fun deleteBookmark(id: Long): Result<Boolean> {
+        return deleteBookmark(id = id, requestId = null, batchId = null)
     }
 
     suspend fun deleteBookmark(

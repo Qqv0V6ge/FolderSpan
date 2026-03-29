@@ -170,6 +170,12 @@ data class UpdateBookmarkRequest(
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
+data class DeleteBookmarkRequest(
+    @ProtoNumber(1) val id: Long
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
 data class ReadFileLinesRequest(
     @ProtoNumber(1) val path: String
 )
