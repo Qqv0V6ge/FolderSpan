@@ -1,0 +1,290 @@
+package app.filemanager.service.file
+
+import app.filemanager.createSettings
+import app.filemanager.data.file.FileInfo
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.exception.AuthorityException
+import app.filemanager.service.data.AppendToFileRequest
+import app.filemanager.service.data.CreateFileRequest
+import app.filemanager.service.data.CreateFolderRequest
+import app.filemanager.service.data.DeleteRequest
+import app.filemanager.service.data.GetFileByPathAndNameRequest
+import app.filemanager.service.data.GetFileByPathRequest
+import app.filemanager.service.data.ReadBytesRequest
+import app.filemanager.service.data.ReadFileLinesRequest
+import app.filemanager.service.data.RenameInfo
+import app.filemanager.service.data.RenameRequest
+import app.filemanager.service.data.WriteBytesRequest
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.ui.state.device.DeviceCertificateState
+import app.filemanager.utils.FileUtils
+import app.filemanager.utils.LogKit
+import app.filemanager.utils.PathUtils
+import app.filemanager.extensions.parentPath
+
+class DeviceFileService(
+    private val deviceCertificateState: DeviceCertificateState,
+    private val localDeviceIdProvider: () -> String = {
+        createSettings().getString("deviceId", "")
+    }
+) {
+    suspend fun renames(authToken: String, request: RenameRequest): Result<List<Result<Boolean>>> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+        if (request.renameInfos.isEmpty()) {
+            return Result.failure(IllegalArgumentException("重命名信息不能为空"))
+        }
+
+        val results = request.renameInfos.map { renameInfo ->
+            if (renameInfo.hasEmptyField()) {
+                return@map Result.failure(IllegalArgumentException("重命名参数无效"))
+            }
+            if (deviceCertificateState.checkPermission(
+                    authToken,
+                    "${renameInfo.path}${PathUtils.getPathSeparator()}${renameInfo.oldName}",
+                    "rename"
+                )
+            ) {
+                return@map Result.failure(AuthorityException("没有权限"))
+            }
+            FileUtils.rename(renameInfo.path, renameInfo.oldName, renameInfo.newName)
+        }
+        return Result.success(results)
+    }
+
+    suspend fun createFolders(authToken: String, request: CreateFolderRequest): Result<List<Result<Boolean>>> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+        if (request.paths.isEmpty()) {
+            return Result.failure(IllegalArgumentException("文件夹名称不能为空"))
+        }
+
+        val separator = PathUtils.getPathSeparator()
+        val results = request.paths.map { path ->
+            val parentPath = path.parentPath(separator)
+            if (deviceCertificateState.checkPermission(authToken, parentPath, "write")) {
+                return@map Result.failure(AuthorityException("没有权限"))
+            }
+            FileUtils.createFolder(path)
+        }
+        return Result.success(results)
+    }
+
+    suspend fun createFiles(authToken: String, request: CreateFileRequest): Result<List<Result<Boolean>>> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+        if (request.paths.isEmpty()) {
+            return Result.failure(IllegalArgumentException("文件名称不能为空"))
+        }
+
+        val separator = PathUtils.getPathSeparator()
+        val results = request.paths.map { path ->
+            val parentPath = path.parentPath(separator)
+            if (deviceCertificateState.checkPermission(authToken, parentPath, "write")) {
+                return@map Result.failure(AuthorityException("没有权限"))
+            }
+            FileUtils.createFile(path)
+        }
+        return Result.success(results)
+    }
+
+    suspend fun deletes(authToken: String, request: DeleteRequest): Result<List<Result<Boolean>>> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+        if (request.paths.isEmpty()) {
+            return Result.failure(IllegalArgumentException("删除路径不能为空"))
+        }
+
+        val results = request.paths.map { path ->
+            if (deviceCertificateState.checkPermission(authToken, path, "remove")) {
+                return@map Result.failure(AuthorityException("没有权限"))
+            }
+            FileUtils.deleteFile(path)
+        }
+        return Result.success(results)
+    }
+
+    suspend fun writeBytes(authToken: String, request: WriteBytesRequest): Result<Boolean> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+
+        val resolvedFileSize = request.resolveFileSize().getOrElse { return Result.failure(it) }
+        if (deviceCertificateState.checkPermission(authToken, request.path, "write")) {
+            return Result.failure(AuthorityException("没有权限写入该路径"))
+        }
+        if (request.blockIndex < 0L || request.blockLength < 0L || request.path.isEmpty()) {
+            return Result.failure(IllegalArgumentException("写入参数无效"))
+        }
+        val maxBlockSize = MAX_LENGTH.toLong()
+        if (request.blockLength > maxBlockSize) {
+            return Result.failure(IllegalArgumentException("单次写入数据过大"))
+        }
+        val blockOffset = request.blockIndex * MAX_LENGTH
+        val blockEnd = blockOffset + request.blockLength
+        if (blockEnd > resolvedFileSize) {
+            return Result.failure(IllegalArgumentException("块范围超过文件大小"))
+        }
+        if (request.byteArray.size.toLong() != request.blockLength) {
+            return Result.failure(IllegalArgumentException("数据大小与声明的块长度不匹配"))
+        }
+        return FileUtils.writeBytes(
+            request.path,
+            resolvedFileSize,
+            request.byteArray,
+            blockOffset
+        )
+    }
+
+    suspend fun readBytes(authToken: String, request: ReadBytesRequest): Result<ByteArray> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+
+        if (deviceCertificateState.checkPermission(authToken, request.path, "read")) {
+            return Result.failure(AuthorityException("没有权限读取该路径"))
+        }
+        if (request.startOffset < 0L || request.endOffset < 0L || request.path.isEmpty() || request.startOffset > request.endOffset) {
+            return Result.failure(IllegalArgumentException("读取参数无效"))
+        }
+        val maxBlockSize = MAX_LENGTH.toLong()
+        val requestSize = request.endOffset - request.startOffset
+        if (requestSize > maxBlockSize) {
+            return Result.failure(IllegalArgumentException("单次读取数据过大"))
+        }
+        return FileUtils.readFileRange(request.path, request.startOffset, request.endOffset).mapCatching { data ->
+            if (data.size.toLong() != requestSize) {
+                throw IllegalStateException("读取的数据长度与请求范围不匹配")
+            }
+            data
+        }
+    }
+
+    suspend fun getFileByPath(authToken: String, request: GetFileByPathRequest): Result<FileSimpleInfo> {
+        return getFileSimpleInfo(
+            authToken = authToken,
+            path = request.path,
+            load = { FileUtils.getFile(request.path) }
+        )
+    }
+
+    suspend fun getFileByPathAndName(authToken: String, request: GetFileByPathAndNameRequest): Result<FileSimpleInfo> {
+        val fullPath = "${request.path}${PathUtils.getPathSeparator()}${request.name}"
+        return getFileSimpleInfo(
+            authToken = authToken,
+            path = fullPath,
+            validate = {
+                if (request.path.isEmpty() || request.name.isEmpty()) {
+                    Result.failure(IllegalArgumentException("路径和文件名不能为空"))
+                } else {
+                    Result.success(Unit)
+                }
+            },
+            load = { FileUtils.getFile(request.path, request.name) }
+        )
+    }
+
+    suspend fun getFileInfoByPath(authToken: String, request: GetFileByPathRequest): Result<FileInfo> {
+        return getFileInfo(
+            authToken = authToken,
+            path = request.path,
+            load = { FileUtils.getFileInfo(request.path) }
+        )
+    }
+
+    suspend fun getFileInfoByPathAndName(authToken: String, request: GetFileByPathAndNameRequest): Result<FileInfo> {
+        val fullPath = "${request.path}${PathUtils.getPathSeparator()}${request.name}"
+        return getFileInfo(
+            authToken = authToken,
+            path = fullPath,
+            validate = {
+                if (request.path.isEmpty() || request.name.isEmpty()) {
+                    Result.failure(IllegalArgumentException("路径和文件名不能为空"))
+                } else {
+                    Result.success(Unit)
+                }
+            },
+            load = { FileUtils.getFileInfo(fullPath) }
+        )
+    }
+
+    suspend fun readFileLines(authToken: String, request: ReadFileLinesRequest): Result<List<String>> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+        if (deviceCertificateState.checkPermission(authToken, request.path, "read")) {
+            return Result.failure(AuthorityException("没有权限读取该文件"))
+        }
+        if (request.path.isEmpty()) {
+            return Result.failure(IllegalArgumentException("路径不能为空"))
+        }
+        return runCatching { FileUtils.readFileLines(request.path) }.onFailure { error ->
+            LogKit.e("读取文件行失败: ${error.message}", error)
+        }
+    }
+
+    suspend fun appendToFile(authToken: String, request: AppendToFileRequest): Result<Boolean> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+        if (deviceCertificateState.checkPermission(authToken, request.path, "write")) {
+            return Result.failure(AuthorityException("没有权限写入该文件"))
+        }
+        if (request.path.isEmpty()) {
+            return Result.failure(IllegalArgumentException("路径不能为空"))
+        }
+        return runCatching {
+            FileUtils.appendToFile(request.path, request.content)
+            true
+        }.onFailure { error ->
+            LogKit.e("追加文件内容失败: ${error.message}", error)
+        }
+    }
+
+    private suspend fun getFileSimpleInfo(
+        authToken: String,
+        path: String,
+        validate: () -> Result<Unit> = {
+            if (path.isEmpty()) Result.failure(IllegalArgumentException("路径不能为空"))
+            else Result.success(Unit)
+        },
+        load: () -> Result<FileSimpleInfo>,
+    ): Result<FileSimpleInfo> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+        if (deviceCertificateState.checkPermission(authToken, path, "read")) {
+            return Result.failure(AuthorityException("没有权限访问该路径"))
+        }
+        val validateResult = validate()
+        if (validateResult.isFailure) return Result.failure(validateResult.exceptionOrNull()!!)
+        return load().map { info ->
+            info.withCopy(protocol = FileProtocol.Device, protocolId = localDeviceIdProvider())
+        }
+    }
+
+    private suspend fun getFileInfo(
+        authToken: String,
+        path: String,
+        validate: () -> Result<Unit> = {
+            if (path.isEmpty()) Result.failure(IllegalArgumentException("路径不能为空"))
+            else Result.success(Unit)
+        },
+        load: () -> Result<FileInfo>,
+    ): Result<FileInfo> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+        if (deviceCertificateState.checkPermission(authToken, path, "read")) {
+            return Result.failure(AuthorityException("没有权限访问该路径"))
+        }
+        val validateResult = validate()
+        if (validateResult.isFailure) return Result.failure(validateResult.exceptionOrNull()!!)
+        return load().map { info ->
+            info.copy(protocol = FileProtocol.Device, protocolId = localDeviceIdProvider())
+        }
+    }
+
+    private fun ensureAuthorized(authToken: String): Result<Unit> {
+        if (authToken.isBlank()) return Result.failure(AuthorityException("无效的认证令牌"))
+        if (!deviceCertificateState.isTokenValid(authToken)) {
+            return Result.failure(AuthorityException("无效的认证令牌"))
+        }
+        return Result.success(Unit)
+    }
+}

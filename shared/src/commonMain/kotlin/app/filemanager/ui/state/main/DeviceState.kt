@@ -26,6 +26,8 @@ import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.service.bookmark.DeviceBookmarkService
+import app.filemanager.service.file.DeviceFileService
+import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
@@ -37,6 +39,7 @@ import app.filemanager.service.webrtc.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
 import app.filemanager.service.webrtc.WebRtcTestConfig
 import app.filemanager.service.webrtc.client.WebRtcDeviceBookmarkClient
+import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.service.webrtc.client.WebRtcDevicePathClient
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.FileShareState
@@ -86,7 +89,9 @@ class DeviceState : KoinComponent {
     private val webRtcController = MultiPeerWebRtcTestController(
         scope = mainScope,
         pathService = DevicePathService(deviceCertificateState),
-        bookmarkService = DeviceBookmarkService(deviceCertificateState)
+        bookmarkService = DeviceBookmarkService(deviceCertificateState),
+        fileService = DeviceFileService(deviceCertificateState),
+        fileCopyService = DeviceFileCopyService(deviceCertificateState),
     )
 
     private val _isDeviceAdd: MutableStateFlow<Boolean> = MutableStateFlow(false)
@@ -641,6 +646,7 @@ class DeviceState : KoinComponent {
                 token = "",
                 pathClient = WebRtcDevicePathClient(webRtcController, peer.id),
                 bookmarkClient = WebRtcDeviceBookmarkClient(webRtcController, peer.id),
+                fileClient = WebRtcDeviceFileClient(webRtcController, peer.id),
             )
             val index = devices.indexOfFirst { item -> item.id == peer.id }
             if (index == -1) {

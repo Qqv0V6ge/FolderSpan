@@ -5,6 +5,7 @@ import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.share.Share
 import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.service.bookmark.DeviceBookmarkClient
+import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.client.HttpShareRouteClientManager
@@ -60,6 +61,7 @@ data class SocketDevice(
         includeHost: Boolean = true,
         pathClient: DevicePathClient? = httpClient?.pathRouteClient,
         bookmarkClient: DeviceBookmarkClient? = httpClient?.bookmarkRouteClient,
+        fileClient: DeviceFileClient? = httpClient?.fileRouteClient,
     ): Device {
         return Device(
             id = id,
@@ -70,6 +72,7 @@ data class SocketDevice(
             token = token,
             pathClient = pathClient,
             bookmarkClient = bookmarkClient,
+            fileClient = fileClient,
         )
     }
 

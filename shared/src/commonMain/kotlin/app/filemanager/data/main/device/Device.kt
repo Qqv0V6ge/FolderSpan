@@ -3,11 +3,15 @@ package app.filemanager.data.main.device
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
+import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.DiskMenuPermission
+import app.filemanager.service.data.CopyPathControlAction
+import app.filemanager.service.data.CopyPathProgress
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.bookmark.DeviceBookmarkClient
+import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.ui.state.file.DrawerBookmark
@@ -15,7 +19,21 @@ import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.Task
+import app.filemanager.ui.state.main.TaskState
+import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
+import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
+import app.filemanager.ui.state.main.resolveTaskFailureMessage
+import app.filemanager.ui.state.main.toTaskFailureMessage
+import app.filemanager.utils.FileUtils
+import app.filemanager.utils.PathUtils
 import app.filemanager.utils.LogKit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.Serializable
@@ -101,6 +119,7 @@ data class Device(
     val token: String,
     val pathClient: DevicePathClient? = null,
     val bookmarkClient: DeviceBookmarkClient? = null,
+    val fileClient: DeviceFileClient? = null,
 ) : DiskBase(), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         paste = true,
@@ -116,6 +135,7 @@ data class Device(
 
     private val fileState: FileState by inject()
     private val deviceState: DeviceState by inject()
+    private val taskState: TaskState by inject()
 
     private fun getConnect(): HttpRouteClientManager {
         return host.values.firstOrNull() ?: throw IllegalStateException("当前设备未建立 HTTP 连接")
@@ -247,9 +267,276 @@ data class Device(
     }
 
     inner class FileOperations {
+        private fun getFileClient(): DeviceFileClient {
+            return fileClient ?: getConnect().fileRouteClient
+        }
+
+        private fun resolveTransferDevice(deviceId: String): Device? {
+            if (deviceId.isBlank()) return null
+            return if (deviceId == this@Device.id) this@Device else deviceState.devices.firstOrNull { item -> item.id == deviceId }
+        }
+
+        private fun Device.resolveTransferFileClient(): DeviceFileClient {
+            return fileClient ?: host.values.firstOrNull()?.fileRouteClient
+            ?: throw DeviceEndpointUnavailableException("设备已断开连接")
+        }
+
+        private fun Device.resolveTransferPathClient(): DevicePathClient {
+            return pathClient ?: host.values.firstOrNull()?.pathRouteClient
+            ?: throw DeviceEndpointUnavailableException("设备已断开连接")
+        }
+
+        private fun Device.requiresTransportAgnosticCopy(): Boolean {
+            return host.isEmpty() && fileClient != null
+        }
+
+        private suspend fun ensureTransportCopyActive(
+            task: Task,
+            srcDevice: Device?,
+            destDevice: Device?,
+        ) {
+            if (!taskState.awaitIfPaused(task.key)) {
+                throw CancellationException("任务已取消")
+            }
+            if (taskState.isTaskCancelled(task.key)) {
+                throw CancellationException("任务已取消")
+            }
+            if (srcDevice != null && srcDevice.id != this@Device.id && deviceState.devices.none { it.id == srcDevice.id }) {
+                throw DeviceEndpointUnavailableException("源设备已断开连接")
+            }
+            if (destDevice != null && destDevice.id != this@Device.id && deviceState.devices.none { it.id == destDevice.id }) {
+                throw DeviceEndpointUnavailableException("目标设备已断开连接")
+            }
+        }
+
+        private suspend fun createRemoteDirectory(path: String, client: DeviceFileClient): Result<Boolean> {
+            return client.createFolders(listOf(path)).fold(
+                onSuccess = { results ->
+                    if (results.isNotEmpty()) results.first() else Result.failure(Exception("文件夹创建失败"))
+                },
+                onFailure = { error -> Result.failure(error) }
+            )
+        }
+
+        private suspend fun createRemoteFile(path: String, client: DeviceFileClient): Result<Boolean> {
+            return client.createFiles(listOf(path)).fold(
+                onSuccess = { results ->
+                    if (results.isNotEmpty()) results.first() else Result.failure(Exception("创建失败"))
+                },
+                onFailure = { error -> Result.failure(error) }
+            )
+        }
+
+        private suspend fun transferSingleFileViaClients(
+            task: Task,
+            sourcePath: String,
+            targetPath: String,
+            file: FileSimpleInfo,
+            sourceDevice: Device?,
+            targetDevice: Device?,
+        ): Result<Boolean> {
+            suspend fun ensureRunning() = ensureTransportCopyActive(task, sourceDevice, targetDevice)
+
+            if (
+                sourceDevice != null &&
+                targetDevice != null &&
+                sourceDevice.id == targetDevice.id
+            ) {
+                val copyRequestId = "device-copy:${task.key}:${file.path.ifBlank { file.name }}"
+                val activeFileClient = sourceDevice.resolveTransferFileClient()
+                return activeFileClient.copyPath(
+                    srcPath = sourcePath,
+                    destPath = targetPath,
+                    requestId = copyRequestId,
+                    onProgress = { progress ->
+                        ensureRunning()
+                        val resolvedPath = progress.path.ifBlank { targetPath }
+                        taskState.putValue(task, "path", resolvedPath)
+                        taskState.putValue(task, "progressCur", progress.progressCur.toString())
+                        taskState.putValue(task, "progressMax", progress.progressMax.toString())
+                        if (progress.message.isNotBlank()) {
+                            taskState.putResult(task, targetPath, progress.message)
+                        }
+                    }
+                )
+            }
+
+            if (file.size == 0L) {
+                return when {
+                    targetDevice != null -> createRemoteFile(targetPath, targetDevice.resolveTransferFileClient())
+                    else -> FileUtils.createFile(targetPath)
+                }
+            }
+
+            val chunkCount = file.getChunkCount()
+            taskState.putValue(task, "progressMax", chunkCount.toString())
+            for (index in 0 until chunkCount) {
+                ensureRunning()
+                val (startOffset, endOffset) = file.getChunkOffsets(index)
+                val bytesResult = when {
+                    sourceDevice != null -> sourceDevice.resolveTransferFileClient().readBytes(sourcePath, startOffset, endOffset)
+                    else -> FileUtils.readFileRange(sourcePath, startOffset, endOffset)
+                }
+                if (bytesResult.isFailure) {
+                    return Result.failure(bytesResult.exceptionOrNull() ?: Exception("读取失败"))
+                }
+                val bytes = bytesResult.getOrThrow()
+                val writeResult = when {
+                    targetDevice != null -> targetDevice.resolveTransferFileClient().writeBytes(
+                        fileSize = file.size,
+                        blockIndex = index.toLong(),
+                        blockLength = bytes.size.toLong(),
+                        path = targetPath,
+                        byteArray = bytes,
+                    )
+                    else -> FileUtils.writeBytes(
+                        path = targetPath,
+                        fileSize = file.size,
+                        data = bytes,
+                        offset = startOffset,
+                    )
+                }
+                if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+                    return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                }
+                taskState.putValue(task, "path", targetPath)
+                taskState.putValue(task, "progressCur", (index + 1).toString())
+            }
+            return Result.success(true)
+        }
+
+        private suspend fun copyViaTransportClients(
+            task: Task,
+            srcFileSimpleInfo: FileSimpleInfo,
+            destFileSimpleInfo: FileSimpleInfo,
+            sourceDevice: Device?,
+            targetDevice: Device?,
+        ): Result<Boolean> {
+            suspend fun ensureRunning() = ensureTransportCopyActive(task, sourceDevice, targetDevice)
+
+            var successCount = 0
+            var failureCount = 0
+            var firstFailedPath: String? = null
+            var firstError: String? = null
+
+            fun recordFailure(targetPath: String, message: String) {
+                failureCount++
+                if (firstFailedPath == null) firstFailedPath = targetPath
+                if (firstError == null) firstError = message.ifBlank { "复制失败" }
+                taskState.putResult(task, targetPath, message.ifBlank { "复制失败" })
+            }
+
+            suspend fun createRootDirectoryIfNeeded(): Result<Boolean> {
+                if (!destFileSimpleInfo.isDirectory) return Result.success(true)
+                return when {
+                    targetDevice != null -> createRemoteDirectory(destFileSimpleInfo.path, targetDevice.resolveTransferFileClient())
+                    else -> FileUtils.createFolder(destFileSimpleInfo.path)
+                }
+            }
+
+            if (!srcFileSimpleInfo.isDirectory) {
+                ensureRunning()
+                return transferSingleFileViaClients(
+                    task = task,
+                    sourcePath = srcFileSimpleInfo.path,
+                    targetPath = destFileSimpleInfo.path,
+                    file = srcFileSimpleInfo,
+                    sourceDevice = sourceDevice,
+                    targetDevice = targetDevice,
+                )
+            }
+
+            if (srcFileSimpleInfo.size == 0L) {
+                ensureRunning()
+                return createRootDirectoryIfNeeded()
+            }
+
+            val rootCreate = createRootDirectoryIfNeeded()
+            if (rootCreate.isFailure || !rootCreate.getOrDefault(false)) {
+                return rootCreate
+            }
+
+            val entries = mutableListOf<FileSimpleInfo>()
+            if (sourceDevice == null) {
+                PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
+                    ensureRunning()
+                    if (result.isSuccess) {
+                        entries.addAll(result.getOrDefault(emptyList()).map { item ->
+                            item.withCopy(path = item.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                        })
+                    } else {
+                        throw (result.exceptionOrNull() ?: Exception("遍历失败"))
+                    }
+                }
+            } else {
+                sourceDevice.resolveTransferPathClient().traversePath(srcFileSimpleInfo.path).collect { result ->
+                    ensureRunning()
+                    if (result.isSuccess) {
+                        entries.addAll(result.getOrDefault(emptyList()).map { item ->
+                            item.withCopy(path = item.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                        })
+                    } else {
+                        throw (result.exceptionOrNull() ?: Exception("遍历失败"))
+                    }
+                }
+            }
+
+            taskState.putValue(task, "progressMax", entries.size.toString())
+
+            entries.sortedWith(compareBy<FileSimpleInfo> { !it.isDirectory }.thenBy { it.path.length }).forEach { entry ->
+                ensureRunning()
+                val targetPath = destFileSimpleInfo.path + entry.path
+                val sourcePath = srcFileSimpleInfo.path + entry.path
+                val result = if (entry.isDirectory) {
+                    when {
+                        targetDevice != null -> createRemoteDirectory(targetPath, targetDevice.resolveTransferFileClient())
+                        else -> FileUtils.createFolder(targetPath)
+                    }
+                } else {
+                    transferSingleFileViaClients(
+                        task = task,
+                        sourcePath = sourcePath,
+                        targetPath = targetPath,
+                        file = entry,
+                        sourceDevice = sourceDevice,
+                        targetDevice = targetDevice,
+                    )
+                }
+
+                if (result.isSuccess && result.getOrDefault(false)) {
+                    successCount++
+                    taskState.removeResult(task, targetPath)
+                } else {
+                    recordFailure(
+                        targetPath,
+                        taskState.resolveTaskFailureMessage(
+                            task = task,
+                            preferredPath = targetPath,
+                            error = result.exceptionOrNull(),
+                            fallback = if (entry.isDirectory) "文件夹创建失败" else "复制失败",
+                        )
+                    )
+                }
+                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
+            }
+
+            if (failureCount > 0) {
+                val summary = buildBatchTaskFailureMessage(
+                    operation = "复制",
+                    failureCount = failureCount,
+                    firstFailedPath = firstFailedPath,
+                    firstError = firstError,
+                )
+                taskState.putResult(task, destFileSimpleInfo.path, summary)
+                return Result.failure(Exception(summary))
+            }
+
+            return Result.success(successCount == entries.size)
+        }
+
         suspend fun rename(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>> {
             return try {
-                getConnect().fileRouteClient.renames(renameInfos)
+                getFileClient().renames(renameInfos)
             } catch (e: Exception) {
                 LogKit.e("设备重命名失败: ${e.message}", e)
                 Result.failure(e)
@@ -258,7 +545,7 @@ data class Device(
 
         suspend fun createFolders(paths: List<String>): Result<List<Result<Boolean>>> {
             return try {
-                getConnect().fileRouteClient.createFolders(paths)
+                getFileClient().createFolders(paths)
             } catch (e: Exception) {
                 LogKit.e("设备创建文件夹失败: ${e.message}", e)
                 Result.failure(e)
@@ -267,7 +554,7 @@ data class Device(
 
         suspend fun createFiles(paths: List<String>): Result<List<Result<Boolean>>> {
             return try {
-                getConnect().fileRouteClient.createFiles(paths)
+                getFileClient().createFiles(paths)
             } catch (e: Exception) {
                 LogKit.e("设备创建文件失败: ${e.message}", e)
                 Result.failure(e)
@@ -276,7 +563,7 @@ data class Device(
 
         suspend fun delete(paths: List<String>): Result<List<Result<Boolean>>> {
             return try {
-                getConnect().fileRouteClient.deletes(paths)
+                getFileClient().deletes(paths)
             } catch (e: Exception) {
                 LogKit.e("设备删除文件失败: ${e.message}", e)
                 Result.failure(e)
@@ -289,6 +576,103 @@ data class Device(
             destFileSimpleInfo: FileSimpleInfo
         ): Result<Boolean> {
             return try {
+                val sourceDevice = when (srcFileSimpleInfo.protocol) {
+                    FileProtocol.Device -> resolveTransferDevice(srcFileSimpleInfo.protocolId)
+                    else -> null
+                }
+                val targetDevice = when (destFileSimpleInfo.protocol) {
+                    FileProtocol.Device -> resolveTransferDevice(destFileSimpleInfo.protocolId)
+                    else -> null
+                }
+                val requiresTransportAgnosticCopy = listOfNotNull(sourceDevice, targetDevice)
+                    .any { device -> device.requiresTransportAgnosticCopy() }
+
+                if (
+                    srcFileSimpleInfo.protocol == FileProtocol.Device &&
+                    destFileSimpleInfo.protocol == FileProtocol.Device &&
+                    srcFileSimpleInfo.protocolId.isNotBlank() &&
+                    srcFileSimpleInfo.protocolId == destFileSimpleInfo.protocolId
+                ) {
+                    val copyRequestId = "device-copy:${task.key}"
+                    val activeFileClient = getFileClient()
+                    val cancelMonitor = CoroutineScope(Dispatchers.Default).launch {
+                        var lastPaused: Boolean? = null
+                        while (isActive) {
+                            if (taskState.isTaskCancelled(task.key)) {
+                                runCatching {
+                                    activeFileClient.controlCopy(copyRequestId, CopyPathControlAction.Cancel)
+                                }
+                                break
+                            }
+                            val paused = taskState.isTaskPaused(task.key)
+                            if (lastPaused != paused) {
+                                if (paused) {
+                                    taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端暂停")
+                                    val result = runCatching {
+                                        activeFileClient.controlCopy(copyRequestId, CopyPathControlAction.Pause)
+                                    }.getOrNull()
+                                    if (result?.isSuccess == true && result.getOrDefault(false)) {
+                                        taskState.putResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
+                                    }
+                                } else if (lastPaused != null) {
+                                    taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端继续")
+                                    val result = runCatching {
+                                        activeFileClient.controlCopy(copyRequestId, CopyPathControlAction.Resume)
+                                    }.getOrNull()
+                                    if (result?.isSuccess == true && result.getOrDefault(false)) {
+                                        taskState.putResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
+                                    }
+                                }
+                                lastPaused = paused
+                            }
+                            delay(100)
+                        }
+                    }
+                    taskState.putValue(task, "progressCur", "0")
+                    taskState.putValue(task, "progressMax", "0")
+                    taskState.putResult(task, destFileSimpleInfo.path, "正在设备内复制")
+                    val copyResult = try {
+                        activeFileClient.copyPath(
+                            srcPath = srcFileSimpleInfo.path,
+                            destPath = destFileSimpleInfo.path,
+                            requestId = copyRequestId,
+                            onProgress = { progress: CopyPathProgress ->
+                                taskState.putValue(task, "path", progress.path.ifBlank { destFileSimpleInfo.path })
+                                taskState.putValue(task, "progressCur", progress.progressCur.toString())
+                                taskState.putValue(task, "progressMax", progress.progressMax.toString())
+                                if (progress.message.isNotBlank()) {
+                                    taskState.putResult(task, destFileSimpleInfo.path, progress.message)
+                                }
+                            }
+                        )
+                    } finally {
+                        cancelMonitor.cancel()
+                    }
+                    if (copyResult.isSuccess && copyResult.getOrDefault(false)) {
+                        taskState.removeResult(task, destFileSimpleInfo.path)
+                    } else {
+                        taskState.putResult(
+                            task,
+                            destFileSimpleInfo.path,
+                            taskState.resolveTaskFailureMessage(
+                                task = task,
+                                preferredPath = destFileSimpleInfo.path,
+                                error = copyResult.exceptionOrNull(),
+                                fallback = "复制失败",
+                            )
+                        )
+                    }
+                    return copyResult
+                }
+                if (requiresTransportAgnosticCopy) {
+                    return copyViaTransportClients(
+                        task = task,
+                        srcFileSimpleInfo = srcFileSimpleInfo,
+                        destFileSimpleInfo = destFileSimpleInfo,
+                        sourceDevice = sourceDevice,
+                        targetDevice = targetDevice,
+                    )
+                }
                 getConnect().pathRouteClient.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
             } catch (e: Exception) {
                 LogKit.e("设备复制文件失败: ${e.message}", e)
@@ -298,7 +682,7 @@ data class Device(
 
         suspend fun get(path: String): Result<FileSimpleInfo> {
             return try {
-                getConnect().fileRouteClient.getFileByPath(path)
+                getFileClient().getFileByPath(path)
             } catch (e: Exception) {
                 LogKit.e("设备查询文件失败: ${e.message}", e)
                 Result.failure(e)
@@ -307,7 +691,7 @@ data class Device(
 
         suspend fun getInfo(path: String): Result<FileInfo> {
             return try {
-                getConnect().fileRouteClient.getFileInfoByPath(path)
+                getFileClient().getFileInfoByPath(path)
             } catch (e: Exception) {
                 LogKit.e("设备查询文件信息失败: ${e.message}", e)
                 Result.failure(e)
@@ -316,7 +700,7 @@ data class Device(
 
         suspend fun readLines(path: String): Result<List<String>> {
             return try {
-                getConnect().fileRouteClient.readFileLines(path)
+                getFileClient().readFileLines(path)
             } catch (e: Exception) {
                 LogKit.e("设备读取文件行失败: ${e.message}", e)
                 Result.failure(e)
@@ -325,7 +709,7 @@ data class Device(
 
         suspend fun appendContent(path: String, content: String): Result<Boolean> {
             return try {
-                getConnect().fileRouteClient.appendToFile(path, content)
+                getFileClient().appendToFile(path, content)
             } catch (e: Exception) {
                 LogKit.e("设备追加文件内容失败: ${e.message}", e)
                 Result.failure(e)

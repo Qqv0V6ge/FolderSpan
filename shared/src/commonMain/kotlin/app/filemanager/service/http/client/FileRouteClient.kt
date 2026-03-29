@@ -3,6 +3,7 @@ package app.filemanager.service.http.client
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.data.*
+import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
 import io.ktor.client.*
@@ -20,7 +21,20 @@ private const val DEVICE_COPY_BLOCK_TIMEOUT_MS = 8_000L
 class FileRouteClient(
     private val httpClient: HttpClient,
     private val manager: HttpRouteClientManager
-) {
+) : DeviceFileClient {
+    override suspend fun copyPath(
+        srcPath: String,
+        destPath: String,
+        onProgress: (suspend (CopyPathProgress) -> Unit)?,
+        requestId: String?,
+    ): Result<Boolean> {
+        return copyPath(srcPath = srcPath, destPath = destPath, onProgress = onProgress, requestId = requestId, batchId = null)
+    }
+
+    override suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>> {
+        return renames(renameInfos = renameInfos, requestId = null, batchId = null)
+    }
+
     suspend fun renames(
         renameInfos: List<RenameInfo>,
         requestId: String? = null,
@@ -48,6 +62,10 @@ class FileRouteClient(
             Result.failure(e)
         }
         }
+    }
+
+    override suspend fun createFolders(paths: List<String>): Result<List<Result<Boolean>>> {
+        return createFolders(infos = paths, requestId = null, batchId = null)
     }
 
     suspend fun createFolders(
@@ -143,7 +161,7 @@ class FileRouteClient(
         }
     }
 
-    suspend fun controlCopy(
+    override suspend fun controlCopy(
         requestId: String,
         action: CopyPathControlAction,
     ): Result<Boolean> {
@@ -167,6 +185,10 @@ class FileRouteClient(
                 Result.failure(e)
             }
         }
+    }
+
+    override suspend fun deletes(paths: List<String>): Result<List<Result<Boolean>>> {
+        return deletes(paths = paths, requestId = null, batchId = null)
     }
 
     suspend fun deletes(
@@ -196,6 +218,24 @@ class FileRouteClient(
             Result.failure(e)
         }
         }
+    }
+
+    override suspend fun writeBytes(
+        fileSize: Long,
+        blockIndex: Long,
+        blockLength: Long,
+        path: String,
+        byteArray: ByteArray,
+    ): Result<Boolean> {
+        return writeBytes(
+            fileSize = fileSize,
+            blockIndex = blockIndex,
+            blockLength = blockLength,
+            path = path,
+            byteArray = byteArray,
+            requestId = null,
+            batchId = null,
+        )
     }
 
     suspend fun writeBytes(
@@ -251,6 +291,14 @@ class FileRouteClient(
         }
     }
 
+    override suspend fun readBytes(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+    ): Result<ByteArray> {
+        return readBytes(path = path, startOffset = startOffset, endOffset = endOffset, requestId = null, batchId = null)
+    }
+
     suspend fun readBytes(
         path: String,
         startOffset: Long,
@@ -296,6 +344,10 @@ class FileRouteClient(
         }
     }
 
+    override suspend fun getFileByPath(path: String): Result<FileSimpleInfo> {
+        return getFileByPath(path = path, requestId = null, batchId = null)
+    }
+
     suspend fun getFileByPath(
         path: String,
         requestId: String? = null,
@@ -323,6 +375,10 @@ class FileRouteClient(
             Result.failure(e)
         }
         }
+    }
+
+    override suspend fun getFileByPathAndName(path: String, name: String): Result<FileSimpleInfo> {
+        return getFileByPathAndName(path = path, name = name, requestId = null, batchId = null)
     }
 
     suspend fun getFileByPathAndName(
@@ -355,6 +411,10 @@ class FileRouteClient(
         }
     }
 
+    override suspend fun getFileInfoByPath(path: String): Result<FileInfo> {
+        return getFileInfoByPath(path = path, requestId = null, batchId = null)
+    }
+
     suspend fun getFileInfoByPath(
         path: String,
         requestId: String? = null,
@@ -382,6 +442,10 @@ class FileRouteClient(
             Result.failure(e)
         }
         }
+    }
+
+    override suspend fun getFileInfoByPathAndName(path: String, name: String): Result<FileInfo> {
+        return getFileInfoByPathAndName(path = path, name = name, requestId = null, batchId = null)
     }
 
     suspend fun getFileInfoByPathAndName(
@@ -414,6 +478,10 @@ class FileRouteClient(
         }
     }
 
+    override suspend fun createFiles(paths: List<String>): Result<List<Result<Boolean>>> {
+        return createFiles(paths = paths, requestId = null, batchId = null)
+    }
+
     suspend fun createFiles(
         paths: List<String>,
         requestId: String? = null,
@@ -441,6 +509,10 @@ class FileRouteClient(
             Result.failure(e)
         }
         }
+    }
+
+    override suspend fun readFileLines(path: String): Result<List<String>> {
+        return readFileLines(path = path, requestId = null, batchId = null)
     }
 
     suspend fun readFileLines(
@@ -471,6 +543,10 @@ class FileRouteClient(
             Result.failure(e)
         }
         }
+    }
+
+    override suspend fun appendToFile(path: String, content: String): Result<Boolean> {
+        return appendToFile(path = path, content = content, requestId = null, batchId = null)
     }
 
     suspend fun appendToFile(

@@ -16,6 +16,10 @@
 - openspec/changes/add-webrtc-bookmark-rpc / 技术设计：openspec/changes/add-webrtc-bookmark-rpc/design.md
 - openspec/changes/add-webrtc-bookmark-rpc / 实施任务：openspec/changes/add-webrtc-bookmark-rpc/tasks.md
 - openspec/changes/add-webrtc-bookmark-rpc/specs/webrtc-device-bookmark-rpc / WebRTC 书签 RPC 规格增量：openspec/changes/add-webrtc-bookmark-rpc/specs/webrtc-device-bookmark-rpc/spec.md
+- openspec/changes/add-webrtc-file-rpc / 变更提案：openspec/changes/add-webrtc-file-rpc/proposal.md
+- openspec/changes/add-webrtc-file-rpc / 技术设计：openspec/changes/add-webrtc-file-rpc/design.md
+- openspec/changes/add-webrtc-file-rpc / 实施任务：openspec/changes/add-webrtc-file-rpc/tasks.md
+- openspec/changes/add-webrtc-file-rpc/specs/webrtc-device-file-rpc / WebRTC 文件 RPC 规格增量：openspec/changes/add-webrtc-file-rpc/specs/webrtc-device-file-rpc/spec.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md

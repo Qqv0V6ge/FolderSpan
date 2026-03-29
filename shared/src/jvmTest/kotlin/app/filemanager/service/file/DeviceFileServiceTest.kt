@@ -1,0 +1,281 @@
+package app.filemanager.service.file
+
+import app.cash.sqldelight.ColumnAdapter
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
+import app.filemanager.createSettings
+import app.filemanager.data.file.FileFilterSort
+import app.filemanager.data.file.FileFilterType
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.main.device.DeviceCategory
+import app.filemanager.data.main.device.DeviceConnectType
+import app.filemanager.data.main.device.DeviceType
+import app.filemanager.db.Device
+import app.filemanager.db.DeviceConnect
+import app.filemanager.db.DeviceReceiveShare
+import app.filemanager.db.FileBookmark
+import app.filemanager.db.FileFavorite
+import app.filemanager.db.FileFilter
+import app.filemanager.db.FileManagerDatabase
+import app.filemanager.db.FilePathPreference
+import app.filemanager.db.FileRecent
+import app.filemanager.db.ShareHistory
+import app.filemanager.db.SyncTask
+import app.filemanager.exception.AuthorityException
+import app.filemanager.service.data.AppendToFileRequest
+import app.filemanager.service.data.CopyPathRequest
+import app.filemanager.service.data.CreateFileRequest
+import app.filemanager.service.data.GetFileByPathRequest
+import app.filemanager.service.data.ReadBytesRequest
+import app.filemanager.service.data.ReadFileLinesRequest
+import app.filemanager.service.data.WriteBytesRequest
+import app.filemanager.ui.state.device.DeviceCertificateState
+import app.filemanager.ui.state.file.DrawerBookmarkType
+import app.filemanager.ui.state.file.FileShareStatus
+import app.filemanager.ui.state.main.SyncConflictPolicy
+import app.filemanager.ui.state.main.SyncRunStatus
+import app.filemanager.ui.state.main.SyncScheduleType
+import app.filemanager.utils.DatabaseReady
+import app.filemanager.utils.SettingsUtils
+import kotlinx.coroutines.runBlocking
+import java.nio.file.Files
+import kotlin.io.path.absolutePathString
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class DeviceFileServiceTest {
+    @Test
+    fun createFileAndGetFileByPathWorkForAuthorizedToken() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState) { "device-a" }
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val directory = Files.createTempDirectory("device-file-service")
+        val target = directory.resolve("hello.txt").absolutePathString()
+
+        val createResult = service.createFiles(token, CreateFileRequest(listOf(target)))
+        assertTrue(createResult.isSuccess)
+        assertTrue(createResult.getOrThrow().single().getOrThrow())
+
+        val fileResult = service.getFileByPath(token, GetFileByPathRequest(target))
+        assertTrue(fileResult.isSuccess)
+        val file = fileResult.getOrThrow()
+        assertEquals("hello.txt", file.name)
+        assertEquals(FileProtocol.Device, file.protocol)
+        assertEquals("device-a", file.protocolId)
+    }
+
+    @Test
+    fun writeBytesAndReadBytesRoundTrip() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val directory = Files.createTempDirectory("device-file-bytes")
+        val target = directory.resolve("data.bin").absolutePathString()
+        val data = "hello-webrtc".encodeToByteArray()
+
+        val writeResult = service.writeBytes(
+            token,
+            WriteBytesRequest(
+                fileSize = data.size.toLong(),
+                blockIndex = 0,
+                blockLength = data.size.toLong(),
+                path = target,
+                byteArray = data,
+                actualFileSizeText = data.size.toString(),
+            )
+        )
+        assertTrue(writeResult.isSuccess)
+
+        val readResult = service.readBytes(
+            token,
+            ReadBytesRequest(target, 0L, data.size.toLong())
+        )
+        assertTrue(readResult.isSuccess)
+        assertContentEquals(data, readResult.getOrThrow())
+    }
+
+    @Test
+    fun appendAndReadLinesWork() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val directory = Files.createTempDirectory("device-file-lines")
+        val target = directory.resolve("log.txt").absolutePathString()
+
+        service.appendToFile(token, AppendToFileRequest(target, "a\n"))
+        service.appendToFile(token, AppendToFileRequest(target, "b\n"))
+
+        val result = service.readFileLines(token, ReadFileLinesRequest(target))
+        assertTrue(result.isSuccess)
+        assertEquals(listOf("a", "b"), result.getOrThrow())
+    }
+
+    @Test
+    fun guestTokenCannotWriteFile() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState)
+        val token = "file-guest"
+        certificateState.setTokenPermission(token, 999L)
+
+        val directory = Files.createTempDirectory("device-file-guest")
+        val target = directory.resolve("deny.txt").absolutePathString()
+        val result = service.appendToFile(token, AppendToFileRequest(target, "x"))
+
+        assertTrue(result.isFailure)
+        assertIs<AuthorityException>(result.exceptionOrNull())
+        assertTrue(Files.notExists(directory.resolve("deny.txt")))
+    }
+
+    @Test
+    fun copyPathEmitsTerminalProgressAndCopiesContent() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileCopyService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val directory = Files.createTempDirectory("device-file-copy")
+        val source = directory.resolve("src.txt")
+        val dest = directory.resolve("dest.txt")
+        Files.writeString(source, "copy-me")
+        val progressEvents = mutableListOf<app.filemanager.service.data.CopyPathProgress>()
+
+        val result = service.copyPath(
+            authToken = token,
+            request = CopyPathRequest(
+                srcPath = source.absolutePathString(),
+                destPath = dest.absolutePathString(),
+                requestId = "copy-test"
+            ),
+            onProgress = { progressEvents += it }
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("copy-me", Files.readString(dest))
+        assertTrue(progressEvents.isNotEmpty())
+        assertTrue(progressEvents.last().done)
+        assertTrue(progressEvents.last().success)
+    }
+}
+
+private fun createInMemoryDatabase(): FileManagerDatabase {
+    SettingsUtils.init(createSettings())
+    val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+    FileManagerDatabase.Schema.create(driver)
+    DatabaseReady.markReady()
+
+    return FileManagerDatabase(
+        driver = driver,
+        DeviceAdapter = Device.Adapter(
+            typeAdapter = deviceTypeAdapter,
+        ),
+        DeviceConnectAdapter = DeviceConnect.Adapter(
+            connectionTypeAdapter = deviceConnectTypeAdapter,
+            categoryAdapter = deviceCategoryAdapter,
+        ),
+        FileBookmarkAdapter = FileBookmark.Adapter(
+            typeAdapter = drawerBookmarkTypeAdapter,
+        ),
+        FileFavoriteAdapter = FileFavorite.Adapter(
+            protocolAdapter = fileProtocolAdapter,
+        ),
+        FileRecentAdapter = FileRecent.Adapter(
+            protocolAdapter = fileProtocolAdapter,
+        ),
+        FileFilterAdapter = FileFilter.Adapter(
+            typeAdapter = fileFilterTypeAdapter,
+            extensionsAdapter = listOfStringsAdapter
+        ),
+        DeviceReceiveShareAdapter = DeviceReceiveShare.Adapter(
+            connectionTypeAdapter = deviceConnectTypeAdapter,
+        ),
+        ShareHistoryAdapter = ShareHistory.Adapter(
+            statusAdapter = fileShareStatusAdapter,
+        ),
+        SyncTaskAdapter = SyncTask.Adapter(
+            sourceProtocolAdapter = fileProtocolAdapter,
+            targetProtocolAdapter = fileProtocolAdapter,
+            conflictPolicyAdapter = syncConflictPolicyAdapter,
+            scheduleTypeAdapter = syncScheduleTypeAdapter,
+            lastStatusAdapter = syncRunStatusAdapter,
+        ),
+        FilePathPreferenceAdapter = FilePathPreference.Adapter(
+            protocolAdapter = fileProtocolAdapter,
+            sortAdapter = fileFilterSortAdapter,
+        )
+    )
+}
+
+private val deviceTypeAdapter = object : ColumnAdapter<DeviceType, String> {
+    override fun decode(databaseValue: String): DeviceType = DeviceType.valueOf(databaseValue)
+    override fun encode(value: DeviceType): String = value.name
+}
+
+private val deviceConnectTypeAdapter = object : ColumnAdapter<DeviceConnectType, String> {
+    override fun decode(databaseValue: String): DeviceConnectType = DeviceConnectType.valueOf(databaseValue)
+    override fun encode(value: DeviceConnectType): String = value.name
+}
+
+private val deviceCategoryAdapter = object : ColumnAdapter<DeviceCategory, String> {
+    override fun decode(databaseValue: String): DeviceCategory = DeviceCategory.valueOf(databaseValue)
+    override fun encode(value: DeviceCategory): String = value.name
+}
+
+private val drawerBookmarkTypeAdapter = object : ColumnAdapter<DrawerBookmarkType, String> {
+    override fun decode(databaseValue: String): DrawerBookmarkType = DrawerBookmarkType.valueOf(databaseValue)
+    override fun encode(value: DrawerBookmarkType): String = value.name
+}
+
+private val fileProtocolAdapter = object : ColumnAdapter<FileProtocol, String> {
+    override fun decode(databaseValue: String): FileProtocol = FileProtocol.valueOf(databaseValue)
+    override fun encode(value: FileProtocol): String = value.name
+}
+
+private val fileFilterTypeAdapter = object : ColumnAdapter<FileFilterType, String> {
+    override fun decode(databaseValue: String): FileFilterType = FileFilterType.valueOf(databaseValue)
+    override fun encode(value: FileFilterType): String = value.name
+}
+
+private val listOfStringsAdapter = object : ColumnAdapter<List<String>, String> {
+    override fun decode(databaseValue: String): List<String> =
+        databaseValue.split(",").map { item -> item.trim() }.filter { item -> item.isNotEmpty() }
+
+    override fun encode(value: List<String>): String = value.joinToString(",")
+}
+
+private val fileShareStatusAdapter = object : ColumnAdapter<FileShareStatus, String> {
+    override fun decode(databaseValue: String): FileShareStatus = FileShareStatus.valueOf(databaseValue)
+    override fun encode(value: FileShareStatus): String = value.name
+}
+
+private val syncConflictPolicyAdapter = object : ColumnAdapter<SyncConflictPolicy, String> {
+    override fun decode(databaseValue: String): SyncConflictPolicy = SyncConflictPolicy.valueOf(databaseValue)
+    override fun encode(value: SyncConflictPolicy): String = value.name
+}
+
+private val syncScheduleTypeAdapter = object : ColumnAdapter<SyncScheduleType, String> {
+    override fun decode(databaseValue: String): SyncScheduleType = SyncScheduleType.valueOf(databaseValue)
+    override fun encode(value: SyncScheduleType): String = value.name
+}
+
+private val syncRunStatusAdapter = object : ColumnAdapter<SyncRunStatus, String> {
+    override fun decode(databaseValue: String): SyncRunStatus = SyncRunStatus.valueOf(databaseValue)
+    override fun encode(value: SyncRunStatus): String = value.name
+}
+
+private val fileFilterSortAdapter = object : ColumnAdapter<FileFilterSort, String> {
+    override fun decode(databaseValue: String): FileFilterSort = FileFilterSort.valueOf(databaseValue)
+    override fun encode(value: FileFilterSort): String = value.name
+}

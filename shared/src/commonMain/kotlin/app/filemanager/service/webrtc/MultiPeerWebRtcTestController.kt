@@ -2,20 +2,36 @@ package app.filemanager.service.webrtc
 
 import app.filemanager.PlatformType
 import app.filemanager.createSettings
+import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
 import app.filemanager.service.bookmark.DeviceBookmarkService
+import app.filemanager.service.file.DeviceFileService
+import app.filemanager.service.file.DeviceFileCopyService
+import app.filemanager.service.data.AppendToFileRequest
 import app.filemanager.service.data.CreateBookmarkRequest
+import app.filemanager.service.data.CreateFileRequest
+import app.filemanager.service.data.CreateFolderRequest
+import app.filemanager.service.data.CopyPathControlRequest
+import app.filemanager.service.data.CopyPathProgress
+import app.filemanager.service.data.CopyPathRequest
 import app.filemanager.service.data.CreateDirectoryRequest
 import app.filemanager.service.data.DeleteBookmarkRequest
+import app.filemanager.service.data.DeleteRequest
 import app.filemanager.service.data.DeleteDirectoryRequest
+import app.filemanager.service.data.GetFileByPathAndNameRequest
+import app.filemanager.service.data.GetFileByPathRequest
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.PathExistsRequest
+import app.filemanager.service.data.ReadBytesRequest
+import app.filemanager.service.data.ReadFileLinesRequest
+import app.filemanager.service.data.RenameRequest
 import app.filemanager.service.data.SerializableResult
 import app.filemanager.service.data.UpdateBookmarkRequest
+import app.filemanager.service.data.WriteBytesRequest
 import app.filemanager.service.data.toResult
 import app.filemanager.service.data.toSerializableResult
 import app.filemanager.service.path.DevicePathEntries
@@ -34,6 +50,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,6 +111,8 @@ class MultiPeerWebRtcTestController(
     private val scope: CoroutineScope,
     private val pathService: DevicePathService? = null,
     private val bookmarkService: DeviceBookmarkService? = null,
+    private val fileService: DeviceFileService? = null,
+    private val fileCopyService: DeviceFileCopyService? = null,
 ) {
     @Serializable
     private data class FileMeta(
@@ -190,6 +209,7 @@ class MultiPeerWebRtcTestController(
     private val frameChunk: Byte = 2
     private val frameTransport: Byte = 3
     private val frameDeviceRpc: Byte = 4
+    private val frameCopyProgress: Byte = 5
     private val keepAliveIntervalMs = 5000L
     private val reliableChunkSize = 128 * 1024
     private val unreliableChunkSize = 48 * 1024
@@ -206,9 +226,11 @@ class MultiPeerWebRtcTestController(
     private val pendingOutboundApprovalIds = mutableSetOf<String>()
     private val pendingInboundApprovalIds = mutableSetOf<String>()
     private val approvedPeerIds = mutableSetOf<String>()
-    private val peerPathAuthTokens = mutableMapOf<String, String>()
+    private val peerDeviceAuthTokens = mutableMapOf<String, String>()
     private val pendingDeviceRpcRequests = mutableMapOf<String, CompletableDeferred<WebRtcDeviceRpcEnvelope>>()
     private val pendingDeviceRpcMutex = Mutex()
+    private val pendingCopyProgressChannels = mutableMapOf<String, Channel<CopyPathProgress>>()
+    private val pendingCopyProgressMutex = Mutex()
 
     private var signalingClient: WebRtcSignalingClient? = null
     private var signalingJob: Job? = null
@@ -362,7 +384,7 @@ class MultiPeerWebRtcTestController(
         pendingOutboundApprovalIds.remove(remoteId)
         pendingInboundApprovalIds.remove(remoteId)
         approvedPeerIds.remove(remoteId)
-        peerPathAuthTokens.remove(remoteId)
+        peerDeviceAuthTokens.remove(remoteId)
         val session = peerSessions.remove(remoteId) ?: return
         session.manualDisconnect = true
         session.connectRequested = false
@@ -504,6 +526,191 @@ class MultiPeerWebRtcTestController(
         )
     }
 
+    suspend fun renamePeerFiles(remoteId: String, request: RenameRequest): Result<List<Result<Boolean>>> {
+        return requestBatchBooleanDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.RenameFiles,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
+    suspend fun createPeerFolders(remoteId: String, request: CreateFolderRequest): Result<List<Result<Boolean>>> {
+        return requestBatchBooleanDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.CreateFolders,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
+    suspend fun createPeerFiles(remoteId: String, request: CreateFileRequest): Result<List<Result<Boolean>>> {
+        return requestBatchBooleanDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.CreateFiles,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
+    suspend fun deletePeerFiles(remoteId: String, request: DeleteRequest): Result<List<Result<Boolean>>> {
+        return requestBatchBooleanDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.DeleteFiles,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
+    suspend fun writePeerBytes(remoteId: String, request: WriteBytesRequest): Result<Boolean> {
+        return requestBooleanDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.WriteBytes,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
+    suspend fun readPeerBytes(remoteId: String, request: ReadBytesRequest): Result<ByteArray> {
+        return requestDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.ReadBytes,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        ) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                Result.success(ProtoBuf.decodeFromByteArray<ByteArray>(envelope.payload))
+            }
+        }
+    }
+
+    suspend fun getPeerFileByPath(remoteId: String, request: GetFileByPathRequest): Result<FileSimpleInfo> {
+        return requestDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.GetFileByPath,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        ) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                Result.success(ProtoBuf.decodeFromByteArray<FileSimpleInfo>(envelope.payload))
+            }
+        }
+    }
+
+    suspend fun getPeerFileByPathAndName(remoteId: String, request: GetFileByPathAndNameRequest): Result<FileSimpleInfo> {
+        return requestDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.GetFileByPathAndName,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        ) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                Result.success(ProtoBuf.decodeFromByteArray<FileSimpleInfo>(envelope.payload))
+            }
+        }
+    }
+
+    suspend fun getPeerFileInfoByPath(remoteId: String, request: GetFileByPathRequest): Result<FileInfo> {
+        return requestDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.GetFileInfoByPath,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        ) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                Result.success(ProtoBuf.decodeFromByteArray<FileInfo>(envelope.payload))
+            }
+        }
+    }
+
+    suspend fun getPeerFileInfoByPathAndName(remoteId: String, request: GetFileByPathAndNameRequest): Result<FileInfo> {
+        return requestDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.GetFileInfoByPathAndName,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        ) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                Result.success(ProtoBuf.decodeFromByteArray<FileInfo>(envelope.payload))
+            }
+        }
+    }
+
+    suspend fun readPeerFileLines(remoteId: String, request: ReadFileLinesRequest): Result<List<String>> {
+        return requestDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.ReadFileLines,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        ) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                Result.success(ProtoBuf.decodeFromByteArray<List<String>>(envelope.payload))
+            }
+        }
+    }
+
+    suspend fun appendPeerFile(remoteId: String, request: AppendToFileRequest): Result<Boolean> {
+        return requestBooleanDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.AppendToFile,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
+    suspend fun copyPeerPath(
+        remoteId: String,
+        request: CopyPathRequest,
+        onProgress: (suspend (CopyPathProgress) -> Unit)? = null,
+    ): Result<Boolean> {
+        val copyRequestId = request.requestId.ifBlank { "copy:${12.randomString(includeSpecial = false)}" }
+        val progressChannel = Channel<CopyPathProgress>(capacity = Channel.BUFFERED)
+        pendingCopyProgressMutex.withLock {
+            pendingCopyProgressChannels[copyRequestId] = progressChannel
+        }
+
+        return try {
+            val startResult = requestBooleanDeviceRpc(
+                remoteId = remoteId,
+                method = WebRtcDeviceRpcMethod.CopyPath,
+                requestPayload = ProtoBuf.encodeToByteArray(request.copy(requestId = copyRequestId)),
+            )
+            if (startResult.isFailure || !startResult.getOrDefault(false)) {
+                return startResult
+            }
+
+            var terminal: CopyPathProgress? = null
+            while (true) {
+                val progress = progressChannel.receive()
+                onProgress?.invoke(progress)
+                if (progress.done) {
+                    terminal = progress
+                    break
+                }
+            }
+            val terminalEvent = terminal ?: return Result.failure(IllegalStateException("复制进度中断"))
+            if (!terminalEvent.success) {
+                return Result.failure(Exception(terminalEvent.message.ifBlank { "复制失败" }))
+            }
+            Result.success(true)
+        } catch (error: Throwable) {
+            Result.failure(error)
+        } finally {
+            pendingCopyProgressMutex.withLock {
+                pendingCopyProgressChannels.remove(copyRequestId)
+            }
+            progressChannel.close()
+        }
+    }
+
+    suspend fun controlPeerCopy(remoteId: String, request: CopyPathControlRequest): Result<Boolean> {
+        return requestBooleanDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.ControlCopy,
+            requestPayload = ProtoBuf.encodeToByteArray(request),
+        )
+    }
+
     private fun disconnectInternal(clearConfig: Boolean, clearTransfers: Boolean) {
         signalingJob?.cancel()
         signalingJob = null
@@ -521,7 +728,7 @@ class MultiPeerWebRtcTestController(
         pendingOutboundApprovalIds.clear()
         pendingInboundApprovalIds.clear()
         approvedPeerIds.clear()
-        peerPathAuthTokens.clear()
+        peerDeviceAuthTokens.clear()
         failPendingDeviceRpcRequests("房间连接已关闭")
         sessions.forEach { session ->
             session.manualDisconnect = true
@@ -595,7 +802,7 @@ class MultiPeerWebRtcTestController(
                 pendingInboundApprovalIds.remove(remote.id)
                 approvedPeerIds.add(remote.id)
                 message.authToken?.takeIf { it.isNotBlank() }?.let { token ->
-                    peerPathAuthTokens[remote.id] = token
+                    peerDeviceAuthTokens[remote.id] = token
                 }
                 publishPeerSessionStates()
                 connectPeer(remote.id)
@@ -607,7 +814,7 @@ class MultiPeerWebRtcTestController(
                 pendingOutboundApprovalIds.remove(remote.id)
                 pendingInboundApprovalIds.remove(remote.id)
                 approvedPeerIds.remove(remote.id)
-                peerPathAuthTokens.remove(remote.id)
+                peerDeviceAuthTokens.remove(remote.id)
                 session.connectRequested = false
                 session.status = WebRtcConnectionStatus.Error
                 session.manualDisconnect = true
@@ -706,7 +913,7 @@ class MultiPeerWebRtcTestController(
                 pendingOutboundApprovalIds.remove(remoteId)
                 pendingInboundApprovalIds.remove(remoteId)
                 approvedPeerIds.remove(remoteId)
-                peerPathAuthTokens.remove(remoteId)
+                peerDeviceAuthTokens.remove(remoteId)
                 peerSessions.remove(remoteId)?.let { session ->
                     session.manualDisconnect = true
                     session.connectRequested = false
@@ -953,9 +1160,29 @@ class MultiPeerWebRtcTestController(
             frameMeta -> handleMetaFrame(session, payload)
             frameChunk -> handleChunkFrame(session, payload, role, label, streamInfo)
             frameDeviceRpc -> handleDeviceRpcFrame(session, payload)
+            frameCopyProgress -> handleCopyProgressFrame(payload)
             frameTransport -> {
                 LogKit.d("Ignore transport frame: remote=${session.remoteId} label=$label role=$role")
             }
+        }
+    }
+
+    private suspend fun handleCopyProgressFrame(payload: ByteArray) {
+        val envelope = runCatching {
+            decodeWebRtcCopyProgressEnvelope(payload.copyOfRange(1, payload.size))
+        }.getOrElse { error ->
+            LogKit.w("复制进度帧解码失败: ${error.message}")
+            return
+        }
+        val channel = pendingCopyProgressMutex.withLock {
+            pendingCopyProgressChannels[envelope.requestId]
+        } ?: return
+        channel.trySend(envelope.progress)
+        if (envelope.progress.done) {
+            pendingCopyProgressMutex.withLock {
+                pendingCopyProgressChannels.remove(envelope.requestId)
+            }
+            channel.close()
         }
     }
 
@@ -1066,6 +1293,131 @@ class MultiPeerWebRtcTestController(
                     val request = ProtoBuf.decodeFromByteArray<DeleteBookmarkRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.deleteBookmark(envelope.authToken, request))
                 }
+
+                WebRtcDeviceRpcMethod.RenameFiles -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<RenameRequest>(envelope.payload)
+                    encodeBatchBooleanDeviceRpcResponse(envelope, service.renames(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.CreateFolders -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<CreateFolderRequest>(envelope.payload)
+                    encodeBatchBooleanDeviceRpcResponse(envelope, service.createFolders(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.CreateFiles -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<CreateFileRequest>(envelope.payload)
+                    encodeBatchBooleanDeviceRpcResponse(envelope, service.createFiles(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.DeleteFiles -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<DeleteRequest>(envelope.payload)
+                    encodeBatchBooleanDeviceRpcResponse(envelope, service.deletes(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.WriteBytes -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<WriteBytesRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.writeBytes(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.ReadBytes -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<ReadBytesRequest>(envelope.payload)
+                    val result = service.readBytes(envelope.authToken, request)
+                    if (result.isFailure) {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            errorMessage = result.exceptionOrNull()?.message ?: "读取文件失败"
+                        )
+                    } else {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            payload = ProtoBuf.encodeToByteArray(result.getOrThrow())
+                        )
+                    }
+                }
+
+                WebRtcDeviceRpcMethod.GetFileByPath -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<GetFileByPathRequest>(envelope.payload)
+                    encodeFileSimpleInfoDeviceRpcResponse(envelope, service.getFileByPath(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.GetFileByPathAndName -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<GetFileByPathAndNameRequest>(envelope.payload)
+                    encodeFileSimpleInfoDeviceRpcResponse(envelope, service.getFileByPathAndName(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.GetFileInfoByPath -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<GetFileByPathRequest>(envelope.payload)
+                    encodeFileInfoDeviceRpcResponse(envelope, service.getFileInfoByPath(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.GetFileInfoByPathAndName -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<GetFileByPathAndNameRequest>(envelope.payload)
+                    encodeFileInfoDeviceRpcResponse(envelope, service.getFileInfoByPathAndName(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.ReadFileLines -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<ReadFileLinesRequest>(envelope.payload)
+                    val result = service.readFileLines(envelope.authToken, request)
+                    if (result.isFailure) {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            errorMessage = result.exceptionOrNull()?.message ?: "读取文件行失败"
+                        )
+                    } else {
+                        WebRtcDeviceRpcEnvelope(
+                            requestId = envelope.requestId,
+                            method = envelope.method,
+                            isResponse = true,
+                            payload = ProtoBuf.encodeToByteArray(result.getOrDefault(emptyList()))
+                        )
+                    }
+                }
+
+                WebRtcDeviceRpcMethod.AppendToFile -> {
+                    val service = fileService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用文件 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<AppendToFileRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.appendToFile(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.CopyPath -> {
+                    val service = fileCopyService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用复制 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<CopyPathRequest>(envelope.payload)
+                    scope.launch {
+                        service.copyPath(envelope.authToken, request) { progress ->
+                            sendCopyProgressEnvelope(
+                                session = session,
+                                envelope = WebRtcCopyProgressEnvelope(
+                                    requestId = request.requestId,
+                                    progress = progress,
+                                )
+                            )
+                        }
+                    }
+                    encodeBooleanDeviceRpcResponse(envelope, Result.success(true))
+                }
+
+                WebRtcDeviceRpcMethod.ControlCopy -> {
+                    val service = fileCopyService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用复制 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<CopyPathControlRequest>(envelope.payload)
+                    encodeBooleanDeviceRpcResponse(envelope, service.controlCopy(envelope.authToken, request))
+                }
             }
         } catch (error: Throwable) {
             WebRtcDeviceRpcEnvelope(
@@ -1091,11 +1443,84 @@ class MultiPeerWebRtcTestController(
         )
     }
 
+    private fun encodeBatchBooleanDeviceRpcResponse(
+        requestEnvelope: WebRtcDeviceRpcEnvelope,
+        result: Result<List<Result<Boolean>>>,
+    ): WebRtcDeviceRpcEnvelope {
+        return if (result.isFailure) {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                errorMessage = result.exceptionOrNull()?.message ?: "文件操作失败"
+            )
+        } else {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                payload = ProtoBuf.encodeToByteArray(
+                    result.getOrDefault(emptyList()).map { item -> item.toSerializableResult() }
+                )
+            )
+        }
+    }
+
+    private fun encodeFileSimpleInfoDeviceRpcResponse(
+        requestEnvelope: WebRtcDeviceRpcEnvelope,
+        result: Result<FileSimpleInfo>,
+    ): WebRtcDeviceRpcEnvelope {
+        return if (result.isFailure) {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                errorMessage = result.exceptionOrNull()?.message ?: "获取文件信息失败"
+            )
+        } else {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                payload = ProtoBuf.encodeToByteArray(result.getOrThrow())
+            )
+        }
+    }
+
+    private fun encodeFileInfoDeviceRpcResponse(
+        requestEnvelope: WebRtcDeviceRpcEnvelope,
+        result: Result<FileInfo>,
+    ): WebRtcDeviceRpcEnvelope {
+        return if (result.isFailure) {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                errorMessage = result.exceptionOrNull()?.message ?: "获取文件详情失败"
+            )
+        } else {
+            WebRtcDeviceRpcEnvelope(
+                requestId = requestEnvelope.requestId,
+                method = requestEnvelope.method,
+                isResponse = true,
+                payload = ProtoBuf.encodeToByteArray(result.getOrThrow())
+            )
+        }
+    }
+
     private suspend fun sendDeviceRpcEnvelope(session: PeerSession, envelope: WebRtcDeviceRpcEnvelope) {
         val channel = session.primaryChannel() ?: return
         val frame = wrapFrame(frameDeviceRpc, encodeWebRtcDeviceRpcEnvelope(envelope))
         if (!sendFrameWithBackpressure(channel, frame)) {
             LogKit.w("发送设备 RPC 响应失败: remote=${session.remoteId} requestId=${envelope.requestId}")
+        }
+    }
+
+    private suspend fun sendCopyProgressEnvelope(session: PeerSession, envelope: WebRtcCopyProgressEnvelope) {
+        val channel = session.primaryChannel() ?: return
+        val frame = wrapFrame(frameCopyProgress, encodeWebRtcCopyProgressEnvelope(envelope))
+        if (!sendFrameWithBackpressure(channel, frame)) {
+            LogKit.w("发送复制进度失败: remote=${session.remoteId} requestId=${envelope.requestId}")
         }
     }
 
@@ -1731,6 +2156,23 @@ class MultiPeerWebRtcTestController(
         }
     }
 
+    private suspend fun requestBatchBooleanDeviceRpc(
+        remoteId: String,
+        method: WebRtcDeviceRpcMethod,
+        requestPayload: ByteArray,
+    ): Result<List<Result<Boolean>>> {
+        return requestDeviceRpc(remoteId, method, requestPayload) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                Result.success(
+                    ProtoBuf.decodeFromByteArray<List<SerializableResult<Boolean>>>(envelope.payload)
+                        .map { item -> item.toResult() }
+                )
+            }
+        }
+    }
+
     private suspend fun <T> requestDeviceRpc(
         remoteId: String,
         method: WebRtcDeviceRpcMethod,
@@ -1742,7 +2184,7 @@ class MultiPeerWebRtcTestController(
             ?: return Result.failure(IllegalStateException("目标设备未连接"))
         val channel = session.primaryChannel()
             ?: return Result.failure(IllegalStateException("目标设备数据通道未打开"))
-        val authToken = peerPathAuthTokens[remoteId]
+        val authToken = peerDeviceAuthTokens[remoteId]
             ?: return Result.failure(IllegalStateException("远端未签发访问令牌"))
         val requestId = "device:${method.name}:${12.randomString(includeSpecial = false)}"
         val deferred = CompletableDeferred<WebRtcDeviceRpcEnvelope>()

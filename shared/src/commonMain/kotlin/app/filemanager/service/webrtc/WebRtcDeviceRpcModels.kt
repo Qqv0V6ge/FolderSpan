@@ -1,6 +1,7 @@
 package app.filemanager.service.webrtc
 
 import app.filemanager.utils.CryptoProtoBuf
+import app.filemanager.service.data.CopyPathProgress
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -17,6 +18,20 @@ enum class WebRtcDeviceRpcMethod {
     CreateBookmark,
     UpdateBookmark,
     DeleteBookmark,
+    RenameFiles,
+    CreateFolders,
+    CreateFiles,
+    DeleteFiles,
+    WriteBytes,
+    ReadBytes,
+    GetFileByPath,
+    GetFileByPathAndName,
+    GetFileInfoByPath,
+    GetFileInfoByPathAndName,
+    ReadFileLines,
+    AppendToFile,
+    CopyPath,
+    ControlCopy,
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -35,5 +50,20 @@ fun encodeWebRtcDeviceRpcEnvelope(envelope: WebRtcDeviceRpcEnvelope): ByteArray 
 }
 
 fun decodeWebRtcDeviceRpcEnvelope(bytes: ByteArray): WebRtcDeviceRpcEnvelope {
+    return CryptoProtoBuf.decode(bytes)
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
+data class WebRtcCopyProgressEnvelope(
+    @ProtoNumber(1) val requestId: String,
+    @ProtoNumber(2) val progress: CopyPathProgress,
+)
+
+fun encodeWebRtcCopyProgressEnvelope(envelope: WebRtcCopyProgressEnvelope): ByteArray {
+    return CryptoProtoBuf.encode(envelope)
+}
+
+fun decodeWebRtcCopyProgressEnvelope(bytes: ByteArray): WebRtcCopyProgressEnvelope {
     return CryptoProtoBuf.decode(bytes)
 }
