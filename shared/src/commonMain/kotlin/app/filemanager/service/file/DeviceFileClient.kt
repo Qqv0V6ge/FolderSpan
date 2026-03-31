@@ -21,6 +21,7 @@ interface DeviceFileClient {
         blockLength: Long,
         path: String,
         byteArray: ByteArray,
+        startOffset: Long = -1L,
     ): Result<Boolean>
 
     suspend fun readBytes(

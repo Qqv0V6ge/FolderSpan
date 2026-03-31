@@ -46,6 +46,7 @@ class WebRtcDeviceFileClient(
         blockLength: Long,
         path: String,
         byteArray: ByteArray,
+        startOffset: Long,
     ): Result<Boolean> {
         return controller.writePeerBytes(
             remoteId,
@@ -56,6 +57,7 @@ class WebRtcDeviceFileClient(
                 path = path,
                 byteArray = byteArray,
                 actualFileSizeText = fileSize.toString(),
+                blockStartOffset = startOffset,
             )
         )
     }

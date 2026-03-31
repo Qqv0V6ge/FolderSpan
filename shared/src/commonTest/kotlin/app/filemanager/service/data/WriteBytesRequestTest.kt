@@ -38,4 +38,37 @@ class WriteBytesRequestTest {
         assertTrue(resolved.isSuccess)
         assertEquals(1024L, resolved.getOrThrow())
     }
+
+    @Test
+    fun resolveBlockStartOffsetUsesExplicitOffsetWhenPresent() {
+        val request = WriteBytesRequest(
+            fileSize = 1024L,
+            blockIndex = 3L,
+            blockLength = 256L,
+            path = "/small.bin",
+            byteArray = byteArrayOf(1, 2, 3),
+            blockStartOffset = 512L,
+        )
+
+        val resolved = request.resolveBlockStartOffset(defaultBlockSize = 1024L)
+
+        assertTrue(resolved.isSuccess)
+        assertEquals(512L, resolved.getOrThrow())
+    }
+
+    @Test
+    fun resolveBlockStartOffsetFallsBackToBlockIndex() {
+        val request = WriteBytesRequest(
+            fileSize = 1024L,
+            blockIndex = 2L,
+            blockLength = 256L,
+            path = "/small.bin",
+            byteArray = byteArrayOf(1, 2, 3),
+        )
+
+        val resolved = request.resolveBlockStartOffset(defaultBlockSize = 128L)
+
+        assertTrue(resolved.isSuccess)
+        assertEquals(256L, resolved.getOrThrow())
+    }
 }

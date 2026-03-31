@@ -120,7 +120,9 @@ class DeviceFileService(
         if (request.blockLength > maxBlockSize) {
             return Result.failure(IllegalArgumentException("单次写入数据过大"))
         }
-        val blockOffset = request.blockIndex * MAX_LENGTH
+        val blockOffset = request.resolveBlockStartOffset(maxBlockSize).getOrElse {
+            return Result.failure(it)
+        }
         val blockEnd = blockOffset + request.blockLength
         if (blockEnd > resolvedFileSize) {
             return Result.failure(IllegalArgumentException("块范围超过文件大小"))

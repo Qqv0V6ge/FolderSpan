@@ -34,6 +34,7 @@ data class WriteBytesRequest(
     @ProtoNumber(4) val path: String,
     @ProtoNumber(5) val byteArray: ByteArray,
     @ProtoNumber(6) val actualFileSizeText: String = "",
+    @ProtoNumber(7) val blockStartOffset: Long = -1L,
 ) {
     fun resolveFileSize(): Result<Long> {
         val parsedSize = actualFileSizeText
@@ -44,6 +45,21 @@ data class WriteBytesRequest(
             Result.success(parsedSize)
         } else {
             Result.failure(IllegalArgumentException("文件大小无效"))
+        }
+    }
+
+    fun resolveBlockStartOffset(defaultBlockSize: Long): Result<Long> {
+        if (blockStartOffset >= 0L) {
+            return Result.success(blockStartOffset)
+        }
+        if (blockIndex < 0L || defaultBlockSize <= 0L) {
+            return Result.failure(IllegalArgumentException("块偏移无效"))
+        }
+        val offset = blockIndex * defaultBlockSize
+        return if (blockIndex != 0L && offset / blockIndex != defaultBlockSize) {
+            Result.failure(IllegalArgumentException("块偏移溢出"))
+        } else {
+            Result.success(offset)
         }
     }
 }

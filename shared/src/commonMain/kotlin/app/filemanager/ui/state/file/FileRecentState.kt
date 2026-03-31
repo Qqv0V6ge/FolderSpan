@@ -14,6 +14,10 @@ import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
+internal fun supportsRecentTracking(file: FileSimpleInfo): Boolean {
+    return file.protocol != app.filemanager.data.file.FileProtocol.Share
+}
+
 class FileRecentState : KoinComponent {
     private val database by inject<FileManagerDatabase>()
 
@@ -43,7 +47,7 @@ class FileRecentState : KoinComponent {
 
     @OptIn(ExperimentalTime::class)
     suspend fun record(file: FileSimpleInfo) {
-        if (file.protocol == app.filemanager.data.file.FileProtocol.Share) {
+        if (!supportsRecentTracking(file)) {
             return
         }
         val recents = withContext(Dispatchers.Default) {

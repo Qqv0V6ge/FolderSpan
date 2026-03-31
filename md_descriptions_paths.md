@@ -20,6 +20,9 @@
 - openspec/changes/add-webrtc-file-rpc / 技术设计：openspec/changes/add-webrtc-file-rpc/design.md
 - openspec/changes/add-webrtc-file-rpc / 实施任务：openspec/changes/add-webrtc-file-rpc/tasks.md
 - openspec/changes/add-webrtc-file-rpc/specs/webrtc-device-file-rpc / WebRTC 文件 RPC 规格增量：openspec/changes/add-webrtc-file-rpc/specs/webrtc-device-file-rpc/spec.md
+- openspec/changes/update-recent-files-track-transfers / 变更提案：openspec/changes/update-recent-files-track-transfers/proposal.md
+- openspec/changes/update-recent-files-track-transfers / 实施任务：openspec/changes/update-recent-files-track-transfers/tasks.md
+- openspec/changes/update-recent-files-track-transfers/specs/track-recent-files / 最近文件规格增量（传输目标）：openspec/changes/update-recent-files-track-transfers/specs/track-recent-files/spec.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md

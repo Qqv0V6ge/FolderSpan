@@ -226,6 +226,7 @@ class FileRouteClient(
         blockLength: Long,
         path: String,
         byteArray: ByteArray,
+        startOffset: Long,
     ): Result<Boolean> {
         return writeBytes(
             fileSize = fileSize,
@@ -233,6 +234,7 @@ class FileRouteClient(
             blockLength = blockLength,
             path = path,
             byteArray = byteArray,
+            startOffset = startOffset,
             requestId = null,
             batchId = null,
         )
@@ -244,6 +246,7 @@ class FileRouteClient(
         blockLength: Long,
         path: String,
         byteArray: ByteArray,
+        startOffset: Long = -1L,
         requestId: String? = null,
         batchId: String? = null,
     ): Result<Boolean> {
@@ -269,6 +272,7 @@ class FileRouteClient(
                             path = path,
                             byteArray = byteArray,
                             actualFileSizeText = fileSize.toString(),
+                            blockStartOffset = startOffset,
                         )
                     )
                 )

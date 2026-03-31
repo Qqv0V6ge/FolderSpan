@@ -958,8 +958,7 @@ class MultiPeerWebRtcTestController(
         closeSessionPeerConnection(session)
         val config = currentConfig ?: return
         val pc = WebRtcPeerConnection()
-        val generation = session.generation + 1
-        session.generation = generation
+        val generation = session.generation
         session.peerConnection = pc
         session.status = WebRtcConnectionStatus.Connecting
         session.started = false
@@ -1859,6 +1858,8 @@ class MultiPeerWebRtcTestController(
     }
 
     private fun closeSessionPeerConnection(session: PeerSession) {
+        // 先推进代际，再关闭旧连接，避免旧 onClose/onConnectionStateChange 事件污染新会话状态。
+        session.generation += 1
         val pc = session.peerConnection
         val channels = session.activeChannels.toList()
         session.peerConnection = null

@@ -71,10 +71,25 @@ internal fun resolveFavoriteContext(desk: DiskBase): Pair<FileProtocol, String> 
     }
 }
 
+internal suspend fun recordTransferDestinationIfNeeded(
+    taskType: TaskType,
+    destination: FileSimpleInfo,
+    result: Result<Boolean>,
+    isTaskCancelled: Boolean,
+    record: suspend (FileSimpleInfo) -> Unit,
+) {
+    if (taskType != TaskType.Copy) return
+    if (isTaskCancelled) return
+    if (result.isFailure || !result.getOrDefault(false)) return
+    if (!supportsRecentTracking(destination)) return
+    record(destination)
+}
+
 class FileState : KoinComponent {
     val taskState: TaskState by inject()
     val fileBookmarkState: FileBookmarkState by inject()
     val fileFavoriteState: FileFavoriteState by inject()
+    private val fileRecentState: FileRecentState by inject()
     val deviceState: DeviceState by inject()
     private val networkState: NetworkState by inject()
     private val mainState: MainState by inject()
@@ -1179,6 +1194,13 @@ class FileState : KoinComponent {
             }
             if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
             if (taskState.isTaskCancelled(task.key)) throw cancellation
+            recordTransferDestinationIfNeeded(
+                taskType = task.taskType,
+                destination = destFileSimpleInfo,
+                result = result,
+                isTaskCancelled = false,
+                record = fileRecentState::record,
+            )
             result
         } catch (cancel: CancellationException) {
             val message = taskState.resolveTaskFailureMessage(
@@ -1323,6 +1345,13 @@ class FileState : KoinComponent {
             }
             if (result.isFailure && result.exceptionOrNull() is CancellationException) throw cancellation
             if (taskState.isTaskCancelled(task.key)) throw cancellation
+            recordTransferDestinationIfNeeded(
+                taskType = task.taskType,
+                destination = dest,
+                result = result,
+                isTaskCancelled = false,
+                record = fileRecentState::record,
+            )
             result
         } catch (cancel: CancellationException) {
             val message = taskState.resolveTaskFailureMessage(

@@ -176,6 +176,27 @@ internal class ReceivedByteRangeTracker {
         this.totalBytes = mergedTotal.coerceAtLeast(0L)
     }
 
+    fun missingRanges(totalBytes: Long): List<Pair<Long, Long>> {
+        val safeTotal = totalBytes.coerceAtLeast(0L)
+        if (safeTotal == 0L) return emptyList()
+        if (ranges.isEmpty()) return listOf(0L to safeTotal)
+
+        val missing = mutableListOf<Pair<Long, Long>>()
+        var cursor = 0L
+        ranges.forEach { range ->
+            val start = range.start.coerceAtLeast(0L)
+            val end = range.endExclusive.coerceAtMost(safeTotal)
+            if (cursor < start) {
+                missing += cursor to start
+            }
+            cursor = maxOf(cursor, end)
+        }
+        if (cursor < safeTotal) {
+            missing += cursor to safeTotal
+        }
+        return missing
+    }
+
     private fun safeAdd(start: Long, size: Long): Long {
         val end = start + size
         return if (end < start) Long.MAX_VALUE else end
@@ -2153,6 +2174,8 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         sendJob?.cancel()
         sendJob = null
         sendScope = null
+        // 先推进代际，再关闭旧连接，避免旧 onClose/onConnectionStateChange 事件干扰重连后的新会话。
+        connectionGeneration += 1
         val channels = activeChannels.toList()
         val pc = peerConnection
         controlChannel = null
@@ -2172,7 +2195,6 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         publishedTransferTimeMs.clear()
         channels.forEach { channel -> runCatching { channel.close() } }
         pc?.close()
-        connectionGeneration += 1
         started = false
         activeRemoteId = config.remoteDeviceId.takeIf { it.isNotBlank() }
         isOfferer = config.remoteDeviceId.isNotBlank() && config.localDeviceId < config.remoteDeviceId

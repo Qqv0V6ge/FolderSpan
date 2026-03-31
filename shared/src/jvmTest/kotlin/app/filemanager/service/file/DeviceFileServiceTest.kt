@@ -103,6 +103,56 @@ class DeviceFileServiceTest {
     }
 
     @Test
+    fun writeBytesSupportsExplicitStartOffset() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val directory = Files.createTempDirectory("device-file-offset")
+        val target = directory.resolve("offset.bin").absolutePathString()
+        val head = "hello-".encodeToByteArray()
+        val tail = "webrtc".encodeToByteArray()
+        val fileSize = (head.size + tail.size).toLong()
+
+        val firstWrite = service.writeBytes(
+            token,
+            WriteBytesRequest(
+                fileSize = fileSize,
+                blockIndex = 0L,
+                blockLength = head.size.toLong(),
+                path = target,
+                byteArray = head,
+                actualFileSizeText = fileSize.toString(),
+                blockStartOffset = 0L,
+            )
+        )
+        assertTrue(firstWrite.isSuccess)
+
+        val secondWrite = service.writeBytes(
+            token,
+            WriteBytesRequest(
+                fileSize = fileSize,
+                blockIndex = 1L,
+                blockLength = tail.size.toLong(),
+                path = target,
+                byteArray = tail,
+                actualFileSizeText = fileSize.toString(),
+                blockStartOffset = head.size.toLong(),
+            )
+        )
+        assertTrue(secondWrite.isSuccess)
+
+        val readResult = service.readBytes(
+            token,
+            ReadBytesRequest(target, 0L, fileSize)
+        )
+        assertTrue(readResult.isSuccess)
+        assertContentEquals("hello-webrtc".encodeToByteArray(), readResult.getOrThrow())
+    }
+
+    @Test
     fun appendAndReadLinesWork() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)

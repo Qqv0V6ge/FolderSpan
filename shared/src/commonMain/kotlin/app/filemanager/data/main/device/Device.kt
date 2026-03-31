@@ -13,6 +13,7 @@ import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.bookmark.DeviceBookmarkClient
 import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
@@ -121,6 +122,10 @@ data class Device(
     val bookmarkClient: DeviceBookmarkClient? = null,
     val fileClient: DeviceFileClient? = null,
 ) : DiskBase(), KoinComponent {
+    companion object {
+        private const val WEBRTC_TRANSPORT_COPY_CHUNK_SIZE = 128 * 1024
+    }
+
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         paste = true,
         copy = true,
@@ -290,6 +295,17 @@ data class Device(
             return host.isEmpty() && fileClient != null
         }
 
+        private fun resolveTransportChunkSize(
+            sourceDevice: Device?,
+            targetDevice: Device?,
+        ): Int {
+            return if (listOfNotNull(sourceDevice, targetDevice).any { it.requiresTransportAgnosticCopy() }) {
+                WEBRTC_TRANSPORT_COPY_CHUNK_SIZE
+            } else {
+                MAX_LENGTH
+            }
+        }
+
         private suspend fun ensureTransportCopyActive(
             task: Task,
             srcDevice: Device?,
@@ -368,11 +384,12 @@ data class Device(
                 }
             }
 
-            val chunkCount = file.getChunkCount()
+            val chunkSize = resolveTransportChunkSize(sourceDevice, targetDevice)
+            val chunkCount = file.getChunkCount(chunkSize)
             taskState.putValue(task, "progressMax", chunkCount.toString())
             for (index in 0 until chunkCount) {
                 ensureRunning()
-                val (startOffset, endOffset) = file.getChunkOffsets(index)
+                val (startOffset, endOffset) = file.getChunkOffsets(index, chunkSize)
                 val bytesResult = when {
                     sourceDevice != null -> sourceDevice.resolveTransferFileClient().readBytes(sourcePath, startOffset, endOffset)
                     else -> FileUtils.readFileRange(sourcePath, startOffset, endOffset)
@@ -388,6 +405,7 @@ data class Device(
                         blockLength = bytes.size.toLong(),
                         path = targetPath,
                         byteArray = bytes,
+                        startOffset = startOffset,
                     )
                     else -> FileUtils.writeBytes(
                         path = targetPath,
