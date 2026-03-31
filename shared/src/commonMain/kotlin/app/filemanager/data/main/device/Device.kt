@@ -12,9 +12,16 @@ import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.bookmark.DeviceBookmarkClient
 import app.filemanager.service.file.DeviceFileClient
+import app.filemanager.service.file.DeviceTransportChunk
+import app.filemanager.service.file.DeviceTransportPipelineConfig
+import app.filemanager.service.file.calculateDeviceTransportChunkCount
+import app.filemanager.service.file.runDeviceTransportPipeline
+import app.filemanager.service.file.resolveWebRtcRpcCopyChunkSize
+import app.filemanager.service.file.resolveWebRtcRpcCopyPipelineConfig
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.path.DevicePathClient
+import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileState
@@ -25,6 +32,9 @@ import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
 import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
 import app.filemanager.ui.state.main.resolveTaskFailureMessage
 import app.filemanager.ui.state.main.toTaskFailureMessage
+import app.filemanager.extensions.formatDuration
+import app.filemanager.extensions.formatPercent
+import app.filemanager.extensions.formatSpeed
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.LogKit
@@ -40,6 +50,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.time.Clock
 
 @Serializable
 enum class DeviceType(type: String) {
@@ -122,10 +133,6 @@ data class Device(
     val bookmarkClient: DeviceBookmarkClient? = null,
     val fileClient: DeviceFileClient? = null,
 ) : DiskBase(), KoinComponent {
-    companion object {
-        private const val WEBRTC_TRANSPORT_COPY_CHUNK_SIZE = 128 * 1024
-    }
-
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
         paste = true,
         copy = true,
@@ -300,9 +307,25 @@ data class Device(
             targetDevice: Device?,
         ): Int {
             return if (listOfNotNull(sourceDevice, targetDevice).any { it.requiresTransportAgnosticCopy() }) {
-                WEBRTC_TRANSPORT_COPY_CHUNK_SIZE
+                resolveWebRtcRpcCopyChunkSize()
             } else {
                 MAX_LENGTH
+            }
+        }
+
+        private fun resolveTransportPipelineConfig(
+            sourceDevice: Device?,
+            targetDevice: Device?,
+        ): DeviceTransportPipelineConfig {
+            val isWebRtcTransport = listOfNotNull(sourceDevice, targetDevice)
+                .any { it.requiresTransportAgnosticCopy() }
+            return if (isWebRtcTransport) {
+                resolveWebRtcRpcCopyPipelineConfig()
+            } else {
+                DeviceTransportPipelineConfig(
+                    chunkSize = resolveTransportChunkSize(sourceDevice, targetDevice),
+                    pipelineDepth = 1,
+                )
             }
         }
 
@@ -352,6 +375,12 @@ data class Device(
             targetDevice: Device?,
         ): Result<Boolean> {
             suspend fun ensureRunning() = ensureTransportCopyActive(task, sourceDevice, targetDevice)
+            val progressLabel = when {
+                sourceDevice == null && targetDevice != null -> "上传"
+                sourceDevice != null && targetDevice == null -> "下载"
+                else -> "传输"
+            }
+            val startText = "开始$progressLabel"
 
             if (
                 sourceDevice != null &&
@@ -384,43 +413,112 @@ data class Device(
                 }
             }
 
-            val chunkSize = resolveTransportChunkSize(sourceDevice, targetDevice)
-            val chunkCount = file.getChunkCount(chunkSize)
-            taskState.putValue(task, "progressMax", chunkCount.toString())
-            for (index in 0 until chunkCount) {
-                ensureRunning()
-                val (startOffset, endOffset) = file.getChunkOffsets(index, chunkSize)
-                val bytesResult = when {
-                    sourceDevice != null -> sourceDevice.resolveTransferFileClient().readBytes(sourcePath, startOffset, endOffset)
-                    else -> FileUtils.readFileRange(sourcePath, startOffset, endOffset)
-                }
-                if (bytesResult.isFailure) {
-                    return Result.failure(bytesResult.exceptionOrNull() ?: Exception("读取失败"))
-                }
-                val bytes = bytesResult.getOrThrow()
-                val writeResult = when {
-                    targetDevice != null -> targetDevice.resolveTransferFileClient().writeBytes(
-                        fileSize = file.size,
-                        blockIndex = index.toLong(),
-                        blockLength = bytes.size.toLong(),
-                        path = targetPath,
-                        byteArray = bytes,
-                        startOffset = startOffset,
-                    )
-                    else -> FileUtils.writeBytes(
-                        path = targetPath,
-                        fileSize = file.size,
-                        data = bytes,
-                        offset = startOffset,
+            val sourceWebRtcClient = sourceDevice?.resolveTransferFileClient() as? WebRtcDeviceFileClient
+            val targetWebRtcClient = targetDevice?.resolveTransferFileClient() as? WebRtcDeviceFileClient
+            if (sourceWebRtcClient != null && targetDevice == null) {
+                val startMs = Clock.System.now().toEpochMilliseconds()
+                return sourceWebRtcClient.downloadRemoteFile(file, targetPath) { transferredBytes, totalBytes ->
+                    val elapsed = maxOf(1L, Clock.System.now().toEpochMilliseconds() - startMs)
+                    val speedBps = (transferredBytes * 1000.0) / elapsed
+                    val remainingBytes = (totalBytes - transferredBytes).coerceAtLeast(0L)
+                    val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                    val chunkCount = calculateDeviceTransportChunkCount(totalBytes, resolveWebRtcRpcCopyChunkSize())
+                    val completedChunks = if (transferredBytes <= 0L) 0 else
+                        calculateDeviceTransportChunkCount(transferredBytes, resolveWebRtcRpcCopyChunkSize())
+                            .coerceAtMost(chunkCount)
+                    taskState.putValue(task, "path", targetPath)
+                    taskState.putValue(task, "progressCur", completedChunks.toString())
+                    taskState.putValue(task, "progressMax", chunkCount.toString())
+                    taskState.putResult(
+                        task,
+                        targetPath,
+                        "下载进度 ${transferredBytes.formatPercent(totalBytes)} (${completedChunks}/${chunkCount}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
                     )
                 }
-                if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                    return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
-                }
-                taskState.putValue(task, "path", targetPath)
-                taskState.putValue(task, "progressCur", (index + 1).toString())
             }
-            return Result.success(true)
+            if (targetWebRtcClient != null && sourceDevice == null) {
+                val startMs = Clock.System.now().toEpochMilliseconds()
+                return targetWebRtcClient.uploadLocalFile(file.withCopy(path = sourcePath), targetPath) { transferredBytes, totalBytes ->
+                    val elapsed = maxOf(1L, Clock.System.now().toEpochMilliseconds() - startMs)
+                    val speedBps = (transferredBytes * 1000.0) / elapsed
+                    val remainingBytes = (totalBytes - transferredBytes).coerceAtLeast(0L)
+                    val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                    val chunkCount = calculateDeviceTransportChunkCount(totalBytes, resolveWebRtcRpcCopyChunkSize())
+                    val completedChunks = if (transferredBytes <= 0L) 0 else
+                        calculateDeviceTransportChunkCount(transferredBytes, resolveWebRtcRpcCopyChunkSize())
+                            .coerceAtMost(chunkCount)
+                    taskState.putValue(task, "path", targetPath)
+                    taskState.putValue(task, "progressCur", completedChunks.toString())
+                    taskState.putValue(task, "progressMax", chunkCount.toString())
+                    taskState.putResult(
+                        task,
+                        targetPath,
+                        "上传进度 ${transferredBytes.formatPercent(totalBytes)} (${completedChunks}/${chunkCount}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                    )
+                }
+            }
+
+            val pipelineConfig = resolveTransportPipelineConfig(sourceDevice, targetDevice)
+            val chunkCount = calculateDeviceTransportChunkCount(file.size, pipelineConfig.chunkSize)
+            val startMs = Clock.System.now().toEpochMilliseconds()
+            taskState.putResult(task, targetPath, startText)
+            taskState.putValue(task, "progressMax", chunkCount.toString())
+            return runDeviceTransportPipeline(
+                totalBytes = file.size,
+                config = pipelineConfig,
+                readChunk = { index, startOffset, endOffset ->
+                    ensureRunning()
+                    when {
+                        sourceDevice != null -> sourceDevice.resolveTransferFileClient().readBytes(
+                            sourcePath,
+                            startOffset,
+                            endOffset,
+                        )
+                        else -> FileUtils.readFileRange(sourcePath, startOffset, endOffset)
+                    }.mapCatching { bytes ->
+                        val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
+                        if (bytes.size.toLong() != expectedBytes) {
+                            throw IllegalStateException("读取的数据长度与请求范围不匹配")
+                        }
+                        bytes
+                    }
+                },
+                writeChunk = { chunk: DeviceTransportChunk ->
+                    ensureRunning()
+                    when {
+                        targetDevice != null -> targetDevice.resolveTransferFileClient().writeBytes(
+                            fileSize = file.size,
+                            blockIndex = chunk.index.toLong(),
+                            blockLength = chunk.size.toLong(),
+                            path = targetPath,
+                            byteArray = chunk.bytes,
+                            startOffset = chunk.startOffset,
+                        )
+                        else -> FileUtils.writeBytes(
+                            path = targetPath,
+                            fileSize = file.size,
+                            data = chunk.bytes,
+                            offset = chunk.startOffset,
+                        )
+                    }
+                },
+                onChunkCommitted = { progress ->
+                    val now = Clock.System.now().toEpochMilliseconds()
+                    val elapsed = maxOf(1L, now - startMs)
+                    val speedBps = (progress.transferredBytes * 1000.0) / elapsed
+                    val remainingBytes = (file.size - progress.transferredBytes).coerceAtLeast(0L)
+                    val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                    val doneBlocks = progress.completedChunks.toLong()
+                    val totalBlocks = progress.totalChunks.toLong().coerceAtLeast(1L)
+                    taskState.putValue(task, "path", targetPath)
+                    taskState.putValue(task, "progressCur", progress.completedChunks.toString())
+                    taskState.putResult(
+                        task,
+                        targetPath,
+                        "${progressLabel}进度 ${progress.transferredBytes.formatPercent(file.size)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                    )
+                },
+            ).map { true }
         }
 
         private suspend fun copyViaTransportClients(
@@ -466,9 +564,11 @@ data class Device(
 
             if (srcFileSimpleInfo.size == 0L) {
                 ensureRunning()
+                taskState.putResult(task, "", "正在创建文件夹中...")
                 return createRootDirectoryIfNeeded()
             }
 
+            taskState.putResult(task, "", "正在创建文件夹中...")
             val rootCreate = createRootDirectoryIfNeeded()
             if (rootCreate.isFailure || !rootCreate.getOrDefault(false)) {
                 return rootCreate
@@ -506,11 +606,13 @@ data class Device(
                 val targetPath = destFileSimpleInfo.path + entry.path
                 val sourcePath = srcFileSimpleInfo.path + entry.path
                 val result = if (entry.isDirectory) {
+                    taskState.putResult(task, "", "正在创建文件夹中...")
                     when {
                         targetDevice != null -> createRemoteDirectory(targetPath, targetDevice.resolveTransferFileClient())
                         else -> FileUtils.createFolder(targetPath)
                     }
                 } else {
+                    taskState.removeResult(task, "")
                     transferSingleFileViaClients(
                         task = task,
                         sourcePath = sourcePath,
@@ -631,6 +733,12 @@ data class Device(
                                     }.getOrNull()
                                     if (result?.isSuccess == true && result.getOrDefault(false)) {
                                         taskState.putResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
+                                    } else {
+                                        taskState.putResult(
+                                            task,
+                                            destFileSimpleInfo.path,
+                                            result?.exceptionOrNull()?.message ?: "远端暂停请求失败"
+                                        )
                                     }
                                 } else if (lastPaused != null) {
                                     taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端继续")
@@ -639,6 +747,12 @@ data class Device(
                                     }.getOrNull()
                                     if (result?.isSuccess == true && result.getOrDefault(false)) {
                                         taskState.putResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
+                                    } else {
+                                        taskState.putResult(
+                                            task,
+                                            destFileSimpleInfo.path,
+                                            result?.exceptionOrNull()?.message ?: "远端继续请求失败"
+                                        )
                                     }
                                 }
                                 lastPaused = paused

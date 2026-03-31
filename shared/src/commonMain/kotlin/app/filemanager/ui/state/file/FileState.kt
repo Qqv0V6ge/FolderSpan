@@ -27,7 +27,13 @@ import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.pathLevel
 import app.filemanager.extensions.replaceLast
 import app.filemanager.service.data.RenameInfo
+import app.filemanager.service.file.DeviceTransportChunk
+import app.filemanager.service.file.DeviceTransportPipelineConfig
+import app.filemanager.service.file.calculateDeviceTransportChunkCount
+import app.filemanager.service.file.runDeviceTransportPipeline
+import app.filemanager.service.file.resolveWebRtcRpcCopyPipelineConfig
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.FileOperationType.*
 import app.filemanager.ui.state.main.*
 import app.filemanager.ui.theme.toColorScheme
@@ -37,6 +43,7 @@ import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
@@ -83,6 +90,21 @@ internal suspend fun recordTransferDestinationIfNeeded(
     if (result.isFailure || !result.getOrDefault(false)) return
     if (!supportsRecentTracking(destination)) return
     record(destination)
+}
+
+private fun Device.usesWebRtcFileTransport(): Boolean {
+    return host.isEmpty() && fileClient != null
+}
+
+private fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPipelineConfig {
+    return if (device.usesWebRtcFileTransport()) {
+        resolveWebRtcRpcCopyPipelineConfig()
+    } else {
+        DeviceTransportPipelineConfig(
+            chunkSize = MAX_LENGTH,
+            pipelineDepth = 1,
+        )
+    }
 }
 
 class FileState : KoinComponent {
@@ -1577,7 +1599,7 @@ class FileState : KoinComponent {
     private fun ensureConnectedDevice(deviceId: String, label: String) {
         if (deviceId.isBlank()) return
         val isConnected = deviceState.socketDevices.any { device ->
-            device.id == deviceId && device.httpClient != null
+            device.id == deviceId && device.hasActiveConnection()
         }
         if (!isConnected) {
             throw DeviceEndpointUnavailableException("${label}已断开连接")
@@ -1596,7 +1618,7 @@ class FileState : KoinComponent {
         val watcher = launch(Dispatchers.Default) {
             while (isActive && !taskState.isTaskCancelled(task.key)) {
                 val isConnected = deviceState.socketDevices.any { device ->
-                    device.id == deviceId && device.httpClient != null
+                    device.id == deviceId && device.hasActiveConnection()
                 }
                 if (!isConnected) {
                     taskState.putResult(task, preferredPath, disconnectMessage)
@@ -1724,9 +1746,14 @@ class FileState : KoinComponent {
         if (source.isDirectory) {
             return null
         }
+        if (device.fileClient is WebRtcDeviceFileClient) {
+            return null
+        }
         val chunkReadable = networkAccess as? ChunkReadableNetworkAccess ?: return null
-        val clientManager = device.host.values.firstOrNull() ?: return Result.failure(EmptyDataException())
+        val fileClient = device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient
+            ?: return Result.failure(EmptyDataException())
         val declaredSize = source.size.coerceAtLeast(0L)
+        val pipelineConfig = resolveDeviceRelayPipelineConfig(device)
         taskState.putValue(task, "path", destination.path)
 
         fun ensureTargetDeviceConnected() {
@@ -1735,7 +1762,7 @@ class FileState : KoinComponent {
 
         if (declaredSize == 0L) {
             ensureTargetDeviceConnected()
-            val createResult = clientManager.fileRouteClient.createFiles(listOf(destination.path))
+            val createResult = fileClient.createFiles(listOf(destination.path))
             return createResult.fold(
                 onSuccess = { results ->
                     results.firstOrNull() ?: Result.success(false)
@@ -1747,12 +1774,16 @@ class FileState : KoinComponent {
         var resolvedSize = declaredSize
         var stagedBytes = 0
         var blockIndex = 0L
+        var blockStartOffset = 0L
         var writtenBytes = 0L
         val startMs = Clock.System.now().toEpochMilliseconds()
         var lastLogMs = startMs
-        val relayBuffer = ByteArray(MAX_LENGTH)
+        val relayBuffer = ByteArray(pipelineConfig.chunkSize)
+        val writeSemaphore = kotlinx.coroutines.sync.Semaphore(pipelineConfig.pipelineDepth)
+        val writeProgressMutex = kotlinx.coroutines.sync.Mutex()
+        val pendingWrites = mutableListOf<Job>()
         taskState.putValue(task, "progressCur", "0")
-        taskState.putValue(task, "progressMax", totalRelayBlocks(resolvedSize).toString())
+        taskState.putValue(task, "progressMax", totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toString())
         taskState.putResult(task, destination.path, "开始传输")
 
         fun updateRelayProgress(force: Boolean = false) {
@@ -1764,8 +1795,8 @@ class FileState : KoinComponent {
             val speedBps = (writtenBytes * 1000.0) / elapsed
             val remainingBytes = (resolvedSize - writtenBytes).coerceAtLeast(0L)
             val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
-            val totalBlocks = totalRelayBlocks(resolvedSize)
-            val doneBlocks = ((writtenBytes + MAX_LENGTH - 1L) / MAX_LENGTH)
+            val totalBlocks = totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize)
+            val doneBlocks = ((writtenBytes + pipelineConfig.chunkSize - 1L) / pipelineConfig.chunkSize)
                 .coerceIn(0L, totalBlocks.toLong())
             val resultText =
                 "传输进度 ${writtenBytes.formatPercent(resolvedSize)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
@@ -1773,44 +1804,65 @@ class FileState : KoinComponent {
             lastLogMs = now
         }
 
-        suspend fun flushRelayBuffer(): Result<Unit> {
+        suspend fun flushRelayBuffer(scope: CoroutineScope): Result<Unit> {
             if (stagedBytes <= 0) return Result.success(Unit)
             ensureRunning()
             ensureTargetDeviceConnected()
             val blockBytes = stagedBytes
-            val writeResult = clientManager.fileRouteClient.writeBytes(
-                fileSize = resolvedSize,
-                blockIndex = blockIndex,
-                blockLength = blockBytes.toLong(),
-                path = destination.path,
-                byteArray = relayBuffer.copyOf(blockBytes),
-            )
-            if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
-                return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
-            }
-            blockIndex++
-            writtenBytes += blockBytes
+            val writeBlockIndex = blockIndex
+            val writeStartOffset = blockStartOffset
+            val writeBytes = relayBuffer.copyOf(blockBytes)
             stagedBytes = 0
-            taskState.putValue(
-                task,
-                "progressCur",
-                blockIndex.coerceAtMost(totalRelayBlocks(resolvedSize).toLong()).toString()
-            )
-            updateRelayProgress()
+            blockIndex++
+            blockStartOffset += blockBytes.toLong()
+            writeSemaphore.acquire()
+            val writeJob = scope.launch(Dispatchers.Default) {
+                try {
+                    ensureRunning()
+                    ensureTargetDeviceConnected()
+                    val writeResult = fileClient.writeBytes(
+                        fileSize = resolvedSize,
+                        blockIndex = writeBlockIndex,
+                        blockLength = blockBytes.toLong(),
+                        path = destination.path,
+                        byteArray = writeBytes,
+                        startOffset = writeStartOffset,
+                    )
+                    if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+                        throw (writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                    }
+                    writeProgressMutex.withLock {
+                        writtenBytes += blockBytes
+                        val completedBlocks = ((writtenBytes + pipelineConfig.chunkSize - 1L) / pipelineConfig.chunkSize)
+                            .coerceAtMost(totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toLong())
+                        taskState.putValue(
+                            task,
+                            "progressCur",
+                            completedBlocks.toString()
+                        )
+                        updateRelayProgress()
+                    }
+                } finally {
+                    writeSemaphore.release()
+                }
+            }
+            pendingWrites += writeJob
+            pendingWrites.removeAll { it.isCompleted }
             return Result.success(Unit)
         }
 
         val directResult = try {
-            chunkReadable.downloadFileByChunks(task, source) { chunk, totalBytes ->
+            coroutineScope {
+                chunkReadable.downloadFileByChunks(task, source) { chunk, totalBytes ->
                 ensureRunning()
                 ensureTargetDeviceConnected()
                 if (totalBytes > 0L) {
                     resolvedSize = totalBytes
-                    taskState.putValue(task, "progressMax", totalRelayBlocks(resolvedSize).toString())
+                    taskState.putValue(task, "progressMax", totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toString())
                 }
                 var chunkOffset = 0
                 while (chunkOffset < chunk.size) {
-                    val copySize = minOf(MAX_LENGTH - stagedBytes, chunk.size - chunkOffset)
+                    val copySize = minOf(pipelineConfig.chunkSize - stagedBytes, chunk.size - chunkOffset)
                     chunk.copyInto(
                         relayBuffer,
                         destinationOffset = stagedBytes,
@@ -1819,8 +1871,8 @@ class FileState : KoinComponent {
                     )
                     stagedBytes += copySize
                     chunkOffset += copySize
-                    if (stagedBytes == MAX_LENGTH) {
-                        val flushResult = flushRelayBuffer()
+                    if (stagedBytes == pipelineConfig.chunkSize) {
+                        val flushResult = flushRelayBuffer(this)
                         if (flushResult.isFailure) {
                             return@downloadFileByChunks Result.failure(
                                 flushResult.exceptionOrNull() ?: Exception("写入失败")
@@ -1829,6 +1881,7 @@ class FileState : KoinComponent {
                     }
                 }
                 Result.success(Unit)
+            }
             }
         } catch (error: Exception) {
             Result.failure(error)
@@ -1842,12 +1895,13 @@ class FileState : KoinComponent {
             return Result.failure(error ?: Exception("流式中继失败"))
         }
 
-        val finalFlush = flushRelayBuffer()
+        val finalFlush = coroutineScope { flushRelayBuffer(this) }
         if (finalFlush.isFailure) {
             return Result.failure(finalFlush.exceptionOrNull() ?: Exception("写入失败"))
         }
+        pendingWrites.joinAll()
         updateRelayProgress(force = true)
-        taskState.putValue(task, "progressCur", totalRelayBlocks(resolvedSize).toString())
+        taskState.putValue(task, "progressCur", totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toString())
         taskState.removeResult(task, destination.path)
         return Result.success(true)
     }
@@ -1860,8 +1914,10 @@ class FileState : KoinComponent {
         device: Device,
         ensureRunning: suspend () -> Unit,
     ): Result<Boolean> {
-        val clientManager = device.host.values.firstOrNull() ?: return Result.failure(EmptyDataException())
+        val fileClient = device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient
+            ?: return Result.failure(EmptyDataException())
         val declaredSize = source.size.coerceAtLeast(0L)
+        val pipelineConfig = resolveDeviceRelayPipelineConfig(device)
         taskState.putValue(task, "path", displayPath)
 
         fun ensureSourceDeviceConnected() {
@@ -1877,68 +1933,91 @@ class FileState : KoinComponent {
             return Result.success(true)
         }
 
-        val totalBlocks = totalRelayBlocks(declaredSize)
+        val webRtcClient = fileClient as? WebRtcDeviceFileClient
+        if (webRtcClient != null) {
+            val startMs = Clock.System.now().toEpochMilliseconds()
+            val result = webRtcClient.downloadRemoteFile(source, tempInfo.path) { transferredBytes, totalBytes ->
+                val elapsed = maxOf(1L, Clock.System.now().toEpochMilliseconds() - startMs)
+                val speedBps = (transferredBytes * 1000.0) / elapsed
+                val remainingBytes = (totalBytes - transferredBytes).coerceAtLeast(0L)
+                val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                val totalBlocks = totalRelayBlocks(totalBytes, resolveWebRtcRpcCopyPipelineConfig().chunkSize)
+                val doneBlocks = if (transferredBytes <= 0L) 0 else
+                    (((transferredBytes + resolveWebRtcRpcCopyPipelineConfig().chunkSize - 1L) /
+                        resolveWebRtcRpcCopyPipelineConfig().chunkSize).coerceAtMost(totalBlocks.toLong())).toInt()
+                taskState.putValue(task, "progressCur", doneBlocks.toString())
+                taskState.putValue(task, "progressMax", totalBlocks.toString())
+                taskState.putResult(
+                    task,
+                    displayPath,
+                    "传输进度 ${transferredBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                )
+            }
+            if (result.isSuccess && result.getOrDefault(false)) {
+                taskState.putValue(task, "progressCur", totalRelayBlocks(declaredSize, resolveWebRtcRpcCopyPipelineConfig().chunkSize).toString())
+            }
+            return result
+        }
+
+        val totalBlocks = totalRelayBlocks(declaredSize, pipelineConfig.chunkSize)
         val startMs = Clock.System.now().toEpochMilliseconds()
         var lastLogMs = startMs
-        var writtenBytes = 0L
         taskState.putValue(task, "progressCur", "0")
         taskState.putValue(task, "progressMax", totalBlocks.toString())
         taskState.putResult(task, displayPath, "开始传输")
 
-        fun updateStageProgress(force: Boolean = false) {
+        fun updateStageProgress(transferredBytes: Long, completedChunks: Int, force: Boolean = false) {
             val now = Clock.System.now().toEpochMilliseconds()
-            if (!force && now - lastLogMs < 1000L && writtenBytes < declaredSize) {
+            if (!force && now - lastLogMs < 1000L && transferredBytes < declaredSize) {
                 return
             }
             val elapsed = maxOf(1L, now - startMs)
-            val speedBps = (writtenBytes * 1000.0) / elapsed
-            val remainingBytes = (declaredSize - writtenBytes).coerceAtLeast(0L)
+            val speedBps = (transferredBytes * 1000.0) / elapsed
+            val remainingBytes = (declaredSize - transferredBytes).coerceAtLeast(0L)
             val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
-            val doneBlocks = ((writtenBytes + MAX_LENGTH - 1L) / MAX_LENGTH)
+            val doneBlocks = completedChunks.toLong().coerceIn(0L, totalBlocks.toLong())
                 .coerceIn(0L, totalBlocks.toLong())
             val resultText =
-                "传输进度 ${writtenBytes.formatPercent(declaredSize)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                "传输进度 ${transferredBytes.formatPercent(declaredSize)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
             taskState.putResult(task, displayPath, resultText)
             lastLogMs = now
         }
 
-        val chunkCount = source.getChunkCount()
-        for (index in 0 until chunkCount) {
-            ensureRunning()
-            ensureSourceDeviceConnected()
-            val (startOffset, endOffset) = source.getChunkOffsets(index)
-            val read = clientManager.fileRouteClient.readBytes(
-                source.path,
-                startOffset,
-                endOffset
-            )
-            if (read.isFailure) {
-                return Result.failure(read.exceptionOrNull() ?: Exception("读取失败"))
+        return runDeviceTransportPipeline(
+            totalBytes = declaredSize,
+            config = pipelineConfig,
+            readChunk = { _, startOffset, endOffset ->
+                ensureRunning()
+                ensureSourceDeviceConnected()
+                fileClient.readBytes(source.path, startOffset, endOffset).mapCatching { bytes ->
+                    val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
+                    if (bytes.size.toLong() != expectedBytes) {
+                        throw IllegalStateException("读取的数据长度与请求范围不匹配")
+                    }
+                    bytes
+                }
+            },
+            writeChunk = { chunk: DeviceTransportChunk ->
+                ensureRunning()
+                FileUtils.writeBytes(
+                    path = tempInfo.path,
+                    fileSize = declaredSize,
+                    data = chunk.bytes,
+                    offset = chunk.startOffset
+                )
+            },
+            onChunkCommitted = { progress ->
+                taskState.putValue(task, "progressCur", progress.completedChunks.toString())
+                updateStageProgress(progress.transferredBytes, progress.completedChunks)
             }
-
-            val bytes = read.getOrNull() ?: return Result.failure(Exception("读取失败"))
-            val write = FileUtils.writeBytes(
-                path = tempInfo.path,
-                fileSize = declaredSize,
-                data = bytes,
-                offset = startOffset
-            )
-            if (write.isFailure || !write.getOrDefault(false)) {
-                return Result.failure(write.exceptionOrNull() ?: Exception("写入失败"))
-            }
-
-            writtenBytes += bytes.size
-            taskState.putValue(task, "progressCur", (index + 1).toString())
-            updateStageProgress()
+        ).map {
+            updateStageProgress(declaredSize, totalBlocks, force = true)
+            true
         }
-
-        updateStageProgress(force = true)
-        return Result.success(true)
     }
 
-    private fun totalRelayBlocks(totalBytes: Long): Int {
-        if (totalBytes <= 0L) return 1
-        return ((totalBytes + MAX_LENGTH - 1L) / MAX_LENGTH).coerceAtLeast(1L).toInt()
+    private fun totalRelayBlocks(totalBytes: Long, chunkSize: Int = MAX_LENGTH): Int {
+        return calculateDeviceTransportChunkCount(totalBytes, chunkSize)
     }
 
     private suspend fun copyViaLocalTemp(

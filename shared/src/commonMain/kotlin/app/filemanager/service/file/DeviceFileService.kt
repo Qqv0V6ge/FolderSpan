@@ -240,6 +240,34 @@ class DeviceFileService(
         }
     }
 
+    suspend fun prepareStreamRead(authToken: String, path: String): Result<FileSimpleInfo> {
+        return getFileSimpleInfo(
+            authToken = authToken,
+            path = path,
+            load = { FileUtils.getFile(path) }
+        ).mapCatching { info ->
+            if (info.isDirectory) {
+                throw IllegalArgumentException("暂不支持目录流传输")
+            }
+            info
+        }
+    }
+
+    suspend fun prepareStreamWrite(authToken: String, path: String, fileSize: Long): Result<Boolean> {
+        val authResult = ensureAuthorized(authToken)
+        if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
+        if (path.isEmpty()) {
+            return Result.failure(IllegalArgumentException("路径不能为空"))
+        }
+        if (fileSize < 0L) {
+            return Result.failure(IllegalArgumentException("文件大小无效"))
+        }
+        if (deviceCertificateState.checkPermission(authToken, path, "write")) {
+            return Result.failure(AuthorityException("没有权限写入该路径"))
+        }
+        return Result.success(true)
+    }
+
     private suspend fun getFileSimpleInfo(
         authToken: String,
         path: String,

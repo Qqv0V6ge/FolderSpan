@@ -24,6 +24,22 @@ class WebRtcDeviceFileClient(
     private val controller: MultiPeerWebRtcTestController,
     private val remoteId: String,
 ) : DeviceFileClient {
+    suspend fun uploadLocalFile(
+        source: FileSimpleInfo,
+        destPath: String,
+        onProgress: (suspend (Long, Long) -> Unit)? = null,
+    ): Result<Boolean> {
+        return controller.uploadLocalFileToPeer(remoteId, source, destPath, onProgress)
+    }
+
+    suspend fun downloadRemoteFile(
+        source: FileSimpleInfo,
+        destPath: String,
+        onProgress: (suspend (Long, Long) -> Unit)? = null,
+    ): Result<Boolean> {
+        return controller.downloadPeerFileToLocal(remoteId, source, destPath, onProgress)
+    }
+
     override suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>> {
         return controller.renamePeerFiles(remoteId, RenameRequest(renameInfos))
     }

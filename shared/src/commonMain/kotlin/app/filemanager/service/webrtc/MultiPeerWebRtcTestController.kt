@@ -6,6 +6,8 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.extensions.formatFileSize
+import app.filemanager.extensions.parentPath
+import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
 import app.filemanager.service.bookmark.DeviceBookmarkService
@@ -66,7 +68,9 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -154,11 +158,24 @@ class MultiPeerWebRtcTestController(
         val totalBytes: Long,
         val tracker: SpeedTracker,
         val striped: Boolean,
+        val incomingFileTarget: IncomingFileTarget? = null,
         val receivedRangeTracker: ReceivedByteRangeTracker? = null,
         var receivedBytes: Long = 0L,
         var lastProgressBytes: Long = 0L,
         var lastProgressAtMs: Long = 0L,
         val mutex: Mutex = Mutex()
+    )
+
+    private data class IncomingFileTarget(
+        val transferId: String,
+        val finalPath: String,
+        val stagePath: String,
+        val backupPath: String,
+        val totalBytes: Long,
+        val onProgress: (suspend (Long, Long) -> Unit)? = null,
+        val localResult: CompletableDeferred<Result<Boolean>>? = null,
+        val writeMutex: Mutex = Mutex(),
+        var backupCreated: Boolean = false,
     )
 
     private data class ReceiveProgressDecision(
@@ -209,10 +226,13 @@ class MultiPeerWebRtcTestController(
         val activeChannels = mutableSetOf<WebRtcDataChannel>()
         val inboundStreamChannels = mutableMapOf<String, MutableList<WebRtcDataChannel>>()
         val receiveTransfers = mutableMapOf<String, ReceiveTransferState>()
+        val pendingIncomingFileTargets = mutableMapOf<String, IncomingFileTarget>()
         val pendingStripedRanges = mutableMapOf<String, ReceivedByteRangeTracker>()
         val receiveOrder = ArrayDeque<String>()
         val receiveMutex = Mutex()
-        val sendMutex = Mutex()
+        val sendSemaphore = Semaphore(maxConcurrentOutgoingTransfers)
+        val outgoingTransferMutex = Mutex()
+        var activeOutgoingTransferCount: Int = 0
         var remoteTransportCapabilities: WebRtcTransportCapabilities? = null
 
         val remoteId: String
@@ -241,15 +261,19 @@ class MultiPeerWebRtcTestController(
     private val frameTransport: Byte = 3
     private val frameDeviceRpc: Byte = 4
     private val frameCopyProgress: Byte = 5
+    private val frameFileStreamControl: Byte = 6
     private val keepAliveIntervalMs = 5000L
     private val bufferedAmountLimitBytes = 4L * 1024L * 1024L
     private val bufferedAmountDelayMs = 2L
     private val deviceRpcTimeoutMs = 10_000L
+    private val fileStreamPrepareTimeoutMs = 10_000L
+    private val fileStreamResultTimeoutMs = 60_000L
     private val streamOpenTimeoutMs = 8000L
     private val transportCapabilityWaitTimeoutMs = 1500L
     private val transferProgressBatchIntervalMs = 50L
     private val transferProgressWorkerFlushBytes = transferPublishStepBytes
     private val stripedWindowLeaseFrames = 4
+    private val maxConcurrentOutgoingTransfers = 3
 
     private val peerSessions = mutableMapOf<String, PeerSession>()
     private val latestTransfers = mutableMapOf<String, TransferProgress>()
@@ -265,6 +289,10 @@ class MultiPeerWebRtcTestController(
     private val pendingDeviceRpcMutex = Mutex()
     private val pendingCopyProgressChannels = mutableMapOf<String, Channel<CopyPathProgress>>()
     private val pendingCopyProgressMutex = Mutex()
+    private val pendingFileStreamReady = mutableMapOf<String, CompletableDeferred<WebRtcFileStreamControlEnvelope>>()
+    private val pendingFileStreamReadyMutex = Mutex()
+    private val pendingFileStreamResults = mutableMapOf<String, CompletableDeferred<WebRtcFileStreamControlEnvelope>>()
+    private val pendingFileStreamResultMutex = Mutex()
 
     private var signalingClient: WebRtcSignalingClient? = null
     private var signalingJob: Job? = null
@@ -443,9 +471,12 @@ class MultiPeerWebRtcTestController(
             _lastError.value = "连接未就绪"
             return
         }
-        senderScope.launch(Dispatchers.Default) {
-            session.sendMutex.withLock {
-                files.forEach { file ->
+        files.forEach { file ->
+            if (session.sendSemaphore.availablePermits == 0) {
+                LogKit.w("Queue transfer: peer=${session.remoteId} file=${file.name} (concurrency limit)")
+            }
+            senderScope.launch(Dispatchers.Default) {
+                session.sendSemaphore.withPermit {
                     sendFile(session, file)
                 }
             }
@@ -463,8 +494,123 @@ class MultiPeerWebRtcTestController(
             return
         }
         senderScope.launch(Dispatchers.Default) {
-            session.sendMutex.withLock {
+            session.sendSemaphore.withPermit {
                 sendRandomPayload(session, sizeBytes)
+            }
+        }
+    }
+
+    suspend fun uploadLocalFileToPeer(
+        remoteId: String,
+        source: FileSimpleInfo,
+        destPath: String,
+        onProgress: (suspend (Long, Long) -> Unit)? = null,
+    ): Result<Boolean> {
+        if (source.isDirectory) {
+            return Result.failure(IllegalArgumentException("暂不支持目录流传输"))
+        }
+        val session = peerSessions[remoteId]
+            ?.takeIf { it.isConnected() }
+            ?: return Result.failure(IllegalStateException("目标设备未连接"))
+        val authToken = peerDeviceAuthTokens[remoteId]
+            ?: return Result.failure(IllegalStateException("远端未签发访问令牌"))
+        val transferId = 12.randomString(includeSpecial = false)
+        val readyDeferred = registerPendingFileStreamReady(transferId)
+        val resultDeferred = registerPendingFileStreamResult(transferId)
+
+        return try {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.PrepareReceive,
+                    transferId = transferId,
+                    authToken = authToken,
+                    path = destPath,
+                    name = source.name,
+                    fileSize = source.size,
+                    mimeType = source.mineType
+                )
+            )
+            val ready = withTimeout(fileStreamPrepareTimeoutMs) { readyDeferred.await() }
+            if (!ready.success) {
+                return Result.failure(IllegalStateException(ready.errorMessage.ifBlank { "远端拒绝接收文件" }))
+            }
+            session.sendSemaphore.withPermit {
+                beginOutgoingTransfer(session)
+                try {
+                    sendPreparedFile(
+                        session = session,
+                        file = source,
+                        transferId = transferId,
+                        awaitReceiverResult = resultDeferred,
+                        onProgress = onProgress,
+                    ).map { true }
+                } finally {
+                    endOutgoingTransfer(session)
+                }
+            }
+        } finally {
+            pendingFileStreamReadyMutex.withLock {
+                pendingFileStreamReady.remove(transferId)
+            }
+            pendingFileStreamResultMutex.withLock {
+                pendingFileStreamResults.remove(transferId)
+            }
+        }
+    }
+
+    suspend fun downloadPeerFileToLocal(
+        remoteId: String,
+        source: FileSimpleInfo,
+        destPath: String,
+        onProgress: (suspend (Long, Long) -> Unit)? = null,
+    ): Result<Boolean> {
+        if (source.isDirectory) {
+            return Result.failure(IllegalArgumentException("暂不支持目录流传输"))
+        }
+        val session = peerSessions[remoteId]
+            ?.takeIf { it.isConnected() }
+            ?: return Result.failure(IllegalStateException("目标设备未连接"))
+        val authToken = peerDeviceAuthTokens[remoteId]
+            ?: return Result.failure(IllegalStateException("远端未签发访问令牌"))
+        val transferId = 12.randomString(includeSpecial = false)
+        val readyDeferred = registerPendingFileStreamReady(transferId)
+        val localResult = CompletableDeferred<Result<Boolean>>()
+        val target = prepareIncomingFileTarget(
+            finalPath = destPath,
+            totalBytes = source.size,
+            transferId = transferId,
+            onProgress = onProgress,
+            localResult = localResult,
+        )
+        session.receiveMutex.withLock {
+            session.pendingIncomingFileTargets[transferId] = target
+        }
+
+        return try {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.RequestSend,
+                    transferId = transferId,
+                    authToken = authToken,
+                    path = source.path
+                )
+            )
+            val ready = withTimeout(fileStreamPrepareTimeoutMs) { readyDeferred.await() }
+            if (!ready.success) {
+                cleanupIncomingFileTarget(target)
+                session.receiveMutex.withLock {
+                    session.pendingIncomingFileTargets.remove(transferId)
+                }
+                return Result.failure(IllegalStateException(ready.errorMessage.ifBlank { "远端拒绝发送文件" }))
+            }
+            withTimeout(fileStreamResultTimeoutMs) {
+                localResult.await()
+            }
+        } finally {
+            pendingFileStreamReadyMutex.withLock {
+                pendingFileStreamReady.remove(transferId)
             }
         }
     }
@@ -764,6 +910,9 @@ class MultiPeerWebRtcTestController(
         approvedPeerIds.clear()
         peerDeviceAuthTokens.clear()
         failPendingDeviceRpcRequests("房间连接已关闭")
+        scope.launch {
+            failPendingFileStreamWaiters("房间连接已关闭")
+        }
         sessions.forEach { session ->
             session.manualDisconnect = true
             session.connectRequested = false
@@ -1198,6 +1347,7 @@ class MultiPeerWebRtcTestController(
             frameDeviceRpc -> handleDeviceRpcFrame(session, payload)
             frameCopyProgress -> handleCopyProgressFrame(payload)
             frameTransport -> handleTransportFrame(session, payload, role, label)
+            frameFileStreamControl -> handleFileStreamControlFrame(session, payload)
         }
     }
 
@@ -1217,6 +1367,146 @@ class MultiPeerWebRtcTestController(
                 pendingCopyProgressChannels.remove(envelope.requestId)
             }
             channel.close()
+        }
+    }
+
+    private suspend fun handleFileStreamControlFrame(session: PeerSession, payload: ByteArray) {
+        val envelope = runCatching {
+            decodeWebRtcFileStreamControlEnvelope(payload.copyOfRange(1, payload.size))
+        }.getOrElse { error ->
+            LogKit.w("文件流控制帧解码失败: remote=${session.remoteId} msg=${error.message}")
+            return
+        }
+
+        when (envelope.type) {
+            WebRtcFileStreamControlType.PrepareReceive -> handlePrepareReceiveFileRequest(session, envelope)
+            WebRtcFileStreamControlType.PrepareReceiveResult,
+            WebRtcFileStreamControlType.RequestSendResult -> {
+                pendingFileStreamReadyMutex.withLock {
+                    pendingFileStreamReady.remove(envelope.transferId)
+                }?.complete(envelope)
+            }
+            WebRtcFileStreamControlType.RequestSend -> handleRequestSendFile(session, envelope)
+            WebRtcFileStreamControlType.TransferResult -> {
+                pendingFileStreamResultMutex.withLock {
+                    pendingFileStreamResults.remove(envelope.transferId)
+                }?.complete(envelope)
+            }
+        }
+    }
+
+    private suspend fun handlePrepareReceiveFileRequest(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ) {
+        val service = fileService ?: run {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.PrepareReceiveResult,
+                    transferId = envelope.transferId,
+                    success = false,
+                    errorMessage = "当前设备未启用文件 RPC"
+                )
+            )
+            return
+        }
+        val validation = service.prepareStreamWrite(
+            authToken = envelope.authToken,
+            path = envelope.path,
+            fileSize = envelope.fileSize,
+        )
+        if (validation.isFailure || !validation.getOrDefault(false)) {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.PrepareReceiveResult,
+                    transferId = envelope.transferId,
+                    success = false,
+                    errorMessage = validation.exceptionOrNull()?.message ?: "准备接收失败"
+                )
+            )
+            return
+        }
+        val target = prepareIncomingFileTarget(
+            finalPath = envelope.path,
+            totalBytes = envelope.fileSize.coerceAtLeast(0L),
+            transferId = envelope.transferId,
+        )
+        session.receiveMutex.withLock {
+            session.pendingIncomingFileTargets[envelope.transferId] = target
+        }
+        sendFileStreamControlEnvelope(
+            session,
+            WebRtcFileStreamControlEnvelope(
+                type = WebRtcFileStreamControlType.PrepareReceiveResult,
+                transferId = envelope.transferId,
+                success = true
+            )
+        )
+    }
+
+    private suspend fun handleRequestSendFile(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ) {
+        val service = fileService ?: run {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.RequestSendResult,
+                    transferId = envelope.transferId,
+                    success = false,
+                    errorMessage = "当前设备未启用文件 RPC"
+                )
+            )
+            return
+        }
+        val sourceResult = service.prepareStreamRead(envelope.authToken, envelope.path)
+        val file = sourceResult.getOrElse { error ->
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.RequestSendResult,
+                    transferId = envelope.transferId,
+                    success = false,
+                    errorMessage = error.message ?: "准备发送失败"
+                )
+            )
+            return
+        }
+        sendFileStreamControlEnvelope(
+            session,
+            WebRtcFileStreamControlEnvelope(
+                type = WebRtcFileStreamControlType.RequestSendResult,
+                transferId = envelope.transferId,
+                success = true,
+                name = file.name,
+                fileSize = file.size,
+                mimeType = file.mineType
+            )
+        )
+        val resultDeferred = registerPendingFileStreamResult(envelope.transferId)
+        scope.launch(Dispatchers.Default) {
+            val result = session.sendSemaphore.withPermit {
+                beginOutgoingTransfer(session)
+                try {
+                    sendPreparedFile(
+                        session = session,
+                        file = file,
+                        transferId = envelope.transferId,
+                        awaitReceiverResult = resultDeferred,
+                    )
+                } finally {
+                    endOutgoingTransfer(session)
+                }
+            }
+            if (result.isFailure) {
+                LogKit.w(
+                    "按需发送远端文件失败: remote=${session.remoteId} path=${envelope.path} " +
+                        "transferId=${envelope.transferId} msg=${result.exceptionOrNull()?.message}"
+                )
+            }
         }
     }
 
@@ -1575,7 +1865,13 @@ class MultiPeerWebRtcTestController(
 
     private suspend fun sendDeviceRpcEnvelope(session: PeerSession, envelope: WebRtcDeviceRpcEnvelope) {
         val channel = session.primaryChannel() ?: return
-        val frame = wrapFrame(frameDeviceRpc, encodeWebRtcDeviceRpcEnvelope(envelope))
+        val frame = buildDeviceRpcFrame(envelope).getOrElse { error ->
+            LogKit.w(
+                "丢弃超限设备 RPC 响应: remote=${session.remoteId} requestId=${envelope.requestId} " +
+                    "method=${envelope.method} error=${error.message}"
+            )
+            return
+        }
         if (!sendFrameWithBackpressure(channel, frame)) {
             LogKit.w("发送设备 RPC 响应失败: remote=${session.remoteId} requestId=${envelope.requestId}")
         }
@@ -1586,6 +1882,19 @@ class MultiPeerWebRtcTestController(
         val frame = wrapFrame(frameCopyProgress, encodeWebRtcCopyProgressEnvelope(envelope))
         if (!sendFrameWithBackpressure(channel, frame)) {
             LogKit.w("发送复制进度失败: remote=${session.remoteId} requestId=${envelope.requestId}")
+        }
+    }
+
+    private suspend fun sendFileStreamControlEnvelope(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ) {
+        val channel = session.primaryChannel() ?: return
+        val frame = wrapFrame(frameFileStreamControl, encodeWebRtcFileStreamControlEnvelope(envelope))
+        if (!sendFrameWithBackpressure(channel, frame)) {
+            LogKit.w(
+                "发送文件流控制消息失败: remote=${session.remoteId} transferId=${envelope.transferId} type=${envelope.type}"
+            )
         }
     }
 
@@ -1617,6 +1926,7 @@ class MultiPeerWebRtcTestController(
             if (session.receiveTransfers.containsKey(meta.id)) {
                 return@withLock null
             }
+            val incomingFileTarget = session.pendingIncomingFileTargets.remove(meta.id)
             val striped = meta.streams != null
             val rangeTracker = if (striped) {
                 session.pendingStripedRanges.remove(meta.id)?.also { it.clampTo(meta.size) }
@@ -1634,6 +1944,7 @@ class MultiPeerWebRtcTestController(
                 totalBytes = meta.size,
                 tracker = tracker,
                 striped = striped,
+                incomingFileTarget = incomingFileTarget,
                 receivedRangeTracker = rangeTracker,
                 receivedBytes = receivedBytes,
                 lastProgressBytes = receivedBytes,
@@ -1691,7 +2002,7 @@ class MultiPeerWebRtcTestController(
                 startIndex = 1
             )
             if (decoded != null) {
-                handleStripedChunk(session, decoded)
+                handleStripedChunk(session, decoded, payload)
                 return
             }
             LogKit.w("Striped chunk decode failed: remote=${session.remoteId} label=$label")
@@ -1708,7 +2019,7 @@ class MultiPeerWebRtcTestController(
             false
         }
         if (decoded != null && knownTransfer) {
-            handleStripedChunk(session, decoded)
+            handleStripedChunk(session, decoded, payload)
             return
         }
         handleLegacyChunk(session, (payload.size - 1).coerceAtLeast(0))
@@ -1716,7 +2027,8 @@ class MultiPeerWebRtcTestController(
 
     private suspend fun handleStripedChunk(
         session: PeerSession,
-        chunk: WebRtcChunkCodec.DecodedChunkView
+        chunk: WebRtcChunkCodec.DecodedChunkView,
+        frame: ByteArray,
     ) {
         val payloadSize = chunk.payloadSize.toLong()
         if (payloadSize <= 0L) return
@@ -1729,6 +2041,29 @@ class MultiPeerWebRtcTestController(
             return
         }
         val rangeTracker = state.receivedRangeTracker ?: return
+        val incomingFileTarget = state.incomingFileTarget
+        if (incomingFileTarget != null) {
+            val chunkBytes = frame.copyOfRange(chunk.payloadOffset, chunk.payloadOffset + chunk.payloadSize)
+            val writeResult = incomingFileTarget.writeMutex.withLock {
+                FileUtils.writeBytes(
+                    path = incomingFileTarget.stagePath,
+                    fileSize = state.totalBytes,
+                    data = chunkBytes,
+                    offset = chunk.offset
+                )
+            }
+            if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+                val message = writeResult.exceptionOrNull()?.message ?: "写入接收文件失败"
+                finalizeIncomingFileTransfer(
+                    session = session,
+                    state = state,
+                    success = false,
+                    errorMessage = message,
+                    closeStreams = true,
+                )
+                return
+            }
+        }
         val decision = state.mutex.withLock {
             val added = rangeTracker.add(chunk.offset, payloadSize)
             if (added <= 0L) {
@@ -1764,6 +2099,7 @@ class MultiPeerWebRtcTestController(
             )
         }
         if (decision.addedBytes <= 0L) return
+        incomingFileTarget?.onProgress?.invoke(decision.receivedBytes, state.totalBytes)
         if (decision.shouldPublish) {
             updateTransfer(
                 TransferProgress(
@@ -1782,12 +2118,12 @@ class MultiPeerWebRtcTestController(
             )
         }
         if (decision.receivedBytes >= state.totalBytes) {
-            markTransferCompleted(state.progressId, decision.receivedBytes)
-            closeInboundStreams(session, state.rawTransferId)
-            session.receiveMutex.withLock {
-                session.receiveTransfers.remove(state.rawTransferId)
-                session.receiveOrder.remove(state.rawTransferId)
-            }
+            finalizeIncomingFileTransfer(
+                session = session,
+                state = state,
+                success = true,
+                closeStreams = true,
+            )
         }
     }
 
@@ -1848,6 +2184,80 @@ class MultiPeerWebRtcTestController(
         }
     }
 
+    private suspend fun finalizeIncomingFileTransfer(
+        session: PeerSession,
+        state: ReceiveTransferState,
+        success: Boolean,
+        errorMessage: String = "",
+        closeStreams: Boolean = false,
+    ) {
+        val target = state.incomingFileTarget
+        val finalResult = if (target != null && success) {
+            commitIncomingFileTarget(target)
+        } else if (target != null) {
+            cleanupIncomingFileTarget(target)
+            Result.failure(IllegalStateException(errorMessage.ifBlank { "接收文件失败" }))
+        } else if (success) {
+            Result.success(true)
+        } else {
+            Result.failure(IllegalStateException(errorMessage.ifBlank { "接收文件失败" }))
+        }
+
+        if (finalResult.isSuccess && finalResult.getOrDefault(false)) {
+            markTransferCompleted(state.progressId, state.totalBytes)
+        } else {
+            markTransferFailed(
+                state.progressId,
+                finalResult.exceptionOrNull()?.message ?: errorMessage.ifBlank { "接收文件失败" }
+            )
+        }
+
+        if (closeStreams) {
+            closeInboundStreams(session, state.rawTransferId)
+        }
+        session.receiveMutex.withLock {
+            session.receiveTransfers.remove(state.rawTransferId)
+            session.receiveOrder.remove(state.rawTransferId)
+            session.pendingIncomingFileTargets.remove(state.rawTransferId)
+        }
+        target?.localResult?.complete(finalResult)
+        if (target != null) {
+            sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.TransferResult,
+                    transferId = state.rawTransferId,
+                    success = finalResult.isSuccess && finalResult.getOrDefault(false),
+                    errorMessage = finalResult.exceptionOrNull()?.message ?: errorMessage
+                )
+            )
+        }
+    }
+
+    private fun commitIncomingFileTarget(target: IncomingFileTarget): Result<Boolean> {
+        val finalExists = PathUtils.exists(target.finalPath)
+        if (finalExists) {
+            val backupResult = renamePath(target.finalPath, target.backupPath)
+            if (backupResult.isFailure || !backupResult.getOrDefault(false)) {
+                cleanupIncomingFileTarget(target)
+                return Result.failure(backupResult.exceptionOrNull() ?: IllegalStateException("备份目标失败"))
+            }
+            target.backupCreated = true
+        }
+
+        val commitResult = renamePath(target.stagePath, target.finalPath)
+        if (commitResult.isFailure || !commitResult.getOrDefault(false)) {
+            cleanupIncomingFileTarget(target)
+            return Result.failure(commitResult.exceptionOrNull() ?: IllegalStateException("提交接收文件失败"))
+        }
+
+        if (target.backupCreated) {
+            runCatching { cleanupPath(target.backupPath) }
+            target.backupCreated = false
+        }
+        return Result.success(true)
+    }
+
     private suspend fun handleStreamClosed(session: PeerSession, label: String) {
         val info = parseStreamLabel(label) ?: return
         session.receiveMutex.withLock {
@@ -1861,12 +2271,13 @@ class MultiPeerWebRtcTestController(
         val state = session.receiveMutex.withLock { session.receiveTransfers[info.transferId] } ?: return
         val incomplete = state.mutex.withLock { state.receivedBytes < state.totalBytes }
         if (incomplete) {
-            markTransferFailed(state.progressId, "数据通道已关闭")
-            session.receiveMutex.withLock {
-                session.receiveTransfers.remove(info.transferId)
-                session.receiveOrder.remove(info.transferId)
-            }
-            closeInboundStreams(session, info.transferId)
+            finalizeIncomingFileTransfer(
+                session = session,
+                state = state,
+                success = false,
+                errorMessage = "数据通道已关闭",
+                closeStreams = true,
+            )
         }
     }
 
@@ -1942,9 +2353,17 @@ class MultiPeerWebRtcTestController(
     }
 
     private fun clearSessionReceiveState(session: PeerSession, reason: String) {
-        val inProgressIds = session.receiveTransfers.values.map { it.progressId }
-        inProgressIds.forEach { progressId ->
-            markTransferFailed(progressId, reason)
+        session.receiveTransfers.values.forEach { state ->
+            markTransferFailed(state.progressId, reason)
+            state.incomingFileTarget?.let { target ->
+                cleanupIncomingFileTarget(target)
+                target.localResult?.complete(Result.failure(IllegalStateException(reason)))
+            }
+        }
+        val pendingTargets = session.pendingIncomingFileTargets.values.toList()
+        pendingTargets.forEach { target ->
+            cleanupIncomingFileTarget(target)
+            target.localResult?.complete(Result.failure(IllegalStateException(reason)))
         }
         val pendingChannels = session.inboundStreamChannels.values.flatten()
         pendingChannels.forEach { channel ->
@@ -1952,8 +2371,88 @@ class MultiPeerWebRtcTestController(
         }
         session.inboundStreamChannels.clear()
         session.receiveTransfers.clear()
+        session.pendingIncomingFileTargets.clear()
         session.pendingStripedRanges.clear()
         session.receiveOrder.clear()
+    }
+
+    private fun prepareIncomingFileTarget(
+        finalPath: String,
+        totalBytes: Long,
+        transferId: String,
+        onProgress: (suspend (Long, Long) -> Unit)? = null,
+        localResult: CompletableDeferred<Result<Boolean>>? = null,
+    ): IncomingFileTarget {
+        val separator = PathUtils.getPathSeparator()
+        val destName = pathName(finalPath, separator)
+        val parentDir = finalPath.parentPath(separator)
+        val stagePath = joinPath(
+            parentDir,
+            ".${destName}.webrtc-${transferId.take(8)}-${8.randomString(includeSpecial = false)}"
+        )
+        val backupPath = joinPath(
+            parentDir,
+            ".${destName}.backup-${8.randomString(includeSpecial = false)}"
+        )
+        runCatching { cleanupPath(stagePath) }
+        runCatching { cleanupPath(backupPath) }
+        return IncomingFileTarget(
+            transferId = transferId,
+            finalPath = finalPath,
+            stagePath = stagePath,
+            backupPath = backupPath,
+            totalBytes = totalBytes,
+            onProgress = onProgress,
+            localResult = localResult,
+        )
+    }
+
+    private fun pathName(path: String, separator: String): String {
+        val normalized = if (path.endsWith(separator) && path.length > separator.length) {
+            path.dropLast(separator.length)
+        } else {
+            path
+        }
+        return normalized.parsePath().lastOrNull() ?: path
+    }
+
+    private fun joinPath(parent: String, child: String): String {
+        val separator = PathUtils.getPathSeparator()
+        return when {
+            parent.isEmpty() -> child
+            parent.endsWith(separator) -> parent + child
+            parent == separator -> parent + child
+            else -> parent + separator + child
+        }
+    }
+
+    private fun cleanupPath(path: String) {
+        if (!PathUtils.exists(path)) return
+        val file = FileUtils.getFile(path).getOrNull() ?: return
+        if (file.isDirectory) {
+            PathUtils.deleteDirectory(path)
+        } else {
+            runCatching { FileUtils.deleteFile(path) }.getOrNull()
+        }
+    }
+
+    private fun cleanupIncomingFileTarget(target: IncomingFileTarget) {
+        runCatching { cleanupPath(target.stagePath) }
+        if (target.backupCreated && !PathUtils.exists(target.finalPath)) {
+            runCatching { renamePath(target.backupPath, target.finalPath) }
+        } else if (target.backupCreated) {
+            runCatching { cleanupPath(target.backupPath) }
+        }
+    }
+
+    private fun renamePath(oldPath: String, newPath: String): Result<Boolean> {
+        val separator = PathUtils.getPathSeparator()
+        val oldParent = oldPath.parentPath(separator)
+        val newParent = newPath.parentPath(separator)
+        if (oldParent != newParent) {
+            return Result.failure(IllegalArgumentException("仅支持同目录重命名"))
+        }
+        return FileUtils.rename(oldParent, pathName(oldPath, separator), pathName(newPath, separator))
     }
 
     private fun failActiveTransfersForPeer(peerId: String, reason: String) {
@@ -2011,26 +2510,44 @@ class MultiPeerWebRtcTestController(
             return
         }
 
-        val pc = session.peerConnection ?: run {
-            _lastError.value = "目标设备连接未就绪"
-            return
+        val activeTransferCount = beginOutgoingTransfer(session)
+        try {
+            sendPreparedFile(
+                session = session,
+                file = file,
+                transferId = 12.randomString(includeSpecial = false),
+            )
+        } finally {
+            endOutgoingTransfer(session)
         }
+    }
+
+    private suspend fun sendPreparedFile(
+        session: PeerSession,
+        file: FileSimpleInfo,
+        transferId: String,
+        awaitReceiverResult: CompletableDeferred<WebRtcFileStreamControlEnvelope>? = null,
+        onProgress: (suspend (Long, Long) -> Unit)? = null,
+    ): Result<Long> {
+        val activeTransferCount = session.outgoingTransferMutex.withLock {
+            session.activeOutgoingTransferCount.coerceAtLeast(1)
+        }
+        val pc = session.peerConnection ?: return Result.failure(IllegalStateException("目标设备连接未就绪"))
         val control = session.controlChannel?.takeIf { it.state == WebRtcDataChannelState.Open }
             ?: session.primaryChannel()
-            ?: run {
-                _lastError.value = "目标设备数据通道未打开"
-                return
-            }
-        val rawTransferId = 12.randomString(includeSpecial = false)
-        val progressId = buildWebRtcTransferProgressId(session.remoteId, rawTransferId)
+            ?: return Result.failure(IllegalStateException("目标设备数据通道未打开"))
+        val progressId = buildWebRtcTransferProgressId(session.remoteId, transferId)
         val tracker = SpeedTracker(::nowMs)
         val generation = session.generation
         val deliveryMode = resolveStreamDeliveryMode()
-        val plan = resolveNegotiatedTransferPlan(session, deliveryMode)
+        val plan = adaptWebRtcTransferPlanForConcurrency(
+            plan = resolveNegotiatedTransferPlan(session, deliveryMode),
+            activeTransferCount = activeTransferCount
+        )
         val tuning = plan.tuning
         val chunkSize = resolveWebRtcChunkPayloadSize(
             tuning = tuning,
-            transferId = rawTransferId,
+            transferId = transferId,
             striped = true,
             frameLimitBytes = plan.frameLimitBytes
         )
@@ -2053,7 +2570,7 @@ class MultiPeerWebRtcTestController(
         val channels = createStreamChannels(
             session = session,
             pc = pc,
-            transferId = rawTransferId,
+            transferId = transferId,
             streamCount = plan.streamCount,
             ordered = deliveryMode.ordered,
             maxRetransmits = deliveryMode.maxRetransmits,
@@ -2061,16 +2578,16 @@ class MultiPeerWebRtcTestController(
         )
         if (channels.isEmpty()) {
             markTransferFailed(progressId, "创建数据通道失败")
-            return
+            return Result.failure(IllegalStateException("创建数据通道失败"))
         }
         val openChannels = awaitChannelsOpen(channels, streamOpenTimeoutMs)
         if (openChannels.isEmpty()) {
             closeChannels(channels)
             markTransferFailed(progressId, "数据通道未打开")
-            return
+            return Result.failure(IllegalStateException("数据通道未打开"))
         }
         LogKit.i(
-            "Stream channels ready: peer=${session.remoteId} transferId=$rawTransferId " +
+            "Stream channels ready: peer=${session.remoteId} transferId=$transferId " +
                 "requested=${plan.streamCount} open=${openChannels.size} " +
                 "delivery=${deliveryMode.label} profile=${plan.profileLabel} source=${plan.source} " +
                 "chunk=$chunkSize queue=$streamQueueCapacity " +
@@ -2078,7 +2595,7 @@ class MultiPeerWebRtcTestController(
         )
 
         val meta = FileMeta(
-            id = rawTransferId,
+            id = transferId,
             name = file.name,
             size = file.size,
             mime = file.mineType,
@@ -2089,22 +2606,22 @@ class MultiPeerWebRtcTestController(
         if (!sendFrameWithBackpressure(control, wrapFrame(frameMeta, metaPayload))) {
             closeChannels(channels)
             markTransferFailed(progressId, "发送文件信息失败")
-            return
+            return Result.failure(IllegalStateException("发送文件信息失败"))
         }
         logTransferMeta(TransferDirection.Send, meta, session)
 
         if (file.size == 0L) {
             closeChannels(channels)
             markTransferCompleted(progressId, 0L)
-            return
+            return Result.success(0L)
         }
 
         tracker.start()
-        try {
+        return try {
             val sentBytes = sendStripedTransfer(
                 session = session,
                 progressId = progressId,
-                transferId = rawTransferId,
+                transferId = transferId,
                 name = file.name,
                 totalBytes = file.size,
                 channels = openChannels,
@@ -2112,7 +2629,8 @@ class MultiPeerWebRtcTestController(
                 streamQueueCapacity = streamQueueCapacity,
                 framePayloadCapacity = chunkSize,
                 generation = generation,
-                tracker = tracker
+                tracker = tracker,
+                onProgress = onProgress,
             ) { emit ->
                 FileUtils.readFileChunks(file.path, chunkSize.toLong()).collect { result ->
                     if (result.isFailure) {
@@ -2124,135 +2642,169 @@ class MultiPeerWebRtcTestController(
                 }
             }
             if (sentBytes >= file.size) {
-                awaitStreamChannelsDrainedOrThrow(rawTransferId, openChannels, tuning)
+                awaitStreamChannelsDrainedOrThrow(transferId, openChannels, tuning)
+                onProgress?.invoke(sentBytes, file.size)
+                if (awaitReceiverResult != null) {
+                    val receiverResult = withTimeout(fileStreamResultTimeoutMs) { awaitReceiverResult.await() }
+                    if (!receiverResult.success) {
+                        markTransferFailed(progressId, receiverResult.errorMessage.ifBlank { "接收端写入失败" })
+                        return Result.failure(
+                            IllegalStateException(receiverResult.errorMessage.ifBlank { "接收端写入失败" })
+                        )
+                    }
+                }
                 markTransferCompleted(progressId, sentBytes)
             }
+            Result.success(sentBytes)
         } catch (error: Throwable) {
             if (_transfers.value[progressId]?.status != TransferStatus.Failed) {
                 markTransferFailed(progressId, error.message ?: "发送失败")
             }
+            Result.failure(error)
         } finally {
             closeChannels(channels)
         }
     }
 
     private suspend fun sendRandomPayload(session: PeerSession, sizeBytes: Long) {
-        val pc = session.peerConnection ?: run {
-            _lastError.value = "目标设备连接未就绪"
-            return
-        }
-        val control = session.controlChannel?.takeIf { it.state == WebRtcDataChannelState.Open }
-            ?: session.primaryChannel()
-            ?: run {
-                _lastError.value = "目标设备数据通道未打开"
+        val activeTransferCount = beginOutgoingTransfer(session)
+        try {
+            val pc = session.peerConnection ?: run {
+                _lastError.value = "目标设备连接未就绪"
                 return
             }
-        val rawTransferId = 12.randomString(includeSpecial = false)
-        val progressId = buildWebRtcTransferProgressId(session.remoteId, rawTransferId)
-        val tracker = SpeedTracker(::nowMs)
-        val generation = session.generation
-        val deliveryMode = resolveStreamDeliveryMode()
-        val plan = resolveNegotiatedTransferPlan(session, deliveryMode)
-        val tuning = plan.tuning
-        val chunkSize = resolveWebRtcChunkPayloadSize(
-            tuning = tuning,
-            transferId = rawTransferId,
-            striped = true,
-            frameLimitBytes = plan.frameLimitBytes
-        )
-        val streamQueueCapacity = plan.streamQueueCapacity
-        val displaySize = sizeBytes.formatFileSize()
-
-        updateTransfer(
-            TransferProgress(
-                id = progressId,
-                name = "随机数据 $displaySize",
-                totalBytes = sizeBytes,
-                transferredBytes = 0L,
-                speedBytesPerSec = 0L,
-                direction = TransferDirection.Send,
-                status = TransferStatus.InProgress,
-                peerId = session.remoteId,
-                peerName = session.peer.name
+            val control = session.controlChannel?.takeIf { it.state == WebRtcDataChannelState.Open }
+                ?: session.primaryChannel()
+                ?: run {
+                    _lastError.value = "目标设备数据通道未打开"
+                    return
+                }
+            val rawTransferId = 12.randomString(includeSpecial = false)
+            val progressId = buildWebRtcTransferProgressId(session.remoteId, rawTransferId)
+            val tracker = SpeedTracker(::nowMs)
+            val generation = session.generation
+            val deliveryMode = resolveStreamDeliveryMode()
+            val plan = adaptWebRtcTransferPlanForConcurrency(
+                plan = resolveNegotiatedTransferPlan(session, deliveryMode),
+                activeTransferCount = activeTransferCount
             )
-        )
-
-        val channels = createStreamChannels(
-            session = session,
-            pc = pc,
-            transferId = rawTransferId,
-            streamCount = plan.streamCount,
-            ordered = deliveryMode.ordered,
-            maxRetransmits = deliveryMode.maxRetransmits,
-            generation = generation
-        )
-        if (channels.isEmpty()) {
-            markTransferFailed(progressId, "创建数据通道失败")
-            return
-        }
-        val openChannels = awaitChannelsOpen(channels, streamOpenTimeoutMs)
-        if (openChannels.isEmpty()) {
-            closeChannels(channels)
-            markTransferFailed(progressId, "数据通道未打开")
-            return
-        }
-        LogKit.i(
-            "Stream channels ready: peer=${session.remoteId} transferId=$rawTransferId " +
-                "requested=${plan.streamCount} open=${openChannels.size} " +
-                "delivery=${deliveryMode.label} profile=${plan.profileLabel} source=${plan.source} " +
-                "chunk=$chunkSize queue=$streamQueueCapacity " +
-                "buffered=${tuning.bufferedAmountLimit}/${tuning.totalBufferedAmountLimit}"
-        )
-
-        val meta = FileMeta(
-            id = rawTransferId,
-            name = "random-$displaySize",
-            size = sizeBytes,
-            mime = "application/octet-stream",
-            streams = openChannels.size,
-            chunkSize = chunkSize
-        )
-        val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
-        if (!sendFrameWithBackpressure(control, wrapFrame(frameMeta, metaPayload))) {
-            closeChannels(channels)
-            markTransferFailed(progressId, "发送文件信息失败")
-            return
-        }
-        logTransferMeta(TransferDirection.Send, meta, session)
-
-        tracker.start()
-        try {
-            val sentBytes = sendStripedTransfer(
-                session = session,
-                progressId = progressId,
-                transferId = rawTransferId,
-                name = "随机数据 $displaySize",
-                totalBytes = sizeBytes,
-                channels = openChannels,
+            val tuning = plan.tuning
+            val chunkSize = resolveWebRtcChunkPayloadSize(
                 tuning = tuning,
+                transferId = rawTransferId,
+                striped = true,
+                frameLimitBytes = plan.frameLimitBytes
+            )
+            val streamQueueCapacity = plan.streamQueueCapacity
+            val displaySize = sizeBytes.formatFileSize()
+
+            updateTransfer(
+                TransferProgress(
+                    id = progressId,
+                    name = "随机数据 $displaySize",
+                    totalBytes = sizeBytes,
+                    transferredBytes = 0L,
+                    speedBytesPerSec = 0L,
+                    direction = TransferDirection.Send,
+                    status = TransferStatus.InProgress,
+                    peerId = session.remoteId,
+                    peerName = session.peer.name
+                )
+            )
+
+            val channels = createStreamChannels(
+                session = session,
+                pc = pc,
+                transferId = rawTransferId,
+                streamCount = plan.streamCount,
+                ordered = deliveryMode.ordered,
+                maxRetransmits = deliveryMode.maxRetransmits,
+                generation = generation
+            )
+            if (channels.isEmpty()) {
+                markTransferFailed(progressId, "创建数据通道失败")
+                return
+            }
+            val openChannels = awaitChannelsOpen(channels, streamOpenTimeoutMs)
+            if (openChannels.isEmpty()) {
+                closeChannels(channels)
+                markTransferFailed(progressId, "数据通道未打开")
+                return
+            }
+            LogKit.i(
+                "Stream channels ready: peer=${session.remoteId} transferId=$rawTransferId " +
+                    "requested=${plan.streamCount} open=${openChannels.size} " +
+                    "delivery=${deliveryMode.label} profile=${plan.profileLabel} source=${plan.source} " +
+                    "chunk=$chunkSize queue=$streamQueueCapacity " +
+                    "buffered=${tuning.bufferedAmountLimit}/${tuning.totalBufferedAmountLimit}"
+            )
+
+            val meta = FileMeta(
+                id = rawTransferId,
+                name = "random-$displaySize",
+                size = sizeBytes,
+                mime = "application/octet-stream",
+                streams = openChannels.size,
+                chunkSize = chunkSize
+            )
+            val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
+            if (!sendFrameWithBackpressure(control, wrapFrame(frameMeta, metaPayload))) {
+                closeChannels(channels)
+                markTransferFailed(progressId, "发送文件信息失败")
+                return
+            }
+            logTransferMeta(TransferDirection.Send, meta, session)
+
+            tracker.start()
+            try {
+                val sentBytes = sendStripedTransfer(
+                    session = session,
+                    progressId = progressId,
+                    transferId = rawTransferId,
+                    name = "随机数据 $displaySize",
+                    totalBytes = sizeBytes,
+                    channels = openChannels,
+                    tuning = tuning,
                 streamQueueCapacity = streamQueueCapacity,
                 framePayloadCapacity = chunkSize,
                 generation = generation,
                 tracker = tracker
             ) { emit ->
-                var sent = 0L
-                while (sent < sizeBytes) {
-                    val remaining = sizeBytes - sent
-                    val chunkBytes = min(chunkSize.toLong(), remaining).toInt()
-                    emit(OutgoingChunk.Random(offset = sent, payloadSize = chunkBytes))
-                    sent += chunkBytes
+                    var sent = 0L
+                    while (sent < sizeBytes) {
+                        val remaining = sizeBytes - sent
+                        val chunkBytes = min(chunkSize.toLong(), remaining).toInt()
+                        emit(OutgoingChunk.Random(offset = sent, payloadSize = chunkBytes))
+                        sent += chunkBytes
+                    }
                 }
-            }
-            if (sentBytes >= sizeBytes) {
-                awaitStreamChannelsDrainedOrThrow(rawTransferId, openChannels, tuning)
-                markTransferCompleted(progressId, sentBytes)
-            }
-        } catch (error: Throwable) {
-            if (_transfers.value[progressId]?.status != TransferStatus.Failed) {
-                markTransferFailed(progressId, error.message ?: "发送失败")
+                if (sentBytes >= sizeBytes) {
+                    awaitStreamChannelsDrainedOrThrow(rawTransferId, openChannels, tuning)
+                    markTransferCompleted(progressId, sentBytes)
+                }
+            } catch (error: Throwable) {
+                if (_transfers.value[progressId]?.status != TransferStatus.Failed) {
+                    markTransferFailed(progressId, error.message ?: "发送失败")
+                }
+            } finally {
+                closeChannels(channels)
             }
         } finally {
-            closeChannels(channels)
+            endOutgoingTransfer(session)
+        }
+    }
+
+    private suspend fun beginOutgoingTransfer(session: PeerSession): Int {
+        return session.outgoingTransferMutex.withLock {
+            session.activeOutgoingTransferCount += 1
+            session.activeOutgoingTransferCount
+        }
+    }
+
+    private suspend fun endOutgoingTransfer(session: PeerSession) {
+        session.outgoingTransferMutex.withLock {
+            session.activeOutgoingTransferCount =
+                (session.activeOutgoingTransferCount - 1).coerceAtLeast(0)
         }
     }
 
@@ -2268,6 +2820,7 @@ class MultiPeerWebRtcTestController(
         framePayloadCapacity: Int,
         generation: Int,
         tracker: SpeedTracker,
+        onProgress: (suspend (Long, Long) -> Unit)? = null,
         chunkProducer: suspend (suspend (OutgoingChunk) -> Unit) -> Unit
     ): Long = coroutineScope {
         var sentBytes = 0L
@@ -2279,7 +2832,7 @@ class MultiPeerWebRtcTestController(
         val transferIdBytes = transferId.encodeToByteArray()
         val progressDeltas = Channel<Long>(Channel.UNLIMITED)
         val progressReporter = launch(Dispatchers.Default) {
-            fun flushProgress(delta: Long) {
+            suspend fun flushProgress(delta: Long) {
                 if (delta <= 0L) return
                 sentBytes += delta
                 val snapshot = tracker.update(sentBytes)
@@ -2298,6 +2851,7 @@ class MultiPeerWebRtcTestController(
                         peerName = session.peer.name
                     )
                 )
+                onProgress?.invoke(sentBytes, totalBytes)
             }
 
             while (true) {
@@ -2902,9 +3456,12 @@ class MultiPeerWebRtcTestController(
                 authToken = authToken,
                 payload = requestPayload ?: byteArrayOf()
             )
+            val frame = buildDeviceRpcFrame(envelope).getOrElse { error ->
+                return Result.failure(error)
+            }
             val sent = sendFrameWithBackpressure(
                 channel,
-                wrapFrame(frameDeviceRpc, encodeWebRtcDeviceRpcEnvelope(envelope))
+                frame
             )
             if (!sent) {
                 return Result.failure(IllegalStateException("数据通道已关闭"))
@@ -2922,10 +3479,58 @@ class MultiPeerWebRtcTestController(
         }
     }
 
+    private suspend fun registerPendingFileStreamReady(
+        transferId: String,
+    ): CompletableDeferred<WebRtcFileStreamControlEnvelope> {
+        val deferred = CompletableDeferred<WebRtcFileStreamControlEnvelope>()
+        pendingFileStreamReadyMutex.withLock {
+            pendingFileStreamReady[transferId] = deferred
+        }
+        return deferred
+    }
+
+    private suspend fun registerPendingFileStreamResult(
+        transferId: String,
+    ): CompletableDeferred<WebRtcFileStreamControlEnvelope> {
+        val deferred = CompletableDeferred<WebRtcFileStreamControlEnvelope>()
+        pendingFileStreamResultMutex.withLock {
+            pendingFileStreamResults[transferId] = deferred
+        }
+        return deferred
+    }
+
+    private fun buildDeviceRpcFrame(envelope: WebRtcDeviceRpcEnvelope): Result<ByteArray> {
+        val frame = wrapFrame(frameDeviceRpc, encodeWebRtcDeviceRpcEnvelope(envelope))
+        return if (frame.size > WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES) {
+            Result.failure(
+                IllegalArgumentException(
+                    "设备 RPC 帧过大: ${frame.size}B，超过控制通道上限 ${WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES}B"
+                )
+            )
+        } else {
+            Result.success(frame)
+        }
+    }
+
     private fun failPendingDeviceRpcRequests(reason: String) {
         val pending = pendingDeviceRpcRequests.values.toList()
         pendingDeviceRpcRequests.clear()
         pending.forEach { deferred ->
+            deferred.completeExceptionally(IllegalStateException(reason))
+        }
+    }
+
+    private suspend fun failPendingFileStreamWaiters(reason: String) {
+        val ready = pendingFileStreamReadyMutex.withLock {
+            pendingFileStreamReady.values.toList().also { pendingFileStreamReady.clear() }
+        }
+        ready.forEach { deferred ->
+            deferred.completeExceptionally(IllegalStateException(reason))
+        }
+        val results = pendingFileStreamResultMutex.withLock {
+            pendingFileStreamResults.values.toList().also { pendingFileStreamResults.clear() }
+        }
+        results.forEach { deferred ->
             deferred.completeExceptionally(IllegalStateException(reason))
         }
     }
