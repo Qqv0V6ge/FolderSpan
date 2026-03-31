@@ -20,6 +20,10 @@
 - openspec/changes/add-webrtc-file-rpc / 技术设计：openspec/changes/add-webrtc-file-rpc/design.md
 - openspec/changes/add-webrtc-file-rpc / 实施任务：openspec/changes/add-webrtc-file-rpc/tasks.md
 - openspec/changes/add-webrtc-file-rpc/specs/webrtc-device-file-rpc / WebRTC 文件 RPC 规格增量：openspec/changes/add-webrtc-file-rpc/specs/webrtc-device-file-rpc/spec.md
+- openspec/changes/update-webrtc-device-transfer-throughput / 变更提案：openspec/changes/update-webrtc-device-transfer-throughput/proposal.md
+- openspec/changes/update-webrtc-device-transfer-throughput / 技术设计：openspec/changes/update-webrtc-device-transfer-throughput/design.md
+- openspec/changes/update-webrtc-device-transfer-throughput / 实施任务：openspec/changes/update-webrtc-device-transfer-throughput/tasks.md
+- openspec/changes/update-webrtc-device-transfer-throughput/specs/webrtc-device-file-transfer-performance / WebRTC 设备文件传输性能规格增量：openspec/changes/update-webrtc-device-transfer-throughput/specs/webrtc-device-file-transfer-performance/spec.md
 - openspec/changes/update-recent-files-track-transfers / 变更提案：openspec/changes/update-recent-files-track-transfers/proposal.md
 - openspec/changes/update-recent-files-track-transfers / 实施任务：openspec/changes/update-recent-files-track-transfers/tasks.md
 - openspec/changes/update-recent-files-track-transfers/specs/track-recent-files / 最近文件规格增量（传输目标）：openspec/changes/update-recent-files-track-transfers/specs/track-recent-files/spec.md

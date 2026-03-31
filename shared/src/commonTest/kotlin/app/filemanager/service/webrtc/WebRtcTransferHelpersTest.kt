@@ -1,0 +1,119 @@
+package app.filemanager.service.webrtc
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class WebRtcTransferHelpersTest {
+    @Test
+    fun sanitizeTransportCapabilitiesClampsUnsafeValues() {
+        val sanitized = sanitizeWebRtcTransportCapabilities(
+            WebRtcTransportCapabilities(
+                version = 0,
+                platformType = "",
+                profileLabel = "",
+                maxStreams = 999,
+                maxChunkPayloadBytes = 1,
+                maxStreamQueueCapacity = 999,
+                maxBufferedAmountLimit = 1L,
+                maxTotalBufferedAmountLimit = Long.MAX_VALUE,
+                bufferedAmountDelayMs = 0L,
+                maxFrameBytes = 1
+            )
+        )
+
+        assertEquals(1, sanitized.version)
+        assertEquals("unknown", sanitized.platformType)
+        assertEquals("unknown", sanitized.profileLabel)
+        assertEquals(WEB_RTC_MAX_PARALLEL_STREAMS, sanitized.maxStreams)
+        assertEquals(WEB_RTC_MIN_DATA_CHANNEL_CHUNK_BYTES, sanitized.maxChunkPayloadBytes)
+        assertEquals(WEB_RTC_MAX_DATA_CHANNEL_QUEUE_CAPACITY, sanitized.maxStreamQueueCapacity)
+        assertTrue(sanitized.maxBufferedAmountLimit >= sanitized.maxChunkPayloadBytes)
+        assertTrue(sanitized.maxTotalBufferedAmountLimit >= sanitized.maxBufferedAmountLimit)
+        assertEquals(1L, sanitized.bufferedAmountDelayMs)
+        assertEquals(WEB_RTC_MIN_TRANSPORT_FRAME_BYTES, sanitized.maxFrameBytes)
+    }
+
+    @Test
+    fun negotiatedTransferPlanUsesSafestCommonValues() {
+        val local = WebRtcTransportCapabilities(
+            platformType = "JVM",
+            profileLabel = "desktop-turbo",
+            maxStreams = 12,
+            maxChunkPayloadBytes = 240 * 1024,
+            maxStreamQueueCapacity = 12,
+            maxBufferedAmountLimit = 8L * 1024L * 1024L,
+            maxTotalBufferedAmountLimit = 64L * 1024L * 1024L,
+            bufferedAmountDelayMs = 1L,
+            maxFrameBytes = WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES
+        )
+        val remote = WebRtcTransportCapabilities(
+            platformType = "Android",
+            profileLabel = "native",
+            maxStreams = 6,
+            maxChunkPayloadBytes = 128 * 1024,
+            maxStreamQueueCapacity = 4,
+            maxBufferedAmountLimit = 2L * 1024L * 1024L,
+            maxTotalBufferedAmountLimit = 10L * 1024L * 1024L,
+            bufferedAmountDelayMs = 3L,
+            maxFrameBytes = 192 * 1024
+        )
+
+        val plan = buildNegotiatedWebRtcTransferPlan(
+            localCapabilities = local,
+            remoteCapabilities = remote,
+            deliveryMode = WebRtcStreamDeliveryMode(
+                ordered = false,
+                maxRetransmits = null,
+                label = "reliable-unordered"
+            ),
+            source = "capability"
+        )
+
+        assertEquals(6, plan.streamCount)
+        assertEquals(4, plan.streamQueueCapacity)
+        assertEquals(128 * 1024L, plan.tuning.chunkSize)
+        assertEquals(2L * 1024L * 1024L, plan.tuning.bufferedAmountLimit)
+        assertEquals(10L * 1024L * 1024L, plan.tuning.totalBufferedAmountLimit)
+        assertEquals(3L, plan.tuning.bufferedAmountDelayMs)
+        assertEquals(192 * 1024, plan.frameLimitBytes)
+    }
+
+    @Test
+    fun fallbackTransferPlanUsesWebProfileWhenPeerIsWeb() {
+        val plan = buildFallbackWebRtcTransferPlan(
+            localType = "JVM",
+            remoteType = "JS",
+            deliveryMode = WebRtcStreamDeliveryMode(
+                ordered = false,
+                maxRetransmits = null,
+                label = "reliable-unordered"
+            )
+        )
+
+        assertEquals("web", plan.profileLabel)
+        assertEquals(4, plan.streamCount)
+        assertEquals(4, plan.streamQueueCapacity)
+        assertEquals(96 * 1024L, plan.tuning.chunkSize)
+    }
+
+    @Test
+    fun chunkPayloadSizeReservesStripedFrameOverhead() {
+        val tuning = WebRtcTransferChannelTuning(
+            chunkSize = 256 * 1024L,
+            bufferedAmountLimit = 4L * 1024L * 1024L,
+            totalBufferedAmountLimit = 16L * 1024L * 1024L,
+            bufferedAmountDelayMs = 2L
+        )
+
+        val actual = resolveWebRtcChunkPayloadSize(
+            tuning = tuning,
+            transferId = "transfer-123456",
+            striped = true,
+            frameLimitBytes = 64 * 1024
+        )
+
+        assertTrue(actual < 64 * 1024)
+        assertTrue(actual > 0)
+    }
+}
