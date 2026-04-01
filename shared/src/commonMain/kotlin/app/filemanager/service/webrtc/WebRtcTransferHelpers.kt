@@ -255,6 +255,36 @@ internal fun buildNegotiatedWebRtcTransferPlan(
     )
 }
 
+internal fun adaptWebRtcTransferPlanForConcurrency(
+    plan: WebRtcNegotiatedTransferPlan,
+    activeTransferCount: Int
+): WebRtcNegotiatedTransferPlan {
+    val safeActiveTransferCount = activeTransferCount.coerceAtLeast(1)
+    if (safeActiveTransferCount == 1) return plan
+
+    val adaptedStreamCount = (plan.streamCount / safeActiveTransferCount).coerceIn(
+        WEB_RTC_MIN_PARALLEL_STREAMS,
+        plan.streamCount.coerceAtLeast(WEB_RTC_MIN_PARALLEL_STREAMS)
+    )
+    val adaptedStreamQueueCapacity = (plan.streamQueueCapacity / safeActiveTransferCount).coerceIn(
+        1,
+        plan.streamQueueCapacity.coerceAtLeast(1)
+    )
+    val adaptedBufferedAmountLimit = (plan.tuning.bufferedAmountLimit / safeActiveTransferCount.toLong())
+        .coerceAtLeast(plan.tuning.chunkSize.coerceAtLeast(1L))
+    val adaptedTotalBufferedAmountLimit = (plan.tuning.totalBufferedAmountLimit / safeActiveTransferCount.toLong())
+        .coerceAtLeast(adaptedBufferedAmountLimit)
+
+    return plan.copy(
+        streamCount = adaptedStreamCount,
+        streamQueueCapacity = adaptedStreamQueueCapacity,
+        tuning = plan.tuning.copy(
+            bufferedAmountLimit = adaptedBufferedAmountLimit,
+            totalBufferedAmountLimit = adaptedTotalBufferedAmountLimit
+        )
+    )
+}
+
 internal fun resolveWebRtcChunkPayloadSize(
     tuning: WebRtcTransferChannelTuning,
     transferId: String,

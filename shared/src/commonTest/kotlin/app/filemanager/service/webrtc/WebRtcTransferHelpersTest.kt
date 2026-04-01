@@ -116,4 +116,70 @@ class WebRtcTransferHelpersTest {
         assertTrue(actual < 64 * 1024)
         assertTrue(actual > 0)
     }
+
+    @Test
+    fun adaptTransferPlanForConcurrencySplitsSharedBudget() {
+        val original = WebRtcNegotiatedTransferPlan(
+            profileLabel = "desktop-turbo",
+            streamCount = 12,
+            streamQueueCapacity = 12,
+            tuning = WebRtcTransferChannelTuning(
+                chunkSize = 248 * 1024L,
+                bufferedAmountLimit = 12L * 1024L * 1024L,
+                totalBufferedAmountLimit = 60L * 1024L * 1024L,
+                bufferedAmountDelayMs = 1L
+            ),
+            frameLimitBytes = WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES,
+            deliveryMode = WebRtcStreamDeliveryMode(
+                ordered = false,
+                maxRetransmits = null,
+                label = "reliable-unordered"
+            ),
+            localCapabilities = WebRtcTransportCapabilities(
+                platformType = "JVM",
+                profileLabel = "desktop-turbo",
+                maxStreams = 12,
+                maxChunkPayloadBytes = 248 * 1024,
+                maxStreamQueueCapacity = 12,
+                maxBufferedAmountLimit = 12L * 1024L * 1024L,
+                maxTotalBufferedAmountLimit = 60L * 1024L * 1024L,
+                bufferedAmountDelayMs = 1L,
+                maxFrameBytes = WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES
+            ),
+            remoteCapabilities = null,
+            source = "capability"
+        )
+
+        val adapted = adaptWebRtcTransferPlanForConcurrency(
+            plan = original,
+            activeTransferCount = 3
+        )
+
+        assertEquals(4, adapted.streamCount)
+        assertEquals(4, adapted.streamQueueCapacity)
+        assertEquals(original.tuning.chunkSize, adapted.tuning.chunkSize)
+        assertEquals(4L * 1024L * 1024L, adapted.tuning.bufferedAmountLimit)
+        assertEquals(20L * 1024L * 1024L, adapted.tuning.totalBufferedAmountLimit)
+        assertEquals(original.frameLimitBytes, adapted.frameLimitBytes)
+    }
+
+    @Test
+    fun adaptTransferPlanForConcurrencyKeepsSingleTransferPlanUntouched() {
+        val original = buildFallbackWebRtcTransferPlan(
+            localType = "JVM",
+            remoteType = "Android",
+            deliveryMode = WebRtcStreamDeliveryMode(
+                ordered = false,
+                maxRetransmits = null,
+                label = "reliable-unordered"
+            )
+        )
+
+        val adapted = adaptWebRtcTransferPlanForConcurrency(
+            plan = original,
+            activeTransferCount = 1
+        )
+
+        assertEquals(original, adapted)
+    }
 }

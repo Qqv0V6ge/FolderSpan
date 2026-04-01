@@ -1158,6 +1158,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                 )
                 nextStream = (index + 1) % queues.size
             }
+            queues.forEach { it.close() }
             workers.forEach { it.join() }
         } finally {
             queues.forEach { it.close() }
