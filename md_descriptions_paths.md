@@ -27,6 +27,10 @@
 - openspec/changes/update-recent-files-track-transfers / 变更提案：openspec/changes/update-recent-files-track-transfers/proposal.md
 - openspec/changes/update-recent-files-track-transfers / 实施任务：openspec/changes/update-recent-files-track-transfers/tasks.md
 - openspec/changes/update-recent-files-track-transfers/specs/track-recent-files / 最近文件规格增量（传输目标）：openspec/changes/update-recent-files-track-transfers/specs/track-recent-files/spec.md
+- openspec/changes/update-webrtc-file-transfer-retransmit / 变更提案：openspec/changes/update-webrtc-file-transfer-retransmit/proposal.md
+- openspec/changes/update-webrtc-file-transfer-retransmit / 技术设计：openspec/changes/update-webrtc-file-transfer-retransmit/design.md
+- openspec/changes/update-webrtc-file-transfer-retransmit / 实施任务：openspec/changes/update-webrtc-file-transfer-retransmit/tasks.md
+- openspec/changes/update-webrtc-file-transfer-retransmit/specs/webrtc-data-channel-file-transfer / WebRTC 数据通道文件传输规格增量：openspec/changes/update-webrtc-file-transfer-retransmit/specs/webrtc-data-channel-file-transfer/spec.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md
