@@ -6,8 +6,6 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.extensions.formatFileSize
-import app.filemanager.extensions.parentPath
-import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
 import app.filemanager.service.bookmark.DeviceBookmarkService
@@ -169,13 +167,10 @@ class MultiPeerWebRtcTestController(
     private data class IncomingFileTarget(
         val transferId: String,
         val finalPath: String,
-        val stagePath: String,
-        val backupPath: String,
         val totalBytes: Long,
         val onProgress: (suspend (Long, Long) -> Unit)? = null,
         val localResult: CompletableDeferred<Result<Boolean>>? = null,
         val writeMutex: Mutex = Mutex(),
-        var backupCreated: Boolean = false,
     )
 
     private data class ReceiveProgressDecision(
@@ -2046,7 +2041,7 @@ class MultiPeerWebRtcTestController(
             val chunkBytes = frame.copyOfRange(chunk.payloadOffset, chunk.payloadOffset + chunk.payloadSize)
             val writeResult = incomingFileTarget.writeMutex.withLock {
                 FileUtils.writeBytes(
-                    path = incomingFileTarget.stagePath,
+                    path = incomingFileTarget.finalPath,
                     fileSize = state.totalBytes,
                     data = chunkBytes,
                     offset = chunk.offset
@@ -2235,26 +2230,6 @@ class MultiPeerWebRtcTestController(
     }
 
     private fun commitIncomingFileTarget(target: IncomingFileTarget): Result<Boolean> {
-        val finalExists = PathUtils.exists(target.finalPath)
-        if (finalExists) {
-            val backupResult = renamePath(target.finalPath, target.backupPath)
-            if (backupResult.isFailure || !backupResult.getOrDefault(false)) {
-                cleanupIncomingFileTarget(target)
-                return Result.failure(backupResult.exceptionOrNull() ?: IllegalStateException("备份目标失败"))
-            }
-            target.backupCreated = true
-        }
-
-        val commitResult = renamePath(target.stagePath, target.finalPath)
-        if (commitResult.isFailure || !commitResult.getOrDefault(false)) {
-            cleanupIncomingFileTarget(target)
-            return Result.failure(commitResult.exceptionOrNull() ?: IllegalStateException("提交接收文件失败"))
-        }
-
-        if (target.backupCreated) {
-            runCatching { cleanupPath(target.backupPath) }
-            target.backupCreated = false
-        }
         return Result.success(true)
     }
 
@@ -2388,47 +2363,13 @@ class MultiPeerWebRtcTestController(
         onProgress: (suspend (Long, Long) -> Unit)? = null,
         localResult: CompletableDeferred<Result<Boolean>>? = null,
     ): IncomingFileTarget {
-        val separator = PathUtils.getPathSeparator()
-        val destName = pathName(finalPath, separator)
-        val parentDir = finalPath.parentPath(separator)
-        val stagePath = joinPath(
-            parentDir,
-            ".${destName}.webrtc-${transferId.take(8)}-${8.randomString(includeSpecial = false)}"
-        )
-        val backupPath = joinPath(
-            parentDir,
-            ".${destName}.backup-${8.randomString(includeSpecial = false)}"
-        )
-        runCatching { cleanupPath(stagePath) }
-        runCatching { cleanupPath(backupPath) }
         return IncomingFileTarget(
             transferId = transferId,
             finalPath = finalPath,
-            stagePath = stagePath,
-            backupPath = backupPath,
             totalBytes = totalBytes,
             onProgress = onProgress,
             localResult = localResult,
         )
-    }
-
-    private fun pathName(path: String, separator: String): String {
-        val normalized = if (path.endsWith(separator) && path.length > separator.length) {
-            path.dropLast(separator.length)
-        } else {
-            path
-        }
-        return normalized.parsePath().lastOrNull() ?: path
-    }
-
-    private fun joinPath(parent: String, child: String): String {
-        val separator = PathUtils.getPathSeparator()
-        return when {
-            parent.isEmpty() -> child
-            parent.endsWith(separator) -> parent + child
-            parent == separator -> parent + child
-            else -> parent + separator + child
-        }
     }
 
     private fun cleanupPath(path: String) {
@@ -2442,22 +2383,7 @@ class MultiPeerWebRtcTestController(
     }
 
     private fun cleanupIncomingFileTarget(target: IncomingFileTarget) {
-        runCatching { cleanupPath(target.stagePath) }
-        if (target.backupCreated && !PathUtils.exists(target.finalPath)) {
-            runCatching { renamePath(target.backupPath, target.finalPath) }
-        } else if (target.backupCreated) {
-            runCatching { cleanupPath(target.backupPath) }
-        }
-    }
-
-    private fun renamePath(oldPath: String, newPath: String): Result<Boolean> {
-        val separator = PathUtils.getPathSeparator()
-        val oldParent = oldPath.parentPath(separator)
-        val newParent = newPath.parentPath(separator)
-        if (oldParent != newParent) {
-            return Result.failure(IllegalArgumentException("仅支持同目录重命名"))
-        }
-        return FileUtils.rename(oldParent, pathName(oldPath, separator), pathName(newPath, separator))
+        runCatching { cleanupPath(target.finalPath) }
     }
 
     private fun failActiveTransfersForPeer(peerId: String, reason: String) {
