@@ -2766,13 +2766,15 @@ class MultiPeerWebRtcTestController(
             suspend fun flushProgress(delta: Long) {
                 if (delta <= 0L) return
                 sentBytes += delta
-                val snapshot = tracker.update(sentBytes)
+                val buffered = sendWindow.snapshotTotalBuffered()
+                val deliveredBytes = (sentBytes - buffered).coerceAtLeast(0L)
+                val snapshot = tracker.update(deliveredBytes)
                 updateTransfer(
                     TransferProgress(
                         id = progressId,
                         name = name,
                         totalBytes = totalBytes,
-                        transferredBytes = sentBytes,
+                        transferredBytes = deliveredBytes,
                         speedBytesPerSec = snapshot.instantBytesPerSec,
                         direction = TransferDirection.Send,
                         status = TransferStatus.InProgress,
@@ -2782,7 +2784,7 @@ class MultiPeerWebRtcTestController(
                         peerName = session.peer.name
                     )
                 )
-                onProgress?.invoke(sentBytes, totalBytes)
+                onProgress?.invoke(deliveredBytes, totalBytes)
             }
 
             while (true) {
