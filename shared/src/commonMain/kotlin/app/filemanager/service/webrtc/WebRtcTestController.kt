@@ -17,6 +17,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1253,16 +1254,28 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         timeoutMs: Long
     ): Boolean {
         if (channel.state == WebRtcDataChannelState.Open) return true
-        val opened = withTimeoutOrNull(timeoutMs) {
-            channel.onOpen.first()
-            true
-        } ?: false
-        return opened && channel.state == WebRtcDataChannelState.Open
+        if (channel.state == WebRtcDataChannelState.Closed) return false
+        val deadline = nowMs() + timeoutMs
+        while (nowMs() < deadline) {
+            val remaining = deadline - nowMs()
+            if (remaining <= 0L) break
+            val received = withTimeoutOrNull(minOf(remaining, 100L)) {
+                channel.onOpen.first()
+            }
+            if (received != null || channel.state == WebRtcDataChannelState.Open) return true
+            if (channel.state == WebRtcDataChannelState.Closed) return false
+        }
+        return channel.state == WebRtcDataChannelState.Open
     }
 
-    private fun closeChannels(channels: List<WebRtcDataChannel>) {
+    private suspend fun closeChannels(channels: List<WebRtcDataChannel>) {
         channels.forEach { channel ->
             runCatching { channel.close() }
+        }
+        val deadline = nowMs() + 2000L
+        while (nowMs() < deadline) {
+            if (channels.all { it.state == WebRtcDataChannelState.Closed }) return
+            delay(20L)
         }
     }
 
@@ -1920,6 +1933,11 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         val channels = receiveMutex.withLock { inboundStreamChannels.remove(transferId) } ?: return
         channels.forEach { channel ->
             runCatching { channel.close() }
+        }
+        val deadline = nowMs() + 2000L
+        while (nowMs() < deadline) {
+            if (channels.all { it.state == WebRtcDataChannelState.Closed }) return
+            delay(20L)
         }
     }
 

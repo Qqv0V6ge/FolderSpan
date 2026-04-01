@@ -2286,6 +2286,11 @@ class MultiPeerWebRtcTestController(
         channels.forEach { channel ->
             runCatching { channel.close() }
         }
+        val deadline = nowMs() + 2000L
+        while (nowMs() < deadline) {
+            if (channels.all { it.state == WebRtcDataChannelState.Closed }) return
+            delay(20L)
+        }
     }
 
     private fun startKeepAlive(session: PeerSession, channel: WebRtcDataChannel, generation: Int) {
@@ -3055,16 +3060,28 @@ class MultiPeerWebRtcTestController(
         timeoutMs: Long
     ): Boolean {
         if (channel.state == WebRtcDataChannelState.Open) return true
-        val opened = withTimeoutOrNull(timeoutMs) {
-            channel.onOpen.first()
-            true
-        } ?: false
-        return opened && channel.state == WebRtcDataChannelState.Open
+        if (channel.state == WebRtcDataChannelState.Closed) return false
+        val deadline = nowMs() + timeoutMs
+        while (nowMs() < deadline) {
+            val remaining = deadline - nowMs()
+            if (remaining <= 0L) break
+            val received = withTimeoutOrNull(minOf(remaining, 100L)) {
+                channel.onOpen.first()
+            }
+            if (received != null || channel.state == WebRtcDataChannelState.Open) return true
+            if (channel.state == WebRtcDataChannelState.Closed) return false
+        }
+        return channel.state == WebRtcDataChannelState.Open
     }
 
-    private fun closeChannels(channels: List<WebRtcDataChannel>) {
+    private suspend fun closeChannels(channels: List<WebRtcDataChannel>) {
         channels.forEach { channel ->
             runCatching { channel.close() }
+        }
+        val deadline = nowMs() + 2000L
+        while (nowMs() < deadline) {
+            if (channels.all { it.state == WebRtcDataChannelState.Closed }) return
+            delay(20L)
         }
     }
 
