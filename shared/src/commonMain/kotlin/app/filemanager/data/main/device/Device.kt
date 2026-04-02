@@ -373,6 +373,7 @@ data class Device(
             file: FileSimpleInfo,
             sourceDevice: Device?,
             targetDevice: Device?,
+            reportTaskChunkProgress: Boolean = true,
         ): Result<Boolean> {
             suspend fun ensureRunning() = ensureTransportCopyActive(task, sourceDevice, targetDevice)
             val progressLabel = when {
@@ -381,6 +382,16 @@ data class Device(
                 else -> "传输"
             }
             val startText = "开始$progressLabel"
+            // Directory copies keep task counters on item granularity; only single-file
+            // transfers should expose chunk counts as the task-level progress range.
+            fun updateTaskChunkProgress(
+                progressCur: String? = null,
+                progressMax: String? = null,
+            ) {
+                if (!reportTaskChunkProgress) return
+                progressCur?.let { taskState.putValue(task, "progressCur", it) }
+                progressMax?.let { taskState.putValue(task, "progressMax", it) }
+            }
 
             if (
                 sourceDevice != null &&
@@ -397,8 +408,10 @@ data class Device(
                         ensureRunning()
                         val resolvedPath = progress.path.ifBlank { targetPath }
                         taskState.putValue(task, "path", resolvedPath)
-                        taskState.putValue(task, "progressCur", progress.progressCur.toString())
-                        taskState.putValue(task, "progressMax", progress.progressMax.toString())
+                        updateTaskChunkProgress(
+                            progressCur = progress.progressCur.toString(),
+                            progressMax = progress.progressMax.toString(),
+                        )
                         if (progress.message.isNotBlank()) {
                             taskState.putResult(task, targetPath, progress.message)
                         }
@@ -431,8 +444,10 @@ data class Device(
                         calculateDeviceTransportChunkCount(transferredBytes, resolveWebRtcRpcCopyChunkSize())
                             .coerceAtMost(chunkCount)
                     taskState.putValue(task, "path", targetPath)
-                    taskState.putValue(task, "progressCur", completedChunks.toString())
-                    taskState.putValue(task, "progressMax", chunkCount.toString())
+                    updateTaskChunkProgress(
+                        progressCur = completedChunks.toString(),
+                        progressMax = chunkCount.toString(),
+                    )
                     taskState.putResult(
                         task,
                         targetPath,
@@ -452,8 +467,10 @@ data class Device(
                         calculateDeviceTransportChunkCount(transferredBytes, resolveWebRtcRpcCopyChunkSize())
                             .coerceAtMost(chunkCount)
                     taskState.putValue(task, "path", targetPath)
-                    taskState.putValue(task, "progressCur", completedChunks.toString())
-                    taskState.putValue(task, "progressMax", chunkCount.toString())
+                    updateTaskChunkProgress(
+                        progressCur = completedChunks.toString(),
+                        progressMax = chunkCount.toString(),
+                    )
                     taskState.putResult(
                         task,
                         targetPath,
@@ -466,7 +483,7 @@ data class Device(
             val chunkCount = calculateDeviceTransportChunkCount(file.size, pipelineConfig.chunkSize)
             val startMs = Clock.System.now().toEpochMilliseconds()
             taskState.putResult(task, targetPath, startText)
-            taskState.putValue(task, "progressMax", chunkCount.toString())
+            updateTaskChunkProgress(progressMax = chunkCount.toString())
             return runDeviceTransportPipeline(
                 totalBytes = file.size,
                 config = pipelineConfig,
@@ -515,7 +532,7 @@ data class Device(
                     val doneBlocks = progress.completedChunks.toLong()
                     val totalBlocks = progress.totalChunks.toLong().coerceAtLeast(1L)
                     taskState.putValue(task, "path", targetPath)
-                    taskState.putValue(task, "progressCur", progress.completedChunks.toString())
+                    updateTaskChunkProgress(progressCur = progress.completedChunks.toString())
                     taskState.putResult(
                         task,
                         targetPath,
@@ -624,6 +641,7 @@ data class Device(
                         file = entry,
                         sourceDevice = sourceDevice,
                         targetDevice = targetDevice,
+                        reportTaskChunkProgress = false,
                     )
                 }
 
