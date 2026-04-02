@@ -42,11 +42,14 @@ import app.filemanager.service.data.DeviceTransportType
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.webrtc.SignalingDevice
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
+import app.filemanager.service.webrtc.WebRtcPeerSessionDisplayStatus
 import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
 import app.filemanager.service.webrtc.WebRtcTestConfig
 import app.filemanager.service.webrtc.buildWebRtcIceServers
 import app.filemanager.service.webrtc.generateRoomId
 import app.filemanager.service.webrtc.isValidRoomId
+import app.filemanager.service.webrtc.toChineseLabel
+import app.filemanager.service.webrtc.toRoomChineseLabel
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.DrawerState
@@ -165,7 +168,7 @@ fun AppDrawerWebRtc() {
                 modifier = Modifier.padding(top = 4.dp)
             )
             Text(
-                text = "房间状态：${connectionStatus.toChineseLabel()}",
+                text = "房间状态：${connectionStatus.toRoomChineseLabel()}",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 8.dp),
                 color = MaterialTheme.colorScheme.primary
@@ -272,20 +275,22 @@ private fun WebRtcDrawerPeerItem(
             }
         },
         badge = {
-            when (peerState.status) {
-                WebRtcConnectionStatus.Idle -> Badge { Text("未连接") }
-                WebRtcConnectionStatus.Connecting -> Badge(
+            when (peerState.displayStatus) {
+                WebRtcPeerSessionDisplayStatus.Idle -> Badge { Text("未连接") }
+                WebRtcPeerSessionDisplayStatus.WaitingForApproval,
+                WebRtcPeerSessionDisplayStatus.IceNegotiating,
+                WebRtcPeerSessionDisplayStatus.EstablishingDataChannel -> Badge(
                     containerColor = MaterialTheme.colorScheme.tertiary
-                ) { Text("连接中") }
-                WebRtcConnectionStatus.Connected -> Icon(
+                ) { Text(peerState.displayStatus.toChineseLabel()) }
+                WebRtcPeerSessionDisplayStatus.Connected -> Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "取消连接",
                     modifier = Modifier
                         .clip(RoundedCornerShape(25.dp))
                         .clickable(onClick = onDisconnect)
                 )
-                WebRtcConnectionStatus.Disconnected -> Badge { Text("已断开") }
-                WebRtcConnectionStatus.Error -> Badge { Text("错误") }
+                WebRtcPeerSessionDisplayStatus.Disconnected -> Badge { Text("已断开") }
+                WebRtcPeerSessionDisplayStatus.Error -> Badge { Text("错误") }
             }
         },
         label = { Text(displayDevice.name) },
@@ -326,14 +331,4 @@ private fun parseConnectType(type: String?): ConnectType? {
 private fun parseDeviceType(type: String?): DeviceType? {
     if (type.isNullOrBlank()) return null
     return runCatching { DeviceType.valueOf(type) }.getOrNull()
-}
-
-private fun WebRtcConnectionStatus.toChineseLabel(): String {
-    return when (this) {
-        WebRtcConnectionStatus.Idle -> "未连接"
-        WebRtcConnectionStatus.Connecting -> "连接中"
-        WebRtcConnectionStatus.Connected -> "已连接"
-        WebRtcConnectionStatus.Disconnected -> "已断开"
-        WebRtcConnectionStatus.Error -> "错误"
-    }
 }

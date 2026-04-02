@@ -38,6 +38,8 @@ import app.filemanager.extensions.formatFileSize
 import app.filemanager.service.webrtc.TransferDirection
 import app.filemanager.service.webrtc.TransferProgress
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
+import app.filemanager.service.webrtc.toChineseLabel
+import app.filemanager.service.webrtc.toRoomChineseLabel
 import app.filemanager.service.webrtc.buildWebRtcIceServers
 import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
 import app.filemanager.service.webrtc.WebRtcTestConfig
@@ -344,7 +346,7 @@ class WebRtcTestSettingsScreen : Screen {
                             Text(if (roomConnected || roomConnecting) "离开房间" else "加入房间")
                         }
                         Text(
-                            text = "房间状态：${connectionStatus.toChineseLabel()}",
+                            text = "房间状态：${connectionStatus.toRoomChineseLabel()}",
                             modifier = Modifier.padding(top = 12.dp)
                         )
                     }
@@ -569,22 +571,12 @@ private fun TransferProgressItem(item: TransferProgress) {
     }
 }
 
-private fun WebRtcConnectionStatus.toChineseLabel(): String {
-    return when (this) {
-        WebRtcConnectionStatus.Idle -> "未连接"
-        WebRtcConnectionStatus.Connecting -> "连接中"
-        WebRtcConnectionStatus.Connected -> "已连接"
-        WebRtcConnectionStatus.Disconnected -> "已断开"
-        WebRtcConnectionStatus.Error -> "错误"
-    }
-}
-
 private fun buildPeerSummaryText(
     peerState: WebRtcPeerSessionSummary
 ): String {
     val tags = mutableListOf<String>()
     tags += "ID=${peerState.peer.id}"
-    tags += "会话=${peerState.status.toChineseLabel()}"
+    tags += "会话=${peerState.displayStatus.toChineseLabel()}"
     peerState.peer.type?.takeIf { it.isNotBlank() }?.let { type ->
         tags += "类型=$type"
     }

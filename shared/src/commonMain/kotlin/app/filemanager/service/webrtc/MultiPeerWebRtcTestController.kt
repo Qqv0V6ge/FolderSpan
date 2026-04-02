@@ -84,6 +84,7 @@ import kotlinx.coroutines.withTimeout
 data class WebRtcPeerSessionSummary(
     val peer: SignalingDevice,
     val status: WebRtcConnectionStatus,
+    val displayStatus: WebRtcPeerSessionDisplayStatus,
     val isOfferer: Boolean,
     val isSelectedTarget: Boolean,
     val isPreferredPeer: Boolean,
@@ -219,6 +220,7 @@ class MultiPeerWebRtcTestController(
         var reconnectJob: Job? = null
         var keepAliveJob: Job? = null
         var peerConnection: WebRtcPeerConnection? = null
+        var peerConnectionState: WebRtcPeerConnectionState? = null
         var controlChannel: WebRtcDataChannel? = null
         var legacyChannel: WebRtcDataChannel? = null
         val activeChannels = mutableSetOf<WebRtcDataChannel>()
@@ -1162,6 +1164,7 @@ class MultiPeerWebRtcTestController(
         }
         val generation = session.generation
         session.peerConnection = pc
+        session.peerConnectionState = WebRtcPeerConnectionState.New
         session.remoteTransportCapabilities = null
         session.status = WebRtcConnectionStatus.Connecting
         session.started = false
@@ -1193,6 +1196,7 @@ class MultiPeerWebRtcTestController(
 
         pc.onConnectionStateChange.onEach { state ->
             if (generation != session.generation) return@onEach
+            session.peerConnectionState = state
             val mapped = when (state) {
                 WebRtcPeerConnectionState.New,
                 WebRtcPeerConnectionState.Connecting -> WebRtcConnectionStatus.Connecting
@@ -2406,6 +2410,7 @@ class MultiPeerWebRtcTestController(
         val pc = session.peerConnection
         val channels = session.activeChannels.toList()
         session.peerConnection = null
+        session.peerConnectionState = null
         session.controlChannel = null
         session.legacyChannel = null
         session.remoteTransportCapabilities = null
@@ -3590,13 +3595,21 @@ class MultiPeerWebRtcTestController(
             .sortedWith(compareBy<SignalingDevice> { it.name ?: it.id }.thenBy { it.id })
             .map { peer ->
                 val session = peerSessions[peer.id]
+                val isAwaitingApproval = peer.id in pendingOutboundApprovalIds
+                val displayStatus = resolveWebRtcPeerSessionDisplayStatus(
+                    status = session?.status ?: WebRtcConnectionStatus.Idle,
+                    isAwaitingApproval = isAwaitingApproval,
+                    peerConnectionState = session?.peerConnectionState,
+                    hasPrimaryChannel = session?.primaryChannel() != null
+                )
                 WebRtcPeerSessionSummary(
                     peer = peer,
                     status = session?.status ?: WebRtcConnectionStatus.Idle,
+                    displayStatus = displayStatus,
                     isOfferer = session?.isOfferer ?: (currentConfig?.localDeviceId?.let { it < peer.id } == true),
                     isSelectedTarget = normalizedTarget == peer.id,
                     isPreferredPeer = preferred == peer.id,
-                    isAwaitingApproval = peer.id in pendingOutboundApprovalIds
+                    isAwaitingApproval = isAwaitingApproval
                 )
             }
     }
