@@ -34,7 +34,15 @@ import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_LOCAL_DEVICE_ID
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_REMOTE_DEVICE_ID
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_ROOM_ID
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_STUN_URL
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_TURN_PASSWORD
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_TURN_URL
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_TURN_USERNAME
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_WSS_URL
+import app.filemanager.service.webrtc.DEFAULT_WEBRTC_STUN_URL
+import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_PASSWORD
+import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_URL
+import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_USERNAME
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -185,6 +193,22 @@ class SettingsState(private val settings: Settings) {
 
     private val _webrtcTestRemoteDeviceId = MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_REMOTE_DEVICE_ID, ""))
     val webrtcTestRemoteDeviceId = _webrtcTestRemoteDeviceId.asStateFlow()
+
+    private val _webrtcTestStunUrl =
+        MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_STUN_URL, DEFAULT_WEBRTC_STUN_URL))
+    val webrtcTestStunUrl = _webrtcTestStunUrl.asStateFlow()
+
+    private val _webrtcTestTurnUrl =
+        MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_TURN_URL, DEFAULT_WEBRTC_TURN_URL))
+    val webrtcTestTurnUrl = _webrtcTestTurnUrl.asStateFlow()
+
+    private val _webrtcTestTurnUsername =
+        MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_TURN_USERNAME, DEFAULT_WEBRTC_TURN_USERNAME))
+    val webrtcTestTurnUsername = _webrtcTestTurnUsername.asStateFlow()
+
+    private val _webrtcTestTurnPassword =
+        MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_TURN_PASSWORD, DEFAULT_WEBRTC_TURN_PASSWORD))
+    val webrtcTestTurnPassword = _webrtcTestTurnPassword.asStateFlow()
 
     // 保存设备名称
     fun setDeviceName(value: String) {
@@ -390,6 +414,26 @@ class SettingsState(private val settings: Settings) {
     fun setWebRtcTestRemoteDeviceId(value: String) {
         settings.putString(KEY_WEBRTC_TEST_REMOTE_DEVICE_ID, value)
         _webrtcTestRemoteDeviceId.value = value
+    }
+
+    fun setWebRtcTestStunUrl(value: String) {
+        settings.putString(KEY_WEBRTC_TEST_STUN_URL, value)
+        _webrtcTestStunUrl.value = value
+    }
+
+    fun setWebRtcTestTurnUrl(value: String) {
+        settings.putString(KEY_WEBRTC_TEST_TURN_URL, value)
+        _webrtcTestTurnUrl.value = value
+    }
+
+    fun setWebRtcTestTurnUsername(value: String) {
+        settings.putString(KEY_WEBRTC_TEST_TURN_USERNAME, value)
+        _webrtcTestTurnUsername.value = value
+    }
+
+    fun setWebRtcTestTurnPassword(value: String) {
+        settings.putString(KEY_WEBRTC_TEST_TURN_PASSWORD, value)
+        _webrtcTestTurnPassword.value = value
     }
 
     // 解析分享路径配置

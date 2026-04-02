@@ -38,12 +38,13 @@ import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.data.ConnectType
-import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.data.DeviceTransportType
+import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.webrtc.SignalingDevice
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
 import app.filemanager.service.webrtc.WebRtcTestConfig
+import app.filemanager.service.webrtc.buildWebRtcIceServers
 import app.filemanager.service.webrtc.generateRoomId
 import app.filemanager.service.webrtc.isValidRoomId
 import app.filemanager.ui.state.file.FileState
@@ -64,6 +65,10 @@ fun AppDrawerWebRtc() {
     val wssUrl by settingsState.webrtcTestWssUrl.collectAsState()
     val roomId by settingsState.webrtcTestRoomId.collectAsState()
     val localDeviceId by settingsState.webrtcTestLocalDeviceId.collectAsState()
+    val stunUrl by settingsState.webrtcTestStunUrl.collectAsState()
+    val turnUrl by settingsState.webrtcTestTurnUrl.collectAsState()
+    val turnUsername by settingsState.webrtcTestTurnUsername.collectAsState()
+    val turnPassword by settingsState.webrtcTestTurnPassword.collectAsState()
 
     val scope = rememberCoroutineScope()
 
@@ -98,6 +103,12 @@ fun AppDrawerWebRtc() {
                                         roomId = roomId,
                                         localDeviceId = localDeviceId,
                                         remoteDeviceId = "",
+                                        iceServers = buildWebRtcIceServers(
+                                            stunUrl = stunUrl,
+                                            turnUrl = turnUrl,
+                                            turnUsername = turnUsername,
+                                            turnPassword = turnPassword
+                                        ),
                                         unreliableMode = false
                                     )
                                 )

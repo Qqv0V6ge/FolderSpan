@@ -116,7 +116,7 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
     }
 }
 
-actual class WebRtcPeerConnection {
+actual class WebRtcPeerConnection actual constructor(iceServers: List<WebRtcIceServerConfig>) {
     private val iceCandidates = MutableSharedFlow<WebRtcIceCandidate>(extraBufferCapacity = 64)
     private val dataChannels = MutableSharedFlow<WebRtcDataChannel>(extraBufferCapacity = 64)
     private val connectionStates = MutableStateFlow(WebRtcPeerConnectionState.New)
@@ -126,6 +126,7 @@ actual class WebRtcPeerConnection {
 
     init {
         val config = RTCConfiguration()
+        config.iceServers.addAll(iceServers.map { it.toNativeIceServer() })
         peerConnection = factory.createPeerConnection(config, object : PeerConnectionObserver {
             override fun onIceCandidate(candidate: RTCIceCandidate) {
                 iceCandidates.tryEmit(
@@ -236,6 +237,18 @@ actual class WebRtcPeerConnection {
                     cont.resumeWithException(IllegalStateException(error))
                 }
             })
+        }
+    }
+}
+
+private fun WebRtcIceServerConfig.toNativeIceServer(): dev.onvoid.webrtc.RTCIceServer {
+    return dev.onvoid.webrtc.RTCIceServer().apply {
+        urls.addAll(this@toNativeIceServer.urls)
+        if (this@toNativeIceServer.username.isNotBlank()) {
+            username = this@toNativeIceServer.username
+        }
+        if (this@toNativeIceServer.password.isNotBlank()) {
+            password = this@toNativeIceServer.password
         }
     }
 }

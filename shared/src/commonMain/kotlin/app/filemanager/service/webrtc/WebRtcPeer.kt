@@ -46,7 +46,7 @@ interface WebRtcDataChannel {
     fun close()
 }
 
-expect class WebRtcPeerConnection() {
+expect class WebRtcPeerConnection(iceServers: List<WebRtcIceServerConfig>) {
     val onIceCandidate: Flow<WebRtcIceCandidate>
     val onDataChannel: Flow<WebRtcDataChannel>
     val onConnectionStateChange: Flow<WebRtcPeerConnectionState>

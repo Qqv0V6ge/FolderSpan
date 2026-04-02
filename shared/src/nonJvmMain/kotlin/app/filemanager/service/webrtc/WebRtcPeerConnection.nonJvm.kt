@@ -3,9 +3,11 @@ package app.filemanager.service.webrtc
 import com.shepeliev.webrtckmp.DataChannel
 import com.shepeliev.webrtckmp.DataChannelState
 import com.shepeliev.webrtckmp.IceCandidate
+import com.shepeliev.webrtckmp.IceServer
 import com.shepeliev.webrtckmp.OfferAnswerOptions
 import com.shepeliev.webrtckmp.PeerConnection
 import com.shepeliev.webrtckmp.PeerConnectionState
+import com.shepeliev.webrtckmp.RtcConfiguration
 import com.shepeliev.webrtckmp.SessionDescription
 import com.shepeliev.webrtckmp.SessionDescriptionType
 import com.shepeliev.webrtckmp.onConnectionStateChange
@@ -43,8 +45,13 @@ private class NonJvmDataChannel(private val channel: DataChannel) : WebRtcDataCh
     }
 }
 
-actual class WebRtcPeerConnection {
-    private val peerConnection = PeerConnection()
+actual class WebRtcPeerConnection actual constructor(iceServers: List<WebRtcIceServerConfig>) {
+    private val peerConnection: PeerConnection =
+        PeerConnection(
+            rtcConfiguration = RtcConfiguration(
+                iceServers = iceServers.map { it.toNativeIceServer() }
+            )
+        )
 
     actual val onIceCandidate: Flow<WebRtcIceCandidate> =
         peerConnection.onIceCandidate.map { candidate ->
@@ -101,6 +108,14 @@ actual class WebRtcPeerConnection {
     actual fun close() {
         peerConnection.close()
     }
+}
+
+private fun WebRtcIceServerConfig.toNativeIceServer(): IceServer {
+    return IceServer(
+        urls = urls,
+        username = username,
+        password = password
+    )
 }
 
 private fun SessionDescription.toWebRtcDescription(): WebRtcSessionDescription {

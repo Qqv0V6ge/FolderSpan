@@ -376,7 +376,8 @@ class MultiPeerWebRtcTestController(
 
         LogKit.i(
             "WebRTC room connect: wss=${config.wssUrl} room=${config.roomId} " +
-                "local=${config.localDeviceId} preferred=${config.remoteDeviceId} unreliable=${config.unreliableMode}"
+                "local=${config.localDeviceId} preferred=${config.remoteDeviceId} " +
+                "ice=${config.iceServers.flatMap { it.urls }} unreliable=${config.unreliableMode}"
         )
 
         _connectionStatus.value = WebRtcConnectionStatus.Connecting
@@ -1152,7 +1153,13 @@ class MultiPeerWebRtcTestController(
     private fun setupPeerConnection(session: PeerSession) {
         closeSessionPeerConnection(session)
         val config = currentConfig ?: return
-        val pc = WebRtcPeerConnection()
+        val pc = createPeerConnection(config.iceServers, session.remoteId).getOrElse { error ->
+            session.peerConnection = null
+            session.status = WebRtcConnectionStatus.Error
+            publishPeerSessionStates()
+            _lastError.value = "创建 PeerConnection 失败: ${error.message ?: "unknown"}"
+            return
+        }
         val generation = session.generation
         session.peerConnection = pc
         session.remoteTransportCapabilities = null
@@ -1213,6 +1220,33 @@ class MultiPeerWebRtcTestController(
                 }
             }
         }.launchIn(scope)
+    }
+
+    private fun createPeerConnection(
+        iceServers: List<WebRtcIceServerConfig>,
+        remoteId: String
+    ): Result<WebRtcPeerConnection> {
+        var lastError: Throwable? = null
+        buildWebRtcIceServerAttempts(iceServers).forEach { attempt ->
+            val result = runCatching { WebRtcPeerConnection(attempt.iceServers) }
+            if (result.isSuccess) {
+                if (attempt.label != "configured") {
+                    LogKit.w(
+                        "PeerConnection created with fallback: remote=$remoteId " +
+                            "attempt=${attempt.label} ice=${attempt.iceServers.toDebugSummary()}"
+                    )
+                }
+                return result
+            }
+            lastError = result.exceptionOrNull()
+            LogKit.w(
+                "PeerConnection create failed: remote=$remoteId " +
+                    "attempt=${attempt.label} ice=${attempt.iceServers.toDebugSummary()} " +
+                    "reason=${lastError?.message}",
+                lastError
+            )
+        }
+        return Result.failure(lastError ?: IllegalStateException("Creating PeerConnection failed"))
     }
 
     private fun startOfferIfNeeded(session: PeerSession) {

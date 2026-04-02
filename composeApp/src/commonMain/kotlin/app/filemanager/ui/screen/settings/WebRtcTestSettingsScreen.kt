@@ -38,6 +38,7 @@ import app.filemanager.extensions.formatFileSize
 import app.filemanager.service.webrtc.TransferDirection
 import app.filemanager.service.webrtc.TransferProgress
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
+import app.filemanager.service.webrtc.buildWebRtcIceServers
 import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
 import app.filemanager.service.webrtc.WebRtcTestConfig
 import app.filemanager.service.webrtc.generateRoomId
@@ -69,6 +70,10 @@ class WebRtcTestSettingsScreen : Screen {
         val roomId by settingsState.webrtcTestRoomId.collectAsState()
         val localId by settingsState.webrtcTestLocalDeviceId.collectAsState()
         val remoteId by settingsState.webrtcTestRemoteDeviceId.collectAsState()
+        val stunUrl by settingsState.webrtcTestStunUrl.collectAsState()
+        val turnUrl by settingsState.webrtcTestTurnUrl.collectAsState()
+        val turnUsername by settingsState.webrtcTestTurnUsername.collectAsState()
+        val turnPassword by settingsState.webrtcTestTurnPassword.collectAsState()
 
         val connectionStatus by deviceState.webRtcConnectionStatus.collectAsState()
         val transfers by deviceState.webRtcTransfers.collectAsState()
@@ -200,6 +205,63 @@ class WebRtcTestSettingsScreen : Screen {
                     )
                 }
 
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "ICE 配置",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedTextField(
+                        value = stunUrl,
+                        onValueChange = settingsState::setWebRtcTestStunUrl,
+                        label = { Text("STUN URL") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        singleLine = true
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedTextField(
+                        value = turnUrl,
+                        onValueChange = settingsState::setWebRtcTestTurnUrl,
+                        label = { Text("TURN URL") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        singleLine = true
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedTextField(
+                        value = turnUsername,
+                        onValueChange = settingsState::setWebRtcTestTurnUsername,
+                        label = { Text("TURN 用户名") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        singleLine = true
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    OutlinedTextField(
+                        value = turnPassword,
+                        onValueChange = settingsState::setWebRtcTestTurnPassword,
+                        label = { Text("TURN 密码") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        singleLine = true
+                    )
+                }
+
                 if (peerSessionStates.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
@@ -267,6 +329,12 @@ class WebRtcTestSettingsScreen : Screen {
                                             roomId = roomId,
                                             localDeviceId = localId,
                                             remoteDeviceId = remoteId,
+                                            iceServers = buildWebRtcIceServers(
+                                                stunUrl = stunUrl,
+                                                turnUrl = turnUrl,
+                                                turnUsername = turnUsername,
+                                                turnPassword = turnPassword
+                                            ),
                                             unreliableMode = unreliableMode
                                         )
                                     )

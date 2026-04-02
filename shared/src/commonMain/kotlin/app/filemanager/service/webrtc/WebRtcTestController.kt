@@ -45,6 +45,7 @@ data class WebRtcTestConfig(
     val roomId: String,
     val localDeviceId: String,
     val remoteDeviceId: String,
+    val iceServers: List<WebRtcIceServerConfig>,
     val unreliableMode: Boolean
 )
 
@@ -529,7 +530,8 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         }
         LogKit.i(
             "WebRTC connect: wss=${config.wssUrl} room=${config.roomId} " +
-                "local=${config.localDeviceId} remote=${config.remoteDeviceId} unreliable=${config.unreliableMode}"
+                "local=${config.localDeviceId} remote=${config.remoteDeviceId} " +
+                "ice=${config.iceServers.flatMap { it.urls }} unreliable=${config.unreliableMode}"
         )
 
         _connectionStatus.value = WebRtcConnectionStatus.Connecting
@@ -569,7 +571,11 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     }
 
     private fun setupPeerConnection(config: WebRtcTestConfig) {
-        val pc = WebRtcPeerConnection()
+        val pc = createPeerConnection(config.iceServers, peerLabel = config.remoteDeviceId).getOrElse { error ->
+            _lastError.value = "创建 PeerConnection 失败: ${error.message ?: "unknown"}"
+            _connectionStatus.value = WebRtcConnectionStatus.Error
+            return
+        }
         val generation = connectionGeneration
         peerConnection = pc
 
@@ -628,6 +634,33 @@ class WebRtcTestController(private val scope: CoroutineScope) {
                 WebRtcPeerConnectionState.Closed -> WebRtcConnectionStatus.Disconnected
             }
         }.launchIn(scope)
+    }
+
+    private fun createPeerConnection(
+        iceServers: List<WebRtcIceServerConfig>,
+        peerLabel: String
+    ): Result<WebRtcPeerConnection> {
+        var lastError: Throwable? = null
+        buildWebRtcIceServerAttempts(iceServers).forEach { attempt ->
+            val result = runCatching { WebRtcPeerConnection(attempt.iceServers) }
+            if (result.isSuccess) {
+                if (attempt.label != "configured") {
+                    LogKit.w(
+                        "PeerConnection created with fallback: peer=$peerLabel " +
+                            "attempt=${attempt.label} ice=${attempt.iceServers.toDebugSummary()}"
+                    )
+                }
+                return result
+            }
+            lastError = result.exceptionOrNull()
+            LogKit.w(
+                "PeerConnection create failed: peer=$peerLabel " +
+                    "attempt=${attempt.label} ice=${attempt.iceServers.toDebugSummary()} " +
+                    "reason=${lastError?.message}",
+                lastError
+            )
+        }
+        return Result.failure(lastError ?: IllegalStateException("Creating PeerConnection failed"))
     }
 
     private fun disconnectInternal(clearConfig: Boolean) {
