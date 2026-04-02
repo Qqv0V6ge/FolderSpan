@@ -602,6 +602,7 @@ class DeviceState : KoinComponent {
             }
         }
         syncConnectedWebRtcDevices(peerStates)
+        syncCurrentDeskAfterWebRtcStateChange(peerStates)
     }
 
     private fun mapWebRtcStatus(status: WebRtcConnectionStatus): ConnectType {
@@ -669,6 +670,36 @@ class DeviceState : KoinComponent {
                 devices[index] = device
             }
         }
+    }
+
+    private fun syncCurrentDeskAfterWebRtcStateChange(peerStates: List<WebRtcPeerSessionSummary>) {
+        val fileState = inject<FileState>().value
+        val currentDesk = fileState.deskType.value as? Device ?: return
+        if (!currentDesk.isWebRtcDesk()) return
+
+        val peerState = peerStates.firstOrNull { item -> item.peer.id == currentDesk.id }
+        val shouldFallback =
+            peerState == null ||
+                peerState.status == WebRtcConnectionStatus.Idle ||
+                peerState.status == WebRtcConnectionStatus.Disconnected ||
+                peerState.status == WebRtcConnectionStatus.Error
+        if (!shouldFallback) return
+
+        val replacement = devices.firstOrNull { item -> item.id == currentDesk.id && item !== currentDesk }
+        if (replacement != null) {
+            fileState.updateDesk(FileProtocol.Device, replacement)
+        } else {
+            fileState.updateDesk(FileProtocol.Local, Local())
+        }
+    }
+
+    private fun Device.isWebRtcDesk(): Boolean {
+        return host.isEmpty() &&
+            (
+                pathClient is WebRtcDevicePathClient ||
+                    bookmarkClient is WebRtcDeviceBookmarkClient ||
+                    fileClient is WebRtcDeviceFileClient
+                )
     }
 
     @OptIn(ExperimentalTime::class)
