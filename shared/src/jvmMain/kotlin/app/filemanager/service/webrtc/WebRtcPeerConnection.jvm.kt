@@ -49,7 +49,6 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
                 when (nativeStateOrClosed()) {
                     RTCDataChannelState.OPEN -> _onOpen.tryEmit(Unit)
                     RTCDataChannelState.CLOSED -> {
-                        markReleased()
                         _onClose.tryEmit(Unit)
                     }
                     else -> Unit
@@ -57,7 +56,6 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
             }
 
             override fun onMessage(buffer: RTCDataChannelBuffer) {
-                if (released) return
                 val data = buffer.data
                 val bytes = ByteArray(data.remaining())
                 data.get(bytes)

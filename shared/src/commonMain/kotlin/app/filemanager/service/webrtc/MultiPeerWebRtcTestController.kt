@@ -1972,11 +1972,20 @@ class MultiPeerWebRtcTestController(
             )
         )
         if (meta.size == 0L || receivedBytes >= meta.size) {
-            markTransferCompleted(state.progressId, receivedBytes)
-            closeInboundStreams(session, meta.id)
-            session.receiveMutex.withLock {
-                session.receiveTransfers.remove(meta.id)
-                session.receiveOrder.remove(meta.id)
+            if (state.incomingFileTarget != null) {
+                finalizeIncomingFileTransfer(
+                    session = session,
+                    state = state,
+                    success = true,
+                    closeStreams = true,
+                )
+            } else {
+                markTransferCompleted(state.progressId, receivedBytes)
+                closeInboundStreams(session, meta.id)
+                session.receiveMutex.withLock {
+                    session.receiveTransfers.remove(meta.id)
+                    session.receiveOrder.remove(meta.id)
+                }
             }
         }
     }
@@ -2235,15 +2244,29 @@ class MultiPeerWebRtcTestController(
 
     private suspend fun handleStreamClosed(session: PeerSession, label: String) {
         val info = parseStreamLabel(label) ?: return
-        session.receiveMutex.withLock {
+        val remainingStreams = session.receiveMutex.withLock {
             session.inboundStreamChannels[info.transferId]?.let { list ->
                 list.removeAll { it.label == label }
                 if (list.isEmpty()) {
                     session.inboundStreamChannels.remove(info.transferId)
+                    0
+                } else {
+                    list.size
                 }
-            }
+            } ?: 0
         }
+        if (remainingStreams > 0) return
         val state = session.receiveMutex.withLock { session.receiveTransfers[info.transferId] } ?: return
+        // Grace period: onClose can race with pending onMessage data still in the flow buffer.
+        // Yield and delay briefly so chunk handlers can finish processing before we declare failure.
+        repeat(3) {
+            yield()
+            delay(50L)
+            val done = state.mutex.withLock { state.receivedBytes >= state.totalBytes }
+            if (done) return
+        }
+        val stillTracked = session.receiveMutex.withLock { session.receiveTransfers.containsKey(info.transferId) }
+        if (!stillTracked) return
         val incomplete = state.mutex.withLock { state.receivedBytes < state.totalBytes }
         if (incomplete) {
             finalizeIncomingFileTransfer(

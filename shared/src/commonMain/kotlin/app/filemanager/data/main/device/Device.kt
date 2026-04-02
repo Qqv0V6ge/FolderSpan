@@ -413,11 +413,15 @@ data class Device(
                 }
             }
 
+            // For small files, skip stream-channel transfer and fall through to the RPC
+            // pipeline.  Creating / destroying dedicated SCTP streams for every small file
+            // in a folder copy causes delivery failures on some WebRTC stacks.
+            val webRtcStreamFileThreshold = 256L * 1024L
             val sourceWebRtcClient = sourceDevice?.resolveTransferFileClient() as? WebRtcDeviceFileClient
             val targetWebRtcClient = targetDevice?.resolveTransferFileClient() as? WebRtcDeviceFileClient
-            if (sourceWebRtcClient != null && targetDevice == null) {
+            if (sourceWebRtcClient != null && targetDevice == null && file.size >= webRtcStreamFileThreshold) {
                 val startMs = Clock.System.now().toEpochMilliseconds()
-                return sourceWebRtcClient.downloadRemoteFile(file, targetPath) { transferredBytes, totalBytes ->
+                return sourceWebRtcClient.downloadRemoteFile(file.withCopy(path = sourcePath), targetPath) { transferredBytes, totalBytes ->
                     val elapsed = maxOf(1L, Clock.System.now().toEpochMilliseconds() - startMs)
                     val speedBps = (transferredBytes * 1000.0) / elapsed
                     val remainingBytes = (totalBytes - transferredBytes).coerceAtLeast(0L)
@@ -436,7 +440,7 @@ data class Device(
                     )
                 }
             }
-            if (targetWebRtcClient != null && sourceDevice == null) {
+            if (targetWebRtcClient != null && sourceDevice == null && file.size >= webRtcStreamFileThreshold) {
                 val startMs = Clock.System.now().toEpochMilliseconds()
                 return targetWebRtcClient.uploadLocalFile(file.withCopy(path = sourcePath), targetPath) { transferredBytes, totalBytes ->
                     val elapsed = maxOf(1L, Clock.System.now().toEpochMilliseconds() - startMs)
