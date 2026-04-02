@@ -290,16 +290,31 @@ class FileState : KoinComponent {
                 // 如果切换到远程设备,获取并应用远程设备的主题
                 if (type is Device) {
                     try {
-                        val httpClient = type.host.values.firstOrNull()
                         val isDark = mainState.currentDarkTheme.value
-                        val themeResult = httpClient?.deviceRouteClient?.getDeviceTheme(isDark)
-                        themeResult?.onSuccess { response ->
-                            val colorScheme = response.colorScheme.toColorScheme()
-                            LogKit.i("获取到远程设备ColorScheme (isDark=$isDark) 并应用")
-                            mainState.setRemoteColorScheme(colorScheme)
-                        }?.onFailure { e ->
-                            LogKit.w("获取远程设备主题失败: ${e.message}")
+                        val themeResult = when {
+                            type.host.isNotEmpty() -> {
+                                type.host.values.firstOrNull()?.deviceRouteClient?.getDeviceTheme(isDark)
+                            }
+
+                            type.pathClient != null || type.bookmarkClient != null || type.fileClient != null -> {
+                                deviceState.getWebRtcDeviceTheme(type.id, isDark)
+                            }
+
+                            else -> null
+                        }
+
+                        if (themeResult == null) {
+                            LogKit.w("远程设备 ${type.id} 当前无可用主题通道")
                             mainState.setRemoteColorScheme(null)
+                        } else {
+                            themeResult.onSuccess { response ->
+                                val colorScheme = response.colorScheme.toColorScheme()
+                                LogKit.i("获取到远程设备ColorScheme (isDark=$isDark) 并应用")
+                                mainState.setRemoteColorScheme(colorScheme)
+                            }.onFailure { e ->
+                                LogKit.w("获取远程设备主题失败: ${e.message}")
+                                mainState.setRemoteColorScheme(null)
+                            }
                         }
                     } catch (e: Exception) {
                         LogKit.e("获取远程设备主题异常: ${e.message}", e)

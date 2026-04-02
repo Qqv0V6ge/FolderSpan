@@ -22,6 +22,8 @@ import app.filemanager.service.data.CreateDirectoryRequest
 import app.filemanager.service.data.DeleteBookmarkRequest
 import app.filemanager.service.data.DeleteRequest
 import app.filemanager.service.data.DeleteDirectoryRequest
+import app.filemanager.service.data.DeviceThemeRequest
+import app.filemanager.service.data.DeviceThemeResponse
 import app.filemanager.service.data.GetFileByPathAndNameRequest
 import app.filemanager.service.data.GetFileByPathRequest
 import app.filemanager.service.data.ListRequest
@@ -121,6 +123,7 @@ class MultiPeerWebRtcTestController(
     private val bookmarkService: DeviceBookmarkService? = null,
     private val fileService: DeviceFileService? = null,
     private val fileCopyService: DeviceFileCopyService? = null,
+    private val themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
 ) {
     @Serializable
     private data class FileMeta(
@@ -884,6 +887,20 @@ class MultiPeerWebRtcTestController(
             method = WebRtcDeviceRpcMethod.ControlCopy,
             requestPayload = ProtoBuf.encodeToByteArray(request),
         )
+    }
+
+    suspend fun getPeerTheme(remoteId: String, isDark: Boolean): Result<DeviceThemeResponse> {
+        return requestDeviceRpc(
+            remoteId = remoteId,
+            method = WebRtcDeviceRpcMethod.GetTheme,
+            requestPayload = ProtoBuf.encodeToByteArray(DeviceThemeRequest(isDark)),
+        ) { envelope ->
+            if (envelope.errorMessage.isNotBlank()) {
+                Result.failure(IllegalStateException(envelope.errorMessage))
+            } else {
+                Result.success(ProtoBuf.decodeFromByteArray<DeviceThemeResponse>(envelope.payload))
+            }
+        }
     }
 
     private fun disconnectInternal(clearConfig: Boolean, clearTransfers: Boolean) {
@@ -1767,6 +1784,17 @@ class MultiPeerWebRtcTestController(
                     val service = fileCopyService ?: return sendDeviceRpcError(session, envelope, "当前设备未启用复制 RPC")
                     val request = ProtoBuf.decodeFromByteArray<CopyPathControlRequest>(envelope.payload)
                     encodeBooleanDeviceRpcResponse(envelope, service.controlCopy(envelope.authToken, request))
+                }
+
+                WebRtcDeviceRpcMethod.GetTheme -> {
+                    val provider = themeProvider ?: return sendDeviceRpcError(session, envelope, "当前设备未启用主题 RPC")
+                    val request = ProtoBuf.decodeFromByteArray<DeviceThemeRequest>(envelope.payload)
+                    WebRtcDeviceRpcEnvelope(
+                        requestId = envelope.requestId,
+                        method = envelope.method,
+                        isResponse = true,
+                        payload = ProtoBuf.encodeToByteArray(provider(request.isDark))
+                    )
                 }
             }
         } catch (error: Throwable) {

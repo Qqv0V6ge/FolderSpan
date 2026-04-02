@@ -32,6 +32,7 @@ enum class WebRtcDeviceRpcMethod {
     AppendToFile,
     CopyPath,
     ControlCopy,
+    GetTheme,
 }
 
 @OptIn(ExperimentalSerializationApi::class)

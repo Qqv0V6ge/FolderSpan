@@ -18,6 +18,7 @@ import app.filemanager.getSocketDevice
 import app.filemanager.notification.*
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.Fail
+import app.filemanager.service.data.DeviceThemeResponse
 import app.filemanager.service.data.DeviceTransportType
 import app.filemanager.service.data.ShareRequestPollRequest
 import app.filemanager.service.data.ShareRequestPollResponse
@@ -45,6 +46,8 @@ import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.theme.getDefaultColorScheme
+import app.filemanager.ui.theme.toSerializable
 import app.filemanager.utils.*
 import app.filemanager.utils.serializer.SocketDeviceSerializer
 import io.ktor.client.*
@@ -70,6 +73,7 @@ class DeviceState : KoinComponent {
     private val deviceCertificateState by inject<DeviceCertificateState>()
     private val fileShareState = inject<FileShareState>()
     private val notificationState by inject<NotificationState>()
+    private val mainState by inject<MainState>()
     private val mainScope = MainScope()
     private val notificationConfig = NotificationFactoryConfig(
         showInBell = true,
@@ -92,6 +96,12 @@ class DeviceState : KoinComponent {
         bookmarkService = DeviceBookmarkService(deviceCertificateState),
         fileService = DeviceFileService(deviceCertificateState),
         fileCopyService = DeviceFileCopyService(deviceCertificateState),
+        themeProvider = { isDark ->
+            val colorScheme = mainState.currentColorSchemes.value?.let { schemes ->
+                if (isDark) schemes.dark else schemes.light
+            } ?: getDefaultColorScheme(isDark)
+            DeviceThemeResponse(colorScheme = colorScheme.toSerializable())
+        },
     )
 
     private val _isDeviceAdd: MutableStateFlow<Boolean> = MutableStateFlow(false)
@@ -332,6 +342,10 @@ class DeviceState : KoinComponent {
 
     fun sendWebRtcRandomData(sizeBytes: Long) {
         webRtcController.sendRandomData(sizeBytes)
+    }
+
+    suspend fun getWebRtcDeviceTheme(deviceId: String, isDark: Boolean): Result<DeviceThemeResponse> {
+        return webRtcController.getPeerTheme(deviceId, isDark)
     }
 
     fun hasPendingWebRtcConnectRequest(deviceId: String): Boolean {
