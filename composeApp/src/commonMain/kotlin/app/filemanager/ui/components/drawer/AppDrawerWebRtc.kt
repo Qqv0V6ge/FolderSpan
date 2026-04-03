@@ -44,7 +44,7 @@ import app.filemanager.service.webrtc.SignalingDevice
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.WebRtcPeerSessionDisplayStatus
 import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
-import app.filemanager.service.webrtc.WebRtcTestConfig
+import app.filemanager.service.webrtc.WebRtcConfig
 import app.filemanager.service.webrtc.buildWebRtcIceServers
 import app.filemanager.service.webrtc.generateRoomId
 import app.filemanager.service.webrtc.isValidRoomId
@@ -65,13 +65,13 @@ fun AppDrawerWebRtc() {
     val fileState = koinInject<FileState>()
 
     val isExpandWebRtc by drawerState.isExpandWebRtc.collectAsState()
-    val wssUrl by settingsState.webrtcTestWssUrl.collectAsState()
-    val roomId by settingsState.webrtcTestRoomId.collectAsState()
-    val localDeviceId by settingsState.webrtcTestLocalDeviceId.collectAsState()
-    val stunUrl by settingsState.webrtcTestStunUrl.collectAsState()
-    val turnUrl by settingsState.webrtcTestTurnUrl.collectAsState()
-    val turnUsername by settingsState.webrtcTestTurnUsername.collectAsState()
-    val turnPassword by settingsState.webrtcTestTurnPassword.collectAsState()
+    val wssUrl by settingsState.webrtcWssUrl.collectAsState()
+    val roomId by settingsState.webrtcRoomId.collectAsState()
+    val localDeviceId by settingsState.webrtcLocalDeviceId.collectAsState()
+    val stunUrl by settingsState.webrtcStunUrl.collectAsState()
+    val turnUrl by settingsState.webrtcTurnUrl.collectAsState()
+    val turnUsername by settingsState.webrtcTurnUsername.collectAsState()
+    val turnPassword by settingsState.webrtcTurnPassword.collectAsState()
 
     val scope = rememberCoroutineScope()
 
@@ -101,7 +101,7 @@ fun AppDrawerWebRtc() {
                                 deviceState.disconnectWebRtcRoom()
                             } else {
                                 deviceState.connectWebRtcRoom(
-                                    WebRtcTestConfig(
+                                    WebRtcConfig(
                                         wssUrl = wssUrl,
                                         roomId = roomId,
                                         localDeviceId = localDeviceId,
@@ -126,7 +126,7 @@ fun AppDrawerWebRtc() {
                         .clip(RoundedCornerShape(25.dp))
                         .alpha(if (roomBusy) 0.5f else 1f)
                         .clickable(enabled = !roomBusy) {
-                            settingsState.setWebRtcTestRoomId(generateRoomId())
+                            settingsState.setWebRtcRoomId(generateRoomId())
                         }
                 )
                 Spacer(Modifier.width(8.dp))
@@ -149,7 +149,7 @@ fun AppDrawerWebRtc() {
         ) {
             OutlinedTextField(
                 value = roomId,
-                onValueChange = settingsState::setWebRtcTestRoomId,
+                onValueChange = settingsState::setWebRtcRoomId,
                 label = { Text("Room ID") },
                 isError = roomId.isNotBlank() && !roomIdValid,
                 enabled = !roomBusy,

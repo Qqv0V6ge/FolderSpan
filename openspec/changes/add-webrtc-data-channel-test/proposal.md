@@ -14,5 +14,5 @@ The current WebRTC test flow is modeled around a single remote peer, which preve
 - Discard incoming file data immediately after updating progress (no persistence).
 
 ## Impact
-- Affected specs: `view-webrtc-test-settings`, `webrtc-data-channel-file-transfer` (new)
+- Affected specs: `view-webrtc-settings`, `webrtc-data-channel-file-transfer` (new)
 - Affected code: settings UI (`composeApp/.../settings`), shared settings/state, WebRTC controller/signaling flow, platform WebRTC clients, Gradle dependencies

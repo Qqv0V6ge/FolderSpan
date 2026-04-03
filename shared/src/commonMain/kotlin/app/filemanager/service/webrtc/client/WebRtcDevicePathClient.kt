@@ -8,7 +8,7 @@ import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.PathExistsRequest
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
-import app.filemanager.service.webrtc.MultiPeerWebRtcTestController
+import app.filemanager.service.webrtc.MultiPeerWebRtcController
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 
 class WebRtcDevicePathClient(
-    private val controller: MultiPeerWebRtcTestController,
+    private val controller: MultiPeerWebRtcController,
     private val remoteId: String,
 ) : DevicePathClient {
     override suspend fun getRootPaths(

@@ -6,10 +6,10 @@ import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.service.data.CreateBookmarkRequest
 import app.filemanager.service.data.DeleteBookmarkRequest
 import app.filemanager.service.data.UpdateBookmarkRequest
-import app.filemanager.service.webrtc.MultiPeerWebRtcTestController
+import app.filemanager.service.webrtc.MultiPeerWebRtcController
 
 class WebRtcDeviceBookmarkClient(
-    private val controller: MultiPeerWebRtcTestController,
+    private val controller: MultiPeerWebRtcController,
     private val remoteId: String,
 ) : DeviceBookmarkClient {
     override suspend fun getBookmarks(): Result<List<DrawerBookmark>> {

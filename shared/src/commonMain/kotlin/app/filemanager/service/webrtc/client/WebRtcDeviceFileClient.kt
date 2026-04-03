@@ -18,10 +18,10 @@ import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.data.RenameRequest
 import app.filemanager.service.data.WriteBytesRequest
 import app.filemanager.service.file.DeviceFileClient
-import app.filemanager.service.webrtc.MultiPeerWebRtcTestController
+import app.filemanager.service.webrtc.MultiPeerWebRtcController
 
 class WebRtcDeviceFileClient(
-    private val controller: MultiPeerWebRtcTestController,
+    private val controller: MultiPeerWebRtcController,
     private val remoteId: String,
 ) : DeviceFileClient {
     suspend fun uploadLocalFile(

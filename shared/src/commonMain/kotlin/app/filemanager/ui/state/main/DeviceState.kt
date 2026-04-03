@@ -33,12 +33,12 @@ import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
-import app.filemanager.service.webrtc.MultiPeerWebRtcTestController
+import app.filemanager.service.webrtc.MultiPeerWebRtcController
 import app.filemanager.service.webrtc.WebRtcConnectRequestEvent
 import app.filemanager.service.webrtc.SignalingDevice
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
-import app.filemanager.service.webrtc.WebRtcTestConfig
+import app.filemanager.service.webrtc.WebRtcConfig
 import app.filemanager.service.webrtc.client.WebRtcDeviceBookmarkClient
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.service.webrtc.client.WebRtcDevicePathClient
@@ -90,7 +90,7 @@ class DeviceState : KoinComponent {
             socketTimeoutMillis = 1000
         }
     }
-    private val webRtcController = MultiPeerWebRtcTestController(
+    private val webRtcController = MultiPeerWebRtcController(
         scope = mainScope,
         pathService = DevicePathService(deviceCertificateState),
         bookmarkService = DeviceBookmarkService(deviceCertificateState),
@@ -315,7 +315,7 @@ class DeviceState : KoinComponent {
         updateLoadingDevices(false)
     }
 
-    fun connectWebRtcRoom(config: WebRtcTestConfig) {
+    fun connectWebRtcRoom(config: WebRtcConfig) {
         webRtcController.connect(config)
     }
 

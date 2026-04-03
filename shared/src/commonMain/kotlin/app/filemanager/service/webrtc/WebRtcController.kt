@@ -40,7 +40,7 @@ import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-data class WebRtcTestConfig(
+data class WebRtcConfig(
     val wssUrl: String,
     val roomId: String,
     val localDeviceId: String,
@@ -205,7 +205,7 @@ internal class ReceivedByteRangeTracker {
     }
 }
 
-class WebRtcTestController(private val scope: CoroutineScope) {
+class WebRtcController(private val scope: CoroutineScope) {
     private val json = Json { ignoreUnknownKeys = true }
     private val receiveOrder = ArrayDeque<String>()
     private val receiveTransfers = mutableMapOf<String, ReceiveTransferState>()
@@ -289,7 +289,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
     private var signalingJob: Job? = null
     private var sendJob: Job? = null
     private var sendScope: CoroutineScope? = null
-    private var currentConfig: WebRtcTestConfig? = null
+    private var currentConfig: WebRtcConfig? = null
     private var isOfferer = false
     private var started = false
     private var activeRemoteId: String? = null
@@ -509,7 +509,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
 
     private val remoteTransportCapabilities = MutableStateFlow<TransportCapabilities?>(null)
 
-    fun connect(config: WebRtcTestConfig) {
+    fun connect(config: WebRtcConfig) {
         connectionGeneration += 1
         reconnectJob?.cancel()
         reconnectJob = null
@@ -570,7 +570,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         disconnectInternal(clearConfig = true)
     }
 
-    private fun setupPeerConnection(config: WebRtcTestConfig) {
+    private fun setupPeerConnection(config: WebRtcConfig) {
         val pc = createPeerConnection(config.iceServers, peerLabel = config.remoteDeviceId).getOrElse { error ->
             _lastError.value = "创建 PeerConnection 失败: ${error.message ?: "unknown"}"
             _connectionStatus.value = WebRtcConnectionStatus.Error
@@ -1230,7 +1230,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         return resolveImmediateTransferPlan().streamQueueCapacity
     }
 
-    private fun resolveStreamDeliveryMode(config: WebRtcTestConfig? = currentConfig): StreamDeliveryMode {
+    private fun resolveStreamDeliveryMode(config: WebRtcConfig? = currentConfig): StreamDeliveryMode {
         return if (config?.unreliableMode == true) {
             StreamDeliveryMode(
                 ordered = false,
@@ -2986,7 +2986,7 @@ class WebRtcTestController(private val scope: CoroutineScope) {
         return _availablePeers.value.firstOrNull { it.id == remoteId }?.type
     }
 
-    private fun resolveLocalDevice(config: WebRtcTestConfig): SignalingDevice {
+    private fun resolveLocalDevice(config: WebRtcConfig): SignalingDevice {
         val device = runCatching { getSocketDevice() }.getOrNull()
         return device?.toSignalingDevice(overriddenId = config.localDeviceId)
             ?: run {

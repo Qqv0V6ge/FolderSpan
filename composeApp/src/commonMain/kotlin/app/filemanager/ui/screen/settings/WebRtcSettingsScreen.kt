@@ -50,12 +50,12 @@ class WebRtcSettingsScreen : Screen {
         val settingsState = koinInject<SettingsState>()
         val deviceState = koinInject<DeviceState>()
 
-        val wssUrl by settingsState.webrtcTestWssUrl.collectAsState()
-        val roomId by settingsState.webrtcTestRoomId.collectAsState()
-        val stunUrl by settingsState.webrtcTestStunUrl.collectAsState()
-        val turnUrl by settingsState.webrtcTestTurnUrl.collectAsState()
-        val turnUsername by settingsState.webrtcTestTurnUsername.collectAsState()
-        val turnPassword by settingsState.webrtcTestTurnPassword.collectAsState()
+        val wssUrl by settingsState.webrtcWssUrl.collectAsState()
+        val roomId by settingsState.webrtcRoomId.collectAsState()
+        val stunUrl by settingsState.webrtcStunUrl.collectAsState()
+        val turnUrl by settingsState.webrtcTurnUrl.collectAsState()
+        val turnUsername by settingsState.webrtcTurnUsername.collectAsState()
+        val turnPassword by settingsState.webrtcTurnPassword.collectAsState()
 
         val connectionStatus by deviceState.webRtcConnectionStatus.collectAsState()
         val peerSessionStates by deviceState.webRtcPeerSessionStates.collectAsState()
@@ -91,7 +91,7 @@ class WebRtcSettingsScreen : Screen {
                     SettingsTextField(
                         label = "WebSocket 地址",
                         value = wssUrl,
-                        onValueChange = settingsState::setWebRtcTestWssUrl
+                        onValueChange = settingsState::setWebRtcWssUrl
                     )
                 }
 
@@ -99,7 +99,7 @@ class WebRtcSettingsScreen : Screen {
                     SettingsTextField(
                         label = "Room ID",
                         value = roomId,
-                        onValueChange = settingsState::setWebRtcTestRoomId,
+                        onValueChange = settingsState::setWebRtcRoomId,
                         isError = !roomIdValid
                     )
                 }
@@ -112,7 +112,7 @@ class WebRtcSettingsScreen : Screen {
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(
-                            onClick = { settingsState.setWebRtcTestRoomId(generateRoomId()) }
+                            onClick = { settingsState.setWebRtcRoomId(generateRoomId()) }
                         ) {
                             Text("生成 Room ID")
                         }
@@ -139,7 +139,7 @@ class WebRtcSettingsScreen : Screen {
                     SettingsTextField(
                         label = "STUN URL",
                         value = stunUrl,
-                        onValueChange = settingsState::setWebRtcTestStunUrl
+                        onValueChange = settingsState::setWebRtcStunUrl
                     )
                 }
 
@@ -147,7 +147,7 @@ class WebRtcSettingsScreen : Screen {
                     SettingsTextField(
                         label = "TURN URL",
                         value = turnUrl,
-                        onValueChange = settingsState::setWebRtcTestTurnUrl
+                        onValueChange = settingsState::setWebRtcTurnUrl
                     )
                 }
 
@@ -155,7 +155,7 @@ class WebRtcSettingsScreen : Screen {
                     SettingsTextField(
                         label = "TURN 用户名",
                         value = turnUsername,
-                        onValueChange = settingsState::setWebRtcTestTurnUsername
+                        onValueChange = settingsState::setWebRtcTurnUsername
                     )
                 }
 
@@ -163,7 +163,7 @@ class WebRtcSettingsScreen : Screen {
                     SettingsTextField(
                         label = "TURN 密码",
                         value = turnPassword,
-                        onValueChange = settingsState::setWebRtcTestTurnPassword,
+                        onValueChange = settingsState::setWebRtcTurnPassword,
                         isPassword = true
                     )
                 }

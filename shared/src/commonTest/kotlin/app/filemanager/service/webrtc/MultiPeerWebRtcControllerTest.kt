@@ -11,7 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class MultiPeerWebRtcTestControllerTest {
+class MultiPeerWebRtcControllerTest {
     @Test
     fun transferProgressIdIncludesPeerId() {
         assertEquals(

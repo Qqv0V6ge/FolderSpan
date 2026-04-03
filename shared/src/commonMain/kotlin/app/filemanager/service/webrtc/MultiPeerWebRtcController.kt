@@ -118,7 +118,7 @@ internal fun chooseTransferTargetPeerId(
 }
 
 @OptIn(ExperimentalSerializationApi::class)
-class MultiPeerWebRtcTestController(
+class MultiPeerWebRtcController(
     private val scope: CoroutineScope,
     private val pathService: DevicePathService? = null,
     private val bookmarkService: DeviceBookmarkService? = null,
@@ -298,7 +298,7 @@ class MultiPeerWebRtcTestController(
     private var signalingJob: Job? = null
     private var sendJob: Job? = null
     private var sendScope: CoroutineScope? = null
-    private var currentConfig: WebRtcTestConfig? = null
+    private var currentConfig: WebRtcConfig? = null
 
     private val _connectionStatus = MutableStateFlow(WebRtcConnectionStatus.Idle)
     val connectionStatus: StateFlow<WebRtcConnectionStatus> = _connectionStatus.asStateFlow()
@@ -359,7 +359,7 @@ class MultiPeerWebRtcTestController(
         }
     }
 
-    fun connect(config: WebRtcTestConfig) {
+    fun connect(config: WebRtcConfig) {
         disconnectInternal(clearConfig = true, clearTransfers = true)
         resetSendScope()
         currentConfig = config
@@ -3015,11 +3015,11 @@ class MultiPeerWebRtcTestController(
         val maxRetransmits: Int?
     )
 
-    private fun resolveControlChannelOptions(config: WebRtcTestConfig): ChannelOptions {
+    private fun resolveControlChannelOptions(config: WebRtcConfig): ChannelOptions {
         return ChannelOptions(ordered = true, maxRetransmits = null)
     }
 
-    private fun resolveStreamDeliveryMode(config: WebRtcTestConfig? = currentConfig): WebRtcStreamDeliveryMode {
+    private fun resolveStreamDeliveryMode(config: WebRtcConfig? = currentConfig): WebRtcStreamDeliveryMode {
         return if (config?.unreliableMode == true) {
             WebRtcStreamDeliveryMode(
                 ordered = false,
@@ -3914,7 +3914,7 @@ class MultiPeerWebRtcTestController(
         )
     }
 
-    private fun resolveLocalDevice(config: WebRtcTestConfig): SignalingDevice {
+    private fun resolveLocalDevice(config: WebRtcConfig): SignalingDevice {
         val device = runCatching { getSocketDevice() }.getOrNull()
         return device?.toSignalingDevice(overriddenId = config.localDeviceId)
             ?: run {

@@ -31,14 +31,14 @@ import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_PORT
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_LOCAL_DEVICE_ID
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_REMOTE_DEVICE_ID
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_ROOM_ID
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_STUN_URL
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_TURN_PASSWORD
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_TURN_URL
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_TURN_USERNAME
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TEST_WSS_URL
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_LOCAL_DEVICE_ID
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_REMOTE_DEVICE_ID
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_ROOM_ID
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_STUN_URL
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_PASSWORD
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_URL
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_USERNAME
+import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_WSS_URL
 import app.filemanager.service.webrtc.DEFAULT_WEBRTC_STUN_URL
 import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_PASSWORD
 import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_URL
@@ -52,7 +52,28 @@ import kotlinx.serialization.json.Json
  * 设置页状态：设备信息
  */
 class SettingsState(private val settings: Settings) {
+    private companion object {
+        const val LEGACY_WEBRTC_WSS_URL = "webrtc.test.wssUrl"
+        const val LEGACY_WEBRTC_ROOM_ID = "webrtc.test.roomId"
+        const val LEGACY_WEBRTC_LOCAL_DEVICE_ID = "webrtc.test.localDeviceId"
+        const val LEGACY_WEBRTC_REMOTE_DEVICE_ID = "webrtc.test.remoteDeviceId"
+        const val LEGACY_WEBRTC_STUN_URL = "webrtc.test.stunUrl"
+        const val LEGACY_WEBRTC_TURN_URL = "webrtc.test.turnUrl"
+        const val LEGACY_WEBRTC_TURN_USERNAME = "webrtc.test.turnUsername"
+        const val LEGACY_WEBRTC_TURN_PASSWORD = "webrtc.test.turnPassword"
+    }
+
     private val json = Json { ignoreUnknownKeys = true }
+
+    private fun readStringSetting(
+        key: String,
+        legacyKey: String,
+        defaultValue: String,
+    ): String {
+        return settings.getStringOrNull(key)
+            ?: settings.getStringOrNull(legacyKey)
+            ?: defaultValue
+    }
 
     private val _deviceName = MutableStateFlow(settings.getString(KEY_DEVICE_NAME, ""))
     val deviceName = _deviceName.asStateFlow()
@@ -174,41 +195,49 @@ class SettingsState(private val settings: Settings) {
     private val _cryptoIvSize = MutableStateFlow(settings.getInt(KEY_CRYPTO_IV_SIZE, 16))
     val cryptoIvSize = _cryptoIvSize.asStateFlow()
 
-    private val _webrtcTestWssUrl =
-        MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_WSS_URL, "ws://10.0.0.168:8443/ws"))
-    val webrtcTestWssUrl = _webrtcTestWssUrl.asStateFlow()
+    private val _webrtcWssUrl =
+        MutableStateFlow(readStringSetting(KEY_WEBRTC_WSS_URL, LEGACY_WEBRTC_WSS_URL, "ws://10.0.0.168:8443/ws"))
+    val webrtcWssUrl = _webrtcWssUrl.asStateFlow()
 
-    private val _webrtcTestRoomId = MutableStateFlow(
-        settings.getString(KEY_WEBRTC_TEST_ROOM_ID, "3gTeBGjLq8USYYOhcnXoagm0_vJ7pf5iuMmYS25e-RE")
+    private val _webrtcRoomId = MutableStateFlow(
+        readStringSetting(
+            KEY_WEBRTC_ROOM_ID,
+            LEGACY_WEBRTC_ROOM_ID,
+            "3gTeBGjLq8USYYOhcnXoagm0_vJ7pf5iuMmYS25e-RE"
+        )
     )
-    val webrtcTestRoomId = _webrtcTestRoomId.asStateFlow()
+    val webrtcRoomId = _webrtcRoomId.asStateFlow()
 
-    private val _webrtcTestLocalDeviceId = MutableStateFlow(
-        settings.getString(
-            KEY_WEBRTC_TEST_LOCAL_DEVICE_ID,
+    private val _webrtcLocalDeviceId = MutableStateFlow(
+        readStringSetting(
+            KEY_WEBRTC_LOCAL_DEVICE_ID,
+            LEGACY_WEBRTC_LOCAL_DEVICE_ID,
             settings.getString(KEY_DEVICE_ID, "")
         )
     )
-    val webrtcTestLocalDeviceId = _webrtcTestLocalDeviceId.asStateFlow()
+    val webrtcLocalDeviceId = _webrtcLocalDeviceId.asStateFlow()
 
-    private val _webrtcTestRemoteDeviceId = MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_REMOTE_DEVICE_ID, ""))
-    val webrtcTestRemoteDeviceId = _webrtcTestRemoteDeviceId.asStateFlow()
+    private val _webrtcRemoteDeviceId =
+        MutableStateFlow(readStringSetting(KEY_WEBRTC_REMOTE_DEVICE_ID, LEGACY_WEBRTC_REMOTE_DEVICE_ID, ""))
+    val webrtcRemoteDeviceId = _webrtcRemoteDeviceId.asStateFlow()
 
-    private val _webrtcTestStunUrl =
-        MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_STUN_URL, DEFAULT_WEBRTC_STUN_URL))
-    val webrtcTestStunUrl = _webrtcTestStunUrl.asStateFlow()
+    private val _webrtcStunUrl =
+        MutableStateFlow(readStringSetting(KEY_WEBRTC_STUN_URL, LEGACY_WEBRTC_STUN_URL, DEFAULT_WEBRTC_STUN_URL))
+    val webrtcStunUrl = _webrtcStunUrl.asStateFlow()
 
-    private val _webrtcTestTurnUrl =
-        MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_TURN_URL, DEFAULT_WEBRTC_TURN_URL))
-    val webrtcTestTurnUrl = _webrtcTestTurnUrl.asStateFlow()
+    private val _webrtcTurnUrl =
+        MutableStateFlow(readStringSetting(KEY_WEBRTC_TURN_URL, LEGACY_WEBRTC_TURN_URL, DEFAULT_WEBRTC_TURN_URL))
+    val webrtcTurnUrl = _webrtcTurnUrl.asStateFlow()
 
-    private val _webrtcTestTurnUsername =
-        MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_TURN_USERNAME, DEFAULT_WEBRTC_TURN_USERNAME))
-    val webrtcTestTurnUsername = _webrtcTestTurnUsername.asStateFlow()
+    private val _webrtcTurnUsername = MutableStateFlow(
+        readStringSetting(KEY_WEBRTC_TURN_USERNAME, LEGACY_WEBRTC_TURN_USERNAME, DEFAULT_WEBRTC_TURN_USERNAME)
+    )
+    val webrtcTurnUsername = _webrtcTurnUsername.asStateFlow()
 
-    private val _webrtcTestTurnPassword =
-        MutableStateFlow(settings.getString(KEY_WEBRTC_TEST_TURN_PASSWORD, DEFAULT_WEBRTC_TURN_PASSWORD))
-    val webrtcTestTurnPassword = _webrtcTestTurnPassword.asStateFlow()
+    private val _webrtcTurnPassword = MutableStateFlow(
+        readStringSetting(KEY_WEBRTC_TURN_PASSWORD, LEGACY_WEBRTC_TURN_PASSWORD, DEFAULT_WEBRTC_TURN_PASSWORD)
+    )
+    val webrtcTurnPassword = _webrtcTurnPassword.asStateFlow()
 
     // 保存设备名称
     fun setDeviceName(value: String) {
@@ -396,44 +425,44 @@ class SettingsState(private val settings: Settings) {
         _cryptoIvSize.value = ivSize
     }
 
-    fun setWebRtcTestWssUrl(value: String) {
-        settings.putString(KEY_WEBRTC_TEST_WSS_URL, value)
-        _webrtcTestWssUrl.value = value
+    fun setWebRtcWssUrl(value: String) {
+        settings.putString(KEY_WEBRTC_WSS_URL, value)
+        _webrtcWssUrl.value = value
     }
 
-    fun setWebRtcTestRoomId(value: String) {
-        settings.putString(KEY_WEBRTC_TEST_ROOM_ID, value)
-        _webrtcTestRoomId.value = value
+    fun setWebRtcRoomId(value: String) {
+        settings.putString(KEY_WEBRTC_ROOM_ID, value)
+        _webrtcRoomId.value = value
     }
 
-    fun setWebRtcTestLocalDeviceId(value: String) {
-        settings.putString(KEY_WEBRTC_TEST_LOCAL_DEVICE_ID, value)
-        _webrtcTestLocalDeviceId.value = value
+    fun setWebRtcLocalDeviceId(value: String) {
+        settings.putString(KEY_WEBRTC_LOCAL_DEVICE_ID, value)
+        _webrtcLocalDeviceId.value = value
     }
 
-    fun setWebRtcTestRemoteDeviceId(value: String) {
-        settings.putString(KEY_WEBRTC_TEST_REMOTE_DEVICE_ID, value)
-        _webrtcTestRemoteDeviceId.value = value
+    fun setWebRtcRemoteDeviceId(value: String) {
+        settings.putString(KEY_WEBRTC_REMOTE_DEVICE_ID, value)
+        _webrtcRemoteDeviceId.value = value
     }
 
-    fun setWebRtcTestStunUrl(value: String) {
-        settings.putString(KEY_WEBRTC_TEST_STUN_URL, value)
-        _webrtcTestStunUrl.value = value
+    fun setWebRtcStunUrl(value: String) {
+        settings.putString(KEY_WEBRTC_STUN_URL, value)
+        _webrtcStunUrl.value = value
     }
 
-    fun setWebRtcTestTurnUrl(value: String) {
-        settings.putString(KEY_WEBRTC_TEST_TURN_URL, value)
-        _webrtcTestTurnUrl.value = value
+    fun setWebRtcTurnUrl(value: String) {
+        settings.putString(KEY_WEBRTC_TURN_URL, value)
+        _webrtcTurnUrl.value = value
     }
 
-    fun setWebRtcTestTurnUsername(value: String) {
-        settings.putString(KEY_WEBRTC_TEST_TURN_USERNAME, value)
-        _webrtcTestTurnUsername.value = value
+    fun setWebRtcTurnUsername(value: String) {
+        settings.putString(KEY_WEBRTC_TURN_USERNAME, value)
+        _webrtcTurnUsername.value = value
     }
 
-    fun setWebRtcTestTurnPassword(value: String) {
-        settings.putString(KEY_WEBRTC_TEST_TURN_PASSWORD, value)
-        _webrtcTestTurnPassword.value = value
+    fun setWebRtcTurnPassword(value: String) {
+        settings.putString(KEY_WEBRTC_TURN_PASSWORD, value)
+        _webrtcTurnPassword.value = value
     }
 
     // 解析分享路径配置
