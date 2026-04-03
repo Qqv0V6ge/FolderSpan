@@ -37,7 +37,7 @@ libres = "1.2.4"
 voyager = "1.1.0-beta03"
 
 # 网络 (Ktor)
-ktor = "3.4.1"
+ktor = "3.4.2"
 
 # 依赖注入 (Koin)
 koin = "4.2.0"
@@ -48,7 +48,7 @@ sqldelight = "2.3.2"
 
 # 加密 / 安全
 jasypt = "1.9.3"
-tink = "1.20.0"
+tink = "1.21.0"
 bcprov = "1.83"
 
 # 远程协议
