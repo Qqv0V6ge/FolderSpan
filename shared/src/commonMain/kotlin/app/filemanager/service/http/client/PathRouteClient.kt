@@ -15,6 +15,7 @@ import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
 import app.filemanager.ui.state.main.buildCopyRetryEntry
 import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
+import app.filemanager.ui.state.main.putCreatingFolderProgress
 import app.filemanager.ui.state.main.resolveTaskFailureMessage
 import app.filemanager.ui.state.main.toTaskFailureMessage
 import app.filemanager.utils.*
@@ -345,7 +346,7 @@ class PathRouteClient(
                 val fileService: FileRouteClient = socketDevice.httpClient!!.fileRouteClient
 
                 taskState.putValue(task, "progressMax", "1")
-                taskState.putResult(task, "", "正在创建文件夹中...")
+                taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
                 val result = fileService.createFolders(
                     listOf(destFileSimpleInfo.path)
                 )
@@ -387,7 +388,7 @@ class PathRouteClient(
             }
 
             taskState.putValue(task, "progressMax", "1")
-            taskState.putResult(task, "", "正在创建文件夹中...")
+            taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
             val result = FileUtils.createFolder(destFileSimpleInfo.path)
             taskState.putValue(task, "progressCur", "1")
             return result.fold(
@@ -422,7 +423,7 @@ class PathRouteClient(
             if (srcFileSimpleInfo.size == 0L) {
                 ensureActive()
                 if (srcFileSimpleInfo.isDirectory) {
-                    taskState.putResult(task, "", "正在创建文件夹中...")
+                    taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
                 }
                 val result = if (srcFileSimpleInfo.isDirectory)
                     FileUtils.createFolder(destFileSimpleInfo.path)
@@ -521,7 +522,7 @@ class PathRouteClient(
             ensureActive()
             if (destFileSimpleInfo.protocol == FileProtocol.Local) {
                 ensureActive()
-                taskState.putResult(task, "", "正在创建文件夹中...")
+                taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
                 val createFolder = FileUtils.createFolder(destFileSimpleInfo.path)
                 taskState.putValue(task, "progressCur", "1")
                 if (createFolder.isFailure) {
@@ -540,7 +541,7 @@ class PathRouteClient(
 
             if (destFileSimpleInfo.protocol == FileProtocol.Device) {
                 ensureActive()
-                taskState.putResult(task, "", "正在创建文件夹中...")
+                taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
                 var fileService: FileRouteClient = manager.fileRouteClient
                 if (srcFileSimpleInfo.protocol == FileProtocol.Device) {
                     ensureActive()
@@ -594,11 +595,6 @@ class PathRouteClient(
             .forEach { (isDir, fileSimpleInfos) ->
                 ensureActive()
                 if (isDir) {
-                    taskState.putResult(
-                        task,
-                        "",
-                        "正在创建文件夹中...",
-                    )
                     var fileService: FileRouteClient = manager.fileRouteClient
                     if (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Device) {
                         val socketDevice =
@@ -623,6 +619,7 @@ class PathRouteClient(
                         if (destFileSimpleInfo.protocol == FileProtocol.Local) {
                             paths.forEach { path ->
                                 ensureActive()
+                                taskState.putCreatingFolderProgress(task, path)
                                 FileUtils.createFolder(path)
                                     .onSuccess { success ->
                                         if (success) {
@@ -641,6 +638,9 @@ class PathRouteClient(
                         }
 
                         if (destFileSimpleInfo.protocol == FileProtocol.Device) {
+                            paths.forEach { path ->
+                                taskState.putCreatingFolderProgress(task, path)
+                            }
                             val result = fileService.createFolders(paths)
                             if (result.isSuccess) {
                                 result.getOrDefault(listOf()).forEachIndexed { index, item ->
@@ -718,6 +718,7 @@ class PathRouteClient(
                 }
             }
 
+        taskState.removeResult(task, "")
         if (failureCount > 0) {
             val summary = buildBatchTaskFailureMessage(
                 operation = "复制",

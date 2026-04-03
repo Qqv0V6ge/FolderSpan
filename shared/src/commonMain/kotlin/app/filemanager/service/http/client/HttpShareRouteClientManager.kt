@@ -742,10 +742,12 @@ class HttpShareRouteClientManager : KoinComponent {
             if (srcFileSimpleInfo.size == 0L) {
                 taskState.putValue(task, "progressMax", "1")
                 ensureActive()
+                taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
                 val result = FileUtils.createFolder(destFileSimpleInfo.path)
                 taskState.putValue(task, "progressCur", "1")
                 result.onSuccess { created ->
                     if (created) {
+                        taskState.removeResult(task, "")
                         markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                     } else {
                         markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, "创建失败", "创建失败")
@@ -827,6 +829,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
             }
 
+            taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
             val rootResult = FileUtils.createFolder(destFileSimpleInfo.path)
             if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
                 val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
@@ -842,7 +845,6 @@ class HttpShareRouteClientManager : KoinComponent {
 
             grouped[true]?.let { dirInfos ->
                 ensureActive()
-                taskState.putResult(task, "", "正在创建文件夹中...")
                 for (destPath in dirInfos.map { item ->
                     ensureActive()
                     val path = srcFileSimpleInfo.path.replaceFirst(
@@ -852,6 +854,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     path
                 }) {
                     ensureActive()
+                    taskState.putCreatingFolderProgress(task, destPath)
                     val result = FileUtils.createFolder(destPath)
                     result.fold(
                         onSuccess = { created ->
@@ -969,6 +972,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
             }
 
+            taskState.removeResult(task, "")
             val historySuccess = failureCount == 0 && successCount == totalCount
             if (historySuccess) {
                 taskState.removeResult(task, destFileSimpleInfo.path)

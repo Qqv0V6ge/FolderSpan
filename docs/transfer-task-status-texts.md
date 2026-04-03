@@ -6,6 +6,7 @@
 - 当前文档已覆盖 `Local / Device / Share / Network` 相关任务链路里“主要的静态提示文本”和“进度模板”。
 - 但它仍不是“所有最终展示字符串的绝对全集”，因为部分失败文案来自异常透传、远端返回消息或动态拼接文本。
 - 如果后续要做完全穷举，应再补一份“动态错误来源表”（异常文案、HTTP 响应透传、远端进度消息）。
+- 目录创建阶段现已优先把目标目录路径直接写入提示文本，便于从任务列表/详情里判断当前正在创建哪个文件夹。
 
 ## 展示原则
 - 任务详情主要使用 `Task.result` 展示当前阶段文案，使用 `Task.values["path"]` 展示当前面向用户的目标路径。
@@ -28,7 +29,8 @@
 
 ### 目录扫描/准备阶段
 - `正在获取需要复制的数据`
-- `正在创建文件夹中...`
+- `正在创建文件夹：{path}`
+- 当目标路径暂时不可用时，才回退为 `正在创建文件夹中...`
 
 ### 删除准备阶段
 - `正在获取需要删除的数据`
@@ -136,7 +138,7 @@
 
 #### 创建文件夹
 - 目录复制时通常显示：
-  - `正在创建文件夹中...`
+  - `正在创建文件夹：{path}`
 
 #### 传输文件
 - `Local -> Local`
@@ -162,7 +164,8 @@
   - `正在设备内复制`
 
 #### 创建文件夹
-- 设备目录复制若需要目标端预创建目录，会复用已有目录创建逻辑；当前用户侧不一定总是单独看到固定的“正在创建文件夹中...”。
+- 设备目录复制若需要目标端预创建目录，当前会沿用统一的动态路径提示：
+  - `正在创建文件夹：{path}`
 
 #### 传输文件
 - `Device -> Local`
@@ -191,7 +194,7 @@
 
 #### 创建文件夹
 - 目录级 Share 复制通常显示：
-  - `正在创建文件夹中...`
+  - `正在创建文件夹：{path}`
 
 #### 传输文件
 - 文件下载阶段：
@@ -218,7 +221,8 @@
 
 #### 创建文件夹
 - 目录级网络复制通常会先创建目标目录，相关文案/错误包括：
-  - `正在创建文件夹中...`
+  - `正在创建文件夹：{path}`
+  - 路径缺失时回退：`正在创建文件夹中...`
   - `创建目标文件夹失败`
   - `文件夹创建失败`
 
@@ -248,6 +252,7 @@
 ## 当前主要来源代码
 - `shared/src/commonMain/kotlin/app/filemanager/data/file/FileInfo.kt`
 - `shared/src/commonMain/kotlin/app/filemanager/ui/state/file/FileState.kt`
+- `shared/src/commonMain/kotlin/app/filemanager/ui/state/main/TaskProgressSupport.kt`
 - `shared/src/commonMain/kotlin/app/filemanager/service/http/client/PathRouteClient.kt`
 - `shared/src/commonMain/kotlin/app/filemanager/data/main/network/Network.kt`
 - `shared/src/commonMain/kotlin/app/filemanager/service/http/client/HttpShareRouteClientManager.kt`

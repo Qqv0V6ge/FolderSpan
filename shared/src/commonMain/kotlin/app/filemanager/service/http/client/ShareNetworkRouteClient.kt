@@ -9,6 +9,7 @@ import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
 import app.filemanager.ui.state.main.buildCopyRetryEntry
 import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
+import app.filemanager.ui.state.main.putCreatingFolderProgress
 import app.filemanager.ui.state.main.toTaskFailureMessage
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
@@ -415,11 +416,11 @@ class ShareNetworkRouteClient(
                         }
 
                         if (dirEntries.isNotEmpty()) {
-                            taskState.putResult(task, "", "正在创建文件夹中...")
                             for (chunk in dirEntries.chunked(30)) {
                                 for (entry in chunk) {
                                     ensureRunning()
                                     val destPath = buildDestPath(destFileSimpleInfo.path, entry.relativePath)
+                                    taskState.putCreatingFolderProgress(task, destPath)
                                     val result = FileUtils.createFolder(destPath)
                                     result.fold(
                                         onSuccess = { created ->

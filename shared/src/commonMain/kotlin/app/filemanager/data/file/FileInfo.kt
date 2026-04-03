@@ -9,9 +9,11 @@ import app.filemanager.service.data.CopyPathProgress
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
+import app.filemanager.ui.state.main.buildCreatingFolderMessage
+import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
 import app.filemanager.ui.state.main.buildCopyRetryEntry
 import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
-import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
+import app.filemanager.ui.state.main.putCreatingFolderProgress
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.withFileIoWakeLockSuspend
@@ -286,7 +288,7 @@ data class FileSimpleInfo(
             var completedBytes = 0L
 
             ensureRunning()
-            emitProgress(0, totalUnits, destPath, "正在创建文件夹中...")
+            emitProgress(0, totalUnits, destPath, buildCreatingFolderMessage(destPath))
             val rootFolder = FileUtils.createFolder(destPath)
             if (rootFolder.isFailure) {
                 return Result.failure(rootFolder.exceptionOrNull() ?: Exception("创建文件夹失败"))
@@ -300,7 +302,7 @@ data class FileSimpleInfo(
                 completedUnits,
                 totalUnits,
                 destPath,
-                progressTracker.build(completedUnits, totalUnits, "正在创建文件夹中...")
+                progressTracker.build(completedUnits, totalUnits, buildCreatingFolderMessage(destPath))
             )
 
             val grouped = entries.sortedWith(
@@ -328,7 +330,7 @@ data class FileSimpleInfo(
                             completedUnits,
                             totalUnits,
                             path,
-                            progressTracker.build(completedUnits, totalUnits, "正在创建文件夹中...")
+                            progressTracker.build(completedUnits, totalUnits, buildCreatingFolderMessage(path))
                         )
                     }
                 } else {
@@ -581,6 +583,7 @@ data class FileSimpleInfo(
         taskState.putValue(task, "progressMax", list.size.toString())
         taskState.removeResult(task, "")
 
+        taskState.putCreatingFolderProgress(task, destPath)
         val rootFolder = FileUtils.createFolder(destPath)
         if (rootFolder.isFailure) {
             taskState.putValue(task, "progressCur", 1.toString())
@@ -611,10 +614,10 @@ data class FileSimpleInfo(
             for ((isDir, fileSimpleInfos) in grouped) {
                 ensureRunning()
                 if (isDir) {
-                    taskState.putResult(task, "", "正在创建文件夹中...")
                     for (paths in fileSimpleInfos.map { item -> item.path.replaceFirst(path, destPath) }.chunked(30)) {
                         ensureRunning()
                         paths.forEach { item ->
+                            taskState.putCreatingFolderProgress(task, item)
                             val result = FileUtils.createFolder(item)
                             if (result.isSuccess && result.getOrDefault(false)) {
                                 successCount++
@@ -694,6 +697,7 @@ data class FileSimpleInfo(
                     }
                 }
             }
+            taskState.removeResult(task, "")
             if (failureCount > 0) {
                 val summary = buildBatchTaskFailureMessage(
                     operation = "复制",

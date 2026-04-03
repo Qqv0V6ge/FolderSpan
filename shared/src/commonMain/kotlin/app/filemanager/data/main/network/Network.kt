@@ -19,6 +19,7 @@ import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
 import app.filemanager.ui.state.main.buildCopyRetryEntry
 import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
+import app.filemanager.ui.state.main.putCreatingFolderProgress
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.withFileIoWakeLockSuspend
@@ -330,7 +331,7 @@ open class Network(
                             )
                             return Result.failure(Exception(sourceTraverseError))
                         }
-                        taskState.putResult(task, "", "正在创建文件夹中...")
+                        taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
                         val rootCreateResult = client.createFolder(destFileSimpleInfo.path)
                         if (rootCreateResult.isFailure || !rootCreateResult.getOrDefault(false)) {
                             taskState.removeResult(task, "")
@@ -396,7 +397,7 @@ open class Network(
                             val relative = entry.path.removePrefix(srcRoot)
                             if (relative.isBlank()) continue
                             val remotePath = buildRemotePath(entry)
-                            updateTaskPath(task, remotePath)
+                            taskState.putCreatingFolderProgress(task, remotePath)
                             val result = client.createFolder(remotePath)
                             if (result.isSuccess && result.getOrDefault(false)) {
                                 markCopySuccess(
@@ -474,6 +475,7 @@ open class Network(
                             updateTaskProgress(task, processed, entries.size)
                             ensureRunning()
                         }
+                        taskState.removeResult(task, "")
                         if (failureCount > 0) {
                             val summary = buildBatchTaskFailureMessage(
                                 operation = "上传",
@@ -586,7 +588,7 @@ open class Network(
                             )
                             return Result.failure(Exception(sourceTraverseError))
                         }
-                        taskState.putResult(task, "", "正在创建文件夹中...")
+                        taskState.putCreatingFolderProgress(task, destRoot)
                         val rootFolder = FileUtils.createFolder(destRoot)
                         if (rootFolder.isFailure || !rootFolder.getOrDefault(false)) {
                             taskState.removeResult(task, "")
@@ -646,6 +648,7 @@ open class Network(
                             }
                             updateTaskPath(task, localPath)
                             if (entry.isDirectory) {
+                                taskState.putCreatingFolderProgress(task, localPath)
                                 val createFolder = FileUtils.createFolder(localPath)
                                 if (createFolder.isFailure || !createFolder.getOrDefault(false)) {
                                     recordFailure(

@@ -26,10 +26,11 @@ import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
-import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
 import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
+import app.filemanager.ui.state.main.putCreatingFolderProgress
 import app.filemanager.ui.state.main.resolveTaskFailureMessage
 import app.filemanager.ui.state.main.toTaskFailureMessage
 import app.filemanager.extensions.formatDuration
@@ -585,11 +586,15 @@ data class Device(
 
             if (srcFileSimpleInfo.size == 0L) {
                 ensureRunning()
-                taskState.putResult(task, "", "正在创建文件夹中...")
-                return createRootDirectoryIfNeeded()
+                taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
+                return createRootDirectoryIfNeeded().also { result ->
+                    if (result.isSuccess && result.getOrDefault(false)) {
+                        taskState.removeResult(task, "")
+                    }
+                }
             }
 
-            taskState.putResult(task, "", "正在创建文件夹中...")
+            taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
             val rootCreate = createRootDirectoryIfNeeded()
             if (rootCreate.isFailure || !rootCreate.getOrDefault(false)) {
                 return rootCreate
@@ -627,7 +632,7 @@ data class Device(
                 val targetPath = destFileSimpleInfo.path + entry.path
                 val sourcePath = srcFileSimpleInfo.path + entry.path
                 val result = if (entry.isDirectory) {
-                    taskState.putResult(task, "", "正在创建文件夹中...")
+                    taskState.putCreatingFolderProgress(task, targetPath)
                     when {
                         targetDevice != null -> createRemoteDirectory(targetPath, targetDevice.resolveTransferFileClient())
                         else -> FileUtils.createFolder(targetPath)
@@ -661,6 +666,7 @@ data class Device(
                 }
                 taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
             }
+            taskState.removeResult(task, "")
 
             if (failureCount > 0) {
                 val summary = buildBatchTaskFailureMessage(
