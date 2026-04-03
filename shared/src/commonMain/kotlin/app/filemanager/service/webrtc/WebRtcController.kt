@@ -277,6 +277,18 @@ class WebRtcController(private val scope: CoroutineScope) {
         streamQueueCapacity = 12,
         tuning = desktopTurboTuning
     )
+    private val relayTuning = ChannelTuning(
+        chunkSize = 64 * 1024L,
+        bufferedAmountLimit = 1 * 1024 * 1024L,
+        totalBufferedAmountLimit = 4 * 1024 * 1024L,
+        bufferedAmountDelayMs = 5L
+    )
+    private val relayDataChannelProfile = DataChannelProfile(
+        label = "relay",
+        streamCount = 3,
+        streamQueueCapacity = 3,
+        tuning = relayTuning
+    )
     private val maxDataChannelFrameBytes = 256 * 1024
     private val stripedWindowRefreshIntervalMs = 4L
     private val stripedWindowRefreshReservationThreshold = 8
@@ -298,6 +310,8 @@ class WebRtcController(private val scope: CoroutineScope) {
     private var reconnectJob: Job? = null
     private var keepAliveJob: Job? = null
     private var manualDisconnect: Boolean = false
+    private val remoteIceCandidates = mutableListOf<WebRtcIceCandidate>()
+    private var isRelayConnection: Boolean = false
 
     private data class ChannelTuning(
         val chunkSize: Long,
@@ -690,6 +704,8 @@ class WebRtcController(private val scope: CoroutineScope) {
         pendingReceiveBytes.clear()
         pendingStripedRanges.clear()
         remoteTransportCapabilities.value = null
+        remoteIceCandidates.clear()
+        isRelayConnection = false
         latestTransfers.clear()
         loggedTransferProgress.clear()
         loggedTransferTimeMs.clear()
@@ -907,7 +923,10 @@ class WebRtcController(private val scope: CoroutineScope) {
                 }
             }
             if (sentBytes >= file.size) {
-                awaitStreamChannelsDrainedOrThrow(transferId, openChannels, tuning)
+                awaitStreamChannelsDrainedOrThrow(
+                    transferId, openChannels, tuning,
+                    averageSpeedBytesPerSec = tracker.snapshot().averageBytesPerSec
+                )
                 markTransferCompleted(transferId, sentBytes)
             }
         } catch (e: Throwable) {
@@ -1029,7 +1048,10 @@ class WebRtcController(private val scope: CoroutineScope) {
                 }
             }
             if (sentBytes >= sizeBytes) {
-                awaitStreamChannelsDrainedOrThrow(transferId, openChannels, tuning)
+                awaitStreamChannelsDrainedOrThrow(
+                    transferId, openChannels, tuning,
+                    averageSpeedBytesPerSec = tracker.snapshot().averageBytesPerSec
+                )
                 markTransferCompleted(transferId, sentBytes)
             }
         } catch (e: Throwable) {
@@ -1318,10 +1340,22 @@ class WebRtcController(private val scope: CoroutineScope) {
         transferId: String,
         channels: List<WebRtcDataChannel>,
         tuning: ChannelTuning,
-        timeoutMs: Long = 15000L
+        timeoutMs: Long = 15_000L,
+        averageSpeedBytesPerSec: Long = 0L
     ): Boolean {
         val pollDelayMs = tuning.bufferedAmountDelayMs.coerceAtLeast(5L)
-        val deadline = nowMs() + timeoutMs
+        val totalBufferedInitial = sumBufferedAmount(channels)
+        val dynamicTimeoutMs = if (averageSpeedBytesPerSec > 0 && totalBufferedInitial > 0) {
+            val estimatedDrainSec = totalBufferedInitial.toDouble() / averageSpeedBytesPerSec
+            (estimatedDrainSec * 3.0 * 1000).toLong().coerceIn(15_000L, 120_000L)
+        } else {
+            timeoutMs
+        }
+        LogKit.i(
+            "Drain wait: transferId=$transferId buffered=$totalBufferedInitial " +
+                "speed=$averageSpeedBytesPerSec timeout=$dynamicTimeoutMs isRelay=$isRelayConnection"
+        )
+        val deadline = nowMs() + dynamicTimeoutMs
         while (true) {
             val totalBuffered = sumBufferedAmount(channels)
             if (totalBuffered <= 0L) {
@@ -1334,7 +1368,7 @@ class WebRtcController(private val scope: CoroutineScope) {
                 }
                 LogKit.w(
                     "Stream channels drain timeout: transferId=$transferId buffered=$totalBuffered " +
-                        "channels=$channelStates"
+                        "timeout=$dynamicTimeoutMs channels=$channelStates"
                 )
                 return false
             }
@@ -1346,9 +1380,10 @@ class WebRtcController(private val scope: CoroutineScope) {
         transferId: String,
         channels: List<WebRtcDataChannel>,
         tuning: ChannelTuning,
-        timeoutMs: Long = 15000L
+        timeoutMs: Long = 15_000L,
+        averageSpeedBytesPerSec: Long = 0L
     ) {
-        if (!awaitStreamChannelsDrained(transferId, channels, tuning, timeoutMs)) {
+        if (!awaitStreamChannelsDrained(transferId, channels, tuning, timeoutMs, averageSpeedBytesPerSec)) {
             throw IllegalStateException("数据通道排空超时")
         }
     }
@@ -2058,15 +2093,16 @@ class WebRtcController(private val scope: CoroutineScope) {
                     if (!matchesRemote(fromId)) return
                     ensureRemoteSelected(fromId)
                 }
+                val iceCandidate = WebRtcIceCandidate(
+                    sdpMid = candidate.sdpMid,
+                    sdpMLineIndex = candidate.sdpMLineIndex,
+                    candidate = candidate.candidate
+                )
+                remoteIceCandidates.add(iceCandidate)
+                updateRelayDetection()
                 scope.launch {
                     runCatching {
-                        peerConnection?.addIceCandidate(
-                            WebRtcIceCandidate(
-                                sdpMid = candidate.sdpMid,
-                                sdpMLineIndex = candidate.sdpMLineIndex,
-                                candidate = candidate.candidate
-                            )
-                        )
+                        peerConnection?.addIceCandidate(iceCandidate)
                     }.onFailure { error ->
                         LogKit.w("添加 ICE 失败: ${error.message}")
                     }
@@ -2718,6 +2754,7 @@ class WebRtcController(private val scope: CoroutineScope) {
     }
 
     private fun resolveLocalDataChannelProfile(): DataChannelProfile {
+        if (isRelayConnection) return relayDataChannelProfile
         val localType = PlatformType.name
         return when {
             isWebDataChannelType(localType) -> webDataChannelProfile
@@ -2727,6 +2764,7 @@ class WebRtcController(private val scope: CoroutineScope) {
     }
 
     private fun resolveDataChannelProfile(): DataChannelProfile {
+        if (isRelayConnection) return relayDataChannelProfile
         val localType = PlatformType.name
         val remoteType = resolveRemoteType()
         return when {
@@ -2998,6 +3036,16 @@ class WebRtcController(private val scope: CoroutineScope) {
                     type = PlatformType.name
                 )
             }
+    }
+
+    private fun updateRelayDetection() {
+        if (remoteIceCandidates.isEmpty()) return
+        val hasNonRelay = remoteIceCandidates.any { !it.isRelay() }
+        val wasRelay = isRelayConnection
+        isRelayConnection = !hasNonRelay
+        if (isRelayConnection != wasRelay) {
+            LogKit.i("Relay detection updated: isRelay=$isRelayConnection candidates=${remoteIceCandidates.size}")
+        }
     }
 
     @OptIn(ExperimentalTime::class)

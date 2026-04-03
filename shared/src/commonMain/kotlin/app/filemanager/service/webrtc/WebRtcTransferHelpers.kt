@@ -90,6 +90,13 @@ private val desktopTurboDataChannelTuning = WebRtcTransferChannelTuning(
     bufferedAmountDelayMs = 1L
 )
 
+private val relayDataChannelTuning = WebRtcTransferChannelTuning(
+    chunkSize = 64 * 1024L,
+    bufferedAmountLimit = 1 * 1024 * 1024L,
+    totalBufferedAmountLimit = 4 * 1024 * 1024L,
+    bufferedAmountDelayMs = 5L
+)
+
 private val webDataChannelProfile = WebRtcTransferDataChannelProfile(
     label = "web",
     streamCount = 4,
@@ -111,7 +118,18 @@ private val desktopTurboDataChannelProfile = WebRtcTransferDataChannelProfile(
     tuning = desktopTurboDataChannelTuning
 )
 
-internal fun resolveLocalWebRtcDataChannelProfile(platformType: String): WebRtcTransferDataChannelProfile {
+private val relayDataChannelProfile = WebRtcTransferDataChannelProfile(
+    label = "relay",
+    streamCount = 3,
+    streamQueueCapacity = 3,
+    tuning = relayDataChannelTuning
+)
+
+internal fun resolveLocalWebRtcDataChannelProfile(
+    platformType: String,
+    isRelay: Boolean = false
+): WebRtcTransferDataChannelProfile {
+    if (isRelay) return relayDataChannelProfile
     return when {
         isWebDataChannelType(platformType) -> webDataChannelProfile
         platformType.equals("JVM", ignoreCase = true) -> desktopTurboDataChannelProfile
@@ -121,8 +139,10 @@ internal fun resolveLocalWebRtcDataChannelProfile(platformType: String): WebRtcT
 
 internal fun resolveWebRtcDataChannelProfile(
     localType: String,
-    remoteType: String?
+    remoteType: String?,
+    isRelay: Boolean = false
 ): WebRtcTransferDataChannelProfile {
+    if (isRelay) return relayDataChannelProfile
     return when {
         isWebDataChannelType(localType) || isWebDataChannelType(remoteType) -> webDataChannelProfile
         isDesktopTurboDataChannelPair(localType, remoteType) -> desktopTurboDataChannelProfile

@@ -46,6 +46,9 @@ interface WebRtcDataChannel {
     fun close()
 }
 
+fun WebRtcIceCandidate.isRelay(): Boolean =
+    candidate.contains("typ relay", ignoreCase = true)
+
 expect class WebRtcPeerConnection(iceServers: List<WebRtcIceServerConfig>) {
     val onIceCandidate: Flow<WebRtcIceCandidate>
     val onDataChannel: Flow<WebRtcDataChannel>

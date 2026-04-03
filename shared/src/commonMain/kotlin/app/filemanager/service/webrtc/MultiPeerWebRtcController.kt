@@ -234,6 +234,8 @@ class MultiPeerWebRtcController(
         val outgoingTransferMutex = Mutex()
         var activeOutgoingTransferCount: Int = 0
         var remoteTransportCapabilities: WebRtcTransportCapabilities? = null
+        val remoteIceCandidates = mutableListOf<WebRtcIceCandidate>()
+        var isRelayConnection: Boolean = false
 
         val remoteId: String
             get() = peer.id
@@ -606,7 +608,15 @@ class MultiPeerWebRtcController(
                 }
                 return Result.failure(IllegalStateException(ready.errorMessage.ifBlank { "远端拒绝发送文件" }))
             }
-            withTimeout(fileStreamResultTimeoutMs) {
+            val downloadTimeoutMs = if (session.isRelayConnection && source.size > 0) {
+                // For relay: estimate at conservative 256KB/s minimum, with 3x safety
+                val conservativeSpeedBps = 256L * 1024L
+                val estimatedSec = source.size.toDouble() / conservativeSpeedBps
+                (estimatedSec * 3.0 * 1000).toLong().coerceIn(fileStreamResultTimeoutMs, 600_000L)
+            } else {
+                fileStreamResultTimeoutMs
+            }
+            withTimeout(downloadTimeoutMs) {
                 localResult.await()
             }
         } finally {
@@ -1090,15 +1100,16 @@ class MultiPeerWebRtcController(
                 if (session.peerConnection == null) {
                     setupPeerConnection(session)
                 }
+                val iceCandidate = WebRtcIceCandidate(
+                    sdpMid = candidate.sdpMid,
+                    sdpMLineIndex = candidate.sdpMLineIndex,
+                    candidate = candidate.candidate
+                )
+                session.remoteIceCandidates.add(iceCandidate)
+                updateRelayDetection(session)
                 scope.launch {
                     runCatching {
-                        session.peerConnection?.addIceCandidate(
-                            WebRtcIceCandidate(
-                                sdpMid = candidate.sdpMid,
-                                sdpMLineIndex = candidate.sdpMLineIndex,
-                                candidate = candidate.candidate
-                            )
-                        )
+                        session.peerConnection?.addIceCandidate(iceCandidate)
                     }.onFailure { error ->
                         LogKit.w("添加 ICE 失败: remote=${session.remoteId} ${error.message}")
                     }
@@ -2414,6 +2425,8 @@ class MultiPeerWebRtcController(
         session.controlChannel = null
         session.legacyChannel = null
         session.remoteTransportCapabilities = null
+        session.remoteIceCandidates.clear()
+        session.isRelayConnection = false
         session.activeChannels.clear()
         session.started = false
         channels.forEach { channel ->
@@ -2663,10 +2676,25 @@ class MultiPeerWebRtcController(
                 }
             }
             if (sentBytes >= file.size) {
-                awaitStreamChannelsDrainedOrThrow(transferId, openChannels, tuning)
+                awaitStreamChannelsDrainedOrThrow(
+                    transferId, openChannels, tuning,
+                    averageSpeedBytesPerSec = tracker.snapshot().averageBytesPerSec,
+                    isRelay = session.isRelayConnection
+                )
                 onProgress?.invoke(sentBytes, file.size)
                 if (awaitReceiverResult != null) {
-                    val receiverResult = withTimeout(fileStreamResultTimeoutMs) { awaitReceiverResult.await() }
+                    val resultSnapshot = tracker.snapshot()
+                    val dynamicResultTimeoutMs = if (session.isRelayConnection && resultSnapshot.averageBytesPerSec > 0) {
+                        val estimatedRemainingSec = file.size.toDouble() / resultSnapshot.averageBytesPerSec
+                        (estimatedRemainingSec * 2.0 * 1000).toLong().coerceIn(fileStreamResultTimeoutMs, 300_000L)
+                    } else {
+                        fileStreamResultTimeoutMs
+                    }
+                    LogKit.i(
+                        "Awaiting receiver result: transferId=$transferId timeout=$dynamicResultTimeoutMs " +
+                            "isRelay=${session.isRelayConnection} avgSpeed=${resultSnapshot.averageBytesPerSec}"
+                    )
+                    val receiverResult = withTimeout(dynamicResultTimeoutMs) { awaitReceiverResult.await() }
                     if (!receiverResult.success) {
                         markTransferFailed(progressId, receiverResult.errorMessage.ifBlank { "接收端写入失败" })
                         return Result.failure(
@@ -2800,7 +2828,11 @@ class MultiPeerWebRtcController(
                     }
                 }
                 if (sentBytes >= sizeBytes) {
-                    awaitStreamChannelsDrainedOrThrow(rawTransferId, openChannels, tuning)
+                    awaitStreamChannelsDrainedOrThrow(
+                        rawTransferId, openChannels, tuning,
+                        averageSpeedBytesPerSec = tracker.snapshot().averageBytesPerSec,
+                        isRelay = session.isRelayConnection
+                    )
                     markTransferCompleted(progressId, sentBytes)
                 }
             } catch (error: Throwable) {
@@ -3107,10 +3139,23 @@ class MultiPeerWebRtcController(
         transferId: String,
         channels: List<WebRtcDataChannel>,
         tuning: WebRtcTransferChannelTuning,
-        timeoutMs: Long = 15_000L
+        timeoutMs: Long = 15_000L,
+        averageSpeedBytesPerSec: Long = 0L,
+        isRelay: Boolean = false
     ): Boolean {
         val pollDelayMs = tuning.bufferedAmountDelayMs.coerceAtLeast(5L)
-        val deadline = nowMs() + timeoutMs
+        val totalBufferedInitial = sumWebRtcBufferedAmount(channels)
+        val dynamicTimeoutMs = if (averageSpeedBytesPerSec > 0 && totalBufferedInitial > 0) {
+            val estimatedDrainSec = totalBufferedInitial.toDouble() / averageSpeedBytesPerSec
+            (estimatedDrainSec * 3.0 * 1000).toLong().coerceIn(15_000L, 120_000L)
+        } else {
+            timeoutMs
+        }
+        LogKit.i(
+            "Drain wait: transferId=$transferId buffered=$totalBufferedInitial " +
+                "speed=$averageSpeedBytesPerSec timeout=$dynamicTimeoutMs isRelay=$isRelay"
+        )
+        val deadline = nowMs() + dynamicTimeoutMs
         while (true) {
             val totalBuffered = sumWebRtcBufferedAmount(channels)
             if (totalBuffered <= 0L) {
@@ -3122,7 +3167,8 @@ class MultiPeerWebRtcController(
                     "${channel.label}:${channel.state}:${channel.bufferedAmount}"
                 }
                 LogKit.w(
-                    "Stream channels drain timeout: transferId=$transferId buffered=$totalBuffered channels=$channelStates"
+                    "Stream channels drain timeout: transferId=$transferId buffered=$totalBuffered " +
+                        "timeout=$dynamicTimeoutMs channels=$channelStates"
                 )
                 return false
             }
@@ -3134,22 +3180,27 @@ class MultiPeerWebRtcController(
         transferId: String,
         channels: List<WebRtcDataChannel>,
         tuning: WebRtcTransferChannelTuning,
-        timeoutMs: Long = 15_000L
+        timeoutMs: Long = 15_000L,
+        averageSpeedBytesPerSec: Long = 0L,
+        isRelay: Boolean = false
     ) {
-        if (!awaitStreamChannelsDrained(transferId, channels, tuning, timeoutMs)) {
+        if (!awaitStreamChannelsDrained(transferId, channels, tuning, timeoutMs, averageSpeedBytesPerSec, isRelay)) {
             throw IllegalStateException("数据通道排空超时")
         }
     }
 
-    private fun resolveLocalTransportCapabilities(): WebRtcTransportCapabilities {
-        return resolveLocalWebRtcDataChannelProfile(PlatformType.name).toTransportCapabilities(PlatformType.name)
+    private fun resolveLocalTransportCapabilities(
+        isRelay: Boolean = false
+    ): WebRtcTransportCapabilities {
+        return resolveLocalWebRtcDataChannelProfile(PlatformType.name, isRelay = isRelay)
+            .toTransportCapabilities(PlatformType.name)
     }
 
     private fun resolveImmediateTransferPlan(
         session: PeerSession,
         deliveryMode: WebRtcStreamDeliveryMode = resolveStreamDeliveryMode()
     ): WebRtcNegotiatedTransferPlan {
-        val localCapabilities = resolveLocalTransportCapabilities()
+        val localCapabilities = resolveLocalTransportCapabilities(isRelay = session.isRelayConnection)
         val remoteCapabilities = session.remoteTransportCapabilities
         return if (remoteCapabilities != null) {
             buildNegotiatedWebRtcTransferPlan(
@@ -3184,7 +3235,7 @@ class MultiPeerWebRtcController(
         session: PeerSession,
         deliveryMode: WebRtcStreamDeliveryMode
     ): WebRtcNegotiatedTransferPlan {
-        val localCapabilities = resolveLocalTransportCapabilities()
+        val localCapabilities = resolveLocalTransportCapabilities(isRelay = session.isRelayConnection)
         val remoteCapabilities = awaitRemoteTransportCapabilities(session, transportCapabilityWaitTimeoutMs)
         val plan = if (remoteCapabilities != null) {
             buildNegotiatedWebRtcTransferPlan(
@@ -3926,6 +3977,19 @@ class MultiPeerWebRtcController(
                     type = PlatformType.name
                 )
             }
+    }
+
+    private fun updateRelayDetection(session: PeerSession) {
+        if (session.remoteIceCandidates.isEmpty()) return
+        val hasNonRelay = session.remoteIceCandidates.any { !it.isRelay() }
+        val wasRelay = session.isRelayConnection
+        session.isRelayConnection = !hasNonRelay
+        if (session.isRelayConnection != wasRelay) {
+            LogKit.i(
+                "Relay detection updated: peer=${session.remoteId} isRelay=${session.isRelayConnection} " +
+                    "candidates=${session.remoteIceCandidates.size}"
+            )
+        }
     }
 
     @OptIn(ExperimentalTime::class)
