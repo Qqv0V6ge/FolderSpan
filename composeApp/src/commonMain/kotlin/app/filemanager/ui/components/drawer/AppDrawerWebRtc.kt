@@ -193,7 +193,7 @@ fun AppDrawerWebRtc() {
 
             if (wssUrl.isBlank() || localDeviceId.isBlank()) {
                 Text(
-                    text = "Server 地址或本机 Device ID 未配置，请先在设置页补全 WebRTC 测试配置。",
+                    text = "Server 地址或本机 Device ID 未配置，请先在设置页补全 WebRTC 配置。",
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 4.dp)
