@@ -39,6 +39,9 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
     @Volatile
     private var released = false
 
+    @Volatile
+    private var closing = false
+
     init {
         channel.registerObserver(object : RTCDataChannelObserver {
             override fun onBufferedAmountChange(previousAmount: Long) {
@@ -49,6 +52,7 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
                 when (nativeStateOrClosed()) {
                     RTCDataChannelState.OPEN -> _onOpen.tryEmit(Unit)
                     RTCDataChannelState.CLOSED -> {
+                        markReleased()
                         _onClose.tryEmit(Unit)
                     }
                     else -> Unit
@@ -83,7 +87,7 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
         get() = _onMessage.receiveAsFlow()
 
     override fun send(data: ByteArray): Boolean {
-        if (released) return false
+        if (released || closing) return false
         return try {
             channel.send(RTCDataChannelBuffer(ByteBuffer.wrap(data), true))
             true
@@ -94,10 +98,13 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
     }
 
     override fun close() {
-        if (!markReleased()) return
-        runCatching { channel.unregisterObserver() }
-        runCatching { channel.close() }
-        runCatching { channel.dispose() }
+        if (released || closing) return
+        closing = true
+        runCatching { channel.close() }.onFailure {
+            if (markReleased()) {
+                _onClose.tryEmit(Unit)
+            }
+        }
     }
 
     private fun nativeStateOrClosed(): RTCDataChannelState {
@@ -111,6 +118,9 @@ private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataCh
     private fun markReleased(): Boolean {
         if (released) return false
         released = true
+        closing = false
+        runCatching { channel.unregisterObserver() }
+        runCatching { channel.dispose() }
         _onMessage.close()
         return true
     }

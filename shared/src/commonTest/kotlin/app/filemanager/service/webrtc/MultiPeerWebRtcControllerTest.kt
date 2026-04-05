@@ -67,6 +67,42 @@ class MultiPeerWebRtcControllerTest {
     }
 
     @Test
+    fun fileStreamPayloadReadyEnvelopeRoundTrips() {
+        SettingsUtils.init(createSettings())
+        val envelope = WebRtcFileStreamControlEnvelope(
+            type = WebRtcFileStreamControlType.PayloadReady,
+            transferId = "transfer-1",
+            success = true,
+        )
+
+        val decoded = decodeWebRtcFileStreamControlEnvelope(encodeWebRtcFileStreamControlEnvelope(envelope))
+
+        assertEquals(envelope.type, decoded.type)
+        assertEquals(envelope.transferId, decoded.transferId)
+        assertEquals(envelope.success, decoded.success)
+    }
+
+    @Test
+    fun fileStreamPayloadCompleteEnvelopeRoundTripsMissingRanges() {
+        SettingsUtils.init(createSettings())
+        val envelope = WebRtcFileStreamControlEnvelope(
+            type = WebRtcFileStreamControlType.PayloadComplete,
+            transferId = "transfer-2",
+            success = false,
+            missingRanges = listOf(
+                WebRtcFileStreamMissingRange(startOffset = 0L, endOffsetExclusive = 16L),
+                WebRtcFileStreamMissingRange(startOffset = 32L, endOffsetExclusive = 48L),
+            )
+        )
+
+        val decoded = decodeWebRtcFileStreamControlEnvelope(encodeWebRtcFileStreamControlEnvelope(envelope))
+
+        assertEquals(envelope.type, decoded.type)
+        assertEquals(envelope.transferId, decoded.transferId)
+        assertEquals(envelope.missingRanges, decoded.missingRanges)
+    }
+
+    @Test
     fun restoreDevicePathEntriesRecoversAbsolutePaths() {
         val requestPath = "/tmp/demo"
         val entries = buildDevicePathEntries(

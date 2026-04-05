@@ -2,6 +2,7 @@ package app.filemanager.service.webrtc
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class WebRtcTransferHelpersTest {
@@ -181,5 +182,50 @@ class WebRtcTransferHelpersTest {
         )
 
         assertEquals(original, adapted)
+    }
+
+    @Test
+    fun persistentPayloadChannelCanBeReusedWhileOpen() {
+        assertTrue(isWebRtcPersistentPayloadChannelLabel(WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL))
+        assertFalse(
+            shouldRecreateWebRtcPersistentPayloadChannel(
+                label = WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL,
+                state = WebRtcDataChannelState.Open
+            )
+        )
+        assertFalse(
+            shouldRecreateWebRtcPersistentPayloadChannel(
+                label = WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL,
+                state = WebRtcDataChannelState.Connecting
+            )
+        )
+    }
+
+    @Test
+    fun persistentPayloadChannelRequiresRecreateAfterClosureOrLabelMismatch() {
+        assertTrue(
+            shouldRecreateWebRtcPersistentPayloadChannel(
+                label = WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL,
+                state = WebRtcDataChannelState.Closed
+            )
+        )
+        assertTrue(
+            shouldRecreateWebRtcPersistentPayloadChannel(
+                label = WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL,
+                state = WebRtcDataChannelState.Closing
+            )
+        )
+        assertTrue(
+            shouldRecreateWebRtcPersistentPayloadChannel(
+                label = "file:transfer-1:0",
+                state = WebRtcDataChannelState.Open
+            )
+        )
+        assertTrue(
+            shouldRecreateWebRtcPersistentPayloadChannel(
+                label = null,
+                state = null
+            )
+        )
     }
 }

@@ -219,7 +219,7 @@ class WebRtcController(private val scope: CoroutineScope) {
     private val publishedTransferTimeMs = mutableMapOf<String, Long>()
     private val receiveMutex = Mutex()
     private val activeChannels = mutableSetOf<WebRtcDataChannel>()
-    private val maxConcurrentFiles = 3
+    private val maxConcurrentFiles = 1
     private val minParallelStreams = 1
     private val maxParallelStreams = 12
     private val streamOpenTimeoutMs = 8000L
@@ -230,6 +230,7 @@ class WebRtcController(private val scope: CoroutineScope) {
     private val transferProgressWorkerFlushBytes = transferPublishStepBytes
     private val controlLabel = "control"
     private val legacyLabel = "file"
+    private val payloadLabel = WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL
     private val streamLabelPrefix = "file:"
     private val sendSemaphore = Semaphore(maxConcurrentFiles)
     private val frameKeepAlive: Byte = 0
@@ -297,6 +298,7 @@ class WebRtcController(private val scope: CoroutineScope) {
     private var peerConnection: WebRtcPeerConnection? = null
     private var controlChannel: WebRtcDataChannel? = null
     private var legacyChannel: WebRtcDataChannel? = null
+    private var payloadChannel: WebRtcDataChannel? = null
     private var signalingClient: WebRtcSignalingClient? = null
     private var signalingJob: Job? = null
     private var sendJob: Job? = null
@@ -691,6 +693,7 @@ class WebRtcController(private val scope: CoroutineScope) {
         signalingClient = null
         controlChannel = null
         legacyChannel = null
+        payloadChannel = null
         peerConnection = null
         activeChannels.clear()
         inboundStreamChannels.clear()
@@ -818,7 +821,7 @@ class WebRtcController(private val scope: CoroutineScope) {
             return
         }
         val config = currentConfig ?: return
-        val pc = peerConnection ?: return
+        peerConnection ?: return
         val control = controlChannel
         if (control == null || control.state != WebRtcDataChannelState.Open || generation != connectionGeneration) {
             _lastError.value = "控制通道未就绪"
@@ -851,30 +854,22 @@ class WebRtcController(private val scope: CoroutineScope) {
             )
         )
 
-        val channels = createStreamChannels(
-            pc = pc,
-            transferId = transferId,
-            streamCount = streamCount,
+        val payloadChannel = ensurePersistentPayloadChannel(
             ordered = deliveryMode.ordered,
             maxRetransmits = deliveryMode.maxRetransmits,
             generation = generation
         )
-        if (channels.isEmpty()) {
-            markTransferFailed(transferId, "创建数据通道失败")
+        if (payloadChannel == null) {
+            markTransferFailed(transferId, "数据通道未打开")
             return
         }
-        val openChannels = awaitChannelsOpen(channels, streamOpenTimeoutMs)
+        val openChannels = listOf(payloadChannel)
         LogKit.i(
-            "Stream channels ready: transferId=$transferId requested=$streamCount open=${openChannels.size} " +
+            "Payload channel ready: transferId=$transferId label=${payloadChannel.label} open=${openChannels.size} " +
                 "delivery=${deliveryMode.label} profile=${plan.profileLabel} source=${plan.source} " +
                 "chunk=$chunkSize queue=$streamQueueCapacity " +
                 "buffered=${tuning.bufferedAmountLimit}/${tuning.totalBufferedAmountLimit}"
         )
-        if (openChannels.size < minParallelStreams) {
-            closeChannels(channels)
-            markTransferFailed(transferId, "数据通道未打开")
-            return
-        }
 
         val meta = FileMeta(
             id = transferId,
@@ -886,7 +881,6 @@ class WebRtcController(private val scope: CoroutineScope) {
         )
         val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
         if (!control.send(wrapFrame(frameMeta, metaPayload))) {
-            closeChannels(channels)
             markTransferFailed(transferId, "发送文件信息失败")
             return
         }
@@ -894,7 +888,6 @@ class WebRtcController(private val scope: CoroutineScope) {
         logTransferMeta(TransferDirection.Send, meta, streamDelivery = deliveryMode.label)
 
         if (file.size == 0L) {
-            closeChannels(channels)
             markTransferCompleted(transferId, 0L)
             return
         }
@@ -933,14 +926,12 @@ class WebRtcController(private val scope: CoroutineScope) {
             if (_transfers.value[transferId]?.status != TransferStatus.Failed) {
                 markTransferFailed(transferId, e.message ?: "发送失败")
             }
-        } finally {
-            closeChannels(channels)
         }
     }
 
     private suspend fun sendRandomPayloadParallel(sizeBytes: Long, generation: Int) {
         val config = currentConfig ?: return
-        val pc = peerConnection ?: return
+        peerConnection ?: return
         val control = controlChannel
         if (control == null || control.state != WebRtcDataChannelState.Open || generation != connectionGeneration) {
             _lastError.value = "控制通道未就绪"
@@ -974,30 +965,22 @@ class WebRtcController(private val scope: CoroutineScope) {
             )
         )
 
-        val channels = createStreamChannels(
-            pc = pc,
-            transferId = transferId,
-            streamCount = streamCount,
+        val payloadChannel = ensurePersistentPayloadChannel(
             ordered = deliveryMode.ordered,
             maxRetransmits = deliveryMode.maxRetransmits,
             generation = generation
         )
-        if (channels.isEmpty()) {
-            markTransferFailed(transferId, "创建数据通道失败")
+        if (payloadChannel == null) {
+            markTransferFailed(transferId, "数据通道未打开")
             return
         }
-        val openChannels = awaitChannelsOpen(channels, streamOpenTimeoutMs)
+        val openChannels = listOf(payloadChannel)
         LogKit.i(
-            "Stream channels ready: transferId=$transferId requested=$streamCount open=${openChannels.size} " +
+            "Payload channel ready: transferId=$transferId label=${payloadChannel.label} open=${openChannels.size} " +
                 "delivery=${deliveryMode.label} profile=${plan.profileLabel} source=${plan.source} " +
                 "chunk=$chunkSize queue=$streamQueueCapacity " +
                 "buffered=${tuning.bufferedAmountLimit}/${tuning.totalBufferedAmountLimit}"
         )
-        if (openChannels.size < minParallelStreams) {
-            closeChannels(channels)
-            markTransferFailed(transferId, "数据通道未打开")
-            return
-        }
 
         val meta = FileMeta(
             id = transferId,
@@ -1009,7 +992,6 @@ class WebRtcController(private val scope: CoroutineScope) {
         )
         val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
         if (!control.send(wrapFrame(frameMeta, metaPayload))) {
-            closeChannels(channels)
             markTransferFailed(transferId, "发送文件信息失败")
             return
         }
@@ -1017,7 +999,6 @@ class WebRtcController(private val scope: CoroutineScope) {
         logTransferMeta(TransferDirection.Send, meta, streamDelivery = deliveryMode.label)
 
         if (sizeBytes == 0L) {
-            closeChannels(channels)
             markTransferCompleted(transferId, 0L)
             return
         }
@@ -1058,8 +1039,6 @@ class WebRtcController(private val scope: CoroutineScope) {
             if (_transfers.value[transferId]?.status != TransferStatus.Failed) {
                 markTransferFailed(transferId, e.message ?: "发送失败")
             }
-        } finally {
-            closeChannels(channels)
         }
     }
 
@@ -1261,10 +1240,95 @@ class WebRtcController(private val scope: CoroutineScope) {
             )
         } else {
             StreamDeliveryMode(
-                ordered = false,
+                ordered = true,
                 maxRetransmits = null,
-                label = "reliable-unordered"
+                label = "reliable-ordered"
             )
+        }
+    }
+
+    private fun createPersistentPayloadChannel(
+        pc: WebRtcPeerConnection,
+        ordered: Boolean,
+        maxRetransmits: Int?,
+        generation: Int
+    ): WebRtcDataChannel? {
+        val existing = payloadChannel
+        if (!shouldRecreateWebRtcPersistentPayloadChannel(existing?.label, existing?.state)) {
+            return existing
+        }
+        val channel = pc.createDataChannel(
+            label = payloadLabel,
+            ordered = ordered,
+            maxRetransmits = maxRetransmits
+        )
+        if (channel != null) {
+            attachDataChannel(channel, generation, ChannelOrigin.Local)
+        }
+        return channel
+    }
+
+    private suspend fun ensurePersistentPayloadChannel(
+        ordered: Boolean,
+        maxRetransmits: Int?,
+        generation: Int,
+        timeoutMs: Long = streamOpenTimeoutMs
+    ): WebRtcDataChannel? {
+        if (generation != connectionGeneration) return null
+        val current = payloadChannel
+        if (!shouldRecreateWebRtcPersistentPayloadChannel(current?.label, current?.state)) {
+            return if (awaitChannelOpen(current!!, timeoutMs)) current else null
+        }
+
+        if (isOfferer) {
+            val pc = peerConnection ?: return null
+            createPersistentPayloadChannel(
+                pc = pc,
+                ordered = ordered,
+                maxRetransmits = maxRetransmits,
+                generation = generation
+            )
+        }
+
+        val deadline = nowMs() + timeoutMs
+        while (nowMs() < deadline) {
+            if (generation != connectionGeneration) return null
+            val channel = payloadChannel
+            if (!shouldRecreateWebRtcPersistentPayloadChannel(channel?.label, channel?.state)) {
+                val remaining = (deadline - nowMs()).coerceAtLeast(1L)
+                if (awaitChannelOpen(channel!!, remaining)) {
+                    return channel
+                }
+            }
+            delay(20L)
+        }
+
+        val channel = payloadChannel
+        return channel?.takeIf {
+            !shouldRecreateWebRtcPersistentPayloadChannel(it.label, it.state) &&
+                it.state == WebRtcDataChannelState.Open
+        }
+    }
+
+    private fun recreatePersistentPayloadChannelAsync(generation: Int) {
+        val config = currentConfig ?: return
+        val pc = peerConnection ?: return
+        if (!isOfferer || generation != connectionGeneration) return
+        val deliveryMode = resolveStreamDeliveryMode(config)
+        scope.launch(Dispatchers.Default) {
+            if (generation != connectionGeneration) return@launch
+            if (!shouldRecreateWebRtcPersistentPayloadChannel(payloadChannel?.label, payloadChannel?.state)) {
+                return@launch
+            }
+            val recreated = createPersistentPayloadChannel(
+                pc = pc,
+                ordered = deliveryMode.ordered,
+                maxRetransmits = deliveryMode.maxRetransmits,
+                generation = generation
+            )
+            if (recreated == null) {
+                LogKit.w("Recreate persistent payload channel failed")
+            }
         }
     }
 
@@ -1592,6 +1656,7 @@ class WebRtcController(private val scope: CoroutineScope) {
     private fun attachDataChannel(channel: WebRtcDataChannel, generation: Int, origin: ChannelOrigin) {
         val channelLabel = channel.label
         val role = resolveChannelRole(channelLabel)
+        val isPersistentPayloadChannel = isWebRtcPersistentPayloadChannelLabel(channelLabel)
         val streamInfo = if (role == ChannelRole.Stream) parseStreamLabel(channelLabel) else null
         if (role == ChannelRole.Control) {
             if (controlChannel != null && controlChannel != channel) {
@@ -1602,8 +1667,20 @@ class WebRtcController(private val scope: CoroutineScope) {
             controlChannel = channel
         } else if (role == ChannelRole.Legacy) {
             legacyChannel = channel
-        } else if (role == ChannelRole.Stream && origin == ChannelOrigin.Remote) {
-            if (streamInfo != null) {
+        } else if (role == ChannelRole.Stream) {
+            if (isPersistentPayloadChannel) {
+                val existing = payloadChannel
+                if (
+                    existing != null &&
+                    existing != channel &&
+                    !shouldRecreateWebRtcPersistentPayloadChannel(existing.label, existing.state)
+                ) {
+                    LogKit.w("Duplicate payload channel ignored: label=$channelLabel origin=$origin")
+                    runCatching { channel.close() }
+                    return
+                }
+                payloadChannel = channel
+            } else if (origin == ChannelOrigin.Remote && streamInfo != null) {
                 inboundStreamChannels.getOrPut(streamInfo.transferId) { mutableListOf() }.add(channel)
             }
         }
@@ -1651,12 +1728,23 @@ class WebRtcController(private val scope: CoroutineScope) {
                 legacyChannel = null
             }
             if (role == ChannelRole.Stream) {
-                handleStreamClosed(channelLabel)
+                if (isPersistentPayloadChannel && payloadChannel == channel) {
+                    payloadChannel = null
+                }
+                handleStreamClosed(channelLabel, isPersistentPayloadChannel)
             }
             LogKit.w(
                 "DataChannel closed: label=$channelLabel role=$role buffered=${channel.bufferedAmount} " +
                     "pc=${_connectionStatus.value} remote=${activeRemoteId ?: currentConfig?.remoteDeviceId}"
             )
+            if (
+                isPersistentPayloadChannel &&
+                isOfferer &&
+                !manualDisconnect &&
+                controlChannel?.state == WebRtcDataChannelState.Open
+            ) {
+                recreatePersistentPayloadChannelAsync(generation)
+            }
             if (role == ChannelRole.Control || (role == ChannelRole.Legacy && controlChannel == null)) {
                 remoteTransportCapabilities.value = null
                 _connectionStatus.value = WebRtcConnectionStatus.Disconnected
@@ -1794,20 +1882,31 @@ class WebRtcController(private val scope: CoroutineScope) {
         label: String,
         streamInfo: StreamLabelInfo?
     ) {
-        if (role == ChannelRole.Stream && streamInfo != null) {
-            val decoded = WebRtcChunkCodec.decodeViewForKnownStream(
-                buffer = payload,
-                transferId = streamInfo.transferId,
-                transferIdBytes = streamInfo.transferIdBytes,
-                streamIndex = streamInfo.streamIndex,
-                startIndex = 1
-            )
-            if (decoded != null) {
-                handleStripedChunk(decoded)
+        if (role == ChannelRole.Stream) {
+            if (streamInfo != null) {
+                val decoded = WebRtcChunkCodec.decodeViewForKnownStream(
+                    buffer = payload,
+                    transferId = streamInfo.transferId,
+                    transferIdBytes = streamInfo.transferIdBytes,
+                    streamIndex = streamInfo.streamIndex,
+                    startIndex = 1
+                )
+                if (decoded != null) {
+                    handleStripedChunk(decoded)
+                    return
+                }
+                LogKit.w("Striped chunk decode failed: label=$label")
                 return
             }
-            LogKit.w("Striped chunk decode failed: label=$label")
-            return
+            if (isWebRtcPersistentPayloadChannelLabel(label)) {
+                val decoded = WebRtcChunkCodec.decodeView(payload, startIndex = 1)
+                if (decoded != null) {
+                    handleStripedChunk(decoded)
+                } else {
+                    LogKit.w("Persistent payload chunk decode failed: label=$label")
+                }
+                return
+            }
         }
         val decoded = WebRtcChunkCodec.decodeView(payload, startIndex = 1)
         val knownTransfer = if (decoded != null) {
@@ -1959,6 +2058,7 @@ class WebRtcController(private val scope: CoroutineScope) {
         return when {
             label == controlLabel -> ChannelRole.Control
             label == legacyLabel -> ChannelRole.Legacy
+            label == payloadLabel -> ChannelRole.Stream
             label.startsWith(streamLabelPrefix) -> ChannelRole.Stream
             else -> ChannelRole.Stream
         }
@@ -1977,7 +2077,35 @@ class WebRtcController(private val scope: CoroutineScope) {
         )
     }
 
-    private suspend fun handleStreamClosed(label: String) {
+    private suspend fun handleStreamClosed(
+        label: String,
+        isPersistentPayloadChannel: Boolean = false
+    ) {
+        if (isPersistentPayloadChannel) {
+            val activeTransferIds = receiveMutex.withLock {
+                receiveTransfers.values.filter { it.striped }.map { it.id }
+            }
+            activeTransferIds.forEach { transferId ->
+                val state = receiveMutex.withLock { receiveTransfers[transferId] } ?: return@forEach
+                repeat(3) {
+                    yield()
+                    delay(50L)
+                    val done = state.mutex.withLock { state.receivedBytes >= state.totalBytes }
+                    if (done) return@forEach
+                }
+                val stillTracked = receiveMutex.withLock { receiveTransfers.containsKey(transferId) }
+                if (!stillTracked) return@forEach
+                val incomplete = state.mutex.withLock { state.receivedBytes < state.totalBytes }
+                if (incomplete) {
+                    markTransferFailed(transferId, "数据通道已关闭")
+                    receiveMutex.withLock {
+                        receiveTransfers.remove(transferId)
+                        receiveOrder.remove(transferId)
+                    }
+                }
+            }
+            return
+        }
         val info = parseStreamLabel(label) ?: return
         receiveMutex.withLock {
             inboundStreamChannels[info.transferId]?.let { list ->
@@ -2233,6 +2361,17 @@ class WebRtcController(private val scope: CoroutineScope) {
         } else {
             LogKit.w("Create control channel failed")
         }
+        val deliveryMode = resolveStreamDeliveryMode(config)
+        if (
+            createPersistentPayloadChannel(
+                pc = pc,
+                ordered = deliveryMode.ordered,
+                maxRetransmits = deliveryMode.maxRetransmits,
+                generation = generation
+            ) == null
+        ) {
+            LogKit.w("Create persistent payload channel failed")
+        }
         scope.launch {
             val offer = pc.createOffer()
             pc.setLocalDescription(offer)
@@ -2270,6 +2409,7 @@ class WebRtcController(private val scope: CoroutineScope) {
         val pc = peerConnection
         controlChannel = null
         legacyChannel = null
+        payloadChannel = null
         peerConnection = null
         activeChannels.clear()
         inboundStreamChannels.clear()

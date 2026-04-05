@@ -10,6 +10,7 @@ internal const val WEB_RTC_MAX_DATA_CHANNEL_QUEUE_CAPACITY = 32
 internal const val WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES = 256 * 1024
 internal const val WEB_RTC_MIN_TRANSPORT_FRAME_BYTES = 32 * 1024
 internal const val WEB_RTC_MIN_DATA_CHANNEL_CHUNK_BYTES = 16 * 1024
+internal const val WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL = "payload"
 
 private const val WEB_RTC_MAX_TRANSPORT_BUFFERED_AMOUNT_BYTES = 256L * 1024L * 1024L
 
@@ -58,6 +59,20 @@ internal data class WebRtcNegotiatedTransferPlan(
     val remoteCapabilities: WebRtcTransportCapabilities?,
     val source: String
 )
+
+internal fun isWebRtcPersistentPayloadChannelLabel(label: String): Boolean {
+    return label == WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL
+}
+
+internal fun shouldRecreateWebRtcPersistentPayloadChannel(
+    label: String?,
+    state: WebRtcDataChannelState?
+): Boolean {
+    return label != WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL ||
+        state == null ||
+        state == WebRtcDataChannelState.Closed ||
+        state == WebRtcDataChannelState.Closing
+}
 
 internal enum class WebRtcSendWindowAcquireResult {
     Acquired,

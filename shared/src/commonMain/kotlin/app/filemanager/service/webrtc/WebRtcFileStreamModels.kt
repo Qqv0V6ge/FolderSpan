@@ -12,7 +12,9 @@ internal enum class WebRtcFileStreamControlType {
     PrepareReceiveResult,
     RequestSend,
     RequestSendResult,
+    PayloadReady,
     TransferResult,
+    PayloadComplete,
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -27,6 +29,7 @@ internal data class WebRtcFileStreamControlEnvelope(
     @ProtoNumber(7) val mimeType: String = "",
     @ProtoNumber(8) val success: Boolean = false,
     @ProtoNumber(9) val errorMessage: String = "",
+    @ProtoNumber(10) val missingRanges: List<WebRtcFileStreamMissingRange> = emptyList(),
 )
 
 internal fun encodeWebRtcFileStreamControlEnvelope(

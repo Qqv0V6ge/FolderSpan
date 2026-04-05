@@ -135,11 +135,9 @@ internal object WebRtcChunkCodec {
 
     fun materializeReusableFrame(frame: ReusablePreparedFrame, payloadSize: Int): ByteArray {
         require(payloadSize in 0..frame.payloadCapacity) { "payloadSize out of range" }
-        return if (payloadSize == frame.payloadCapacity) {
-            frame.buffer
-        } else {
-            frame.buffer.copyOf(frame.payloadOffset + payloadSize)
-        }
+        // DataChannel implementations may retain the passed byte array until native send completes.
+        // Always copy here so later reuse of the prepared buffer cannot mutate an in-flight frame.
+        return frame.buffer.copyOf(frame.payloadOffset + payloadSize)
     }
 
     fun decode(buffer: ByteArray): DecodedChunk? {

@@ -140,6 +140,10 @@ class WebRtcChunkCodecTest {
             byteArrayOf(9, 8, 7),
             tail.copyOfRange(decodedTail.payloadOffset, decodedTail.payloadOffset + decodedTail.payloadSize)
         )
+        assertContentEquals(
+            byteArrayOf(1, 2, 3, 4, 5, 6),
+            full.copyOfRange(decodedFull.payloadOffset, decodedFull.payloadOffset + decodedFull.payloadSize)
+        )
     }
 
     @Test
