@@ -19,3 +19,8 @@
 - openspec/changes/update-webrtc-persistent-payload-channel / 任务清单（持久 payload 通道实现与验证）：openspec/changes/update-webrtc-persistent-payload-channel/tasks.md
 - openspec/changes/update-webrtc-persistent-payload-channel/specs/webrtc-device-file-transfer-performance / 规范增量（生产 WebRTC 复用持久 payload 通道）：openspec/changes/update-webrtc-persistent-payload-channel/specs/webrtc-device-file-transfer-performance/spec.md
 - openspec/changes/update-webrtc-persistent-payload-channel/specs/webrtc-data-channel-file-transfer / 规范增量（测试页连续文件复用 payload 通道）：openspec/changes/update-webrtc-persistent-payload-channel/specs/webrtc-data-channel-file-transfer/spec.md
+- openspec/changes/refactor-webrtc-file-transfer-to-serial / 提案（WebRTC 文件传输改为串行单流）：openspec/changes/refactor-webrtc-file-transfer-to-serial/proposal.md
+- openspec/changes/refactor-webrtc-file-transfer-to-serial / 设计（串行单流发送与保留确认机制）：openspec/changes/refactor-webrtc-file-transfer-to-serial/design.md
+- openspec/changes/refactor-webrtc-file-transfer-to-serial / 任务清单（串行单流改造与验证）：openspec/changes/refactor-webrtc-file-transfer-to-serial/tasks.md
+- openspec/changes/refactor-webrtc-file-transfer-to-serial/specs/webrtc-device-file-transfer-performance / 规范增量（生产 WebRTC 改为串行单流）：openspec/changes/refactor-webrtc-file-transfer-to-serial/specs/webrtc-device-file-transfer-performance/spec.md
+- openspec/changes/refactor-webrtc-file-transfer-to-serial/specs/webrtc-data-channel-file-transfer / 规范增量（测试页文件传输改为串行单流）：openspec/changes/refactor-webrtc-file-transfer-to-serial/specs/webrtc-data-channel-file-transfer/spec.md
