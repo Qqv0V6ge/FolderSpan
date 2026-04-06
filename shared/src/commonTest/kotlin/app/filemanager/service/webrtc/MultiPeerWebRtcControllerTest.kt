@@ -1,6 +1,7 @@
 package app.filemanager.service.webrtc
 
 import app.filemanager.createSettings
+import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.path.buildDevicePathEntries
@@ -172,5 +173,50 @@ class MultiPeerWebRtcControllerTest {
         assertEquals(FileProtocol.Device, restored.single().protocol)
         assertEquals("peer-a", restored.single().protocolId)
         assertTrue(restored.single().path.endsWith("/hello.txt"))
+    }
+
+    @Test
+    fun normalizeWebRtcRemoteProtocolIdUsesActivePeerIdForFiles() {
+        val info = FileSimpleInfo(
+            name = "hello.txt",
+            isDirectory = false,
+            isHidden = false,
+            path = "/tmp/hello.txt",
+            mineType = "text/plain",
+            size = 5L,
+            createdDate = 0L,
+            updatedDate = 0L,
+            protocol = FileProtocol.Device,
+            protocolId = "persistent-device-id"
+        )
+
+        val normalized = info.normalizeWebRtcRemoteProtocolId("legacy-local")
+
+        assertEquals(FileProtocol.Device, normalized.protocol)
+        assertEquals("legacy-local", normalized.protocolId)
+    }
+
+    @Test
+    fun normalizeWebRtcRemoteProtocolIdUsesActivePeerIdForFileInfo() {
+        val info = FileInfo(
+            name = "hello.txt",
+            isDirectory = false,
+            isHidden = false,
+            path = "/tmp/hello.txt",
+            mineType = "text/plain",
+            size = 5L,
+            permissions = 0,
+            user = "user",
+            userGroup = "group",
+            createdDate = 0L,
+            updatedDate = 0L,
+            protocol = FileProtocol.Device,
+            protocolId = "persistent-device-id"
+        )
+
+        val normalized = info.normalizeWebRtcRemoteProtocolId("legacy-local")
+
+        assertEquals(FileProtocol.Device, normalized.protocol)
+        assertEquals("legacy-local", normalized.protocolId)
     }
 }

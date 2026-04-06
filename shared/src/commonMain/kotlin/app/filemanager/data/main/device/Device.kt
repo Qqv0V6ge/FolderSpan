@@ -286,7 +286,10 @@ data class Device(
 
         private fun resolveTransferDevice(deviceId: String): Device? {
             if (deviceId.isBlank()) return null
-            return if (deviceId == this@Device.id) this@Device else deviceState.devices.firstOrNull { item -> item.id == deviceId }
+            return deviceState.resolveConnectedDevice(
+                deviceId = deviceId,
+                preferredDevice = this@Device.takeIf { it.id == deviceId }
+            )
         }
 
         private fun Device.resolveTransferFileClient(): DeviceFileClient {

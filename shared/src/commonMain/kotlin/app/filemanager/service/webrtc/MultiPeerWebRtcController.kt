@@ -3,6 +3,7 @@ package app.filemanager.service.webrtc
 import app.filemanager.PlatformType
 import app.filemanager.createSettings
 import app.filemanager.data.file.FileInfo
+import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.extensions.formatFileSize
@@ -99,6 +100,20 @@ data class WebRtcConnectRequestEvent(
 
 internal fun buildWebRtcTransferProgressId(peerId: String, transferId: String): String {
     return "$peerId::$transferId"
+}
+
+internal fun FileSimpleInfo.normalizeWebRtcRemoteProtocolId(remoteId: String): FileSimpleInfo {
+    if (protocol != FileProtocol.Device || remoteId.isBlank() || protocolId == remoteId) {
+        return this
+    }
+    return withCopy(protocolId = remoteId)
+}
+
+internal fun FileInfo.normalizeWebRtcRemoteProtocolId(remoteId: String): FileInfo {
+    if (protocol != FileProtocol.Device || remoteId.isBlank() || protocolId == remoteId) {
+        return this
+    }
+    return copy(protocolId = remoteId)
 }
 
 internal fun chooseTransferTargetPeerId(
@@ -687,7 +702,10 @@ class MultiPeerWebRtcController(
                 Result.failure(IllegalStateException(envelope.errorMessage))
             } else {
                 val result = ProtoBuf.decodeFromByteArray<SerializableResult<DevicePathEntries>>(envelope.payload).toResult()
-                result.map { entries -> restoreDevicePathEntries(request.path, entries) }
+                result.map { entries ->
+                    restoreDevicePathEntries(request.path, entries)
+                        .map { info -> info.normalizeWebRtcRemoteProtocolId(remoteId) }
+                }
             }
         }
     }
@@ -817,7 +835,10 @@ class MultiPeerWebRtcController(
             if (envelope.errorMessage.isNotBlank()) {
                 Result.failure(IllegalStateException(envelope.errorMessage))
             } else {
-                Result.success(ProtoBuf.decodeFromByteArray<FileSimpleInfo>(envelope.payload))
+                Result.success(
+                    ProtoBuf.decodeFromByteArray<FileSimpleInfo>(envelope.payload)
+                        .normalizeWebRtcRemoteProtocolId(remoteId)
+                )
             }
         }
     }
@@ -831,7 +852,10 @@ class MultiPeerWebRtcController(
             if (envelope.errorMessage.isNotBlank()) {
                 Result.failure(IllegalStateException(envelope.errorMessage))
             } else {
-                Result.success(ProtoBuf.decodeFromByteArray<FileSimpleInfo>(envelope.payload))
+                Result.success(
+                    ProtoBuf.decodeFromByteArray<FileSimpleInfo>(envelope.payload)
+                        .normalizeWebRtcRemoteProtocolId(remoteId)
+                )
             }
         }
     }
@@ -845,7 +869,10 @@ class MultiPeerWebRtcController(
             if (envelope.errorMessage.isNotBlank()) {
                 Result.failure(IllegalStateException(envelope.errorMessage))
             } else {
-                Result.success(ProtoBuf.decodeFromByteArray<FileInfo>(envelope.payload))
+                Result.success(
+                    ProtoBuf.decodeFromByteArray<FileInfo>(envelope.payload)
+                        .normalizeWebRtcRemoteProtocolId(remoteId)
+                )
             }
         }
     }
@@ -859,7 +886,10 @@ class MultiPeerWebRtcController(
             if (envelope.errorMessage.isNotBlank()) {
                 Result.failure(IllegalStateException(envelope.errorMessage))
             } else {
-                Result.success(ProtoBuf.decodeFromByteArray<FileInfo>(envelope.payload))
+                Result.success(
+                    ProtoBuf.decodeFromByteArray<FileInfo>(envelope.payload)
+                        .normalizeWebRtcRemoteProtocolId(remoteId)
+                )
             }
         }
     }

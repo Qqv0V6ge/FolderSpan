@@ -505,6 +505,31 @@ class DeviceState : KoinComponent {
         connectHttpDevice(connectDevice)
     }
 
+    fun resolveConnectedDevice(
+        deviceId: String,
+        preferredDevice: Device? = null,
+    ): Device? {
+        if (preferredDevice != null && (deviceId.isBlank() || preferredDevice.id == deviceId)) {
+            return preferredDevice
+        }
+        if (deviceId.isBlank()) return null
+
+        devices.firstOrNull { item -> item.id == deviceId }?.let { return it }
+
+        val socketDevice = socketDevices.firstOrNull { item ->
+            item.id == deviceId &&
+                when (item.transportType) {
+                    DeviceTransportType.Http -> item.httpClient != null
+                    DeviceTransportType.WebRtc -> item.connectType == ConnectType.Connect
+                }
+        } ?: return null
+
+        return when (socketDevice.transportType) {
+            DeviceTransportType.Http -> socketDevice.toDevice()
+            DeviceTransportType.WebRtc -> socketDevice.toConnectedWebRtcDevice()
+        }
+    }
+
     private suspend fun connectWebRtcDevice(connectDevice: SocketDevice) {
         if (webRtcConnectionStatus.value != WebRtcConnectionStatus.Connected) {
             throw IllegalStateException("请先加入 WebRTC 房间")
@@ -632,6 +657,20 @@ class DeviceState : KoinComponent {
         )
     }
 
+    private fun SocketDevice.toConnectedWebRtcDevice(): Device {
+        return Device(
+            id = id,
+            name = name.ifBlank { id },
+            pathSeparator = pathSeparator.ifBlank { PathUtils.getPathSeparator() },
+            host = mutableMapOf(),
+            type = type,
+            token = token,
+            pathClient = WebRtcDevicePathClient(webRtcController, id),
+            bookmarkClient = WebRtcDeviceBookmarkClient(webRtcController, id),
+            fileClient = WebRtcDeviceFileClient(webRtcController, id),
+        )
+    }
+
     private fun syncConnectedWebRtcDevices(peerStates: List<WebRtcPeerSessionSummary>) {
         val connectedPeers = peerStates.filter { item -> item.status == WebRtcConnectionStatus.Connected }
         val connectedIds = connectedPeers.mapTo(mutableSetOf()) { item -> item.peer.id }
@@ -650,20 +689,9 @@ class DeviceState : KoinComponent {
 
         connectedPeers.forEach { peerState ->
             val peer = peerState.peer
-            val device = Device(
-                id = peer.id,
-                name = peer.name?.takeIf { item -> item.isNotBlank() } ?: peer.id,
-                pathSeparator = peer.pathSeparator ?: PathUtils.getPathSeparator(),
-                host = mutableMapOf(),
-                type = peer.type
-                    ?.takeIf { item -> item.isNotBlank() }
-                    ?.let { item -> runCatching { enumValueOf<DeviceType>(item) }.getOrNull() }
-                    ?: DeviceType.JVM,
-                token = "",
-                pathClient = WebRtcDevicePathClient(webRtcController, peer.id),
-                bookmarkClient = WebRtcDeviceBookmarkClient(webRtcController, peer.id),
-                fileClient = WebRtcDeviceFileClient(webRtcController, peer.id),
-            )
+            val device = peer
+                .toWebRtcSocketDevice(ConnectType.Connect)
+                .toConnectedWebRtcDevice()
             val index = devices.indexOfFirst { item -> item.id == peer.id }
             if (index == -1) {
                 devices.add(device)

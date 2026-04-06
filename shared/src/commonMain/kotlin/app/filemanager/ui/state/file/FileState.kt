@@ -1096,13 +1096,17 @@ class FileState : KoinComponent {
             val result = withContext(Dispatchers.Default) {
                 // Share/Network -> Local 必须先于通用 DirectToLocal 命中，
                 // 否则会错误走本地文件复制实现，远程保存大文件时会失败。
-                when (
-                    resolveCopyRoute(
-                        srcProtocol = srcFileSimpleInfo.protocol,
-                        destProtocol = destFileSimpleInfo.protocol,
-                        srcProtocolId = srcFileSimpleInfo.protocolId
-                    )
-                ) {
+                val copyRoute = resolveCopyRoute(
+                    srcProtocol = srcFileSimpleInfo.protocol,
+                    destProtocol = destFileSimpleInfo.protocol,
+                    srcProtocolId = srcFileSimpleInfo.protocolId
+                )
+                LogKit.d(
+                    "复制开始: task=${task.key}, route=$copyRoute, " +
+                        "src=${srcFileSimpleInfo.protocol}:${srcFileSimpleInfo.protocolId}:${srcFileSimpleInfo.path}, " +
+                        "dest=${destFileSimpleInfo.protocol}:${destFileSimpleInfo.protocolId}:${destFileSimpleInfo.path}"
+                )
+                when (copyRoute) {
                     CopyRoute.LocalToLocal,
                     CopyRoute.DirectToLocal,
                     CopyRoute.SystemShareToLocal -> {
@@ -1111,21 +1115,40 @@ class FileState : KoinComponent {
 
                     CopyRoute.DeviceRoute -> {
                         ensureRunningOrThrow()
-                        var device: Device? = null
-                        if (srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Device) {
-                            device =
-                                deviceState.devices.firstOrNull { item -> item.id == destFileSimpleInfo.protocolId }
-                        }
-                        if (
-                            (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Local) ||
-                            (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Device)
-                        ) {
-                            device = deviceState.devices.firstOrNull { item -> item.id == srcFileSimpleInfo.protocolId }
-                        }
+                        val device = when {
+                            srcFileSimpleInfo.protocol == FileProtocol.Device ->
+                                resolveDevice(_deskType.value, srcFileSimpleInfo.protocolId)
 
-                        device?.files?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo) ?: Result.failure(
-                            EmptyDataException()
-                        )
+                            destFileSimpleInfo.protocol == FileProtocol.Device ->
+                                resolveDevice(_deskType.value, destFileSimpleInfo.protocolId)
+
+                            else -> null
+                        }
+                        if (device == null) {
+                            val currentDeskDeviceId = (_deskType.value as? Device)?.id.orEmpty()
+                            val knownDevices = deviceState.devices.joinToString(prefix = "[", postfix = "]") { item -> item.id }
+                            val knownSocketDevices = deviceState.socketDevices.joinToString(prefix = "[", postfix = "]") { item ->
+                                "${item.id}:${item.transportType}:${item.connectType}"
+                            }
+                            LogKit.w(
+                                "设备复制未找到设备: task=${task.key}, " +
+                                    "src=${srcFileSimpleInfo.protocol}:${srcFileSimpleInfo.protocolId}:${srcFileSimpleInfo.path}, " +
+                                    "dest=${destFileSimpleInfo.protocol}:${destFileSimpleInfo.protocolId}:${destFileSimpleInfo.path}, " +
+                                    "currentDeskDeviceId=$currentDeskDeviceId, " +
+                                    "knownDevices=$knownDevices, " +
+                                    "knownSocketDevices=$knownSocketDevices"
+                            )
+                        }
+                        val copyResult = device?.files?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
+                            ?: Result.failure(EmptyDataException())
+                        if (copyResult.isFailure) {
+                            LogKit.e(
+                                "设备复制失败: task=${task.key}, deviceId=${device?.id ?: ""}, " +
+                                    "src=${srcFileSimpleInfo.path}, dest=${destFileSimpleInfo.path}",
+                                copyResult.exceptionOrNull()
+                            )
+                        }
+                        copyResult
                     }
 
                     CopyRoute.ShareToLocal -> {
@@ -1296,13 +1319,11 @@ class FileState : KoinComponent {
                         ensureRunningOrThrow()
                         val device: Device? = when {
                             src.protocol == FileProtocol.Device -> {
-                                (sourceDesk as? Device)
-                                    ?: deviceState.devices.firstOrNull { item -> item.id == src.protocolId }
+                                resolveDevice(sourceDesk, src.protocolId)
                             }
 
                             dest.protocol == FileProtocol.Device -> {
-                                (targetDesk as? Device)
-                                    ?: deviceState.devices.firstOrNull { item -> item.id == dest.protocolId }
+                                resolveDevice(targetDesk, dest.protocolId)
                             }
 
                             else -> null
@@ -1605,10 +1626,10 @@ class FileState : KoinComponent {
         preferredDesk: DiskBase?,
         deviceId: String,
     ): Device? {
-        if (preferredDesk is Device && (deviceId.isBlank() || preferredDesk.id == deviceId)) {
-            return preferredDesk
-        }
-        return deviceState.devices.firstOrNull { item -> item.id == deviceId }
+        return deviceState.resolveConnectedDevice(
+            deviceId = deviceId,
+            preferredDevice = preferredDesk as? Device,
+        )
     }
 
     private fun ensureConnectedDevice(deviceId: String, label: String) {

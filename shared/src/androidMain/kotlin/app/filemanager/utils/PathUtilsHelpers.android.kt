@@ -109,8 +109,14 @@ fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
     if (!file.exists()) return Result.failure(AuthorityException("该目录并不存在"))
     if (!file.canRead()) return Result.failure(AuthorityException("没有权限"))
 
-    val listFiles = file.listFiles() ?: return Result.failure(EmptyDataException())
-    if (listFiles.isEmpty()) return Result.failure(EmptyDataException())
+    val listFiles = file.listFiles() ?: run {
+        Napier.w { "localGetFileAndFolder listFiles=null: path=$path, isDirectory=${file.isDirectory}, exists=${file.exists()}, canRead=${file.canRead()}" }
+        return Result.failure(EmptyDataException())
+    }
+    if (listFiles.isEmpty()) {
+        Napier.w { "localGetFileAndFolder empty directory returns EmptyDataException: path=$path" }
+        return Result.failure(EmptyDataException())
+    }
 
     return Result.success(listFiles.mapNotNull { child ->
         runCatching { child.toFileSimpleInfo().getOrNull() }.getOrNull()
