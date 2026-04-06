@@ -55,6 +55,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -71,6 +72,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -79,7 +81,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
-import kotlinx.coroutines.withTimeout
 
 data class WebRtcPeerSessionSummary(
     val peer: SignalingDevice,
@@ -115,6 +116,28 @@ internal fun chooseTransferTargetPeerId(
         availablePeerIds.isNotEmpty() -> availablePeerIds.sorted().first()
         else -> null
     }
+}
+
+internal fun shouldResetApprovalOnInboundConnectRequest(isConnected: Boolean): Boolean {
+    return !isConnected
+}
+
+internal fun shouldReconnectAfterConnectApproved(
+    isConnected: Boolean,
+    hasPendingAccessTokenRequest: Boolean
+): Boolean {
+    return !isConnected && !hasPendingAccessTokenRequest
+}
+
+internal fun shouldDisconnectOnConnectRejected(
+    isConnected: Boolean,
+    hasPendingAccessTokenRequest: Boolean
+): Boolean {
+    return !isConnected && !hasPendingAccessTokenRequest
+}
+
+internal fun shouldReuseConnectedSessionForConnectRequest(isConnected: Boolean): Boolean {
+    return isConnected
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -283,6 +306,7 @@ class MultiPeerWebRtcController(
     private val transferProgressWorkerFlushBytes = transferPublishStepBytes
     private val stripedWindowLeaseFrames = 4
     private val maxConcurrentOutgoingTransfers = 1
+    private val accessTokenRequestTimeoutMs = 600_000L
 
     private val peerSessions = mutableMapOf<String, PeerSession>()
     private val latestTransfers = mutableMapOf<String, TransferProgress>()
@@ -305,6 +329,8 @@ class MultiPeerWebRtcController(
     private val pendingFileStreamPayloadReadyMutex = Mutex()
     private val pendingFileStreamResults = mutableMapOf<String, Channel<WebRtcFileStreamControlEnvelope>>()
     private val pendingFileStreamResultMutex = Mutex()
+    private val pendingPeerAccessTokenRequests = mutableMapOf<String, CompletableDeferred<Result<String>>>()
+    private val pendingPeerAccessTokenRequestMutex = Mutex()
 
     private var signalingClient: WebRtcSignalingClient? = null
     private var signalingJob: Job? = null
@@ -354,10 +380,12 @@ class MultiPeerWebRtcController(
         }
         val session = ensureSession(remoteId)
         session.manualDisconnect = false
-        session.connectRequested = false
-        session.status = WebRtcConnectionStatus.Connecting
         pendingOutboundApprovalIds += remoteId
-        approvedPeerIds.remove(remoteId)
+        if (!shouldReuseConnectedSessionForConnectRequest(session.isConnected())) {
+            session.connectRequested = false
+            session.status = WebRtcConnectionStatus.Connecting
+            approvedPeerIds.remove(remoteId)
+        }
         if (_selectedTransferPeerId.value.isNullOrBlank()) {
             _selectedTransferPeerId.value = remoteId
         }
@@ -451,6 +479,9 @@ class MultiPeerWebRtcController(
         pendingInboundApprovalIds.remove(remoteId)
         approvedPeerIds.remove(remoteId)
         peerDeviceAuthTokens.remove(remoteId)
+        scope.launch {
+            failPendingPeerAccessTokenRequests(remoteId = remoteId, reason = "连接已关闭")
+        }
         val session = peerSessions.remove(remoteId) ?: return
         session.manualDisconnect = true
         session.connectRequested = false
@@ -511,11 +542,12 @@ class MultiPeerWebRtcController(
         if (source.isDirectory) {
             return Result.failure(IllegalArgumentException("暂不支持目录流传输"))
         }
+        val authToken = awaitPeerAccessToken(remoteId).getOrElse { error ->
+            return Result.failure(error)
+        }
         val session = peerSessions[remoteId]
             ?.takeIf { it.isConnected() }
             ?: return Result.failure(IllegalStateException("目标设备未连接"))
-        val authToken = peerDeviceAuthTokens[remoteId]
-            ?: return Result.failure(IllegalStateException("远端未签发访问令牌"))
         val transferId = 12.randomString(includeSpecial = false)
         val readyDeferred = registerPendingFileStreamReady(transferId)
         val payloadReadyDeferred = registerPendingFileStreamPayloadReady(transferId)
@@ -575,11 +607,12 @@ class MultiPeerWebRtcController(
         if (source.isDirectory) {
             return Result.failure(IllegalArgumentException("暂不支持目录流传输"))
         }
+        val authToken = awaitPeerAccessToken(remoteId).getOrElse { error ->
+            return Result.failure(error)
+        }
         val session = peerSessions[remoteId]
             ?.takeIf { it.isConnected() }
             ?: return Result.failure(IllegalStateException("目标设备未连接"))
-        val authToken = peerDeviceAuthTokens[remoteId]
-            ?: return Result.failure(IllegalStateException("远端未签发访问令牌"))
         val transferId = 12.randomString(includeSpecial = false)
         val readyDeferred = registerPendingFileStreamReady(transferId)
         val localResult = CompletableDeferred<Result<Boolean>>()
@@ -934,6 +967,9 @@ class MultiPeerWebRtcController(
         peerDeviceAuthTokens.clear()
         failPendingDeviceRpcRequests("房间连接已关闭")
         scope.launch {
+            failPendingPeerAccessTokenRequests(reason = "房间连接已关闭")
+        }
+        scope.launch {
             failPendingFileStreamWaiters("房间连接已关闭")
         }
         sessions.forEach { session ->
@@ -1029,6 +1065,9 @@ class MultiPeerWebRtcController(
         approvedPeerIds.remove(session.remoteId)
         peerDeviceAuthTokens.remove(session.remoteId)
         failActiveTransfersForPeer(session.remoteId, reason)
+        scope.launch {
+            failPendingPeerAccessTokenRequests(remoteId = session.remoteId, reason = reason)
+        }
         closeSessionResources(session, reason)
         session.connectRequested = false
         session.status = status
@@ -1057,9 +1096,11 @@ class MultiPeerWebRtcController(
 
             "connect-request" -> {
                 val remote = message.from ?: return
-                ensureSession(remote.id, remote)
+                val session = ensureSession(remote.id, remote)
                 pendingInboundApprovalIds += remote.id
-                approvedPeerIds.remove(remote.id)
+                if (shouldResetApprovalOnInboundConnectRequest(session.isConnected())) {
+                    approvedPeerIds.remove(remote.id)
+                }
                 publishPeerSessionStates()
                 _connectRequests.tryEmit(
                     WebRtcConnectRequestEvent(
@@ -1071,30 +1112,51 @@ class MultiPeerWebRtcController(
 
             "connect-approved" -> {
                 val remote = message.from ?: return
-                ensureSession(remote.id, remote)
+                val session = ensureSession(remote.id, remote)
+                val isConnected = session.isConnected()
                 pendingOutboundApprovalIds.remove(remote.id)
                 pendingInboundApprovalIds.remove(remote.id)
                 approvedPeerIds.add(remote.id)
-                message.authToken?.takeIf { it.isNotBlank() }?.let { token ->
-                    peerDeviceAuthTokens[remote.id] = token
+                val authToken = message.authToken?.takeIf { it.isNotBlank() }
+                if (authToken != null) {
+                    peerDeviceAuthTokens[remote.id] = authToken
                 }
-                publishPeerSessionStates()
-                connectPeer(remote.id)
+                scope.launch {
+                    val pendingAccessTokenRequest = completePendingPeerAccessTokenRequest(
+                        remoteId = remote.id,
+                        result = authToken
+                            ?.let { Result.success(it) }
+                            ?: Result.failure(IllegalStateException("远端未签发访问令牌"))
+                    )
+                    publishPeerSessionStates()
+                    if (shouldReconnectAfterConnectApproved(isConnected, pendingAccessTokenRequest)) {
+                        connectPeer(remote.id)
+                    }
+                }
             }
 
             "connect-rejected" -> {
                 val remote = message.from ?: return
                 val session = ensureSession(remote.id, remote)
+                val isConnected = session.isConnected()
                 pendingOutboundApprovalIds.remove(remote.id)
                 pendingInboundApprovalIds.remove(remote.id)
-                approvedPeerIds.remove(remote.id)
-                peerDeviceAuthTokens.remove(remote.id)
-                session.connectRequested = false
-                session.status = WebRtcConnectionStatus.Error
-                session.manualDisconnect = true
-                closeSessionPeerConnection(session)
-                publishPeerSessionStates()
-                _lastError.value = message.errorMessage ?: "远端拒绝了连接请求"
+                scope.launch {
+                    val pendingAccessTokenRequest = completePendingPeerAccessTokenRequest(
+                        remoteId = remote.id,
+                        result = Result.failure(IllegalStateException(message.errorMessage ?: "远端拒绝签发访问令牌"))
+                    )
+                    if (shouldDisconnectOnConnectRejected(isConnected, pendingAccessTokenRequest)) {
+                        approvedPeerIds.remove(remote.id)
+                        peerDeviceAuthTokens.remove(remote.id)
+                        session.connectRequested = false
+                        session.status = WebRtcConnectionStatus.Error
+                        session.manualDisconnect = true
+                        closeSessionPeerConnection(session)
+                    }
+                    publishPeerSessionStates()
+                    _lastError.value = message.errorMessage ?: "远端拒绝了连接请求"
+                }
             }
 
             "offer" -> {
@@ -1189,6 +1251,9 @@ class MultiPeerWebRtcController(
                 pendingInboundApprovalIds.remove(remoteId)
                 approvedPeerIds.remove(remoteId)
                 peerDeviceAuthTokens.remove(remoteId)
+                scope.launch {
+                    failPendingPeerAccessTokenRequests(remoteId = remoteId, reason = "远端已离线")
+                }
                 peerSessions.remove(remoteId)?.let { session ->
                     session.manualDisconnect = true
                     session.connectRequested = false
@@ -3969,6 +4034,81 @@ class MultiPeerWebRtcController(
         }
     }
 
+    private suspend fun awaitPeerAccessToken(remoteId: String): Result<String> {
+        peerDeviceAuthTokens[remoteId]
+            ?.takeIf { it.isNotBlank() }
+            ?.let { token ->
+                return Result.success(token)
+            }
+        val config = currentConfig ?: return Result.failure(IllegalStateException("请先加入房间"))
+        val session = peerSessions[remoteId]
+            ?.takeIf { it.isConnected() }
+            ?: return Result.failure(IllegalStateException("目标设备未连接"))
+        val (waiter, created) = pendingPeerAccessTokenRequestMutex.withLock {
+            pendingPeerAccessTokenRequests[remoteId]?.let { existing ->
+                existing to false
+            } ?: run {
+                val deferred = CompletableDeferred<Result<String>>()
+                pendingPeerAccessTokenRequests[remoteId] = deferred
+                deferred to true
+            }
+        }
+        if (created) {
+            pendingOutboundApprovalIds += remoteId
+            publishPeerSessionStates()
+            sendSignaling(
+                SignalingMessage(
+                    type = "connect-request",
+                    roomId = config.roomId,
+                    from = resolveLocalDevice(config),
+                    to = session.peer.asTargetDevice(),
+                    ts = nowMs()
+                )
+            )
+        }
+        return try {
+            withTimeout(accessTokenRequestTimeoutMs) {
+                waiter.await()
+            }
+        } catch (error: TimeoutCancellationException) {
+            Result.failure(IllegalStateException("等待远端访问授权超时"))
+        } finally {
+            if (created) {
+                pendingPeerAccessTokenRequestMutex.withLock {
+                    if (pendingPeerAccessTokenRequests[remoteId] === waiter) {
+                        pendingPeerAccessTokenRequests.remove(remoteId)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun completePendingPeerAccessTokenRequest(
+        remoteId: String,
+        result: Result<String>
+    ): Boolean {
+        val waiter = pendingPeerAccessTokenRequestMutex.withLock {
+            pendingPeerAccessTokenRequests.remove(remoteId)
+        } ?: return false
+        waiter.complete(result)
+        return true
+    }
+
+    private suspend fun failPendingPeerAccessTokenRequests(reason: String, remoteId: String? = null) {
+        val waiters = pendingPeerAccessTokenRequestMutex.withLock {
+            if (remoteId == null) {
+                pendingPeerAccessTokenRequests.values.toList().also {
+                    pendingPeerAccessTokenRequests.clear()
+                }
+            } else {
+                listOfNotNull(pendingPeerAccessTokenRequests.remove(remoteId))
+            }
+        }
+        waiters.forEach { waiter ->
+            waiter.complete(Result.failure(IllegalStateException(reason)))
+        }
+    }
+
     private suspend fun requestBooleanDeviceRpc(
         remoteId: String,
         method: WebRtcDeviceRpcMethod,
@@ -4006,13 +4146,14 @@ class MultiPeerWebRtcController(
         requestPayload: ByteArray?,
         decoder: (WebRtcDeviceRpcEnvelope) -> Result<T>,
     ): Result<T> {
+        val authToken = awaitPeerAccessToken(remoteId).getOrElse { error ->
+            return Result.failure(error)
+        }
         val session = peerSessions[remoteId]
             ?.takeIf { it.isConnected() }
             ?: return Result.failure(IllegalStateException("目标设备未连接"))
         val channel = session.primaryChannel()
             ?: return Result.failure(IllegalStateException("目标设备数据通道未打开"))
-        val authToken = peerDeviceAuthTokens[remoteId]
-            ?: return Result.failure(IllegalStateException("远端未签发访问令牌"))
         val requestId = "device:${method.name}:${12.randomString(includeSpecial = false)}"
         val deferred = CompletableDeferred<WebRtcDeviceRpcEnvelope>()
 
@@ -4209,6 +4350,7 @@ class MultiPeerWebRtcController(
     fun approveConnectRequest(remoteId: String, authToken: String) {
         val config = currentConfig ?: return
         val session = ensureSession(remoteId)
+        val isConnected = session.isConnected()
         pendingInboundApprovalIds.remove(remoteId)
         pendingOutboundApprovalIds.remove(remoteId)
         approvedPeerIds.add(remoteId)
@@ -4225,15 +4367,20 @@ class MultiPeerWebRtcController(
                 )
             )
         }
-        connectPeer(remoteId)
+        if (!isConnected) {
+            connectPeer(remoteId)
+        }
     }
 
     fun rejectConnectRequest(remoteId: String, message: String = "连接请求已被拒绝") {
         val config = currentConfig ?: return
         val session = ensureSession(remoteId)
+        val isConnected = session.isConnected()
         pendingInboundApprovalIds.remove(remoteId)
         pendingOutboundApprovalIds.remove(remoteId)
-        approvedPeerIds.remove(remoteId)
+        if (!isConnected) {
+            approvedPeerIds.remove(remoteId)
+        }
         publishPeerSessionStates()
         scope.launch {
             sendSignaling(

@@ -45,6 +45,50 @@ class MultiPeerWebRtcControllerTest {
     }
 
     @Test
+    fun inboundConnectRequestKeepsApprovalForConnectedSession() {
+        assertTrue(!shouldResetApprovalOnInboundConnectRequest(isConnected = true))
+        assertTrue(shouldResetApprovalOnInboundConnectRequest(isConnected = false))
+    }
+
+    @Test
+    fun connectApprovedDoesNotReconnectWhenOnlyAccessTokenWasRequested() {
+        assertTrue(
+            !shouldReconnectAfterConnectApproved(
+                isConnected = true,
+                hasPendingAccessTokenRequest = true
+            )
+        )
+        assertTrue(
+            shouldReconnectAfterConnectApproved(
+                isConnected = false,
+                hasPendingAccessTokenRequest = false
+            )
+        )
+    }
+
+    @Test
+    fun connectRejectedDoesNotDisconnectExistingSessionWhenAccessTokenWasRequested() {
+        assertTrue(
+            !shouldDisconnectOnConnectRejected(
+                isConnected = true,
+                hasPendingAccessTokenRequest = true
+            )
+        )
+        assertTrue(
+            shouldDisconnectOnConnectRejected(
+                isConnected = false,
+                hasPendingAccessTokenRequest = false
+            )
+        )
+    }
+
+    @Test
+    fun outboundConnectRequestReusesConnectedSession() {
+        assertTrue(shouldReuseConnectedSessionForConnectRequest(isConnected = true))
+        assertTrue(!shouldReuseConnectedSessionForConnectRequest(isConnected = false))
+    }
+
+    @Test
     fun deviceRpcEnvelopeRoundTrips() {
         SettingsUtils.init(createSettings())
         val envelope = WebRtcDeviceRpcEnvelope(

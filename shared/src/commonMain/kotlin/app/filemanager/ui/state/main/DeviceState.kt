@@ -708,7 +708,12 @@ class DeviceState : KoinComponent {
         val peer = event.peer
         val requestedAt = Clock.System.now().toEpochMilliseconds()
         pendingWebRtcConnectRequests[peer.id] = peer
-        upsertWebRtcSocketDevice(peer, ConnectType.UnConnect)
+        val currentConnectType = webRtcPeerSessionStates.value
+            .firstOrNull { item -> item.peer.id == peer.id }
+            ?.status
+            ?.let(::mapWebRtcStatus)
+            ?: ConnectType.UnConnect
+        upsertWebRtcSocketDevice(peer, currentConnectType)
 
         when (resolveWebRtcConnectDecision(peer.id)) {
             WebRtcConnectDecision.Approve -> {
