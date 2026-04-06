@@ -31,8 +31,6 @@ import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_PORT
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_LOCAL_DEVICE_ID
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_REMOTE_DEVICE_ID
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_ROOM_ID
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_STUN_URL
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_PASSWORD
@@ -55,8 +53,6 @@ class SettingsState(private val settings: Settings) {
     private companion object {
         const val LEGACY_WEBRTC_WSS_URL = "webrtc.test.wssUrl"
         const val LEGACY_WEBRTC_ROOM_ID = "webrtc.test.roomId"
-        const val LEGACY_WEBRTC_LOCAL_DEVICE_ID = "webrtc.test.localDeviceId"
-        const val LEGACY_WEBRTC_REMOTE_DEVICE_ID = "webrtc.test.remoteDeviceId"
         const val LEGACY_WEBRTC_STUN_URL = "webrtc.test.stunUrl"
         const val LEGACY_WEBRTC_TURN_URL = "webrtc.test.turnUrl"
         const val LEGACY_WEBRTC_TURN_USERNAME = "webrtc.test.turnUsername"
@@ -207,19 +203,6 @@ class SettingsState(private val settings: Settings) {
         )
     )
     val webrtcRoomId = _webrtcRoomId.asStateFlow()
-
-    private val _webrtcLocalDeviceId = MutableStateFlow(
-        readStringSetting(
-            KEY_WEBRTC_LOCAL_DEVICE_ID,
-            LEGACY_WEBRTC_LOCAL_DEVICE_ID,
-            settings.getString(KEY_DEVICE_ID, "")
-        )
-    )
-    val webrtcLocalDeviceId = _webrtcLocalDeviceId.asStateFlow()
-
-    private val _webrtcRemoteDeviceId =
-        MutableStateFlow(readStringSetting(KEY_WEBRTC_REMOTE_DEVICE_ID, LEGACY_WEBRTC_REMOTE_DEVICE_ID, ""))
-    val webrtcRemoteDeviceId = _webrtcRemoteDeviceId.asStateFlow()
 
     private val _webrtcStunUrl =
         MutableStateFlow(readStringSetting(KEY_WEBRTC_STUN_URL, LEGACY_WEBRTC_STUN_URL, DEFAULT_WEBRTC_STUN_URL))
@@ -433,16 +416,6 @@ class SettingsState(private val settings: Settings) {
     fun setWebRtcRoomId(value: String) {
         settings.putString(KEY_WEBRTC_ROOM_ID, value)
         _webrtcRoomId.value = value
-    }
-
-    fun setWebRtcLocalDeviceId(value: String) {
-        settings.putString(KEY_WEBRTC_LOCAL_DEVICE_ID, value)
-        _webrtcLocalDeviceId.value = value
-    }
-
-    fun setWebRtcRemoteDeviceId(value: String) {
-        settings.putString(KEY_WEBRTC_REMOTE_DEVICE_ID, value)
-        _webrtcRemoteDeviceId.value = value
     }
 
     fun setWebRtcStunUrl(value: String) {

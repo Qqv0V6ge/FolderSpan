@@ -43,8 +43,6 @@ object SettingsUtils {
     const val KEY_LAST_SESSION_FOREGROUND = "app.lastSessionForeground"
     const val KEY_WEBRTC_WSS_URL = "webrtc.wssUrl"
     const val KEY_WEBRTC_ROOM_ID = "webrtc.roomId"
-    const val KEY_WEBRTC_LOCAL_DEVICE_ID = "webrtc.localDeviceId"
-    const val KEY_WEBRTC_REMOTE_DEVICE_ID = "webrtc.remoteDeviceId"
     const val KEY_WEBRTC_STUN_URL = "webrtc.stunUrl"
     const val KEY_WEBRTC_TURN_URL = "webrtc.turnUrl"
     const val KEY_WEBRTC_TURN_USERNAME = "webrtc.turnUsername"

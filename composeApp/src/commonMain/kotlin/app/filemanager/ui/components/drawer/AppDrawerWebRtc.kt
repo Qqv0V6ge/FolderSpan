@@ -66,7 +66,7 @@ fun AppDrawerWebRtc() {
     val isExpandWebRtc by drawerState.isExpandWebRtc.collectAsState()
     val wssUrl by settingsState.webrtcWssUrl.collectAsState()
     val roomId by settingsState.webrtcRoomId.collectAsState()
-    val localDeviceId by settingsState.webrtcLocalDeviceId.collectAsState()
+    val localDeviceId by settingsState.deviceId.collectAsState()
     val stunUrl by settingsState.webrtcStunUrl.collectAsState()
     val turnUrl by settingsState.webrtcTurnUrl.collectAsState()
     val turnUsername by settingsState.webrtcTurnUsername.collectAsState()
@@ -463,7 +463,6 @@ private fun WebRtcRoomEntry.toWebRtcConfig(
         wssUrl = wssUrl,
         roomId = roomId,
         localDeviceId = localDeviceId,
-        remoteDeviceId = "",
         iceServers = buildWebRtcIceServers(
             stunUrl = stunUrl,
             turnUrl = turnUrl,

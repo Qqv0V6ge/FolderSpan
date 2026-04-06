@@ -419,47 +419,38 @@ class MultiPeerWebRtcController(
     }
 
     fun connect(config: WebRtcConfig) {
+        val normalizedConfig = config.copy(localDeviceId = resolveLocalDeviceId())
         disconnectInternal(clearConfig = true, clearTransfers = true)
         resetSendScope()
-        _selectedTransferPeerId.value = config.remoteDeviceId.takeIf { it.isNotBlank() }
-        _suggestedRemoteId.value = config.remoteDeviceId.takeIf { it.isNotBlank() }
-        if (config.wssUrl.isBlank() || config.roomId.isBlank() || config.localDeviceId.isBlank()) {
+        if (
+            normalizedConfig.wssUrl.isBlank() ||
+            normalizedConfig.roomId.isBlank() ||
+            normalizedConfig.localDeviceId.isBlank()
+        ) {
             _lastError.value = "连接参数不完整"
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
-        if (!isValidRoomId(config.roomId)) {
+        if (!isValidRoomId(normalizedConfig.roomId)) {
             _lastError.value = "Room ID 无效（需 base64url 256-bit）"
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
-        currentConfig = config
-        _activeRoomConfig.value = config
+        currentConfig = normalizedConfig
+        _activeRoomConfig.value = normalizedConfig
 
         LogKit.i(
-            "WebRTC room connect: wss=${config.wssUrl} room=${config.roomId} " +
-                "local=${config.localDeviceId} preferred=${config.remoteDeviceId} " +
-                "ice=${config.iceServers.flatMap { it.urls }} unreliable=${config.unreliableMode}"
+            "WebRTC room connect: wss=${normalizedConfig.wssUrl} room=${normalizedConfig.roomId} " +
+                "local=${normalizedConfig.localDeviceId} " +
+                "ice=${normalizedConfig.iceServers.flatMap { it.urls }} unreliable=${normalizedConfig.unreliableMode}"
         )
 
         _connectionStatus.value = WebRtcConnectionStatus.Connecting
-        connectSignaling(config)
+        connectSignaling(normalizedConfig)
     }
 
     fun disconnect() {
         disconnectInternal(clearConfig = true, clearTransfers = true)
-    }
-
-    fun updateRemoteDeviceId(remoteId: String) {
-        val config = currentConfig
-        if (config != null && config.remoteDeviceId != remoteId) {
-            val updatedConfig = config.copy(remoteDeviceId = remoteId)
-            currentConfig = updatedConfig
-            _activeRoomConfig.value = updatedConfig
-        }
-        _selectedTransferPeerId.value = remoteId.takeIf { it.isNotBlank() }
-        _suggestedRemoteId.value = remoteId.takeIf { it.isNotBlank() }
-        publishPeerSessionStates()
     }
 
     fun connectPeer(remoteId: String) {
@@ -2936,7 +2927,7 @@ class MultiPeerWebRtcController(
     }
 
     private fun resolveActiveTransferSession(): PeerSession? {
-        val preferred = currentConfig?.remoteDeviceId
+        val preferred = _suggestedRemoteId.value
         val selected = chooseTransferTargetPeerId(
             selectedPeerId = _selectedTransferPeerId.value,
             preferredPeerId = preferred,
@@ -4343,7 +4334,7 @@ class MultiPeerWebRtcController(
             peersById[session.remoteId] = mergeSignalingDevice(peersById[session.remoteId], session.peer)
         }
 
-        val preferred = currentConfig?.remoteDeviceId
+        val preferred = _suggestedRemoteId.value
         val normalizedTarget = chooseTransferTargetPeerId(
             selectedPeerId = _selectedTransferPeerId.value,
             preferredPeerId = preferred,
@@ -4684,13 +4675,18 @@ class MultiPeerWebRtcController(
         )
     }
 
+    private fun resolveLocalDeviceId(): String {
+        return runCatching { getSocketDevice() }.getOrNull()?.id.orEmpty()
+    }
+
     private fun resolveLocalDevice(config: WebRtcConfig): SignalingDevice {
+        val localDeviceId = resolveLocalDeviceId()
         val device = runCatching { getSocketDevice() }.getOrNull()
-        return device?.toSignalingDevice(overriddenId = config.localDeviceId)
+        return device?.toSignalingDevice(overriddenId = localDeviceId)
             ?: run {
                 val settings = runCatching { createSettings() }.getOrNull()
                 SignalingDevice(
-                    id = config.localDeviceId,
+                    id = localDeviceId,
                     name = settings?.getString("deviceName", "")?.ifBlank { null } ?: PlatformType.name,
                     pathSeparator = PathUtils.getPathSeparator(),
                     type = PlatformType.name

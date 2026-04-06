@@ -325,10 +325,6 @@ class DeviceState : KoinComponent {
         webRtcController.disconnect()
     }
 
-    fun updateWebRtcRemoteDeviceId(remoteId: String) {
-        webRtcController.updateRemoteDeviceId(remoteId)
-    }
-
     fun connectWebRtcPeer(remoteId: String) {
         webRtcController.requestPeerConnection(remoteId)
     }
