@@ -222,8 +222,6 @@ class MultiPeerWebRtcController(
         var manualDisconnect: Boolean = false
         var started: Boolean = false
         var generation: Int = 0
-        var reconnectAttempts: Int = 0
-        var reconnectJob: Job? = null
         var keepAliveJob: Job? = null
         var peerConnection: WebRtcPeerConnection? = null
         var peerConnectionState: WebRtcPeerConnectionState? = null
@@ -310,6 +308,7 @@ class MultiPeerWebRtcController(
 
     private var signalingClient: WebRtcSignalingClient? = null
     private var signalingJob: Job? = null
+    private var signalingClosedJob: Job? = null
     private var sendJob: Job? = null
     private var sendScope: CoroutineScope? = null
     private var currentConfig: WebRtcConfig? = null
@@ -401,23 +400,7 @@ class MultiPeerWebRtcController(
         )
 
         _connectionStatus.value = WebRtcConnectionStatus.Connecting
-        val signaling = WebRtcSignalingClient(config.wssUrl)
-        signalingClient = signaling
-        signaling.connect(scope)
-        signalingJob = signaling.messages.onEach { message ->
-            handleSignal(message)
-        }.launchIn(scope)
-
-        scope.launch {
-            sendSignaling(
-                SignalingMessage(
-                    type = "join",
-                    roomId = config.roomId,
-                    from = resolveLocalDevice(config),
-                    ts = nowMs()
-                )
-            )
-        }
+        connectSignaling(config)
     }
 
     fun disconnect() {
@@ -471,8 +454,6 @@ class MultiPeerWebRtcController(
         val session = peerSessions.remove(remoteId) ?: return
         session.manualDisconnect = true
         session.connectRequested = false
-        session.reconnectJob?.cancel()
-        session.reconnectJob = null
         failActiveTransfersForPeer(remoteId, "连接已关闭")
         closeSessionResources(session, reason = "连接已关闭")
         publishPeerSessionStates()
@@ -940,16 +921,10 @@ class MultiPeerWebRtcController(
     }
 
     private fun disconnectInternal(clearConfig: Boolean, clearTransfers: Boolean) {
-        signalingJob?.cancel()
-        signalingJob = null
         sendJob?.cancel()
         sendJob = null
         sendScope = null
-        val client = signalingClient
-        signalingClient = null
-        scope.launch {
-            client?.close()
-        }
+        closeCurrentSignalingConnection()
 
         val sessions = peerSessions.values.toList()
         peerSessions.clear()
@@ -992,6 +967,73 @@ class MultiPeerWebRtcController(
         sendJob?.cancel()
         sendJob = SupervisorJob()
         sendScope = CoroutineScope(scope.coroutineContext + sendJob!!)
+    }
+
+    private fun connectSignaling(config: WebRtcConfig) {
+        closeCurrentSignalingConnection()
+        val signaling = WebRtcSignalingClient(config.wssUrl)
+        signalingClient = signaling
+        signaling.connect(scope)
+        signalingJob = signaling.messages.onEach { message ->
+            handleSignal(message)
+        }.launchIn(scope)
+        signalingClosedJob = signaling.closedEvents.onEach {
+            if (signalingClient !== signaling) return@onEach
+            signalingClient = null
+            signalingJob?.cancel()
+            signalingJob = null
+            if (currentConfig == null) return@onEach
+            handleUnexpectedRoomDisconnect("Signaling WebSocket disconnected")
+        }.launchIn(scope)
+
+        scope.launch {
+            sendSignaling(
+                SignalingMessage(
+                    type = "join",
+                    roomId = config.roomId,
+                    from = resolveLocalDevice(config),
+                    ts = nowMs()
+                )
+            )
+        }
+    }
+
+    private fun closeCurrentSignalingConnection() {
+        signalingClosedJob?.cancel()
+        signalingClosedJob = null
+        signalingJob?.cancel()
+        signalingJob = null
+        val client = signalingClient
+        signalingClient = null
+        scope.launch {
+            client?.close()
+        }
+    }
+
+    private fun handleUnexpectedRoomDisconnect(reason: String) {
+        if (currentConfig == null) return
+        LogKit.w("WebRTC room disconnected: $reason")
+        disconnectInternal(clearConfig = false, clearTransfers = true)
+        _connectionStatus.value = WebRtcConnectionStatus.Disconnected
+        _lastError.value = "WebRTC 房间连接已关闭，请手动重新连接"
+    }
+
+    private fun handleUnexpectedPeerDisconnect(
+        session: PeerSession,
+        reason: String,
+        status: WebRtcConnectionStatus = WebRtcConnectionStatus.Disconnected
+    ) {
+        if (session.manualDisconnect) return
+        pendingOutboundApprovalIds.remove(session.remoteId)
+        pendingInboundApprovalIds.remove(session.remoteId)
+        approvedPeerIds.remove(session.remoteId)
+        peerDeviceAuthTokens.remove(session.remoteId)
+        failActiveTransfersForPeer(session.remoteId, reason)
+        closeSessionResources(session, reason)
+        session.connectRequested = false
+        session.status = status
+        _lastError.value = "与设备 ${session.peer.name?.takeIf { it.isNotBlank() } ?: session.remoteId} 的连接已断开，请手动重新连接"
+        publishPeerSessionStates()
     }
 
     private fun handleSignal(message: SignalingMessage) {
@@ -1255,7 +1297,15 @@ class MultiPeerWebRtcController(
             ) {
                 LogKit.w("PeerConnection state: remote=${session.remoteId} state=$state")
                 if (!session.manualDisconnect && session.connectRequested) {
-                    scheduleReconnect(session, "PeerConnection $state")
+                    handleUnexpectedPeerDisconnect(
+                        session = session,
+                        reason = "PeerConnection $state",
+                        status = if (state == WebRtcPeerConnectionState.Failed) {
+                            WebRtcConnectionStatus.Error
+                        } else {
+                            WebRtcConnectionStatus.Disconnected
+                        }
+                    )
                 }
             }
         }.launchIn(scope)
@@ -1392,7 +1442,6 @@ class MultiPeerWebRtcController(
         suspend fun handleOpenEvent() {
             if (generation != session.generation) return
             if (role == ChannelRole.Control || (role == ChannelRole.Legacy && session.controlChannel == null)) {
-                session.reconnectAttempts = 0
                 session.status = WebRtcConnectionStatus.Connected
                 publishPeerSessionStates()
                 startKeepAlive(session, channel, generation)
@@ -1443,7 +1492,7 @@ class MultiPeerWebRtcController(
                 session.status = WebRtcConnectionStatus.Disconnected
                 publishPeerSessionStates()
                 if (!session.manualDisconnect && session.connectRequested) {
-                    scheduleReconnect(session, "DataChannel closed")
+                    handleUnexpectedPeerDisconnect(session, "DataChannel closed")
                 }
             }
         }.launchIn(scope)
@@ -2689,32 +2738,8 @@ class MultiPeerWebRtcController(
         session.keepAliveJob = null
     }
 
-    private fun scheduleReconnect(session: PeerSession, reason: String) {
-        if (session.manualDisconnect || !session.connectRequested) return
-        if (session.reconnectJob?.isActive == true) return
-        val attempt = session.reconnectAttempts + 1
-        val delayMs = (1000L shl session.reconnectAttempts.coerceAtMost(5)).coerceAtMost(30000L)
-        session.reconnectAttempts = attempt.coerceAtMost(10)
-        LogKit.w("Schedule WebRTC reconnect: remote=${session.remoteId} attempt=$attempt delay=${delayMs}ms reason=$reason")
-        session.reconnectJob = scope.launch {
-            delay(delayMs)
-            if (session.manualDisconnect || !session.connectRequested) return@launch
-            if (!isPeerAvailable(session.remoteId)) {
-                LogKit.w("Skip reconnect: remote=${session.remoteId} not available")
-                return@launch
-            }
-            LogKit.i("WebRTC reconnecting: remote=${session.remoteId} attempt=$attempt")
-            setupPeerConnection(session)
-            if (session.isOfferer) {
-                startOfferIfNeeded(session)
-            }
-        }
-    }
-
     private fun closeSessionResources(session: PeerSession, reason: String) {
         stopKeepAlive(session)
-        session.reconnectJob?.cancel()
-        session.reconnectJob = null
         session.remoteTransportCapabilities = null
         closeSessionPeerConnection(session)
         clearSessionReceiveState(session, reason)
@@ -3934,9 +3959,13 @@ class MultiPeerWebRtcController(
 
     private suspend fun sendSignaling(message: SignalingMessage) {
         runCatching {
-            signalingClient?.send(message)
+            val client = signalingClient ?: error("WebRTC信令未连接")
+            client.send(message)
         }.onFailure { error ->
             LogKit.w("发送信令失败: type=${message.type} to=${message.to?.id} ${error.message}")
+            if (currentConfig?.roomId == message.roomId) {
+                handleUnexpectedRoomDisconnect("Send ${message.type} failed")
+            }
         }
     }
 

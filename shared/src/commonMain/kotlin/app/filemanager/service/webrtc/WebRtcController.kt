@@ -301,6 +301,7 @@ class WebRtcController(private val scope: CoroutineScope) {
     private var payloadChannel: WebRtcDataChannel? = null
     private var signalingClient: WebRtcSignalingClient? = null
     private var signalingJob: Job? = null
+    private var signalingClosedJob: Job? = null
     private var sendJob: Job? = null
     private var sendScope: CoroutineScope? = null
     private var currentConfig: WebRtcConfig? = null
@@ -308,8 +309,6 @@ class WebRtcController(private val scope: CoroutineScope) {
     private var started = false
     private var activeRemoteId: String? = null
     private var connectionGeneration: Int = 0
-    private var reconnectAttempts: Int = 0
-    private var reconnectJob: Job? = null
     private var keepAliveJob: Job? = null
     private var manualDisconnect: Boolean = false
     private val remoteIceCandidates = mutableListOf<WebRtcIceCandidate>()
@@ -527,9 +526,6 @@ class WebRtcController(private val scope: CoroutineScope) {
 
     fun connect(config: WebRtcConfig) {
         connectionGeneration += 1
-        reconnectJob?.cancel()
-        reconnectJob = null
-        reconnectAttempts = 0
         manualDisconnect = false
         disconnectInternal(clearConfig = true)
         resetSendScope()
@@ -557,31 +553,11 @@ class WebRtcController(private val scope: CoroutineScope) {
 
         setupPeerConnection(config)
 
-        val signaling = WebRtcSignalingClient(config.wssUrl)
-        signalingClient = signaling
-        signaling.connect(scope)
-
-        signalingJob = signaling.messages.onEach { message ->
-            handleSignal(message)
-        }.launchIn(scope)
-
-        scope.launch {
-            sendSignaling(
-                SignalingMessage(
-                    type = "join",
-                    roomId = config.roomId,
-                    from = resolveLocalDevice(config),
-                    ts = nowMs()
-                )
-            )
-        }
+        connectSignaling(config)
     }
 
     fun disconnect() {
         manualDisconnect = true
-        reconnectJob?.cancel()
-        reconnectJob = null
-        reconnectAttempts = 0
         connectionGeneration += 1
         disconnectInternal(clearConfig = true)
     }
@@ -649,6 +625,23 @@ class WebRtcController(private val scope: CoroutineScope) {
                 WebRtcPeerConnectionState.Failed -> WebRtcConnectionStatus.Error
                 WebRtcPeerConnectionState.Closed -> WebRtcConnectionStatus.Disconnected
             }
+            if (
+                !manualDisconnect &&
+                (
+                    state == WebRtcPeerConnectionState.Disconnected ||
+                        state == WebRtcPeerConnectionState.Failed ||
+                        state == WebRtcPeerConnectionState.Closed
+                    )
+            ) {
+                handleUnexpectedDisconnect(
+                    reason = "PeerConnection $state",
+                    status = if (state == WebRtcPeerConnectionState.Failed) {
+                        WebRtcConnectionStatus.Error
+                    } else {
+                        WebRtcConnectionStatus.Disconnected
+                    }
+                )
+            }
         }.launchIn(scope)
     }
 
@@ -680,26 +673,20 @@ class WebRtcController(private val scope: CoroutineScope) {
     }
 
     private fun disconnectInternal(clearConfig: Boolean) {
-        signalingJob?.cancel()
-        signalingJob = null
+        closeCurrentSignalingConnection()
         keepAliveJob?.cancel()
         keepAliveJob = null
         sendJob?.cancel()
         sendJob = null
         sendScope = null
-        val client = signalingClient
         val pc = peerConnection
         val channels = activeChannels.toList()
-        signalingClient = null
         controlChannel = null
         legacyChannel = null
         payloadChannel = null
         peerConnection = null
         activeChannels.clear()
         inboundStreamChannels.clear()
-        scope.launch {
-            client?.close()
-        }
         channels.forEach { channel -> runCatching { channel.close() } }
         pc?.close()
         receiveOrder.clear()
@@ -730,6 +717,60 @@ class WebRtcController(private val scope: CoroutineScope) {
         sendJob?.cancel()
         sendJob = SupervisorJob()
         sendScope = CoroutineScope(scope.coroutineContext + sendJob!!)
+    }
+
+    private fun connectSignaling(config: WebRtcConfig) {
+        closeCurrentSignalingConnection()
+        val signaling = WebRtcSignalingClient(config.wssUrl)
+        signalingClient = signaling
+        signaling.connect(scope)
+        signalingJob = signaling.messages.onEach { message ->
+            handleSignal(message)
+        }.launchIn(scope)
+        signalingClosedJob = signaling.closedEvents.onEach {
+            if (signalingClient !== signaling) return@onEach
+            signalingClient = null
+            signalingJob?.cancel()
+            signalingJob = null
+            if (currentConfig == null || manualDisconnect) return@onEach
+            handleUnexpectedDisconnect("Signaling WebSocket disconnected")
+        }.launchIn(scope)
+
+        scope.launch {
+            sendSignaling(
+                SignalingMessage(
+                    type = "join",
+                    roomId = config.roomId,
+                    from = resolveLocalDevice(config),
+                    ts = nowMs()
+                )
+            )
+        }
+    }
+
+    private fun closeCurrentSignalingConnection() {
+        signalingClosedJob?.cancel()
+        signalingClosedJob = null
+        signalingJob?.cancel()
+        signalingJob = null
+        val client = signalingClient
+        signalingClient = null
+        scope.launch {
+            client?.close()
+        }
+    }
+
+    private fun handleUnexpectedDisconnect(
+        reason: String,
+        status: WebRtcConnectionStatus = WebRtcConnectionStatus.Disconnected
+    ) {
+        if (manualDisconnect) return
+        manualDisconnect = true
+        connectionGeneration += 1
+        LogKit.w("WebRTC connection closed: $reason")
+        disconnectInternal(clearConfig = false)
+        _connectionStatus.value = status
+        _lastError.value = "WebRTC 连接已断开，请手动重新连接"
     }
 
     fun sendFiles(files: List<FileSimpleInfo>) {
@@ -1704,7 +1745,6 @@ class WebRtcController(private val scope: CoroutineScope) {
                         "streamDelivery=${resolveStreamDeliveryMode().label} " +
                         "local=${PlatformType.name} remote=${resolveRemoteType() ?: "unknown"}"
                 )
-                reconnectAttempts = 0
                 _connectionStatus.value = WebRtcConnectionStatus.Connected
                 startKeepAlive(channel, generation)
                 sendLocalTransportCapabilities(channel, generation)
@@ -1749,7 +1789,7 @@ class WebRtcController(private val scope: CoroutineScope) {
                 remoteTransportCapabilities.value = null
                 _connectionStatus.value = WebRtcConnectionStatus.Disconnected
                 stopKeepAlive()
-                scheduleReconnect("DataChannel closed")
+                handleUnexpectedDisconnect("DataChannel closed")
             }
         }.launchIn(scope)
         scope.launch(Dispatchers.Default) {
@@ -2390,76 +2430,13 @@ class WebRtcController(private val scope: CoroutineScope) {
 
     private suspend fun sendSignaling(message: SignalingMessage) {
         runCatching {
-            signalingClient?.send(message)
+            val client = signalingClient ?: error("WebRTC信令未连接")
+            client.send(message)
         }.onFailure { error ->
             LogKit.w("发送信令失败: type=${message.type} to=${message.to?.id} ${error.message}")
-        }
-    }
-
-    private fun softReconnect(reason: String) {
-        if (manualDisconnect) return
-        val config = currentConfig ?: return
-        stopKeepAlive()
-        sendJob?.cancel()
-        sendJob = null
-        sendScope = null
-        // 先推进代际，再关闭旧连接，避免旧 onClose/onConnectionStateChange 事件干扰重连后的新会话。
-        connectionGeneration += 1
-        val channels = activeChannels.toList()
-        val pc = peerConnection
-        controlChannel = null
-        legacyChannel = null
-        payloadChannel = null
-        peerConnection = null
-        activeChannels.clear()
-        inboundStreamChannels.clear()
-        receiveOrder.clear()
-        receiveTransfers.clear()
-        pendingReceiveBytes.clear()
-        pendingStripedRanges.clear()
-        remoteTransportCapabilities.value = null
-        latestTransfers.clear()
-        loggedTransferProgress.clear()
-        loggedTransferTimeMs.clear()
-        publishedTransferBytes.clear()
-        publishedTransferTimeMs.clear()
-        channels.forEach { channel -> runCatching { channel.close() } }
-        pc?.close()
-        started = false
-        activeRemoteId = config.remoteDeviceId.takeIf { it.isNotBlank() }
-        isOfferer = config.remoteDeviceId.isNotBlank() && config.localDeviceId < config.remoteDeviceId
-        _connectionStatus.value = WebRtcConnectionStatus.Connecting
-        LogKit.i("WebRTC soft reconnect: $reason")
-        setupPeerConnection(config)
-        resetSendScope()
-        if (isOfferer && isRemoteAvailable()) {
-            startOfferIfNeeded()
-        }
-    }
-
-    private fun isRemoteAvailable(): Boolean {
-        val config = currentConfig ?: return false
-        val remoteId = config.remoteDeviceId.takeIf { it.isNotBlank() } ?: activeRemoteId
-        if (remoteId.isNullOrBlank()) return true
-        return _availablePeers.value.any { it.id == remoteId }
-    }
-
-    private fun scheduleReconnect(reason: String) {
-        if (manualDisconnect) return
-        if (reconnectJob?.isActive == true) return
-        val attempt = reconnectAttempts + 1
-        val delayMs = (1000L shl reconnectAttempts.coerceAtMost(5)).coerceAtMost(30000L)
-        reconnectAttempts = attempt.coerceAtMost(10)
-        LogKit.w("Schedule WebRTC reconnect in ${delayMs}ms (attempt=$attempt): $reason")
-        reconnectJob = scope.launch {
-            kotlinx.coroutines.delay(delayMs)
-            if (manualDisconnect) return@launch
-            if (!isRemoteAvailable()) {
-                LogKit.w("Skip WebRTC reconnect: remote not available")
-                return@launch
+            if (currentConfig?.roomId == message.roomId) {
+                handleUnexpectedDisconnect("Send ${message.type} failed")
             }
-            LogKit.i("WebRTC reconnecting (attempt=$attempt)")
-            softReconnect(reason)
         }
     }
 

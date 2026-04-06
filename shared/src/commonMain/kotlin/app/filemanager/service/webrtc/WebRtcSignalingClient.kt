@@ -23,9 +23,11 @@ class WebRtcSignalingClient(private val wssUrl: String) {
     private val outgoing = Channel<String>(Channel.BUFFERED)
     private val outgoingReceiver: ReceiveChannel<String> = outgoing
     private val _messages = MutableSharedFlow<SignalingMessage>(extraBufferCapacity = 64)
+    private val _closedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     private var job: Job? = null
 
     val messages: Flow<SignalingMessage> = _messages.asSharedFlow()
+    val closedEvents: Flow<Unit> = _closedEvents.asSharedFlow()
 
     fun connect(scope: CoroutineScope) {
         if (job != null) return
@@ -66,12 +68,18 @@ class WebRtcSignalingClient(private val wssUrl: String) {
                     LogKit.e("WebRTC信令连接失败: ${error.message}", error)
                 }
             } finally {
+                job = null
+                _closedEvents.tryEmit(Unit)
                 LogKit.i("WebRTC信令连接结束: $wssUrl")
             }
         }
     }
 
     suspend fun send(message: SignalingMessage) {
+        val currentJob = job ?: throw IllegalStateException("WebRTC信令未连接")
+        if (currentJob.isCompleted) {
+            throw IllegalStateException("WebRTC信令已关闭")
+        }
         val payload = json.encodeToString(SignalingMessage.serializer(), message)
         LogKit.d("WebRTC信令发送: ${summarize(message)} payloadLen=${payload.length}")
         outgoing.send(payload)
