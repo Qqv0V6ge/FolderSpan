@@ -27,8 +27,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
-import app.filemanager.service.webrtc.isValidRoomId
+import app.filemanager.service.webrtc.appendWebRtcConfigValue
 import app.filemanager.service.webrtc.generateRoomId
+import app.filemanager.service.webrtc.parseWebRtcRoomEntries
 import app.filemanager.service.webrtc.toRoomChineseLabel
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -61,7 +62,10 @@ class WebRtcSettingsScreen : Screen {
         val peerSessionStates by deviceState.webRtcPeerSessionStates.collectAsState()
         val lastError by deviceState.webRtcLastError.collectAsState()
 
-        val roomIdValid = remember(roomId) { roomId.isBlank() || isValidRoomId(roomId) }
+        val configuredRoomEntries = remember(wssUrl, roomId) {
+            parseWebRtcRoomEntries(wssUrl = wssUrl, roomId = roomId)
+        }
+        val roomIdValid = configuredRoomEntries.allRoomIdsValid
         val connectedPeerCount = remember(peerSessionStates) {
             peerSessionStates.count { item -> item.status == WebRtcConnectionStatus.Connected }
         }
@@ -91,7 +95,8 @@ class WebRtcSettingsScreen : Screen {
                     SettingsTextField(
                         label = "WebSocket 地址",
                         value = wssUrl,
-                        onValueChange = settingsState::setWebRtcWssUrl
+                        onValueChange = settingsState::setWebRtcWssUrl,
+                        isError = configuredRoomEntries.pairingError != null
                     )
                 }
 
@@ -112,17 +117,47 @@ class WebRtcSettingsScreen : Screen {
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(
-                            onClick = { settingsState.setWebRtcRoomId(generateRoomId()) }
+                            onClick = {
+                                settingsState.setWebRtcRoomId(
+                                    appendWebRtcConfigValue(roomId, generateRoomId())
+                                )
+                            }
                         ) {
-                            Text("生成 Room ID")
+                            Text("追加 Room ID")
                         }
+                    }
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        text = "多个 Server 或 Room ID 请使用逗号或分号分隔；若两者都配置多个值，则按顺序一一配对。",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                }
+
+                configuredRoomEntries.pairingError?.let { pairingError ->
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            text = pairingError,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        )
                     }
                 }
 
                 if (!roomIdValid && roomId.isNotBlank()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Text(
-                            text = "Room ID 无效（需 base64url 256-bit）",
+                            text = if (configuredRoomEntries.invalidRoomIds.size > 1) {
+                                "存在 ${configuredRoomEntries.invalidRoomIds.size} 个无效 Room ID（需 base64url 256-bit）"
+                            } else {
+                                "Room ID 无效（需 base64url 256-bit）"
+                            },
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -176,6 +211,13 @@ class WebRtcSettingsScreen : Screen {
                     SettingsStatusItem(
                         title = "房间状态",
                         value = connectionStatus.toRoomChineseLabel()
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SettingsStatusItem(
+                        title = "已配置入口",
+                        value = "${configuredRoomEntries.items.size} 个"
                     )
                 }
 

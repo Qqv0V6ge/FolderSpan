@@ -128,6 +128,7 @@ class DeviceState : KoinComponent {
     val webRtcConnectionStatus: StateFlow<WebRtcConnectionStatus> = webRtcController.connectionStatus
     val webRtcTransfers = webRtcController.transfers
     val webRtcLastError = webRtcController.lastError
+    val webRtcRoomConfig = webRtcController.activeRoomConfig
     val webRtcPeerSessionStates = webRtcController.peerSessionStates
     val webRtcSelectedTransferPeerId = webRtcController.selectedTransferPeerId
     val webRtcSuggestedRemoteId = webRtcController.suggestedRemoteId

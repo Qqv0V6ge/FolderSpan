@@ -317,6 +317,9 @@ class MultiPeerWebRtcController(
     private val _connectionStatus = MutableStateFlow(WebRtcConnectionStatus.Idle)
     val connectionStatus: StateFlow<WebRtcConnectionStatus> = _connectionStatus.asStateFlow()
 
+    private val _activeRoomConfig = MutableStateFlow<WebRtcConfig?>(null)
+    val activeRoomConfig: StateFlow<WebRtcConfig?> = _activeRoomConfig.asStateFlow()
+
     private val _transfers = MutableStateFlow<Map<String, TransferProgress>>(emptyMap())
     val transfers: StateFlow<Map<String, TransferProgress>> = _transfers.asStateFlow()
 
@@ -376,7 +379,6 @@ class MultiPeerWebRtcController(
     fun connect(config: WebRtcConfig) {
         disconnectInternal(clearConfig = true, clearTransfers = true)
         resetSendScope()
-        currentConfig = config
         _selectedTransferPeerId.value = config.remoteDeviceId.takeIf { it.isNotBlank() }
         _suggestedRemoteId.value = config.remoteDeviceId.takeIf { it.isNotBlank() }
         if (config.wssUrl.isBlank() || config.roomId.isBlank() || config.localDeviceId.isBlank()) {
@@ -389,6 +391,8 @@ class MultiPeerWebRtcController(
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
+        currentConfig = config
+        _activeRoomConfig.value = config
 
         LogKit.i(
             "WebRTC room connect: wss=${config.wssUrl} room=${config.roomId} " +
@@ -423,7 +427,9 @@ class MultiPeerWebRtcController(
     fun updateRemoteDeviceId(remoteId: String) {
         val config = currentConfig
         if (config != null && config.remoteDeviceId != remoteId) {
-            currentConfig = config.copy(remoteDeviceId = remoteId)
+            val updatedConfig = config.copy(remoteDeviceId = remoteId)
+            currentConfig = updatedConfig
+            _activeRoomConfig.value = updatedConfig
         }
         _selectedTransferPeerId.value = remoteId.takeIf { it.isNotBlank() }
         _suggestedRemoteId.value = remoteId.takeIf { it.isNotBlank() }
@@ -978,6 +984,7 @@ class MultiPeerWebRtcController(
         }
         if (clearConfig) {
             currentConfig = null
+            _activeRoomConfig.value = null
         }
     }
 

@@ -14,6 +14,13 @@
 - ui/screen/network/form / 网络表单：composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/network/form/README.md
 - ui / UI Agents 概览：composeApp/src/commonMain/kotlin/app/filemanager/ui/AGENTS.md
 - ui/components / 组件规范：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/README.md
+- openspec/specs/drawer-webrtc-server-connections / 规范（抽屉支持多个 WebRTC 房间入口与切换）：openspec/specs/drawer-webrtc-server-connections/spec.md
+- openspec/specs/view-webrtc-settings / 规范（设置页支持多组 WebRTC host/room 配置）：openspec/specs/view-webrtc-settings/spec.md
+- openspec/changes/archive/2026-04-06-add-webrtc-multi-session-support / 提案（WebRTC 抽屉支持多入口 host/room 切换）：openspec/changes/archive/2026-04-06-add-webrtc-multi-session-support/proposal.md
+- openspec/changes/archive/2026-04-06-add-webrtc-multi-session-support / 设计（多入口配置解析与单会话切换策略）：openspec/changes/archive/2026-04-06-add-webrtc-multi-session-support/design.md
+- openspec/changes/archive/2026-04-06-add-webrtc-multi-session-support / 任务清单（多入口 WebRTC 配置与抽屉切换实现）：openspec/changes/archive/2026-04-06-add-webrtc-multi-session-support/tasks.md
+- openspec/changes/archive/2026-04-06-add-webrtc-multi-session-support/specs/drawer-webrtc-server-connections / 规范增量（抽屉展示并切换多个 WebRTC 房间入口）：openspec/changes/archive/2026-04-06-add-webrtc-multi-session-support/specs/drawer-webrtc-server-connections/spec.md
+- openspec/changes/archive/2026-04-06-add-webrtc-multi-session-support/specs/view-webrtc-settings / 规范增量（设置页支持多组 WebRTC host/room 配置）：openspec/changes/archive/2026-04-06-add-webrtc-multi-session-support/specs/view-webrtc-settings/spec.md
 - openspec/changes/archive/2026-04-05-update-webrtc-persistent-payload-channel / 提案（复用每个 peer 的持久 payload 通道）：openspec/changes/archive/2026-04-05-update-webrtc-persistent-payload-channel/proposal.md
 - openspec/changes/archive/2026-04-05-update-webrtc-persistent-payload-channel / 设计（会话级 payload 通道复用与顺序发送）：openspec/changes/archive/2026-04-05-update-webrtc-persistent-payload-channel/design.md
 - openspec/changes/archive/2026-04-05-update-webrtc-persistent-payload-channel / 任务清单（持久 payload 通道实现与验证）：openspec/changes/archive/2026-04-05-update-webrtc-persistent-payload-channel/tasks.md
