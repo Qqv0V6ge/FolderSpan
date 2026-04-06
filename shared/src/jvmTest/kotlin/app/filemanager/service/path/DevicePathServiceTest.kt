@@ -63,6 +63,22 @@ class DevicePathServiceTest {
     }
 
     @Test
+    fun listReturnsEmptyEntriesForEmptyDirectory() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DevicePathService(certificateState) { "local-device" }
+        val token = "token-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val directory = Files.createTempDirectory("device-path-service-empty")
+
+        val result = service.list(token, ListRequest(directory.absolutePathString()))
+
+        assertTrue(result.isSuccess)
+        assertTrue(result.getOrThrow().isEmpty())
+    }
+
+    @Test
     fun createDirectoryRejectsGuestWriteAccess() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)

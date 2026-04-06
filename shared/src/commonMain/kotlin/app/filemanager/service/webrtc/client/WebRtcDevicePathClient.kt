@@ -10,6 +10,7 @@ import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
 import app.filemanager.service.webrtc.MultiPeerWebRtcController
 import app.filemanager.utils.LogKit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -69,6 +70,8 @@ class WebRtcDevicePathClient(
                     }
                     send(Result.success(entries))
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
                 LogKit.e("WebRTC 遍历路径失败: remote=$remoteId, msg=${error.message}", error)
                 send(Result.failure(error))

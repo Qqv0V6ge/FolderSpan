@@ -5,6 +5,7 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.exception.AuthorityException
+import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.service.data.CreateDirectoryRequest
 import app.filemanager.service.data.DeleteDirectoryRequest
@@ -37,7 +38,11 @@ class DevicePathService(
 
         val fileAndFolder = request.path.getFileAndFolder()
         if (fileAndFolder.isFailure) {
-            return Result.failure(fileAndFolder.exceptionOrNull() ?: Exception("获取路径失败"))
+            val error = fileAndFolder.exceptionOrNull() ?: Exception("获取路径失败")
+            if (error is EmptyDataException) {
+                return Result.success(emptyMap())
+            }
+            return Result.failure(error)
         }
 
         val localDeviceId = localDeviceIdProvider()
