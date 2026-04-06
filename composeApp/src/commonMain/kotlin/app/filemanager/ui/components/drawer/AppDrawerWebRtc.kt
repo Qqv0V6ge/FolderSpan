@@ -112,7 +112,6 @@ fun AppDrawerWebRtc() {
                                     singleRoomEntry?.let { entry ->
                                         deviceState.connectWebRtcRoom(
                                             entry.toWebRtcConfig(
-                                                localDeviceId = localDeviceId,
                                                 stunUrl = stunUrl,
                                                 turnUrl = turnUrl,
                                                 turnUsername = turnUsername,
@@ -262,7 +261,6 @@ fun AppDrawerWebRtc() {
                         } else {
                             deviceState.connectWebRtcRoom(
                                 entry.toWebRtcConfig(
-                                    localDeviceId = localDeviceId,
                                     stunUrl = stunUrl,
                                     turnUrl = turnUrl,
                                     turnUsername = turnUsername,
@@ -453,7 +451,6 @@ private fun canJoinRoomEntry(
 }
 
 private fun WebRtcRoomEntry.toWebRtcConfig(
-    localDeviceId: String,
     stunUrl: String,
     turnUrl: String,
     turnUsername: String,
@@ -462,7 +459,6 @@ private fun WebRtcRoomEntry.toWebRtcConfig(
     return WebRtcConfig(
         wssUrl = wssUrl,
         roomId = roomId,
-        localDeviceId = localDeviceId,
         iceServers = buildWebRtcIceServers(
             stunUrl = stunUrl,
             turnUrl = turnUrl,

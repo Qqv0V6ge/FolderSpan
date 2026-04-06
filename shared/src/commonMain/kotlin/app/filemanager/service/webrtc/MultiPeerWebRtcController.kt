@@ -44,6 +44,7 @@ import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils.KEY_DEVICE_ID
 import kotlin.math.min
 import kotlin.random.Random
 import kotlin.time.Clock
@@ -353,6 +354,7 @@ class MultiPeerWebRtcController(
     private var sendJob: Job? = null
     private var sendScope: CoroutineScope? = null
     private var currentConfig: WebRtcConfig? = null
+    private var currentLocalDeviceId: String = ""
 
     private val _connectionStatus = MutableStateFlow(WebRtcConnectionStatus.Idle)
     val connectionStatus: StateFlow<WebRtcConnectionStatus> = _connectionStatus.asStateFlow()
@@ -419,34 +421,35 @@ class MultiPeerWebRtcController(
     }
 
     fun connect(config: WebRtcConfig) {
-        val normalizedConfig = config.copy(localDeviceId = resolveLocalDeviceId())
+        val localDeviceId = resolveLocalDeviceId()
         disconnectInternal(clearConfig = true, clearTransfers = true)
         resetSendScope()
         if (
-            normalizedConfig.wssUrl.isBlank() ||
-            normalizedConfig.roomId.isBlank() ||
-            normalizedConfig.localDeviceId.isBlank()
+            config.wssUrl.isBlank() ||
+            config.roomId.isBlank() ||
+            localDeviceId.isBlank()
         ) {
             _lastError.value = "连接参数不完整"
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
-        if (!isValidRoomId(normalizedConfig.roomId)) {
+        if (!isValidRoomId(config.roomId)) {
             _lastError.value = "Room ID 无效（需 base64url 256-bit）"
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
-        currentConfig = normalizedConfig
-        _activeRoomConfig.value = normalizedConfig
+        currentConfig = config
+        currentLocalDeviceId = localDeviceId
+        _activeRoomConfig.value = config
 
         LogKit.i(
-            "WebRTC room connect: wss=${normalizedConfig.wssUrl} room=${normalizedConfig.roomId} " +
-                "local=${normalizedConfig.localDeviceId} " +
-                "ice=${normalizedConfig.iceServers.flatMap { it.urls }} unreliable=${normalizedConfig.unreliableMode}"
+            "WebRTC room connect: wss=${config.wssUrl} room=${config.roomId} " +
+                "local=$localDeviceId " +
+                "ice=${config.iceServers.flatMap { it.urls }} unreliable=${config.unreliableMode}"
         )
 
         _connectionStatus.value = WebRtcConnectionStatus.Connecting
-        connectSignaling(normalizedConfig)
+        connectSignaling(config)
     }
 
     fun disconnect() {
@@ -454,7 +457,7 @@ class MultiPeerWebRtcController(
     }
 
     fun connectPeer(remoteId: String) {
-        val config = currentConfig ?: run {
+        currentConfig ?: run {
             _lastError.value = "请先加入房间"
             return
         }
@@ -465,7 +468,7 @@ class MultiPeerWebRtcController(
         val session = ensureSession(remoteId)
         session.manualDisconnect = false
         session.connectRequested = true
-        session.isOfferer = config.localDeviceId < remoteId
+        session.isOfferer = currentLocalDeviceId < remoteId
         if (session.peerConnection == null) {
             setupPeerConnection(session)
         } else if (session.status == WebRtcConnectionStatus.Idle) {
@@ -1016,6 +1019,7 @@ class MultiPeerWebRtcController(
         }
         if (clearConfig) {
             currentConfig = null
+            currentLocalDeviceId = ""
             _activeRoomConfig.value = null
         }
     }
@@ -1101,17 +1105,17 @@ class MultiPeerWebRtcController(
         LogKit.d(
             "Signal recv: type=${message.type} from=${message.from?.id} to=${message.to?.id} room=${message.roomId}"
         )
-        message.from?.let { updatePeers(config.localDeviceId, listOf(it), appendOnly = true) }
+        message.from?.let { updatePeers(currentLocalDeviceId, listOf(it), appendOnly = true) }
         when (message.type) {
             "joined" -> {
                 val peers = message.peers.orEmpty()
                 _connectionStatus.value = WebRtcConnectionStatus.Connected
-                updatePeers(config.localDeviceId, peers)
+                updatePeers(currentLocalDeviceId, peers)
             }
 
             "peer-joined" -> {
                 message.from?.let { peer ->
-                    updatePeers(config.localDeviceId, listOf(peer), appendOnly = true)
+                    updatePeers(currentLocalDeviceId, listOf(peer), appendOnly = true)
                 }
             }
 
@@ -1267,7 +1271,7 @@ class MultiPeerWebRtcController(
 
             "peer-left" -> {
                 val remoteId = message.from?.id ?: return
-                updatePeers(config.localDeviceId, listOf(SignalingDevice(id = remoteId)), removeOnly = true)
+                updatePeers(currentLocalDeviceId, listOf(SignalingDevice(id = remoteId)), removeOnly = true)
                 pendingOutboundApprovalIds.remove(remoteId)
                 pendingInboundApprovalIds.remove(remoteId)
                 approvedPeerIds.remove(remoteId)
@@ -1309,7 +1313,7 @@ class MultiPeerWebRtcController(
             ?: _availablePeers.value.firstOrNull { it.id == remoteId }
             ?: SignalingDevice(id = remoteId)
         val session = PeerSession(peer)
-        session.isOfferer = currentConfig?.localDeviceId?.let { it < remoteId } == true
+        session.isOfferer = currentLocalDeviceId < remoteId
         peerSessions[remoteId] = session
         publishPeerSessionStates()
         return session
@@ -4360,7 +4364,7 @@ class MultiPeerWebRtcController(
                     peer = peer,
                     status = session?.status ?: WebRtcConnectionStatus.Idle,
                     displayStatus = displayStatus,
-                    isOfferer = session?.isOfferer ?: (currentConfig?.localDeviceId?.let { it < peer.id } == true),
+                    isOfferer = session?.isOfferer ?: (currentLocalDeviceId < peer.id),
                     isSelectedTarget = normalizedTarget == peer.id,
                     isPreferredPeer = preferred == peer.id,
                     isAwaitingApproval = isAwaitingApproval
@@ -4676,7 +4680,7 @@ class MultiPeerWebRtcController(
     }
 
     private fun resolveLocalDeviceId(): String {
-        return runCatching { getSocketDevice() }.getOrNull()?.id.orEmpty()
+        return runCatching { createSettings().getString(KEY_DEVICE_ID, "") }.getOrDefault("")
     }
 
     private fun resolveLocalDevice(config: WebRtcConfig): SignalingDevice {

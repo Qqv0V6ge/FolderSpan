@@ -9,6 +9,7 @@ import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.getSocketDevice
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils.KEY_DEVICE_ID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,7 +44,6 @@ import kotlin.time.ExperimentalTime
 data class WebRtcConfig(
     val wssUrl: String,
     val roomId: String,
-    val localDeviceId: String,
     val iceServers: List<WebRtcIceServerConfig>,
     val unreliableMode: Boolean
 )
@@ -304,6 +304,7 @@ class WebRtcController(private val scope: CoroutineScope) {
     private var sendJob: Job? = null
     private var sendScope: CoroutineScope? = null
     private var currentConfig: WebRtcConfig? = null
+    private var currentLocalDeviceId: String = ""
     private var isOfferer = false
     private var started = false
     private var activeRemoteId: String? = null
@@ -524,40 +525,41 @@ class WebRtcController(private val scope: CoroutineScope) {
     private val remoteTransportCapabilities = MutableStateFlow<TransportCapabilities?>(null)
 
     fun connect(config: WebRtcConfig) {
-        val normalizedConfig = config.copy(localDeviceId = resolveLocalDeviceId())
+        val localDeviceId = resolveLocalDeviceId()
         connectionGeneration += 1
         manualDisconnect = false
         disconnectInternal(clearConfig = true)
         resetSendScope()
-        currentConfig = normalizedConfig
         if (
-            normalizedConfig.wssUrl.isBlank() ||
-            normalizedConfig.roomId.isBlank() ||
-            normalizedConfig.localDeviceId.isBlank()
+            config.wssUrl.isBlank() ||
+            config.roomId.isBlank() ||
+            localDeviceId.isBlank()
         ) {
             _lastError.value = "连接参数不完整"
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
-        if (!isValidRoomId(normalizedConfig.roomId)) {
+        if (!isValidRoomId(config.roomId)) {
             _lastError.value = "Room ID 无效（需 base64url 256-bit）"
             _connectionStatus.value = WebRtcConnectionStatus.Error
             return
         }
         LogKit.i(
-            "WebRTC connect: wss=${normalizedConfig.wssUrl} room=${normalizedConfig.roomId} " +
-                "local=${normalizedConfig.localDeviceId} " +
-                "ice=${normalizedConfig.iceServers.flatMap { it.urls }} unreliable=${normalizedConfig.unreliableMode}"
+            "WebRTC connect: wss=${config.wssUrl} room=${config.roomId} " +
+                "local=$localDeviceId " +
+                "ice=${config.iceServers.flatMap { it.urls }} unreliable=${config.unreliableMode}"
         )
 
+        currentConfig = config
+        currentLocalDeviceId = localDeviceId
         _connectionStatus.value = WebRtcConnectionStatus.Connecting
         isOfferer = false
         started = false
         activeRemoteId = null
 
-        setupPeerConnection(normalizedConfig)
+        setupPeerConnection(config)
 
-        connectSignaling(normalizedConfig)
+        connectSignaling(config)
     }
 
     fun disconnect() {
@@ -708,6 +710,7 @@ class WebRtcController(private val scope: CoroutineScope) {
         _lastError.value = null
         if (clearConfig) {
             currentConfig = null
+            currentLocalDeviceId = ""
         }
         started = false
         activeRemoteId = null
@@ -2204,11 +2207,11 @@ class WebRtcController(private val scope: CoroutineScope) {
             "Signal recv: type=${message.type} from=${message.from?.id} to=${message.to?.id} " +
                 "room=${message.roomId}"
         )
-        message.from?.let { updatePeers(config.localDeviceId, listOf(it), appendOnly = true) }
+        message.from?.let { updatePeers(currentLocalDeviceId, listOf(it), appendOnly = true) }
         when (message.type) {
             "joined" -> {
                 val peers = message.peers.orEmpty()
-                updatePeers(config.localDeviceId, peers)
+                updatePeers(currentLocalDeviceId, peers)
                 if (isOfferer && activeRemoteId != null && peers.any { it.id == activeRemoteId }) {
                     startOfferIfNeeded()
                 }
@@ -2216,7 +2219,7 @@ class WebRtcController(private val scope: CoroutineScope) {
 
             "peer-joined" -> {
                 message.from?.let { peer ->
-                    updatePeers(config.localDeviceId, listOf(peer), appendOnly = true)
+                    updatePeers(currentLocalDeviceId, listOf(peer), appendOnly = true)
                 }
                 if (isOfferer && activeRemoteId != null && message.from?.id == activeRemoteId) {
                     startOfferIfNeeded()
@@ -2282,7 +2285,7 @@ class WebRtcController(private val scope: CoroutineScope) {
 
             "peer-left" -> {
                 message.from?.id?.let { fromId ->
-                    updatePeers(config.localDeviceId, listOf(SignalingDevice(id = fromId)), removeOnly = true)
+                    updatePeers(currentLocalDeviceId, listOf(SignalingDevice(id = fromId)), removeOnly = true)
                     if (fromId == activeRemoteId) {
                         remoteTransportCapabilities.value = null
                         _connectionStatus.value = WebRtcConnectionStatus.Disconnected
@@ -2309,12 +2312,12 @@ class WebRtcController(private val scope: CoroutineScope) {
     }
 
     private fun applyRemoteSelection(remoteId: String, emitSuggestion: Boolean = false) {
-        val config = currentConfig ?: return
+        if (currentConfig == null) return
         if (activeRemoteId != remoteId) {
             remoteTransportCapabilities.value = null
         }
         activeRemoteId = remoteId
-        isOfferer = remoteId.isNotBlank() && config.localDeviceId < remoteId
+        isOfferer = remoteId.isNotBlank() && currentLocalDeviceId < remoteId
         if (emitSuggestion) {
             _suggestedRemoteId.value = remoteId
         }
@@ -3135,7 +3138,7 @@ class WebRtcController(private val scope: CoroutineScope) {
     }
 
     private fun resolveLocalDeviceId(): String {
-        return runCatching { getSocketDevice() }.getOrNull()?.id.orEmpty()
+        return runCatching { createSettings().getString(KEY_DEVICE_ID, "") }.getOrDefault("")
     }
 
     private fun resolveLocalDevice(config: WebRtcConfig): SignalingDevice {
