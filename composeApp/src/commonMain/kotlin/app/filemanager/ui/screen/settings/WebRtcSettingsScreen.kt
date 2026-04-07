@@ -130,7 +130,7 @@ class WebRtcSettingsScreen : Screen {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = "多个 Server 或 Room ID 请使用逗号或分号分隔；若两者都配置多个值，则按顺序一一配对。",
+                        text = "多个 Server 或 Room ID 请使用逗号或分号分隔；侧边抽屉中会分别选择 Host 与 Room，并按组合加入。",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -216,7 +216,21 @@ class WebRtcSettingsScreen : Screen {
 
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SettingsStatusItem(
-                        title = "已配置入口",
+                        title = "已配置 Host",
+                        value = "${configuredRoomEntries.hostCount} 个"
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SettingsStatusItem(
+                        title = "已配置 Room",
+                        value = "${configuredRoomEntries.roomCount} 个"
+                    )
+                }
+
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SettingsStatusItem(
+                        title = "可选组合",
                         value = "${configuredRoomEntries.items.size} 个"
                     )
                 }

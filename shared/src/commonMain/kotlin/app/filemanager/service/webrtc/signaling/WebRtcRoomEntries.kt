@@ -20,7 +20,7 @@ data class WebRtcRoomEntries(
     val hasMultipleHosts: Boolean = hostCount > 1
     val hasMultipleRooms: Boolean = roomCount > 1
     val allRoomIdsValid: Boolean = items.all { item -> item.roomIdValid }
-    val invalidRoomIds: List<String> = items.filterNot { item -> item.roomIdValid }.map { item -> item.roomId }
+    val invalidRoomIds: List<String> = items.filterNot { item -> item.roomIdValid }.map { item -> item.roomId }.distinct()
 }
 
 fun parseWebRtcConfigValues(raw: String): List<String> {
@@ -54,33 +54,19 @@ fun parseWebRtcRoomEntries(wssUrl: String, roomId: String): WebRtcRoomEntries {
         )
     }
 
-    if (hosts.size > 1 && rooms.size > 1 && hosts.size != rooms.size) {
-        return WebRtcRoomEntries(
-            items = emptyList(),
-            hostCount = hosts.size,
-            roomCount = rooms.size,
-            pairingError = "多个 Server 与多个 Room ID 数量不一致，请保持一一对应，或仅将其中一项配置为多个值。"
-        )
-    }
-
-    val itemCount = maxOf(hosts.size.coerceAtLeast(1), rooms.size.coerceAtLeast(1))
+    val normalizedHosts = if (hosts.isEmpty()) listOf("") else hosts
+    val normalizedRooms = if (rooms.isEmpty()) listOf("") else rooms
     val items = buildList {
-        repeat(itemCount) { index ->
-            add(
-                WebRtcRoomEntry(
-                    index = index,
-                    wssUrl = when {
-                        hosts.isEmpty() -> ""
-                        hosts.size == 1 -> hosts.first()
-                        else -> hosts[index]
-                    },
-                    roomId = when {
-                        rooms.isEmpty() -> ""
-                        rooms.size == 1 -> rooms.first()
-                        else -> rooms[index]
-                    }
+        normalizedHosts.forEach { host ->
+            normalizedRooms.forEach { room ->
+                add(
+                    WebRtcRoomEntry(
+                        index = size,
+                        wssUrl = host,
+                        roomId = room
+                    )
                 )
-            )
+            }
         }
     }.distinctBy { item -> item.entryKey }
 
