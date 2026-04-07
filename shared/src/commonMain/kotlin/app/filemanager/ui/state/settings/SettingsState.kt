@@ -192,7 +192,7 @@ class SettingsState(private val settings: Settings) {
     val cryptoIvSize = _cryptoIvSize.asStateFlow()
 
     private val _webrtcWssUrl =
-        MutableStateFlow(readStringSetting(KEY_WEBRTC_WSS_URL, LEGACY_WEBRTC_WSS_URL, "ws://10.0.0.168:8443/ws"))
+        MutableStateFlow(readStringSetting(KEY_WEBRTC_WSS_URL, LEGACY_WEBRTC_WSS_URL, "ws://119.91.209.238:8443/ws"))
     val webrtcWssUrl = _webrtcWssUrl.asStateFlow()
 
     private val _webrtcRoomId = MutableStateFlow(

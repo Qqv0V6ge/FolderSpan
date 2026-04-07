@@ -135,11 +135,15 @@ kotlin {
         val iosSimulatorArm64Main = getByName("iosSimulatorArm64Main")
         val jsMain = getByName("jsMain")
         val jvmMain = getByName("jvmMain")
+        val webMain = maybeCreate("webMain")
         val wasmJsMain = getByName("wasmJsMain")
 
         iosMain.dependsOn(commonMain)
         iosArm64Main.dependsOn(iosMain)
         iosSimulatorArm64Main.dependsOn(iosMain)
+        webMain.dependsOn(commonMain)
+        jsMain.dependsOn(webMain)
+        wasmJsMain.dependsOn(webMain)
 
         androidMain.dependencies {
             implementation(compose.preview)
