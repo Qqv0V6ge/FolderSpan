@@ -31,3 +31,8 @@
 - openspec/changes/archive/2026-04-05-refactor-webrtc-file-transfer-to-serial / 任务清单（串行单流改造与验证）：openspec/changes/archive/2026-04-05-refactor-webrtc-file-transfer-to-serial/tasks.md
 - openspec/changes/archive/2026-04-05-refactor-webrtc-file-transfer-to-serial/specs/webrtc-device-file-transfer-performance / 规范增量（生产 WebRTC 改为串行单流）：openspec/changes/archive/2026-04-05-refactor-webrtc-file-transfer-to-serial/specs/webrtc-device-file-transfer-performance/spec.md
 - openspec/changes/archive/2026-04-05-refactor-webrtc-file-transfer-to-serial/specs/webrtc-data-channel-file-transfer / 规范增量（测试页文件传输改为串行单流）：openspec/changes/archive/2026-04-05-refactor-webrtc-file-transfer-to-serial/specs/webrtc-data-channel-file-transfer/spec.md
+- openspec/changes/add-webrtc-transfer-pause-cancel / 提案（WebRTC 文件流传输支持暂停与取消控制）：openspec/changes/add-webrtc-transfer-pause-cancel/proposal.md
+- openspec/changes/add-webrtc-transfer-pause-cancel / 设计（任务驱动的 WebRTC 文件流暂停/继续/取消方案）：openspec/changes/add-webrtc-transfer-pause-cancel/design.md
+- openspec/changes/add-webrtc-transfer-pause-cancel / 任务清单（WebRTC 文件流暂停/取消实现与验证）：openspec/changes/add-webrtc-transfer-pause-cancel/tasks.md
+- openspec/changes/add-webrtc-transfer-pause-cancel/specs/manage-file-operation-tasks / 规范增量（文件任务驱动 WebRTC 文件流暂停与取消）：openspec/changes/add-webrtc-transfer-pause-cancel/specs/manage-file-operation-tasks/spec.md
+- openspec/changes/add-webrtc-transfer-pause-cancel/specs/webrtc-device-file-transfer-performance / 规范增量（生产 WebRTC 文件流支持暂停与取消）：openspec/changes/add-webrtc-transfer-pause-cancel/specs/webrtc-device-file-transfer-performance/spec.md

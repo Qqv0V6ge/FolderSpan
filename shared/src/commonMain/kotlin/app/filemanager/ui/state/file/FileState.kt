@@ -312,7 +312,7 @@ class FileState : KoinComponent {
                                 LogKit.i("获取到远程设备ColorScheme (isDark=$isDark) 并应用")
                                 mainState.setRemoteColorScheme(colorScheme)
                             }.onFailure { e ->
-                                LogKit.w("获取远程设备主题失败: ${e.message}")
+                                LogKit.w("获取远程设备主题失败: ${e.message}", e)
                                 mainState.setRemoteColorScheme(null)
                             }
                         }

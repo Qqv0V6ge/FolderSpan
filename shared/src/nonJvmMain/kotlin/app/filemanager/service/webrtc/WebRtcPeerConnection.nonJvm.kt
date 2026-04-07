@@ -27,7 +27,12 @@ private class NonJvmDataChannel(private val channel: DataChannel) : WebRtcDataCh
             .getOrElse { WebRtcDataChannelState.Closed }
 
     override val bufferedAmount: Long
-        get() = runCatching { channel.bufferedAmount }.getOrDefault(0L)
+        get() = runCatching {
+            channel.bufferedAmount
+                .toString()
+                .toLongOrNull()
+                ?: 0L
+        }.getOrDefault(0L)
 
     override val onOpen: Flow<Unit>
         get() = channel.onOpen

@@ -13,6 +13,8 @@ import com.materialkolor.scheme.SchemeTonalSpot
 private const val HEX_ALPHA_LENGTH = 8
 private const val HEX_RGB_LENGTH = 6
 
+private fun argbColor(color: Int): Color = Color(color = color)
+
 /**
  * 将十六进制颜色字符串解析为 [Color]。支持 #RRGGBB 与 #AARRGGBB。
  */
@@ -26,7 +28,7 @@ fun parseHexColor(value: String?): Color? {
         HEX_ALPHA_LENGTH -> longValue
         else -> return null
     }
-    return Color(argb.toInt())
+    return argbColor(argb.toInt())
 }
 
 /**
@@ -57,7 +59,7 @@ fun ColorScheme.withCustomColors(
     val tokens = MaterialDynamicColors()
 
     fun toColor(role: (MaterialDynamicColors) -> DynamicColor): Color {
-        return role(tokens).getArgb(scheme).let { item ->  Color(item) }
+        return role(tokens).getArgb(scheme).let { item -> argbColor(item) }
     }
 
     return copy(
