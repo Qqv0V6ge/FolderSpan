@@ -183,12 +183,21 @@ abstract class MultiPeerWebRtcControllerSendCore(
         logTransferMeta(TransferDirection.Send, meta, session)
 
         if (awaitReceiverPayloadReady != null) {
-            val payloadReady = awaitFileStreamDeferred(
+            val payloadReady = awaitFileStreamDeferredResult(
                 deferred = awaitReceiverPayloadReady,
                 timeoutMs = fileStreamPrepareTimeoutMs,
                 controlState = controlState,
                 suspendTimeoutWhilePaused = true,
-            )
+            ).getOrElse { error ->
+                val message = error.message ?: "接收端未就绪"
+                cancelFileStreamTransferQuietly(
+                    session = session,
+                    transferId = transferId,
+                    reason = message,
+                )
+                markTransferFailed(progressId, message)
+                return Result.failure(error)
+            }
             if (!payloadReady.success) {
                 val message = payloadReady.errorMessage.ifBlank { "接收端未就绪" }
                 markTransferFailed(progressId, message)
@@ -1521,6 +1530,45 @@ abstract class MultiPeerWebRtcControllerSendCore(
             }
         }
         throw IllegalStateException("等待文件流控制超时")
+    }
+
+    internal suspend fun awaitFileStreamDeferredResult(
+        deferred: CompletableDeferred<WebRtcFileStreamControlEnvelope>,
+        timeoutMs: Long,
+        controlState: FileStreamTransferControlState?,
+        suspendTimeoutWhilePaused: Boolean = false,
+    ): Result<WebRtcFileStreamControlEnvelope> {
+        return try {
+            Result.success(
+                awaitFileStreamDeferred(
+                    deferred = deferred,
+                    timeoutMs = timeoutMs,
+                    controlState = controlState,
+                    suspendTimeoutWhilePaused = suspendTimeoutWhilePaused,
+                )
+            )
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
+    internal suspend fun cancelFileStreamTransferQuietly(
+        session: PeerSession?,
+        transferId: String,
+        reason: String,
+    ) {
+        cancelFileStreamTransferControl(transferId, reason)
+        val activeSession = session?.takeIf { it.isConnected() } ?: return
+        runCatching {
+            sendFileStreamControlEnvelope(
+                activeSession,
+                WebRtcFileStreamControlEnvelope(
+                    type = WebRtcFileStreamControlType.CancelTransfer,
+                    transferId = transferId,
+                    errorMessage = reason,
+                )
+            )
+        }
     }
 
     internal suspend fun awaitFileStreamChannel(

@@ -13,6 +13,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -213,6 +214,24 @@ class MultiPeerWebRtcControllerTest {
                 controller.awaitFileStreamTransferRunning(control)
             }
             assertEquals("用户取消传输", error.message)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun awaitFileStreamDeferredResultReturnsFailureOnTimeout() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        val controller = MultiPeerWebRtcController(scope)
+        try {
+            val result = controller.awaitFileStreamDeferredResult(
+                deferred = CompletableDeferred(),
+                timeoutMs = 1L,
+                controlState = null,
+            )
+
+            assertTrue(result.isFailure)
+            assertEquals("等待文件流控制超时", result.exceptionOrNull()?.message)
         } finally {
             scope.cancel()
         }

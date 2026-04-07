@@ -98,12 +98,18 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                     path = source.path
                 )
             )
-            val ready = awaitFileStreamDeferred(
+            val ready = awaitFileStreamDeferredResult(
                 deferred = readyDeferred,
                 timeoutMs = fileStreamPrepareTimeoutMs,
                 controlState = controlState,
                 suspendTimeoutWhilePaused = true,
-            )
+            ).getOrElse { error ->
+                val reason = error.message ?: "等待文件流控制超时"
+                runCatching {
+                    cancelFileStreamTransfer(transferId, reason)
+                }
+                return Result.failure(error)
+            }
             if (!ready.success) {
                 cleanupIncomingFileTarget(target)
                 session.receiveMutex.withLock {
@@ -118,11 +124,19 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
             } else {
                 fileStreamResultTimeoutMs
             }
-            awaitLocalFileStreamResult(
-                deferred = localResult,
-                timeoutMs = downloadTimeoutMs,
-                controlState = controlState,
-            )
+            try {
+                awaitLocalFileStreamResult(
+                    deferred = localResult,
+                    timeoutMs = downloadTimeoutMs,
+                    controlState = controlState,
+                )
+            } catch (error: Throwable) {
+                val reason = error.message ?: "等待文件流接收结果超时"
+                runCatching {
+                    cancelFileStreamTransfer(transferId, reason)
+                }
+                Result.failure(error)
+            }
         } finally {
             pendingFileStreamReadyMutex.withLock {
                 pendingFileStreamReady.remove(transferId)

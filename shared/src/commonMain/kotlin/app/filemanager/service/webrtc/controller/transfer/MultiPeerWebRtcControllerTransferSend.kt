@@ -109,12 +109,19 @@ abstract class MultiPeerWebRtcControllerTransferSend(
                     mimeType = source.mineType
                 )
             )
-            val ready = awaitFileStreamDeferred(
+            val ready = awaitFileStreamDeferredResult(
                 deferred = readyDeferred,
                 timeoutMs = fileStreamPrepareTimeoutMs,
                 controlState = controlState,
                 suspendTimeoutWhilePaused = true,
-            )
+            ).getOrElse { error ->
+                cancelFileStreamTransferQuietly(
+                    session = session,
+                    transferId = transferId,
+                    reason = error.message ?: "等待文件流控制超时",
+                )
+                return Result.failure(error)
+            }
             if (!ready.success) {
                 return Result.failure(IllegalStateException(ready.errorMessage.ifBlank { "远端拒绝接收文件" }))
             }
