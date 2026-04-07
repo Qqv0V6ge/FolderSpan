@@ -29,6 +29,7 @@ val commonScreenModule = module {
     single { CrashState(get()) }
     single { DeviceState() }
     single { NetworkState(get()) }
+    single { WebRtcRoomState(get()) }
     single { SyncState(get()) }
     single { FileState() }
     single { HomeState() }
