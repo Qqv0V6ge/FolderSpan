@@ -74,6 +74,7 @@ abstract class MultiPeerWebRtcControllerTransferSend(
         source: FileSimpleInfo,
         destPath: String,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
+        requestId: String = "",
     ): Result<Boolean> {
         if (source.isDirectory) {
             return Result.failure(IllegalArgumentException("暂不支持目录流传输"))
@@ -84,7 +85,13 @@ abstract class MultiPeerWebRtcControllerTransferSend(
         val session = peerSessions[remoteId]
             ?.takeIf { it.isConnected() }
             ?: return Result.failure(IllegalStateException("目标设备未连接"))
-        val transferId = 12.randomString(includeSpecial = false)
+        val transferId = requestId.ifBlank { 12.randomString(includeSpecial = false) }
+        val controlState = registerFileStreamTransferControl(
+            transferId = transferId,
+            remoteId = remoteId,
+            direction = TransferDirection.Send,
+            localSendsPayload = true,
+        )
         val readyDeferred = registerPendingFileStreamReady(transferId)
         val payloadReadyDeferred = registerPendingFileStreamPayloadReady(transferId)
         val resultChannel = registerPendingFileStreamResult(transferId)
@@ -102,7 +109,12 @@ abstract class MultiPeerWebRtcControllerTransferSend(
                     mimeType = source.mineType
                 )
             )
-            val ready = withTimeout(fileStreamPrepareTimeoutMs) { readyDeferred.await() }
+            val ready = awaitFileStreamDeferred(
+                deferred = readyDeferred,
+                timeoutMs = fileStreamPrepareTimeoutMs,
+                controlState = controlState,
+                suspendTimeoutWhilePaused = true,
+            )
             if (!ready.success) {
                 return Result.failure(IllegalStateException(ready.errorMessage.ifBlank { "远端拒绝接收文件" }))
             }
@@ -116,6 +128,7 @@ abstract class MultiPeerWebRtcControllerTransferSend(
                         awaitReceiverPayloadReady = payloadReadyDeferred,
                         awaitReceiverResult = resultChannel,
                         onProgress = onProgress,
+                        controlState = controlState,
                     ).map { true }
                 } finally {
                     endOutgoingTransfer(session)
@@ -131,6 +144,7 @@ abstract class MultiPeerWebRtcControllerTransferSend(
             pendingFileStreamResultMutex.withLock {
                 pendingFileStreamResults.remove(transferId)
             }?.close()
+            unregisterFileStreamTransferControl(transferId)
         }
     }
 }

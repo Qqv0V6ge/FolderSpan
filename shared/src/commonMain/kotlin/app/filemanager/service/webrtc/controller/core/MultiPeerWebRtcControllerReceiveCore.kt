@@ -32,6 +32,7 @@ import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -108,7 +109,9 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         if (
             envelope.type == WebRtcFileStreamControlType.PayloadReady ||
             envelope.type == WebRtcFileStreamControlType.TransferResult ||
-            envelope.type == WebRtcFileStreamControlType.PayloadComplete
+            envelope.type == WebRtcFileStreamControlType.PayloadComplete ||
+            envelope.type.isTransferControlCommand() ||
+            envelope.type.isTransferControlResult()
         ) {
             LogKit.i(
                 "文件流控制帧接收: remote=${session.remoteId} transferId=${envelope.transferId} " +
@@ -135,6 +138,18 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 pendingFileStreamResultMutex.withLock {
                     pendingFileStreamResults[envelope.transferId]
                 }?.trySend(envelope)
+            }
+            WebRtcFileStreamControlType.PauseTransfer,
+            WebRtcFileStreamControlType.ResumeTransfer,
+            WebRtcFileStreamControlType.CancelTransfer -> handleTransferControlCommand(session, envelope)
+            WebRtcFileStreamControlType.PauseTransferResult,
+            WebRtcFileStreamControlType.ResumeTransferResult,
+            WebRtcFileStreamControlType.CancelTransferResult -> {
+                pendingFileStreamControlResultMutex.withLock {
+                    pendingFileStreamControlResults.remove(
+                        buildWebRtcFileStreamControlResultKey(envelope.transferId, envelope.type)
+                    )
+                }?.complete(envelope)
             }
         }
     }
@@ -176,6 +191,12 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             finalPath = envelope.path,
             totalBytes = envelope.fileSize.coerceAtLeast(0L),
             transferId = envelope.transferId,
+        )
+        registerFileStreamTransferControl(
+            transferId = envelope.transferId,
+            remoteId = session.remoteId,
+            direction = TransferDirection.Receive,
+            localSendsPayload = false,
         )
         session.receiveMutex.withLock {
             session.pendingIncomingFileTargets[envelope.transferId] = target
@@ -223,6 +244,12 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             )
             return
         }
+        val controlState = registerFileStreamTransferControl(
+            transferId = envelope.transferId,
+            remoteId = session.remoteId,
+            direction = TransferDirection.Send,
+            localSendsPayload = true,
+        )
         sendFileStreamControlEnvelope(
             session,
             WebRtcFileStreamControlEnvelope(
@@ -247,6 +274,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                             transferId = envelope.transferId,
                             awaitReceiverPayloadReady = payloadReadyDeferred,
                             awaitReceiverResult = resultChannel,
+                            controlState = controlState,
                         )
                     } finally {
                         endOutgoingTransfer(session)
@@ -265,7 +293,59 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 pendingFileStreamResultMutex.withLock {
                     pendingFileStreamResults.remove(envelope.transferId)
                 }?.close()
+                unregisterFileStreamTransferControl(envelope.transferId)
             }
+        }
+    }
+
+    private suspend fun handleTransferControlCommand(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ) {
+        val resultType = envelope.type.resultTypeForControl() ?: return
+        val result = runCatching {
+            applyTransferControlCommand(session, envelope)
+        }.getOrElse { error ->
+            Result.failure(error)
+        }
+        sendFileStreamControlEnvelope(
+            session,
+            WebRtcFileStreamControlEnvelope(
+                type = resultType,
+                transferId = envelope.transferId,
+                success = result.isSuccess && result.getOrDefault(false),
+                errorMessage = result.exceptionOrNull()?.message ?: ""
+            )
+        )
+    }
+
+    private suspend fun applyTransferControlCommand(
+        session: PeerSession,
+        envelope: WebRtcFileStreamControlEnvelope,
+    ): Result<Boolean> {
+        val reason = envelope.errorMessage.ifBlank { "任务已取消" }
+        return when (envelope.type) {
+            WebRtcFileStreamControlType.PauseTransfer -> {
+                setFileStreamTransferPaused(envelope.transferId, paused = true)
+                Result.success(true)
+            }
+
+            WebRtcFileStreamControlType.ResumeTransfer -> {
+                setFileStreamTransferPaused(envelope.transferId, paused = false)
+                Result.success(true)
+            }
+
+            WebRtcFileStreamControlType.CancelTransfer -> {
+                cancelFileStreamTransferControl(envelope.transferId, reason)
+                cancelIncomingFileStreamTransfer(
+                    session = session,
+                    transferId = envelope.transferId,
+                    reason = reason,
+                )
+                Result.success(true)
+            }
+
+            else -> Result.failure(IllegalArgumentException("不支持的文件流控制类型"))
         }
     }
 
@@ -747,6 +827,10 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 payload.decodeToString(startIndex = 1, endIndex = payload.size)
             )
         }.getOrNull() ?: return
+        if (isFileStreamTransferCancelled(meta.id)) {
+            LogKit.i("忽略已取消传输的元信息: remote=${session.remoteId} transferId=${meta.id}")
+            return
+        }
 
         val state = session.receiveMutex.withLock {
             if (session.receiveTransfers.containsKey(meta.id)) {
@@ -782,6 +866,13 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             }
             newState
         } ?: return
+
+        registerFileStreamTransferControl(
+            transferId = meta.id,
+            remoteId = session.remoteId,
+            direction = TransferDirection.Receive,
+            localSendsPayload = false,
+        )
 
         val (receivedBytes, snapshot) = state.mutex.withLock {
             state.receivedBytes to state.tracker.snapshot()
@@ -894,6 +985,9 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         if (payloadSize <= 0L) return
         val state = session.receiveMutex.withLock { session.receiveTransfers[chunk.transferId] }
         if (state == null) {
+            if (isFileStreamTransferCancelled(chunk.transferId)) {
+                return
+            }
             session.receiveMutex.withLock {
                 session.pendingStripedRanges.getOrPut(chunk.transferId) { ReceivedByteRangeTracker() }
                     .add(chunk.offset, payloadSize)
@@ -1050,6 +1144,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         success: Boolean,
         errorMessage: String = "",
         closeStreams: Boolean = false,
+        notifyTransferResult: Boolean = true,
     ) {
         val target = state.incomingFileTarget
         val finalResult = if (target != null && success) {
@@ -1089,7 +1184,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 "legacy=${session.legacyChannel?.state}:${session.legacyChannel?.bufferedAmount ?: 0L} " +
                 "payload=${session.payloadChannel?.state}:${session.payloadChannel?.bufferedAmount ?: 0L}"
         )
-        if (target != null) {
+        if (target != null && notifyTransferResult) {
             sendFileStreamControlEnvelope(
                 session,
                 WebRtcFileStreamControlEnvelope(
@@ -1100,6 +1195,36 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
                 )
             )
         }
+    }
+
+    internal suspend fun cancelIncomingFileStreamTransfer(
+        session: PeerSession,
+        transferId: String,
+        reason: String,
+    ): Boolean {
+        val state = session.receiveMutex.withLock { session.receiveTransfers[transferId] }
+        if (state != null) {
+            finalizeIncomingFileTransfer(
+                session = session,
+                state = state,
+                success = false,
+                errorMessage = reason,
+                closeStreams = true,
+                notifyTransferResult = false,
+            )
+            return true
+        }
+
+        val target = session.receiveMutex.withLock {
+            session.pendingIncomingFileTargets.remove(transferId).also {
+                session.pendingStripedRanges.remove(transferId)
+                session.receiveOrder.remove(transferId)
+            }
+        } ?: return false
+
+        cleanupIncomingFileTarget(target)
+        target.localResult?.complete(Result.failure(CancellationException(reason)))
+        return true
     }
 
     private fun commitIncomingFileTarget(target: IncomingFileTarget): Result<Boolean> {

@@ -110,6 +110,9 @@ abstract class MultiPeerWebRtcControllerConnection(
         scope.launch {
             failPendingPeerAccessTokenRequests(remoteId = remoteId, reason = "连接已关闭")
         }
+        scope.launch {
+            failFileStreamTransferControlsForPeer(remoteId, "连接已关闭")
+        }
         val session = peerSessions.remove(remoteId) ?: return
         session.manualDisconnect = true
         session.connectRequested = false

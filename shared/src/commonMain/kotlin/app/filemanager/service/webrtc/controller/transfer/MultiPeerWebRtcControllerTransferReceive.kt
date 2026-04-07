@@ -10,7 +10,7 @@ import app.filemanager.service.path.DevicePathService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 abstract class MultiPeerWebRtcControllerTransferReceive(
     scope: CoroutineScope,
@@ -27,11 +27,37 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
     fileCopyService = fileCopyService,
     themeProvider = themeProvider,
 ) {
+    suspend fun pauseFileStreamTransfer(transferId: String): Result<Boolean> {
+        return requestFileStreamTransferControl(
+            transferId = transferId,
+            action = WebRtcFileStreamTransferControlAction.Pause,
+        )
+    }
+
+    suspend fun resumeFileStreamTransfer(transferId: String): Result<Boolean> {
+        return requestFileStreamTransferControl(
+            transferId = transferId,
+            action = WebRtcFileStreamTransferControlAction.Resume,
+        )
+    }
+
+    suspend fun cancelFileStreamTransfer(
+        transferId: String,
+        reason: String = "任务已取消",
+    ): Result<Boolean> {
+        return requestFileStreamTransferControl(
+            transferId = transferId,
+            action = WebRtcFileStreamTransferControlAction.Cancel,
+            reason = reason,
+        )
+    }
+
     suspend fun downloadPeerFileToLocal(
         remoteId: String,
         source: FileSimpleInfo,
         destPath: String,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
+        requestId: String = "",
     ): Result<Boolean> {
         if (source.isDirectory) {
             return Result.failure(IllegalArgumentException("暂不支持目录流传输"))
@@ -42,7 +68,13 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
         val session = peerSessions[remoteId]
             ?.takeIf { it.isConnected() }
             ?: return Result.failure(IllegalStateException("目标设备未连接"))
-        val transferId = 12.randomString(includeSpecial = false)
+        val transferId = requestId.ifBlank { 12.randomString(includeSpecial = false) }
+        val controlState = registerFileStreamTransferControl(
+            transferId = transferId,
+            remoteId = remoteId,
+            direction = TransferDirection.Receive,
+            localSendsPayload = false,
+        )
         val readyDeferred = registerPendingFileStreamReady(transferId)
         val localResult = CompletableDeferred<Result<Boolean>>()
         val target = prepareIncomingFileTarget(
@@ -66,7 +98,12 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                     path = source.path
                 )
             )
-            val ready = withTimeout(fileStreamPrepareTimeoutMs) { readyDeferred.await() }
+            val ready = awaitFileStreamDeferred(
+                deferred = readyDeferred,
+                timeoutMs = fileStreamPrepareTimeoutMs,
+                controlState = controlState,
+                suspendTimeoutWhilePaused = true,
+            )
             if (!ready.success) {
                 cleanupIncomingFileTarget(target)
                 session.receiveMutex.withLock {
@@ -81,13 +118,114 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
             } else {
                 fileStreamResultTimeoutMs
             }
-            withTimeout(downloadTimeoutMs) {
-                localResult.await()
-            }
+            awaitLocalFileStreamResult(
+                deferred = localResult,
+                timeoutMs = downloadTimeoutMs,
+                controlState = controlState,
+            )
         } finally {
             pendingFileStreamReadyMutex.withLock {
                 pendingFileStreamReady.remove(transferId)
             }
+            unregisterFileStreamTransferControl(transferId)
         }
+    }
+
+    private suspend fun requestFileStreamTransferControl(
+        transferId: String,
+        action: WebRtcFileStreamTransferControlAction,
+        reason: String = "",
+    ): Result<Boolean> {
+        val controlState = getFileStreamTransferControl(transferId)
+            ?: return Result.failure(IllegalStateException("传输未进行中"))
+        val previousPaused = isFileStreamTransferPaused(controlState)
+        val cancelReason = reason.ifBlank { "任务已取消" }
+
+        when (action) {
+            WebRtcFileStreamTransferControlAction.Pause -> setFileStreamTransferPaused(transferId, paused = true)
+            WebRtcFileStreamTransferControlAction.Resume -> setFileStreamTransferPaused(transferId, paused = false)
+            WebRtcFileStreamTransferControlAction.Cancel -> {
+                cancelFileStreamTransferControl(transferId, cancelReason)
+                peerSessions[controlState.remoteId]?.let { session ->
+                    cancelIncomingFileStreamTransfer(session, transferId, cancelReason)
+                }
+            }
+        }
+
+        val resultType = action.toControlType().resultTypeForControl()
+            ?: return Result.failure(IllegalStateException("控制类型无结果类型"))
+        val deferred = registerPendingFileStreamControlResult(transferId, resultType)
+        val session = peerSessions[controlState.remoteId]
+        return try {
+            val sent = if (session != null && session.isConnected()) {
+                sendFileStreamControlEnvelope(
+                    session,
+                    WebRtcFileStreamControlEnvelope(
+                        type = action.toControlType(),
+                        transferId = transferId,
+                        errorMessage = if (action == WebRtcFileStreamTransferControlAction.Cancel) cancelReason else ""
+                    )
+                )
+            } else {
+                false
+            }
+            if (!sent) {
+                if (!controlState.localSendsPayload && action != WebRtcFileStreamTransferControlAction.Cancel) {
+                    setFileStreamTransferPaused(transferId, previousPaused)
+                }
+                return if (action == WebRtcFileStreamTransferControlAction.Cancel || controlState.localSendsPayload) {
+                    Result.success(true)
+                } else {
+                    Result.failure(IllegalStateException("发送控制消息失败"))
+                }
+            }
+
+            val response = awaitFileStreamDeferred(
+                deferred = deferred,
+                timeoutMs = deviceRpcTimeoutMs,
+                controlState = controlState,
+                suspendTimeoutWhilePaused = true,
+            )
+            if (!response.success) {
+                if (!controlState.localSendsPayload && action != WebRtcFileStreamTransferControlAction.Cancel) {
+                    setFileStreamTransferPaused(transferId, previousPaused)
+                }
+                return Result.failure(IllegalStateException(response.errorMessage.ifBlank { "远端拒绝控制请求" }))
+            }
+            Result.success(true)
+        } catch (error: Throwable) {
+            if (action == WebRtcFileStreamTransferControlAction.Cancel || controlState.localSendsPayload) {
+                Result.success(true)
+            } else {
+                Result.failure(error)
+            }
+        } finally {
+            pendingFileStreamControlResultMutex.withLock {
+                pendingFileStreamControlResults.remove(
+                    buildWebRtcFileStreamControlResultKey(transferId, resultType)
+                )
+            }
+        }
+    }
+
+    private suspend fun awaitLocalFileStreamResult(
+        deferred: CompletableDeferred<Result<Boolean>>,
+        timeoutMs: Long,
+        controlState: FileStreamTransferControlState,
+    ): Result<Boolean> {
+        var remainingMs = timeoutMs.coerceAtLeast(1L)
+        while (remainingMs > 0L) {
+            throwIfFileStreamTransferCancelled(controlState)
+            val paused = isFileStreamTransferPaused(controlState)
+            val sliceMs = minOf(250L, remainingMs)
+            val result = withTimeoutOrNull(sliceMs) { deferred.await() }
+            if (result != null) {
+                return result
+            }
+            if (!paused) {
+                remainingMs -= sliceMs
+            }
+        }
+        throw IllegalStateException("等待文件流接收结果超时")
     }
 }

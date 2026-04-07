@@ -28,16 +28,33 @@ class WebRtcDeviceFileClient(
         source: FileSimpleInfo,
         destPath: String,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
+        requestId: String = "",
     ): Result<Boolean> {
-        return controller.uploadLocalFileToPeer(remoteId, source, destPath, onProgress)
+        return controller.uploadLocalFileToPeer(remoteId, source, destPath, onProgress, requestId)
     }
 
     suspend fun downloadRemoteFile(
         source: FileSimpleInfo,
         destPath: String,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
+        requestId: String = "",
     ): Result<Boolean> {
-        return controller.downloadPeerFileToLocal(remoteId, source, destPath, onProgress)
+        return controller.downloadPeerFileToLocal(remoteId, source, destPath, onProgress, requestId)
+    }
+
+    suspend fun pauseTransfer(requestId: String): Result<Boolean> {
+        return controller.pauseFileStreamTransfer(requestId)
+    }
+
+    suspend fun resumeTransfer(requestId: String): Result<Boolean> {
+        return controller.resumeFileStreamTransfer(requestId)
+    }
+
+    suspend fun cancelTransfer(
+        requestId: String,
+        reason: String = "任务已取消",
+    ): Result<Boolean> {
+        return controller.cancelFileStreamTransfer(requestId, reason)
     }
 
     override suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>> {

@@ -1971,23 +1971,79 @@ class FileState : KoinComponent {
 
         val webRtcClient = fileClient as? WebRtcDeviceFileClient
         if (webRtcClient != null) {
+            ensureRunning()
             val startMs = Clock.System.now().toEpochMilliseconds()
-            val result = webRtcClient.downloadRemoteFile(source, tempInfo.path) { transferredBytes, totalBytes ->
-                val elapsed = maxOf(1L, Clock.System.now().toEpochMilliseconds() - startMs)
-                val speedBps = (transferredBytes * 1000.0) / elapsed
-                val remainingBytes = (totalBytes - transferredBytes).coerceAtLeast(0L)
-                val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
-                val totalBlocks = totalRelayBlocks(totalBytes, resolveWebRtcRpcCopyPipelineConfig().chunkSize)
-                val doneBlocks = if (transferredBytes <= 0L) 0 else
-                    (((transferredBytes + resolveWebRtcRpcCopyPipelineConfig().chunkSize - 1L) /
-                        resolveWebRtcRpcCopyPipelineConfig().chunkSize).coerceAtMost(totalBlocks.toLong())).toInt()
-                taskState.putValue(task, "progressCur", doneBlocks.toString())
-                taskState.putValue(task, "progressMax", totalBlocks.toString())
-                taskState.putResult(
-                    task,
-                    displayPath,
-                    "传输进度 ${transferredBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+            val streamRequestId = "webrtc-stream:${task.key}:${source.path.hashCode()}:${tempInfo.path.hashCode()}"
+            val controlMonitor = CoroutineScope(Dispatchers.Default).launch {
+                var lastPaused: Boolean? = null
+                while (isActive) {
+                    if (taskState.isTaskCancelled(task.key)) {
+                        runCatching {
+                            webRtcClient.cancelTransfer(streamRequestId, "任务已取消")
+                        }
+                        break
+                    }
+                    val paused = taskState.isTaskPaused(task.key)
+                    if (lastPaused != paused) {
+                        if (paused) {
+                            taskState.putResult(task, displayPath, "正在请求暂停传输")
+                            val result = runCatching {
+                                webRtcClient.pauseTransfer(streamRequestId)
+                            }.getOrNull()
+                            if (result?.isSuccess == true && result.getOrDefault(false)) {
+                                taskState.putResult(task, displayPath, "已暂停传输")
+                            } else {
+                                taskState.putResult(
+                                    task,
+                                    displayPath,
+                                    result?.exceptionOrNull()?.message ?: "暂停传输失败"
+                                )
+                            }
+                        } else if (lastPaused != null) {
+                            taskState.putResult(task, displayPath, "正在请求继续传输")
+                            val result = runCatching {
+                                webRtcClient.resumeTransfer(streamRequestId)
+                            }.getOrNull()
+                            if (result?.isSuccess == true && result.getOrDefault(false)) {
+                                taskState.putResult(task, displayPath, "已恢复传输")
+                            } else {
+                                taskState.putResult(
+                                    task,
+                                    displayPath,
+                                    result?.exceptionOrNull()?.message ?: "继续传输失败"
+                                )
+                            }
+                        }
+                        lastPaused = paused
+                    }
+                    delay(100)
+                }
+            }
+            val result = try {
+                webRtcClient.downloadRemoteFile(
+                    source,
+                    tempInfo.path,
+                    onProgress = { transferredBytes, totalBytes ->
+                        val elapsed = maxOf(1L, Clock.System.now().toEpochMilliseconds() - startMs)
+                        val speedBps = (transferredBytes * 1000.0) / elapsed
+                        val remainingBytes = (totalBytes - transferredBytes).coerceAtLeast(0L)
+                        val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                        val totalBlocks = totalRelayBlocks(totalBytes, resolveWebRtcRpcCopyPipelineConfig().chunkSize)
+                        val doneBlocks = if (transferredBytes <= 0L) 0 else
+                            (((transferredBytes + resolveWebRtcRpcCopyPipelineConfig().chunkSize - 1L) /
+                                resolveWebRtcRpcCopyPipelineConfig().chunkSize).coerceAtMost(totalBlocks.toLong())).toInt()
+                        taskState.putValue(task, "progressCur", doneBlocks.toString())
+                        taskState.putValue(task, "progressMax", totalBlocks.toString())
+                        taskState.putResult(
+                            task,
+                            displayPath,
+                            "传输进度 ${transferredBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                        )
+                    },
+                    requestId = streamRequestId,
                 )
+            } finally {
+                controlMonitor.cancel()
             }
             if (result.isSuccess && result.getOrDefault(false)) {
                 taskState.putValue(task, "progressCur", totalRelayBlocks(declaredSize, resolveWebRtcRpcCopyPipelineConfig().chunkSize).toString())

@@ -51,13 +51,13 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -229,6 +229,21 @@ abstract class MultiPeerWebRtcControllerCore(
         val missingRanges: List<WebRtcFileStreamMissingRange>
     )
 
+    internal class FileStreamTransferControlState(
+        val transferId: String,
+        remoteId: String,
+        direction: TransferDirection,
+        localSendsPayload: Boolean,
+    ) {
+        val mutex = Mutex()
+        var remoteId: String = remoteId
+        var direction: TransferDirection = direction
+        var localSendsPayload: Boolean = localSendsPayload
+        var paused: Boolean = false
+        var cancelled: Boolean = false
+        var cancelReason: String = "任务已取消"
+    }
+
     internal sealed class OutgoingChunk {
         abstract val offset: Long
         abstract val payloadSize: Int
@@ -345,6 +360,11 @@ abstract class MultiPeerWebRtcControllerCore(
     protected val pendingFileStreamPayloadReadyMutex = Mutex()
     internal val pendingFileStreamResults = mutableMapOf<String, Channel<WebRtcFileStreamControlEnvelope>>()
     protected val pendingFileStreamResultMutex = Mutex()
+    internal val pendingFileStreamControlResults =
+        mutableMapOf<String, CompletableDeferred<WebRtcFileStreamControlEnvelope>>()
+    protected val pendingFileStreamControlResultMutex = Mutex()
+    internal val fileStreamTransferControls = mutableMapOf<String, FileStreamTransferControlState>()
+    protected val fileStreamTransferControlMutex = Mutex()
     protected val pendingPeerAccessTokenRequests = mutableMapOf<String, CompletableDeferred<Result<String>>>()
     protected val pendingPeerAccessTokenRequestMutex = Mutex()
 
@@ -431,6 +451,9 @@ abstract class MultiPeerWebRtcControllerCore(
         }
         scope.launch {
             failPendingFileStreamWaiters("房间连接已关闭")
+        }
+        scope.launch {
+            failAllFileStreamTransferControls("房间连接已关闭")
         }
         sessions.forEach { session ->
             session.manualDisconnect = true
@@ -1191,6 +1214,133 @@ abstract class MultiPeerWebRtcControllerCore(
     protected abstract fun failPendingDeviceRpcRequests(reason: String)
 
     protected abstract suspend fun failPendingFileStreamWaiters(reason: String)
+
+    internal suspend fun registerFileStreamTransferControl(
+        transferId: String,
+        remoteId: String,
+        direction: TransferDirection,
+        localSendsPayload: Boolean,
+    ): FileStreamTransferControlState {
+        return fileStreamTransferControlMutex.withLock {
+            fileStreamTransferControls[transferId]?.also { control ->
+                control.remoteId = remoteId
+                control.direction = direction
+                control.localSendsPayload = localSendsPayload
+            } ?: FileStreamTransferControlState(
+                transferId = transferId,
+                remoteId = remoteId,
+                direction = direction,
+                localSendsPayload = localSendsPayload,
+            ).also { control ->
+                fileStreamTransferControls[transferId] = control
+            }
+        }
+    }
+
+    internal suspend fun getFileStreamTransferControl(
+        transferId: String,
+    ): FileStreamTransferControlState? {
+        return fileStreamTransferControlMutex.withLock { fileStreamTransferControls[transferId] }
+    }
+
+    internal suspend fun unregisterFileStreamTransferControl(
+        transferId: String,
+    ): FileStreamTransferControlState? {
+        return fileStreamTransferControlMutex.withLock { fileStreamTransferControls.remove(transferId) }
+    }
+
+    internal suspend fun setFileStreamTransferPaused(
+        transferId: String,
+        paused: Boolean,
+    ): Boolean {
+        val control = getFileStreamTransferControl(transferId) ?: return false
+        control.mutex.withLock {
+            if (!control.cancelled) {
+                control.paused = paused
+            }
+        }
+        return true
+    }
+
+    internal suspend fun cancelFileStreamTransferControl(
+        transferId: String,
+        reason: String,
+    ): Boolean {
+        val control = getFileStreamTransferControl(transferId) ?: return false
+        control.mutex.withLock {
+            control.cancelled = true
+            control.paused = false
+            if (reason.isNotBlank()) {
+                control.cancelReason = reason
+            }
+        }
+        return true
+    }
+
+    internal suspend fun isFileStreamTransferCancelled(
+        transferId: String,
+    ): Boolean {
+        val control = getFileStreamTransferControl(transferId) ?: return false
+        return control.mutex.withLock { control.cancelled }
+    }
+
+    internal suspend fun isFileStreamTransferPaused(
+        control: FileStreamTransferControlState?,
+    ): Boolean {
+        if (control == null) return false
+        return control.mutex.withLock { control.paused && !control.cancelled }
+    }
+
+    internal suspend fun throwIfFileStreamTransferCancelled(
+        control: FileStreamTransferControlState?,
+    ) {
+        if (control == null) return
+        val reason = control.mutex.withLock {
+            if (control.cancelled) control.cancelReason else null
+        } ?: return
+        throw CancellationException(reason.ifBlank { "任务已取消" })
+    }
+
+    internal suspend fun awaitFileStreamTransferRunning(
+        control: FileStreamTransferControlState?,
+    ) {
+        while (true) {
+            throwIfFileStreamTransferCancelled(control)
+            if (!isFileStreamTransferPaused(control)) {
+                return
+            }
+            delay(50L)
+        }
+    }
+
+    internal suspend fun failFileStreamTransferControlsForPeer(
+        remoteId: String,
+        reason: String,
+    ) {
+        val controls = fileStreamTransferControlMutex.withLock {
+            fileStreamTransferControls.values.filter { it.remoteId == remoteId }
+        }
+        controls.forEach { control ->
+            control.mutex.withLock {
+                control.cancelled = true
+                control.paused = false
+                control.cancelReason = reason
+            }
+        }
+    }
+
+    internal suspend fun failAllFileStreamTransferControls(
+        reason: String,
+    ) {
+        val controls = fileStreamTransferControlMutex.withLock { fileStreamTransferControls.values.toList() }
+        controls.forEach { control ->
+            control.mutex.withLock {
+                control.cancelled = true
+                control.paused = false
+                control.cancelReason = reason
+            }
+        }
+    }
 
     protected fun publishPeerSessionStates() {
         val peersById = linkedMapOf<String, SignalingDevice>()

@@ -8,9 +8,16 @@ import app.filemanager.service.path.buildDevicePathEntries
 import app.filemanager.service.path.restoreDevicePathEntries
 import app.filemanager.utils.SettingsUtils
 import kotlin.test.assertContentEquals
-import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.Test
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 
 class MultiPeerWebRtcControllerTest {
     @Test
@@ -145,6 +152,93 @@ class MultiPeerWebRtcControllerTest {
         assertEquals(envelope.type, decoded.type)
         assertEquals(envelope.transferId, decoded.transferId)
         assertEquals(envelope.missingRanges, decoded.missingRanges)
+    }
+
+    @Test
+    fun fileStreamControlActionMapsToExpectedResultType() {
+        assertEquals(
+            WebRtcFileStreamControlType.PauseTransferResult,
+            WebRtcFileStreamTransferControlAction.Pause.toControlType().resultTypeForControl()
+        )
+        assertEquals(
+            WebRtcFileStreamControlType.ResumeTransferResult,
+            WebRtcFileStreamTransferControlAction.Resume.toControlType().resultTypeForControl()
+        )
+        assertEquals(
+            WebRtcFileStreamControlType.CancelTransferResult,
+            WebRtcFileStreamTransferControlAction.Cancel.toControlType().resultTypeForControl()
+        )
+    }
+
+    @Test
+    fun pauseAndResumeStreamTransferUpdateLocalSenderControlState() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        val controller = MultiPeerWebRtcController(scope)
+        try {
+            val control = controller.registerFileStreamTransferControl(
+                transferId = "transfer-pause",
+                remoteId = "peer-a",
+                direction = TransferDirection.Send,
+                localSendsPayload = true,
+            )
+
+            val pauseResult = controller.pauseFileStreamTransfer("transfer-pause")
+            assertTrue(pauseResult.isSuccess && pauseResult.getOrDefault(false))
+            assertTrue(controller.isFileStreamTransferPaused(control))
+
+            val resumeResult = controller.resumeFileStreamTransfer("transfer-pause")
+            assertTrue(resumeResult.isSuccess && resumeResult.getOrDefault(false))
+            assertFalse(controller.isFileStreamTransferPaused(control))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun cancelStreamTransferMarksControlAsCancelled() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        val controller = MultiPeerWebRtcController(scope)
+        try {
+            val control = controller.registerFileStreamTransferControl(
+                transferId = "transfer-cancel",
+                remoteId = "peer-b",
+                direction = TransferDirection.Receive,
+                localSendsPayload = false,
+            )
+
+            val cancelResult = controller.cancelFileStreamTransfer("transfer-cancel", "用户取消传输")
+            assertTrue(cancelResult.isSuccess && cancelResult.getOrDefault(false))
+
+            val error = assertFailsWith<CancellationException> {
+                controller.awaitFileStreamTransferRunning(control)
+            }
+            assertEquals("用户取消传输", error.message)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun disconnectCleanupCancelsMatchingTransferControls() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        val controller = MultiPeerWebRtcController(scope)
+        try {
+            val control = controller.registerFileStreamTransferControl(
+                transferId = "transfer-disconnect",
+                remoteId = "peer-c",
+                direction = TransferDirection.Send,
+                localSendsPayload = true,
+            )
+
+            controller.failFileStreamTransferControlsForPeer("peer-c", "连接已关闭")
+
+            val error = assertFailsWith<CancellationException> {
+                controller.awaitFileStreamTransferRunning(control)
+            }
+            assertEquals("连接已关闭", error.message)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

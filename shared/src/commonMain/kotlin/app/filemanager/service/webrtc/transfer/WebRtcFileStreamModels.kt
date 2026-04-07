@@ -15,6 +15,18 @@ internal enum class WebRtcFileStreamControlType {
     PayloadReady,
     TransferResult,
     PayloadComplete,
+    PauseTransfer,
+    PauseTransferResult,
+    ResumeTransfer,
+    ResumeTransferResult,
+    CancelTransfer,
+    CancelTransferResult,
+}
+
+internal enum class WebRtcFileStreamTransferControlAction {
+    Pause,
+    Resume,
+    Cancel,
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -40,4 +52,46 @@ internal fun encodeWebRtcFileStreamControlEnvelope(
 
 internal fun decodeWebRtcFileStreamControlEnvelope(bytes: ByteArray): WebRtcFileStreamControlEnvelope {
     return CryptoProtoBuf.decode(bytes)
+}
+
+internal fun WebRtcFileStreamTransferControlAction.toControlType(): WebRtcFileStreamControlType {
+    return when (this) {
+        WebRtcFileStreamTransferControlAction.Pause -> WebRtcFileStreamControlType.PauseTransfer
+        WebRtcFileStreamTransferControlAction.Resume -> WebRtcFileStreamControlType.ResumeTransfer
+        WebRtcFileStreamTransferControlAction.Cancel -> WebRtcFileStreamControlType.CancelTransfer
+    }
+}
+
+internal fun WebRtcFileStreamControlType.isTransferControlCommand(): Boolean {
+    return when (this) {
+        WebRtcFileStreamControlType.PauseTransfer,
+        WebRtcFileStreamControlType.ResumeTransfer,
+        WebRtcFileStreamControlType.CancelTransfer -> true
+        else -> false
+    }
+}
+
+internal fun WebRtcFileStreamControlType.isTransferControlResult(): Boolean {
+    return when (this) {
+        WebRtcFileStreamControlType.PauseTransferResult,
+        WebRtcFileStreamControlType.ResumeTransferResult,
+        WebRtcFileStreamControlType.CancelTransferResult -> true
+        else -> false
+    }
+}
+
+internal fun WebRtcFileStreamControlType.resultTypeForControl(): WebRtcFileStreamControlType? {
+    return when (this) {
+        WebRtcFileStreamControlType.PauseTransfer -> WebRtcFileStreamControlType.PauseTransferResult
+        WebRtcFileStreamControlType.ResumeTransfer -> WebRtcFileStreamControlType.ResumeTransferResult
+        WebRtcFileStreamControlType.CancelTransfer -> WebRtcFileStreamControlType.CancelTransferResult
+        else -> null
+    }
+}
+
+internal fun buildWebRtcFileStreamControlResultKey(
+    transferId: String,
+    type: WebRtcFileStreamControlType,
+): String {
+    return "$transferId:${type.name}"
 }

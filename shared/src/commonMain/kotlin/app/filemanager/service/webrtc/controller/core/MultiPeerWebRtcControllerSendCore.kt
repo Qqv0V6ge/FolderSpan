@@ -15,6 +15,7 @@ import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import kotlin.math.min
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -106,6 +107,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         awaitReceiverPayloadReady: CompletableDeferred<WebRtcFileStreamControlEnvelope>? = null,
         awaitReceiverResult: Channel<WebRtcFileStreamControlEnvelope>? = null,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
+        controlState: FileStreamTransferControlState? = null,
     ): Result<Long> {
         val activeTransferCount = session.outgoingTransferMutex.withLock {
             session.activeOutgoingTransferCount.coerceAtLeast(1)
@@ -144,6 +146,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 peerName = session.peer.name
             )
         )
+        awaitFileStreamTransferRunning(controlState)
 
         val payloadChannel = ensurePersistentPayloadChannel(
             session = session,
@@ -180,9 +183,12 @@ abstract class MultiPeerWebRtcControllerSendCore(
         logTransferMeta(TransferDirection.Send, meta, session)
 
         if (awaitReceiverPayloadReady != null) {
-            val payloadReady = withTimeout(fileStreamPrepareTimeoutMs) {
-                awaitReceiverPayloadReady.await()
-            }
+            val payloadReady = awaitFileStreamDeferred(
+                deferred = awaitReceiverPayloadReady,
+                timeoutMs = fileStreamPrepareTimeoutMs,
+                controlState = controlState,
+                suspendTimeoutWhilePaused = true,
+            )
             if (!payloadReady.success) {
                 val message = payloadReady.errorMessage.ifBlank { "接收端未就绪" }
                 markTransferFailed(progressId, message)
@@ -199,6 +205,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                     fileSize = file.size,
                     tracker = tracker,
                     awaitReceiverResult = awaitReceiverResult,
+                    controlState = controlState,
                 )
                 if (receiverResult.isFailure) {
                     return Result.failure(receiverResult.exceptionOrNull() ?: IllegalStateException("接收端写入失败"))
@@ -226,8 +233,10 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 generation = generation,
                 tracker = tracker,
                 onProgress = onProgress,
+                controlState = controlState,
             ) { emit ->
                 FileUtils.readFileChunks(file.path, chunkSize.toLong()).collect { result ->
+                    awaitFileStreamTransferRunning(controlState)
                     if (result.isFailure) {
                         throw IllegalStateException("读取文件失败")
                     }
@@ -237,10 +246,12 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 }
             }
             if (sentBytes >= file.size) {
+                awaitFileStreamTransferRunning(controlState)
                 awaitStreamChannelsDrainedOrThrow(
                     transferId, openChannels, tuning,
                     averageSpeedBytesPerSec = tracker.snapshot().averageBytesPerSec,
-                    isRelay = session.isRelayConnection
+                    isRelay = session.isRelayConnection,
+                    controlState = controlState,
                 )
                 onProgress?.invoke(sentBytes, file.size)
                 if (awaitReceiverResult != null) {
@@ -257,6 +268,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                         generation = generation,
                         tracker = tracker,
                         awaitReceiverResult = awaitReceiverResult,
+                        controlState = controlState,
                     )
                     if (recoveryResult.isFailure) {
                         return Result.failure(recoveryResult.exceptionOrNull() ?: IllegalStateException("接收端写入失败"))
@@ -286,8 +298,10 @@ abstract class MultiPeerWebRtcControllerSendCore(
         generation: Int,
         tracker: SpeedTracker,
         awaitReceiverResult: Channel<WebRtcFileStreamControlEnvelope>,
+        controlState: FileStreamTransferControlState?,
     ): Result<Unit> {
         repeat(fileStreamRecoveryMaxRounds) { round ->
+            awaitFileStreamTransferRunning(controlState)
             if (!sendPayloadCompleteFrame(session, control, transferId, round)) {
                 markTransferFailed(progressId, "发送传输完成确认失败")
                 return Result.failure(IllegalStateException("发送传输完成确认失败"))
@@ -299,6 +313,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 fileSize = file.size,
                 tracker = tracker,
                 awaitReceiverResult = awaitReceiverResult,
+                controlState = controlState,
             )
             val envelope = receiverResult.getOrElse { error ->
                 return Result.failure(error)
@@ -336,13 +351,16 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 streamQueueCapacity = streamQueueCapacity,
                 framePayloadCapacity = chunkSize,
                 generation = generation,
+                controlState = controlState,
             )
+            awaitFileStreamTransferRunning(controlState)
             awaitStreamChannelsDrainedOrThrow(
                 transferId = transferId,
                 channels = channels,
                 tuning = tuning,
                 averageSpeedBytesPerSec = tracker.snapshot().averageBytesPerSec,
-                isRelay = session.isRelayConnection
+                isRelay = session.isRelayConnection,
+                controlState = controlState,
             )
         }
         return Result.failure(IllegalStateException("缺块重传超出上限"))
@@ -361,6 +379,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         streamQueueCapacity: Int,
         framePayloadCapacity: Int,
         generation: Int,
+        controlState: FileStreamTransferControlState?,
     ) {
         val recoveryTracker = SpeedTracker(::nowMs).apply { start() }
         sendStripedTransfer(
@@ -376,8 +395,10 @@ abstract class MultiPeerWebRtcControllerSendCore(
             generation = generation,
             tracker = recoveryTracker,
             reportProgress = false,
+            controlState = controlState,
         ) { emit ->
             splitWebRtcFileStreamMissingRanges(missingRanges, framePayloadCapacity).forEach { range ->
+                awaitFileStreamTransferRunning(controlState)
                 val data = FileUtils.readFileRange(
                     path = file.path,
                     start = range.startOffset,
@@ -564,6 +585,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         tracker: SpeedTracker,
         reportProgress: Boolean = true,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
+        controlState: FileStreamTransferControlState? = null,
         chunkProducer: suspend (suspend (OutgoingChunk) -> Unit) -> Unit
     ): Long = coroutineScope {
         var sentBytes = 0L
@@ -631,6 +653,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 var pendingProgressBytes = 0L
                 try {
                     for (chunk in queues[index]) {
+                        awaitFileStreamTransferRunning(controlState)
                         if (generation != session.generation) {
                             throw IllegalStateException("连接已重置")
                         }
@@ -689,6 +712,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         var nextStream = 0
         try {
             chunkProducer { chunk ->
+                awaitFileStreamTransferRunning(controlState)
                 val index = enqueueOutgoingChunk(
                     queues = queues,
                     startIndex = nextStream,
@@ -829,7 +853,8 @@ abstract class MultiPeerWebRtcControllerSendCore(
         tuning: WebRtcTransferChannelTuning,
         timeoutMs: Long = 15_000L,
         averageSpeedBytesPerSec: Long = 0L,
-        isRelay: Boolean = false
+        isRelay: Boolean = false,
+        controlState: FileStreamTransferControlState? = null,
     ): Boolean {
         val pollDelayMs = tuning.bufferedAmountDelayMs.coerceAtLeast(5L)
         val totalBufferedInitial = sumWebRtcBufferedAmount(channels)
@@ -845,6 +870,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         )
         val deadline = nowMs() + dynamicTimeoutMs
         while (true) {
+            throwIfFileStreamTransferCancelled(controlState)
             val totalBuffered = sumWebRtcBufferedAmount(channels)
             if (totalBuffered <= 0L) {
                 LogKit.i("Stream channels drained: transferId=$transferId channels=${channels.size}")
@@ -870,9 +896,20 @@ abstract class MultiPeerWebRtcControllerSendCore(
         tuning: WebRtcTransferChannelTuning,
         timeoutMs: Long = 15_000L,
         averageSpeedBytesPerSec: Long = 0L,
-        isRelay: Boolean = false
+        isRelay: Boolean = false,
+        controlState: FileStreamTransferControlState? = null,
     ) {
-        if (!awaitStreamChannelsDrained(transferId, channels, tuning, timeoutMs, averageSpeedBytesPerSec, isRelay)) {
+        if (
+            !awaitStreamChannelsDrained(
+                transferId = transferId,
+                channels = channels,
+                tuning = tuning,
+                timeoutMs = timeoutMs,
+                averageSpeedBytesPerSec = averageSpeedBytesPerSec,
+                isRelay = isRelay,
+                controlState = controlState,
+            )
+        ) {
             throw IllegalStateException("数据通道排空超时")
         }
     }
@@ -1364,6 +1401,19 @@ abstract class MultiPeerWebRtcControllerSendCore(
         return channel
     }
 
+    internal suspend fun registerPendingFileStreamControlResult(
+        transferId: String,
+        resultType: WebRtcFileStreamControlType,
+    ): CompletableDeferred<WebRtcFileStreamControlEnvelope> {
+        val deferred = CompletableDeferred<WebRtcFileStreamControlEnvelope>()
+        pendingFileStreamControlResultMutex.withLock {
+            pendingFileStreamControlResults[
+                buildWebRtcFileStreamControlResultKey(transferId, resultType)
+            ] = deferred
+        }
+        return deferred
+    }
+
     internal fun buildDeviceRpcFrame(envelope: WebRtcDeviceRpcEnvelope): Result<ByteArray> {
         val frame = wrapFrame(frameDeviceRpc, encodeWebRtcDeviceRpcEnvelope(envelope))
         return if (frame.size > WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES) {
@@ -1404,6 +1454,12 @@ abstract class MultiPeerWebRtcControllerSendCore(
         results.forEach { channel ->
             channel.close(IllegalStateException(reason))
         }
+        val controlResults = pendingFileStreamControlResultMutex.withLock {
+            pendingFileStreamControlResults.values.toList().also { pendingFileStreamControlResults.clear() }
+        }
+        controlResults.forEach { deferred ->
+            deferred.completeExceptionally(IllegalStateException(reason))
+        }
     }
 
     private suspend fun awaitReceiverTransferResult(
@@ -1413,6 +1469,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         fileSize: Long,
         tracker: SpeedTracker,
         awaitReceiverResult: Channel<WebRtcFileStreamControlEnvelope>,
+        controlState: FileStreamTransferControlState?,
     ): Result<WebRtcFileStreamControlEnvelope> {
         val resultSnapshot = tracker.snapshot()
         val dynamicResultTimeoutMs = if (session.isRelayConnection && resultSnapshot.averageBytesPerSec > 0) {
@@ -1426,13 +1483,11 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 "isRelay=${session.isRelayConnection} avgSpeed=${resultSnapshot.averageBytesPerSec}"
         )
         val receiverResult = try {
-            withTimeout(dynamicResultTimeoutMs) {
-                val result = awaitReceiverResult.receiveCatching()
-                if (result.isClosed) {
-                    throw result.exceptionOrNull() ?: IllegalStateException("接收端结果通道已关闭")
-                }
-                result.getOrThrow()
-            }
+            awaitFileStreamChannel(
+                channel = awaitReceiverResult,
+                timeoutMs = dynamicResultTimeoutMs,
+                controlState = controlState,
+            )
         } catch (error: Throwable) {
             LogKit.w(
                 "Receiver result wait failed: transferId=$transferId timeout=$dynamicResultTimeoutMs " +
@@ -1444,6 +1499,53 @@ abstract class MultiPeerWebRtcControllerSendCore(
             return Result.failure(error)
         }
         return Result.success(receiverResult)
+    }
+
+    internal suspend fun awaitFileStreamDeferred(
+        deferred: CompletableDeferred<WebRtcFileStreamControlEnvelope>,
+        timeoutMs: Long,
+        controlState: FileStreamTransferControlState?,
+        suspendTimeoutWhilePaused: Boolean = false,
+    ): WebRtcFileStreamControlEnvelope {
+        var remainingMs = timeoutMs.coerceAtLeast(1L)
+        while (remainingMs > 0L) {
+            throwIfFileStreamTransferCancelled(controlState)
+            val paused = suspendTimeoutWhilePaused && isFileStreamTransferPaused(controlState)
+            val sliceMs = minOf(250L, remainingMs)
+            val result = withTimeoutOrNull(sliceMs) { deferred.await() }
+            if (result != null) {
+                return result
+            }
+            if (!paused) {
+                remainingMs -= sliceMs
+            }
+        }
+        throw IllegalStateException("等待文件流控制超时")
+    }
+
+    internal suspend fun awaitFileStreamChannel(
+        channel: Channel<WebRtcFileStreamControlEnvelope>,
+        timeoutMs: Long,
+        controlState: FileStreamTransferControlState?,
+        suspendTimeoutWhilePaused: Boolean = false,
+    ): WebRtcFileStreamControlEnvelope {
+        var remainingMs = timeoutMs.coerceAtLeast(1L)
+        while (remainingMs > 0L) {
+            throwIfFileStreamTransferCancelled(controlState)
+            val paused = suspendTimeoutWhilePaused && isFileStreamTransferPaused(controlState)
+            val sliceMs = minOf(250L, remainingMs)
+            val result = withTimeoutOrNull(sliceMs) { channel.receiveCatching() }
+            if (result != null) {
+                if (result.isClosed) {
+                    throw result.exceptionOrNull() ?: IllegalStateException("文件流结果通道已关闭")
+                }
+                return result.getOrThrow()
+            }
+            if (!paused) {
+                remainingMs -= sliceMs
+            }
+        }
+        throw IllegalStateException("等待文件流结果超时")
     }
 
 }
