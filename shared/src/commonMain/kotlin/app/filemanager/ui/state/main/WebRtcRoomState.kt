@@ -92,6 +92,26 @@ class WebRtcRoomState(
         }
     }
 
+    suspend fun togglePinned(id: Long): Boolean {
+        ensureLoaded()
+        val room = findRoomById(id) ?: return false
+
+        return try {
+            withContext(Dispatchers.Default) {
+                database.webRtcRoomQueries.updatePinnedById(
+                    pinned = if (room.pinned) 0L else 1L,
+                    updatedAt = Clock.System.now().toEpochMilliseconds(),
+                    id = id
+                ).awaitDatabaseReady()
+            }
+            refreshRooms()
+            true
+        } catch (e: Exception) {
+            LogKit.w("更新 WebRTC 房间置顶状态失败: ${e.message}")
+            false
+        }
+    }
+
     suspend fun deleteRoom(id: Long): Boolean {
         ensureLoaded()
         return try {
@@ -133,6 +153,7 @@ class WebRtcRoomState(
                     turnUrl = input.turnUrl,
                     turnUsername = input.turnUsername,
                     turnPassword = encodePassword(input.turnPassword),
+                    pinned = 0L,
                     sortOrder = sortOrder,
                     createdAt = createdAt,
                     updatedAt = updatedAt
@@ -155,6 +176,7 @@ class WebRtcRoomState(
             turnUrl = turnUrl,
             turnUsername = turnUsername,
             turnPassword = decodePassword(turnPassword),
+            pinned = pinned != 0L,
             sortOrder = sortOrder,
             createdAt = createdAt,
             updatedAt = updatedAt

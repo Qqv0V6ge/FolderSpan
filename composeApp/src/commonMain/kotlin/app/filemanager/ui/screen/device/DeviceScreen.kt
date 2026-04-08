@@ -1,32 +1,28 @@
 package app.filemanager.ui.screen.device
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.ui.components.dialog.DeleteDeviceDialog
 import app.filemanager.ui.components.dialog.DeviceEditDialog
-import app.filemanager.ui.components.grid.GridList
-import app.filemanager.ui.components.dialog.SearchDialog
-import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
@@ -69,11 +65,9 @@ class DeviceScreen : Screen {
      * 注意：
      * - 该方法包含了对设备进行编辑时的相关逻辑，并确保设备相关数据之间的同步。
      * - 在筛选*/
-    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val mainState = koinInject<MainState>()
         val deviceState = koinInject<DeviceState>()
         val fileState = koinInject<FileState>()
         val database = koinInject<FileManagerDatabase>()
@@ -93,14 +87,6 @@ class DeviceScreen : Screen {
         var selectedDevice by remember { mutableStateOf<DbDevice?>(null) } // 当前选中的设备
         var editedName by remember { mutableStateOf("") } // 编辑中的设备名称
         
-        // 设备类型筛选选项
-        val deviceTypes = listOf(
-            null to "全部",
-            DeviceType.JVM to "PC",
-            DeviceType.IOS to "IOS",
-            DeviceType.Android to "安卓",
-            DeviceType.JS to "浏览器",
-        )
         var deviceType by remember { mutableStateOf<DeviceType?>(null) } // 当前选择的设备类型筛选
 
         val scope = rememberCoroutineScope()
@@ -244,88 +230,42 @@ class DeviceScreen : Screen {
             )
         }
 
-        // 在Content函数中添加对话框显示逻辑
-        if (showSearchDialog) {
-            SearchDialog(
-                title = "搜索设备",
-                query = searchDraft,
-                onQueryChange = { item -> searchDraft = item },
-                onConfirm = {
-                    searchQuery = searchDraft.trim()
-                    scope.launch { refreshDevices() }
-                    showSearchDialog = false
-                },
-                onDismissRequest = { showSearchDialog = false },
-                confirmText = "搜索",
-                dismissText = "取消",
-                label = "输入设备名称",
-                onClear = { searchDraft = "" }
-            )
-        }
-
-        AppScaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("设备") },
-                    navigationIcon = {
-                        IconButton(
-                            navigator::pop
-                        ) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, null)
-                        }
+        DeviceListScaffold(
+            showSearchDialog = showSearchDialog,
+            searchQuery = searchQuery,
+            searchDraft = searchDraft,
+            onSearchDraftChange = { searchDraft = it },
+            onSearchOpen = {
+                searchDraft = searchQuery
+                showSearchDialog = true
+            },
+            onSearchConfirm = {
+                searchQuery = searchDraft.trim()
+                scope.launch { refreshDevices() }
+                showSearchDialog = false
+            },
+            onSearchDismiss = { showSearchDialog = false },
+            selectedDeviceType = deviceType,
+            onDeviceTypeChange = { type ->
+                deviceType = type
+                scope.launch { refreshDevices() }
+            },
+            onBackClick = navigator::pop,
+            emptyException = if (devices.isEmpty()) app.filemanager.exception.EmptyDataException() else null
+        ) {
+            items(devices) { device ->
+                DeviceListItem(
+                    device = device,
+                    onEditClick = {
+                        selectedDevice = device
+                        editedName = device.name
+                        showEditDialog = true
                     },
-                    actions = {
-                        IconToggleButton(
-                            checked = searchQuery.isNotBlank(),
-                            onCheckedChange = {
-                                searchDraft = searchQuery
-                                showSearchDialog = true
-                            }
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = "搜索设备")
-                        }
+                    onDeleteClick = {
+                        selectedDevice = device
+                        showDeleteDialog = true
                     }
                 )
-            }
-        ) { padding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-            ) {
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                ) {
-                    deviceTypes.forEachIndexed { index, (type, label) ->
-                        SegmentedButton(
-                            selected = deviceType == type,
-                            onClick = {
-                                deviceType = type
-                                scope.launch { refreshDevices() }
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = deviceTypes.size),
-                        ) { Text(label) }
-                    }
-                }
-
-                GridList(
-                    exception = if (devices.isEmpty()) EmptyDataException() else null
-                ) {
-                    items(devices) { device ->
-                        DeviceListItem(
-                            device = device,
-                            onEditClick = {
-                                selectedDevice = device
-                                editedName = device.name
-                                showEditDialog = true
-                            },
-                            onDeleteClick = {
-                                selectedDevice = device
-                                showDeleteDialog = true
-                            }
-                        )
-                    }
-                }
             }
         }
     }

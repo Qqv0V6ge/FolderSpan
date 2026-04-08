@@ -44,6 +44,7 @@ data class WebRtcRoomProfile(
     val turnUrl: String,
     val turnUsername: String,
     val turnPassword: String,
+    val pinned: Boolean,
     val sortOrder: Long,
     val createdAt: Long,
     val updatedAt: Long

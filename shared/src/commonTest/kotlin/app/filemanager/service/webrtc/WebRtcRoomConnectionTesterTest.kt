@@ -1,0 +1,128 @@
+package app.filemanager.service.webrtc
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+
+class WebRtcRoomConnectionTesterTest {
+    @Test
+    fun blankWebSocketUrlFailsWithoutCreatingClient() = runBlocking {
+        var factoryCalls = 0
+        val tester = WebRtcRoomConnectionTester(
+            clientFactory = WebRtcRoomConnectionProbeClientFactory {
+                factoryCalls += 1
+                FakeProbeClient()
+            }
+        )
+
+        val result = tester.testWebSocketConnection("   ")
+
+        val failure = assertIs<WebRtcRoomConnectionTestResult.Failure>(result)
+        assertEquals("WebSocket 地址不能为空。", failure.message)
+        assertEquals(0, factoryCalls)
+    }
+
+    @Test
+    fun successfulSocketOpenReturnsSuccessWithoutSendingJoinMessages() = runBlocking {
+        val client = FakeProbeClient(
+            onConnect = { fake ->
+                fake.emitOpened()
+            }
+        )
+        val tester = WebRtcRoomConnectionTester(
+            clientFactory = WebRtcRoomConnectionProbeClientFactory { client }
+        )
+
+        val result = tester.testWebSocketConnection("wss://example.com/ws")
+
+        assertEquals(WebRtcRoomConnectionTestResult.Success, result)
+        assertTrue(client.sentMessages.isEmpty())
+        assertEquals(1, client.closeCalls)
+    }
+
+    @Test
+    fun transportFailureReturnsFailureMessage() = runBlocking {
+        val client = FakeProbeClient(
+            onConnect = { fake ->
+                fake.emitFailure(IllegalStateException("boom"))
+            }
+        )
+        val tester = WebRtcRoomConnectionTester(
+            clientFactory = WebRtcRoomConnectionProbeClientFactory { client }
+        )
+
+        val result = tester.testWebSocketConnection("wss://example.com/ws")
+
+        val failure = assertIs<WebRtcRoomConnectionTestResult.Failure>(result)
+        assertEquals("boom", failure.message)
+        assertTrue(client.sentMessages.isEmpty())
+    }
+
+    @Test
+    fun timeoutReturnsFailure() = runBlocking {
+        val client = FakeProbeClient()
+        val tester = WebRtcRoomConnectionTester(
+            clientFactory = WebRtcRoomConnectionProbeClientFactory { client }
+        )
+
+        val result = tester.testWebSocketConnection(
+            wssUrl = "wss://example.com/ws",
+            timeoutMs = 20L
+        )
+
+        val failure = assertIs<WebRtcRoomConnectionTestResult.Failure>(result)
+        assertTrue(failure.message.contains("超时"))
+        assertFalse(client.connectCalls == 0)
+    }
+}
+
+private class FakeProbeClient(
+    private val onConnect: suspend (FakeProbeClient) -> Unit = {}
+) : WebRtcRoomConnectionProbeClient {
+    private val messageFlow = MutableSharedFlow<SignalingMessage>(replay = 1, extraBufferCapacity = 1)
+    private val openedFlow = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
+    private val closedFlow = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
+    private val failureFlow = MutableSharedFlow<Throwable>(replay = 1, extraBufferCapacity = 1)
+
+    val sentMessages = mutableListOf<SignalingMessage>()
+    var connectCalls = 0
+        private set
+    var closeCalls = 0
+        private set
+
+    override val messages: Flow<SignalingMessage> = messageFlow
+    override val openedEvents: Flow<Unit> = openedFlow
+    override val closedEvents: Flow<Unit> = closedFlow
+    override val failureEvents: Flow<Throwable> = failureFlow
+
+    override fun connect(scope: CoroutineScope) {
+        connectCalls += 1
+        scope.launch {
+            onConnect(this@FakeProbeClient)
+        }
+    }
+
+    override suspend fun send(message: SignalingMessage) {
+        sentMessages += message
+    }
+
+    override suspend fun close() {
+        closeCalls += 1
+        closedFlow.emit(Unit)
+    }
+
+    suspend fun emitOpened() {
+        openedFlow.emit(Unit)
+    }
+
+    suspend fun emitFailure(error: Throwable) {
+        failureFlow.emit(error)
+    }
+}

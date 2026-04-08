@@ -17,25 +17,30 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-class WebRtcSignalingClient(private val wssUrl: String) {
+class WebRtcSignalingClient(private val wssUrl: String) : WebRtcRoomConnectionProbeClient {
     private val json = Json { ignoreUnknownKeys = true }
     private val client = createNoProxyHttpClient { install(WebSockets) }
     private val outgoing = Channel<String>(Channel.BUFFERED)
     private val outgoingReceiver: ReceiveChannel<String> = outgoing
     private val _messages = MutableSharedFlow<SignalingMessage>(extraBufferCapacity = 64)
-    private val _closedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    private val _openedEvents = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
+    private val _closedEvents = MutableSharedFlow<Unit>(replay = 1, extraBufferCapacity = 1)
+    private val _failureEvents = MutableSharedFlow<Throwable>(replay = 1, extraBufferCapacity = 1)
     private var job: Job? = null
 
-    val messages: Flow<SignalingMessage> = _messages.asSharedFlow()
-    val closedEvents: Flow<Unit> = _closedEvents.asSharedFlow()
+    override val messages: Flow<SignalingMessage> = _messages.asSharedFlow()
+    override val openedEvents: Flow<Unit> = _openedEvents.asSharedFlow()
+    override val closedEvents: Flow<Unit> = _closedEvents.asSharedFlow()
+    override val failureEvents: Flow<Throwable> = _failureEvents.asSharedFlow()
 
-    fun connect(scope: CoroutineScope) {
+    override fun connect(scope: CoroutineScope) {
         if (job != null) return
         LogKit.i("WebRTC信令连接中: $wssUrl")
         job = scope.launch {
             try {
                 client.webSocket(urlString = wssUrl) {
                     LogKit.i("WebRTC信令已连接: $wssUrl")
+                    _openedEvents.tryEmit(Unit)
                     val sender = launch {
                         for (text in outgoingReceiver) {
                             send(Frame.Text(text))
@@ -65,6 +70,7 @@ class WebRtcSignalingClient(private val wssUrl: String) {
                 if (error is CancellationException) {
                     LogKit.i("WebRTC信令连接已取消: ${error.message}")
                 } else {
+                    _failureEvents.tryEmit(error)
                     LogKit.e("WebRTC信令连接失败: ${error.message}", error)
                 }
             } finally {
@@ -75,7 +81,7 @@ class WebRtcSignalingClient(private val wssUrl: String) {
         }
     }
 
-    suspend fun send(message: SignalingMessage) {
+    override suspend fun send(message: SignalingMessage) {
         val currentJob = job ?: throw IllegalStateException("WebRTC信令未连接")
         if (currentJob.isCompleted) {
             throw IllegalStateException("WebRTC信令已关闭")
@@ -85,7 +91,7 @@ class WebRtcSignalingClient(private val wssUrl: String) {
         outgoing.send(payload)
     }
 
-    suspend fun close() {
+    override suspend fun close() {
         LogKit.i("WebRTC信令主动关闭: $wssUrl")
         job?.cancel()
         job = null

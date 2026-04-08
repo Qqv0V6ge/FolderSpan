@@ -62,6 +62,7 @@ class WebRtcRoomStateTest {
 
         val savedRoom = database.webRtcRoomQueries.selectAll().executeAsListAwait().single()
         assertEquals("测试房间", savedRoom.name)
+        assertEquals(0L, savedRoom.pinned)
         assertNotEquals("secret-a", savedRoom.turnPassword)
 
         val updatedRoom = initialRoom.copy(
@@ -94,6 +95,7 @@ class WebRtcRoomStateTest {
             turnUrl = "turn:persisted.example:3478",
             turnUsername = "persisted-user",
             turnPassword = existingPassword,
+            pinned = 0L,
             sortOrder = 0L,
             createdAt = 1L,
             updatedAt = 1L
@@ -105,6 +107,7 @@ class WebRtcRoomStateTest {
         assertEquals(1, state.rooms.size)
         assertEquals("已存在房间", state.rooms.single().name)
         assertEquals("persisted-secret", state.rooms.single().turnPassword)
+        assertEquals(false, state.rooms.single().pinned)
     }
 
     @Test
@@ -127,6 +130,50 @@ class WebRtcRoomStateTest {
 
         assertNull(result)
         assertEquals(0, database.webRtcRoomQueries.countAll().executeAsOneAwait())
+    }
+
+    @Test
+    fun togglePinnedPersistsAndSortsPinnedRoomsFirst() = runBlocking {
+        val settings = createIsolatedSettings()
+        val database = createInMemoryDatabase(settings)
+        val state = WebRtcRoomState(database)
+
+        val firstId = assertNotNull(
+            state.addRoom(
+                WebRtcRoomInput(
+                    name = "普通房间",
+                    wssUrl = "wss://a.example/ws",
+                    roomId = generateRoomId(),
+                    stunUrl = "",
+                    turnUrl = "",
+                    turnUsername = "",
+                    turnPassword = ""
+                )
+            )
+        )
+        val secondId = assertNotNull(
+            state.addRoom(
+                WebRtcRoomInput(
+                    name = "待置顶房间",
+                    wssUrl = "wss://b.example/ws",
+                    roomId = generateRoomId(),
+                    stunUrl = "",
+                    turnUrl = "",
+                    turnUsername = "",
+                    turnPassword = ""
+                )
+            )
+        )
+
+        assertTrue(state.togglePinned(secondId))
+
+        assertEquals(listOf(secondId, firstId), state.rooms.map { item -> item.id })
+        assertTrue(state.rooms.first().pinned)
+        assertEquals(1L, database.webRtcRoomQueries.selectById(secondId).executeAsOneAwait().pinned)
+
+        assertTrue(state.togglePinned(secondId))
+        assertEquals(listOf(firstId, secondId), state.rooms.map { item -> item.id })
+        assertEquals(0L, database.webRtcRoomQueries.selectById(secondId).executeAsOneAwait().pinned)
     }
 }
 
