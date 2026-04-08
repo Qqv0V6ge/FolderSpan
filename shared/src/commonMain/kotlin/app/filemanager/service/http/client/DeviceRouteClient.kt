@@ -38,9 +38,9 @@ class DeviceRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("设备连接请求失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("设备连接请求失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             // 如果服务器没有设置正确的 Content-Type，手动解析
@@ -69,9 +69,9 @@ class DeviceRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("获取设备主题失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("获取设备主题失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val responseBody: DeviceThemeResponse = CryptoProtoBuf.decode(response.body())
@@ -111,9 +111,9 @@ class DeviceRouteClient(
                 }
 
                 if (!response.status.isSuccess()) {
-                    val text = response.bodyAsText()
-                    LogKit.w("心跳请求失败: HTTP ${response.status.value} $text")
-                    throw Exception("heartbeat http ${response.status.value}")
+                    val error = readHttpResponseException(response)
+                    LogKit.w("心跳请求失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
                 }
 
                 CryptoProtoBuf.decode<DeviceHeartbeatResponse>(response.body())

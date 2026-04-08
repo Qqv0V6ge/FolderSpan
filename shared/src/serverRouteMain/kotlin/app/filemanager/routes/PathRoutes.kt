@@ -37,16 +37,19 @@ fun Route.pathRoutes(): KoinComponent {
                             when (error) {
                                 is AuthorityException -> {
                                     LogKit.w("列出路径被拒绝：path=${request.path}, msg=${error.message}")
-                                    call.respond(HttpStatusCode.Forbidden, error.message ?: "没有权限访问该路径")
+                                    call.respondProtobufFailure(HttpStatusCode.Forbidden, error)
                                 }
 
                                 is IllegalArgumentException -> {
                                     LogKit.w("列出路径失败：路径参数无效 path=${request.path}")
-                                    call.respond(HttpStatusCode.BadRequest, error.message ?: "路径不能为空")
+                                    call.respondProtobufFailure(HttpStatusCode.BadRequest, error)
                                 }
 
                                 else -> {
-                                    call.respondProtobuf(result.toSerializableResult())
+                                    call.respondProtobufFailure(
+                                        HttpStatusCode.InternalServerError,
+                                        error ?: Exception("获取文件列表失败")
+                                    )
                                 }
                             }
                             return@post
@@ -55,7 +58,7 @@ fun Route.pathRoutes(): KoinComponent {
                         call.respondProtobuf(result.toSerializableResult())
                     } catch (e: Exception) {
                         LogKit.e("获取文件列表失败: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "获取文件列表失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -67,7 +70,10 @@ fun Route.pathRoutes(): KoinComponent {
                         if (result.isFailure) {
                             val error = result.exceptionOrNull()
                             LogKit.w("获取根路径被拒绝: ${error?.message}")
-                            call.respond(HttpStatusCode.Unauthorized, error?.message ?: "无效的认证令牌")
+                            call.respondProtobufFailure(
+                                HttpStatusCode.Unauthorized,
+                                error ?: Exception("无效的认证令牌")
+                            )
                             return@post
                         }
 
@@ -75,7 +81,7 @@ fun Route.pathRoutes(): KoinComponent {
                         call.respondProtobuf(result.getOrDefault(emptyList()))
                     } catch (e: Exception) {
                         LogKit.e("获取根路径失败: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "获取根路径失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -93,7 +99,7 @@ fun Route.pathRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("检查路径存在失败: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "检查路径存在失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -111,7 +117,7 @@ fun Route.pathRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("创建目录失败: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "创建目录失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -129,7 +135,7 @@ fun Route.pathRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("删除目录失败: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "删除目录失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
             }
@@ -151,18 +157,21 @@ fun Route.pathRoutes(): KoinComponent {
             when (val error = result.exceptionOrNull()) {
                 is AuthorityException -> {
                     LogKit.w("$successLogPrefix 被拒绝: path=$path, msg=${error.message}")
-                    respond(HttpStatusCode.Forbidden, error.message ?: forbiddenMessage)
+                    respondProtobufFailure(HttpStatusCode.Forbidden, error)
                 }
 
                 is IllegalArgumentException -> {
                     LogKit.w("$successLogPrefix 失败: path=$path, msg=${error.message}")
-                    respond(HttpStatusCode.BadRequest, error.message ?: badRequestMessage)
+                    respondProtobufFailure(HttpStatusCode.BadRequest, error)
                 }
 
                 else -> {
                     val failureMessage = error?.message ?: "未知错误"
                     LogKit.e("$successLogPrefix 失败: $failureMessage", error)
-                    respond(HttpStatusCode.InternalServerError, failureMessage)
+                    respondProtobufFailure(
+                        HttpStatusCode.InternalServerError,
+                        error ?: Exception(failureMessage)
+                    )
                 }
             }
         }

@@ -17,8 +17,8 @@ import app.filemanager.plugins.ProtobufRequest
 import app.filemanager.plugins.getAuthToken
 import app.filemanager.plugins.receiveProtobuf
 import app.filemanager.plugins.respondProtobuf
+import app.filemanager.plugins.respondProtobufFailure
 import app.filemanager.service.data.*
-import app.filemanager.service.http.ShareResultMapListFileSimpleInfo
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.file.*
 import app.filemanager.ui.state.main.DeviceState
@@ -51,10 +51,8 @@ fun Route.shareRoutes(): KoinComponent {
                     try {
                         val request = call.receiveProtobuf<ListRequest>()
                         LogKit.i("共享列表请求: path=${request.path}")
-                        val token = call.getAuthToken() ?: return@post call.respond(
-                            HttpStatusCode.Forbidden,
-                            "没有权限访问该路径"
-                        )
+                        val token = call.getAuthToken()
+                            ?: return@post call.respondShareFailure(AuthorityException("没有权限访问该路径"))
                         val validationResult: Pair<Boolean, List<FileSimpleInfo>>
                         try {
                             validationResult = validateShareAndGetFiles(
@@ -63,10 +61,7 @@ fun Route.shareRoutes(): KoinComponent {
                                 call.buildShareTokenFingerprint()
                             )
                         } catch (e: Exception) {
-                            call.respondProtobuf(
-                                Result.failure<ShareResultMapListFileSimpleInfo>(e).toSerializableResult()
-                            )
-                            return@post
+                            return@post call.respondShareFailure(e)
                         }
 
                         val fileSimpleInfoList = validationResult.second
@@ -106,26 +101,18 @@ fun Route.shareRoutes(): KoinComponent {
                             parentFileSimpleInfo = validatePathAndCheckHiddenFileAccess(
                                 request.path,
                                 fileSimpleInfoList.find { item -> request.path.indexOf("/${item.name}") == 0 }
-                                    ?: return@post call.respondProtobuf(
-                                        Result.failure<ShareResultMapListFileSimpleInfo>(
-                                            EmptyDataException()
-                                        ).toSerializableResult()
-                                    ),
+                                    ?: return@post call.respondShareFailure(EmptyDataException()),
                                 validationResult,
                             )
                         } catch (e: Exception) {
-                            return@post call.respondProtobuf(
-                                Result.failure<ShareResultMapListFileSimpleInfo>(e).toSerializableResult()
-                            )
+                            return@post call.respondShareFailure(e)
                         }
 
                         val fileAndFolder = parentFileSimpleInfo.path.getFileAndFolder()
                         if (fileAndFolder.isFailure) {
-                            val exceptionOrNull = fileAndFolder.exceptionOrNull() ?: EmptyDataException()
-                            return@post call.respondProtobuf(
-                                Result.failure<ShareResultMapListFileSimpleInfo>(exceptionOrNull)
-                                    .toSerializableResult()
-                            )
+                            val exceptionOrNull = fileAndFolder.exceptionOrNull() as? Exception
+                                ?: EmptyDataException()
+                            return@post call.respondShareFailure(exceptionOrNull)
                         }
 
                         val children = fileAndFolder.getOrNull()
@@ -156,7 +143,7 @@ fun Route.shareRoutes(): KoinComponent {
                         }).toSerializableResult())
                     } catch (e: Exception) {
                         LogKit.e("共享列表异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "获取文件列表失败: ${e.message}")
+                        call.respondShareFailure(e)
                     }
                 }
 
@@ -164,15 +151,12 @@ fun Route.shareRoutes(): KoinComponent {
                     try {
                         val request = call.receiveProtobuf<ReadBytesRequest>()
                         LogKit.d("共享读取范围请求: path=${request.path}, start=${request.startOffset}, end=${request.endOffset}")
-                        val token = call.getAuthToken() ?: return@post call.respond(
-                            HttpStatusCode.Forbidden,
-                            "没有权限访问该路径"
-                        )
+                        val token = call.getAuthToken()
+                            ?: return@post call.respondShareFailure(AuthorityException("没有权限访问该路径"))
 
                         if (request.startOffset < 0L || request.endOffset < 0L || request.path.isEmpty() || request.startOffset > request.endOffset) {
                             LogKit.w("共享读取范围失败：参数无效")
-                            call.respond(HttpStatusCode.BadRequest, "读取参数无效")
-                            return@post
+                            return@post call.respondShareFailure(ParameterErrorException("读取参数无效"))
                         }
 
                         // 限制单次读取的数据大小，防止内存溢出
@@ -180,11 +164,9 @@ fun Route.shareRoutes(): KoinComponent {
                         val requestSize = request.endOffset - request.startOffset
                         if (requestSize > maxBlockSize) {
                             LogKit.w("共享读取范围失败：单次读取过大")
-                            call.respond(
-                                HttpStatusCode.BadRequest,
-                                "单次读取数据过大，最大支持 ${maxBlockSize / 1024}KB"
+                            return@post call.respondShareFailure(
+                                ParameterErrorException("单次读取数据过大，最大支持 ${maxBlockSize / 1024}KB")
                             )
-                            return@post
                         }
 
                         val validationResult: Pair<Boolean, List<FileSimpleInfo>>
@@ -195,7 +177,7 @@ fun Route.shareRoutes(): KoinComponent {
                                 call.buildShareTokenFingerprint()
                             )
                         } catch (e: Exception) {
-                            return@post call.respondReadBytesFailure(e)
+                            return@post call.respondShareFailure(e)
                         }
 
                         val fileSimpleInfoList = validationResult.second
@@ -204,7 +186,7 @@ fun Route.shareRoutes(): KoinComponent {
                         val rootFileSimpleInfo =
                             fileSimpleInfoList.find { item -> request.path.indexOf("/${item.name}") == 0 }
                         if (rootFileSimpleInfo == null) {
-                            return@post call.respondReadBytesFailure(EmptyDataException())
+                            return@post call.respondShareFailure(EmptyDataException())
                         }
 
                         // 检查路径中的每个段落，判断是否包含隐藏文件
@@ -213,7 +195,7 @@ fun Route.shareRoutes(): KoinComponent {
                             fileSimpleInfo =
                                 validatePathAndCheckHiddenFileAccess(request.path, rootFileSimpleInfo, validationResult)
                         } catch (e: Exception) {
-                            return@post call.respondReadBytesFailure(e)
+                            return@post call.respondShareFailure(e)
                         }
                         LogKit.d(
                             "共享读取范围命中文件: requestPath=${request.path}, resolvedPath=${fileSimpleInfo.path}, protocol=${fileSimpleInfo.protocol}, size=${fileSimpleInfo.size}, requestSize=$requestSize"
@@ -229,43 +211,35 @@ fun Route.shareRoutes(): KoinComponent {
                             val data = readResult.getOrNull() ?: byteArrayOf()
                             if (data.size.toLong() != requestSize) {
                                 LogKit.w("共享读取范围失败：响应长度不匹配，expect=$requestSize, actual=${data.size}")
-                                call.respond(HttpStatusCode.InternalServerError, "读取的数据长度与请求范围不匹配")
-                                return@post
+                                return@post call.respondShareFailure(Exception("读取的数据长度与请求范围不匹配"))
                             }
                             LogKit.d("共享读取范围成功: bytes=${data.size}, resolvedPath=${fileSimpleInfo.path}")
                             // 加密后的 Protobuf 字节数组响应
                             call.respondProtobuf(data)
                         } else {
                             LogKit.w("共享读取范围失败: ${readResult.exceptionOrNull()?.message}")
-                            call.respond(
-                                HttpStatusCode.InternalServerError,
-                                "读取文件失败: ${readResult.exceptionOrNull()?.message}"
+                            call.respondShareFailure(
+                                readResult.exceptionOrNull() as? Exception
+                                    ?: Exception("读取文件失败: ${readResult.exceptionOrNull()?.message}")
                             )
                         }
 
                     } catch (e: Exception) {
                         LogKit.e("共享读取范围异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "读取文件失败: ${e.message}")
+                        call.respondShareFailure(e)
                     }
                 }
 
                 post("/disconnect") {
                     try {
-                        val token = call.getAuthToken() ?: return@post call.respond(
-                            HttpStatusCode.Forbidden,
-                            "没有权限访问该路径"
-                        )
-                        val deviceToken = fileShareState.deviceToken[token] ?: return@post call.respond(
-                            HttpStatusCode.Forbidden,
-                            "没有权限访问该路径"
-                        )
+                        val token = call.getAuthToken()
+                            ?: return@post call.respondShareFailure(AuthorityException("没有权限访问该路径"))
+                        val deviceToken = fileShareState.deviceToken[token]
+                            ?: return@post call.respondShareFailure(AuthorityException("没有权限访问该路径"))
                         if (!deviceToken.fingerprint.matches(call.buildShareTokenFingerprint())) {
                             fileShareState.deviceToken.remove(token)
                             fileShareState.shareToDevices.remove(deviceToken.deviceId)
-                            return@post call.respond(
-                                HttpStatusCode.Forbidden,
-                                "没有权限访问该路径"
-                            )
+                            return@post call.respondShareFailure(AuthorityException("没有权限访问该路径"))
                         }
 
                         LogKit.i("共享连接断开: deviceId=${deviceToken.deviceId}")
@@ -273,7 +247,7 @@ fun Route.shareRoutes(): KoinComponent {
                         call.respondProtobuf(Result.success(true).toSerializableResult())
                     } catch (e: Exception) {
                         LogKit.e("共享断开异常: ${e.message}", e)
-                        call.respondProtobuf(Result.failure<Boolean>(e).toSerializableResult())
+                        call.respondShareFailure(e)
                     }
                 }
 
@@ -489,15 +463,14 @@ fun Route.shareRoutes(): KoinComponent {
             return fileInfo
         }
 
-        private suspend fun ApplicationCall.respondReadBytesFailure(error: Exception) {
+        private suspend fun ApplicationCall.respondShareFailure(error: Exception) {
             val status = when (error) {
                 is AuthorityException -> HttpStatusCode.Forbidden
                 is EmptyDataException -> HttpStatusCode.NotFound
                 is ParameterErrorException -> HttpStatusCode.BadRequest
                 else -> HttpStatusCode.InternalServerError
             }
-            val message = error.message ?: "读取文件失败"
-            respond(status, message)
+            respondProtobufFailure(status, error)
         }
 
         private fun ApplicationCall.buildShareTokenFingerprint(): ShareTokenFingerprint {

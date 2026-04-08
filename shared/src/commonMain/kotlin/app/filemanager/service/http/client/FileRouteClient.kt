@@ -48,9 +48,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("重命名失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("重命名失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -81,9 +81,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("创建文件夹失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("创建文件夹失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -121,9 +121,9 @@ class FileRouteClient(
 
                 statement.execute { response ->
                     if (!response.status.isSuccess()) {
-                        val text = response.bodyAsText()
-                        LogKit.w("设备内复制失败: HTTP ${response.status.value} $text")
-                        throw Exception(text)
+                        val error = readHttpResponseException(response)
+                        LogKit.w("设备内复制失败: HTTP ${response.status.value} ${error.message}")
+                        throw error
                     }
 
                     val channel = response.bodyAsChannel()
@@ -172,9 +172,9 @@ class FileRouteClient(
                 }
 
                 if (!response.status.isSuccess()) {
-                    val text = response.bodyAsText()
-                    LogKit.w("设备复制控制失败: HTTP ${response.status.value} $text")
-                    throw Exception(text)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("设备复制控制失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
                 }
 
                 val bytes = response.body<ByteArray>()
@@ -204,9 +204,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("删除失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("删除失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -279,9 +279,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("写入块失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("写入块失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -323,9 +323,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("读取范围失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("读取范围失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -365,9 +365,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("按路径获取文件失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("按路径获取文件失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -399,9 +399,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("按路径+名称获取文件失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("按路径+名称获取文件失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -432,9 +432,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("按路径获取文件信息失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("按路径获取文件信息失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -466,9 +466,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("按路径+名称获取文件信息失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("按路径+名称获取文件信息失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -499,9 +499,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("创建文件失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("创建文件失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -533,9 +533,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("读取文件行失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("读取文件行失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -568,9 +568,9 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("追加文件内容失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("追加文件内容失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()

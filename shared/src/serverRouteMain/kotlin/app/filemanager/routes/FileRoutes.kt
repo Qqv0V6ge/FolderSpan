@@ -48,7 +48,7 @@ fun Route.fileRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("重命名异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "重命名失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -65,7 +65,7 @@ fun Route.fileRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("创建文件夹异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "创建文件夹失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -98,7 +98,7 @@ fun Route.fileRoutes(): KoinComponent {
                         }
                     } catch (e: Exception) {
                         LogKit.e("设备内复制异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "复制失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -119,7 +119,7 @@ fun Route.fileRoutes(): KoinComponent {
                         }
                     } catch (e: Exception) {
                         LogKit.e("设备复制控制异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "复制控制失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -134,7 +134,7 @@ fun Route.fileRoutes(): KoinComponent {
                             badRequestMessage = "删除路径不能为空",
                         )
                     } catch (e: Exception) {
-                        call.respond(HttpStatusCode.InternalServerError, "删除失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -154,7 +154,7 @@ fun Route.fileRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("写入块异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "写入文件失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -176,7 +176,7 @@ fun Route.fileRoutes(): KoinComponent {
                         }
                     } catch (e: Exception) {
                         LogKit.e("读取范围异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "读取文件失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -192,7 +192,7 @@ fun Route.fileRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("按路径获取文件异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "获取文件信息失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -209,7 +209,7 @@ fun Route.fileRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("按路径获取文件详情异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "获取文件详情失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -225,7 +225,7 @@ fun Route.fileRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("按路径+名称获取文件异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "获取文件信息失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -242,7 +242,7 @@ fun Route.fileRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("按路径+名称获取文件详情异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "获取文件详情失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -259,7 +259,7 @@ fun Route.fileRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("创建文件异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "创建文件失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -283,7 +283,7 @@ fun Route.fileRoutes(): KoinComponent {
                         }
                     } catch (e: Exception) {
                         LogKit.e("读取文件行失败: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "读取文件行失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -301,7 +301,7 @@ fun Route.fileRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("追加文件内容失败: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "追加文件内容失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
             }
@@ -349,9 +349,12 @@ fun Route.fileRoutes(): KoinComponent {
             }
 
             when (val error = result.exceptionOrNull()) {
-                is AuthorityException -> respond(HttpStatusCode.Forbidden, error.message ?: "没有权限访问该路径")
-                is IllegalArgumentException -> respond(HttpStatusCode.BadRequest, error.message ?: "参数无效")
-                else -> respond(HttpStatusCode.NotFound, notFoundMessage)
+                is AuthorityException -> respondProtobufFailure(HttpStatusCode.Forbidden, error)
+                is IllegalArgumentException -> respondProtobufFailure(HttpStatusCode.BadRequest, error)
+                else -> respondProtobufFailure(
+                    HttpStatusCode.NotFound,
+                    error ?: Exception(notFoundMessage)
+                )
             }
         }
 
@@ -367,9 +370,12 @@ fun Route.fileRoutes(): KoinComponent {
             }
 
             when (val error = result.exceptionOrNull()) {
-                is AuthorityException -> respond(HttpStatusCode.Forbidden, error.message ?: "没有权限访问该路径")
-                is IllegalArgumentException -> respond(HttpStatusCode.BadRequest, error.message ?: "参数无效")
-                else -> respond(HttpStatusCode.NotFound, notFoundMessage)
+                is AuthorityException -> respondProtobufFailure(HttpStatusCode.Forbidden, error)
+                is IllegalArgumentException -> respondProtobufFailure(HttpStatusCode.BadRequest, error)
+                else -> respondProtobufFailure(
+                    HttpStatusCode.NotFound,
+                    error ?: Exception(notFoundMessage)
+                )
             }
         }
 
@@ -380,11 +386,11 @@ fun Route.fileRoutes(): KoinComponent {
             genericFailure: String,
         ) {
             when (val error = result.exceptionOrNull()) {
-                is AuthorityException -> respond(HttpStatusCode.Forbidden, error.message ?: forbiddenMessage)
-                is IllegalArgumentException -> respond(HttpStatusCode.BadRequest, error.message ?: badRequestMessage)
-                else -> respond(
+                is AuthorityException -> respondProtobufFailure(HttpStatusCode.Forbidden, error)
+                is IllegalArgumentException -> respondProtobufFailure(HttpStatusCode.BadRequest, error)
+                else -> respondProtobufFailure(
                     HttpStatusCode.InternalServerError,
-                    error?.message ?: genericFailure
+                    error ?: Exception(genericFailure)
                 )
             }
         }

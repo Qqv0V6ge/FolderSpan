@@ -141,9 +141,9 @@ class HttpShareRouteClientManager : KoinComponent {
                         setBody(CryptoProtoBuf.encode(DeviceConnectRequest(getSocketDevice())))
                     }
                     if (!response.status.isSuccess()) {
-                        val text = response.bodyAsText()
-                        LogKit.w("共享连接失败: HTTP ${response.status.value} $text")
-                        throw Exception(text)
+                        val error = readHttpResponseException(response)
+                        LogKit.w("共享连接失败: HTTP ${response.status.value} ${error.message}")
+                        throw error
                     }
                     val bytes = response.body<ByteArray>()
                     CryptoProtoBuf.decode<Pair<DeviceConnectType, String>>(bytes)
@@ -466,9 +466,9 @@ class HttpShareRouteClientManager : KoinComponent {
                     setBody(CryptoProtoBuf.encode(ListRequest(path)))
                 }
                 if (!response.status.isSuccess()) {
-                    val text = response.bodyAsText()
-                    LogKit.w("共享列表失败: HTTP ${response.status.value} $text")
-                    throw Exception(text)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("共享列表失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
                 }
 
                 val body = response.body<ByteArray>()
@@ -609,9 +609,9 @@ class HttpShareRouteClientManager : KoinComponent {
                     setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
                 }
                 if (!response.status.isSuccess()) {
-                    val text = response.bodyAsText()
-                    LogKit.w("共享读取范围失败: HTTP ${response.status.value} $text")
-                    throw Exception(text)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("共享读取范围失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
                 }
                 val bytes = response.body<ByteArray>()
                 val data: ByteArray = CryptoProtoBuf.decode(bytes)

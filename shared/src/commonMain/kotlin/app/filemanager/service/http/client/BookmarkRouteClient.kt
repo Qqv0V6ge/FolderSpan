@@ -34,9 +34,9 @@ class BookmarkRouteClient(
             val response = httpClient.get("/api/bookmarks")
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("获取书签失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("获取书签失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -83,9 +83,9 @@ class BookmarkRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("创建书签失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("创建书签失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -141,9 +141,9 @@ class BookmarkRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("更新书签失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("更新书签失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -178,9 +178,9 @@ class BookmarkRouteClient(
             val response = httpClient.delete("/api/bookmarks/$id")
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("删除书签失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("删除书签失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()

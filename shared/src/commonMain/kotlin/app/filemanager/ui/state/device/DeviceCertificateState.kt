@@ -177,6 +177,7 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
     fun isTokenValid(token: String, fingerprint: DeviceTokenFingerprint? = null): Boolean {
         val state = authState.value
         if (!state.permissions.containsKey(token)) return false
+        if (fingerprint == null) return true
         val expectedFingerprint = state.tokenFingerprints[token] ?: return true
         val matched = expectedFingerprint.matches(fingerprint)
         if (!matched) {

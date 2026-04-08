@@ -86,9 +86,9 @@ class PathRouteClient(
             val response = httpClient.post("/api/paths/rootPaths") { }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("获取根路径失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("获取根路径失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -124,9 +124,9 @@ class PathRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("列出路径失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("列出路径失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val responseBody =
@@ -1236,9 +1236,9 @@ class PathRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("检查路径存在失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("检查路径存在失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -1270,9 +1270,9 @@ class PathRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("创建目录失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("创建目录失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()
@@ -1304,9 +1304,9 @@ class PathRouteClient(
             }
 
             if (!response.status.isSuccess()) {
-                val text = response.bodyAsText()
-                LogKit.w("删除目录失败: HTTP ${response.status.value} $text")
-                throw Exception(text)
+                val error = readHttpResponseException(response)
+                LogKit.w("删除目录失败: HTTP ${response.status.value} ${error.message}")
+                throw error
             }
 
             val bytes = response.body<ByteArray>()

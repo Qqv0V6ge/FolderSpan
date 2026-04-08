@@ -1,5 +1,7 @@
 package app.filemanager.plugins
 
+import app.filemanager.exception.ParameterErrorException
+import app.filemanager.service.data.SerializableResult
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
 import io.ktor.http.*
@@ -14,7 +16,10 @@ val ProtobufRequest = createRouteScopedPlugin("ProtobufRequest") {
         val contentType = call.request.contentType()
         if (!contentType.match(ContentType.Application.ProtoBuf)) {
             LogKit.w("不支持的 Content-Type: $contentType")
-            call.respond(HttpStatusCode.UnsupportedMediaType, "Content-Type must be application/x-protobuf")
+            call.respondProtobufFailure(
+                HttpStatusCode.UnsupportedMediaType,
+                ParameterErrorException("Content-Type must be application/x-protobuf")
+            )
             return@on
         }
     }
@@ -31,4 +36,12 @@ suspend inline fun <reified T> ApplicationCall.receiveProtobuf(): T {
 suspend inline fun <reified T> ApplicationCall.respondProtobuf(value: T) {
     val responseBytes = CryptoProtoBuf.encode(value)
     respondBytes(responseBytes, ContentType.Application.ProtoBuf)
+}
+
+suspend fun ApplicationCall.respondProtobufFailure(
+    status: HttpStatusCode,
+    exception: Throwable,
+) {
+    val responseBytes = CryptoProtoBuf.encode(SerializableResult.failure<Unit>(exception))
+    respondBytes(responseBytes, ContentType.Application.ProtoBuf, status)
 }

@@ -91,9 +91,9 @@ class ShareNetworkRouteClient(
                     accept(ContentType.Application.Json)
                 }
                 if (!response.status.isSuccess()) {
-                    val text = response.bodyAsText()
-                    LogKit.w("链接分享列表失败: HTTP ${response.status.value} $text")
-                    return@trackResult Result.failure(Exception(text))
+                    val error = readHttpResponseException(response)
+                    LogKit.w("链接分享列表失败: HTTP ${response.status.value} ${error.message}")
+                    return@trackResult Result.failure(error)
                 }
                 val text = response.bodyAsText()
                 val list = json.decodeFromString<List<FileSimpleInfo>>(text)
@@ -602,9 +602,9 @@ class ShareNetworkRouteClient(
                     applyRequestDefaults(path)
                 }.execute { response ->
                     if (!response.status.isSuccess()) {
-                        val text = response.bodyAsText()
-                        LogKit.w("链接分享下载失败: HTTP ${response.status.value} $text")
-                        return@execute Result.failure(Exception(text))
+                        val error = readHttpResponseException(response)
+                        LogKit.w("链接分享下载失败: HTTP ${response.status.value} ${error.message}")
+                        return@execute Result.failure(error)
                     }
                     val channel = response.bodyAsChannel()
                     val contentLength = response.contentLength()

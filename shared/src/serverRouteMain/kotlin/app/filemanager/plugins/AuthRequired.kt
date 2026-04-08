@@ -1,5 +1,6 @@
 package app.filemanager.plugins
 
+import app.filemanager.exception.AuthorityException
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
 import app.filemanager.utils.LogKit
@@ -39,7 +40,10 @@ val AuthRequired = createRouteScopedPlugin(name = "AuthRequired") {
         // 若 token 不存在，则返回 401 并强制终止后续处理
         if (token.isNullOrEmpty()) {
             LogKit.w("鉴权失败：缺少认证令牌")
-            call.respond(HttpStatusCode.Unauthorized, "缺少认证令牌")
+            call.respondProtobufFailure(
+                HttpStatusCode.Unauthorized,
+                AuthorityException("缺少认证令牌")
+            )
             throw CancellationException("缺少认证令牌，已终止请求")
         }
 
@@ -47,7 +51,10 @@ val AuthRequired = createRouteScopedPlugin(name = "AuthRequired") {
         val deviceId = deviceCertificateState.getDeviceIdByToken(token)
         if (deviceId.isNullOrEmpty()) {
             LogKit.w("鉴权失败：未找到令牌所属设备")
-            call.respond(HttpStatusCode.Unauthorized, "无效的认证令牌")
+            call.respondProtobufFailure(
+                HttpStatusCode.Unauthorized,
+                AuthorityException("无效的认证令牌")
+            )
             throw CancellationException("无效的认证令牌，已终止请求")
         }
 
@@ -62,7 +69,10 @@ val AuthRequired = createRouteScopedPlugin(name = "AuthRequired") {
 
         if (!deviceCertificateState.isTokenValid(token, fingerprint)) {
             LogKit.w("鉴权失败：无效的认证令牌")
-            call.respond(HttpStatusCode.Unauthorized, "无效的认证令牌")
+            call.respondProtobufFailure(
+                HttpStatusCode.Unauthorized,
+                AuthorityException("无效的认证令牌")
+            )
             throw CancellationException("无效的认证令牌，已终止请求")
         }
     }

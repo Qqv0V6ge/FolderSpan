@@ -6,6 +6,7 @@ import app.filemanager.plugins.ProtobufRequest
 import app.filemanager.plugins.getAuthToken
 import app.filemanager.plugins.receiveProtobuf
 import app.filemanager.plugins.respondProtobuf
+import app.filemanager.plugins.respondProtobufFailure
 import app.filemanager.service.bookmark.DeviceBookmarkService
 import app.filemanager.service.data.CreateBookmarkRequest
 import app.filemanager.service.data.DeleteBookmarkRequest
@@ -46,11 +47,14 @@ fun Route.bookmarkRoutes(): KoinComponent {
                             when (error) {
                                 is AuthorityException -> {
                                     LogKit.w("访问书签被拒绝: ${error.message}")
-                                    call.respond(HttpStatusCode.Forbidden, error.message ?: "没有权限访问")
+                                    call.respondProtobufFailure(HttpStatusCode.Forbidden, error)
                                 }
 
                                 else -> {
-                                    call.respond(HttpStatusCode.Unauthorized, error?.message ?: "无效的认证令牌")
+                                    call.respondProtobufFailure(
+                                        HttpStatusCode.Unauthorized,
+                                        error ?: Exception("无效的认证令牌")
+                                    )
                                 }
                             }
                             return@get
@@ -60,7 +64,7 @@ fun Route.bookmarkRoutes(): KoinComponent {
                         call.respondProtobuf(bookmarks)
                     } catch (e: Exception) {
                         LogKit.e("获取书签失败: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "获取书签失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -78,7 +82,7 @@ fun Route.bookmarkRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("创建书签异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "创建书签失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -98,7 +102,7 @@ fun Route.bookmarkRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("更新书签异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "更新书签失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -116,7 +120,7 @@ fun Route.bookmarkRoutes(): KoinComponent {
                         )
                     } catch (e: Exception) {
                         LogKit.e("删除书签异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "删除书签失败: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
             }
@@ -137,12 +141,13 @@ fun Route.bookmarkRoutes(): KoinComponent {
             when (val error = result.exceptionOrNull()) {
                 is AuthorityException -> {
                     LogKit.w("$failureLog: ${error.message}")
-                    respond(HttpStatusCode.Forbidden, error.message ?: forbiddenMessage)
+                    respondProtobufFailure(HttpStatusCode.Forbidden, error)
                 }
 
                 else -> {
-                    LogKit.w("$failureLog: ${error?.message}")
-                    respondProtobuf(result.toSerializableResult())
+                    val failure = error ?: Exception(forbiddenMessage)
+                    LogKit.w("$failureLog: ${failure.message}")
+                    respondProtobufFailure(HttpStatusCode.InternalServerError, failure)
                 }
             }
         }

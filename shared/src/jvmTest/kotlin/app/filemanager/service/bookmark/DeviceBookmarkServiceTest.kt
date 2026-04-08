@@ -25,6 +25,7 @@ import app.filemanager.service.data.CreateBookmarkRequest
 import app.filemanager.service.data.DeleteBookmarkRequest
 import app.filemanager.service.data.UpdateBookmarkRequest
 import app.filemanager.ui.state.device.DeviceCertificateState
+import app.filemanager.ui.state.device.DeviceTokenFingerprint
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.main.SyncConflictPolicy
@@ -112,6 +113,37 @@ class DeviceBookmarkServiceTest {
             assertTrue(result.isFailure)
             assertIs<AuthorityException>(result.exceptionOrNull())
             assertTrue(service.getBookmarks(adminToken).getOrThrow().any { it.id == created.id })
+        }
+    }
+
+    @Test
+    fun fingerprintedTokenStaysValidDuringServiceAuthorizationCheck() = runBlocking {
+        val database = createInMemoryDatabase()
+        withTestKoin(database) {
+            val certificateState = DeviceCertificateState(database)
+            val service = DeviceBookmarkService(certificateState)
+            val token = "bookmark-fingerprint"
+            val fingerprint = DeviceTokenFingerprint(
+                deviceId = "device-a",
+                clientIp = "10.0.0.8",
+                userAgent = "ktor-test"
+            )
+
+            certificateState.setDeviceTokenAndPermission(
+                deviceId = "device-a",
+                token = token,
+                roleId = 1L,
+                fingerprint = fingerprint
+            )
+
+            assertTrue(certificateState.isTokenValid(token, fingerprint))
+            assertTrue(certificateState.isTokenValid(token))
+
+            val result = service.getBookmarks(token)
+
+            assertTrue(result.isSuccess)
+            assertTrue(certificateState.isTokenValid(token, fingerprint))
+            assertTrue(certificateState.isTokenValid(token))
         }
     }
 }

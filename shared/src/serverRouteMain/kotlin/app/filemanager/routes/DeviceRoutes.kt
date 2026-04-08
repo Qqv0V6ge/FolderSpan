@@ -109,7 +109,7 @@ fun Route.deviceRoutes(): KoinComponent {
                             call.respondProtobuf(response)
                         } catch (e: Exception) {
                             LogKit.e("获取主题失败: ${e.message}", e)
-                            call.respond(HttpStatusCode.InternalServerError, "获取主题失败: ${e.message}")
+                            call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                         }
                     }
                 }
@@ -124,7 +124,10 @@ fun Route.deviceRoutes(): KoinComponent {
                             val deviceId = token?.let { item -> deviceCertificateState.getDeviceIdByToken(item) }
                             if (deviceId.isNullOrEmpty()) {
                                 LogKit.w("心跳鉴权失败：未找到令牌所属设备")
-                                call.respond(HttpStatusCode.Unauthorized, "无效的认证令牌")
+                                call.respondProtobufFailure(
+                                    HttpStatusCode.Unauthorized,
+                                    Exception("无效的认证令牌")
+                                )
                                 return@post
                             }
 
@@ -135,7 +138,7 @@ fun Route.deviceRoutes(): KoinComponent {
                             call.respondProtobuf(response)
                         } catch (e: Exception) {
                             LogKit.e("心跳处理失败: ${e.message}", e)
-                            call.respond(HttpStatusCode.InternalServerError, "心跳处理失败: ${e.message}")
+                            call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                         }
                     }
                 }
@@ -348,7 +351,7 @@ fun Route.deviceRoutes(): KoinComponent {
                         }
                     } catch (e: Exception) {
                         LogKit.e("连接过程中发生异常: ${e.message}", e)
-                        call.respond(HttpStatusCode.InternalServerError, "连接过程中发生错误: ${e.message}")
+                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
             }
