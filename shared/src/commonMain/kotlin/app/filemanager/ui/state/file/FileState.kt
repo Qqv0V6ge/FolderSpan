@@ -320,6 +320,16 @@ class FileState : KoinComponent {
                         LogKit.e("获取远程设备主题异常: ${e.message}", e)
                         mainState.setRemoteColorScheme(null)
                     }
+
+                    val homeBookmark =
+                        fileBookmarkState.bookmarks.firstOrNull { item -> item.type == DrawerBookmarkType.Home }
+                    if (homeBookmark != null) {
+                        updatePath(homeBookmark.path)
+                    } else {
+                        if (rootPaths.isNotEmpty()) {
+                            updatePath(rootPaths.first().path)
+                        }
+                    }
                 } else {
                     // 切换回本地设备或Share，清除远程ColorScheme
                     mainState.setRemoteColorScheme(null)
@@ -342,13 +352,7 @@ class FileState : KoinComponent {
                     return@withContext
                 }
 
-                val homeBookmark =
-                    fileBookmarkState.bookmarks.firstOrNull { item -> item.type == DrawerBookmarkType.Home }
-                if (homeBookmark != null) {
-                    updatePath(homeBookmark.path)
-                } else {
-                    updateFileAndFolder()
-                }
+                updateFileAndFolder()
             }
         }
     }
@@ -378,6 +382,7 @@ class FileState : KoinComponent {
                         desk.getFileList(path, batchId = buildListRequestBatchId(desk))
                     }
                 }
+
                 is NetworkAccess -> desk.getList(path, batchId = buildListRequestBatchId(desk))
                 else -> Result.failure(EmptyDataException())
             }
@@ -457,10 +462,12 @@ class FileState : KoinComponent {
                                 protocolId = SYSTEM_SHARE_DESK_ID
                             )
                         )
+
                         path.startsWith("content://") -> FileUtils.getFileInfo(path)
                         else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
                     }
                 } else Result.failure(Exception("获取失败"))
+
                 else -> Result.failure(Exception("获取失败"))
             }
         }
@@ -679,7 +686,11 @@ class FileState : KoinComponent {
                                     }
                                     if (item.isFailure) {
                                         val failure = item.exceptionOrNull() ?: Exception("读取失败")
-                                        recordDeleteFailure(deleteFileSimpleInfo, failure.message ?: "读取失败", "读取失败")
+                                        recordDeleteFailure(
+                                            deleteFileSimpleInfo,
+                                            failure.message ?: "读取失败",
+                                            "读取失败"
+                                        )
                                     }
                                 }
                             }
@@ -848,7 +859,11 @@ class FileState : KoinComponent {
                                             }
                                             if (result.isFailure) {
                                                 val failure = result.exceptionOrNull() ?: Exception("遍历失败")
-                                                recordDeleteFailure(deleteFileSimpleInfo, failure.message ?: "遍历失败", "遍历失败")
+                                                recordDeleteFailure(
+                                                    deleteFileSimpleInfo,
+                                                    failure.message ?: "遍历失败",
+                                                    "遍历失败"
+                                                )
                                             }
                                         }
                                 }
@@ -989,7 +1004,11 @@ class FileState : KoinComponent {
                                         }
                                     } else {
                                         val failure = result.exceptionOrNull() ?: Exception("读取失败")
-                                        recordDeleteFailure(deleteFileSimpleInfo, failure.message ?: "读取失败", "读取失败")
+                                        recordDeleteFailure(
+                                            deleteFileSimpleInfo,
+                                            failure.message ?: "读取失败",
+                                            "读取失败"
+                                        )
                                     }
                                 }
                             }
@@ -1103,8 +1122,8 @@ class FileState : KoinComponent {
                 )
                 LogKit.d(
                     "复制开始: task=${task.key}, route=$copyRoute, " +
-                        "src=${srcFileSimpleInfo.protocol}:${srcFileSimpleInfo.protocolId}:${srcFileSimpleInfo.path}, " +
-                        "dest=${destFileSimpleInfo.protocol}:${destFileSimpleInfo.protocolId}:${destFileSimpleInfo.path}"
+                            "src=${srcFileSimpleInfo.protocol}:${srcFileSimpleInfo.protocolId}:${srcFileSimpleInfo.path}, " +
+                            "dest=${destFileSimpleInfo.protocol}:${destFileSimpleInfo.protocolId}:${destFileSimpleInfo.path}"
                 )
                 when (copyRoute) {
                     CopyRoute.LocalToLocal,
@@ -1126,17 +1145,19 @@ class FileState : KoinComponent {
                         }
                         if (device == null) {
                             val currentDeskDeviceId = (_deskType.value as? Device)?.id.orEmpty()
-                            val knownDevices = deviceState.devices.joinToString(prefix = "[", postfix = "]") { item -> item.id }
-                            val knownSocketDevices = deviceState.socketDevices.joinToString(prefix = "[", postfix = "]") { item ->
-                                "${item.id}:${item.transportType}:${item.connectType}"
-                            }
+                            val knownDevices =
+                                deviceState.devices.joinToString(prefix = "[", postfix = "]") { item -> item.id }
+                            val knownSocketDevices =
+                                deviceState.socketDevices.joinToString(prefix = "[", postfix = "]") { item ->
+                                    "${item.id}:${item.transportType}:${item.connectType}"
+                                }
                             LogKit.w(
                                 "设备复制未找到设备: task=${task.key}, " +
-                                    "src=${srcFileSimpleInfo.protocol}:${srcFileSimpleInfo.protocolId}:${srcFileSimpleInfo.path}, " +
-                                    "dest=${destFileSimpleInfo.protocol}:${destFileSimpleInfo.protocolId}:${destFileSimpleInfo.path}, " +
-                                    "currentDeskDeviceId=$currentDeskDeviceId, " +
-                                    "knownDevices=$knownDevices, " +
-                                    "knownSocketDevices=$knownSocketDevices"
+                                        "src=${srcFileSimpleInfo.protocol}:${srcFileSimpleInfo.protocolId}:${srcFileSimpleInfo.path}, " +
+                                        "dest=${destFileSimpleInfo.protocol}:${destFileSimpleInfo.protocolId}:${destFileSimpleInfo.path}, " +
+                                        "currentDeskDeviceId=$currentDeskDeviceId, " +
+                                        "knownDevices=$knownDevices, " +
+                                        "knownSocketDevices=$knownSocketDevices"
                             )
                         }
                         val copyResult = device?.files?.copyTo(task, srcFileSimpleInfo, destFileSimpleInfo)
@@ -1144,7 +1165,7 @@ class FileState : KoinComponent {
                         if (copyResult.isFailure) {
                             LogKit.e(
                                 "设备复制失败: task=${task.key}, deviceId=${device?.id ?: ""}, " +
-                                    "src=${srcFileSimpleInfo.path}, dest=${destFileSimpleInfo.path}",
+                                        "src=${srcFileSimpleInfo.path}, dest=${destFileSimpleInfo.path}",
                                 copyResult.exceptionOrNull()
                             )
                         }
@@ -1498,7 +1519,11 @@ class FileState : KoinComponent {
                         firstFailedPath = first.resultPath,
                         firstError = taskState.getMeaningfulResult(currentTask, first.resultPath),
                     )
-                    taskState.putResult(currentTask, first.resultPath, taskState.getMeaningfulResult(currentTask, first.resultPath) ?: summary)
+                    taskState.putResult(
+                        currentTask,
+                        first.resultPath,
+                        taskState.getMeaningfulResult(currentTask, first.resultPath) ?: summary
+                    )
                 }
             } finally {
                 taskState.clearSignals(currentTask.key)
@@ -1787,7 +1812,7 @@ class FileState : KoinComponent {
         }
         val chunkReadable = networkAccess as? ChunkReadableNetworkAccess ?: return null
         val fileClient = device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient
-            ?: return Result.failure(EmptyDataException())
+        ?: return Result.failure(EmptyDataException())
         val declaredSize = source.size.coerceAtLeast(0L)
         val pipelineConfig = resolveDeviceRelayPipelineConfig(device)
         taskState.putValue(task, "path", destination.path)
@@ -1869,8 +1894,9 @@ class FileState : KoinComponent {
                     }
                     writeProgressMutex.withLock {
                         writtenBytes += blockBytes
-                        val completedBlocks = ((writtenBytes + pipelineConfig.chunkSize - 1L) / pipelineConfig.chunkSize)
-                            .coerceAtMost(totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toLong())
+                        val completedBlocks =
+                            ((writtenBytes + pipelineConfig.chunkSize - 1L) / pipelineConfig.chunkSize)
+                                .coerceAtMost(totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toLong())
                         taskState.putValue(
                             task,
                             "progressCur",
@@ -1890,34 +1916,38 @@ class FileState : KoinComponent {
         val directResult = try {
             coroutineScope {
                 chunkReadable.downloadFileByChunks(task, source) { chunk, totalBytes ->
-                ensureRunning()
-                ensureTargetDeviceConnected()
-                if (totalBytes > 0L) {
-                    resolvedSize = totalBytes
-                    taskState.putValue(task, "progressMax", totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toString())
-                }
-                var chunkOffset = 0
-                while (chunkOffset < chunk.size) {
-                    val copySize = minOf(pipelineConfig.chunkSize - stagedBytes, chunk.size - chunkOffset)
-                    chunk.copyInto(
-                        relayBuffer,
-                        destinationOffset = stagedBytes,
-                        startIndex = chunkOffset,
-                        endIndex = chunkOffset + copySize,
-                    )
-                    stagedBytes += copySize
-                    chunkOffset += copySize
-                    if (stagedBytes == pipelineConfig.chunkSize) {
-                        val flushResult = flushRelayBuffer(this)
-                        if (flushResult.isFailure) {
-                            return@downloadFileByChunks Result.failure(
-                                flushResult.exceptionOrNull() ?: Exception("写入失败")
-                            )
+                    ensureRunning()
+                    ensureTargetDeviceConnected()
+                    if (totalBytes > 0L) {
+                        resolvedSize = totalBytes
+                        taskState.putValue(
+                            task,
+                            "progressMax",
+                            totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize).toString()
+                        )
+                    }
+                    var chunkOffset = 0
+                    while (chunkOffset < chunk.size) {
+                        val copySize = minOf(pipelineConfig.chunkSize - stagedBytes, chunk.size - chunkOffset)
+                        chunk.copyInto(
+                            relayBuffer,
+                            destinationOffset = stagedBytes,
+                            startIndex = chunkOffset,
+                            endIndex = chunkOffset + copySize,
+                        )
+                        stagedBytes += copySize
+                        chunkOffset += copySize
+                        if (stagedBytes == pipelineConfig.chunkSize) {
+                            val flushResult = flushRelayBuffer(this)
+                            if (flushResult.isFailure) {
+                                return@downloadFileByChunks Result.failure(
+                                    flushResult.exceptionOrNull() ?: Exception("写入失败")
+                                )
+                            }
                         }
                     }
+                    Result.success(Unit)
                 }
-                Result.success(Unit)
-            }
             }
         } catch (error: Exception) {
             Result.failure(error)
@@ -1951,7 +1981,7 @@ class FileState : KoinComponent {
         ensureRunning: suspend () -> Unit,
     ): Result<Boolean> {
         val fileClient = device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient
-            ?: return Result.failure(EmptyDataException())
+        ?: return Result.failure(EmptyDataException())
         val declaredSize = source.size.coerceAtLeast(0L)
         val pipelineConfig = resolveDeviceRelayPipelineConfig(device)
         taskState.putValue(task, "path", displayPath)
@@ -2031,7 +2061,7 @@ class FileState : KoinComponent {
                         val totalBlocks = totalRelayBlocks(totalBytes, resolveWebRtcRpcCopyPipelineConfig().chunkSize)
                         val doneBlocks = if (transferredBytes <= 0L) 0 else
                             (((transferredBytes + resolveWebRtcRpcCopyPipelineConfig().chunkSize - 1L) /
-                                resolveWebRtcRpcCopyPipelineConfig().chunkSize).coerceAtMost(totalBlocks.toLong())).toInt()
+                                    resolveWebRtcRpcCopyPipelineConfig().chunkSize).coerceAtMost(totalBlocks.toLong())).toInt()
                         taskState.putValue(task, "progressCur", doneBlocks.toString())
                         taskState.putValue(task, "progressMax", totalBlocks.toString())
                         taskState.putResult(
@@ -2046,7 +2076,11 @@ class FileState : KoinComponent {
                 controlMonitor.cancel()
             }
             if (result.isSuccess && result.getOrDefault(false)) {
-                taskState.putValue(task, "progressCur", totalRelayBlocks(declaredSize, resolveWebRtcRpcCopyPipelineConfig().chunkSize).toString())
+                taskState.putValue(
+                    task,
+                    "progressCur",
+                    totalRelayBlocks(declaredSize, resolveWebRtcRpcCopyPipelineConfig().chunkSize).toString()
+                )
             }
             return result
         }
@@ -2590,10 +2624,12 @@ class FileState : KoinComponent {
                                 protocolId = SYSTEM_SHARE_DESK_ID
                             )
                         )
+
                         path.startsWith("content://") -> FileUtils.getFile(path)
                         else -> Result.failure(AuthorityException("系统分享不支持访问该路径"))
                     }
                 } else Result.failure(Exception("获取失败"))
+
                 is NetworkAccess -> desk.getFile(path)
                 else -> Result.failure(Exception("获取失败"))
             }
