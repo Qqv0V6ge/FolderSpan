@@ -2,6 +2,8 @@ package app.filemanager.ui.screen.network
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,6 +31,9 @@ import app.filemanager.ui.components.dialog.NetworkBatchDeleteDialog
 import app.filemanager.ui.components.dialog.NetworkBatchPinDialog
 import app.filemanager.ui.components.dialog.NetworkConnectDialog
 import app.filemanager.ui.components.dialog.NetworkDeleteDialog
+import app.filemanager.ui.components.filter.FilterOptionChip
+import app.filemanager.ui.components.filter.FilterSectionCard
+import app.filemanager.ui.components.filter.FilterSheetFrame
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -42,7 +47,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 class NetworkManageScreen : Screen {
-    @OptIn(ExperimentalMaterial3Api::class)
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -80,6 +85,14 @@ class NetworkManageScreen : Screen {
         var pendingBatchDelete by remember { mutableStateOf(false) }
         var pendingBatchPin by remember { mutableStateOf(false) }
         val normalizedQuery by remember { derivedStateOf { filterQuery.trim() } }
+        val activeFilterCount by remember {
+            derivedStateOf {
+                (if (normalizedQuery.isNotBlank()) 1 else 0) +
+                    (if (protocolFilter != NetworkProtocolFilter.All) 1 else 0) +
+                    (if (filterByName && filterByHost) 0 else 1)
+            }
+        }
+        val hasActiveFilter by remember { derivedStateOf { activeFilterCount > 0 } }
         val filteredEntries by remember {
             derivedStateOf {
                 networkState.entries.filter { entry ->
@@ -182,11 +195,23 @@ class NetworkManageScreen : Screen {
                     },
                     actions = {
                         if (!selectionMode) {
-                            IconButton(onClick = {
-                                filterQueryDraft = filterQuery
-                                filterDialogOpen = true
-                            }) {
-                                Icon(Icons.Default.Search, contentDescription = "搜索")
+                            if (hasActiveFilter) {
+                                FilledTonalIconButton(onClick = {
+                                    filterQueryDraft = filterQuery
+                                    filterDialogOpen = true
+                                }) {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = "搜索与筛选网络，当前${activeFilterCount}个条件"
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = {
+                                    filterQueryDraft = filterQuery
+                                    filterDialogOpen = true
+                                }) {
+                                    Icon(Icons.Default.Search, contentDescription = "搜索与筛选网络")
+                                }
                             }
                             Box {
                                 IconButton(onClick = { sortMenuExpanded = true }) {
@@ -439,6 +464,7 @@ class NetworkManageScreen : Screen {
                 onFilterByHostChange = { filterByHost = it },
                 protocolFilter = protocolFilter,
                 onProtocolFilterChange = { updateProtocolFilter(it) },
+                activeFilterCount = activeFilterCount,
                 onApply = {
                     filterQuery = filterQueryDraft.trim()
                     filterDialogOpen = false
@@ -760,95 +786,62 @@ private fun NetworkFilterSheet(
     onFilterByHostChange: (Boolean) -> Unit,
     protocolFilter: NetworkProtocolFilter,
     onProtocolFilterChange: (NetworkProtocolFilter) -> Unit,
+    activeFilterCount: Int,
     onApply: () -> Unit,
     onDismissRequest: () -> Unit,
     onReset: () -> Unit
 ) {
-    var protocolMenuExpanded by remember { mutableStateOf(false) }
-
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        FilterSheetFrame(
+            activeFilterCount = activeFilterCount,
+            searchQuery = filterQuery,
+            onSearchQueryChange = onFilterQueryChange,
+            searchPlaceholder = "搜索名称或 Host",
+            onReset = onReset,
+            onApply = onApply
         ) {
-            Text("过滤", style = MaterialTheme.typography.titleMedium)
-            OutlinedTextField(
-                value = filterQuery,
-                onValueChange = onFilterQueryChange,
-                label = { Text("关键词") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text("匹配字段", style = MaterialTheme.typography.labelMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = filterByName,
-                    onClick = {
-                        if (filterByName && !filterByHost) return@FilterChip
-                        onFilterByNameChange(!filterByName)
-                    },
-                    label = { Text("名称") }
-                )
-                FilterChip(
-                    selected = filterByHost,
-                    onClick = {
-                        if (filterByHost && !filterByName) return@FilterChip
-                        onFilterByHostChange(!filterByHost)
-                    },
-                    label = { Text("Host") }
-                )
-            }
-            Text("协议", style = MaterialTheme.typography.labelMedium)
-            ExposedDropdownMenuBox(
-                expanded = protocolMenuExpanded,
-                onExpandedChange = { protocolMenuExpanded = !protocolMenuExpanded }
+            FilterSectionCard(
+                title = "匹配字段",
+                icon = Icons.Default.Search
             ) {
-                OutlinedTextField(
-                    value = protocolFilter.label,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("协议") },
-                    trailingIcon = {
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = protocolMenuExpanded)
-                    },
-                    modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded = protocolMenuExpanded,
-                    onDismissRequest = { protocolMenuExpanded = false }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterOptionChip(
+                        selected = filterByName,
+                        label = "名称",
+                        onClick = {
+                            if (filterByName && !filterByHost) return@FilterOptionChip
+                            onFilterByNameChange(!filterByName)
+                        }
+                    )
+                    FilterOptionChip(
+                        selected = filterByHost,
+                        label = "Host",
+                        onClick = {
+                            if (filterByHost && !filterByName) return@FilterOptionChip
+                            onFilterByHostChange(!filterByHost)
+                        }
+                    )
+                }
+            }
+
+            FilterSectionCard(
+                title = "协议",
+                icon = Icons.Default.Language
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     NetworkProtocolFilter.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.label) },
-                            onClick = {
-                                protocolMenuExpanded = false
-                                onProtocolFilterChange(option)
-                            }
+                        FilterOptionChip(
+                            selected = protocolFilter == option,
+                            label = option.label,
+                            onClick = { onProtocolFilterChange(option) }
                         )
                     }
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onReset) {
-                    Text("重置")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                TextButton(onClick = onDismissRequest) {
-                    Text("取消")
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Button(onClick = onApply) {
-                    Text("搜索")
                 }
             }
         }
