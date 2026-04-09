@@ -37,6 +37,7 @@ class PageSettingsScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val drawerState = koinInject<DrawerState>()
         val isShowDevice by drawerState.isShowDevice.collectAsState()
+        val isShowWebRtc by drawerState.isShowWebRtc.collectAsState()
         val isShowNetwork by drawerState.isShowNetwork.collectAsState()
         val isShowSync by drawerState.isShowSync.collectAsState()
         val isFileGridView by drawerState.isFileGridView.collectAsState()
@@ -73,6 +74,15 @@ class PageSettingsScreen : Screen {
                         subtitle = "显示侧边栏中的设备页面",
                         checked = isShowDevice,
                         onCheckedChange = drawerState::updateShowDevice
+                    )
+                }
+
+                item {
+                    PageVisibilitySwitchItem(
+                        title = "WebRTC",
+                        subtitle = "显示侧边栏中的 WebRTC 页面",
+                        checked = isShowWebRtc,
+                        onCheckedChange = drawerState::updateShowWebRtc
                     )
                 }
 

@@ -205,7 +205,7 @@ class WebRtcRoomEditScreen(
                         )
                     }
                 }
-            }
+            },
         ) { padding ->
             GridList(
                 modifier = Modifier

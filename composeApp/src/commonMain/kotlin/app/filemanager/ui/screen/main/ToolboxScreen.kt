@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -37,6 +38,7 @@ import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
 import app.filemanager.ui.screen.sync.SyncManageScreen
+import app.filemanager.ui.screen.webrtc.WebRtcRoomManageScreen
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -56,6 +58,11 @@ internal class ToolboxScreen : Screen {
                 title = "网络管理",
                 icon = Icons.Default.Language,
                 onClick = { navigator.push(NetworkManageScreen()) },
+            ),
+            ToolboxEntry(
+                title = "WebRTC",
+                icon = Icons.Default.Link,
+                onClick = { navigator.push(WebRtcRoomManageScreen()) },
             ),
             ToolboxEntry(
                 title = "设备连接管理",

@@ -175,6 +175,69 @@ class WebRtcRoomStateTest {
         assertEquals(listOf(firstId, secondId), state.rooms.map { item -> item.id })
         assertEquals(0L, database.webRtcRoomQueries.selectById(secondId).executeAsOneAwait().pinned)
     }
+
+    @Test
+    fun batchPinAndDeleteOnlyAffectSelectedRooms() = runBlocking {
+        val settings = createIsolatedSettings()
+        val database = createInMemoryDatabase(settings)
+        val state = WebRtcRoomState(database)
+
+        val firstId = assertNotNull(
+            state.addRoom(
+                WebRtcRoomInput(
+                    name = "房间 A",
+                    wssUrl = "wss://a.example/ws",
+                    roomId = generateRoomId(),
+                    stunUrl = "",
+                    turnUrl = "",
+                    turnUsername = "",
+                    turnPassword = ""
+                )
+            )
+        )
+        val secondId = assertNotNull(
+            state.addRoom(
+                WebRtcRoomInput(
+                    name = "房间 B",
+                    wssUrl = "wss://b.example/ws",
+                    roomId = generateRoomId(),
+                    stunUrl = "",
+                    turnUrl = "",
+                    turnUsername = "",
+                    turnPassword = ""
+                )
+            )
+        )
+        val thirdId = assertNotNull(
+            state.addRoom(
+                WebRtcRoomInput(
+                    name = "房间 C",
+                    wssUrl = "wss://c.example/ws",
+                    roomId = generateRoomId(),
+                    stunUrl = "",
+                    turnUrl = "",
+                    turnUsername = "",
+                    turnPassword = ""
+                )
+            )
+        )
+
+        assertEquals(2, state.setPinned(listOf(firstId, thirdId), pinned = true))
+        assertEquals(
+            listOf(firstId, thirdId),
+            state.rooms.filter { item -> item.pinned }.map { item -> item.id }
+        )
+        assertEquals(1L, database.webRtcRoomQueries.selectById(firstId).executeAsOneAwait().pinned)
+        assertEquals(0L, database.webRtcRoomQueries.selectById(secondId).executeAsOneAwait().pinned)
+        assertEquals(1L, database.webRtcRoomQueries.selectById(thirdId).executeAsOneAwait().pinned)
+
+        assertEquals(1, state.setPinned(listOf(firstId, secondId), pinned = false))
+        assertEquals(listOf(thirdId), state.rooms.filter { item -> item.pinned }.map { item -> item.id })
+
+        assertEquals(2, state.deleteRooms(listOf(firstId, thirdId)))
+        assertEquals(listOf(secondId), state.rooms.map { item -> item.id })
+        assertEquals(1, database.webRtcRoomQueries.countAll().executeAsOneAwait())
+    }
 }
 
 private fun createIsolatedSettings(): PreferencesSettings {

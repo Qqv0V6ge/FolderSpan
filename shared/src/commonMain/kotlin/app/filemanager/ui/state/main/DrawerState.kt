@@ -70,6 +70,15 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         settings.putBoolean(SettingsUtils.KEY_DRAWER_SHOW_DEVICE, value)
     }
 
+    private val _isShowWebRtc: MutableStateFlow<Boolean> =
+        MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_SHOW_WEBRTC, true))
+    val isShowWebRtc: StateFlow<Boolean> = _isShowWebRtc
+    fun updateShowWebRtc(value: Boolean) {
+        if (_isShowWebRtc.value == value) return
+        _isShowWebRtc.value = value
+        settings.putBoolean(SettingsUtils.KEY_DRAWER_SHOW_WEBRTC, value)
+    }
+
     private val _isShowNetwork: MutableStateFlow<Boolean> =
         MutableStateFlow(settings.getBoolean(SettingsUtils.KEY_DRAWER_SHOW_NETWORK, true))
     val isShowNetwork: StateFlow<Boolean> = _isShowNetwork

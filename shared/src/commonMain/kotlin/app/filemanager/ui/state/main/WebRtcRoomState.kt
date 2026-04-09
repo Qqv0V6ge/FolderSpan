@@ -96,33 +96,65 @@ class WebRtcRoomState(
         ensureLoaded()
         val room = findRoomById(id) ?: return false
 
-        return try {
-            withContext(Dispatchers.Default) {
-                database.webRtcRoomQueries.updatePinnedById(
-                    pinned = if (room.pinned) 0L else 1L,
-                    updatedAt = Clock.System.now().toEpochMilliseconds(),
-                    id = id
-                ).awaitDatabaseReady()
-            }
-            refreshRooms()
-            true
-        } catch (e: Exception) {
-            LogKit.w("更新 WebRTC 房间置顶状态失败: ${e.message}")
-            false
-        }
+        return setPinned(listOf(id), pinned = !room.pinned) > 0
     }
 
     suspend fun deleteRoom(id: Long): Boolean {
         ensureLoaded()
+        return deleteRooms(listOf(id)) > 0
+    }
+
+    suspend fun setPinned(ids: Collection<Long>, pinned: Boolean): Int {
+        ensureLoaded()
+        val targetIds = ids.toSet()
+        if (targetIds.isEmpty()) return 0
+
+        val targetRooms = rooms.filter { item ->
+            item.id in targetIds && item.pinned != pinned
+        }
+        if (targetRooms.isEmpty()) return 0
+
+        return try {
+            val updatedAt = Clock.System.now().toEpochMilliseconds()
+            withContext(Dispatchers.Default) {
+                targetRooms.forEach { room ->
+                    database.webRtcRoomQueries.updatePinnedById(
+                        pinned = if (pinned) 1L else 0L,
+                        updatedAt = updatedAt,
+                        id = room.id
+                    ).awaitDatabaseReady()
+                }
+            }
+            refreshRooms()
+            targetRooms.size
+        } catch (e: Exception) {
+            LogKit.w("批量更新 WebRTC 房间置顶状态失败: ${e.message}")
+            0
+        }
+    }
+
+    suspend fun deleteRooms(ids: Collection<Long>): Int {
+        ensureLoaded()
+        val targetIds = ids.toSet()
+        if (targetIds.isEmpty()) return 0
+
+        val existingIds = rooms.asSequence()
+            .map { item -> item.id }
+            .filter { id -> id in targetIds }
+            .toList()
+        if (existingIds.isEmpty()) return 0
+
         return try {
             withContext(Dispatchers.Default) {
-                database.webRtcRoomQueries.deleteById(id).awaitDatabaseReady()
+                existingIds.forEach { id ->
+                    database.webRtcRoomQueries.deleteById(id).awaitDatabaseReady()
+                }
             }
-            rooms.removeAll { item -> item.id == id }
-            true
+            rooms.removeAll { item -> item.id in targetIds }
+            existingIds.size
         } catch (e: Exception) {
-            LogKit.w("删除 WebRTC 房间失败: ${e.message}")
-            false
+            LogKit.w("批量删除 WebRTC 房间失败: ${e.message}")
+            0
         }
     }
 

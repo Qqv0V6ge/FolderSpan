@@ -45,6 +45,7 @@ fun AppDrawer() {
     val notificationState = koinInject<NotificationState>()
     val isDeviceAdd by deviceState.isDeviceAdd.collectAsState()
     val isShowDevice by drawerState.isShowDevice.collectAsState()
+    val isShowWebRtc by drawerState.isShowWebRtc.collectAsState()
     val isShowNetwork by drawerState.isShowNetwork.collectAsState()
     val isShowSync by drawerState.isShowSync.collectAsState()
 
@@ -105,8 +106,10 @@ fun AppDrawer() {
                 item { AppDrawerDevice() }
                 item { HorizontalDivider() }
             }
-            item { AppDrawerWebRtc() }
-            item { HorizontalDivider() }
+            if (isShowWebRtc) {
+                item { AppDrawerWebRtc() }
+                item { HorizontalDivider() }
+            }
             // 展示文件共享服务状态
             item { AppDrawerFileShare() }
             item { AppDrawerShare() }

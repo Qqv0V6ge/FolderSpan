@@ -3,22 +3,31 @@ package app.filemanager.ui.screen.webrtc
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -89,6 +98,7 @@ class WebRtcRoomManageScreen : Screen {
 
         var pendingConnectRoom by remember { mutableStateOf<WebRtcRoomProfile?>(null) }
         var pendingDeleteRoom by remember { mutableStateOf<WebRtcRoomProfile?>(null) }
+        var pendingBatchDelete by remember { mutableStateOf(false) }
         var showFilterSheet by remember { mutableStateOf(false) }
         var searchQuery by remember { mutableStateOf("") }
         var searchDraft by remember { mutableStateOf("") }
@@ -96,6 +106,8 @@ class WebRtcRoomManageScreen : Screen {
         var connectionFilterDraft by remember { mutableStateOf(WebRtcRoomConnectionFilter.All) }
         var pinFilter by remember { mutableStateOf(WebRtcRoomPinFilter.All) }
         var pinFilterDraft by remember { mutableStateOf(WebRtcRoomPinFilter.All) }
+        var selectionMode by remember { mutableStateOf(false) }
+        var selectedRoomIds by remember { mutableStateOf(setOf<Long>()) }
 
         val keyword = searchQuery.trim()
         val activeFilterCount =
@@ -123,12 +135,29 @@ class WebRtcRoomManageScreen : Screen {
             }
             matchesSearch && matchesConnection && matchesPin
         }
+        val filteredRoomIds = filteredRooms.map { room -> room.id }.toSet()
+        val selectedRooms = filteredRooms.filter { room -> room.id in selectedRoomIds }
+        val allVisibleSelected = filteredRoomIds.isNotEmpty() && selectedRoomIds.size == filteredRoomIds.size
 
         fun openFilterSheet() {
             searchDraft = searchQuery
             connectionFilterDraft = connectionFilter
             pinFilterDraft = pinFilter
             showFilterSheet = true
+        }
+
+        fun clearSelection() {
+            selectionMode = false
+            selectedRoomIds = emptySet()
+        }
+
+        fun toggleSelection(id: Long) {
+            val updatedSelection = if (id in selectedRoomIds) {
+                selectedRoomIds - id
+            } else {
+                selectedRoomIds + id
+            }
+            selectedRoomIds = updatedSelection
         }
 
         fun resetFilters() {
@@ -140,42 +169,131 @@ class WebRtcRoomManageScreen : Screen {
             pinFilterDraft = WebRtcRoomPinFilter.All
         }
 
+        suspend fun performBatchPinned(pinned: Boolean) {
+            val updated = roomState.setPinned(selectedRoomIds, pinned)
+            clearSelection()
+            snackbarHostState.showSnackbar(
+                when {
+                    updated > 0 && pinned -> "已置顶 $updated 项"
+                    updated > 0 -> "已取消置顶 $updated 项"
+                    pinned -> "所选房间已全部置顶"
+                    else -> "所选房间已全部取消置顶"
+                }
+            )
+        }
+
         LaunchedEffect(Unit) {
             roomState.loadPersisted()
+        }
+
+        LaunchedEffect(filteredRoomIds, selectionMode) {
+            if (!selectionMode) return@LaunchedEffect
+            val previousSelection = selectedRoomIds
+            val updatedSelection = previousSelection.filter { id -> id in filteredRoomIds }.toSet()
+            if (updatedSelection != previousSelection) {
+                selectedRoomIds = updatedSelection
+            }
+            if (previousSelection.isNotEmpty() && updatedSelection.isEmpty()) {
+                selectionMode = false
+            }
         }
 
         AppScaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("WebRTC 房间") },
+                    title = {
+                        Text(
+                            if (selectionMode) {
+                                "已选 ${selectedRoomIds.size} 项"
+                            } else {
+                                "WebRTC 房间"
+                            }
+                        )
+                    },
                     navigationIcon = {
-                        IconButton(onClick = navigator::pop) {
-                            Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
+                        IconButton(onClick = {
+                            if (selectionMode) {
+                                clearSelection()
+                            } else {
+                                navigator.pop()
+                            }
+                        }) {
+                            Icon(
+                                if (selectionMode) Icons.Default.Close else Icons.AutoMirrored.Default.ArrowBack,
+                                contentDescription = null
+                            )
                         }
                     },
                     actions = {
-                        if (hasActiveFilter) {
-                            FilledTonalIconButton(onClick = { openFilterSheet() }) {
-                                Icon(
-                                    Icons.Default.Search,
-                                    contentDescription = "搜索与筛选房间，当前${activeFilterCount}个条件"
-                                )
+                        if (selectionMode) {
+                            TextButton(
+                                onClick = {
+                                    if (allVisibleSelected) {
+                                        clearSelection()
+                                    } else {
+                                        selectionMode = true
+                                        selectedRoomIds = filteredRoomIds
+                                    }
+                                },
+                                enabled = filteredRoomIds.isNotEmpty()
+                            ) {
+                                Text(if (allVisibleSelected) "取消全选" else "全选")
                             }
                         } else {
-                            IconButton(onClick = { openFilterSheet() }) {
-                                Icon(Icons.Default.Search, contentDescription = "搜索与筛选房间")
+                            if (hasActiveFilter) {
+                                FilledTonalIconButton(onClick = { openFilterSheet() }) {
+                                    Icon(
+                                        Icons.Default.Search,
+                                        contentDescription = "搜索与筛选房间，当前${activeFilterCount}个条件"
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = { openFilterSheet() }) {
+                                    Icon(Icons.Default.Search, contentDescription = "搜索与筛选房间")
+                                }
+                            }
+                            if (filteredRooms.isNotEmpty()) {
+                                IconButton(onClick = { selectionMode = true }) {
+                                    Icon(Icons.Default.Checklist, contentDescription = "批量操作")
+                                }
                             }
                         }
                     }
                 )
             },
+            bottomBar = {
+                if (selectionMode) {
+                    WebRtcRoomBatchBottomBar(
+                        hasSelection = selectedRooms.isNotEmpty(),
+                        canConnect = selectedRooms.size == 1,
+                        onConnect = {
+                            selectedRooms.singleOrNull()?.let { room ->
+                                pendingConnectRoom = room
+                            }
+                        },
+                        onPin = {
+                            scope.launch {
+                                performBatchPinned(true)
+                            }
+                        },
+                        onUnpin = {
+                            scope.launch {
+                                performBatchPinned(false)
+                            }
+                        },
+                        onDelete = { pendingBatchDelete = true }
+                    )
+                }
+            },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
-                ExtendedFloatingActionButton(
-                    onClick = { navigator.push(WebRtcRoomEditScreen()) },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("新增房间") }
-                )
+                if (!selectionMode) {
+                    ExtendedFloatingActionButton(
+                        onClick = { navigator.push(WebRtcRoomEditScreen()) },
+                        icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        text = { Text("新增房间") }
+                    )
+                }
             }
         ) { padding ->
             GridList(
@@ -183,7 +301,7 @@ class WebRtcRoomManageScreen : Screen {
                     .fillMaxSize()
                     .padding(padding),
                 exception = if (filteredRooms.isEmpty()) EmptyDataException() else null,
-                floatingActionButtonPadding = GridListFabPadding
+                floatingActionButtonPadding = if (!selectionMode) GridListFabPadding else 0.dp
             ) {
                 items(
                     count = filteredRooms.size,
@@ -194,11 +312,14 @@ class WebRtcRoomManageScreen : Screen {
                     val isConnectedRoom = isActiveRoom && connectionStatus.isBusy()
                     WebRtcRoomListContent(
                         room = room,
+                        isSelected = room.id in selectedRoomIds,
+                        selectionMode = selectionMode,
                         connectionStatus = connectionStatus,
                         isActiveRoom = isActiveRoom,
                         isConnectedRoom = isConnectedRoom,
                         deviceCount = if (isActiveRoom) peerSessionStates.size else 0,
                         lastError = if (isActiveRoom) lastError else null,
+                        onSelectionToggle = { toggleSelection(room.id) },
                         onEdit = { navigator.push(WebRtcRoomEditScreen(room)) },
                         onDelete = { pendingDeleteRoom = room },
                         onTogglePinned = {
@@ -209,10 +330,14 @@ class WebRtcRoomManageScreen : Screen {
                         onOpenDevices = { navigator.push(WebRtcRoomDevicesScreen()) },
                         onDisconnect = { deviceState.disconnectWebRtcRoom() },
                         onClick = {
-                            if (isConnectedRoom) {
-                                navigator.push(WebRtcRoomDevicesScreen())
+                            if (selectionMode) {
+                                toggleSelection(room.id)
                             } else {
-                                pendingConnectRoom = room
+                                if (isConnectedRoom) {
+                                    navigator.push(WebRtcRoomDevicesScreen())
+                                } else {
+                                    pendingConnectRoom = room
+                                }
                             }
                         }
                     )
@@ -264,7 +389,11 @@ class WebRtcRoomManageScreen : Screen {
                 confirmButton = {
                     TextButton(
                         onClick = {
+                            val shouldClearSelection = selectionMode
                             pendingConnectRoom = null
+                            if (shouldClearSelection) {
+                                clearSelection()
+                            }
                             deviceState.connectWebRtcRoom(room.toWebRtcConfig())
                         }
                     ) {
@@ -273,6 +402,46 @@ class WebRtcRoomManageScreen : Screen {
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingConnectRoom = null }) {
+                        Text("取消")
+                    }
+                }
+            )
+        }
+
+        if (pendingBatchDelete) {
+            AlertDialog(
+                onDismissRequest = { pendingBatchDelete = false },
+                title = { Text("批量删除房间") },
+                text = { Text("确认删除已选 ${selectedRooms.size} 个房间吗？") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val roomsToDelete = selectedRooms.toList()
+                            pendingBatchDelete = false
+                            scope.launch {
+                                if (
+                                    roomsToDelete.any { room -> room.matchesActiveConfig(activeConfig) } &&
+                                        connectionStatus.isBusy()
+                                ) {
+                                    deviceState.disconnectWebRtcRoom()
+                                }
+                                val deleted = roomState.deleteRooms(roomsToDelete.map { room -> room.id })
+                                clearSelection()
+                                snackbarHostState.showSnackbar(
+                                    if (deleted > 0) {
+                                        "已删除 $deleted 项"
+                                    } else {
+                                        "未删除任何房间"
+                                    }
+                                )
+                            }
+                        }
+                    ) {
+                        Text("删除")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingBatchDelete = false }) {
                         Text("取消")
                     }
                 }
@@ -313,11 +482,14 @@ class WebRtcRoomManageScreen : Screen {
 @Composable
 private fun WebRtcRoomListContent(
     room: WebRtcRoomProfile,
+    isSelected: Boolean,
+    selectionMode: Boolean,
     connectionStatus: WebRtcConnectionStatus,
     isActiveRoom: Boolean,
     isConnectedRoom: Boolean,
     deviceCount: Int,
     lastError: String?,
+    onSelectionToggle: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onTogglePinned: () -> Unit,
@@ -343,34 +515,51 @@ private fun WebRtcRoomListContent(
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(onClick = if (selectionMode) onSelectionToggle else onClick),
         colors = ListItemDefaults.colors(
-            containerColor = if (isActiveRoom) {
-                colorScheme.secondaryContainer
-            } else {
-                colorScheme.surface
+            containerColor = when {
+                isSelected -> colorScheme.tertiaryContainer
+                isActiveRoom -> colorScheme.secondaryContainer
+                else -> colorScheme.surface
             },
-            headlineColor = if (isActiveRoom) {
-                colorScheme.onSecondaryContainer
-            } else {
-                colorScheme.onSurface
+            headlineColor = when {
+                isSelected -> colorScheme.onTertiaryContainer
+                isActiveRoom -> colorScheme.onSecondaryContainer
+                else -> colorScheme.onSurface
             },
-            supportingColor = if (isActiveRoom) {
-                colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
-            } else {
-                colorScheme.outline
+            supportingColor = when {
+                isSelected -> colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                isActiveRoom -> colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                else -> colorScheme.outline
             }
         ),
-        leadingContent = if (room.pinned) {
-            {
-                Icon(
-                    imageVector = Icons.Default.PushPin,
-                    contentDescription = "置顶",
-                    tint = colorScheme.primary
-                )
+        leadingContent = when {
+            selectionMode -> {
+                {
+                    IconButton(onClick = onSelectionToggle) {
+                        Icon(
+                            imageVector = if (isSelected) {
+                                Icons.Default.CheckCircle
+                            } else {
+                                Icons.Default.RadioButtonUnchecked
+                            },
+                            contentDescription = if (isSelected) "取消选择" else "选择房间"
+                        )
+                    }
+                }
             }
-        } else {
-            null
+
+            room.pinned -> {
+                {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = "置顶",
+                        tint = colorScheme.primary
+                    )
+                }
+            }
+
+            else -> null
         },
         overlineContent = {
             Row(
@@ -378,6 +567,14 @@ private fun WebRtcRoomListContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(connectionLabel)
+                if (selectionMode && room.pinned) {
+                    Icon(
+                        imageVector = Icons.Default.PushPin,
+                        contentDescription = "置顶",
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
                 if (isActiveRoom) {
                     Text("在线 ${deviceCount} 台")
                 }
@@ -397,85 +594,160 @@ private fun WebRtcRoomListContent(
                 overflow = TextOverflow.Ellipsis
             )
         },
-        trailingContent = {
-            var menuExpanded by remember(room.id) { mutableStateOf(false) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "更多")
-                    }
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(if (room.pinned) "取消置顶" else "置顶") },
-                            onClick = {
-                                menuExpanded = false
-                                onTogglePinned()
-                            },
-                            leadingIcon = {
-                                Icon(Icons.Default.PushPin, contentDescription = null)
+        trailingContent = if (!selectionMode) {
+            {
+                var menuExpanded by remember(room.id) { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "更多")
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(if (room.pinned) "取消置顶" else "置顶") },
+                                onClick = {
+                                    menuExpanded = false
+                                    onTogglePinned()
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Default.PushPin, contentDescription = null)
+                                }
+                            )
+                            if (isConnectedRoom) {
+                                DropdownMenuItem(
+                                    text = { Text("编辑") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onEdit()
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Edit, contentDescription = null)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("设备") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onOpenDevices()
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Devices, contentDescription = null)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("关闭") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onDisconnect()
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Close, contentDescription = null)
+                                    }
+                                )
+                            } else {
+                                DropdownMenuItem(
+                                    text = { Text("编辑") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onEdit()
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Edit, contentDescription = null)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("删除") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onDelete()
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Outlined.Delete, contentDescription = null)
+                                    }
+                                )
                             }
-                        )
-                        if (isConnectedRoom) {
-                            DropdownMenuItem(
-                                text = { Text("编辑") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onEdit()
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Edit, contentDescription = null)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("设备") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onOpenDevices()
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Devices, contentDescription = null)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("关闭") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onDisconnect()
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Close, contentDescription = null)
-                                }
-                            )
-                        } else {
-                            DropdownMenuItem(
-                                text = { Text("编辑") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onEdit()
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Default.Edit, contentDescription = null)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("删除") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onDelete()
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.Delete, contentDescription = null)
-                                }
-                            )
                         }
                     }
                 }
             }
+        } else {
+            null
         }
     )
+}
+
+@Composable
+private fun WebRtcRoomBatchBottomBar(
+    hasSelection: Boolean,
+    canConnect: Boolean,
+    onConnect: () -> Unit,
+    onPin: () -> Unit,
+    onUnpin: () -> Unit,
+    onDelete: () -> Unit
+) {
+    BottomAppBar(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        WebRtcRoomBottomBarAction(
+            label = "连接",
+            icon = Icons.Default.Link,
+            enabled = canConnect,
+            onClick = onConnect
+        )
+        WebRtcRoomBottomBarAction(
+            label = "置顶",
+            icon = Icons.Default.PushPin,
+            enabled = hasSelection,
+            onClick = onPin
+        )
+        WebRtcRoomBottomBarAction(
+            label = "取消置顶",
+            icon = Icons.Default.PushPin,
+            enabled = hasSelection,
+            onClick = onUnpin
+        )
+        WebRtcRoomBottomBarAction(
+            label = "删除",
+            icon = Icons.Default.Delete,
+            enabled = hasSelection,
+            isDestructive = true,
+            onClick = onDelete
+        )
+    }
+}
+
+@Composable
+private fun RowScope.WebRtcRoomBottomBarAction(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean,
+    isDestructive: Boolean = false,
+    onClick: () -> Unit
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = if (isDestructive) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+        ),
+        modifier = Modifier.weight(1f)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Icon(icon, contentDescription = null)
+            Text(label, maxLines = 1)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

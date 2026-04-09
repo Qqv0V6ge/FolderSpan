@@ -55,6 +55,7 @@ object SettingsUtils {
     const val KEY_DRAWER_EXPAND_NETWORK = "drawer.expand.network"
     const val KEY_DRAWER_EXPAND_SYNC = "drawer.expand.sync"
     const val KEY_DRAWER_SHOW_DEVICE = "drawer.show.device"
+    const val KEY_DRAWER_SHOW_WEBRTC = "drawer.show.webrtc"
     const val KEY_DRAWER_SHOW_NETWORK = "drawer.show.network"
     const val KEY_DRAWER_SHOW_SYNC = "drawer.show.sync"
     const val KEY_BOOKMARK_DEFAULT_INITIALIZED = "bookmark.defaultInitialized"
