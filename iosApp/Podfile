@@ -5,6 +5,7 @@ use_frameworks!
 project 'iosApp.xcodeproj'
 
 target 'iosApp' do
+  pod 'WebRTC-SDK', '125.6422.05'
 end
 
 post_install do |installer|

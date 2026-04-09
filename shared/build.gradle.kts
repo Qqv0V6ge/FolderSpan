@@ -65,6 +65,30 @@ fun resolveIosNativeXcframeworksRoot(targetName: String): String? {
         ?: iosNativeXcframeworksRootDefault
 }
 
+fun podInstalledXcframeworkRoots(): List<File> {
+    val podsRootFromEnvironment = System.getenv("PODS_ROOT")?.let(::file)
+    val repoPodsRoot = rootProject.file("iosApp/Pods").takeIf { it.exists() }
+    return listOfNotNull(
+        podsRootFromEnvironment?.resolve("WebRTC-SDK"),
+        repoPodsRoot?.resolve("WebRTC-SDK")
+    ).filter { it.exists() }
+        .distinctBy { it.absolutePath }
+}
+
+fun iosNativeXcframeworkRoots(targetName: String): List<File> {
+    val roots = mutableListOf<String?>()
+    val xcRoot = resolveIosNativeXcframeworksRoot(targetName)
+    if (xcRoot != null) roots.add(xcRoot)
+    val fallbackRoot = resolveIosNativeLibsRoot(targetName)
+    if (fallbackRoot != null && fallbackRoot != xcRoot) roots.add(fallbackRoot)
+    return (
+        roots.filterNotNull()
+            .map { file(it) }
+            .filter { it.exists() } +
+            podInstalledXcframeworkRoots()
+        ).distinctBy { it.absolutePath }
+}
+
 fun collectXcframeworks(root: File): List<File> {
     return if (root.name.endsWith(".xcframework")) {
         listOf(root)
@@ -85,14 +109,7 @@ fun selectXcframeworkSlice(xcframework: File, targetName: String): File? {
 }
 
 fun xcframeworkSliceDirs(targetName: String): List<File> {
-    val roots = mutableListOf<String?>()
-    val xcRoot = resolveIosNativeXcframeworksRoot(targetName)
-    if (xcRoot != null) roots.add(xcRoot)
-    val fallbackRoot = resolveIosNativeLibsRoot(targetName)
-    if (fallbackRoot != null && fallbackRoot != xcRoot) roots.add(fallbackRoot)
-    val rootFiles = roots.filterNotNull()
-        .map { file(it) }
-        .filter { it.exists() }
+    val rootFiles = iosNativeXcframeworkRoots(targetName)
     val xcframeworks = rootFiles.flatMap { collectXcframeworks(it) }
     return xcframeworks.mapNotNull { selectXcframeworkSlice(it, targetName) }
 }
@@ -356,6 +373,30 @@ kotlin {
                         appendLine("Expected layout for root mode: include/(headers) and lib/(*.a/*.dylib).")
                         appendLine("Detected include search dirs:")
                         allInteropIncludeDirs.forEach { dir -> appendLine("  - ${dir.absolutePath}") }
+                    }
+                )
+            }
+            if (!frameworkNames.contains("WebRTC")) {
+                val xcframeworkRoots = iosNativeXcframeworkRoots(iosTarget.name)
+                throw GradleException(
+                    buildString {
+                        appendLine("Missing iOS WebRTC.xcframework for target '${iosTarget.name}'.")
+                        appendLine("Install the CocoaPods dependency first:")
+                        appendLine("  cd iosApp && pod install")
+                        appendLine("Or provide the XCFramework via one of:")
+                        appendLine("- -P${iosNativeXcframeworksPropertyFor(iosTarget.name)}=/path/to/xcframeworks")
+                        iosNativeXcframeworksEnvFor(iosTarget.name)?.let { envName ->
+                            appendLine("- $envName=/path/to/xcframeworks")
+                        }
+                        appendLine("- -PiosNativeXcframeworksRoot=/path/to/xcframeworks")
+                        appendLine("- IOS_NATIVE_XCFRAMEWORKS_ROOT=/path/to/xcframeworks")
+                        appendLine()
+                        appendLine("Detected xcframework search roots:")
+                        if (xcframeworkRoots.isEmpty()) {
+                            appendLine("  - none")
+                        } else {
+                            xcframeworkRoots.forEach { root -> appendLine("  - ${root.absolutePath}") }
+                        }
                     }
                 )
             }
