@@ -169,7 +169,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     ) {
         items(files, key = { item ->  "${item.protocol}:${item.protocolId}:${item.path}" }) { item ->
             val isSelected = homeState.checkedFileSimpleInfo.contains(item)
-            val onToggleSelect = {
+            val toggleSelection = {
                 homeState.clearAutoHighlightIfNeeded()
                 if (homeState.checkedFileSimpleInfo.contains(item)) {
                     homeState.checkedFileSimpleInfo.remove(item)
@@ -178,10 +178,10 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                 }
                 Unit
             }
+            val onToggleSelect = toggleSelection
             val onClick = {
-                val clearedAutoHighlight = homeState.clearAutoHighlightIfNeeded()
-                if (!clearedAutoHighlight && homeState.checkedFileSimpleInfo.contains(item)) {
-                    homeState.checkedFileSimpleInfo.remove(item)
+                if (isSelectionMode) {
+                    toggleSelection()
                 } else {
                     scope.launch(Dispatchers.Default) {
                         fileRecentState.record(item)
