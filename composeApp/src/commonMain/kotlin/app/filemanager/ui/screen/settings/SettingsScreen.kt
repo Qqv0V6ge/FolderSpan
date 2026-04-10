@@ -54,11 +54,6 @@ class SettingsScreen : Screen {
                 subtitle = "查看系统与应用目录路径",
                 onClick = { navigator.push(DirectoriesSettingsScreen()) }
             ),
-            SettingItem(
-                title = "开源库",
-                subtitle = "查看第三方库与许可证",
-                onClick = { navigator.push(AboutLibrariesSettingsScreen()) }
-            ),
         ).toMutableList()
 
         if (permissions.isNotEmpty()) {

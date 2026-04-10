@@ -9,15 +9,14 @@ import java.io.File
 import java.util.Properties
 
 plugins {
-    alias(libs.plugins.multiplatform)
-    alias(libs.plugins.compose)
-    alias(libs.plugins.compose.hot.reload)
-    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.composeHotReload)
+    alias(libs.plugins.androidApplication)
     alias(libs.plugins.libres)
     alias(libs.plugins.build.config)
     alias(libs.plugins.kotlinx.serialization)
-    alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.aboutlibraries)
+    alias(libs.plugins.composeCompiler)
 }
 
 val kotlinVersion = libs.versions.kotlin.get()
@@ -146,7 +145,7 @@ kotlin {
         wasmJsMain.dependsOn(webMain)
 
         androidMain.dependencies {
-            implementation(compose.preview)
+            implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.appcompat)
             implementation(libs.androidx.core.ktx)
@@ -167,21 +166,18 @@ kotlin {
             implementation(libs.material.kolor)
         }
         commonMain.dependencies {
-            implementation(compose.components.resources)
-            implementation(compose.runtime)
-            implementation(compose.foundation)
+            implementation(libs.compose.components.resources)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
             implementation(compose.material3)
             implementation(compose.materialIconsExtended)
-            implementation(compose.ui)
-            implementation(libs.aboutlibraries.compose.core)
-            implementation(libs.aboutlibraries.compose.m3)
+            implementation(libs.compose.ui)
             implementation(libs.voyager.navigator)
             implementation(libs.koin.compose)
             implementation(libs.koin.core)
             implementation(libs.napier)
             implementation(libs.multiplatform.settings)
-            implementation(compose.components.resources)
-            implementation(compose.components.uiToolingPreview)
+            implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodel.compose)
             implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(libs.kotlinx.datetime)
@@ -223,7 +219,7 @@ kotlin {
 
 android {
     namespace = "app.filemanager"
-    compileSdk = libs.versions.android.compile.sdk.get().toInt()
+    compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     signingConfigs {
         if (hasDebugSigning) {
@@ -250,8 +246,8 @@ android {
 
     defaultConfig {
         applicationId = "app.filemanager"
-        minSdk = libs.versions.android.min.sdk.get().toInt()
-        targetSdk = libs.versions.android.target.sdk.get().toInt()
+        minSdk = libs.versions.android.minSdk.get().toInt()
+        targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
     }
@@ -290,13 +286,6 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
-    }
-}
-
-aboutLibraries {
-    export {
-        outputFile = file("src/commonMain/composeResources/files/aboutlibraries.json")
-        prettyPrint = true
     }
 }
 

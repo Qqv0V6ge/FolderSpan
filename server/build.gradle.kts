@@ -1,5 +1,5 @@
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.ktor)
     application
 }
@@ -16,7 +16,7 @@ application {
 dependencies {
     implementation(projects.shared)
     implementation(libs.jasypt)
-    implementation(libs.logback.classic)
+    implementation(libs.logback)
     implementation(libs.ktor.server.core)
     implementation(libs.ktor.server.call.logging)
     implementation(libs.ktor.server.cio)
