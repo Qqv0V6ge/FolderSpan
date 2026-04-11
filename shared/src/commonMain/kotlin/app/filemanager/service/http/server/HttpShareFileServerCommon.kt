@@ -383,7 +383,8 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
             // Map<类型，Pair<扩展名，内容>>
             val scripts = mapOf(
                 "Bash" to Pair("sh", readShellFile("files/share-file/shell/script.sh")),
-                "PowerShell" to Pair("ps1", readShellFile("files/share-file/shell/script.ps1"))
+                "PowerShell" to Pair("ps1", readShellFile("files/share-file/shell/script.ps1")),
+                "CMD" to Pair("bat", readShellFile("files/share-file/shell/script.bat"))
             )
 
             LogKit.d("HTML 列表响应: count=${files.size}")
