@@ -25,10 +25,12 @@ kotlinx-serialization = "1.10.0"
 # Compose 界面
 composeMultiplatform = "1.10.3"
 composeHotReload = "1.0.0"
+compose-material-icons-extended = "1.7.3"
 compose-ui-tooling = "1.10.5"
 compose-image-loader = "1.10.0"
 compose-settings = "3.1.0"
 compose-native-tray = "1.1.0"
+material3 = "1.10.0-alpha05"
 material-kolor = "4.1.1"
 reorderable = "3.0.0"
 libres = "1.2.4"
@@ -112,6 +114,8 @@ kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.
 # Compose 界面
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
+compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "material3" }
+compose-material-icons-extended = { module = "org.jetbrains.compose.material:material-icons-extended", version.ref = "compose-material-icons-extended" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
 compose-uiToolingPreview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
