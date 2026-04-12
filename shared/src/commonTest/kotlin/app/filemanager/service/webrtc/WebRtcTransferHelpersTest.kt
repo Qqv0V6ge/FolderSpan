@@ -228,4 +228,32 @@ class WebRtcTransferHelpersTest {
             )
         )
     }
+
+    @Test
+    fun transferIdleTimeoutTrackerResetsWindowWhenProgressAdvances() {
+        val tracker = TransferIdleTimeoutTracker(timeoutMs = 1_000L)
+
+        assertTrue(tracker.onSlice(progress = 0L, elapsedMs = 400L, paused = false))
+        assertEquals(600L, tracker.remainingMs())
+
+        assertTrue(tracker.onSlice(progress = 128L, elapsedMs = 400L, paused = false))
+        assertEquals(1_000L, tracker.remainingMs())
+
+        assertTrue(tracker.onSlice(progress = 128L, elapsedMs = 700L, paused = false))
+        assertEquals(300L, tracker.remainingMs())
+
+        assertFalse(tracker.onSlice(progress = 128L, elapsedMs = 301L, paused = false))
+        assertEquals(0L, tracker.remainingMs())
+    }
+
+    @Test
+    fun transferIdleTimeoutTrackerDoesNotConsumeBudgetWhilePaused() {
+        val tracker = TransferIdleTimeoutTracker(timeoutMs = 500L)
+
+        assertTrue(tracker.onSlice(progress = 0L, elapsedMs = 450L, paused = true))
+        assertEquals(500L, tracker.remainingMs())
+
+        assertTrue(tracker.onSlice(progress = 0L, elapsedMs = 300L, paused = false))
+        assertEquals(200L, tracker.remainingMs())
+    }
 }

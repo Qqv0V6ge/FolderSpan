@@ -973,7 +973,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             handleStripedChunk(session, decoded, payload)
             return
         }
-        handleLegacyChunk(session, (payload.size - 1).coerceAtLeast(0))
+        handleLegacyChunk(session, payload)
     }
 
     private suspend fun handleStripedChunk(
@@ -1081,10 +1081,35 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         }
     }
 
-    private suspend fun handleLegacyChunk(session: PeerSession, bodySize: Int) {
+    private suspend fun handleLegacyChunk(session: PeerSession, payload: ByteArray) {
+        val bodySize = (payload.size - 1).coerceAtLeast(0)
         if (bodySize <= 0) return
         val currentId = session.receiveMutex.withLock { session.receiveOrder.firstOrNull() } ?: return
         val state = session.receiveMutex.withLock { session.receiveTransfers[currentId] } ?: return
+        val incomingFileTarget = state.incomingFileTarget
+        if (incomingFileTarget != null) {
+            val currentOffset = state.mutex.withLock { state.receivedBytes }
+            val chunkBytes = payload.copyOfRange(1, payload.size)
+            val writeResult = incomingFileTarget.writeMutex.withLock {
+                FileUtils.writeBytes(
+                    path = incomingFileTarget.finalPath,
+                    fileSize = state.totalBytes,
+                    data = chunkBytes,
+                    offset = currentOffset,
+                )
+            }
+            if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+                val message = writeResult.exceptionOrNull()?.message ?: "写入接收文件失败"
+                finalizeIncomingFileTransfer(
+                    session = session,
+                    state = state,
+                    success = false,
+                    errorMessage = message,
+                    closeStreams = true,
+                )
+                return
+            }
+        }
         val decision = state.mutex.withLock {
             state.receivedBytes += bodySize
             val now = nowMs()
@@ -1128,11 +1153,20 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             )
         }
         if (decision.receivedBytes >= state.totalBytes) {
-            markTransferCompleted(state.progressId, decision.receivedBytes)
-            session.receiveMutex.withLock {
-                session.receiveTransfers.remove(state.rawTransferId)
-                if (session.receiveOrder.isNotEmpty()) {
-                    session.receiveOrder.removeFirst()
+            if (incomingFileTarget != null) {
+                finalizeIncomingFileTransfer(
+                    session = session,
+                    state = state,
+                    success = true,
+                    closeStreams = true,
+                )
+            } else {
+                markTransferCompleted(state.progressId, decision.receivedBytes)
+                session.receiveMutex.withLock {
+                    session.receiveTransfers.remove(state.rawTransferId)
+                    if (session.receiveOrder.isNotEmpty()) {
+                        session.receiveOrder.removeFirst()
+                    }
                 }
             }
         }

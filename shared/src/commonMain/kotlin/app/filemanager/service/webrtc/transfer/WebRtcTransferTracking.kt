@@ -103,6 +103,39 @@ internal data class SpeedSnapshot(
     val elapsedMs: Long
 )
 
+internal class TransferIdleTimeoutTracker(
+    timeoutMs: Long,
+    initialProgress: Long = 0L,
+) {
+    private val timeoutWindowMs = timeoutMs.coerceAtLeast(1L)
+    private var remainingMs: Long = timeoutWindowMs
+    private var lastProgress: Long = initialProgress.coerceAtLeast(0L)
+
+    fun onSlice(
+        progress: Long,
+        elapsedMs: Long,
+        paused: Boolean,
+    ): Boolean {
+        val safeProgress = progress.coerceAtLeast(0L)
+        if (safeProgress > lastProgress) {
+            lastProgress = safeProgress
+            remainingMs = timeoutWindowMs
+            return true
+        }
+        if (!paused) {
+            remainingMs -= elapsedMs.coerceAtLeast(0L)
+        }
+        return remainingMs > 0L
+    }
+
+    fun reset(progress: Long = lastProgress) {
+        lastProgress = progress.coerceAtLeast(0L)
+        remainingMs = timeoutWindowMs
+    }
+
+    fun remainingMs(): Long = remainingMs.coerceAtLeast(0L)
+}
+
 internal class SpeedTracker(private val nowMs: () -> Long) {
     private var startedAt: Long? = null
     private var baseBytes: Long = 0L

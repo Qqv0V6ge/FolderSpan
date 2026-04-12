@@ -109,13 +109,31 @@ abstract class MultiPeerWebRtcControllerSendCore(
         onProgress: (suspend (Long, Long) -> Unit)? = null,
         controlState: FileStreamTransferControlState? = null,
     ): Result<Long> {
+        var remoteFailureNotified = false
+        suspend fun notifyRemoteFailure(reason: String) {
+            if (remoteFailureNotified) return
+            remoteFailureNotified = true
+            cancelFileStreamTransferQuietly(
+                session = session,
+                transferId = transferId,
+                reason = reason.ifBlank { "发送失败" },
+            )
+        }
         val activeTransferCount = session.outgoingTransferMutex.withLock {
             session.activeOutgoingTransferCount.coerceAtLeast(1)
         }
-        session.peerConnection ?: return Result.failure(IllegalStateException("目标设备连接未就绪"))
+        session.peerConnection ?: run {
+            val error = IllegalStateException("目标设备连接未就绪")
+            notifyRemoteFailure(error.message ?: "目标设备连接未就绪")
+            return Result.failure(error)
+        }
         val control = session.controlChannel?.takeIf { it.state == WebRtcDataChannelState.Open }
             ?: session.primaryChannel()
-            ?: return Result.failure(IllegalStateException("目标设备数据通道未打开"))
+            ?: run {
+                val error = IllegalStateException("目标设备数据通道未打开")
+                notifyRemoteFailure(error.message ?: "目标设备数据通道未打开")
+                return Result.failure(error)
+            }
         val progressId = buildWebRtcTransferProgressId(session.remoteId, transferId)
         val tracker = SpeedTracker(::nowMs)
         val generation = session.generation
@@ -156,6 +174,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         )
         if (payloadChannel == null) {
             markTransferFailed(progressId, "数据通道未打开")
+            notifyRemoteFailure("数据通道未打开")
             return Result.failure(IllegalStateException("数据通道未打开"))
         }
         val openChannels = listOf(payloadChannel)
@@ -178,6 +197,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         val metaPayload = json.encodeToString(FileMeta.serializer(), meta).encodeToByteArray()
         if (!sendFrameWithBackpressure(control, wrapFrame(frameMeta, metaPayload))) {
             markTransferFailed(progressId, "发送文件信息失败")
+            notifyRemoteFailure("发送文件信息失败")
             return Result.failure(IllegalStateException("发送文件信息失败"))
         }
         logTransferMeta(TransferDirection.Send, meta, session)
@@ -190,11 +210,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 suspendTimeoutWhilePaused = true,
             ).getOrElse { error ->
                 val message = error.message ?: "接收端未就绪"
-                cancelFileStreamTransferQuietly(
-                    session = session,
-                    transferId = transferId,
-                    reason = message,
-                )
+                notifyRemoteFailure(message)
                 markTransferFailed(progressId, message)
                 return Result.failure(error)
             }
@@ -217,10 +233,14 @@ abstract class MultiPeerWebRtcControllerSendCore(
                     controlState = controlState,
                 )
                 if (receiverResult.isFailure) {
-                    return Result.failure(receiverResult.exceptionOrNull() ?: IllegalStateException("接收端写入失败"))
+                    val failure = receiverResult.exceptionOrNull() ?: IllegalStateException("接收端写入失败")
+                    notifyRemoteFailure(failure.message ?: "接收端写入失败")
+                    return Result.failure(failure)
                 }
                 if (!receiverResult.getOrThrow().success) {
-                    return Result.failure(IllegalStateException(receiverResult.getOrThrow().errorMessage.ifBlank { "接收端写入失败" }))
+                    val message = receiverResult.getOrThrow().errorMessage.ifBlank { "接收端写入失败" }
+                    notifyRemoteFailure(message)
+                    return Result.failure(IllegalStateException(message))
                 }
             }
             markTransferCompleted(progressId, 0L)
@@ -280,7 +300,9 @@ abstract class MultiPeerWebRtcControllerSendCore(
                         controlState = controlState,
                     )
                     if (recoveryResult.isFailure) {
-                        return Result.failure(recoveryResult.exceptionOrNull() ?: IllegalStateException("接收端写入失败"))
+                        val failure = recoveryResult.exceptionOrNull() ?: IllegalStateException("接收端写入失败")
+                        notifyRemoteFailure(failure.message ?: "接收端写入失败")
+                        return Result.failure(failure)
                     }
                 }
                 markTransferCompleted(progressId, sentBytes)
@@ -290,6 +312,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             if (_transfers.value[progressId]?.status != TransferStatus.Failed) {
                 markTransferFailed(progressId, error.message ?: "发送失败")
             }
+            notifyRemoteFailure(error.message ?: "发送失败")
             Result.failure(error)
         }
     }

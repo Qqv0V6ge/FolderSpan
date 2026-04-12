@@ -7,6 +7,7 @@ import app.filemanager.service.data.DeviceThemeResponse
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
+import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.withLock
@@ -117,7 +118,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                 }
                 return Result.failure(IllegalStateException(ready.errorMessage.ifBlank { "远端拒绝发送文件" }))
             }
-            val downloadTimeoutMs = if (session.isRelayConnection && source.size > 0) {
+            val downloadIdleTimeoutMs = if (session.isRelayConnection && source.size > 0) {
                 val conservativeSpeedBps = 256L * 1024L
                 val estimatedSec = source.size.toDouble() / conservativeSpeedBps
                 (estimatedSec * 3.0 * 1000).toLong().coerceIn(fileStreamResultTimeoutMs, 600_000L)
@@ -127,8 +128,13 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
             try {
                 awaitLocalFileStreamResult(
                     deferred = localResult,
-                    timeoutMs = downloadTimeoutMs,
+                    idleTimeoutMs = downloadIdleTimeoutMs,
                     controlState = controlState,
+                    session = session,
+                    transferId = transferId,
+                    currentProgress = {
+                        readIncomingFileTransferProgress(session, transferId)
+                    },
                 )
             } catch (error: Throwable) {
                 val reason = error.message ?: "等待文件流接收结果超时"
@@ -224,22 +230,92 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
 
     private suspend fun awaitLocalFileStreamResult(
         deferred: CompletableDeferred<Result<Boolean>>,
-        timeoutMs: Long,
+        idleTimeoutMs: Long,
         controlState: FileStreamTransferControlState,
+        session: PeerSession,
+        transferId: String,
+        currentProgress: suspend () -> Long,
     ): Result<Boolean> {
-        var remainingMs = timeoutMs.coerceAtLeast(1L)
-        while (remainingMs > 0L) {
+        val timeoutTracker = TransferIdleTimeoutTracker(
+            timeoutMs = idleTimeoutMs,
+            initialProgress = currentProgress(),
+        )
+        while (timeoutTracker.remainingMs() > 0L) {
             throwIfFileStreamTransferCancelled(controlState)
             val paused = isFileStreamTransferPaused(controlState)
-            val sliceMs = minOf(250L, remainingMs)
+            val sliceMs = minOf(250L, timeoutTracker.remainingMs())
             val result = withTimeoutOrNull(sliceMs) { deferred.await() }
             if (result != null) {
                 return result
             }
-            if (!paused) {
-                remainingMs -= sliceMs
+            timeoutTracker.onSlice(
+                progress = currentProgress(),
+                elapsedMs = sliceMs,
+                paused = paused,
+            )
+        }
+        if (requestMissingRangeRecovery(session = session, transferId = transferId)) {
+            timeoutTracker.reset(currentProgress())
+            while (timeoutTracker.remainingMs() > 0L) {
+                throwIfFileStreamTransferCancelled(controlState)
+                val paused = isFileStreamTransferPaused(controlState)
+                val sliceMs = minOf(250L, timeoutTracker.remainingMs())
+                val result = withTimeoutOrNull(sliceMs) { deferred.await() }
+                if (result != null) {
+                    return result
+                }
+                timeoutTracker.onSlice(
+                    progress = currentProgress(),
+                    elapsedMs = sliceMs,
+                    paused = paused,
+                )
             }
         }
         throw IllegalStateException("等待文件流接收结果超时")
+    }
+
+    private suspend fun readIncomingFileTransferProgress(
+        session: PeerSession,
+        transferId: String,
+    ): Long {
+        val state = session.receiveMutex.withLock { session.receiveTransfers[transferId] }
+        if (state != null) {
+            return state.mutex.withLock { state.receivedBytes }
+        }
+        return session.receiveMutex.withLock {
+            session.pendingStripedRanges[transferId]?.totalBytes ?: 0L
+        }
+    }
+
+    private suspend fun requestMissingRangeRecovery(
+        session: PeerSession,
+        transferId: String,
+    ): Boolean {
+        val state = session.receiveMutex.withLock { session.receiveTransfers[transferId] } ?: return false
+        val completion = state.mutex.withLock {
+            val missingRanges = state.receivedRangeTracker?.missingRanges(state.totalBytes).orEmpty()
+            PayloadCompletionState(
+                receivedBytes = state.receivedBytes,
+                totalBytes = state.totalBytes,
+                missingRanges = buildWebRtcFileStreamMissingRanges(missingRanges, state.totalBytes),
+            )
+        }
+        if (completion.receivedBytes >= completion.totalBytes || completion.missingRanges.isEmpty()) {
+            return false
+        }
+        LogKit.w(
+            "接收空闲，主动请求缺块重传: remote=${session.remoteId} transferId=${state.rawTransferId} " +
+                "received=${completion.receivedBytes}/${completion.totalBytes} missing=${completion.missingRanges.size}"
+        )
+        return sendFileStreamControlEnvelope(
+            session,
+            WebRtcFileStreamControlEnvelope(
+                type = WebRtcFileStreamControlType.TransferResult,
+                transferId = state.rawTransferId,
+                success = false,
+                errorMessage = "接收空闲，主动请求缺块重传",
+                missingRanges = completion.missingRanges,
+            )
+        )
     }
 }
