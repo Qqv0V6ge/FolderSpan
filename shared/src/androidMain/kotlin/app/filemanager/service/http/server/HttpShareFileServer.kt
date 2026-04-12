@@ -6,7 +6,6 @@ import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.LogKit
 import io.ktor.http.*
 import io.ktor.server.application.*
-import io.ktor.server.cio.*
 import io.ktor.server.engine.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
@@ -22,6 +21,7 @@ import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.InputStream
 import androidx.core.net.toUri
+import io.ktor.server.netty.Netty
 
 /**
  * HttpShareFileServer的Android平台实现类
@@ -73,7 +73,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         try {
             LogKit.i("启动 HttpShareFileServer，端口: $port")
             val engine = embeddedServer(
-                CIO, // 使用CIO引擎，适合Android平台
+                Netty, // 使用CIO引擎，适合Android平台
                 applicationEnvironment {
                     log = LoggerFactory.getLogger("ktor.application")
                 },

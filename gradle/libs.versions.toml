@@ -2,7 +2,7 @@
 # Android 平台
 agp = "8.13.2"
 android-compileSdk = "36"
-android-minSdk = "24"
+android-minSdk = "26"
 android-targetSdk = "36"
 android-material3 = "1.13.0"
 androidx-activity = "1.13.0"
