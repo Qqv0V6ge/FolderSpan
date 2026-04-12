@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,9 +26,7 @@ import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.buttons.IpsButton
-import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
-import app.filemanager.ui.screen.device.DeviceConnectionManagementTab
-import app.filemanager.ui.screen.device.DeviceSettingsScreen
+import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.DrawerState
@@ -139,16 +136,7 @@ fun AppDrawerDevice() {
                     null,
                     Modifier.clip(RoundedCornerShape(25.dp))
                         .clickable {
-                            mainState.pushScreen(DeviceSettingsScreen())
-                        }
-                )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    Icons.AutoMirrored.Default.List,
-                    null,
-                    Modifier.clip(RoundedCornerShape(25.dp))
-                        .clickable {
-                            mainState.pushScreen(DeviceConnectionManagementScreen(DeviceConnectionManagementTab.Devices))
+                            mainState.pushScreen(DeviceScreen())
                         }
                 )
                 Spacer(Modifier.width(8.dp))

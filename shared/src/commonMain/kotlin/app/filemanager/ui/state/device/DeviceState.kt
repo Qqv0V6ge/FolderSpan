@@ -107,30 +107,96 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
     }
 
     /**
+     * 批量更新设备连接类型
+     * @param devices 需要更新的设备列表
+     * @param connectionType 新的连接类型
+     */
+    suspend fun updateDevicesConnectionType(
+        devices: Collection<DeviceJoinDeviceRole>,
+        connectionType: DeviceConnectType
+    ) {
+        devices.forEach { device ->
+            database.deviceConnectQueries.updateConnectionTypeByIdAndCategory(
+                connectionType,
+                device.id,
+                device.category
+            ).awaitDatabaseReady()
+        }
+        refresh()
+    }
+
+    /**
      * 更新设备信息
-     * @param index 设备在列表中的索引
      * @param device 包含更新后信息的设备对象
      */
-    suspend fun updateDevice(index: Int, device: DeviceJoinDeviceRole) {
-        database.deviceConnectQueries.updateNameConnectTypeRoleIdByIdAndCategory(
-            device.connectionType,
-            device.roleId,
-            device.id,
-            device.category
+    suspend fun updateDevice(device: DeviceJoinDeviceRole) {
+        upsertDeviceAccess(
+            deviceId = device.id,
+            deviceName = device.name,
+            category = device.category,
+            connectionType = device.connectionType,
+            roleId = device.roleId.takeIf { roleId -> device.category == DeviceCategory.SERVER && roleId != -1L },
+            refreshAfter = true
+        )
+    }
+
+    suspend fun upsertDeviceAccess(
+        deviceId: String,
+        deviceName: String,
+        category: DeviceCategory,
+        connectionType: DeviceConnectType,
+        roleId: Long? = null,
+        refreshAfter: Boolean = true
+    ) {
+        database.deviceQueries.updateNameAndEnableRemarksById(
+            deviceName,
+            deviceId
         ).awaitDatabaseReady()
 
-        database.deviceConnectQueries.queryById(device.id, device.category).executeAsOneOrNullAwait()?.let { item ->
-            devices[index] = DeviceJoinDeviceRole(
-                id = item.id,
-                name = item.deviceName ?: "",
-                type = item.deviceType ?: DeviceType.JVM,
-                connectionType = item.connectionType,
-                firstConnection = item.firstConnection,
-                lastConnection = item.lastConnection,
-                category = item.category,
-                roleId = item.roleId,
-                roleName = database.deviceRoleQueries.selectNameById(item.roleId).executeAsOneOrNullAwait() ?: ""
-            )
+        val existingDevice = database.deviceConnectQueries.queryByIdAndCategory(
+            deviceId,
+            category
+        ).executeAsOneOrNullAwait()
+
+        if (existingDevice == null) {
+            database.deviceConnectQueries.insert(
+                deviceId,
+                connectionType,
+                category,
+                roleId
+            ).awaitDatabaseReady()
+        } else {
+            database.deviceConnectQueries.updateNameConnectTypeRoleIdByIdAndCategory(
+                connectionType,
+                roleId,
+                deviceId,
+                category
+            ).awaitDatabaseReady()
         }
+
+        if (refreshAfter) {
+            refresh()
+        }
+    }
+
+    /**
+     * 批量更新设备角色
+     * @param devices 需要更新的设备列表
+     * @param roleId 新的角色ID
+     */
+    suspend fun updateDevicesRole(
+        devices: Collection<DeviceJoinDeviceRole>,
+        roleId: Long
+    ) {
+        devices.forEach { device ->
+            database.deviceConnectQueries.updateNameConnectTypeRoleIdByIdAndCategory(
+                device.connectionType,
+                roleId,
+                device.id,
+                device.category
+            ).awaitDatabaseReady()
+        }
+
+        refresh()
     }
 }

@@ -73,14 +73,14 @@ fun DeviceEditDialog(
 
 @Composable
 fun DeleteDeviceDialog(
-    selectedDevice: DbDevice,
+    deviceName: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("确认删除") },
-        text = { Text("确定要删除设备 \"${selectedDevice.name}\" 吗？") },
+        text = { Text("确定要删除设备 \"$deviceName\" 吗？") },
         confirmButton = {
             TextButton(onClick = onConfirm) {
                 Text("删除")

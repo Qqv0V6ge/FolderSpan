@@ -446,8 +446,6 @@ class DeviceState : KoinComponent {
                 if ((deviceData.name != device.name && deviceData.hasRemarks == false) || deviceData.type != device.type) {
                     database.deviceQueries.updateNameAndTypeById(device.name, device.type, device.id)
                         .awaitDatabaseReady()
-                } else {
-                    device.name = deviceData.name
                 }
             }
 

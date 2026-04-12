@@ -35,7 +35,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.ui.screen.device.DeviceConnectionManagementScreen
+import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
 import app.filemanager.ui.screen.sync.SyncManageScreen
 import app.filemanager.ui.screen.webrtc.WebRtcRoomManageScreen
@@ -65,9 +65,9 @@ internal class ToolboxScreen : Screen {
                 onClick = { navigator.push(WebRtcRoomManageScreen()) },
             ),
             ToolboxEntry(
-                title = "设备连接管理",
+                title = "设备管理",
                 icon = Icons.Default.Devices,
-                onClick = { navigator.push(DeviceConnectionManagementScreen()) },
+                onClick = { navigator.push(DeviceScreen()) },
             ),
         )
 
