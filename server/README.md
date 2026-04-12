@@ -1,5 +1,7 @@
 # WebRTC 信令服务器（WS/WSS）
 
+> 当前仓库仅保留 `server` 模块骨架、文档与配置，源码实现已移除。
+
 本模块提供基于 Ktor 的 WebRTC 信令服务，只使用 WebSocket 作为信令通道，客户端通过 `ws://<host>:<port>/ws` 或 `wss://<host>:<port>/ws` 连接。服务端只做房间管理、消息路由与轻量状态维护，不保存 SDP/ICE。
 
 ## 快速开始

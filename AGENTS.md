@@ -22,7 +22,7 @@ Keep this managed block so 'openspec update' can refresh the instructions.
 ## 项目结构与模块组织
 - `composeApp/`：Compose Multiplatform UI。共享 UI 位于 `composeApp/src/commonMain/kotlin`；平台特定代码放在 `composeApp/src/<target>Main/kotlin`。
 - `shared/`：共享领域/数据逻辑。核心代码在 `shared/src/commonMain/kotlin`，SQLDelight schema 在 `shared/src/commonMain/sqldelight`，资源在 `shared/src/commonMain/composeResources`。
-- `server/`：Ktor 服务器模块，代码在 `server/src/main/kotlin`，配置在 `server/src/main/resources`。
+- `server/`：保留的服务端模块骨架，包含相关文档与配置；当前不包含源码实现。
 - `iosApp/iosApp`：iOS 入口工程（用 Xcode 管理）。
 - 构建产物位于 `build/` 和 `kotlin-js-store/`（自动生成）。
 
@@ -31,10 +31,8 @@ Keep this managed block so 'openspec update' can refresh the instructions.
 ```bash
 ./gradlew :composeApp:assembleDebug                # Android debug APK
 ./gradlew :composeApp:run                          # Desktop (JVM) app
-./gradlew :server:run                              # Ktor server
 ./gradlew :composeApp:wasmJsBrowserDevelopmentRun  # Web (Wasm)
 ./gradlew :composeApp:jsBrowserDevelopmentRun      # Web (JS)
-./gradlew :server:test                             # Server tests
 ./gradlew :shared:jvmTest                           # Shared JVM tests
 ./gradlew :composeApp:jvmTest                       # Compose JVM tests
 ```
@@ -48,7 +46,6 @@ iOS 通过 Xcode 打开 `iosApp/` 并运行。
 
 ## 测试指南
 - 公共测试位于 `composeApp/src/commonTest` 与 `shared/src/commonTest`，使用 `kotlin.test`。
-- 服务器测试在 `server/src/test/kotlin`，使用 Ktor 的 `testApplication` + JUnit/kotlin.test。
 - 测试命名以 `*Test` 结尾；跨平台逻辑优先放在 `commonTest`。
 
 ## 提交与 Pull Request 规范

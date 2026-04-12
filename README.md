@@ -1,4 +1,4 @@
-这是一个面向 Android、iOS、Web、Desktop (JVM)、Server 的 Kotlin 多平台项目。
+这是一个面向 Android、iOS、Web、Desktop (JVM) 的 Kotlin 多平台项目。
 
 * [/composeApp](./composeApp/src) 用于存放将在 Compose Multiplatform 应用程序之间共享的代码。
   它包含几个子文件夹：
@@ -12,7 +12,7 @@
 * [/iosApp](./iosApp/iosApp) 包含 iOS 应用程序。即使你使用 Compose Multiplatform 共享 UI，
   你仍然需要这个 iOS 应用的入口点。这也是你应该为项目添加 SwiftUI 代码的地方。
 
-* [/server](./server/src/main/kotlin) 用于 Ktor 服务器应用程序。
+* [/server](./server) 保留服务端模块目录，用于存放相关文档与配置；当前源码已移除。
 
 * [/shared](./shared/src) 用于存放项目中所有目标平台之间共享的代码。
   最重要的子文件夹是 [commonMain](./shared/src/commonMain/kotlin)。如果需要，你也可以
@@ -40,18 +40,6 @@
 - 在 Windows 上
   ```shell
   .\gradlew.bat :composeApp:run
-  ```
-
-### 构建和运行服务器
-
-要构建和运行服务器的开发版本，请使用 IDE 工具栏中运行小部件的运行配置，或直接从终端运行：
-- 在 macOS/Linux 上
-  ```shell
-  ./gradlew :server:run
-  ```
-- 在 Windows 上
-  ```shell
-  .\gradlew.bat :server:run
   ```
 
 ### 构建和运行 Web 应用
