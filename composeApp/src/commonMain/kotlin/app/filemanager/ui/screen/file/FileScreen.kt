@@ -90,12 +90,12 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     var userOverrideHideFile by remember { mutableStateOf(false) }
 
     val hasEntries = displayEntries.isNotEmpty()
-    val allEntriesHidden = hasEntries && displayEntries.all { item ->  item.isHidden }
+    val allEntriesHidden = hasEntries && displayEntries.all { item -> item.isHidden }
 
     LaunchedEffect(path, files.size, isLoading, autoHighlightPaths, homeState.checkedFileSimpleInfo.size) {
         if (isLoading || files.isEmpty()) return@LaunchedEffect
         val highlightIndex = if (autoHighlightPaths.isNotEmpty()) {
-            files.indexOfFirst { item ->  item.path in autoHighlightPaths }
+            files.indexOfFirst { item -> item.path in autoHighlightPaths }
         } else {
             -1
         }
@@ -167,7 +167,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         horizontalSpacing = 0.dp,
         floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
     ) {
-        items(files, key = { item ->  "${item.protocol}:${item.protocolId}:${item.path}" }) { item ->
+        items(files, key = { item -> "${item.protocol}:${item.protocolId}:${item.path}" }) { item ->
             val isSelected = homeState.checkedFileSimpleInfo.contains(item)
             val toggleSelection = {
                 homeState.clearAutoHighlightIfNeeded()
@@ -180,7 +180,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
             }
             val onToggleSelect = toggleSelection
             val onClick = {
-                if (isSelectionMode) {
+                if (isSelectionMode && !item.isDirectory) {
                     toggleSelection()
                 } else {
                     scope.launch(Dispatchers.Default) {
