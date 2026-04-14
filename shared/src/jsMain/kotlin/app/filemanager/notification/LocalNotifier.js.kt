@@ -38,9 +38,9 @@ actual object LocalNotifier {
         title: String,
         body: String,
         payloadData: NotificationPayload
-    ) {
-        if (!isSupported()) return
-        if (JsNotification.permission != PERMISSION_GRANTED) return
+    ): Boolean {
+        if (!isSupported()) return false
+        if (JsNotification.permission != PERMISSION_GRANTED) return false
         val options = js("{}").unsafeCast<JsNotificationOptions>().apply {
             this.body = body
             this.data = payloadData
@@ -53,6 +53,7 @@ actual object LocalNotifier {
             notification.close()
         }
         activeNotifications[id] = notification
+        return true
     }
 
     actual fun remove(id: Int) {

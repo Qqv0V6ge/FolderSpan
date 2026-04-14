@@ -41,9 +41,9 @@ actual object LocalNotifier {
         title: String,
         body: String,
         payloadData: NotificationPayload
-    ) {
-        if (!isNotificationSupported()) return
-        if (notificationPermission() != PERMISSION_GRANTED) return
+    ): Boolean {
+        if (!isNotificationSupported()) return false
+        if (notificationPermission() != PERMISSION_GRANTED) return false
         val options = createNotificationOptions().apply {
             this.body = body
             this.tag = id.toString()
@@ -55,6 +55,7 @@ actual object LocalNotifier {
             notification.close()
         }
         activeNotifications[id] = notification
+        return true
     }
 
     actual fun remove(id: Int) {

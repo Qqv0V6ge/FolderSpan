@@ -25,7 +25,7 @@ actual object LocalNotifier {
         title: String,
         body: String,
         payloadData: NotificationPayload
-    ) {
+    ): Boolean {
         ensureChannel()
         val context = androidContext()
         val manager = notificationManager(context)
@@ -117,6 +117,7 @@ actual object LocalNotifier {
         }
 
         manager.notify(id, builder.build())
+        return true
     }
 
     actual fun remove(id: Int) {

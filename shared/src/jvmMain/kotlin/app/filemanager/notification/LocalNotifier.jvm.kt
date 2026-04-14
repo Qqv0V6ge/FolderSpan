@@ -33,12 +33,12 @@ actual object LocalNotifier {
         title: String,
         body: String,
         payloadData: NotificationPayload
-    ) {
+    ): Boolean {
         val payload = payloadData + (NotificationActionKeys.ACTION_ID to NotificationActionKeys.ACTION_DEFAULT)
         payloadById[id] = payload
         if (!allowKNotifyThisProcess) {
             logKNotifyUnavailableOnce()
-            return
+            return false
         }
         if (knotifyNotifier != null) {
             val hasActions = payloadData.containsKey(RequestNotificationFactory.META_REQUEST_KIND)
@@ -54,6 +54,7 @@ actual object LocalNotifier {
                 requestKind = requestKind
             )
         }
+        return knotifyNotifier != null
     }
 
     actual fun remove(id: Int) {

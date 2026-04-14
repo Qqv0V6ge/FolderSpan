@@ -144,6 +144,7 @@ class DeviceState : KoinComponent {
 
     // Map<设备id, Pair<设备链接类型, 结束倒计时>>
     val connectionRequest = mutableStateMapOf<String, Pair<DeviceConnectType, Long>>()
+    val connectionRequestsMissingNotification = mutableStateMapOf<String, Long>()
     private val pendingWebRtcConnectRequests = mutableMapOf<String, SignalingDevice>()
     private val webRtcIssuedTokens = mutableMapOf<String, String>()
 
@@ -157,10 +158,24 @@ class DeviceState : KoinComponent {
         connectionRequest[deviceId] = Pair(connectionType, requestedAt)
         if (connectionType == DeviceConnectType.WAITING) {
             scheduleConnectionTimeout(deviceId, requestedAt)
-            postConnectionRequestNotification(deviceId, deviceName, requestedAt)
+            val notificationResult = postConnectionRequestNotification(deviceId, deviceName, requestedAt)
+            if (notificationResult.needsFallbackHandling()) {
+                connectionRequestsMissingNotification[deviceId] = requestedAt
+                LogKit.w(
+                    "连接请求未建立可见通知，保持等待态: deviceId=$deviceId, " +
+                        "inAppStored=${notificationResult.inAppStored}, " +
+                        "inAppVisible=${notificationResult.inAppVisible}, " +
+                        "systemRequested=${notificationResult.systemNotificationRequested}, " +
+                        "systemSuppressed=${notificationResult.systemNotificationSuppressed}, " +
+                        "systemPosted=${notificationResult.systemNotificationPosted}"
+                )
+            } else {
+                connectionRequestsMissingNotification.remove(deviceId)
+            }
         } else {
             clearConnectionTimeout(deviceId)
             clearConnectionRequestNotification(deviceId)
+            connectionRequestsMissingNotification.remove(deviceId)
             pendingWebRtcConnectRequests.remove(deviceId)?.let { peer ->
                 when (connectionType) {
                     DeviceConnectType.APPROVED,
@@ -196,6 +211,7 @@ class DeviceState : KoinComponent {
         connectionRequest.remove(deviceId)
         clearConnectionTimeout(deviceId)
         clearConnectionRequestNotification(deviceId)
+        connectionRequestsMissingNotification.remove(deviceId)
     }
 
     // 管理每台设备的心跳任务
@@ -887,7 +903,11 @@ class DeviceState : KoinComponent {
     }
 
     @OptIn(ExperimentalTime::class)
-    private fun postConnectionRequestNotification(deviceId: String, deviceName: String?, requestedAt: Long) {
+    private fun postConnectionRequestNotification(
+        deviceId: String,
+        deviceName: String?,
+        requestedAt: Long
+    ): RequestNotificationPostResult {
         val resolvedName = resolveDeviceName(deviceId, deviceName)
         val bundle = RequestNotificationFactory.buildDeviceConnectNotification(
             deviceId = deviceId,
@@ -895,7 +915,7 @@ class DeviceState : KoinComponent {
             timestamp = requestedAt,
             config = notificationConfig
         )
-        RequestNotificationDispatcher.post(notificationState, bundle)
+        return RequestNotificationDispatcher.post(notificationState, bundle)
     }
 
     private fun clearConnectionRequestNotification(deviceId: String) {

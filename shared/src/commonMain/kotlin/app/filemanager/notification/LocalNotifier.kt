@@ -11,7 +11,7 @@ expect object LocalNotifier {
         title: String,
         body: String,
         payloadData: NotificationPayload = emptyMap()
-    )
+    ): Boolean
 
     fun remove(id: Int)
 

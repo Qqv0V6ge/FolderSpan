@@ -38,7 +38,7 @@ actual object LocalNotifier {
         title: String,
         body: String,
         payloadData: NotificationPayload
-    ) {
+    ): Boolean {
         val content = UNMutableNotificationContent().apply {
             setTitle(title)
             setBody(body)
@@ -53,6 +53,7 @@ actual object LocalNotifier {
         center.addNotificationRequest(request) { error ->
             error?.let { item ->  logError("添加本地通知失败", item) }
         }
+        return true
     }
 
     actual fun remove(id: Int) {
