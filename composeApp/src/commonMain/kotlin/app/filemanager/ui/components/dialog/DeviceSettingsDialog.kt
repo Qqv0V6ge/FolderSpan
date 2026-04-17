@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -69,14 +70,15 @@ fun EditDeviceDialog(
     onSaveChange: (updatedDevice: DeviceJoinDeviceRole) -> Unit
 ) {
     val roleState = koinInject<DeviceRoleState>()
+    val deviceKey = device.id
 
-    var deviceName by remember { mutableStateOf(device.name) }
-    var deviceConnectType by remember {
+    var deviceName by rememberSaveable(deviceKey) { mutableStateOf(device.name) }
+    var deviceConnectType by rememberSaveable(deviceKey) {
         mutableStateOf(
             connectionMap[device.connectionType] ?: connectionMap.values.last()
         )
     }
-    var deviceRole by remember { mutableStateOf(device.roleName) }
+    var deviceRole by rememberSaveable(deviceKey) { mutableStateOf(device.roleName) }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -156,19 +158,20 @@ fun EditCombinedDeviceDialog(
     val roleNames = roleState.roles.map { role -> role.name }
     val defaultServerConnectType = combinedServerConnectTypeNameMap[APPROVED].orEmpty()
     val defaultClientConnectType = combinedClientConnectTypeNameMap[APPROVED].orEmpty()
+    val combinedDeviceKey = serverDevice?.id ?: clientDevice?.id ?: deviceName
 
-    var editedDeviceName by remember { mutableStateOf(deviceName) }
-    var serverConnectType by remember(serverDevice) {
+    var editedDeviceName by rememberSaveable(combinedDeviceKey) { mutableStateOf(deviceName) }
+    var serverConnectType by rememberSaveable(combinedDeviceKey) {
         mutableStateOf(
             serverDevice?.let(::resolveCombinedConnectionLabel) ?: defaultServerConnectType
         )
     }
-    var clientConnectType by remember(clientDevice) {
+    var clientConnectType by rememberSaveable(combinedDeviceKey) {
         mutableStateOf(
             clientDevice?.let(::resolveCombinedConnectionLabel) ?: defaultClientConnectType
         )
     }
-    var deviceRole by remember(serverDevice, roleState.roles.size) {
+    var deviceRole by rememberSaveable(combinedDeviceKey, roleState.roles.size) {
         mutableStateOf(
             serverDevice?.roleName?.takeIf { roleName -> roleName.isNotBlank() }
                 ?: roleState.roles.firstOrNull()?.name.orEmpty()

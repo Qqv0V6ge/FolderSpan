@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -75,15 +76,16 @@ class WebRtcRoomEditScreen(
         val scope = rememberCoroutineScope()
         val connectionTester = remember { WebRtcRoomConnectionTester() }
         val snackbarHostState = remember { SnackbarHostState() }
+        val roomKey = room?.id ?: -1L
 
-        var name by remember { mutableStateOf(room?.name ?: "") }
-        var wssUrl by remember { mutableStateOf(room?.wssUrl ?: "") }
-        var roomId by remember { mutableStateOf(room?.roomId ?: "") }
-        var stunUrl by remember { mutableStateOf(room?.stunUrl ?: "") }
-        var turnUrl by remember { mutableStateOf(room?.turnUrl ?: "") }
-        var turnUsername by remember { mutableStateOf(room?.turnUsername ?: "") }
-        var turnPassword by remember { mutableStateOf(room?.turnPassword ?: "") }
-        var isIceTurnExpanded by remember { mutableStateOf(false) }
+        var name by rememberSaveable(roomKey) { mutableStateOf(room?.name ?: "") }
+        var wssUrl by rememberSaveable(roomKey) { mutableStateOf(room?.wssUrl ?: "") }
+        var roomId by rememberSaveable(roomKey) { mutableStateOf(room?.roomId ?: "") }
+        var stunUrl by rememberSaveable(roomKey) { mutableStateOf(room?.stunUrl ?: "") }
+        var turnUrl by rememberSaveable(roomKey) { mutableStateOf(room?.turnUrl ?: "") }
+        var turnUsername by rememberSaveable(roomKey) { mutableStateOf(room?.turnUsername ?: "") }
+        var turnPassword by rememberSaveable(roomKey) { mutableStateOf(room?.turnPassword ?: "") }
+        var isIceTurnExpanded by rememberSaveable(roomKey) { mutableStateOf(false) }
         var isTestingWebSocket by remember { mutableStateOf(false) }
 
         val normalizedInput = remember(name, wssUrl, roomId, stunUrl, turnUrl, turnUsername, turnPassword) {

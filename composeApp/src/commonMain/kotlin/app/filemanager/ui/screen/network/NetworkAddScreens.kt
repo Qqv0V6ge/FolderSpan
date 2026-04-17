@@ -26,10 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
@@ -50,6 +50,7 @@ import app.filemanager.ui.screen.network.form.NetworkShareForm
 import app.filemanager.ui.screen.network.form.NetworkS3Form
 import app.filemanager.ui.screen.network.form.NetworkSftpForm
 import app.filemanager.ui.screen.network.form.NetworkSmbForm
+import app.filemanager.ui.screen.network.form.WebDavHeaderEntryListSaver
 import app.filemanager.ui.screen.network.form.NetworkWebDavForm
 import app.filemanager.ui.screen.network.form.WebDavHeaderEntry
 import app.filemanager.ui.state.main.NetworkState
@@ -81,40 +82,42 @@ class NetworkAddEntryScreen : Screen {
         val initialProtocol = remember {
             if (PlatformType == DeviceType.JS) NetworkAddProtocol.Share else NetworkAddProtocol.FTP
         }
-        var protocol by remember { mutableStateOf(initialProtocol) }
+        var protocol by rememberSaveable { mutableStateOf(initialProtocol) }
         val protocolOptions = remember { NetworkAddProtocol.entries.map { item -> item.label } }
 
-        var networkName by remember { mutableStateOf("") }
-        var networkHost by remember { mutableStateOf("") }
-        var networkUsername by remember { mutableStateOf("") }
-        var networkPassword by remember { mutableStateOf("") }
+        var networkName by rememberSaveable { mutableStateOf("") }
+        var networkHost by rememberSaveable { mutableStateOf("") }
+        var networkUsername by rememberSaveable { mutableStateOf("") }
+        var networkPassword by rememberSaveable { mutableStateOf("") }
 
-        var ftpPassiveMode by remember { mutableStateOf(true) }
-        var ftpFtpsEnabled by remember { mutableStateOf(false) }
-        var ftpPathEncoding by remember { mutableStateOf(FtpPathEncoding.Auto) }
+        var ftpPassiveMode by rememberSaveable { mutableStateOf(true) }
+        var ftpFtpsEnabled by rememberSaveable { mutableStateOf(false) }
+        var ftpPathEncoding by rememberSaveable { mutableStateOf(FtpPathEncoding.Auto) }
 
-        var sftpPrivateKey by remember { mutableStateOf("") }
-        var sftpKnownHosts by remember { mutableStateOf("") }
+        var sftpPrivateKey by rememberSaveable { mutableStateOf("") }
+        var sftpKnownHosts by rememberSaveable { mutableStateOf("") }
 
-        var smbShareName by remember { mutableStateOf("") }
-        var smbDomain by remember { mutableStateOf("") }
+        var smbShareName by rememberSaveable { mutableStateOf("") }
+        var smbDomain by rememberSaveable { mutableStateOf("") }
 
-        var webDavAuthType by remember { mutableStateOf(WebDavAuthType.Basic) }
-        var webDavToken by remember { mutableStateOf("") }
-        var webDavTokenHeaderName by remember { mutableStateOf("Authorization") }
-        var webDavTokenPrefix by remember { mutableStateOf("Bearer") }
-        val webDavHeaders = remember { mutableStateListOf<WebDavHeaderEntry>() }
+        var webDavAuthType by rememberSaveable { mutableStateOf(WebDavAuthType.Basic) }
+        var webDavToken by rememberSaveable { mutableStateOf("") }
+        var webDavTokenHeaderName by rememberSaveable { mutableStateOf("Authorization") }
+        var webDavTokenPrefix by rememberSaveable { mutableStateOf("Bearer") }
+        var webDavHeaders by rememberSaveable(stateSaver = WebDavHeaderEntryListSaver) {
+            mutableStateOf(emptyList<WebDavHeaderEntry>())
+        }
 
-        var s3Bucket by remember { mutableStateOf("") }
-        var s3Region by remember { mutableStateOf("") }
-        var s3SessionToken by remember { mutableStateOf("") }
-        var s3ForcePathStyle by remember { mutableStateOf(false) }
+        var s3Bucket by rememberSaveable { mutableStateOf("") }
+        var s3Region by rememberSaveable { mutableStateOf("") }
+        var s3SessionToken by rememberSaveable { mutableStateOf("") }
+        var s3ForcePathStyle by rememberSaveable { mutableStateOf(false) }
 
-        var shareName by remember { mutableStateOf("") }
-        var shareAddress by remember { mutableStateOf("") }
-        var sharePassword by remember { mutableStateOf("") }
+        var shareName by rememberSaveable { mutableStateOf("") }
+        var shareAddress by rememberSaveable { mutableStateOf("") }
+        var sharePassword by rememberSaveable { mutableStateOf("") }
 
-        var saveToDatabase by remember { mutableStateOf(true) }
+        var saveToDatabase by rememberSaveable { mutableStateOf(true) }
         var isTesting by remember { mutableStateOf(false) }
 
         val nameError = networkName.isBlank()
@@ -655,14 +658,24 @@ class NetworkAddEntryScreen : Screen {
                             onTokenPrefixChange = { webDavTokenPrefix = it },
                             headers = webDavHeaders,
                             onHeaderKeyChange = { index, value ->
-                                webDavHeaders[index] = webDavHeaders[index].copy(key = value)
+                                webDavHeaders = webDavHeaders.toMutableList().apply {
+                                    this[index] = this[index].copy(key = value)
+                                }
                             },
                             onHeaderValueChange = { index, value ->
-                                webDavHeaders[index] = webDavHeaders[index].copy(value = value)
+                                webDavHeaders = webDavHeaders.toMutableList().apply {
+                                    this[index] = this[index].copy(value = value)
+                                }
                             },
-                            onAddHeader = { webDavHeaders.add(WebDavHeaderEntry("", "")) },
+                            onAddHeader = {
+                                webDavHeaders = webDavHeaders + WebDavHeaderEntry("", "")
+                            },
                             onRemoveHeader = { index ->
-                                if (index in webDavHeaders.indices) webDavHeaders.removeAt(index)
+                                if (index in webDavHeaders.indices) {
+                                    webDavHeaders = webDavHeaders.filterIndexed { currentIndex, _ ->
+                                        currentIndex != index
+                                    }
+                                }
                             }
                         )
                     }

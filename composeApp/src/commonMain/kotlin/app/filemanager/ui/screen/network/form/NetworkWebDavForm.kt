@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.network.WebDavAuthType
@@ -25,6 +26,18 @@ import app.filemanager.ui.screen.network.NetworkEditSectionTitle
 internal data class WebDavHeaderEntry(
     val key: String,
     val value: String,
+)
+
+internal val WebDavHeaderEntryListSaver = listSaver<List<WebDavHeaderEntry>, String>(
+    save = { headers -> headers.flatMap { header -> listOf(header.key, header.value) } },
+    restore = { values ->
+        values.chunked(2).map { chunk ->
+            WebDavHeaderEntry(
+                key = chunk.getOrElse(0) { "" },
+                value = chunk.getOrElse(1) { "" }
+            )
+        }
+    }
 )
 
 internal fun LazyGridScope.NetworkWebDavForm(

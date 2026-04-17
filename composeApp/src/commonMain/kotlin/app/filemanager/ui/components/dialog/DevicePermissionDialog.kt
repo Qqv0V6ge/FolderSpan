@@ -15,7 +15,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -31,10 +31,17 @@ fun DevicePermissionEditDialog(
     onDismiss: () -> Unit,
     onSave: (String, String?) -> Unit
 ) {
-    var path by remember { mutableStateOf(initialPermission?.path ?: PathUtils.getHomePath()) }
-    var comment by remember { mutableStateOf(initialPermission?.comment ?: "") }
-    var showFileSelector by remember { mutableStateOf(false) }
-    var selectedPath by remember { mutableStateOf(initialPermission?.path ?: "") }
+    val permissionKey = initialPermission?.id ?: -1L
+    var path by rememberSaveable(permissionKey) {
+        mutableStateOf(initialPermission?.path ?: PathUtils.getHomePath())
+    }
+    var comment by rememberSaveable(permissionKey) {
+        mutableStateOf(initialPermission?.comment ?: "")
+    }
+    var showFileSelector by rememberSaveable(permissionKey) { mutableStateOf(false) }
+    var selectedPath by rememberSaveable(permissionKey) {
+        mutableStateOf(initialPermission?.path ?: "")
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,

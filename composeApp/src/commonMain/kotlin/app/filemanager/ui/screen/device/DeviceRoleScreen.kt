@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -206,15 +207,18 @@ class EditRoleScreen(
         val permissionState = koinInject<DevicePermissionState>()
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
+        val roleKey = role?.id ?: -1L
 
-        val (name, setName) = remember { mutableStateOf(role?.name ?: "") }
-        val (comment, setComment) = remember { mutableStateOf(role?.comment ?: "") }
+        val (name, setName) = rememberSaveable(roleKey) { mutableStateOf(role?.name ?: "") }
+        val (comment, setComment) = rememberSaveable(roleKey) { mutableStateOf(role?.comment ?: "") }
 
-        LaunchedEffect(Unit) {
+        LaunchedEffect(roleKey) {
             if (!isEdit) return@LaunchedEffect
+            permissionIds.clear()
+            oldPermissionIds.clear()
             database
                 .deviceRoleDevicePermissionQueries
-                .queryDevicePermissionIdByRoleId(role?.id ?: 0L)
+                .queryDevicePermissionIdByRoleId(roleKey)
                 .executeAsListAwait()
                 .apply {
                     permissionIds.addAll(this)

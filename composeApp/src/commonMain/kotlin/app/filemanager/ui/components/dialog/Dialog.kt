@@ -537,7 +537,7 @@ fun RemoteOpenConfirmDialog(
     onConfirm: (Boolean) -> Unit,
     onCancel: (Boolean) -> Unit
 ) {
-    var dontShowAgain by remember { mutableStateOf(initialDontShowAgain) }
+    var dontShowAgain by rememberSaveable(initialDontShowAgain) { mutableStateOf(initialDontShowAgain) }
 
     AlertDialog(
         onDismissRequest = { onCancel(dontShowAgain) },
