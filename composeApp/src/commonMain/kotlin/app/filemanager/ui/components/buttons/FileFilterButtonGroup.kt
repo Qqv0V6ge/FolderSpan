@@ -87,7 +87,10 @@ fun FileFilterButtonGroup(
         }
 
         // 为每种文件类型添加过滤器按钮
-        itemsIndexed(filterExtensions) { _, fileFilter ->
+        itemsIndexed(
+            items = filterExtensions,
+            key = { _, fileFilter -> fileFilter.type }
+        ) { _, fileFilter ->
             val isSelected = filterFileExtensions.contains(fileFilter.type)
             // 计算当前文件类型的文件总数
             val fileCount = fileFilter.extensions.intersect(extensions.keys).sumOf { key ->

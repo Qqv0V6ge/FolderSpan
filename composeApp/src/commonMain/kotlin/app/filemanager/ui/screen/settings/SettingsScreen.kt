@@ -93,6 +93,7 @@ class SettingsScreen : Screen {
             ) {
                 items(
                     items = settingsItems,
+                    key = { item -> item.title }
                 ) { item ->
                     ListItem(
                         headlineContent = { Text(item.title) },

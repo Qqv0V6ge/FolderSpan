@@ -67,7 +67,10 @@ class FileFilterScreen : Screen {
                 modifier = Modifier.padding(item),
                 floatingActionButtonPadding = GridListFabPadding
             ) {
-                items(filterFileTypes) { fileFilter ->
+                items(
+                    items = filterFileTypes,
+                    key = { fileFilter -> fileFilter.type }
+                ) { fileFilter ->
                     val extensions = filterFileTypes.getExtensions(fileFilter.type)
                     ListItem(
                         headlineContent = { Text(fileFilter.name) },

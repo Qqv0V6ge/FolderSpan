@@ -883,7 +883,10 @@ fun FileWarningOperationDialog() {
             LazyColumn {
                 val fileOperations = operationState.files.filter { item ->  item.isConflict }
 
-                itemsIndexed(fileOperations) { index, file ->
+                itemsIndexed(
+                    items = fileOperations,
+                    key = { _, file -> "${file.src.path}->${file.dest.path}" }
+                ) { index, file ->
                     Column {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,

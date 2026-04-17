@@ -326,7 +326,13 @@ fun FileSelector(
                 }
             }
 
-            itemsIndexed(paths) { index, text ->
+            itemsIndexed(
+                items = paths,
+                key = { index, _ ->
+                    val basePath = rootPath.ifBlank { pathSeparator }
+                    buildSelectorPath(basePath, paths.subList(0, index + 1), pathSeparator)
+                }
+            ) { index, text ->
                 val basePath = rootPath.ifBlank { pathSeparator }
                 val nowPath = buildSelectorPath(basePath, paths.subList(0, index), pathSeparator)
                 if (deskType is NetworkAccess) {

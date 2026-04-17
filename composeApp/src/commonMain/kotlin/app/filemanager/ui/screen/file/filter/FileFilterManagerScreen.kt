@@ -76,7 +76,10 @@ class FileFilterManagerScreen(private val filterId: Long) : Screen {
                 modifier = Modifier.padding(item),
                 floatingActionButtonPadding = GridListFabPadding
             ) {
-                itemsIndexed(extensions) { index, type ->
+                itemsIndexed(
+                    items = extensions,
+                    key = { _, type -> type }
+                ) { index, type ->
                     ListItem(
                         headlineContent = { Text(type) },
                         trailingContent = {

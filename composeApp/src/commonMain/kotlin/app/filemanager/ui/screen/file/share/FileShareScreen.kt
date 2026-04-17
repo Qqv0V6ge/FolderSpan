@@ -364,7 +364,10 @@ object FileShareScreen : Screen {
                         RUNNING -> fileShareState.authorizedLinkShareDevices.keys
                         REJECTED -> fileShareState.rejectedLinkShareDevices
                     }.toList()
-                    items(deviceStatusList) { device ->
+                    items(
+                        items = deviceStatusList,
+                        key = { device -> device.id }
+                    ) { device ->
                         ListItem(
                             overlineContent = {
                                 if (category == WAITING) {
@@ -488,7 +491,10 @@ object FileShareScreen : Screen {
                             })
                         }
                     }
-                    items(socketDevices) { device ->
+                    items(
+                        items = socketDevices,
+                        key = { device -> device.id }
+                    ) { device ->
                         ListItem(
                             modifier = Modifier.clickable {
                                 if (fileShareState.sendFile[device.id] == FileShareStatus.WAITING) {
@@ -772,7 +778,10 @@ object FileShareScreen : Screen {
                     }
 
                     LazyColumn {
-                        items(files) { file ->
+                        items(
+                            items = files,
+                            key = { file -> "${file.protocol}:${file.protocolId}:${file.path}" }
+                        ) { file ->
                             ListItem(
                                 headlineContent = { Text(file.name) },
                                 supportingContent = {

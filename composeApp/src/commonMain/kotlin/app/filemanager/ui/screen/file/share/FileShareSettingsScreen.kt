@@ -75,7 +75,10 @@ class FileShareSettingsScreen() : Screen {
                     .padding(padding),
                 exception = if (devices.isEmpty()) EmptyDataException() else null
             ) {
-                items(devices) { device ->
+                items(
+                    items = devices,
+                    key = { device -> device.id }
+                ) { device ->
                     DeviceListItem(device, onDelete = {
                         scope.launch(Dispatchers.Default) {
                             when (snackbarHostState.showSnackbar(

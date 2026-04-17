@@ -169,7 +169,10 @@ fun FileShareDeviceLogDialog(
                     state = listState,
                     modifier = Modifier.heightIn(max = 200.dp)
                 ) {
-                    itemsIndexed(paths) { index, path ->
+                    itemsIndexed(
+                        items = paths,
+                        key = { index, path -> "$index:$path" }
+                    ) { index, path ->
                         Text("${index + 1} | $path", style = MaterialTheme.typography.bodySmall)
                     }
                 }

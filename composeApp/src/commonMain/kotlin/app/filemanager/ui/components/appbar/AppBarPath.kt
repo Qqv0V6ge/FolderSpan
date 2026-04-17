@@ -88,7 +88,12 @@ fun AppBarPath() {
                 RootPathSwitch()
             }
 
-            itemsIndexed(paths) { index, text ->
+            itemsIndexed(
+                items = paths,
+                key = { index, _ ->
+                    buildPath(rootPath.path, paths.subList(0, index + 1), pathSeparator)
+                }
+            ) { index, text ->
                 val nowPath = buildPath(rootPath.path, paths.subList(0, index), pathSeparator)
                 PathSwitch(
                     text,
