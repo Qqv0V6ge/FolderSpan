@@ -183,7 +183,10 @@ internal fun ClipboardPathDialog(
                 state = listState,
                 contentPadding = PaddingValues(8.dp),
             ) {
-                itemsIndexed(candidates) { index, candidate ->
+                itemsIndexed(
+                    items = candidates,
+                    key = { _, candidate -> candidate.displayPath }
+                ) { index, candidate ->
                     ListItem(
                         headlineContent = {
                             Text(

@@ -106,7 +106,10 @@ class DeviceRoleScreen : Screen {
                 exception = if (filteredRoles.isEmpty()) EmptyDataException() else null,
                 floatingActionButtonPadding = GridListFabPadding
             ) {
-                itemsIndexed(filteredRoles) { index, role ->
+                itemsIndexed(
+                    items = filteredRoles,
+                    key = { _, role -> role.id }
+                ) { index, role ->
                     RoleItem(
                         role = role,
                         onEdit = {

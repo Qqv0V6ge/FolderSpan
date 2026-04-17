@@ -147,7 +147,10 @@ class ConnectedDeviceScreen : Screen {
                 modifier = Modifier.padding(padding),
                 exception = if (connectedDevices.isEmpty()) EmptyDataException() else null
             ) {
-                items(connectedDevices) { device ->
+                items(
+                    items = connectedDevices,
+                    key = { device -> device.id }
+                ) { device ->
                     ConnectedDeviceListItem(
                         device = device,
                         onDisconnectClick = {

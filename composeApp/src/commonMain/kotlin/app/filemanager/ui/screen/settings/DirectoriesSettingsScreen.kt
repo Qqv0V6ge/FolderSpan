@@ -76,7 +76,10 @@ class DirectoriesSettingsScreen : Screen {
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                items(directories) { item ->
+                items(
+                    items = directories,
+                    key = { item -> item.directory }
+                ) { item ->
                     ListItem(
                         headlineContent = { Text(item.title) },
                         supportingContent = {

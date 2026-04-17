@@ -308,7 +308,10 @@ class NetworkManageScreen : Screen {
                 exception = if (entries.isEmpty()) EmptyDataException() else null,
                 floatingActionButtonPadding = if (showBatchActions || showAddAction) GridListFabPadding else 0.dp
             ) {
-                items(entries) { entry ->
+                items(
+                    items = entries,
+                    key = { entry -> entry.id }
+                ) { entry ->
                     NetworkItemListContent(
                         entry = entry,
                         isSelected = entry.id in selectedEntryIds,

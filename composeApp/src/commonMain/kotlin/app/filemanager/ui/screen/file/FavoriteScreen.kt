@@ -415,7 +415,10 @@ class FavoriteScreen : Screen {
                 exception = if (filteredFavorites.isEmpty()) EmptyDataException() else null,
                 floatingActionButtonPadding = if (isSelectionMode) 0.dp else GridListFabPadding
             ) {
-                items(filteredFavorites) { favorite ->
+                items(
+                    items = filteredFavorites,
+                    key = { favorite -> favorite.id }
+                ) { favorite ->
                     val isSelected = favorite.id in selectedIds
                     FileFavoriteCard(
                         favorite = favorite,

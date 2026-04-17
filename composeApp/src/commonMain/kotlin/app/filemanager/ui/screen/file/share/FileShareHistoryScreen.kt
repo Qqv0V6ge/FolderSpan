@@ -177,7 +177,10 @@ class FileShareHistoryScreen : Screen {
                     modifier = Modifier.fillMaxSize(),
                     exception = if (histories.isEmpty()) EmptyDataException() else null
                 ) {
-                    items(histories) { history ->
+                    items(
+                        items = histories,
+                        key = { history -> history.id }
+                    ) { history ->
                         FileShareHistoryListItem(
                             history = history,
                             onDelete = {
