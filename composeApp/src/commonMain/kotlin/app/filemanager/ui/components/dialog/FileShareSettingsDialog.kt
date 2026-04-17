@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -37,9 +38,11 @@ fun EditDeviceDialog(
     onConfirm: (SelectAll) -> Unit,
     database: FileManagerDatabase
 ) {
-    var editedDevice by remember { mutableStateOf(device) }
+    val deviceKey = device.id
+    var connectionType by rememberSaveable(deviceKey) { mutableStateOf(device.connectionType) }
+    var path by rememberSaveable(deviceKey) { mutableStateOf(device.path) }
     val scope = rememberCoroutineScope()
-    var fileSimpleInfo by remember { mutableStateOf(FileUtils.getFile(device.path).getOrNull()) }
+    var fileSimpleInfo by remember(deviceKey) { mutableStateOf(FileUtils.getFile(device.path).getOrNull()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -49,17 +52,17 @@ fun EditDeviceDialog(
                 Text("连接类型:", style = MaterialTheme.typography.labelLarge)
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
-                        selected = editedDevice.connectionType == DeviceConnectType.AUTO_CONNECT,
+                        selected = connectionType == DeviceConnectType.AUTO_CONNECT,
                         onClick = {
-                            editedDevice = editedDevice.copy(connectionType = DeviceConnectType.AUTO_CONNECT)
+                            connectionType = DeviceConnectType.AUTO_CONNECT
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                     ) { Text("自动同意") }
 
                     SegmentedButton(
-                        selected = editedDevice.connectionType == DeviceConnectType.PERMANENTLY_BANNED,
+                        selected = connectionType == DeviceConnectType.PERMANENTLY_BANNED,
                         onClick = {
-                            editedDevice = editedDevice.copy(connectionType = DeviceConnectType.PERMANENTLY_BANNED)
+                            connectionType = DeviceConnectType.PERMANENTLY_BANNED
                         },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                     ) { Text("始终拒绝") }
@@ -68,23 +71,26 @@ fun EditDeviceDialog(
                 Spacer(Modifier.height(16.dp))
 
                 TextField(
-                    value = editedDevice.path,
-                    enabled = editedDevice.connectionType == DeviceConnectType.AUTO_CONNECT,
-                    onValueChange = { value -> editedDevice = editedDevice.copy(path = value) },
+                    value = path,
+                    enabled = connectionType == DeviceConnectType.AUTO_CONNECT,
+                    onValueChange = { value ->
+                        path = value
+                        fileSimpleInfo = FileUtils.getFile(value).getOrNull()
+                    },
                     label = { Text("路径") },
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (fileSimpleInfo != null && editedDevice.connectionType == DeviceConnectType.AUTO_CONNECT) {
+                if (fileSimpleInfo != null && connectionType == DeviceConnectType.AUTO_CONNECT) {
                     FileSelector(
                         deskType = Local(),
-                        openPath = editedDevice.path,
+                        openPath = path,
                         isSingleSelection = true,
                         defaultCheckedFiles = listOf(fileSimpleInfo!!),
                         fileFilterTypes = arrayOf(FileFilterType.Folder),
                         onFilesSelected = { files ->
                             if (files.isNotEmpty()) {
-                                editedDevice = editedDevice.copy(path = files.last().path)
+                                path = files.last().path
                                 fileSimpleInfo = files.last()
                             }
                         }
@@ -93,8 +99,9 @@ fun EditDeviceDialog(
             }
         },
         confirmButton = {
-            val isEnabled = when (editedDevice.connectionType) {
-                DeviceConnectType.AUTO_CONNECT -> editedDevice.path.isNotEmpty()
+            val editedDevice = device.copy(connectionType = connectionType, path = path)
+            val isEnabled = when (connectionType) {
+                DeviceConnectType.AUTO_CONNECT -> path.isNotEmpty()
                 DeviceConnectType.PERMANENTLY_BANNED -> true
                 else -> false
             }

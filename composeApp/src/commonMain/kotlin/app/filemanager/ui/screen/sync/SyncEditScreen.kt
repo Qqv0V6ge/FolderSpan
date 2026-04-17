@@ -102,10 +102,10 @@ class SyncEditScreen(
         var timeoutText by rememberSaveable(taskId) { mutableStateOf(template.timeoutSeconds.toString()) }
         var concurrencyText by rememberSaveable(taskId) { mutableStateOf(template.concurrency.toString()) }
         var cron by rememberSaveable(taskId) { mutableStateOf(template.cron) }
-        var showSourcePathSelector by remember { mutableStateOf(false) }
-        var selectedSourcePath by remember { mutableStateOf(sourcePath) }
-        var showTargetPathSelector by remember { mutableStateOf(false) }
-        var selectedTargetPath by remember { mutableStateOf(targetPath) }
+        var showSourcePathSelector by rememberSaveable(taskId) { mutableStateOf(false) }
+        var selectedSourcePath by rememberSaveable(taskId) { mutableStateOf(sourcePath) }
+        var showTargetPathSelector by rememberSaveable(taskId) { mutableStateOf(false) }
+        var selectedTargetPath by rememberSaveable(taskId) { mutableStateOf(targetPath) }
         var persistedDeviceNameById by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
         fun labelForType(type: SyncEndpointType): String {

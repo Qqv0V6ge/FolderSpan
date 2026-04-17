@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,11 +54,11 @@ fun SeedColorPickerDialog(
     val initialColor = parseHexColor(currentHex) ?: MaterialTheme.colorScheme.primary
     val initialHsv = remember(initialColor) { initialColor.toHsv() }
 
-    var hue by remember { mutableStateOf(initialHsv[0]) }
-    var saturation by remember { mutableStateOf(initialHsv[1]) }
-    var value by remember { mutableStateOf(initialHsv[2]) }
+    var hue by rememberSaveable(currentHex) { mutableStateOf(initialHsv[0]) }
+    var saturation by rememberSaveable(currentHex) { mutableStateOf(initialHsv[1]) }
+    var value by rememberSaveable(currentHex) { mutableStateOf(initialHsv[2]) }
 
-    var customHex by remember { mutableStateOf(currentHex.uppercase()) }
+    var customHex by rememberSaveable(currentHex) { mutableStateOf(currentHex.uppercase()) }
 
     val previewColor = remember(hue, saturation, value) {
         hsvToColor(hue, saturation, value)

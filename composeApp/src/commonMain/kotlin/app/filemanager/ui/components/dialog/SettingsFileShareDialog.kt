@@ -12,7 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,9 +23,7 @@ fun CryptoKeyDialog(
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
-    var text by remember { mutableStateOf(initText) }
-    var isError by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf("") }
+    var text by rememberSaveable(initText) { mutableStateOf(initText) }
 
     fun validate(input: String): Pair<Boolean, String> {
         return when {
@@ -42,6 +40,8 @@ fun CryptoKeyDialog(
             .joinToString("")
     }
 
+    val (isError, errorMessage) = validate(text)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("修改加密密钥") },
@@ -49,12 +49,7 @@ fun CryptoKeyDialog(
             Column {
                 OutlinedTextField(
                     value = text,
-                    onValueChange = { newText ->
-                        text = newText
-                        val (error, message) = validate(newText)
-                        isError = error
-                        errorMessage = message
-                    },
+                    onValueChange = { newText -> text = newText },
                     label = { Text("密钥") },
                     isError = isError,
                     supportingText = if (isError) {
@@ -66,9 +61,6 @@ fun CryptoKeyDialog(
                 Button(
                     onClick = {
                         text = generateRandomKey(32)
-                        val (error, message) = validate(text)
-                        isError = error
-                        errorMessage = message
                     },
                     modifier = Modifier
                         .fillMaxWidth()

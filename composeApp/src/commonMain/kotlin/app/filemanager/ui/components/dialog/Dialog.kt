@@ -755,7 +755,7 @@ fun TextFieldWithTypeDialog(
     onConfirm: (String, FileType) -> Unit,
     onCancel: () -> Unit
 ) {
-    var textFieldValue by remember {
+    var textFieldValue by rememberSaveable(initText, stateSaver = TextFieldValue.Saver) {
         mutableStateOf(
             TextFieldValue(
                 text = initText,
@@ -763,7 +763,7 @@ fun TextFieldWithTypeDialog(
             )
         )
     }
-    var selectedType by remember { mutableStateOf(initType) }
+    var selectedType by rememberSaveable(initType) { mutableStateOf(initType) }
     val focusRequester = remember { FocusRequester() }
     var verify by remember { mutableStateOf(Pair(false, "")) }
 
