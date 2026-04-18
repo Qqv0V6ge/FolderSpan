@@ -177,8 +177,11 @@ object FileShareScreen : Screen {
             // 清除所有设备的请求日志
             DeviceRequestLogUtils.clearAllLogs()
             fileShareState.deviceRequestLog.clear()
+        }
+
+        LaunchedEffect(loadingDevices) {
             if (loadingDevices) return@LaunchedEffect
-            scope.launch(Dispatchers.Default) {
+            withContext(Dispatchers.Default) {
                 deviceState.scanner(
                     getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
                     SettingsUtils.fileShare.getPort(),

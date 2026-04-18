@@ -23,6 +23,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import app.filemanager.db.Device as DatabaseDevice
 
@@ -57,17 +58,16 @@ class ConnectedDeviceScreen : Screen {
 
         // 加载连接的设备数据
         LaunchedEffect(deviceState.remoteDeviceConnections.keys.toList()) {
-            scope.launch(Dispatchers.Default) {
-                val connectedDeviceIds = deviceState.remoteDeviceConnections.keys.toList()
-                if (connectedDeviceIds.isNotEmpty()) {
-                    // 通过数据库查询获取设备信息，避免依赖内存中的socketDevices
-                    val devices = connectedDeviceIds.mapNotNull { deviceId ->
+            val connectedDeviceIds = deviceState.remoteDeviceConnections.keys.toList()
+            connectedDevices = if (connectedDeviceIds.isNotEmpty()) {
+                // 在 effect 内直接切换线程，确保查询跟随 effect 生命周期取消。
+                withContext(Dispatchers.Default) {
+                    connectedDeviceIds.mapNotNull { deviceId ->
                         database.deviceQueries.queryById(deviceId).executeAsOneOrNullAwait()
                     }
-                    connectedDevices = devices
-                } else {
-                    connectedDevices = emptyList()
                 }
+            } else {
+                emptyList()
             }
         }
 
