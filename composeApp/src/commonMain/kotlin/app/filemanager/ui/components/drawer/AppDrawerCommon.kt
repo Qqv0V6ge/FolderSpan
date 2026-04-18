@@ -10,17 +10,22 @@ import androidx.compose.ui.tooling.preview.Preview
 @Composable
 fun AppDrawerItem(
     title: String,
+    modifier: Modifier = Modifier,
     actions: @Composable () -> Unit,
     content: @Composable () -> Unit
 ) {
-    AppDrawerHeader(title, actions)
+    AppDrawerHeader(title = title, modifier = modifier, actions = actions)
     content()
     Spacer(Modifier.height(12.dp))
 }
 
 @Composable
-fun AppDrawerHeader(title: String, actions: @Composable () -> Unit) {
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)) {
+fun AppDrawerHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    actions: @Composable () -> Unit
+) {
+    Row(modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)) {
         Text(title)
         Spacer(Modifier.weight(1f))
         actions()

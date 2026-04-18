@@ -64,6 +64,7 @@ import app.filemanager.ui.components.combinedClickableWithContextClick
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.components.file.FileIcon
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.state.file.FileRecentState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
@@ -391,7 +392,11 @@ class RecentScreen : Screen {
             val isSelectionMode = selectedIds.isNotEmpty()
             GridList(
                 modifier = Modifier.padding(paddingValues),
-                exception = if (filteredRecents.isEmpty()) EmptyDataException() else null
+                errorState = if (filteredRecents.isEmpty()) {
+                    GridListErrorState.EmptyData()
+                } else {
+                    null
+                }
             ) {
                 if (filteredRecents.isEmpty()) return@GridList
                 items(filteredRecents, key = { item ->  item.id }) { recent ->

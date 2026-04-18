@@ -15,6 +15,7 @@ import app.filemanager.data.file.FileShareHistory
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.fileshare.FileShareHistoryDetailDialog
 import app.filemanager.ui.components.fileshare.FileShareHistoryListItem
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -175,7 +176,11 @@ class FileShareHistoryScreen : Screen {
 
                 GridList(
                     modifier = Modifier.fillMaxSize(),
-                    exception = if (histories.isEmpty()) EmptyDataException() else null
+                    errorState = if (histories.isEmpty()) {
+                        GridListErrorState.EmptyData()
+                    } else {
+                        null
+                    }
                 ) {
                     items(
                         items = histories,

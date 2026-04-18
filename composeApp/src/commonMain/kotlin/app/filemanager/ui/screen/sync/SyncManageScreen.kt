@@ -68,6 +68,7 @@ import app.filemanager.ui.components.filter.FilterOptionChip
 import app.filemanager.ui.components.filter.FilterSectionCard
 import app.filemanager.ui.components.filter.FilterSheetFrame
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.main.DeviceState
@@ -135,7 +136,7 @@ object SyncManageScreen : Screen {
             persistedDeviceNameById = dbDevices.associate { item -> item.id to item.name }
         }
         val deviceNameById = persistedDeviceNameById + connectedDeviceNameById
-        val normalizedQuery by remember(filterQuery) { derivedStateOf { filterQuery.trim() } }
+        val normalizedQuery = remember(filterQuery) { filterQuery.trim() }
         val filteredTasks by remember(
             tasks,
             normalizedQuery,
@@ -198,7 +199,7 @@ object SyncManageScreen : Screen {
                 displayTasks.isNotEmpty() && selectedTaskIds.size == displayTasks.size
             }
         }
-        val activeFilterCount by remember(
+        val activeFilterCount = remember(
             normalizedQuery,
             filterByName,
             filterByPath,
@@ -210,21 +211,17 @@ object SyncManageScreen : Screen {
             sortOption,
             sortDirection,
         ) {
-            derivedStateOf {
-                (if (normalizedQuery.isBlank()) 0 else 1) +
-                        (if (filterByName && filterByPath) 0 else 1) +
-                        (if (enabledFilter == SyncEnabledFilter.All) 0 else 1) +
-                        (if (statusFilter == SyncStatusFilter.All) 0 else 1) +
-                        (if (scheduleFilter == SyncScheduleFilter.All) 0 else 1) +
-                        (if (sourceTypeFilter == SyncEndpointFilter.All) 0 else 1) +
-                        (if (targetTypeFilter == SyncEndpointFilter.All) 0 else 1) +
-                        (if (sortOption == SyncSortOption.UpdatedAt) 0 else 1) +
-                        (if (sortDirection == SyncSortDirection.Desc) 0 else 1)
-            }
+            (if (normalizedQuery.isBlank()) 0 else 1) +
+                (if (filterByName && filterByPath) 0 else 1) +
+                (if (enabledFilter == SyncEnabledFilter.All) 0 else 1) +
+                (if (statusFilter == SyncStatusFilter.All) 0 else 1) +
+                (if (scheduleFilter == SyncScheduleFilter.All) 0 else 1) +
+                (if (sourceTypeFilter == SyncEndpointFilter.All) 0 else 1) +
+                (if (targetTypeFilter == SyncEndpointFilter.All) 0 else 1) +
+                (if (sortOption == SyncSortOption.UpdatedAt) 0 else 1) +
+                (if (sortDirection == SyncSortDirection.Desc) 0 else 1)
         }
-        val hasActiveFilter by remember(activeFilterCount) {
-            derivedStateOf { activeFilterCount > 0 }
-        }
+        val hasActiveFilter = activeFilterCount > 0
 
         LaunchedEffect(visibleTaskIds, selectionMode) {
             if (!selectionMode) return@LaunchedEffect
@@ -372,11 +369,11 @@ object SyncManageScreen : Screen {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
-                exception = if (displayTasks.isEmpty()) {
+                errorState = if (displayTasks.isEmpty()) {
                     if (tasks.isEmpty()) {
-                        EmptyDataException("暂无同步任务")
+                        GridListErrorState.EmptyData("暂无同步任务")
                     } else {
-                        EmptyDataException("没有匹配的同步任务")
+                        GridListErrorState.EmptyData("没有匹配的同步任务")
                     }
                 } else {
                     null

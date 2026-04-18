@@ -32,6 +32,7 @@ import app.filemanager.service.webrtc.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.WebRtcPeerSessionDisplayStatus
 import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
 import app.filemanager.service.webrtc.toChineseLabel
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.screen.device.DeviceListScaffold
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
@@ -78,7 +79,11 @@ class WebRtcRoomDevicesScreen : Screen {
             selectedDeviceType = deviceType,
             onDeviceTypeChange = { deviceType = it },
             onBackClick = navigator::pop,
-            emptyException = if (filteredPeerSessionStates.isEmpty()) app.filemanager.exception.EmptyDataException() else null
+            emptyErrorState = if (filteredPeerSessionStates.isEmpty()) {
+                GridListErrorState.EmptyData()
+            } else {
+                null
+            }
         ) {
             items(filteredPeerSessionStates, key = { item -> item.peer.id }) { peerState ->
                 val connectedDevice = deviceState.devices.firstOrNull { item -> item.id == peerState.peer.id }

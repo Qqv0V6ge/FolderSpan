@@ -35,6 +35,7 @@ import app.filemanager.ui.components.filter.FilterOptionChip
 import app.filemanager.ui.components.filter.FilterSectionCard
 import app.filemanager.ui.components.filter.FilterSheetFrame
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileState
@@ -84,15 +85,13 @@ class NetworkManageScreen : Screen {
         var pendingBatchConnect by remember { mutableStateOf(false) }
         var pendingBatchDelete by remember { mutableStateOf(false) }
         var pendingBatchPin by remember { mutableStateOf(false) }
-        val normalizedQuery by remember { derivedStateOf { filterQuery.trim() } }
-        val activeFilterCount by remember {
-            derivedStateOf {
-                (if (normalizedQuery.isNotBlank()) 1 else 0) +
-                    (if (protocolFilter != NetworkProtocolFilter.All) 1 else 0) +
-                    (if (filterByName && filterByHost) 0 else 1)
-            }
+        val normalizedQuery = remember(filterQuery) { filterQuery.trim() }
+        val activeFilterCount = remember(normalizedQuery, protocolFilter, filterByName, filterByHost) {
+            (if (normalizedQuery.isNotBlank()) 1 else 0) +
+                (if (protocolFilter != NetworkProtocolFilter.All) 1 else 0) +
+                (if (filterByName && filterByHost) 0 else 1)
         }
-        val hasActiveFilter by remember { derivedStateOf { activeFilterCount > 0 } }
+        val hasActiveFilter = activeFilterCount > 0
         val filteredEntries by remember {
             derivedStateOf {
                 networkState.entries.filter { entry ->
@@ -305,7 +304,11 @@ class NetworkManageScreen : Screen {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                exception = if (entries.isEmpty()) EmptyDataException() else null,
+                errorState = if (entries.isEmpty()) {
+                    GridListErrorState.EmptyData()
+                } else {
+                    null
+                },
                 floatingActionButtonPadding = if (showBatchActions || showAddAction) GridListFabPadding else 0.dp
             ) {
                 items(

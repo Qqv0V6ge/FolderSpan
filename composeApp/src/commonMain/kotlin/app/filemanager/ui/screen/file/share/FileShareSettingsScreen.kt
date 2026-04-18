@@ -17,6 +17,7 @@ import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.ui.components.dialog.EditDeviceDialog
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
@@ -73,7 +74,11 @@ class FileShareSettingsScreen() : Screen {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                exception = if (devices.isEmpty()) EmptyDataException() else null
+                errorState = if (devices.isEmpty()) {
+                    GridListErrorState.EmptyData()
+                } else {
+                    null
+                }
             ) {
                 items(
                     items = devices,

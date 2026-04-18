@@ -29,6 +29,7 @@ import app.filemanager.ui.components.filter.FilterOptionChip
 import app.filemanager.ui.components.filter.FilterSectionCard
 import app.filemanager.ui.components.filter.FilterSheetFrame
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileFavoriteState
@@ -412,7 +413,11 @@ class FavoriteScreen : Screen {
         ) { item ->
             GridList(
                 modifier = Modifier.padding(item),
-                exception = if (filteredFavorites.isEmpty()) EmptyDataException() else null,
+                errorState = if (filteredFavorites.isEmpty()) {
+                    GridListErrorState.EmptyData()
+                } else {
+                    null
+                },
                 floatingActionButtonPadding = if (isSelectionMode) 0.dp else GridListFabPadding
             ) {
                 items(

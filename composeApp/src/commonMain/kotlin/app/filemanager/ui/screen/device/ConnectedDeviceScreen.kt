@@ -9,11 +9,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.ui.components.dialog.DisconnectAllDevicesDialog
 import app.filemanager.ui.components.dialog.DisconnectDeviceDialog
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.main.DeviceState
@@ -83,7 +83,7 @@ class ConnectedDeviceScreen : Screen {
                     deviceState.remoteDeviceConnections.remove(device.id)
 
                     // 从connectedDevices列表中移除设备
-                    connectedDevices = connectedDevices.filter { item ->  item.id != device.id }
+                    connectedDevices = connectedDevices.filter { item -> item.id != device.id }
 
                     // 重置对话框状态
                     showDisconnectDialog = false
@@ -145,7 +145,11 @@ class ConnectedDeviceScreen : Screen {
             // 设备列表
             GridList(
                 modifier = Modifier.padding(padding),
-                exception = if (connectedDevices.isEmpty()) EmptyDataException() else null
+                errorState = if (connectedDevices.isEmpty()) {
+                    GridListErrorState.EmptyData()
+                } else {
+                    null
+                }
             ) {
                 items(
                     items = connectedDevices,

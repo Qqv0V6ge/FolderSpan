@@ -14,14 +14,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.Local
-import app.filemanager.exception.EmptyDataException
-import app.filemanager.ui.components.grid.GridList
-import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.data.main.device.Device
+import app.filemanager.ui.components.bookmark.BookmarkListItem
 import app.filemanager.ui.components.dialog.BookmarkBatchDeleteDialog
 import app.filemanager.ui.components.dialog.BookmarkEditorDialog
-import app.filemanager.ui.components.bookmark.BookmarkListItem
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
+import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.*
 import cafe.adriel.voyager.core.screen.Screen
@@ -75,7 +75,7 @@ class BookmarkManageScreen : Screen {
         // 直接使用数据库中的 FileBookmark 数据
         val bookmarkItems = bookmarkState.bookmarks
         val bookmarkIds by remember {
-            derivedStateOf { bookmarkItems.map { item ->  item.id } }
+            derivedStateOf { bookmarkItems.map { item -> item.id } }
         }
         LaunchedEffect(bookmarkIds) {
             val existingIds = bookmarkIds.toSet()
@@ -85,9 +85,9 @@ class BookmarkManageScreen : Screen {
             derivedStateOf {
                 val query = searchText.trim()
                 bookmarkItems
-                    .sortedBy { item ->  item.sort }
+                    .sortedBy { item -> item.sort }
                     .filter { bookmark ->
-                        val matchesType = selectedType?.let { item ->  bookmark.type == item } ?: true
+                        val matchesType = selectedType?.let { item -> bookmark.type == item } ?: true
                         val matchesQuery = if (query.isEmpty()) {
                             true
                         } else {
@@ -213,12 +213,16 @@ class BookmarkManageScreen : Screen {
                     .fillMaxSize()
                     .padding(innerPadding),
                 state = lazyGridState,
-                exception = if (filteredItems.isEmpty()) EmptyDataException() else null,
+                errorState = if (filteredItems.isEmpty()) {
+                    GridListErrorState.EmptyData()
+                } else {
+                    null
+                },
                 floatingActionButtonPadding = if (isSelectionMode || isSortMode) 0.dp else GridListFabPadding
             ) {
                 items(
                     items = if (isSortMode) bookmarkItems else filteredItems,
-                    key = { item ->  item.id },
+                    key = { item -> item.id },
                 ) { bookmark ->
                     ReorderableItem(reorderableLazyListState, key = bookmark.id) {
                         BookmarkListItem(

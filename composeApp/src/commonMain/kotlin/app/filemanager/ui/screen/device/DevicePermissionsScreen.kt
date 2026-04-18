@@ -20,6 +20,7 @@ import app.filemanager.db.DevicePermission
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.dialog.DevicePermissionEditDialog
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -94,7 +95,11 @@ class DevicePermissionScreen : Screen {
         ) { paddingValues ->
             GridList(
                 modifier = Modifier.padding(paddingValues),
-                exception = if (filteredPermissions.isEmpty()) EmptyDataException() else null,
+                errorState = if (filteredPermissions.isEmpty()) {
+                    GridListErrorState.EmptyData()
+                } else {
+                    null
+                },
                 floatingActionButtonPadding = GridListFabPadding
             ) {
                 itemsIndexed(filteredPermissions, key = { _, permission -> permission.id }) { index, permission ->

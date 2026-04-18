@@ -8,13 +8,69 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.getFileFilterType
 import app.filemanager.db.FileFilter
-import androidx.compose.ui.tooling.preview.Preview
+
+@Immutable
+data class FileFilterChipUiState(
+    val type: FileFilterType,
+    val name: String,
+    val count: Int,
+    val selected: Boolean,
+)
+
+@Immutable
+data class FileFilterButtonGroupUiState(
+    val folderCount: Int,
+    val folderSelected: Boolean,
+    val chips: List<FileFilterChipUiState>,
+)
+
+fun buildFileFilterButtonGroupUiState(
+    fileAndFolder: List<FileSimpleInfo>,
+    filterFileTypes: List<FileFilter>,
+    filterFileExtensions: List<FileFilterType>,
+    isHide: Boolean,
+): FileFilterButtonGroupUiState {
+    val visibleFiles = fileAndFolder
+        .asSequence()
+        .filterNot { item -> item.isDirectory }
+        .filter { item -> isHide || !item.isHidden }
+        .toList()
+    val extensionCounts = visibleFiles
+        .groupingBy { item -> item.mineType }
+        .eachCount()
+    val folderCount = fileAndFolder
+        .count { item -> item.isDirectory && (isHide || !item.isHidden) }
+    val selectedTypes = filterFileExtensions.toSet()
+    val chips = filterFileTypes
+        .mapNotNull { filterFileType ->
+            val count = filterFileType.extensions.sumOf { extension ->
+                extensionCounts[extension] ?: 0
+            }
+            if (count < 1) {
+                null
+            } else {
+                FileFilterChipUiState(
+                    type = filterFileType.type,
+                    name = filterFileType.name,
+                    count = count,
+                    selected = filterFileType.type in selectedTypes,
+                )
+            }
+        }
+    return FileFilterButtonGroupUiState(
+        folderCount = folderCount,
+        folderSelected = FileFilterType.Folder in selectedTypes,
+        chips = chips,
+    )
+}
 
 /**
  * 文件过滤器按钮组组件
@@ -30,83 +86,42 @@ import androidx.compose.ui.tooling.preview.Preview
  */
 @Composable
 fun FileFilterButtonGroup(
-    fileAndFolder: List<FileSimpleInfo>,
-    filterFileTypes: List<FileFilter>,
-    filterFileExtensions: List<FileFilterType>,
-    isHide: Boolean = false,
+    uiState: FileFilterButtonGroupUiState,
     onCheckedFileFilterTypeChange: (Boolean, FileFilterType) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // 获取所有非目录文件，并根据是否显示隐藏文件进行过滤，然后按mime类型分组，计算每种类型的文件数量
-    val extensions =
-        fileAndFolder
-            .filter { item ->  !item.isDirectory }
-            .filter { item ->
-                if (!isHide) {
-                    !item.isHidden
-                } else {
-                    true
-                }
-            }
-            .groupBy { item ->  item.mineType }
-            .mapValues { (_, value) -> value.size }
-
-    // 获取文件夹数量，同样根据是否显示隐藏文件进行过滤
-    val folderCount = fileAndFolder
-        .filter { item ->  item.isDirectory }
-        .count { item ->
-            if (!isHide) {
-                !item.isHidden
-            } else {
-                true
-            }
-        }
-
-    // 过滤出extensions列表中存在的文件类型
-    val filterExtensions = filterFileTypes
-        .filter { filterFileType -> filterFileType.extensions.any { item ->  item in extensions.keys } }
-
     // 使用LazyRow水平显示过滤器按钮
     LazyRow(modifier) {
         item { Spacer(Modifier.width(8.dp)) }
 
         item {
             // 添加文件夹过滤器按钮，如果没有文件夹则不显示
-            if (folderCount < 1) return@item
-
-            val isSelected = filterFileExtensions.contains(FileFilterType.Folder)
+            if (uiState.folderCount < 1) return@item
 
             FilterChip(
-                selected = isSelected,
-                label = { Text("文件夹($folderCount)") },
+                selected = uiState.folderSelected,
+                label = { Text("文件夹(${uiState.folderCount})") },
                 leadingIcon = { getFileFilterType(FileFilterType.Folder) },
                 shape = RoundedCornerShape(25.dp),
-                onClick = { onCheckedFileFilterTypeChange(isSelected, FileFilterType.Folder) },
+                onClick = { onCheckedFileFilterTypeChange(uiState.folderSelected, FileFilterType.Folder) },
             )
             Spacer(Modifier.width(8.dp))
         }
 
         // 为每种文件类型添加过滤器按钮
         itemsIndexed(
-            items = filterExtensions,
-            key = { _, fileFilter -> fileFilter.type }
-        ) { _, fileFilter ->
-            val isSelected = filterFileExtensions.contains(fileFilter.type)
-            // 计算当前文件类型的文件总数
-            val fileCount = fileFilter.extensions.intersect(extensions.keys).sumOf { key ->
-                extensions.filterKeys { item ->  item == key }.values.sum()
-            }
-
+            items = uiState.chips,
+            key = { _, chip -> chip.type }
+        ) { _, chip ->
             FilterChip(
-                selected = isSelected,
-                label = { Text("${fileFilter.name}($fileCount)") },
-                leadingIcon = { getFileFilterType(fileFilter.type) },
+                selected = chip.selected,
+                label = { Text("${chip.name}(${chip.count})") },
+                leadingIcon = { getFileFilterType(chip.type) },
                 shape = RoundedCornerShape(25.dp),
-                onClick = { onCheckedFileFilterTypeChange(isSelected, fileFilter.type) },
+                onClick = { onCheckedFileFilterTypeChange(chip.selected, chip.type) },
             )
             Spacer(Modifier.width(8.dp))
         }
-        
     }
 }
 
@@ -114,39 +129,42 @@ fun FileFilterButtonGroup(
 @Composable
 private fun FileFilterButtonGroupPreview() {
     FileFilterButtonGroup(
-        fileAndFolder = listOf(
-            FileSimpleInfo(
-                name = "Pictures",
-                isDirectory = true,
-                isHidden = false,
-                path = "/Pictures",
-                mineType = "",
-                size = 0,
-                createdDate = 0,
-                updatedDate = 0
+        uiState = buildFileFilterButtonGroupUiState(
+            fileAndFolder = listOf(
+                FileSimpleInfo(
+                    name = "Pictures",
+                    isDirectory = true,
+                    isHidden = false,
+                    path = "/Pictures",
+                    mineType = "",
+                    size = 0,
+                    createdDate = 0,
+                    updatedDate = 0
+                ),
+                FileSimpleInfo(
+                    name = "photo.png",
+                    isDirectory = false,
+                    isHidden = false,
+                    path = "/Pictures/photo.png",
+                    mineType = ".png",
+                    size = 2_048,
+                    createdDate = 0,
+                    updatedDate = 0
+                )
             ),
-            FileSimpleInfo(
-                name = "photo.png",
-                isDirectory = false,
-                isHidden = false,
-                path = "/Pictures/photo.png",
-                mineType = ".png",
-                size = 2_048,
-                createdDate = 0,
-                updatedDate = 0
-            )
+            filterFileTypes = listOf(
+                FileFilter(
+                    id = 1L,
+                    name = "图片",
+                    type = FileFilterType.Image,
+                    extensions = listOf(".png", ".jpg"),
+                    icon = null,
+                    sort = 1L
+                )
+            ),
+            filterFileExtensions = listOf(FileFilterType.Image),
+            isHide = false,
         ),
-        filterFileTypes = listOf(
-            FileFilter(
-                id = 1L,
-                name = "图片",
-                type = FileFilterType.Image,
-                extensions = listOf(".png", ".jpg"),
-                icon = null,
-                sort = 1L
-            )
-        ),
-        filterFileExtensions = listOf(FileFilterType.Image),
         onCheckedFileFilterTypeChange = { _, _ -> }
     )
 }

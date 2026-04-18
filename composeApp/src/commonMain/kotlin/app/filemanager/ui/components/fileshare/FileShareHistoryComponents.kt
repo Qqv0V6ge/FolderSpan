@@ -8,17 +8,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileShareHistory
 import app.filemanager.data.main.device.DeviceType
@@ -26,13 +23,13 @@ import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.timestampToSyncDate
 import app.filemanager.extensions.timestampToYMDHM
 import app.filemanager.ui.state.file.FileShareStatus
-import androidx.compose.ui.tooling.preview.Preview
 
 @Composable
 fun FileShareHistoryListItem(
     history: FileShareHistory,
     onDelete: () -> Unit,
-    onClick: () -> Unit = {}
+    onClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val statusColor = when (history.status) {
         FileShareStatus.WAITING -> MaterialTheme.colorScheme.tertiary
@@ -43,7 +40,7 @@ fun FileShareHistoryListItem(
     }
 
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick),
         overlineContent = {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -254,10 +251,12 @@ fun FileShareHistoryDetailDialog(
 fun FileShareHistoryDetailSection(
     title: String,
     icon: ImageVector,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -292,9 +291,14 @@ fun FileShareHistoryDetailSection(
 }
 
 @Composable
-fun FileShareHistoryLabeledText(label: String, value: String?) {
+fun FileShareHistoryLabeledText(
+    label: String,
+    value: String?,
+    modifier: Modifier = Modifier,
+    emptyPlaceholder: String = "无",
+) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
     ) {
         Text(
@@ -312,7 +316,7 @@ fun FileShareHistoryLabeledText(label: String, value: String?) {
             )
         } else {
             Text(
-                text = "无",
+                text = emptyPlaceholder,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)

@@ -8,22 +8,14 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.device.DeviceType
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.scaffold.AppScaffold
 
 internal val defaultDeviceTypeOptions: List<Pair<DeviceType?, String>> = listOf(
@@ -49,7 +41,7 @@ internal fun DeviceListScaffold(
     onDeviceTypeChange: (DeviceType?) -> Unit,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
-    emptyException: Throwable? = EmptyDataException(),
+    emptyErrorState: GridListErrorState? = GridListErrorState.EmptyData(),
     content: LazyGridScope.() -> Unit
 ) {
     if (showSearchDialog) {
@@ -113,7 +105,7 @@ internal fun DeviceListScaffold(
             }
 
             GridList(
-                exception = emptyException
+                errorState = emptyErrorState
             ) {
                 content()
             }

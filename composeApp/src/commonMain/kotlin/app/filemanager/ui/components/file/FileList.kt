@@ -17,19 +17,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterSort
 import app.filemanager.data.file.FileFilterType
-import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.NetworkAccess
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.*
 import app.filemanager.ui.components.appbar.PathSwitch
 import app.filemanager.ui.components.buttons.FileFilterButtonGroup
 import app.filemanager.ui.components.buttons.SortButton
+import app.filemanager.ui.components.buttons.buildFileFilterButtonGroupUiState
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
+import app.filemanager.ui.components.grid.toGridListErrorState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.scrollToItemAfterFrame
@@ -161,6 +162,7 @@ fun FileSelector(
             addAll(defaultCheckedFiles)
         }
     }
+
     fun updateRootPathFromPath(targetPath: String, fallbackToFirst: Boolean = false) {
         val matchedRootPathInfo = findMatchedRootPath(targetPath, rootFileInfos)
         if (matchedRootPathInfo != null) {
@@ -371,13 +373,23 @@ fun FileSelector(
             filterFileTypes = fileFilterState.filterFileTypes,
             filterFileExtensions = (filterFileExtensions + fileFilterTypes).toSet().toList(),
         )
-
-        Row {
-            FileFilterButtonGroup(
+        val filterButtonGroupUiState = remember(
+            filterFiles,
+            fileFilterState.filterFileTypes,
+            filterFileExtensions,
+            isHideFile,
+        ) {
+            buildFileFilterButtonGroupUiState(
                 fileAndFolder = filterFiles,
                 filterFileTypes = fileFilterState.filterFileTypes,
                 filterFileExtensions = filterFileExtensions,
                 isHide = isHideFile,
+            )
+        }
+
+        Row {
+            FileFilterButtonGroup(
+                uiState = filterButtonGroupUiState,
                 onCheckedFileFilterTypeChange = { isSelected, fileFilterType ->
                     filterFileExtensions = if (isSelected) {
                         filterFileExtensions - fileFilterType
@@ -443,7 +455,14 @@ fun FileSelector(
             }
         }
 
-        GridList(isLoading = isLoading, exception = if (filterFiles.isEmpty()) EmptyDataException() else exception) {
+        GridList(
+            isLoading = isLoading,
+            errorState = if (filterFiles.isEmpty()) {
+                GridListErrorState.EmptyData()
+            } else {
+                exception?.let { throwable -> throwable.toGridListErrorState() }
+            }
+        ) {
             items(filterFiles, key = { item -> item.path }) { file ->
                 val isSelected = checkedFiles.contains(file)
                 FileCard(

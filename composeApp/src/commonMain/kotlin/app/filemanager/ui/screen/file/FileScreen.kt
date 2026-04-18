@@ -1,6 +1,9 @@
 package app.filemanager.ui.screen.file
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
@@ -14,17 +17,15 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.share.Share
-import app.filemanager.ui.components.dialog.DeviceDropUploadConfirmDialog
-import app.filemanager.ui.components.dialog.FileInfoDialog
-import app.filemanager.ui.components.dialog.FileRenameDialog
-import app.filemanager.ui.components.dialog.RemoteOpenConfirmDialog
-import app.filemanager.ui.components.dialog.SearchDialog
+import app.filemanager.ui.components.buttons.FileFilterButtonGroup
 import app.filemanager.ui.components.buttons.SortButton
+import app.filemanager.ui.components.buttons.buildFileFilterButtonGroupUiState
+import app.filemanager.ui.components.dialog.*
 import app.filemanager.ui.components.file.FileCard
 import app.filemanager.ui.components.file.FileGridCard
 import app.filemanager.ui.components.grid.GridList
-import app.filemanager.ui.components.buttons.FileFilterButtonGroup
 import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.ui.components.grid.toGridListErrorState
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileRecentState
@@ -159,7 +160,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     GridList(
         isLoading = isLoading && cachedEntries.isEmpty(),
-        exception = exception,
+        errorState = exception?.let { throwable -> throwable.toGridListErrorState() },
         modifier = Modifier.fillMaxWidth(),
         state = lazyGridState,
         adaptiveMinCellSize = if (isFileGridView) 108.dp else null,
@@ -312,13 +313,23 @@ fun FileFilterButtons(
     var showSearchDialog by remember { mutableStateOf(false) }
     var searchDraft by remember { mutableStateOf("") }
     var isSortModified by remember(sortFilledResetKey) { mutableStateOf(false) }
-
-    Row {
-        FileFilterButtonGroup(
+    val fileFilterButtonGroupUiState = remember(
+        fileAndFolder,
+        fileFilterState.filterFileTypes,
+        fileFilterState.filterFileExtensions,
+        fileFilterState.isHideFile.value,
+    ) {
+        buildFileFilterButtonGroupUiState(
             fileAndFolder = fileAndFolder,
             filterFileTypes = fileFilterState.filterFileTypes,
             filterFileExtensions = fileFilterState.filterFileExtensions,
             isHide = fileFilterState.isHideFile.value,
+        )
+    }
+
+    Row {
+        FileFilterButtonGroup(
+            uiState = fileFilterButtonGroupUiState,
             onCheckedFileFilterTypeChange = { isSelected, fileFilterType ->
                 if (isSelected) {
                     fileFilterState.filterFileExtensions.remove(fileFilterType)

@@ -24,6 +24,7 @@ import app.filemanager.db.DevicePermission
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -104,7 +105,11 @@ class DeviceRoleScreen : Screen {
         ) { paddingValues ->
             GridList(
                 modifier = Modifier.padding(paddingValues),
-                exception = if (filteredRoles.isEmpty()) EmptyDataException() else null,
+                errorState = if (filteredRoles.isEmpty()) {
+                    GridListErrorState.EmptyData()
+                } else {
+                    null
+                },
                 floatingActionButtonPadding = GridListFabPadding
             ) {
                 itemsIndexed(

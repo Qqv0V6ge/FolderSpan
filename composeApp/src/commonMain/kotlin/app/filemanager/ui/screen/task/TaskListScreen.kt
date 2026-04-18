@@ -24,6 +24,7 @@ import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.pushSafe
 import app.filemanager.ui.components.dialog.TaskInfoDialog
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
@@ -234,7 +235,11 @@ object TaskListScreen : Screen {
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    exception = if (filteredTasks.isEmpty()) EmptyDataException() else null
+                    errorState = if (filteredTasks.isEmpty()) {
+                        GridListErrorState.EmptyData()
+                    } else {
+                        null
+                    }
                 ) {
                     items(filteredTasks, key = { item -> item.key }) { task ->
                         TaskListItem(

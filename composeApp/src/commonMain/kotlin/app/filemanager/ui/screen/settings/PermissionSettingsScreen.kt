@@ -30,6 +30,7 @@ import app.filemanager.permission.PermissionStatus
 import app.filemanager.permission.PlatformPermission
 import app.filemanager.permission.PlatformPermissionProvider
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.effects.OnAppResumeEffect
 import cafe.adriel.voyager.core.screen.Screen
@@ -79,7 +80,11 @@ class PermissionSettingsScreen : Screen {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                exception = if (permissions.isEmpty()) EmptyDataException() else null
+                errorState = if (permissions.isEmpty()) {
+                    GridListErrorState.EmptyData()
+                } else {
+                    null
+                }
             ) {
                 items(permissions, key = { item ->  item.id }) { permission ->
                     val status = statusMap[permission.id] ?: PermissionStatus.NotDetermined

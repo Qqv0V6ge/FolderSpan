@@ -16,13 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.Network
-import app.filemanager.data.main.network.NetworkProtocol
 import app.filemanager.data.main.share.Share
 import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.extensions.getIcon
@@ -31,9 +31,19 @@ import app.filemanager.ui.state.main.NetworkState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.compose.ui.tooling.preview.Preview
 import org.koin.compose.koinInject
 
+@Immutable
+private data class DiskSwitchMenuItemUiState(
+    val id: String,
+    val title: String,
+)
+
+@Immutable
+private data class DiskSwitchMenuUiState(
+    val title: String,
+    val items: List<DiskSwitchMenuItemUiState>,
+)
 
 @Composable
 fun DiskSwitchButton(
@@ -50,9 +60,49 @@ fun DiskSwitchButton(
     val deviceState = koinInject<DeviceState>()
     val networkState = koinInject<NetworkState>()
 
-    val devices = deviceState.devices
-    val shares = deviceState.shares
-    val connectedNetworks = networkState.connectedNetworks
+    val deviceItems = deviceState.devices.toList()
+    val shareItems = deviceState.shares.toList()
+    val connectedNetworkItems = networkState.connectedNetworks
+    val deviceMap = remember(deviceItems) { deviceItems.associateBy { item -> item.id } }
+    val shareMap = remember(shareItems) {
+        shareItems.associateBy { item -> "${item.protocol}:${item.id}" }
+    }
+    val networkMap = remember(connectedNetworkItems) {
+        connectedNetworkItems.associateBy { item -> item.protocolId }
+    }
+    val deviceMenuUiState = remember(deviceItems) {
+        DiskSwitchMenuUiState(
+            title = "设备",
+            items = deviceItems.map { item ->
+                DiskSwitchMenuItemUiState(
+                    id = item.id,
+                    title = item.name,
+                )
+            }
+        )
+    }
+    val shareMenuUiState = remember(shareItems) {
+        DiskSwitchMenuUiState(
+            title = "分享",
+            items = shareItems.map { item ->
+                DiskSwitchMenuItemUiState(
+                    id = "${item.protocol}:${item.id}",
+                    title = item.name,
+                )
+            }
+        )
+    }
+    val networkMenuUiState = remember(connectedNetworkItems) {
+        DiskSwitchMenuUiState(
+            title = "网络",
+            items = connectedNetworkItems.map { item ->
+                DiskSwitchMenuItemUiState(
+                    id = item.protocolId,
+                    title = item.name,
+                )
+            }
+        )
+    }
 
     var lastDeskType by remember { mutableStateOf<DiskBase?>(null) }
     var currentDeskType by remember { mutableStateOf(deskType) }
@@ -72,6 +122,7 @@ fun DiskSwitchButton(
             previous is Device && current is Device -> previous.id == current.id
             previous is Share && current is Share ->
                 previous.id == current.id && previous.protocol == current.protocol
+
             previous is Network && current is Network -> previous.protocolId == current.protocolId
             else -> false
         }
@@ -82,17 +133,17 @@ fun DiskSwitchButton(
         if (isSameDesk(previous, deskType)) return null
         return when (previous) {
             is Local -> FileProtocol.Local to previous
-            is Device -> devices.firstOrNull { item -> item.id == previous.id }?.let { item ->
+            is Device -> deviceItems.firstOrNull { item -> item.id == previous.id }?.let { item ->
                 FileProtocol.Device to item
             }
 
-            is Share -> shares.firstOrNull {
-                item -> item.id == previous.id && item.protocol == previous.protocol
+            is Share -> shareItems.firstOrNull { item ->
+                item.id == previous.id && item.protocol == previous.protocol
             }?.let { item ->
                 FileProtocol.Share to item
             }
 
-            is Network -> connectedNetworks.firstOrNull { item -> item.protocolId == previous.protocolId }
+            is Network -> connectedNetworkItems.firstOrNull { item -> item.protocolId == previous.protocolId }
                 ?.let { item ->
                     FileProtocol.Network to item
                 }
@@ -154,9 +205,9 @@ fun DiskSwitchButton(
     }
 
     if (
-        devices.isEmpty() &&
-        shares.isEmpty() &&
-        connectedNetworks.isEmpty()
+        deviceItems.isEmpty() &&
+        shareItems.isEmpty() &&
+        connectedNetworkItems.isEmpty()
     ) return
 
     if (isSmallMode) {
@@ -223,33 +274,36 @@ fun DiskSwitchButton(
             },
         )
 
-        if (devices.isNotEmpty()) {
+        if (deviceItems.isNotEmpty()) {
             DeskDeviceMenuButton(
-                expandedDevice,
-                devices,
-                onSelect = { item ->
+                expanded = expandedDevice,
+                uiState = deviceMenuUiState,
+                onSelect = { itemId ->
+                    val item = deviceMap[itemId] ?: return@DeskDeviceMenuButton
                     onSelectDesk(FileProtocol.Device, item)
                     expanded = false
                 },
                 onDismissRequest = { item -> expandedDevice = item }
             )
         }
-        if (shares.isNotEmpty()) {
+        if (shareItems.isNotEmpty()) {
             DeskShareMenuButton(
-                expandedShare,
-                shares,
-                onSelect = { item ->
+                expanded = expandedShare,
+                uiState = shareMenuUiState,
+                onSelect = { itemId ->
+                    val item = shareMap[itemId] ?: return@DeskShareMenuButton
                     onSelectDesk(FileProtocol.Share, item)
                     expanded = false
                 },
                 onDismissRequest = { item -> expandedShare = item }
             )
         }
-        if (connectedNetworks.isNotEmpty()) {
+        if (connectedNetworkItems.isNotEmpty()) {
             DeskNetworkMenuButton(
-                expandedNetwork,
-                connectedNetworks,
-                onSelect = { item ->
+                expanded = expandedNetwork,
+                uiState = networkMenuUiState,
+                onSelect = { itemId ->
+                    val item = networkMap[itemId] ?: return@DeskNetworkMenuButton
                     onSelectDesk(FileProtocol.Network, item)
                     expanded = false
                 },
@@ -260,20 +314,19 @@ fun DiskSwitchButton(
 }
 
 @Composable
-private fun <T : DiskBase> DiskSwitchMenuButton(
-    title: String,
+private fun DiskSwitchMenuButton(
     expanded: Boolean,
-    items: List<T>,
-    onSelect: (T) -> Unit,
+    uiState: DiskSwitchMenuUiState,
+    onSelect: (String) -> Unit,
     onDismissRequest: (Boolean) -> Unit,
 ) {
     Box(Modifier.wrapContentSize(Alignment.TopStart)) {
         DropdownMenuItem(
-            text = { Text(title) },
+            text = { Text(uiState.title) },
             onClick = { onDismissRequest(true) },
             trailingIcon = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(items.size.toString())
+                    Text(uiState.items.size.toString())
                     Icon(
                         Icons.AutoMirrored.Outlined.ArrowRight,
                         contentDescription = null
@@ -287,11 +340,11 @@ private fun <T : DiskBase> DiskSwitchMenuButton(
             expanded = expanded,
             onDismissRequest = { onDismissRequest(false) }
         ) {
-            for (item in items) {
+            for (item in uiState.items) {
                 DropdownMenuItem(
-                    text = { Text(item.name) },
+                    text = { Text(item.title) },
                     onClick = {
-                        onSelect(item)
+                        onSelect(item.id)
                         onDismissRequest(false)
                     }
                 )
@@ -301,48 +354,45 @@ private fun <T : DiskBase> DiskSwitchMenuButton(
 }
 
 @Composable
-fun DeskDeviceMenuButton(
+private fun DeskDeviceMenuButton(
     expanded: Boolean,
-    devices: List<Device>,
-    onSelect: (Device) -> Unit,
+    uiState: DiskSwitchMenuUiState,
+    onSelect: (String) -> Unit,
     onDismissRequest: (Boolean) -> Unit,
 ) {
     DiskSwitchMenuButton(
-        title = "设备",
         expanded = expanded,
-        items = devices,
+        uiState = uiState,
         onSelect = onSelect,
         onDismissRequest = onDismissRequest
     )
 }
 
 @Composable
-fun DeskShareMenuButton(
+private fun DeskShareMenuButton(
     expanded: Boolean,
-    shares: List<Share>,
-    onSelect: (Share) -> Unit,
+    uiState: DiskSwitchMenuUiState,
+    onSelect: (String) -> Unit,
     onDismissRequest: (Boolean) -> Unit,
 ) {
     DiskSwitchMenuButton(
-        title = "分享",
         expanded = expanded,
-        items = shares,
+        uiState = uiState,
         onSelect = onSelect,
         onDismissRequest = onDismissRequest
     )
 }
 
 @Composable
-fun DeskNetworkMenuButton(
+private fun DeskNetworkMenuButton(
     expanded: Boolean,
-    networks: List<Network>,
-    onSelect: (Network) -> Unit,
+    uiState: DiskSwitchMenuUiState,
+    onSelect: (String) -> Unit,
     onDismissRequest: (Boolean) -> Unit,
 ) {
     DiskSwitchMenuButton(
-        title = "网络",
         expanded = expanded,
-        items = networks,
+        uiState = uiState,
         onSelect = onSelect,
         onDismissRequest = onDismissRequest
     )
@@ -353,14 +403,13 @@ fun DeskNetworkMenuButton(
 private fun DeskNetworkMenuButtonPreview() {
     DeskNetworkMenuButton(
         expanded = true,
-        networks = listOf(
-            Network(
-                name = "NAS",
-                pathSeparator = "/",
-                protocol = NetworkProtocol.SMB.name,
-                host = "192.168.0.10",
-                username = "user",
-                password = "pass"
+        uiState = DiskSwitchMenuUiState(
+            title = "网络",
+            items = listOf(
+                DiskSwitchMenuItemUiState(
+                    id = "network:smb://192.168.0.10",
+                    title = "NAS"
+                )
             )
         ),
         onSelect = { _ -> },

@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.share.Share
@@ -32,7 +33,6 @@ import app.filemanager.utils.scrollToItemAfterFrame
 import com.eygraber.uri.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import androidx.compose.ui.tooling.preview.Preview
 import org.koin.compose.koinInject
 
 
@@ -194,6 +194,17 @@ private fun buildPath(base: String, segments: List<String>, separator: String): 
     return normalizedBase + segments.joinToString(separator)
 }
 
+@Immutable
+private data class PathSwitchDropdownItem(
+    val name: String,
+    val path: String,
+)
+
+@Immutable
+private data class PathSwitchDropdownUiState(
+    val items: List<PathSwitchDropdownItem>,
+)
+
 /**
  * 路径切换组件，用于显示路径的切换按钮
  *
@@ -244,7 +255,18 @@ fun PathSwitch(
         { Icon(bookmark.icon(), null) }
     }
 
-    RenderPathSwitch(displayName, fileInfos, selected, onClick, onSelected, leadingIcon)
+    val dropdownUiState = remember(fileInfos) {
+        PathSwitchDropdownUiState(
+            items = fileInfos.map { item ->
+                PathSwitchDropdownItem(
+                    name = item.name,
+                    path = item.path,
+                )
+            }
+        )
+    }
+
+    RenderPathSwitch(displayName, dropdownUiState, selected, onClick, onSelected, leadingIcon)
 }
 
 /**
@@ -260,7 +282,7 @@ fun PathSwitch(
 @Composable
 private fun RenderPathSwitch(
     name: String,
-    fileInfos: List<FileSimpleInfo>,
+    dropdownUiState: PathSwitchDropdownUiState,
     selected: Boolean,
     onClick: () -> Unit,
     onSelected: (String) -> Unit,
@@ -278,7 +300,7 @@ private fun RenderPathSwitch(
             border = null,
             shape = RoundedCornerShape(25.dp),
             leadingIcon = leadingIcon,
-            trailingIcon = if (fileInfos.size > 1) {
+            trailingIcon = if (dropdownUiState.items.size > 1) {
                 {
                     Icon(
                         if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
@@ -296,7 +318,7 @@ private fun RenderPathSwitch(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            for (fileInfo in fileInfos) {
+            for (fileInfo in dropdownUiState.items) {
                 DropdownMenuItem(
                     text = { Text(fileInfo.name) },
                     onClick = {
@@ -313,28 +335,16 @@ private fun RenderPathSwitch(
 private fun RenderPathSwitchPreview() {
     RenderPathSwitch(
         name = "Documents",
-        fileInfos = listOf(
-            FileSimpleInfo(
-                name = "Work",
-                description = "",
-                isDirectory = true,
-                isHidden = false,
-                path = "/Documents/Work",
-                mineType = "",
-                size = 0,
-                createdDate = 0,
-                updatedDate = 0
-            ),
-            FileSimpleInfo(
-                name = "Personal",
-                description = "",
-                isDirectory = true,
-                isHidden = false,
-                path = "/Documents/Personal",
-                mineType = "",
-                size = 0,
-                createdDate = 0,
-                updatedDate = 0
+        dropdownUiState = PathSwitchDropdownUiState(
+            items = listOf(
+                PathSwitchDropdownItem(
+                    name = "Work",
+                    path = "/Documents/Work",
+                ),
+                PathSwitchDropdownItem(
+                    name = "Personal",
+                    path = "/Documents/Personal",
+                )
             )
         ),
         selected = false,

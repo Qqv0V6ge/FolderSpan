@@ -17,11 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import app.filemanager.extensions.randomString
-import app.filemanager.service.http.server.HttpShareFileServer
-import app.filemanager.service.http.server.SocketClientIPEnum
-import app.filemanager.service.http.server.getAllIPAddresses
-import app.filemanager.service.http.server.notifyServerStartFailure
-import app.filemanager.service.http.server.toServerStartFailureMessage
+import app.filemanager.service.http.server.*
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.theme.Typography
 import app.filemanager.utils.LogKit
@@ -32,6 +28,7 @@ import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import qrcode.QRCode
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FileShareLinkCard(
@@ -48,10 +45,10 @@ fun FileShareLinkCard(
     var showSettings by remember { mutableStateOf(false) }
     var autoApprove by remember { mutableStateOf(false) }
     val password by fileShareState.connectPassword.collectAsState()
-    val passwordAccessEnabled by derivedStateOf { password.isNotEmpty() }
+    val passwordAccessEnabled = password.isNotEmpty()
     val autoAuthorizeSameDevice by fileShareState.autoAuthorizeSameDevice.collectAsState()
 
-    val url by derivedStateOf {
+    val url = remember(address, password, passwordAccessEnabled) {
         "http://${address}:${SettingsUtils.easyFileShare.getPort()}/${if (passwordAccessEnabled) "?pwd=${password}" else ""}"
     }
 
