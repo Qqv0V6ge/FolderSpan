@@ -18,6 +18,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
+import app.filemanager.utils.LogKit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -634,10 +635,39 @@ class TaskState {
                     return@launch
                 }
                 task.work()
+            } catch (error: Exception) {
+                handleTaskExecutionFailure(taskKey, latestTask, error)
             } finally {
                 finalizeTask(taskKey)
             }
         }
+    }
+
+    private fun handleTaskExecutionFailure(
+        taskKey: Long,
+        latestTask: Task?,
+        error: Exception,
+    ) {
+        LogKit.e("任务执行异常: taskKey=$taskKey", error)
+        val task = getTask(taskKey) ?: latestTask ?: return
+        val preferredPath = task.values["path"]?.takeIf { item -> item.isNotBlank() }
+        val fallback = when {
+            error is CancellationException -> "任务已取消"
+            else -> when (task.taskType) {
+                TaskType.Copy -> "复制失败"
+                TaskType.Move -> "移动失败"
+                TaskType.Delete -> "删除失败"
+            }
+        }
+        val message = resolveTaskFailureMessage(
+            task = task,
+            preferredPath = preferredPath,
+            error = error,
+            fallback = fallback,
+        )
+        putResult(task, preferredPath ?: "", message)
+        updateStatus(task, StatusEnum.FAILURE)
+        clearSignals(taskKey)
     }
 
     private fun dispatchNextLocked() {

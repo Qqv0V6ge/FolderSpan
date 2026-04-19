@@ -1294,6 +1294,14 @@ class FileState : KoinComponent {
             taskState.updateStatus(task, StatusEnum.FAILURE)
             taskState.clearSignals(task.key)
             Result.failure(cancel)
+        } catch (error: Exception) {
+            LogKit.e(
+                "复制执行异常: task=${task.key}, " +
+                    "src=${srcFileSimpleInfo.protocol}:${srcFileSimpleInfo.protocolId}:${srcFileSimpleInfo.path}, " +
+                    "dest=${destFileSimpleInfo.protocol}:${destFileSimpleInfo.protocolId}:${destFileSimpleInfo.path}",
+                error,
+            )
+            Result.failure(error)
         }
     }
 
@@ -1443,6 +1451,14 @@ class FileState : KoinComponent {
             taskState.updateStatus(task, StatusEnum.FAILURE)
             taskState.clearSignals(task.key)
             Result.failure(cancel)
+        } catch (error: Exception) {
+            LogKit.e(
+                "跨端复制执行异常: task=${task.key}, " +
+                    "src=${src.protocol}:${src.protocolId}:${src.path}, " +
+                    "dest=${dest.protocol}:${dest.protocolId}:${dest.path}",
+                error,
+            )
+            Result.failure(error)
         }
     }
 

@@ -1,0 +1,54 @@
+package app.filemanager.ui.state.main
+
+import app.filemanager.data.StatusEnum
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+
+class TaskStateExecutionFailureTest {
+    @Test
+    fun uncaughtTaskExceptionMarksTaskFailedAndReleasesQueue() = runBlocking {
+        withTimeout(5_000L) {
+            val taskState = TaskState()
+            val events = Channel<String>(Channel.UNLIMITED)
+
+            val failedTask = Task(
+                taskType = TaskType.Copy,
+                key = 301L,
+                status = StatusEnum.LOADING,
+                values = mapOf("path" to "/target"),
+            )
+            val nextTask = Task(
+                taskType = TaskType.Copy,
+                key = 302L,
+                status = StatusEnum.LOADING,
+            )
+
+            taskState.addOrUpdate(failedTask)
+            taskState.registerTaskHandler(failedTask) {
+                throw DeviceEndpointUnavailableException("目标设备已断开连接")
+            }
+
+            taskState.addOrUpdate(nextTask)
+            taskState.registerTaskHandler(nextTask) {
+                events.send("next:start")
+                events.send("next:done")
+            }
+
+            while (taskState.getTask(failedTask.key)?.status != StatusEnum.FAILURE) {
+                delay(10)
+            }
+
+            val latestFailedTask = assertNotNull(taskState.getTask(failedTask.key))
+            assertEquals(StatusEnum.FAILURE, latestFailedTask.status)
+            assertEquals("目标设备已断开连接", taskState.getMeaningfulResult(latestFailedTask, "/target"))
+
+            assertEquals("next:start", events.receive())
+            assertEquals("next:done", events.receive())
+        }
+    }
+}
