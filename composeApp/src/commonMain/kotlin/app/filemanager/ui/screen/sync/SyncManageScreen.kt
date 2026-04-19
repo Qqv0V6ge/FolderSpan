@@ -57,6 +57,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +72,7 @@ import app.filemanager.ui.components.filter.FilterSheetFrame
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.ui.components.model.StringMapUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.SyncEndpointType
@@ -84,6 +87,11 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
+private val SyncTaskIdSetSaver = listSaver<Set<Long>, Long>(
+    save = { ids -> ids.toList() },
+    restore = { values -> values.toSet() }
+)
+
 object SyncManageScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -96,21 +104,23 @@ object SyncManageScreen : Screen {
         val scope = rememberCoroutineScope()
         val filterSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-        var selectionMode by remember { mutableStateOf(false) }
-        var selectedTaskIds by remember { mutableStateOf(setOf<Long>()) }
+        var selectionMode by rememberSaveable { mutableStateOf(false) }
+        var selectedTaskIds by rememberSaveable(stateSaver = SyncTaskIdSetSaver) {
+            mutableStateOf(emptySet())
+        }
 
-        var filterDialogOpen by remember { mutableStateOf(false) }
-        var filterQuery by remember { mutableStateOf("") }
-        var filterQueryDraft by remember { mutableStateOf("") }
-        var filterByName by remember { mutableStateOf(true) }
-        var filterByPath by remember { mutableStateOf(true) }
-        var enabledFilter by remember { mutableStateOf(SyncEnabledFilter.All) }
-        var statusFilter by remember { mutableStateOf(SyncStatusFilter.All) }
-        var scheduleFilter by remember { mutableStateOf(SyncScheduleFilter.All) }
-        var sourceTypeFilter by remember { mutableStateOf(SyncEndpointFilter.All) }
-        var targetTypeFilter by remember { mutableStateOf(SyncEndpointFilter.All) }
-        var sortOption by remember { mutableStateOf(SyncSortOption.UpdatedAt) }
-        var sortDirection by remember { mutableStateOf(SyncSortDirection.Desc) }
+        var filterDialogOpen by rememberSaveable { mutableStateOf(false) }
+        var filterQuery by rememberSaveable { mutableStateOf("") }
+        var filterQueryDraft by rememberSaveable { mutableStateOf("") }
+        var filterByName by rememberSaveable { mutableStateOf(true) }
+        var filterByPath by rememberSaveable { mutableStateOf(true) }
+        var enabledFilter by rememberSaveable { mutableStateOf(SyncEnabledFilter.All) }
+        var statusFilter by rememberSaveable { mutableStateOf(SyncStatusFilter.All) }
+        var scheduleFilter by rememberSaveable { mutableStateOf(SyncScheduleFilter.All) }
+        var sourceTypeFilter by rememberSaveable { mutableStateOf(SyncEndpointFilter.All) }
+        var targetTypeFilter by rememberSaveable { mutableStateOf(SyncEndpointFilter.All) }
+        var sortOption by rememberSaveable { mutableStateOf(SyncSortOption.UpdatedAt) }
+        var sortDirection by rememberSaveable { mutableStateOf(SyncSortDirection.Desc) }
 
         val tasks = syncState.tasks.toList()
         val connectedDeviceNameById = deviceState.devices.associate { item -> item.id to item.name }
@@ -387,7 +397,7 @@ object SyncManageScreen : Screen {
                 items(displayTasks, key = { item -> item.id }) { task ->
                     SyncTaskCard(
                         task = task,
-                        deviceNameById = deviceNameById,
+                        deviceNameByIdUiState = StringMapUiState(deviceNameById),
                         selectionMode = selectionMode,
                         isSelected = task.id in selectedTaskIds,
                         onSelectionToggle = {
@@ -499,7 +509,7 @@ object SyncManageScreen : Screen {
 @Composable
 private fun SyncTaskCard(
     task: SyncTask,
-    deviceNameById: Map<String, String>,
+    deviceNameByIdUiState: StringMapUiState,
     selectionMode: Boolean,
     isSelected: Boolean,
     onSelectionToggle: () -> Unit,
@@ -517,8 +527,8 @@ private fun SyncTaskCard(
         SyncScheduleType.Manual -> null
         SyncScheduleType.Interval -> "每 ${task.intervalMinutes} 分钟"
     }
-    val sourceLabel = endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameById)
-    val targetLabel = endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameById)
+    val sourceLabel = endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameByIdUiState.items)
+    val targetLabel = endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameByIdUiState.items)
     var menuExpanded by remember(task.id) { mutableStateOf(false) }
 
     val statusTint = when (task.lastStatus) {

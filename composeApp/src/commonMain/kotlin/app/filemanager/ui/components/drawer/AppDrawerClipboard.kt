@@ -39,6 +39,9 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Local
 import app.filemanager.extensions.replaceLast
+import app.filemanager.ui.components.model.ClipboardPathDialogUiState
+import app.filemanager.ui.components.model.ClipboardPathCandidateUiState
+import app.filemanager.ui.components.model.buildClipboardPathDialogUiState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.HomeState
 import app.filemanager.utils.FileUtils
@@ -58,7 +61,8 @@ internal class ClipboardOpenState(
 ) {
     var showDialog by mutableStateOf(false)
         private set
-    var candidates by mutableStateOf<List<ClipboardPathCandidate>>(emptyList())
+    private var candidates by mutableStateOf<List<ClipboardPathCandidate>>(emptyList())
+    var dialogUiState by mutableStateOf(ClipboardPathDialogUiState(emptyList()))
         private set
 
     fun openFromClipboard() {
@@ -88,6 +92,7 @@ internal class ClipboardOpenState(
                         openPathWithCheckedFiles(highlightFiles, openPath)
                     } else {
                         candidates = resolvedCandidates
+                        dialogUiState = buildClipboardPathDialogUiState(resolvedCandidates)
                         showDialog = true
                     }
                 }
@@ -95,15 +100,19 @@ internal class ClipboardOpenState(
         }
     }
 
-    fun selectCandidate(candidate: ClipboardPathCandidate) {
-        showDialog = false
-        candidates = emptyList()
+    fun selectCandidate(index: Int) {
+        val candidate = candidates.getOrNull(index) ?: run {
+            dismissDialog()
+            return
+        }
+        dismissDialog()
         openPathWithCheckedFiles(listOf(candidate.fileInfo), candidate.openPath)
     }
 
     fun dismissDialog() {
         showDialog = false
         candidates = emptyList()
+        dialogUiState = ClipboardPathDialogUiState(emptyList())
     }
 
     private fun openPathWithCheckedFiles(files: Collection<FileSimpleInfo>, openPath: String) {
@@ -150,9 +159,9 @@ internal class ClipboardOpenState(
 @Composable
 internal fun rememberClipboardOpenState(
     fileState: FileState,
-    homeState: HomeState,
-    scope: CoroutineScope = rememberCoroutineScope()
+    homeState: HomeState
 ): ClipboardOpenState {
+    val scope = rememberCoroutineScope()
     return remember(fileState, homeState, scope) {
         ClipboardOpenState(fileState, homeState, scope)
     }
@@ -160,14 +169,14 @@ internal fun rememberClipboardOpenState(
 
 @Composable
 internal fun ClipboardPathDialog(
-    candidates: List<ClipboardPathCandidate>,
-    onSelect: (ClipboardPathCandidate) -> Unit,
+    uiState: ClipboardPathDialogUiState,
+    onSelect: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
     val listState = rememberLazyListState()
 
-    LaunchedEffect(candidates) {
-        if (candidates.isNotEmpty()) {
+    LaunchedEffect(uiState) {
+        if (uiState.candidates.isNotEmpty()) {
             listState.scrollToItem(0)
         }
     }
@@ -184,8 +193,8 @@ internal fun ClipboardPathDialog(
                 contentPadding = PaddingValues(8.dp),
             ) {
                 itemsIndexed(
-                    items = candidates,
-                    key = { _, candidate -> candidate.displayPath }
+                    items = uiState.candidates,
+                    key = { _, candidate -> candidate.index }
                 ) { index, candidate ->
                     ListItem(
                         headlineContent = {
@@ -212,9 +221,9 @@ internal fun ClipboardPathDialog(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelect(candidate) }
+                            .clickable { onSelect(candidate.index) }
                     )
-                    if (index != candidates.lastIndex) {
+                    if (index != uiState.candidates.lastIndex) {
                         HorizontalDivider(modifier = Modifier.padding(start = 56.dp))
                     }
                 }
@@ -233,33 +242,15 @@ internal fun ClipboardPathDialog(
 @Composable
 private fun ClipboardPathDialogPreview() {
     ClipboardPathDialog(
-        candidates = listOf(
-            ClipboardPathCandidate(
-                displayPath = "/Documents/Work",
-                openPath = "/Documents/Work",
-                fileInfo = FileSimpleInfo(
-                    name = "Work",
-                    isDirectory = true,
-                    isHidden = false,
-                    path = "/Documents/Work",
-                    mineType = "",
-                    size = 0,
-                    createdDate = 0,
-                    updatedDate = 0
-                )
-            ),
-            ClipboardPathCandidate(
-                displayPath = "/Downloads",
-                openPath = "/Downloads",
-                fileInfo = FileSimpleInfo(
-                    name = "Downloads",
-                    isDirectory = true,
-                    isHidden = false,
-                    path = "/Downloads",
-                    mineType = "",
-                    size = 0,
-                    createdDate = 0,
-                    updatedDate = 0
+        uiState = ClipboardPathDialogUiState(
+            candidates = listOf(
+                ClipboardPathCandidateUiState(
+                    index = 0,
+                    displayPath = "/Documents/Work"
+                ),
+                ClipboardPathCandidateUiState(
+                    index = 1,
+                    displayPath = "/Downloads"
                 )
             )
         ),

@@ -10,16 +10,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.window.PopupProperties
+import app.filemanager.ui.components.model.StringListUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditableExposedDropdownMenu(
-    options: List<String>,
+    optionsUiState: StringListUiState,
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     readOnly: Boolean = false,
     optionEnabled: (String) -> Boolean = { true },
@@ -73,14 +74,14 @@ fun EditableExposedDropdownMenu(
             colors = colors,
         )
 
-        if (options.isNotEmpty()) {
+        if (optionsUiState.items.isNotEmpty()) {
             DropdownMenu(
                 modifier = Modifier.exposedDropdownSize(true),
                 properties = PopupProperties(focusable = false),
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
             ) {
-                options.forEach { selectionOption ->
+                optionsUiState.items.forEach { selectionOption ->
                     val isOptionEnabled = optionEnabled(selectionOption)
                     DropdownMenuItem(
                         text = { optionContent(selectionOption) },
@@ -100,10 +101,10 @@ fun EditableExposedDropdownMenu(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditableExposedOutlinedDropdownMenu(
-    options: List<String>,
+    optionsUiState: StringListUiState,
     value: String,
     onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     readOnly: Boolean = false,
     textStyle: TextStyle = LocalTextStyle.current,
@@ -155,14 +156,14 @@ fun EditableExposedOutlinedDropdownMenu(
             colors = colors,
         )
 
-        if (options.isNotEmpty()) {
+        if (optionsUiState.items.isNotEmpty()) {
             DropdownMenu(
                 modifier = Modifier.exposedDropdownSize(true),
                 properties = PopupProperties(focusable = false),
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
             ) {
-                options.forEach { selectionOption ->
+                optionsUiState.items.forEach { selectionOption ->
                     DropdownMenuItem(
                         text = { Text(selectionOption) },
                         onClick = {
@@ -182,7 +183,7 @@ fun EditableExposedOutlinedDropdownMenu(
 private fun EditableExposedDropdownMenuPreview() {
     var value by remember { mutableStateOf("选项 1") }
     EditableExposedDropdownMenu(
-        options = listOf("选项 1", "选项 2", "选项 3"),
+        optionsUiState = StringListUiState(listOf("选项 1", "选项 2", "选项 3")),
         value = value,
         onValueChange = { item ->  value = item },
         label = { Text("选择") }
@@ -194,7 +195,7 @@ private fun EditableExposedDropdownMenuPreview() {
 private fun EditableExposedOutlinedDropdownMenuPreview() {
     var value by remember { mutableStateOf("选项 1") }
     EditableExposedOutlinedDropdownMenu(
-        options = listOf("选项 1", "选项 2", "选项 3"),
+        optionsUiState = StringListUiState(listOf("选项 1", "选项 2", "选项 3")),
         value = value,
         onValueChange = { item ->  value = item },
         label = { Text("选择") }

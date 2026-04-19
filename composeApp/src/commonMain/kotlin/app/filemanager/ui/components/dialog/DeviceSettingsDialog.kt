@@ -22,6 +22,10 @@ import app.filemanager.data.main.device.DeviceConnectType.APPROVED
 import app.filemanager.data.main.device.DeviceConnectType.AUTO_CONNECT
 import app.filemanager.data.main.device.DeviceConnectType.PERMANENTLY_BANNED
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
+import app.filemanager.ui.components.model.DeviceConnectOptionsUiState
+import app.filemanager.ui.components.model.StringListUiState
+import app.filemanager.ui.components.model.buildDeviceConnectOptionsUiState
+import app.filemanager.ui.components.model.buildDeviceRoleOptionsUiState
 import app.filemanager.ui.state.device.DeviceRoleState
 import org.koin.compose.koinInject
 
@@ -30,11 +34,13 @@ private val combinedServerConnectTypeNameMap = mapOf(
     PERMANENTLY_BANNED to "始终拒绝",
     APPROVED to "等待授权",
 )
+private val combinedServerConnectOptions = buildDeviceConnectOptionsUiState(combinedServerConnectTypeNameMap)
 
 private val combinedClientConnectTypeNameMap = mapOf(
     AUTO_CONNECT to "自动连接",
     APPROVED to "询问后连接",
 )
+private val combinedClientConnectOptions = buildDeviceConnectOptionsUiState(combinedClientConnectTypeNameMap)
 
 data class CombinedDeviceEditResult(
     val deviceName: String,
@@ -65,17 +71,20 @@ private fun resolveCombinedConnectionLabel(device: DeviceJoinDeviceRole): String
 @Composable
 fun EditDeviceDialog(
     device: DeviceJoinDeviceRole,
-    connectionMap: Map<DeviceConnectType, String>,
+    connectionOptions: DeviceConnectOptionsUiState,
     onDismissRequest: () -> Unit,
     onSaveChange: (updatedDevice: DeviceJoinDeviceRole) -> Unit
 ) {
     val roleState = koinInject<DeviceRoleState>()
+    val roleOptions = remember(roleState.roles) {
+        buildDeviceRoleOptionsUiState(roleState.roles)
+    }
     val deviceKey = device.id
 
     var deviceName by rememberSaveable(deviceKey) { mutableStateOf(device.name) }
     var deviceConnectType by rememberSaveable(deviceKey) {
         mutableStateOf(
-            connectionMap[device.connectionType] ?: connectionMap.values.last()
+            connectionOptions.labelFor(device.connectionType) ?: connectionOptions.labels.last()
         )
     }
     var deviceRole by rememberSaveable(deviceKey) { mutableStateOf(device.roleName) }
@@ -86,16 +95,15 @@ fun EditDeviceDialog(
             TextButton(
                 enabled = deviceName.isNotEmpty() && deviceConnectType.isNotEmpty(),
                 onClick = {
-                    val correspondingKey =
-                        connectionMap.entries.find { entry -> entry.value == deviceConnectType }?.key
-                            ?: return@TextButton
+                    val correspondingKey = connectionOptions.typeFor(deviceConnectType)
+                        ?: return@TextButton
 
                     onSaveChange(
                         device.copy(
                             name = deviceName,
                             connectionType = correspondingKey,
                             roleId = if (device.category == DeviceCategory.SERVER) {
-                                roleState.roles.firstOrNull { role -> role.name == deviceRole }?.id ?: -1L
+                                roleOptions.idForName(deviceRole) ?: -1L
                             } else {
                                 -1L
                             },
@@ -124,7 +132,7 @@ fun EditDeviceDialog(
                 )
 
                 EditableExposedDropdownMenu(
-                    options = connectionMap.values.toList(),
+                    optionsUiState = StringListUiState(connectionOptions.labels),
                     value = deviceConnectType,
                     isError = deviceConnectType.isEmpty(),
                     onValueChange = { value -> deviceConnectType = value },
@@ -134,7 +142,7 @@ fun EditDeviceDialog(
 
                 if (device.category == DeviceCategory.SERVER) {
                     EditableExposedDropdownMenu(
-                        options = roleState.roles.map { role -> role.name },
+                        optionsUiState = StringListUiState(roleOptions.names),
                         value = deviceRole,
                         onValueChange = { value -> deviceRole = value },
                         label = { Text("角色") },
@@ -155,7 +163,10 @@ fun EditCombinedDeviceDialog(
     onSaveChange: (CombinedDeviceEditResult) -> Unit
 ) {
     val roleState = koinInject<DeviceRoleState>()
-    val roleNames = roleState.roles.map { role -> role.name }
+    val roleOptions = remember(roleState.roles) {
+        buildDeviceRoleOptionsUiState(roleState.roles)
+    }
+    val roleNames = roleOptions.names
     val defaultServerConnectType = combinedServerConnectTypeNameMap[APPROVED].orEmpty()
     val defaultClientConnectType = combinedClientConnectTypeNameMap[APPROVED].orEmpty()
     val combinedDeviceKey = serverDevice?.id ?: clientDevice?.id ?: deviceName
@@ -193,9 +204,8 @@ fun EditCombinedDeviceDialog(
                     val resolvedClientConnectionType = combinedClientConnectTypeNameMap.entries
                         .firstOrNull { entry -> entry.value == clientConnectType }
                         ?.key ?: clientDevice?.connectionType ?: APPROVED
-                    val resolvedRoleId = roleState.roles
-                        .firstOrNull { role -> role.name == deviceRole }
-                        ?.id ?: serverDevice?.roleId?.takeIf { roleId -> roleId != -1L }
+                    val resolvedRoleId = roleOptions.idForName(deviceRole)
+                        ?: serverDevice?.roleId?.takeIf { roleId -> roleId != -1L }
 
                     onSaveChange(
                         CombinedDeviceEditResult(
@@ -228,7 +238,7 @@ fun EditCombinedDeviceDialog(
                 )
 
                 EditableExposedDropdownMenu(
-                    options = combinedServerConnectTypeNameMap.values.toList(),
+                    optionsUiState = StringListUiState(combinedServerConnectOptions.labels),
                     value = serverConnectType,
                     isError = serverConnectType.isEmpty(),
                     onValueChange = { value -> serverConnectType = value },
@@ -237,7 +247,7 @@ fun EditCombinedDeviceDialog(
                 )
 
                 EditableExposedDropdownMenu(
-                    options = roleNames,
+                    optionsUiState = StringListUiState(roleNames),
                     value = deviceRole,
                     isError = roleNames.isNotEmpty() && deviceRole.isEmpty(),
                     onValueChange = { value -> deviceRole = value },
@@ -246,7 +256,7 @@ fun EditCombinedDeviceDialog(
                 )
 
                 EditableExposedDropdownMenu(
-                    options = combinedClientConnectTypeNameMap.values.toList(),
+                    optionsUiState = StringListUiState(combinedClientConnectOptions.labels),
                     value = clientConnectType,
                     isError = clientConnectType.isEmpty(),
                     onValueChange = { value -> clientConnectType = value },

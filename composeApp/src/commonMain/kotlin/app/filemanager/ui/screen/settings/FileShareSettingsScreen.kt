@@ -22,6 +22,7 @@ import app.filemanager.data.main.Local
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.CryptoKeyDialog
 import app.filemanager.ui.components.dialog.DeviceRoleSelectionDialog
+import app.filemanager.ui.components.model.buildDeviceRoleOptionsUiState
 import app.filemanager.ui.components.dialog.TextFieldDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.components.dialog.PathSelectorDialog
@@ -381,12 +382,15 @@ class FileShareSettingsScreen : Screen {
 
         if (showAutoAuthorizeRoleDialog) {
             val initialRoleId = roleState.roles.firstOrNull { item -> item.id == fileShareAutoAuthorizeRoleId }?.id
+            val roleOptions = remember(roleState.roles) {
+                buildDeviceRoleOptionsUiState(roleState.roles)
+            }
             var selectedRoleId by remember(fileShareAutoAuthorizeRoleId, roleState.roles.size) {
                 mutableStateOf(initialRoleId)
             }
             DeviceRoleSelectionDialog(
                 prompt = "请选择自动授权设备连接时使用的角色：",
-                roles = roleState.roles,
+                roleOptions = roleOptions,
                 selectedRoleId = selectedRoleId,
                 onRoleSelect = { roleId -> selectedRoleId = roleId },
                 onConfirm = {

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.timestampToYMDHM
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.model.StringMapUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.SyncEndpointType
@@ -138,7 +139,7 @@ class SyncRunDetailScreen(
                     }
                 } else {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        SyncTaskSummaryCard(task, deviceNameById)
+                        SyncTaskSummaryCard(task, StringMapUiState(deviceNameById))
                     }
 
                     if (records.isEmpty()) {
@@ -177,7 +178,7 @@ class SyncRunDetailScreen(
 }
 
 @Composable
-private fun SyncTaskSummaryCard(task: SyncTask, deviceNameById: Map<String, String>) {
+private fun SyncTaskSummaryCard(task: SyncTask, deviceNameByIdUiState: StringMapUiState) {
     val scheduleText = when (task.scheduleType) {
         SyncScheduleType.Manual -> "手动"
         SyncScheduleType.Interval -> "每 ${task.intervalMinutes} 分钟"
@@ -198,12 +199,12 @@ private fun SyncTaskSummaryCard(task: SyncTask, deviceNameById: Map<String, Stri
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
-                text = "来源：${endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameById)}",
+                text = "来源：${endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameByIdUiState.items)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = "目标：${endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameById)}",
+                text = "目标：${endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameByIdUiState.items)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

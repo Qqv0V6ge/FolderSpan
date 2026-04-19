@@ -13,6 +13,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -47,6 +49,11 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
+private val NetworkEntryIdSetSaver = listSaver<Set<Long>, Long>(
+    save = { ids -> ids.toList() },
+    restore = { values -> values.toSet() }
+)
+
 class NetworkManageScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
     @Composable
@@ -60,14 +67,16 @@ class NetworkManageScreen : Screen {
         val settings = remember { createSettings() }
         val filterSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-        var selectionMode by remember { mutableStateOf(false) }
-        var selectedEntryIds by remember { mutableStateOf(setOf<Long>()) }
-        var filterDialogOpen by remember { mutableStateOf(false) }
-        var filterQuery by remember { mutableStateOf("") }
-        var filterQueryDraft by remember { mutableStateOf("") }
-        var filterByName by remember { mutableStateOf(true) }
-        var filterByHost by remember { mutableStateOf(true) }
-        var protocolFilter by remember {
+        var selectionMode by rememberSaveable { mutableStateOf(false) }
+        var selectedEntryIds by rememberSaveable(stateSaver = NetworkEntryIdSetSaver) {
+            mutableStateOf(emptySet())
+        }
+        var filterDialogOpen by rememberSaveable { mutableStateOf(false) }
+        var filterQuery by rememberSaveable { mutableStateOf("") }
+        var filterQueryDraft by rememberSaveable { mutableStateOf("") }
+        var filterByName by rememberSaveable { mutableStateOf(true) }
+        var filterByHost by rememberSaveable { mutableStateOf(true) }
+        var protocolFilter by rememberSaveable {
             val stored = settings.getString(
                 SettingsUtils.KEY_NETWORK_FILTER_PROTOCOL,
                 NetworkProtocolFilter.All.name
@@ -77,14 +86,14 @@ class NetworkManageScreen : Screen {
                     .getOrDefault(NetworkProtocolFilter.All)
             )
         }
-        var sortMenuExpanded by remember { mutableStateOf(false) }
-        var sortOption by remember { mutableStateOf(NetworkSortOption.Name) }
-        var sortAscending by remember { mutableStateOf(true) }
+        var sortMenuExpanded by rememberSaveable { mutableStateOf(false) }
+        var sortOption by rememberSaveable { mutableStateOf(NetworkSortOption.Name) }
+        var sortAscending by rememberSaveable { mutableStateOf(true) }
         var pendingConnect by remember { mutableStateOf<NetworkEntry?>(null) }
         var pendingDelete by remember { mutableStateOf<NetworkEntry?>(null) }
-        var pendingBatchConnect by remember { mutableStateOf(false) }
-        var pendingBatchDelete by remember { mutableStateOf(false) }
-        var pendingBatchPin by remember { mutableStateOf(false) }
+        var pendingBatchConnect by rememberSaveable { mutableStateOf(false) }
+        var pendingBatchDelete by rememberSaveable { mutableStateOf(false) }
+        var pendingBatchPin by rememberSaveable { mutableStateOf(false) }
         val normalizedQuery = remember(filterQuery) { filterQuery.trim() }
         val activeFilterCount = remember(normalizedQuery, protocolFilter, filterByName, filterByHost) {
             (if (normalizedQuery.isNotBlank()) 1 else 0) +

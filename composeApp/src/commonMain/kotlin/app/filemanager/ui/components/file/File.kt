@@ -37,9 +37,8 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.HomeState
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import androidx.compose.ui.tooling.preview.Preview
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 private const val HIDDEN_FILE_ALPHA = 0.6f
@@ -461,11 +460,13 @@ fun FileCardMenu(
         expanded = expanded,
         onExpandedChange = onExpandedChange,
         onPaste = {
-            if (isPasteCopyFile) {
-                homeState.pasteCopyFile(file)
-            }
-            if (isPasteMoveFile) {
-                homeState.pasteMoveFile(file.path)
+            scope.launch {
+                if (isPasteCopyFile) {
+                    homeState.pasteCopyFile(file)
+                }
+                if (isPasteMoveFile) {
+                    homeState.pasteMoveFile(file.path)
+                }
             }
         },
         onCopy = {
@@ -590,17 +591,16 @@ fun FileMenu(
     showTrigger: Boolean = true,
     expanded: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
-    onPaste: suspend () -> Unit = {},
-    onCopy: suspend () -> Unit = {},
-    onMove: suspend () -> Unit = {},
-    onDelete: suspend () -> Unit = {},
-    onRename: suspend () -> Unit = {},
-    onSetting: suspend () -> Unit = {},
-    onFavorite: suspend () -> Unit = {},
-    onShare: suspend () -> Unit = {},
-    onInfo: suspend () -> Unit = {},
+    onPaste: () -> Unit = {},
+    onCopy: () -> Unit = {},
+    onMove: () -> Unit = {},
+    onDelete: () -> Unit = {},
+    onRename: () -> Unit = {},
+    onSetting: () -> Unit = {},
+    onFavorite: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onInfo: () -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
     var internalExpanded by remember { mutableStateOf(false) }
     val menuExpanded = expanded ?: internalExpanded
     val updateExpanded: (Boolean) -> Unit = { value ->
@@ -631,7 +631,7 @@ fun FileMenu(
                     text = { Text("粘贴") },
                     onClick = {
                         updateExpanded(false)
-                        scope.launch(Dispatchers.Default) { onPaste() }
+                        onPaste()
                     },
                     leadingIcon = {
                         Icon(Icons.Outlined.ContentPaste, null)
@@ -644,7 +644,7 @@ fun FileMenu(
                     text = { Text("复制") },
                     onClick = {
                         updateExpanded(false)
-                        scope.launch(Dispatchers.Default) { onCopy() }
+                        onCopy()
                     },
                     leadingIcon = {
                         Icon(Icons.Outlined.FileCopy, null)
@@ -656,7 +656,7 @@ fun FileMenu(
                     text = { Text("移动") },
                     onClick = {
                         updateExpanded(false)
-                        scope.launch(Dispatchers.Default) { onMove() }
+                        onMove()
                     },
                     leadingIcon = {
                         Icon(Icons.Outlined.ContentCut, null)
@@ -668,7 +668,7 @@ fun FileMenu(
                     text = { Text("删除") },
                     onClick = {
                         updateExpanded(false)
-                        scope.launch(Dispatchers.Default) { onDelete() }
+                        onDelete()
                     },
                     leadingIcon = {
                         Icon(Icons.Outlined.Delete, null)
@@ -684,7 +684,7 @@ fun FileMenu(
                     text = { Text("重命名") },
                     onClick = {
                         updateExpanded(false)
-                        scope.launch(Dispatchers.Default) { onRename() }
+                        onRename()
                     },
                     leadingIcon = {
                         Icon(Icons.Outlined.Edit, null)
@@ -696,7 +696,7 @@ fun FileMenu(
                     text = { Text("设置") },
                     onClick = {
                         updateExpanded(false)
-                        scope.launch(Dispatchers.Default) { onSetting() }
+                        onSetting()
                     },
                     leadingIcon = {
                         Icon(Icons.Outlined.Settings, null)
@@ -712,7 +712,7 @@ fun FileMenu(
                     text = { Text("收藏") },
                     onClick = {
                         updateExpanded(false)
-                        scope.launch(Dispatchers.Default) { onFavorite() }
+                        onFavorite()
                     },
                     leadingIcon = {
                         Icon(
@@ -730,7 +730,7 @@ fun FileMenu(
                     text = { Text("分享") },
                     onClick = {
                         updateExpanded(false)
-                        scope.launch(Dispatchers.Default) { onShare() }
+                        onShare()
                     },
                     leadingIcon = {
                         Icon(Icons.Outlined.Share, null)
@@ -746,7 +746,7 @@ fun FileMenu(
                     text = { Text("属性") },
                     onClick = {
                         updateExpanded(false)
-                        scope.launch(Dispatchers.Default) { onInfo() }
+                        onInfo()
                     },
                     leadingIcon = {
                         Icon(Icons.Outlined.Info, null)

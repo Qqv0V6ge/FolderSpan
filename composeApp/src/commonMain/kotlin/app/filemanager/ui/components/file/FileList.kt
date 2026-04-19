@@ -31,6 +31,8 @@ import app.filemanager.ui.components.buttons.buildFileFilterButtonGroupUiState
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.grid.toGridListErrorState
+import app.filemanager.ui.components.model.FileFilterTypeListUiState
+import app.filemanager.ui.components.model.FileSelectionUiState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.scrollToItemAfterFrame
@@ -130,14 +132,17 @@ private fun findMatchedRootPath(path: String, rootFileInfos: List<PathInfo>): Pa
 fun FileSelector(
     deskType: DiskBase = Local(),
     openPath: String,
-    defaultCheckedFiles: List<FileSimpleInfo> = listOf(),
+    initialSelectionUiState: FileSelectionUiState = FileSelectionUiState(),
     onFilesSelected: (List<FileSimpleInfo>) -> Unit = {},
-    fileFilterTypes: Array<FileFilterType> = emptyArray(),
-    selectionFilterTypes: Array<FileFilterType> = emptyArray(),
+    fileFilterTypesUiState: FileFilterTypeListUiState = FileFilterTypeListUiState(),
+    selectionFilterTypesUiState: FileFilterTypeListUiState = FileFilterTypeListUiState(),
     isSingleSelection: Boolean = false,
 ) {
     // 协程作用域
     val scope = rememberCoroutineScope()
+    val defaultCheckedFiles = initialSelectionUiState.files
+    val fileFilterTypes = fileFilterTypesUiState.items
+    val selectionFilterTypes = selectionFilterTypesUiState.items
 
     val fileFilterState = koinInject<FileFilterState>()
     val pathSeparator = remember(deskType.pathSeparator) {
@@ -157,7 +162,7 @@ fun FileSelector(
     // 异常信息
     var exception by remember { mutableStateOf<Throwable?>(null) }
     // 已选中的文件列表
-    val checkedFiles = remember {
+    val checkedFiles = remember(initialSelectionUiState) {
         mutableStateListOf<FileSimpleInfo>().apply {
             addAll(defaultCheckedFiles)
         }

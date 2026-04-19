@@ -19,11 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.device.DeviceRole
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Local
 import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.model.FileFilterTypeListUiState
+import app.filemanager.ui.components.model.FileSelectionUiState
+import app.filemanager.ui.components.model.DeviceRoleOptionsUiState
 import app.filemanager.utils.PathUtils
 
 @Composable
@@ -42,9 +44,11 @@ fun DeviceShareSavePathDialog(
             FileSelector(
                 deskType = Local(),
                 openPath = openPath,
-                defaultCheckedFiles = selectedFolder?.let { folder -> listOf(folder) } ?: emptyList(),
+                initialSelectionUiState = FileSelectionUiState(
+                    selectedFolder?.let { folder -> listOf(folder) } ?: emptyList()
+                ),
                 isSingleSelection = true,
-                fileFilterTypes = arrayOf(FileFilterType.Folder),
+                fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
                 onFilesSelected = { files ->
                     selectedFolder = files.lastOrNull()
                 }
@@ -74,7 +78,7 @@ fun DeviceShareSavePathDialog(
 fun DeviceRoleSelectionDialog(
     title: String = "选择设备角色",
     prompt: String,
-    roles: List<DeviceRole>,
+    roleOptions: DeviceRoleOptionsUiState,
     selectedRoleId: Long?,
     onRoleSelect: (Long) -> Unit,
     onConfirm: () -> Unit,
@@ -91,7 +95,7 @@ fun DeviceRoleSelectionDialog(
                 Text(prompt)
                 Spacer(modifier = Modifier.height(16.dp))
 
-                roles.forEach { role ->
+                roleOptions.roles.forEach { role ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -107,7 +111,7 @@ fun DeviceRoleSelectionDialog(
                     }
                 }
 
-                if (roles.isEmpty() && !emptyHint.isNullOrBlank()) {
+                if (roleOptions.roles.isEmpty() && !emptyHint.isNullOrBlank()) {
                     Text(emptyHint)
                 }
             }

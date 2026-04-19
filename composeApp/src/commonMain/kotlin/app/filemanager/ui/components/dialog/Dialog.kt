@@ -36,6 +36,7 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.*
 import app.filemanager.ui.components.file.FileIcon
+import app.filemanager.ui.components.model.FileListUiState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileOperationState
 import app.filemanager.ui.state.file.FileOperationType
@@ -328,7 +329,7 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
 
 @Composable
 fun BatchFileInfoDialog(
-    fileInfos: List<FileSimpleInfo>,
+    fileListUiState: FileListUiState,
     selectionPath: String,
     onCancel: () -> Unit,
 ) {
@@ -336,6 +337,7 @@ fun BatchFileInfoDialog(
     val rootPath by fileState.rootPath.collectAsState()
 
     val fileFilterState = koinInject<FileFilterState>()
+    val fileInfos = fileListUiState.files
 
     val dialogKey = remember(fileInfos) { fileInfos.joinToString(separator = "|") { item -> item.path } }
     val selectedFileCount = remember(fileInfos) { fileInfos.count { item -> !item.isDirectory } }
@@ -666,7 +668,7 @@ fun TextFieldDialog(
     label: String = "",
     initText: String = "",
     leadingIcon: @Composable (() -> Unit)? = null,
-    verifyFun: suspend (String) -> Pair<Boolean, String> = { _ -> Pair(false, "") },
+    verifyFun: (String) -> Pair<Boolean, String> = { _ -> Pair(false, "") },
     onCancel: (String) -> Unit
 ) {
     var textFieldValue by remember {
@@ -678,10 +680,8 @@ fun TextFieldDialog(
         )
     }
     val focusRequester = remember { FocusRequester() }
-    var verify by remember { mutableStateOf(Pair(false, "")) }
-
-    LaunchedEffect(textFieldValue.text) {
-        verify = verifyFun(textFieldValue.text)
+    val verify = remember(textFieldValue.text, verifyFun) {
+        verifyFun(textFieldValue.text)
     }
 
     AlertDialog(
@@ -751,7 +751,7 @@ fun TextFieldWithTypeDialog(
     initText: String = "",
     initType: FileType = FileType.FILE,
     leadingIcon: @Composable (() -> Unit)? = null,
-    verifyFun: suspend (String, FileType) -> Pair<Boolean, String> = { _, _ -> Pair(false, "") },
+    verifyFun: (String, FileType) -> Pair<Boolean, String> = { _, _ -> Pair(false, "") },
     onConfirm: (String, FileType) -> Unit,
     onCancel: () -> Unit
 ) {
@@ -765,10 +765,8 @@ fun TextFieldWithTypeDialog(
     }
     var selectedType by rememberSaveable(initType) { mutableStateOf(initType) }
     val focusRequester = remember { FocusRequester() }
-    var verify by remember { mutableStateOf(Pair(false, "")) }
-
-    LaunchedEffect(textFieldValue.text, selectedType) {
-        verify = verifyFun(textFieldValue.text, selectedType)
+    val verify = remember(textFieldValue.text, selectedType, verifyFun) {
+        verifyFun(textFieldValue.text, selectedType)
     }
 
     AlertDialog(

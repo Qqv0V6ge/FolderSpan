@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -43,10 +44,10 @@ class DevicePermissionScreen : Screen {
         val mainState = koinInject<MainState>()
         val scope = rememberCoroutineScope()
         var devicePermission by remember { mutableStateOf<DevicePermission?>(null) }
-        var openDialog by remember { mutableStateOf(false) }
-        var showSearchDialog by remember { mutableStateOf(false) }
-        var searchText by remember { mutableStateOf("") }
-        var searchDraft by remember { mutableStateOf("") }
+        var openDialog by rememberSaveable { mutableStateOf(false) }
+        var showSearchDialog by rememberSaveable { mutableStateOf(false) }
+        var searchText by rememberSaveable { mutableStateOf("") }
+        var searchDraft by rememberSaveable { mutableStateOf("") }
 
         val snackbarHostState = remember { SnackbarHostState() }
 

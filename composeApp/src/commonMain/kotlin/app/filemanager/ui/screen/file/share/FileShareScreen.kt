@@ -46,6 +46,8 @@ import app.filemanager.ui.components.dialog.FileShareQrCodeDialog
 import app.filemanager.ui.components.dialog.FileShareSelectFilesDialog
 import app.filemanager.ui.components.drawer.AppDrawerHeader
 import app.filemanager.ui.components.fileshare.FileShareLinkCard
+import app.filemanager.ui.components.model.FileSelectionUiState
+import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileShareLikeCategory.*
 import app.filemanager.ui.state.file.FileShareState
@@ -856,12 +858,13 @@ object FileShareScreen : Screen {
             if (showFileSelector) {
                 FileShareSelectFilesDialog(
                     openPath = PathUtils.getHomePath(),
-                    initialSelection = fileSelectorSelection,
+                    initialSelectionUiState = FileSelectionUiState(fileSelectorSelection.toList()),
                     onDismiss = {
                         showFileSelector = false
                         fileSelectorSelection.clear()
                     },
-                    onConfirm = { selected ->
+                    onConfirm = { selectionUiState ->
+                        val selected = selectionUiState.files
                         if (selected.isNotEmpty()) {
                             val existingPaths = fileShareState.files.map { item -> item.path }.toSet()
                             val newFiles = selected.filterNot { item -> item.path in existingPaths }
@@ -936,7 +939,7 @@ object FileShareScreen : Screen {
 
                 FileShareDeviceLogDialog(
                     device = selectedDeviceForLog!!,
-                    paths = paths,
+                    pathsUiState = StringListUiState(paths),
                     onDismiss = { showDeviceLogDialog = false }
                 )
             }

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.network.WebDavAuthType
 import app.filemanager.ui.components.fields.PasswordOutlinedTextField
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
+import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.ui.screen.network.NetworkEditSectionTitle
 
 internal data class WebDavHeaderEntry(
@@ -106,7 +107,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
     }
     item {
         EditableExposedDropdownMenu(
-            options = authOptions,
+            optionsUiState = StringListUiState(authOptions),
             value = authType.label(),
             onValueChange = { label -> onAuthTypeChange(webDavAuthTypeFromLabel(label)) },
             label = { Text("认证类型") },

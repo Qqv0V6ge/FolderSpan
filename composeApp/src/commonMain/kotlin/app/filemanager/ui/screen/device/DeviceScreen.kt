@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -91,6 +92,7 @@ import app.filemanager.ui.components.dialog.EditCombinedDeviceDialog
 import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.ui.components.model.buildDeviceConnectOptionsUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceSettingsState
@@ -118,6 +120,7 @@ private data class AccessStatusUi(
     val tint: Color,
 )
 
+@Immutable
 private data class DeviceDisplayItem(
     val id: String,
     val name: String,
@@ -473,7 +476,7 @@ class DeviceScreen : Screen {
             DeviceBatchConnectionDialog(
                 count = selectedDeviceIds.size,
                 eligibleCount = selectedAccessDevices.size,
-                connectionMap = serverConnectTypeNameMap,
+                connectionOptions = buildDeviceConnectOptionsUiState(serverConnectTypeNameMap),
                 onDismissRequest = { showBatchConnectionDialog = false },
                 onConfirm = { connectionType ->
                     scope.launch {
@@ -1190,7 +1193,7 @@ private fun buildDeviceDisplayItems(
             device = device,
             serverAccess = serverAccess,
             clientAccess = clientAccess,
-            outgoingConnections = outgoingConnections,
+            outgoingConnections = outgoingConnections.toList(),
             hasIncomingConnection = incomingConnected
         )
     }

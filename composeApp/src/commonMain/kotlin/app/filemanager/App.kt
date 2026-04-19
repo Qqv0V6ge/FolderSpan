@@ -53,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 private const val SYSTEM_SHARE_RESUME_REFRESH_RETRY_INTERVAL_MS = 500L
@@ -255,7 +256,7 @@ fun App(
     }
 
     LaunchedEffect(Unit) {
-        scope.launch(Dispatchers.Default) {
+        withContext(Dispatchers.Default) {
             deviceState.scanner(
                 getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
                 settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, PORT)

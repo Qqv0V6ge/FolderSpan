@@ -53,6 +53,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -81,6 +83,11 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
+private val WebRtcRoomIdSetSaver = listSaver<Set<Long>, Long>(
+    save = { ids -> ids.toList() },
+    restore = { values -> values.toSet() }
+)
+
 class WebRtcRoomManageScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -99,16 +106,18 @@ class WebRtcRoomManageScreen : Screen {
 
         var pendingConnectRoom by remember { mutableStateOf<WebRtcRoomProfile?>(null) }
         var pendingDeleteRoom by remember { mutableStateOf<WebRtcRoomProfile?>(null) }
-        var pendingBatchDelete by remember { mutableStateOf(false) }
-        var showFilterSheet by remember { mutableStateOf(false) }
-        var searchQuery by remember { mutableStateOf("") }
-        var searchDraft by remember { mutableStateOf("") }
-        var connectionFilter by remember { mutableStateOf(WebRtcRoomConnectionFilter.All) }
-        var connectionFilterDraft by remember { mutableStateOf(WebRtcRoomConnectionFilter.All) }
-        var pinFilter by remember { mutableStateOf(WebRtcRoomPinFilter.All) }
-        var pinFilterDraft by remember { mutableStateOf(WebRtcRoomPinFilter.All) }
-        var selectionMode by remember { mutableStateOf(false) }
-        var selectedRoomIds by remember { mutableStateOf(setOf<Long>()) }
+        var pendingBatchDelete by rememberSaveable { mutableStateOf(false) }
+        var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+        var searchQuery by rememberSaveable { mutableStateOf("") }
+        var searchDraft by rememberSaveable { mutableStateOf("") }
+        var connectionFilter by rememberSaveable { mutableStateOf(WebRtcRoomConnectionFilter.All) }
+        var connectionFilterDraft by rememberSaveable { mutableStateOf(WebRtcRoomConnectionFilter.All) }
+        var pinFilter by rememberSaveable { mutableStateOf(WebRtcRoomPinFilter.All) }
+        var pinFilterDraft by rememberSaveable { mutableStateOf(WebRtcRoomPinFilter.All) }
+        var selectionMode by rememberSaveable { mutableStateOf(false) }
+        var selectedRoomIds by rememberSaveable(stateSaver = WebRtcRoomIdSetSaver) {
+            mutableStateOf(emptySet())
+        }
 
         val keyword = searchQuery.trim()
         val activeFilterCount =

@@ -14,6 +14,9 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.DiskBase
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
 import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.model.FileFilterTypeListUiState
+import app.filemanager.ui.components.model.FileSelectionUiState
+import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.displayName
 import app.filemanager.utils.PathUtils
@@ -88,7 +91,7 @@ fun BookmarkEditorDialog(
                 }
 
                 EditableExposedDropdownMenu(
-                    options = types.map { item ->  typeLabels[item] ?: item.name },
+                    optionsUiState = StringListUiState(types.map { item ->  typeLabels[item] ?: item.name }),
                     value = typeLabels[selectedType] ?: selectedType.name,
                     onValueChange = { label ->
                         types.firstOrNull { item ->  typeLabels[item] == label }?.let { item ->  selectedType = item }
@@ -154,8 +157,10 @@ fun PathSelectorDialog(
             FileSelector(
                 deskType = deskType,
                 openPath = openPath,
-                defaultCheckedFiles = selected?.let { item ->  listOf(item) } ?: emptyList(),
-                fileFilterTypes = arrayOf(FileFilterType.Folder),
+                initialSelectionUiState = FileSelectionUiState(
+                    selected?.let { item -> listOf(item) } ?: emptyList()
+                ),
+                fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
                 onFilesSelected = { choices ->
                     selected = choices.lastOrNull()
                 }

@@ -15,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
+import app.filemanager.ui.components.model.DeviceConnectOptionsUiState
+import app.filemanager.ui.components.model.StringListUiState
+import app.filemanager.ui.components.model.buildDeviceRoleOptionsUiState
 import app.filemanager.ui.state.device.DeviceRoleState
 import org.koin.compose.koinInject
 
@@ -22,16 +25,14 @@ import org.koin.compose.koinInject
 fun DeviceBatchConnectionDialog(
     count: Int,
     eligibleCount: Int,
-    connectionMap: Map<DeviceConnectType, String>,
+    connectionOptions: DeviceConnectOptionsUiState,
     onDismissRequest: () -> Unit,
     onConfirm: (DeviceConnectType) -> Unit
 ) {
-    var selectedConnection by remember(connectionMap) {
-        mutableStateOf(connectionMap.values.firstOrNull().orEmpty())
+    var selectedConnection by remember(connectionOptions) {
+        mutableStateOf(connectionOptions.labels.firstOrNull().orEmpty())
     }
-    val selectedConnectionType = connectionMap.entries
-        .firstOrNull { entry -> entry.value == selectedConnection }
-        ?.key
+    val selectedConnectionType = connectionOptions.typeFor(selectedConnection)
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -47,7 +48,7 @@ fun DeviceBatchConnectionDialog(
                 )
 
                 EditableExposedDropdownMenu(
-                    options = connectionMap.values.toList(),
+                    optionsUiState = StringListUiState(connectionOptions.labels),
                     value = selectedConnection,
                     onValueChange = { value -> selectedConnection = value },
                     label = { Text("连接状态") },
@@ -83,13 +84,14 @@ fun DeviceBatchRoleDialog(
     onConfirm: (Long) -> Unit
 ) {
     val roleState = koinInject<DeviceRoleState>()
-    val roleNames = roleState.roles.map { role -> role.name }
+    val roleOptions = remember(roleState.roles) {
+        buildDeviceRoleOptionsUiState(roleState.roles)
+    }
+    val roleNames = roleOptions.names
     var selectedRoleName by remember(roleNames) {
         mutableStateOf(roleNames.firstOrNull().orEmpty())
     }
-    val selectedRoleId = roleState.roles
-        .firstOrNull { role -> role.name == selectedRoleName }
-        ?.id
+    val selectedRoleId = roleOptions.idForName(selectedRoleName)
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -105,7 +107,7 @@ fun DeviceBatchRoleDialog(
                 )
 
                 EditableExposedDropdownMenu(
-                    options = roleNames,
+                    optionsUiState = StringListUiState(roleNames),
                     value = selectedRoleName,
                     onValueChange = { value -> selectedRoleName = value },
                     label = { Text("角色") },

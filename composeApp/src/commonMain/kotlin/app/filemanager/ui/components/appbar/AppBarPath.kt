@@ -228,7 +228,7 @@ fun PathSwitch(
 
     val fileFilterState = koinInject<FileFilterState>()
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(path, fileFilterState.isHideFile.value) {
         val fileAndFolder = fileState.getFileAndFolder(path)
         if (fileAndFolder.isSuccess) {
             fileInfos = (fileAndFolder.getOrNull() ?: emptyList())

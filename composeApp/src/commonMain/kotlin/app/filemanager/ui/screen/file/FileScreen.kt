@@ -26,6 +26,7 @@ import app.filemanager.ui.components.file.FileGridCard
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.grid.toGridListErrorState
+import app.filemanager.ui.components.model.FileListUiState
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileRecentState
@@ -150,7 +151,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
 
     FileFilterButtons(
-        fileAndFolder = displayEntries,
+        fileListUiState = FileListUiState(displayEntries),
         sortFilledResetKey = path,
         onHideFileToggle = {
             userOverrideHideFile = true
@@ -301,7 +302,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
 @Composable
 fun FileFilterButtons(
-    fileAndFolder: List<FileSimpleInfo>,
+    fileListUiState: FileListUiState,
     sortFilledResetKey: String = "",
     onHideFileToggle: (Boolean) -> Unit = {}
 ) {
@@ -313,6 +314,7 @@ fun FileFilterButtons(
     var showSearchDialog by remember { mutableStateOf(false) }
     var searchDraft by remember { mutableStateOf("") }
     var isSortModified by remember(sortFilledResetKey) { mutableStateOf(false) }
+    val fileAndFolder = fileListUiState.files
     val fileFilterButtonGroupUiState = remember(
         fileAndFolder,
         fileFilterState.filterFileTypes,

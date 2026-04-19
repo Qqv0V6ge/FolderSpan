@@ -69,6 +69,7 @@ import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkProtocol
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
+import app.filemanager.ui.components.model.StringListUiState
 
 class NetworkAddEntryScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -536,7 +537,7 @@ class NetworkAddEntryScreen : Screen {
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     EditableExposedDropdownMenu(
-                        options = protocolOptions,
+                        optionsUiState = StringListUiState(protocolOptions),
                         value = protocol.label,
                         readOnly = true,
                         onValueChange = { label -> protocol = NetworkAddProtocol.fromLabel(label) },

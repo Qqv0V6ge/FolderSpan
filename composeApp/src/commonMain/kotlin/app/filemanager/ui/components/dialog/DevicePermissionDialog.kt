@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.db.DevicePermission
 import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.model.FileFilterTypeListUiState
+import app.filemanager.ui.components.model.FileSelectionUiState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 
@@ -136,13 +138,15 @@ private fun DevicePermissionPathSelectorDialog(
         text = {
             FileSelector(
                 openPath = selectedPath.ifEmpty { PathUtils.getHomePath() },
-                defaultCheckedFiles = if (selectedPath.isNotEmpty()) {
-                    FileUtils.getFile(selectedPath).getOrNull()?.let { file -> listOf(file) } ?: emptyList()
-                } else {
-                    emptyList()
-                },
-                fileFilterTypes = arrayOf(FileFilterType.Folder),
-                selectionFilterTypes = arrayOf(FileFilterType.Folder),
+                initialSelectionUiState = FileSelectionUiState(
+                    if (selectedPath.isNotEmpty()) {
+                        FileUtils.getFile(selectedPath).getOrNull()?.let { file -> listOf(file) } ?: emptyList()
+                    } else {
+                        emptyList()
+                    }
+                ),
+                fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
+                selectionFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
                 isSingleSelection = true,
                 onFilesSelected = { files ->
                     files.lastOrNull()?.let { file ->

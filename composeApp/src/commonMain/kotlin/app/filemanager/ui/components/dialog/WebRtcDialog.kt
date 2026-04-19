@@ -9,17 +9,19 @@ import androidx.compose.runtime.remember
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.model.FileFilterTypeListUiState
+import app.filemanager.ui.components.model.FileSelectionUiState
 
 @Composable
 fun WebRtcFileSelectorDialog(
     openPath: String,
-    initialSelectedFiles: List<FileSimpleInfo> = emptyList(),
-    onConfirm: (List<FileSimpleInfo>) -> Unit,
+    initialSelectionUiState: FileSelectionUiState = FileSelectionUiState(),
+    onConfirm: (FileSelectionUiState) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val selectedFiles = remember {
+    val selectedFiles = remember(initialSelectionUiState) {
         mutableStateListOf<FileSimpleInfo>().apply {
-            addAll(initialSelectedFiles)
+            addAll(initialSelectionUiState.files)
         }
     }
 
@@ -29,8 +31,8 @@ fun WebRtcFileSelectorDialog(
         text = {
             FileSelector(
                 openPath = openPath,
-                defaultCheckedFiles = selectedFiles,
-                selectionFilterTypes = arrayOf(FileFilterType.File),
+                initialSelectionUiState = FileSelectionUiState(selectedFiles.toList()),
+                selectionFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.File)),
                 onFilesSelected = { files ->
                     selectedFiles.clear()
                     selectedFiles.addAll(files)
@@ -39,7 +41,7 @@ fun WebRtcFileSelectorDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(selectedFiles.toList()) },
+                onClick = { onConfirm(FileSelectionUiState(selectedFiles.toList())) },
                 enabled = selectedFiles.isNotEmpty()
             ) {
                 Text("发送")

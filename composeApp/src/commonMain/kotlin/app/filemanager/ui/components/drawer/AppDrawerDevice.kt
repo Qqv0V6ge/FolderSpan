@@ -165,7 +165,6 @@ fun AppDrawerDevice() {
                     device = device,
                     fileState = fileState,
                     deviceState = deviceState,
-                    scope = scope,
                     onRequireNewDeviceDialog = { socketDevice = it }
                 )
             }
@@ -178,7 +177,6 @@ fun AppDrawerDevice() {
                     device = device,
                     fileState = fileState,
                     deviceState = deviceState,
-                    scope = scope,
                     onRequireNewDeviceDialog = { socketDevice = it }
                 )
             }
@@ -210,9 +208,9 @@ private fun DeviceDrawerListItem(
     device: SocketDevice,
     fileState: FileState,
     deviceState: DeviceState,
-    scope: CoroutineScope,
     onRequireNewDeviceDialog: (SocketDevice) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     NavigationDrawerItem(
         icon = {
             if (device.connectType == Loading) {

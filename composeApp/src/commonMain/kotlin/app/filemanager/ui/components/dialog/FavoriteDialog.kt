@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.DiskBase
 import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.model.FileSelectionUiState
 
 @Composable
 fun FavoritePickerDialog(
@@ -26,7 +27,7 @@ fun FavoritePickerDialog(
             FileSelector(
                 deskType = deskType,
                 openPath = openPath,
-                defaultCheckedFiles = selectedFiles,
+                initialSelectionUiState = FileSelectionUiState(selectedFiles.toList()),
                 onFilesSelected = { files ->
                     selectedFiles.clear()
                     selectedFiles.addAll(files)

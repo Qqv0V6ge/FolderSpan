@@ -41,6 +41,7 @@ import app.filemanager.ui.components.dialog.SyncPathSelectorDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
+import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.network.NetworkEditSectionTitle
 import app.filemanager.ui.state.main.DeviceState
@@ -359,7 +360,7 @@ class SyncEditScreen(
                 }
                 item {
                     EditableExposedDropdownMenu(
-                        options = SyncEndpointType.entries.map { labelForType(it) },
+                        optionsUiState = StringListUiState(SyncEndpointType.entries.map { labelForType(it) }),
                         value = labelForType(sourceType),
                         onValueChange = { selected ->
                             sourceType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
@@ -372,7 +373,7 @@ class SyncEditScreen(
                 if (sourceType != SyncEndpointType.Local) {
                     item {
                         EditableExposedDropdownMenu(
-                            options = sourceDisplayOptions.map { item -> item.label },
+                            optionsUiState = StringListUiState(sourceDisplayOptions.map { item -> item.label }),
                             value = selectedRefLabel(sourceType, sourceRef, sourceDisplayOptions),
                             onValueChange = { selected ->
                                 sourceRef = sourceDisplayOptions.firstOrNull { item -> item.label == selected }
@@ -431,7 +432,7 @@ class SyncEditScreen(
                 }
                 item {
                     EditableExposedDropdownMenu(
-                        options = SyncEndpointType.entries.map { labelForType(it) },
+                        optionsUiState = StringListUiState(SyncEndpointType.entries.map { labelForType(it) }),
                         value = labelForType(targetType),
                         onValueChange = { selected ->
                             targetType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
@@ -444,7 +445,7 @@ class SyncEditScreen(
                 if (targetType != SyncEndpointType.Local) {
                     item {
                         EditableExposedDropdownMenu(
-                            options = targetDisplayOptions.map { item -> item.label },
+                            optionsUiState = StringListUiState(targetDisplayOptions.map { item -> item.label }),
                             value = selectedRefLabel(targetType, targetRef, targetDisplayOptions),
                             onValueChange = { selected ->
                                 targetRef = targetDisplayOptions.firstOrNull { item -> item.label == selected }

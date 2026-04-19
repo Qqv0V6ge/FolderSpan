@@ -52,9 +52,9 @@ class DeviceRoleScreen : Screen {
 
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
-        var showSearchDialog by remember { mutableStateOf(false) }
-        var searchText by remember { mutableStateOf("") }
-        var searchDraft by remember { mutableStateOf("") }
+        var showSearchDialog by rememberSaveable { mutableStateOf(false) }
+        var searchText by rememberSaveable { mutableStateOf("") }
+        var searchDraft by rememberSaveable { mutableStateOf("") }
 
         val filteredRoles by remember {
             derivedStateOf {

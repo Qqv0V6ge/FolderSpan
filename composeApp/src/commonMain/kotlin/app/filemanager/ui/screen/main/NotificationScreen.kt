@@ -32,6 +32,7 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONN
 import app.filemanager.ui.components.combinedClickableWithContextClick
 import app.filemanager.ui.components.dialog.DeviceRoleSelectionDialog
 import app.filemanager.ui.components.dialog.DeviceShareSavePathDialog
+import app.filemanager.ui.components.model.buildDeviceRoleOptionsUiState
 import app.filemanager.ui.notification.RequestNotificationInfo
 import app.filemanager.ui.notification.toRequestInfo
 import app.filemanager.ui.screen.settings.PermissionSettingsScreen
@@ -457,11 +458,14 @@ class NotificationScreen : Screen {
 
         if (pendingRoleRequest != null) {
             val request = pendingRoleRequest!!
+            val roleOptions = remember(roleState.roles) {
+                buildDeviceRoleOptionsUiState(roleState.roles)
+            }
             var selectedRoleId by remember(request.socketDevice.id) { mutableStateOf<Long?>(null) }
 
             DeviceRoleSelectionDialog(
                 prompt = "请为设备 \"${request.socketDevice.name}\" 选择一个角色：",
-                roles = roleState.roles,
+                roleOptions = roleOptions,
                 selectedRoleId = selectedRoleId,
                 onRoleSelect = { roleId -> selectedRoleId = roleId },
                 onConfirm = {

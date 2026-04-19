@@ -9,18 +9,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.model.FileSelectionUiState
 
 @Composable
 fun EasyFileSharePathSelectorDialog(
     openPath: String,
-    initialSelectedFiles: List<FileSimpleInfo>,
-    onConfirm: (List<FileSimpleInfo>) -> Unit,
+    initialSelectionUiState: FileSelectionUiState,
+    onConfirm: (FileSelectionUiState) -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedFiles by remember(initialSelectedFiles) { mutableStateOf(initialSelectedFiles) }
+    var selectedFiles by remember(initialSelectionUiState) {
+        mutableStateOf(initialSelectionUiState.files)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -28,14 +30,14 @@ fun EasyFileSharePathSelectorDialog(
         text = {
             FileSelector(
                 openPath = openPath,
-                defaultCheckedFiles = selectedFiles,
+                initialSelectionUiState = FileSelectionUiState(selectedFiles),
                 onFilesSelected = { files ->
                     selectedFiles = files
                 }
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(selectedFiles) }) {
+            TextButton(onClick = { onConfirm(FileSelectionUiState(selectedFiles)) }) {
                 Text("完成")
             }
         },

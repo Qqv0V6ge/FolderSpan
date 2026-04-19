@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,24 +23,21 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.DeviceConnectType
-import app.filemanager.db.FileManagerDatabase
 import app.filemanager.db.deviceReceiveShare.SelectAll
 import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.model.FileFilterTypeListUiState
+import app.filemanager.ui.components.model.FileSelectionUiState
 import app.filemanager.utils.FileUtils
-import app.filemanager.utils.awaitDatabaseReady
-import kotlinx.coroutines.launch
 
 @Composable
 fun EditDeviceDialog(
     device: SelectAll,
     onDismiss: () -> Unit,
     onConfirm: (SelectAll) -> Unit,
-    database: FileManagerDatabase
 ) {
     val deviceKey = device.id
     var connectionType by rememberSaveable(deviceKey) { mutableStateOf(device.connectionType) }
     var path by rememberSaveable(deviceKey) { mutableStateOf(device.path) }
-    val scope = rememberCoroutineScope()
     var fileSimpleInfo by remember(deviceKey) { mutableStateOf(FileUtils.getFile(device.path).getOrNull()) }
 
     AlertDialog(
@@ -86,8 +82,8 @@ fun EditDeviceDialog(
                         deskType = Local(),
                         openPath = path,
                         isSingleSelection = true,
-                        defaultCheckedFiles = listOf(fileSimpleInfo!!),
-                        fileFilterTypes = arrayOf(FileFilterType.Folder),
+                        initialSelectionUiState = FileSelectionUiState(listOf(fileSimpleInfo!!)),
+                        fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
                         onFilesSelected = { files ->
                             if (files.isNotEmpty()) {
                                 path = files.last().path
@@ -107,14 +103,7 @@ fun EditDeviceDialog(
             }
             TextButton(
                 onClick = {
-                    scope.launch {
-                        database.deviceReceiveShareQueries.updateConnectionTypeAndPathById(
-                            connectionType = editedDevice.connectionType,
-                            path = editedDevice.path,
-                            id = editedDevice.id
-                        ).awaitDatabaseReady()
-                        onConfirm(editedDevice)
-                    }
+                    onConfirm(editedDevice)
                 },
                 enabled = isEnabled
             ) {

@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -327,6 +328,7 @@ private enum class OnboardingPageType(
     Network("网络")
 }
 
+@Immutable
 private data class OnboardingDemoPage(
     val id: String,
     val type: OnboardingPageType,
@@ -337,6 +339,7 @@ private data class OnboardingDemoPage(
     val files: List<FileSimpleInfo> = emptyList(),
 )
 
+@Immutable
 private data class OnboardingDemoSource(
     val id: String,
     val type: OnboardingPageType,

@@ -54,7 +54,7 @@ fun AppDrawer() {
     val unreadCount = remember(revision) {
         notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
     }
-    val clipboardOpenState = rememberClipboardOpenState(fileState, homeState, scope)
+    val clipboardOpenState = rememberClipboardOpenState(fileState, homeState)
 
     ModalDrawerSheet {
         TopAppBar(
@@ -198,7 +198,7 @@ fun AppDrawer() {
 
     if (clipboardOpenState.showDialog) {
         ClipboardPathDialog(
-            candidates = clipboardOpenState.candidates,
+            uiState = clipboardOpenState.dialogUiState,
             onSelect = clipboardOpenState::selectCandidate,
             onDismiss = clipboardOpenState::dismissDialog
         )

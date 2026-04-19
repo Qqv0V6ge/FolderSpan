@@ -25,6 +25,7 @@ import app.filemanager.ui.components.appbar.AppBarPath
 import app.filemanager.ui.components.dialog.*
 import app.filemanager.ui.components.file.FileBottomAppMenu
 import app.filemanager.ui.components.file.FileIcon
+import app.filemanager.ui.components.model.FileListUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.file.FileScreen
 import app.filemanager.ui.state.file.FileFilterState
@@ -421,7 +422,7 @@ object HomeScreen : Screen {
 
         if (batchInfoFiles.isNotEmpty()) {
             BatchFileInfoDialog(
-                fileInfos = batchInfoFiles,
+                fileListUiState = FileListUiState(batchInfoFiles),
                 selectionPath = path,
                 onCancel = { batchInfoFiles = emptyList() }
             )

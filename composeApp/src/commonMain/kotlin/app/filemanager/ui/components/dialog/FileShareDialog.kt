@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.device.Device
 import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.model.FileSelectionUiState
+import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.utils.scrollToItemAfterFrame
 import com.seiko.imageloader.model.ImageRequest
 import com.seiko.imageloader.rememberImagePainter
@@ -35,13 +37,13 @@ import com.seiko.imageloader.rememberImagePainter
 @Composable
 fun FileShareSelectFilesDialog(
     openPath: String,
-    initialSelection: List<FileSimpleInfo> = emptyList(),
+    initialSelectionUiState: FileSelectionUiState = FileSelectionUiState(),
     onDismiss: () -> Unit,
-    onConfirm: (List<FileSimpleInfo>) -> Unit
+    onConfirm: (FileSelectionUiState) -> Unit
 ) {
-    val selectedFiles = remember {
+    val selectedFiles = remember(initialSelectionUiState) {
         mutableStateListOf<FileSimpleInfo>().apply {
-            addAll(initialSelection)
+            addAll(initialSelectionUiState.files)
         }
     }
 
@@ -51,7 +53,7 @@ fun FileShareSelectFilesDialog(
         text = {
             FileSelector(
                 openPath = openPath,
-                defaultCheckedFiles = selectedFiles,
+                initialSelectionUiState = FileSelectionUiState(selectedFiles.toList()),
                 onFilesSelected = { selected ->
                     selectedFiles.clear()
                     selectedFiles.addAll(selected)
@@ -60,7 +62,7 @@ fun FileShareSelectFilesDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(selectedFiles.toList()) },
+                onClick = { onConfirm(FileSelectionUiState(selectedFiles.toList())) },
                 enabled = selectedFiles.isNotEmpty()
             ) {
                 Text("添加")
@@ -145,7 +147,7 @@ fun FileShareQrCodeDialog(
 @Composable
 fun FileShareDeviceLogDialog(
     device: Device,
-    paths: List<String>,
+    pathsUiState: StringListUiState,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -157,12 +159,12 @@ fun FileShareDeviceLogDialog(
                 Spacer(Modifier.height(8.dp))
                 Text("设备ID: ${device.id}")
                 Spacer(Modifier.height(8.dp))
-                Text("请求路径 (${paths.size}):")
+                Text("请求路径 (${pathsUiState.items.size}):")
                 Spacer(Modifier.height(4.dp))
                 val listState = rememberLazyListState()
-                LaunchedEffect(paths.size) {
-                    if (paths.isNotEmpty()) {
-                        listState.scrollToItemAfterFrame(paths.size - 1)
+                LaunchedEffect(pathsUiState.items.size) {
+                    if (pathsUiState.items.isNotEmpty()) {
+                        listState.scrollToItemAfterFrame(pathsUiState.items.size - 1)
                     }
                 }
                 LazyColumn(
@@ -170,7 +172,7 @@ fun FileShareDeviceLogDialog(
                     modifier = Modifier.heightIn(max = 200.dp)
                 ) {
                     itemsIndexed(
-                        items = paths,
+                        items = pathsUiState.items,
                         key = { index, path -> "$index:$path" }
                     ) { index, path ->
                         Text("${index + 1} | $path", style = MaterialTheme.typography.bodySmall)

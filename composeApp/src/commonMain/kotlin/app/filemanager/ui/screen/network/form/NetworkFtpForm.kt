@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import app.filemanager.data.main.network.FtpPathEncoding
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
+import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.ui.screen.network.NetworkEditSectionTitle
 
 internal fun LazyGridScope.NetworkFtpForm(
@@ -53,7 +54,7 @@ internal fun LazyGridScope.NetworkFtpForm(
     }
     item(span = { GridItemSpan(maxLineSpan) }) {
         EditableExposedDropdownMenu(
-            options = encodingOptions,
+            optionsUiState = StringListUiState(encodingOptions),
             value = pathEncoding.label(),
             onValueChange = { label -> onPathEncodingChange(ftpPathEncodingFromLabel(label)) },
             label = { Text("编码") },

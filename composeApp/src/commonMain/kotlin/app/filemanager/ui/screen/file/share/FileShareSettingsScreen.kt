@@ -112,11 +112,15 @@ class FileShareSettingsScreen() : Screen {
                     onDismiss = { showEditDialog = false }, // 关闭对话框
                     onConfirm = { updatedDevice ->
                         scope.launch {
+                            database.deviceReceiveShareQueries.updateConnectionTypeAndPathById(
+                                connectionType = updatedDevice.connectionType,
+                                path = updatedDevice.path,
+                                id = updatedDevice.id
+                            ).awaitDatabaseReady()
                             devices = database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
                             showEditDialog = false
                         }
-                    },
-                    database = database
+                    }
                 )
             }
         }

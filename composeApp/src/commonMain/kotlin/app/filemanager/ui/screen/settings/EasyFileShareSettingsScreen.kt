@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.dialog.EasyFileSharePathSelectorDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.TextFieldDialog
+import app.filemanager.ui.components.model.FileSelectionUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.FileUtils
@@ -390,9 +391,9 @@ class EasyFileShareSettingsScreen : Screen {
             }
             EasyFileSharePathSelectorDialog(
                 openPath = PathUtils.getHomePath(),
-                initialSelectedFiles = presetShareFiles,
-                onConfirm = { selectedFiles ->
-                    settingsState.setEasyFileShareSharePaths(selectedFiles.map { item -> item.path })
+                initialSelectionUiState = FileSelectionUiState(presetShareFiles),
+                onConfirm = { selectionUiState ->
+                    settingsState.setEasyFileShareSharePaths(selectionUiState.files.map { item -> item.path })
                     showSharePathSelector = false
                 },
                 onClear = {
