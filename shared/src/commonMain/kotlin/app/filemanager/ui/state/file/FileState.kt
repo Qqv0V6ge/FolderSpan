@@ -14,24 +14,15 @@ import app.filemanager.data.main.network.ChunkReadableNetworkAccess
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.network.buildProtocolId
+import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.data.main.share.Share
 import app.filemanager.data.main.share.ShareProtocol
-import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.NetworkUnsupportedException
-import app.filemanager.extensions.formatDuration
-import app.filemanager.extensions.formatPercent
-import app.filemanager.extensions.formatSpeed
-import app.filemanager.extensions.getFileAndFolder
-import app.filemanager.extensions.pathLevel
-import app.filemanager.extensions.replaceLast
+import app.filemanager.extensions.*
 import app.filemanager.service.data.RenameInfo
-import app.filemanager.service.file.DeviceTransportChunk
-import app.filemanager.service.file.DeviceTransportPipelineConfig
-import app.filemanager.service.file.calculateDeviceTransportChunkCount
-import app.filemanager.service.file.runDeviceTransportPipeline
-import app.filemanager.service.file.resolveWebRtcRpcCopyPipelineConfig
+import app.filemanager.service.file.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.FileOperationType.*
@@ -585,7 +576,6 @@ class FileState : KoinComponent {
                 }
             }
 
-            val fileInfos = mutableListOf<FileSimpleInfo>()
             var successCount = 0
             var failureCount = 0
             var progressMax = 0
@@ -613,6 +603,12 @@ class FileState : KoinComponent {
 
             fun recordSkippedDirectoryFailure(file: FileSimpleInfo) {
                 recordDeleteFailure(file, "子项删除失败", "子项删除失败")
+            }
+
+            fun registerDiscovered(count: Int) {
+                if (count <= 0) return
+                progressMax += count
+                taskState.putValue(task, "progressMax", progressMax.toString())
             }
 
             try {
@@ -643,111 +639,118 @@ class FileState : KoinComponent {
                             taskState.putValue(
                                 task,
                                 "progressCur",
-                                successCount.toString()
+                                (successCount + failureCount).toString()
                             )
                         }
 
                         LogKit.d("本地删除模式")
-                        if (deleteFileSimpleInfo.isDirectory) {
-                            withContext(Dispatchers.Default) {
-                                taskState.putResult(
-                                    task,
-                                    "",
-                                    "正在获取需要删除的数据",
-                                )
-
-                                PathUtils.traverse(deleteFileSimpleInfo.path).collect { item ->
-                                    if (!ensureRunning()) throw CancellationException("task cancelled")
-                                    if (item.isSuccess) {
-                                        val list = (item.getOrNull() ?: emptyList())
-                                        progressMax += list.size
-                                        taskState.putValue(task, "progressMax", progressMax.toString())
-
-                                        for ((isDir, list) in list.groupBy { item -> item.isDirectory }) {
-                                            if (isDir) {
-                                                fileInfos.addAll(list)
-                                            } else {
-                                                for (file in list) {
-                                                    if (!ensureRunning()) throw CancellationException("task cancelled")
-                                                    deleteFileInternal(
-                                                        file = file,
-                                                        onFailure = {
-                                                            deleteFailureFilePaths.add(
-                                                                file.path.replaceLast(
-                                                                    "${desk.pathSeparator}${file.name}",
-                                                                    ""
-                                                                )
-                                                            )
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if (item.isFailure) {
-                                        val failure = item.exceptionOrNull() ?: Exception("读取失败")
-                                        recordDeleteFailure(
-                                            deleteFileSimpleInfo,
-                                            failure.message ?: "读取失败",
-                                            "读取失败"
-                                        )
+                        suspend fun listChildren(path: String): Result<List<FileSimpleInfo>> {
+                            return withContext(Dispatchers.Default) {
+                                PathUtils.getFileAndFolder(path)
+                            }.fold(
+                                onSuccess = { Result.success(it) },
+                                onFailure = { failure ->
+                                    if (failure is EmptyDataException) {
+                                        Result.success(emptyList())
+                                    } else {
+                                        Result.failure(failure)
                                     }
                                 }
-                            }
-                            // traverse() 只会返回子项，补上目录本身（最后删除）
-                            if (fileInfos.none { item -> item.path == deleteFileSimpleInfo.path }) {
-                                fileInfos.add(deleteFileSimpleInfo)
-                                progressMax++
-                            }
-                        } else {
-                            fileInfos.add(deleteFileSimpleInfo)
-                            progressMax++
-                        }
-                        if (!ensureRunning()) return@taskRun
-
-                        LogKit.d("找到 $progressMax 个文件/文件夹待删除")
-                        taskState.putValue(task, "progressMax", progressMax.toString())
-
-                        if (!ensureRunning()) return@taskRun
-
-                        if (fileInfos.size == 1) {
-                            val target = fileInfos.first()
-                            if (!ensureRunning()) return@taskRun
-                            val deleteFile = FileUtils.deleteFile(target.path)
-                            if (deleteFile.isSuccess && deleteFile.getOrNull() == true) {
-                                LogKit.i("删除成功: ${target.path}")
-                                taskState.delete(task)
-                            } else {
-                                LogKit.e("删除失败: ${target.path}", deleteFile.exceptionOrNull())
-                                failureCount++
-                                taskState.updateStatus(task, StatusEnum.FAILURE)
-                                recordDeleteFailure(target, deleteFile.exceptionOrNull()?.message ?: "")
-                            }
-                            updateFileAndFolder()
-                            return@taskRun
+                            )
                         }
 
-                        val sortedFiles = fileInfos
-                            .sortedWith(compareBy<FileSimpleInfo> { item -> item.isDirectory }
-                                .thenByDescending { item -> item.path.pathLevel() })
+                        suspend fun countRecursively(file: FileSimpleInfo): Int {
+                            if (!file.isDirectory) return 1
+                            val childrenResult = listChildren(file.path)
+                            if (childrenResult.isFailure) {
+                                throw (childrenResult.exceptionOrNull() ?: Exception("读取失败"))
+                            }
+                            return 1 + childrenResult.getOrDefault(emptyList()).sumOf { child ->
+                                countRecursively(child)
+                            }
+                        }
 
-                        for (file in sortedFiles) {
-                            if (!ensureRunning()) return@taskRun
-                            if (file.isDirectory && shouldSkipDirectory(
-                                    file.path,
-                                    desk.pathSeparator,
-                                    deleteFailureFilePaths
+                        suspend fun deleteRecursively(file: FileSimpleInfo) {
+                            if (!ensureRunning()) throw CancellationException("task cancelled")
+                            if (!file.isDirectory) {
+                                deleteFileInternal(
+                                    file = file,
+                                    onFailure = {
+                                        deleteFailureFilePaths.add(
+                                            file.path.replaceLast(
+                                                "${desk.pathSeparator}${file.name}",
+                                                ""
+                                            )
+                                        )
+                                    }
                                 )
-                            ) {
+                                return
+                            }
+
+                            val childrenResult = listChildren(file.path)
+                            if (childrenResult.isFailure) {
+                                failureCount++
+                                deleteFailureFilePaths.add(file.path)
+                                recordDeleteFailure(
+                                    file,
+                                    childrenResult.exceptionOrNull()?.message ?: "读取失败",
+                                    "读取失败"
+                                )
+                                return
+                            }
+
+                            val children = childrenResult.getOrDefault(emptyList())
+
+                            children.filterNot { it.isDirectory }.forEach { child ->
+                                if (!ensureRunning()) throw CancellationException("task cancelled")
+                                deleteFileInternal(
+                                    file = child,
+                                    onFailure = {
+                                        deleteFailureFilePaths.add(
+                                            child.path.replaceLast(
+                                                "${desk.pathSeparator}${child.name}",
+                                                ""
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+
+                            children.filter { it.isDirectory }.forEach { child ->
+                                deleteRecursively(child)
+                            }
+
+                            if (shouldSkipDirectory(file.path, desk.pathSeparator, deleteFailureFilePaths)) {
                                 failureCount++
                                 recordSkippedDirectoryFailure(file)
-                                continue
+                                return
                             }
+
                             deleteFileInternal(
                                 file = file,
                                 onFailure = { deleteFailureFilePaths.add(file.path) }
                             )
                         }
+
+                        taskState.putResult(task, "", "正在统计需要删除的数据")
+                        val totalEntries = try {
+                            countRecursively(deleteFileSimpleInfo)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Throwable) {
+                            failureCount++
+                            recordDeleteFailure(
+                                deleteFileSimpleInfo,
+                                error.message ?: "读取失败",
+                                "读取失败"
+                            )
+                            taskState.updateStatus(task, StatusEnum.FAILURE)
+                            updateFileAndFolder()
+                            return@taskRun
+                        }
+                        registerDiscovered(totalEntries)
+                        taskState.putValue(task, "progressCur", "0")
+                        deleteRecursively(deleteFileSimpleInfo)
 
                         val isFinish = progressMax == successCount && failureCount == 0
                         LogKit.i("本地删除完成: 成功=$successCount, 失败=$failureCount, 结果=$isFinish")
@@ -817,127 +820,112 @@ class FileState : KoinComponent {
                             taskState.putValue(
                                 task,
                                 "progressCur",
-                                successCount.toString()
+                                (successCount + failureCount).toString()
                             )
                         }
 
-                        if (deleteFileSimpleInfo.isDirectory) {
-                            coroutineScope {
-                                taskState.putResult(
-                                    task,
-                                    "",
-                                    "正在获取需要删除的数据",
+                        val listBatchId = buildListRequestBatchId(desk)
+
+                        suspend fun listChildren(path: String): Result<List<FileSimpleInfo>> {
+                            return desk.paths.getList(path, batchId = listBatchId)
+                        }
+
+                        suspend fun countRecursively(file: FileSimpleInfo): Int {
+                            if (!file.isDirectory) return 1
+                            val childrenResult = listChildren(file.path)
+                            if (childrenResult.isFailure) {
+                                throw (childrenResult.exceptionOrNull() ?: Exception("遍历失败"))
+                            }
+                            return 1 + childrenResult.getOrDefault(emptyList()).sumOf { child ->
+                                countRecursively(child)
+                            }
+                        }
+
+                        suspend fun deleteRecursively(file: FileSimpleInfo) {
+                            if (!ensureRunning()) throw CancellationException("task cancelled")
+                            if (!file.isDirectory) {
+                                deleteFileInternal(
+                                    files = listOf(file),
+                                    onFailure = { failed ->
+                                        deleteFailureFilePaths.add(
+                                            failed.path.replaceLast(
+                                                "${desk.pathSeparator}${failed.name}",
+                                                ""
+                                            )
+                                        )
+                                    }
                                 )
-                                withContext(Dispatchers.Default) {
-                                    desk.paths.traverse(deleteFileSimpleInfo.path)
-                                        .collect { result: Result<List<FileSimpleInfo>> ->
-                                            if (!ensureRunning()) throw CancellationException("task cancelled")
-                                            if (result.isSuccess) {
-                                                val list = (result.getOrNull() ?: emptyList())
-                                                progressMax += list.size
-                                                taskState.putValue(task, "progressMax", progressMax.toString())
+                                return
+                            }
 
-                                                for ((isDir, list) in list.groupBy { item -> item.isDirectory }) {
-                                                    if (isDir) {
-                                                        fileInfos.addAll(list)
-                                                    } else {
-                                                        for (chunk in list.chunked(50)) {
-                                                            deleteFileInternal(
-                                                                files = chunk,
-                                                                onFailure = { file ->
-                                                                    deleteFailureFilePaths.add(
-                                                                        file.path.replaceLast(
-                                                                            "${desk.pathSeparator}${file.name}",
-                                                                            ""
-                                                                        )
-                                                                    )
-                                                                }
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            if (result.isFailure) {
-                                                val failure = result.exceptionOrNull() ?: Exception("遍历失败")
-                                                recordDeleteFailure(
-                                                    deleteFileSimpleInfo,
-                                                    failure.message ?: "遍历失败",
-                                                    "遍历失败"
+                            val childrenResult = listChildren(file.path)
+                            if (childrenResult.isFailure) {
+                                failureCount++
+                                deleteFailureFilePaths.add(file.path)
+                                recordDeleteFailure(
+                                    file,
+                                    childrenResult.exceptionOrNull()?.message ?: "遍历失败",
+                                    "遍历失败"
+                                )
+                                return
+                            }
+
+                            val children = childrenResult.getOrDefault(emptyList())
+
+                            children.filterNot { it.isDirectory }
+                                .chunked(50)
+                                .forEach { chunk ->
+                                    if (!ensureRunning()) throw CancellationException("task cancelled")
+                                    deleteFileInternal(
+                                        files = chunk,
+                                        onFailure = { failed ->
+                                            deleteFailureFilePaths.add(
+                                                failed.path.replaceLast(
+                                                    "${desk.pathSeparator}${failed.name}",
+                                                    ""
                                                 )
-                                            }
+                                            )
                                         }
+                                    )
                                 }
+
+                            children.filter { it.isDirectory }.forEach { child ->
+                                deleteRecursively(child)
                             }
-                            // traverse() 只会返回子项，补上目录本身（最后删除）
-                            if (fileInfos.none { item -> item.path == deleteFileSimpleInfo.path }) {
-                                fileInfos.add(deleteFileSimpleInfo)
-                                progressMax++
+
+                            if (shouldSkipDirectory(file.path, desk.pathSeparator, deleteFailureFilePaths)) {
+                                failureCount++
+                                recordSkippedDirectoryFailure(file)
+                                return
                             }
-                        } else {
-                            fileInfos.add(deleteFileSimpleInfo)
-                            progressMax++
-                        }
-                        if (!ensureRunning()) return@taskRun
 
-                        LogKit.d("远程设备找到 $progressMax 个文件/文件夹待删除")
-                        taskState.putValue(task, "progressMax", progressMax.toString())
-
-                        if (!ensureRunning()) return@taskRun
-
-                        if (fileInfos.size == 1) {
-                            val target = fileInfos.first()
-                            LogKit.d("远程设备单文件删除: ${target.path}")
-                            if (!ensureRunning()) return@taskRun
-                            val deleteResults = desk.files.delete(listOf(target.path))
-                            val result = deleteResults.fold(
-                                onSuccess = { results ->
-                                    results.firstOrNull() ?: Result.failure(Exception("删除失败"))
-                                },
-                                onFailure = { throwable -> Result.failure(throwable) }
+                            deleteFileInternal(
+                                files = listOf(file),
+                                onFailure = { failed ->
+                                    deleteFailureFilePaths.add(failed.path)
+                                }
                             )
+                        }
 
-                            if (result.isSuccess) {
-                                LogKit.i("远程设备删除成功: ${target.path}")
-                                taskState.delete(task)
-                            } else {
-                                LogKit.e("远程设备删除失败: ${target.path}", result.exceptionOrNull())
-                                recordDeleteFailure(target, result.exceptionOrNull()?.message.orEmpty())
-                                taskState.updateStatus(task, StatusEnum.FAILURE)
-                            }
+                        taskState.putResult(task, "", "正在统计需要删除的数据")
+                        val totalEntries = try {
+                            countRecursively(deleteFileSimpleInfo)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Throwable) {
+                            failureCount++
+                            recordDeleteFailure(
+                                deleteFileSimpleInfo,
+                                error.message ?: "遍历失败",
+                                "遍历失败"
+                            )
+                            taskState.updateStatus(task, StatusEnum.FAILURE)
                             updateFileAndFolder()
                             return@taskRun
                         }
-
-                        val sortedFiles = fileInfos
-                            .sortedWith(compareBy<FileSimpleInfo> { item -> item.isDirectory }
-                                .thenByDescending { item -> item.path.pathLevel() })
-
-                        for (chunk in sortedFiles.chunked(50)) {
-                            val filter = chunk.filter { file ->
-                                !(file.isDirectory && shouldSkipDirectory(
-                                    file.path,
-                                    desk.pathSeparator,
-                                    deleteFailureFilePaths
-                                ))
-                            }
-                            chunk.filter { file ->
-                                file.isDirectory && shouldSkipDirectory(
-                                    file.path,
-                                    desk.pathSeparator,
-                                    deleteFailureFilePaths
-                                )
-                            }.forEach { file ->
-                                failureCount++
-                                recordSkippedDirectoryFailure(file)
-                            }
-                            if (filter.isEmpty()) continue
-                            deleteFileInternal(
-                                files = filter,
-                                onFailure = { file ->
-                                    deleteFailureFilePaths.add(file.path)
-                                }
-                            )
-                        }
+                        registerDiscovered(totalEntries)
+                        taskState.putValue(task, "progressCur", "0")
+                        deleteRecursively(deleteFileSimpleInfo)
 
                         val isSuccess = progressMax == successCount && failureCount == 0
                         LogKit.i("远程设备删除完成: 成功=$successCount, 失败=$failureCount, 结果=$isSuccess")
@@ -971,90 +959,104 @@ class FileState : KoinComponent {
                                 LogKit.e("网络删除失败: ${file.path}", deleteResult.exceptionOrNull())
                                 recordDeleteFailure(file, deleteResult.exceptionOrNull()?.message ?: "")
                             }
-                            taskState.putValue(task, "progressCur", successCount.toString())
+                            taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                         }
 
-                        if (deleteFileSimpleInfo.isDirectory) {
-                            taskState.putResult(task, "", "正在获取需要删除的数据")
-                            withContext(Dispatchers.Default) {
-                                desk.traverse(deleteFileSimpleInfo.path).collect { result ->
-                                    if (!ensureRunning()) throw CancellationException("task cancelled")
-                                    if (result.isSuccess) {
-                                        val list = result.getOrNull() ?: emptyList()
-                                        progressMax += list.size
-                                        taskState.putValue(task, "progressMax", progressMax.toString())
-                                        for ((isDir, list) in list.groupBy { item -> item.isDirectory }) {
-                                            if (isDir) {
-                                                fileInfos.addAll(list)
-                                            } else {
-                                                for (file in list) {
-                                                    deleteFileInternal(
-                                                        file = file,
-                                                        onFailure = {
-                                                            deleteFailureFilePaths.add(
-                                                                file.path.replaceLast(
-                                                                    "$separator${file.name}",
-                                                                    ""
-                                                                )
-                                                            )
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        val failure = result.exceptionOrNull() ?: Exception("读取失败")
-                                        recordDeleteFailure(
-                                            deleteFileSimpleInfo,
-                                            failure.message ?: "读取失败",
-                                            "读取失败"
+                        val listBatchId = buildListRequestBatchId(desk)
+
+                        suspend fun listChildren(path: String): Result<List<FileSimpleInfo>> {
+                            return desk.getList(path, batchId = listBatchId)
+                        }
+
+                        suspend fun countRecursively(file: FileSimpleInfo): Int {
+                            if (!file.isDirectory) return 1
+                            val childrenResult = listChildren(file.path)
+                            if (childrenResult.isFailure) {
+                                throw (childrenResult.exceptionOrNull() ?: Exception("读取失败"))
+                            }
+                            return 1 + childrenResult.getOrDefault(emptyList()).sumOf { child ->
+                                countRecursively(child)
+                            }
+                        }
+
+                        suspend fun deleteRecursively(file: FileSimpleInfo) {
+                            if (!ensureRunning()) throw CancellationException("task cancelled")
+                            if (!file.isDirectory) {
+                                deleteFileInternal(
+                                    file,
+                                    onFailure = {
+                                        deleteFailureFilePaths.add(
+                                            file.path.replaceLast(
+                                                "$separator${file.name}",
+                                                ""
+                                            )
                                         )
                                     }
-                                }
+                                )
+                                return
                             }
-                            if (fileInfos.none { item -> item.path == deleteFileSimpleInfo.path }) {
-                                fileInfos.add(deleteFileSimpleInfo)
-                                progressMax++
+
+                            val childrenResult = listChildren(file.path)
+                            if (childrenResult.isFailure) {
+                                failureCount++
+                                deleteFailureFilePaths.add(file.path)
+                                recordDeleteFailure(
+                                    file,
+                                    childrenResult.exceptionOrNull()?.message ?: "读取失败",
+                                    "读取失败"
+                                )
+                                return
                             }
-                        } else {
-                            fileInfos.add(deleteFileSimpleInfo)
-                            progressMax++
+
+                            val children = childrenResult.getOrDefault(emptyList())
+
+                            children.filterNot { it.isDirectory }.forEach { child ->
+                                if (!ensureRunning()) throw CancellationException("task cancelled")
+                                deleteFileInternal(
+                                    child,
+                                    onFailure = {
+                                        deleteFailureFilePaths.add(
+                                            child.path.replaceLast(
+                                                "$separator${child.name}",
+                                                ""
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+
+                            children.filter { it.isDirectory }.forEach { child ->
+                                deleteRecursively(child)
+                            }
+
+                            if (shouldSkipDirectory(file.path, separator, deleteFailureFilePaths)) {
+                                failureCount++
+                                recordSkippedDirectoryFailure(file)
+                                return
+                            }
+
+                            deleteFileInternal(file, onFailure = { deleteFailureFilePaths.add(file.path) })
                         }
 
-                        if (!ensureRunning()) return@taskRun
-                        taskState.putValue(task, "progressMax", progressMax.toString())
-
-                        if (fileInfos.size == 1) {
-                            val target = fileInfos.first()
-                            val deleteResult = desk.delete(target.path, target.isDirectory)
-                            if (deleteResult.isSuccess && deleteResult.getOrDefault(false)) {
-                                taskState.delete(task)
-                            } else {
-                                recordDeleteFailure(target, deleteResult.exceptionOrNull()?.message.orEmpty())
-                                taskState.updateStatus(task, StatusEnum.FAILURE)
-                            }
+                        taskState.putResult(task, "", "正在统计需要删除的数据")
+                        val totalEntries = try {
+                            countRecursively(deleteFileSimpleInfo)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Throwable) {
+                            failureCount++
+                            recordDeleteFailure(
+                                deleteFileSimpleInfo,
+                                error.message ?: "读取失败",
+                                "读取失败"
+                            )
+                            taskState.updateStatus(task, StatusEnum.FAILURE)
                             updateFileAndFolder()
                             return@taskRun
                         }
-
-                        val sortedFiles = fileInfos
-                            .sortedWith(compareBy<FileSimpleInfo> { item -> item.isDirectory }
-                                .thenByDescending { item -> item.path.pathLevel() })
-
-                        for (file in sortedFiles) {
-                            if (!ensureRunning()) return@taskRun
-                            if (file.isDirectory && shouldSkipDirectory(
-                                    file.path,
-                                    separator,
-                                    deleteFailureFilePaths
-                                )
-                            ) {
-                                failureCount++
-                                recordSkippedDirectoryFailure(file)
-                                continue
-                            }
-                            deleteFileInternal(file, onFailure = { deleteFailureFilePaths.add(file.path) })
-                        }
+                        registerDiscovered(totalEntries)
+                        taskState.putValue(task, "progressCur", "0")
+                        deleteRecursively(deleteFileSimpleInfo)
 
                         val isSuccess = progressMax == successCount && failureCount == 0
                         if (isSuccess) {

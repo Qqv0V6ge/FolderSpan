@@ -8,26 +8,15 @@ import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
-import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
-import app.filemanager.ui.state.main.Task
-import app.filemanager.ui.state.main.TaskState
-import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
-import app.filemanager.ui.state.main.buildCopyRetryEntry
-import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
-import app.filemanager.ui.state.main.putCreatingFolderProgress
-import app.filemanager.ui.state.main.resolveTaskFailureMessage
-import app.filemanager.ui.state.main.toTaskFailureMessage
+import app.filemanager.ui.state.main.*
 import app.filemanager.utils.*
-import app.filemanager.utils.withFileIoWakeLockSuspend
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
-import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.util.date.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
@@ -35,6 +24,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+
+private const val PATH_COPY_PREFETCH_QUEUE_CAPACITY = 128
+private const val PATH_COPY_PREFETCH_FILE_WORKERS = 6
 
 class PathRouteClient(
     private val httpClient: HttpClient,
@@ -224,7 +216,6 @@ class PathRouteClient(
     ) {
         try {
         LogKit.d("copyFile: $srcFileSimpleInfo -> $destFileSimpleInfo")
-        val mainScope = MainScope()
         var successCount = 0
         var failureCount = 0
 
@@ -274,6 +265,7 @@ class PathRouteClient(
 
         var firstFailedPath: String? = null
         var firstError: String? = null
+        val progressMutex = Mutex()
 
         fun recordFailure(path: String, message: String, isDirectory: Boolean) {
             val errorText = message.ifBlank { "复制失败" }
@@ -296,6 +288,21 @@ class PathRouteClient(
             }
             if (firstError == null) {
                 firstError = errorText
+            }
+        }
+
+        suspend fun recordEntrySuccess(srcPath: String, destPath: String, isDirectory: Boolean) {
+            progressMutex.withLock {
+                successCount++
+                markCopySuccess(srcPath, destPath, isDirectory)
+                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
+            }
+        }
+
+        suspend fun recordEntryFailure(path: String, message: String, isDirectory: Boolean) {
+            progressMutex.withLock {
+                recordFailure(path, message, isDirectory)
+                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
             }
         }
 
@@ -414,8 +421,6 @@ class PathRouteClient(
             )
         }
 
-        val list = mutableListOf<FileSimpleInfo>()
-
         // 获取本地所有的文件和文件夹
         if (srcFileSimpleInfo.protocol == FileProtocol.Local) {
             taskState.putValue(task, "progressMax", "1")
@@ -448,74 +453,6 @@ class PathRouteClient(
                 }
                 return result
             }
-            taskState.putResult(
-                task,
-                "",
-                "正在获取需要复制的数据",
-            )
-            var traverseError: Throwable? = null
-            // 获取所有文件和文件夹
-            PathUtils.traverse(srcFileSimpleInfo.path).collect { fileAndFolder ->
-                ensureActive()
-                if (fileAndFolder.isSuccess) {
-                    list.addAll(fileAndFolder.getOrDefault(listOf()).map { item ->
-                        item.path = item.path.replaceFirst(srcFileSimpleInfo.path, "")
-                        item
-                    })
-                } else if (traverseError == null) {
-                    traverseError = fileAndFolder.exceptionOrNull() ?: Exception("读取失败")
-                }
-            }
-            val sourceTraverseError = traverseError
-            if (sourceTraverseError != null) {
-                markCopyFailure(
-                    srcFileSimpleInfo.path,
-                    destFileSimpleInfo.path,
-                    true,
-                    sourceTraverseError.message ?: "读取失败",
-                    "读取失败",
-                )
-                return Result.failure(sourceTraverseError)
-            }
-            taskState.putValue(task, "progressMax", list.size.toString())
-            taskState.removeResult(task, "")
-        }
-
-        // 获取远程所有的文件和文件夹
-        if (srcFileSimpleInfo.protocol == FileProtocol.Device) {
-            taskState.putResult(
-                task,
-                "",
-                "正在获取需要复制的数据",
-            )
-            var traverseError: Throwable? = null
-            manager.pathRouteClient.traversePath(srcFileSimpleInfo.path)
-                .collect { fileAndFolder ->
-                    ensureActive()
-                    if (fileAndFolder.isSuccess) {
-                        fileAndFolder.onSuccess { files ->
-                            list.addAll(files.map { item ->
-                                item.path = item.path.replaceFirst(srcFileSimpleInfo.path, "")
-                                item
-                            })
-                        }
-                    } else if (traverseError == null) {
-                        traverseError = fileAndFolder.exceptionOrNull() ?: Exception("遍历失败")
-                    }
-                }
-            val sourceTraverseError = traverseError
-            if (sourceTraverseError != null) {
-                markCopyFailure(
-                    srcFileSimpleInfo.path,
-                    destFileSimpleInfo.path,
-                    true,
-                    sourceTraverseError.message ?: "遍历失败",
-                    "遍历失败",
-                )
-                return Result.failure(sourceTraverseError)
-            }
-            taskState.putValue(task, "progressMax", list.size.toString())
-            taskState.removeResult(task, "")
         }
 
         if (destFileSimpleInfo.isDirectory) {
@@ -587,136 +524,226 @@ class PathRouteClient(
             }
         }
 
-        ensureActive()
-        list.sortedWith(
-            compareBy<FileSimpleInfo> { item ->  !item.isDirectory }
-                .thenBy { item ->  item.path.pathLevel() })
-            .groupBy { item ->  item.isDirectory }
-            .forEach { (isDir, fileSimpleInfos) ->
-                ensureActive()
-                if (isDir) {
-                    var fileService: FileRouteClient = manager.fileRouteClient
-                    if (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Device) {
-                        val socketDevice =
-                            deviceState.socketDevices
-                                .firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
-                        if (socketDevice == null) {
-                            taskState.removeResult(task, "")
-                            return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
-                        }
-                        fileService = socketDevice.httpClient!!.fileRouteClient
-                    }
+        var plannedEntries = 0
+        taskState.putResult(task, "", "正在统计需要复制的数据")
+        taskState.putValue(task, "progressMax", "0")
 
-                    for (paths in fileSimpleInfos.map { item ->
-                        ensureActive()
-                        val path = srcFileSimpleInfo.path.replaceFirst(
-                            srcFileSimpleInfo.path,
-                            destFileSimpleInfo.path
-                        ) + item.path
-                        path
-                    }.chunked(30)) {
-                        ensureActive()
-                        if (destFileSimpleInfo.protocol == FileProtocol.Local) {
-                            paths.forEach { path ->
-                                ensureActive()
-                                taskState.putCreatingFolderProgress(task, path)
-                                FileUtils.createFolder(path)
-                                    .onSuccess { success ->
-                                        if (success) {
-                                            successCount++
-                                            val relativePath = path.removePrefix(destFileSimpleInfo.path)
-                                            markCopySuccess(srcFileSimpleInfo.path + relativePath, path, true)
-                                        } else {
-                                            recordFailure(path, "文件夹创建失败", true)
-                                        }
-                                    }
-                                    .onFailure { item ->
-                                        recordFailure(path, item.message.orEmpty(), true)
-                                    }
-                                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
-                            }
-                        }
-
-                        if (destFileSimpleInfo.protocol == FileProtocol.Device) {
-                            paths.forEach { path ->
-                                taskState.putCreatingFolderProgress(task, path)
-                            }
-                            val result = fileService.createFolders(paths)
-                            if (result.isSuccess) {
-                                result.getOrDefault(listOf()).forEachIndexed { index, item ->
-                                    ensureActive()
-                                    when {
-                                        item.isSuccess && item.getOrDefault(false) -> {
-                                            successCount++
-                                            val targetPath = paths.getOrNull(index) ?: return@forEachIndexed
-                                            val relativePath = targetPath.removePrefix(destFileSimpleInfo.path)
-                                            markCopySuccess(srcFileSimpleInfo.path + relativePath, targetPath, true)
-                                        }
-                                        else -> recordFailure(
-                                            paths.getOrNull(index) ?: destFileSimpleInfo.path,
-                                            item.exceptionOrNull()?.message.orEmpty(),
-                                            true,
-                                        )
-                                    }
-                                    taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
-                                }
-                            } else {
-                                paths.forEach { path ->
-                                    recordFailure(path, result.exceptionOrNull()?.message.orEmpty(), true)
-                                }
-                                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
-                            }
-                        }
-                    }
-
-                    taskState.removeResult(task, "")
-                } else {
-                    taskState.removeResult(task, "")
+        try {
+            if (srcFileSimpleInfo.protocol == FileProtocol.Local) {
+                PathUtils.traverse(srcFileSimpleInfo.path).collect { fileAndFolder ->
                     ensureActive()
-                    val jobs = mutableListOf<Job>()
-                    for (files in fileSimpleInfos.chunked(maxOf(30, fileSimpleInfos.size / 30))) {
+                    if (fileAndFolder.isSuccess) {
+                        plannedEntries += fileAndFolder.getOrDefault(emptyList()).size
+                    } else {
+                        throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
+                    }
+                }
+            } else if (srcFileSimpleInfo.protocol == FileProtocol.Device) {
+                manager.pathRouteClient.traversePath(srcFileSimpleInfo.path)
+                    .collect { fileAndFolder ->
                         ensureActive()
-                        val job = mainScope.launch(Dispatchers.Default) {
-                            for (file in files) {
-                                ensureActive()
-                                val result = manager.pathRouteClient.writeBytes(
-                                    task,
-                                    srcFileSimpleInfo,
-                                    destFileSimpleInfo,
-                                    file
+                        if (fileAndFolder.isSuccess) {
+                            plannedEntries += fileAndFolder.getOrDefault(emptyList()).size
+                        } else {
+                            throw (fileAndFolder.exceptionOrNull() ?: Exception("遍历失败"))
+                        }
+                    }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            markCopyFailure(
+                srcFileSimpleInfo.path,
+                destFileSimpleInfo.path,
+                true,
+                e.message ?: "遍历失败",
+                if (srcFileSimpleInfo.protocol == FileProtocol.Device) "遍历失败" else "读取失败",
+            )
+            return Result.failure(e)
+        }
+
+        val resolvedProgressMax = plannedEntries.coerceAtLeast(1)
+        taskState.putValue(task, "progressMax", resolvedProgressMax.toString())
+        taskState.putValue(task, "progressCur", "0")
+
+        suspend fun createDirectories(directories: List<FileSimpleInfo>) {
+            if (directories.isNotEmpty()) {
+                var fileService: FileRouteClient = manager.fileRouteClient
+                if (srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Device) {
+                    val socketDevice =
+                        deviceState.socketDevices
+                            .firstOrNull { device -> device.id == destFileSimpleInfo.protocolId && device.httpClient != null }
+                    if (socketDevice == null) {
+                        taskState.removeResult(task, "")
+                        throw DeviceEndpointUnavailableException("目标设备已断开连接")
+                    }
+                    fileService = socketDevice.httpClient!!.fileRouteClient
+                }
+
+                val directoryTargets = directories.map { entry ->
+                    entry to (destFileSimpleInfo.path + entry.path)
+                }
+                for (chunk in directoryTargets.chunked(30)) {
+                    ensureActive()
+                    if (destFileSimpleInfo.protocol == FileProtocol.Local) {
+                        for ((entry, targetPath) in chunk) {
+                            ensureActive()
+                            taskState.putCreatingFolderProgress(task, targetPath)
+                            val result = FileUtils.createFolder(targetPath)
+                            if (result.isSuccess && result.getOrDefault(false)) {
+                                recordEntrySuccess(srcFileSimpleInfo.path + entry.path, targetPath, true)
+                            } else {
+                                recordEntryFailure(
+                                    targetPath,
+                                    result.exceptionOrNull()?.message.orEmpty().ifBlank { "文件夹创建失败" },
+                                    true
                                 )
-                                if (result.getOrNull() == true) {
-                                    successCount++
-                                    val targetPath = srcFileSimpleInfo.path.replaceFirst(
-                                        srcFileSimpleInfo.path,
-                                        destFileSimpleInfo.path
-                                    ) + file.path
-                                    markCopySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
+                            }
+                        }
+                    } else if (destFileSimpleInfo.protocol == FileProtocol.Device) {
+                        chunk.forEach { (_, targetPath) ->
+                            taskState.putCreatingFolderProgress(task, targetPath)
+                        }
+                        val paths = chunk.map { (_, targetPath) -> targetPath }
+                        val result = fileService.createFolders(paths)
+                        if (result.isSuccess) {
+                            result.getOrDefault(emptyList()).forEachIndexed { index, item ->
+                                ensureActive()
+                                val (entry, targetPath) = chunk.getOrNull(index) ?: return@forEachIndexed
+                                if (item.isSuccess && item.getOrDefault(false)) {
+                                    recordEntrySuccess(srcFileSimpleInfo.path + entry.path, targetPath, true)
                                 } else {
-                                    val targetPath = srcFileSimpleInfo.path.replaceFirst(
-                                        srcFileSimpleInfo.path,
-                                        destFileSimpleInfo.path
-                                    ) + file.path
-                                    recordFailure(
+                                    recordEntryFailure(
                                         targetPath,
-                                        taskState.resolveTaskFailureMessage(
-                                            task = task,
-                                            preferredPath = targetPath,
-                                            error = result.exceptionOrNull(),
-                                            fallback = "复制失败",
-                                        ),
-                                        false,
+                                        item.exceptionOrNull()?.message.orEmpty().ifBlank { "文件夹创建失败" },
+                                        true
                                     )
                                 }
-                                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
+                            }
+                        } else {
+                            paths.forEach { targetPath ->
+                                recordEntryFailure(
+                                    targetPath,
+                                    result.exceptionOrNull()?.message.orEmpty().ifBlank { "文件夹创建失败" },
+                                    true
+                                )
                             }
                         }
-                        jobs.add(job)
                     }
-                    // 等待所有任务完成
-                    jobs.joinAll()
                 }
+                taskState.removeResult(task, "")
             }
+        }
+
+        suspend fun copyFileEntry(file: FileSimpleInfo) {
+            ensureActive()
+            val targetPath = destFileSimpleInfo.path + file.path
+            val result = writeBytes(
+                task,
+                srcFileSimpleInfo,
+                destFileSimpleInfo,
+                file
+            )
+            if (result.getOrNull() == true) {
+                recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
+            } else {
+                recordEntryFailure(
+                    targetPath,
+                    taskState.resolveTaskFailureMessage(
+                        task = task,
+                        preferredPath = targetPath,
+                        error = result.exceptionOrNull(),
+                        fallback = "复制失败",
+                    ),
+                    false,
+                )
+            }
+        }
+
+        suspend fun enqueueTraversalBatch(
+            rawEntries: List<FileSimpleInfo>,
+            fileQueue: Channel<FileSimpleInfo>,
+        ) {
+            if (rawEntries.isEmpty()) return
+
+            val normalizedEntries = rawEntries
+                .map { item ->
+                    item.withCopy(path = item.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                }
+                .sortedWith(
+                    compareBy<FileSimpleInfo> { item -> !item.isDirectory }
+                        .thenBy { item -> item.path.pathLevel() }
+                )
+
+            val directories = normalizedEntries.filter { item -> item.isDirectory }
+            val files = normalizedEntries.filter { item -> !item.isDirectory }
+
+            createDirectories(directories)
+
+            for (file in files) {
+                ensureActive()
+                fileQueue.send(file)
+            }
+        }
+
+        if (plannedEntries == 0) {
+            taskState.removeResult(task, "")
+            taskState.putValue(task, "progressCur", resolvedProgressMax.toString())
+            return Result.success(true)
+        }
+
+        try {
+            coroutineScope {
+                val fileQueue = Channel<FileSimpleInfo>(capacity = PATH_COPY_PREFETCH_QUEUE_CAPACITY)
+                val workerCount = plannedEntries.coerceAtMost(PATH_COPY_PREFETCH_FILE_WORKERS).coerceAtLeast(1)
+                val workers = List(workerCount) {
+                    launch(Dispatchers.Default) {
+                        for (file in fileQueue) {
+                            copyFileEntry(file)
+                        }
+                    }
+                }
+                val producer = launch {
+                    try {
+                        if (srcFileSimpleInfo.protocol == FileProtocol.Local) {
+                            PathUtils.traverse(srcFileSimpleInfo.path).collect { fileAndFolder ->
+                                ensureActive()
+                                if (fileAndFolder.isSuccess) {
+                                    enqueueTraversalBatch(fileAndFolder.getOrDefault(emptyList()), fileQueue)
+                                } else {
+                                    throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
+                                }
+                            }
+                        } else if (srcFileSimpleInfo.protocol == FileProtocol.Device) {
+                            manager.pathRouteClient.traversePath(srcFileSimpleInfo.path)
+                                .collect { fileAndFolder ->
+                                    ensureActive()
+                                    if (fileAndFolder.isSuccess) {
+                                        enqueueTraversalBatch(fileAndFolder.getOrDefault(emptyList()), fileQueue)
+                                    } else {
+                                        throw (fileAndFolder.exceptionOrNull() ?: Exception("遍历失败"))
+                                    }
+                                }
+                        }
+                    } finally {
+                        fileQueue.close()
+                    }
+                }
+                producer.join()
+                workers.joinAll()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            markCopyFailure(
+                srcFileSimpleInfo.path,
+                destFileSimpleInfo.path,
+                true,
+                e.message ?: "遍历失败",
+                if (srcFileSimpleInfo.protocol == FileProtocol.Device) "遍历失败" else "读取失败",
+            )
+            return Result.failure(e)
+        }
 
         taskState.removeResult(task, "")
         if (failureCount > 0) {
@@ -730,7 +757,7 @@ class PathRouteClient(
             return Result.failure(Exception(summary))
         }
 
-        return Result.success(successCount == list.size)
+        return Result.success(successCount == plannedEntries)
         } catch (e: CancellationException) {
             return Result.failure(e)
         }

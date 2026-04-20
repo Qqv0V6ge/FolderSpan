@@ -1,23 +1,20 @@
 package app.filemanager.data.main.device
 
 import app.filemanager.data.file.FileInfo
+import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
-import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.DiskMenuPermission
+import app.filemanager.extensions.formatDuration
+import app.filemanager.extensions.formatPercent
+import app.filemanager.extensions.formatSpeed
+import app.filemanager.service.bookmark.DeviceBookmarkClient
 import app.filemanager.service.data.CopyPathControlAction
 import app.filemanager.service.data.CopyPathProgress
 import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
-import app.filemanager.service.bookmark.DeviceBookmarkClient
-import app.filemanager.service.file.DeviceFileClient
-import app.filemanager.service.file.DeviceTransportChunk
-import app.filemanager.service.file.DeviceTransportPipelineConfig
-import app.filemanager.service.file.calculateDeviceTransportChunkCount
-import app.filemanager.service.file.runDeviceTransportPipeline
-import app.filemanager.service.file.resolveWebRtcRpcCopyChunkSize
-import app.filemanager.service.file.resolveWebRtcRpcCopyPipelineConfig
+import app.filemanager.service.file.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.path.DevicePathClient
@@ -25,33 +22,23 @@ import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
-import app.filemanager.ui.state.main.Task
-import app.filemanager.ui.state.main.TaskState
-import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
-import app.filemanager.ui.state.main.putCreatingFolderProgress
-import app.filemanager.ui.state.main.resolveTaskFailureMessage
-import app.filemanager.ui.state.main.toTaskFailureMessage
-import app.filemanager.extensions.formatDuration
-import app.filemanager.extensions.formatPercent
-import app.filemanager.extensions.formatSpeed
+import app.filemanager.ui.state.main.*
 import app.filemanager.utils.FileUtils
-import app.filemanager.utils.PathUtils
 import app.filemanager.utils.LogKit
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.collect
+import app.filemanager.utils.PathUtils
+import kotlinx.coroutines.*
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
+
+private const val DEVICE_COPY_PREFETCH_QUEUE_CAPACITY = 128
+private const val DEVICE_COPY_PREFETCH_FILE_WORKERS = 6
 
 @Serializable
 enum class DeviceType(type: String) {
@@ -671,12 +658,33 @@ data class Device(
             var failureCount = 0
             var firstFailedPath: String? = null
             var firstError: String? = null
+            val progressMutex = Mutex()
 
             fun recordFailure(targetPath: String, message: String) {
                 failureCount++
                 if (firstFailedPath == null) firstFailedPath = targetPath
                 if (firstError == null) firstError = message.ifBlank { "复制失败" }
                 taskState.putResult(task, targetPath, message.ifBlank { "复制失败" })
+            }
+
+            suspend fun recordEntryResult(
+                success: Boolean,
+                targetPath: String,
+                message: String = "",
+            ) {
+                progressMutex.withLock {
+                    if (success) {
+                        successCount++
+                        if (message.isNotEmpty()) {
+                            taskState.putResult(task, targetPath, message)
+                        } else {
+                            taskState.removeResult(task, targetPath)
+                        }
+                    } else {
+                        recordFailure(targetPath, message)
+                    }
+                    taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
+                }
             }
 
             suspend fun createRootDirectoryIfNeeded(): Result<Boolean> {
@@ -715,14 +723,15 @@ data class Device(
                 return rootCreate
             }
 
-            val entries = mutableListOf<FileSimpleInfo>()
+            var plannedEntries = 0
+            taskState.putResult(task, "", "正在统计需要复制的数据")
+            taskState.putValue(task, "progressMax", "0")
+
             if (sourceDevice == null) {
                 PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
                     ensureRunning()
                     if (result.isSuccess) {
-                        entries.addAll(result.getOrDefault(emptyList()).map { item ->
-                            item.withCopy(path = item.path.replaceFirst(srcFileSimpleInfo.path, ""))
-                        })
+                        plannedEntries += result.getOrDefault(emptyList()).size
                     } else {
                         throw (result.exceptionOrNull() ?: Exception("遍历失败"))
                     }
@@ -731,55 +740,134 @@ data class Device(
                 sourceDevice.resolveTransferPathClient().traversePath(srcFileSimpleInfo.path).collect { result ->
                     ensureRunning()
                     if (result.isSuccess) {
-                        entries.addAll(result.getOrDefault(emptyList()).map { item ->
-                            item.withCopy(path = item.path.replaceFirst(srcFileSimpleInfo.path, ""))
-                        })
+                        plannedEntries += result.getOrDefault(emptyList()).size
                     } else {
                         throw (result.exceptionOrNull() ?: Exception("遍历失败"))
                     }
                 }
             }
+            val resolvedProgressMax = plannedEntries.coerceAtLeast(1)
+            taskState.putValue(task, "progressMax", resolvedProgressMax.toString())
+            taskState.putValue(task, "progressCur", "0")
 
-            taskState.putValue(task, "progressMax", entries.size.toString())
-
-            entries.sortedWith(compareBy<FileSimpleInfo> { !it.isDirectory }.thenBy { it.path.length }).forEach { entry ->
+            suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
                 ensureRunning()
                 val targetPath = destFileSimpleInfo.path + entry.path
-                val sourcePath = srcFileSimpleInfo.path + entry.path
-                val result = if (entry.isDirectory) {
-                    taskState.putCreatingFolderProgress(task, targetPath)
-                    when {
-                        targetDevice != null -> createRemoteDirectory(targetPath, targetDevice.resolveTransferFileClient())
-                        else -> FileUtils.createFolder(targetPath)
-                    }
-                } else {
-                    taskState.removeResult(task, "")
-                    transferSingleFileViaClients(
-                        task = task,
-                        sourcePath = sourcePath,
-                        targetPath = targetPath,
-                        file = entry,
-                        sourceDevice = sourceDevice,
-                        targetDevice = targetDevice,
-                        reportTaskChunkProgress = false,
-                    )
+                taskState.putCreatingFolderProgress(task, targetPath)
+                val result = when {
+                    targetDevice != null -> createRemoteDirectory(targetPath, targetDevice.resolveTransferFileClient())
+                    else -> FileUtils.createFolder(targetPath)
                 }
-
-                if (result.isSuccess && result.getOrDefault(false)) {
-                    successCount++
-                    taskState.removeResult(task, targetPath)
+                val success = result.isSuccess && result.getOrDefault(false)
+                if (success) {
+                    recordEntryResult(true, targetPath)
                 } else {
-                    recordFailure(
+                    recordEntryResult(
+                        false,
                         targetPath,
                         taskState.resolveTaskFailureMessage(
                             task = task,
                             preferredPath = targetPath,
                             error = result.exceptionOrNull(),
-                            fallback = if (entry.isDirectory) "文件夹创建失败" else "复制失败",
+                            fallback = "文件夹创建失败",
                         )
                     )
                 }
-                taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
+            }
+
+            suspend fun copyFileEntry(entry: FileSimpleInfo) {
+                ensureRunning()
+                val targetPath = destFileSimpleInfo.path + entry.path
+                val sourcePath = srcFileSimpleInfo.path + entry.path
+                taskState.removeResult(task, "")
+                val result = transferSingleFileViaClients(
+                    task = task,
+                    sourcePath = sourcePath,
+                    targetPath = targetPath,
+                    file = entry,
+                    sourceDevice = sourceDevice,
+                    targetDevice = targetDevice,
+                    reportTaskChunkProgress = false,
+                )
+                val success = result.isSuccess && result.getOrDefault(false)
+                if (success) {
+                    recordEntryResult(true, targetPath)
+                } else {
+                    recordEntryResult(
+                        false,
+                        targetPath,
+                        taskState.resolveTaskFailureMessage(
+                            task = task,
+                            preferredPath = targetPath,
+                            error = result.exceptionOrNull(),
+                            fallback = "复制失败",
+                        )
+                    )
+                }
+            }
+
+            suspend fun enqueueTraversalBatch(
+                entries: List<FileSimpleInfo>,
+                fileQueue: Channel<FileSimpleInfo>,
+            ) {
+                if (entries.isEmpty()) return
+                val normalizedEntries = entries
+                    .map { item ->
+                        item.withCopy(path = item.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                    }
+                    .sortedWith(compareBy<FileSimpleInfo> { !it.isDirectory }.thenBy { it.path.length })
+                normalizedEntries.filter { it.isDirectory }.forEach { entry ->
+                    processDirectoryEntry(entry)
+                }
+                normalizedEntries.filterNot { it.isDirectory }.forEach { entry ->
+                    ensureRunning()
+                    fileQueue.send(entry)
+                }
+            }
+
+            if (plannedEntries == 0) {
+                taskState.removeResult(task, "")
+                taskState.putValue(task, "progressCur", resolvedProgressMax.toString())
+                return Result.success(true)
+            }
+
+            coroutineScope {
+                val fileQueue = Channel<FileSimpleInfo>(capacity = DEVICE_COPY_PREFETCH_QUEUE_CAPACITY)
+                val workerCount = plannedEntries.coerceAtMost(DEVICE_COPY_PREFETCH_FILE_WORKERS).coerceAtLeast(1)
+                val workers = List(workerCount) {
+                    launch(Dispatchers.Default) {
+                        for (entry in fileQueue) {
+                            copyFileEntry(entry)
+                        }
+                    }
+                }
+                val producer = launch {
+                    try {
+                        if (sourceDevice == null) {
+                            PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
+                                ensureRunning()
+                                if (result.isSuccess) {
+                                    enqueueTraversalBatch(result.getOrDefault(emptyList()), fileQueue)
+                                } else {
+                                    throw (result.exceptionOrNull() ?: Exception("遍历失败"))
+                                }
+                            }
+                        } else {
+                            sourceDevice.resolveTransferPathClient().traversePath(srcFileSimpleInfo.path).collect { result ->
+                                ensureRunning()
+                                if (result.isSuccess) {
+                                    enqueueTraversalBatch(result.getOrDefault(emptyList()), fileQueue)
+                                } else {
+                                    throw (result.exceptionOrNull() ?: Exception("遍历失败"))
+                                }
+                            }
+                        }
+                    } finally {
+                        fileQueue.close()
+                    }
+                }
+                producer.join()
+                workers.joinAll()
             }
             taskState.removeResult(task, "")
 
@@ -794,7 +882,7 @@ data class Device(
                 return Result.failure(Exception(summary))
             }
 
-            return Result.success(successCount == entries.size)
+            return Result.success(successCount == plannedEntries)
         }
 
         suspend fun rename(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>> {
