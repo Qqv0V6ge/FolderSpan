@@ -23,7 +23,8 @@ val commonModule = module {
 
 val commonScreenModule = module {
     single { MainState() }
-    single { TaskState() }
+    single<TaskFailureResultStore> { TempTaskFailureResultStore() }
+    single { TaskState(get()) }
     single { NotificationState() }
     single { DrawerState(get()) }
     single { CrashState(get()) }

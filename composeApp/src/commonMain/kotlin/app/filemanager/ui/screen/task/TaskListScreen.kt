@@ -20,7 +20,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.toIcon
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.pushSafe
 import app.filemanager.ui.components.dialog.TaskInfoDialog
 import app.filemanager.ui.components.grid.GridList
@@ -298,6 +297,7 @@ private fun TaskListItem(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val taskState = koinInject<TaskState>()
     val currentIndex = (task.values["progressCur"] ?: "0").toIntOrNull() ?: 0
     val total = (task.values["progressMax"] ?: "0").toIntOrNull() ?: 0
     val progress = if (total > 0) (currentIndex.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
@@ -505,7 +505,8 @@ private fun TaskListItem(
                 }
 
                 // 错误信息
-                if (task.status == StatusEnum.FAILURE && task.result.isNotEmpty()) {
+                val failedResultCount = remember(task, taskState.revision) { taskState.getFailureCount(task) }
+                if (task.status == StatusEnum.FAILURE && failedResultCount > 0) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         color = colorScheme.errorContainer,
@@ -524,7 +525,7 @@ private fun TaskListItem(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = "${task.result.size} 个错误",
+                                text = "$failedResultCount 个错误",
                                 style = typography.bodySmall,
                                 color = colorScheme.onErrorContainer
                             )

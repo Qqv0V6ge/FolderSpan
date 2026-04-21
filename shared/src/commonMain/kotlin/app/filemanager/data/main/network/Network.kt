@@ -214,12 +214,7 @@ open class Network(
         val cancellation = CancellationException("任务已取消")
 
         fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
-            val entry = buildCopyRetryEntry(task.taskType, src, dest)
-            if (taskState.hasRetryEntry(task, entry.entryKey)) {
-                taskState.recordRetrySuccess(task, entry)
-            } else {
-                taskState.removeResult(task, dest.path)
-            }
+            taskState.removeResult(task, dest.path)
         }
 
         fun markCopyFailure(

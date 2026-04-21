@@ -22,8 +22,8 @@ class TaskRetrySupportTest {
     }
 
     @Test
-    fun recordRetryFailureStoresFailureEntryAndResult() {
-        val taskState = TaskState()
+    fun recordRetryFailureStoresFailureEntryMessage() {
+        val taskState = TaskState(TestTaskFailureResultStore())
         val task = Task(
             taskType = TaskType.Copy,
             status = StatusEnum.FAILURE,
@@ -46,13 +46,16 @@ class TaskRetrySupportTest {
 
         assertEquals("写入失败", message)
         assertTrue(taskState.hasFailedRetryEntries(task))
-        assertEquals("写入失败", taskState.getTask(task.key)?.result?.get("/dest/a.txt"))
-        assertEquals(TaskRetryState.FAILURE, taskState.getFailedRetryEntries(task).first().state)
+        assertFalse(taskState.getTask(task.key)?.result?.containsKey("/dest/a.txt") == true)
+        val failedEntry = taskState.getFailedRetryEntries(task).first()
+        assertEquals(TaskRetryState.FAILURE, failedEntry.state)
+        assertEquals("写入失败", failedEntry.failureMessage)
+        assertEquals(1, taskState.getFailureCount(task))
     }
 
     @Test
     fun recordRetrySuccessClearsDisplayedFailure() {
-        val taskState = TaskState()
+        val taskState = TaskState(TestTaskFailureResultStore())
         val task = Task(
             taskType = TaskType.Delete,
             status = StatusEnum.FAILURE,
@@ -69,18 +72,19 @@ class TaskRetrySupportTest {
             state = TaskRetryState.FAILURE,
         )
 
-        taskState.upsertRetryEntry(task, entry)
+        taskState.recordRetryFailure(task, entry, "删除失败", "删除失败")
         taskState.putResult(task, "/tmp/a.txt", "删除失败")
         taskState.recordRetrySuccess(task, entry)
 
         val latest = taskState.getTask(task.key)!!
         assertFalse(latest.result.containsKey("/tmp/a.txt"))
-        assertEquals(TaskRetryState.SUCCESS, latest.retryEntries.first().state)
+        assertTrue(taskState.getFailedRetryEntries(task).isEmpty())
+        assertEquals(0, taskState.getFailureCount(task))
     }
 
     @Test
     fun resetRetryEntriesMovesFailureBackToPending() {
-        val taskState = TaskState()
+        val taskState = TaskState(TestTaskFailureResultStore())
         val task = Task(
             taskType = TaskType.Move,
             status = StatusEnum.FAILURE,

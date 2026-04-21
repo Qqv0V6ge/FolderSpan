@@ -17,15 +17,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.error.ErrorEmptyData
-import app.filemanager.ui.components.text.HighlightedText
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.components.text.HighlightedText
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 class TaskResultScreen(
@@ -36,13 +37,30 @@ class TaskResultScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
 
-        val mainState = koinInject<MainState>()
         val taskState = koinInject<TaskState>()
         val fileState = koinInject<FileState>()
 
         val revision = taskState.revision
         val currentTask = remember(revision) { taskState.tasks.firstOrNull { item ->  item.key == task.key } }
         val displayTask = currentTask ?: task
+        val displayResults by produceState(
+            initialValue = emptyList<Pair<String, String>>(),
+            key1 = displayTask.key,
+            key2 = revision,
+        ) {
+            value = withContext(Dispatchers.Default) {
+                taskState.loadFailureDisplayResults(displayTask)
+            }
+        }
+        val canRetryFailedItems by produceState(
+            initialValue = taskState.hasLoadableRetryFailures(displayTask),
+            key1 = displayTask.key,
+            key2 = revision,
+        ) {
+            value = withContext(Dispatchers.Default) {
+                taskState.hasLoadableRetryFailures(displayTask)
+            }
+        }
 
         // 搜索输入草稿
         var searchInputText by remember { mutableStateOf("") }
@@ -52,7 +70,7 @@ class TaskResultScreen(
         var appliedUseRegex by remember { mutableStateOf(false) }
 
         // 预设错误类型示例，可根据项目实际情况进行调整
-        val errorTypes = displayTask.result.values.toSet()
+        val errorTypes = displayResults.map { it.second }.toSet()
 
         // 多选 Chips 用到的状态
         var selectedErrorTypes by remember { mutableStateOf(setOf<String>()) }
@@ -78,7 +96,7 @@ class TaskResultScreen(
         }
 
         // 按照输入和多选过滤
-        val filteredResults = displayTask.result.filter { (dir, errorType) ->
+        val filteredResults = displayResults.filter { (dir, errorType) ->
             val matchesSearch = when {
                 appliedSearchText.isEmpty() -> true
                 appliedUseRegex -> appliedSearchRegex?.containsMatchIn(dir) ?: false
@@ -107,7 +125,7 @@ class TaskResultScreen(
                         }
                     },
                     actions = {
-                        if (taskState.hasFailedRetryEntries(displayTask)) {
+                        if (canRetryFailedItems) {
                             TextButton(
                                 onClick = { fileState.retryFailedTask(displayTask) }
                             ) {

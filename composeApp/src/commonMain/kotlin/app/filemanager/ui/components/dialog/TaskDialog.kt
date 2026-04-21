@@ -17,7 +17,9 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.utils.scrollToAfterFrame
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 @Composable
 fun TaskInfoDialog(
@@ -31,6 +33,15 @@ fun TaskInfoDialog(
     val revision = taskState.revision
     val latestTask = remember(revision, task) {
         taskState.tasks.firstOrNull { item ->  item.key == task.key } ?: task
+    }
+    val canRetryFailedItems by produceState(
+        initialValue = taskState.hasLoadableRetryFailures(latestTask),
+        key1 = latestTask.key,
+        key2 = revision,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            taskState.hasLoadableRetryFailures(latestTask)
+        }
     }
 
     AlertDialog(
@@ -50,7 +61,7 @@ fun TaskInfoDialog(
             when (latestTask.status) {
                 StatusEnum.SUCCESS -> Box(Modifier.size(0.dp))
                 StatusEnum.FAILURE -> Row {
-                    if (taskState.hasFailedRetryEntries(latestTask)) {
+                    if (canRetryFailedItems) {
                         TextButton(
                             onClick = { fileState.retryFailedTask(latestTask) }
                         ) {
@@ -135,6 +146,11 @@ private fun FileOperation(task: Task) {
     val currentIndex = (currentTask.values["progressCur"] ?: "0").toIntOrNull() ?: 0
     val total = (currentTask.values["progressMax"] ?: "0").toIntOrNull() ?: 0
     val progress = if (total > 0) (currentIndex.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+    val transientMessage = currentTask.transientResultMessage()
+    val transientPath = currentTask.transientResultPath().orEmpty()
+    val failureCount = remember(currentTask, taskState.revision) { taskState.getFailureCount(currentTask) }
+    val failureSummary = remember(currentTask, taskState.revision) { taskState.getFailureSummary(currentTask) }
+    val summaryResults = remember(currentTask.result) { currentTask.result.entries.take(5).map { it.toPair() } }
     Column {
         LinearProgressIndicator(
             progress = { progress },
@@ -173,20 +189,62 @@ private fun FileOperation(task: Task) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        if (currentTask.result.isNotEmpty()) {
+        if (!transientMessage.isNullOrBlank()) {
             SelectionContainer {
                 Box(
                     Modifier
                         .heightIn(max = 200.dp)
                         .verticalScroll(scrollState)
                 ) {
-                    Text(currentTask.result.map { item ->
-                        if (item.key.isNotEmpty()) {
-                            "${item.key}: ${item.value}"
+                    Text(
+                        if (transientPath.isNotEmpty()) {
+                            "$transientPath: $transientMessage"
                         } else {
-                            item.value
+                            transientMessage
                         }
-                    }.joinToString("\n"))
+                    )
+                }
+            }
+        }
+        if (failureCount > 0) {
+            Spacer(Modifier.height(12.dp))
+            Text("失败项：$failureCount")
+            failureSummary?.let { (path, message) ->
+                Spacer(Modifier.height(8.dp))
+                SelectionContainer {
+                    Box(
+                        Modifier
+                            .heightIn(max = 200.dp)
+                            .verticalScroll(scrollState)
+                    ) {
+                        Text("$path: $message")
+                    }
+                }
+            }
+            if (failureCount > 1) {
+                Spacer(Modifier.height(8.dp))
+                Text("其余失败详情请点击“查看结果”")
+            }
+        } else if (summaryResults.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            SelectionContainer {
+                Box(
+                    Modifier
+                        .heightIn(max = 200.dp)
+                        .verticalScroll(scrollState)
+                ) {
+                    Text(
+                        buildString {
+                            summaryResults.forEachIndexed { index, item ->
+                                if (index > 0) append('\n')
+                                if (item.first.isNotEmpty()) {
+                                    append(item.first)
+                                    append(": ")
+                                }
+                                append(item.second)
+                            }
+                        }
+                    )
                 }
             }
         }

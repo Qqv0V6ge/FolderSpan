@@ -1483,7 +1483,6 @@ class FileState : KoinComponent {
         taskState.putValue(latestTask, "progressMax", failedEntries.size.toString())
         taskState.putValue(latestTask, "progressCur", "0")
         taskState.putValue(latestTask, "path", failedEntries.first().resultPath)
-        taskState.resetRetryEntries(latestTask, failedEntries.map { item -> item.entryKey })
 
         val currentTask = taskState.getTask(latestTask.key) ?: latestTask.withStatus(StatusEnum.LOADING)
         val resultKeysToClear = currentTask.result.keys.toList()
@@ -1494,6 +1493,7 @@ class FileState : KoinComponent {
         taskState.registerTaskHandler(currentTask) {
             try {
                 var processed = 0
+                val remainingEntries = failedEntries.toMutableList()
                 failedEntries.forEach { entry ->
                     val latest = taskState.getTask(currentTask.key) ?: currentTask
                     taskState.putValue(latest, "path", entry.resultPath)
@@ -1503,45 +1503,46 @@ class FileState : KoinComponent {
                         TaskRetryStage.DELETE_SOURCE -> retryDeleteEntry(latest, entry)
                     }
                     if (result.isSuccess && result.getOrDefault(false)) {
-                        taskState.recordRetrySuccess(latest, entry)
+                        remainingEntries.removeAll { item -> item.entryKey == entry.entryKey }
+                        taskState.recordRetrySuccess(latest, entry, remainingEntries)
                     } else {
                         val fallback = when (entry.stage) {
                             TaskRetryStage.COPY -> if (entry.isDirectory) "文件夹创建失败" else "复制失败"
                             TaskRetryStage.DELETE -> "删除失败"
                             TaskRetryStage.DELETE_SOURCE -> "删除失败"
                         }
-                        taskState.recordRetryFailure(
+                        val failureMessage = taskState.recordRetryFailure(
                             latest,
                             entry,
                             result.exceptionOrNull().toTaskFailureMessage(fallback),
                             fallback,
+                            remainingFailures = remainingEntries.map { item ->
+                                if (item.entryKey == entry.entryKey) {
+                                    item.withState(TaskRetryState.FAILURE).withFailureMessage(
+                                        result.exceptionOrNull().toTaskFailureMessage(fallback)
+                                    )
+                                } else {
+                                    item
+                                }
+                            },
                         )
+                        val entryIndex = remainingEntries.indexOfFirst { item -> item.entryKey == entry.entryKey }
+                        if (entryIndex >= 0) {
+                            remainingEntries[entryIndex] = remainingEntries[entryIndex]
+                                .withState(TaskRetryState.FAILURE)
+                                .withFailureMessage(failureMessage)
+                        }
                     }
                     processed++
                     taskState.putValue(latest, "progressCur", processed.toString())
                 }
 
-                val remaining = taskState.getFailedRetryEntries(currentTask)
+                val remaining = remainingEntries.toList()
+                taskState.replaceFailureEntries(currentTask, remaining)
                 if (remaining.isEmpty()) {
                     taskState.delete(currentTask)
                 } else {
                     taskState.updateStatus(currentTask, StatusEnum.FAILURE)
-                    val first = remaining.first()
-                    val summary = buildBatchTaskFailureMessage(
-                        operation = when (currentTask.taskType) {
-                            TaskType.Copy -> "复制"
-                            TaskType.Move -> "移动"
-                            TaskType.Delete -> "删除"
-                        },
-                        failureCount = remaining.size,
-                        firstFailedPath = first.resultPath,
-                        firstError = taskState.getMeaningfulResult(currentTask, first.resultPath),
-                    )
-                    taskState.putResult(
-                        currentTask,
-                        first.resultPath,
-                        taskState.getMeaningfulResult(currentTask, first.resultPath) ?: summary
-                    )
                 }
             } finally {
                 taskState.clearSignals(currentTask.key)
@@ -2345,7 +2346,6 @@ class FileState : KoinComponent {
                                 fallback = "文件复制失败",
                             )
                         }
-                        taskState.putResult(task, operation.second.path, message)
                         taskState.updateStatus(task, StatusEnum.FAILURE)
                     }
                 } finally {
@@ -2497,7 +2497,6 @@ class FileState : KoinComponent {
                                 fallback = "文件移动失败",
                             )
                         }
-                        taskState.putResult(task, operation.second.path, message)
                         taskState.updateStatus(task, StatusEnum.FAILURE)
                     }
                 } finally {
@@ -2558,7 +2557,6 @@ class FileState : KoinComponent {
                             fallback = "文件下载失败",
                         )
                     }
-                    taskState.putResult(task, destFileInfo.path, message)
                     taskState.updateStatus(task, StatusEnum.FAILURE)
                 }
             } finally {

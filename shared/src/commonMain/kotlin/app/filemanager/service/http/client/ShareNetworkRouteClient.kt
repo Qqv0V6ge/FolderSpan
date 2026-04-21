@@ -4,13 +4,7 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.formatDuration
 import app.filemanager.extensions.formatPercent
 import app.filemanager.extensions.formatSpeed
-import app.filemanager.ui.state.main.Task
-import app.filemanager.ui.state.main.TaskState
-import app.filemanager.ui.state.main.buildBatchTaskFailureMessage
-import app.filemanager.ui.state.main.buildCopyRetryEntry
-import app.filemanager.ui.state.main.buildRetryFileSimpleInfo
-import app.filemanager.ui.state.main.putCreatingFolderProgress
-import app.filemanager.ui.state.main.toTaskFailureMessage
+import app.filemanager.ui.state.main.*
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
@@ -19,20 +13,15 @@ import io.ktor.client.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import io.ktor.http.decodeURLPart
+import io.ktor.util.date.*
 import io.ktor.utils.io.*
-import io.ktor.util.date.getTimeMillis
+import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -172,12 +161,7 @@ class ShareNetworkRouteClient(
     ) {
         val cancellation = CancellationException("任务已取消")
         fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {
-            val entry = buildCopyRetryEntry(task.taskType, src, dest)
-            if (taskState.hasRetryEntry(task, entry.entryKey)) {
-                taskState.recordRetrySuccess(task, entry)
-            } else {
-                taskState.removeResult(task, dest.path)
-            }
+            taskState.removeResult(task, dest.path)
         }
 
         fun markCopyFailure(src: FileSimpleInfo, dest: FileSimpleInfo, message: String, fallback: String): String {

@@ -236,12 +236,7 @@ class PathRouteClient(
         )
 
         fun markCopySuccess(srcPath: String, destPath: String, isDirectory: Boolean) {
-            val entry = buildTrackedEntry(srcPath, destPath, isDirectory)
-            if (taskState.hasRetryEntry(task, entry.entryKey)) {
-                taskState.recordRetrySuccess(task, entry)
-            } else {
-                taskState.removeResult(task, destPath)
-            }
+            taskState.removeResult(task, destPath)
         }
 
         fun markCopyFailure(

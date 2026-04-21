@@ -33,6 +33,11 @@ import kotlin.time.ExperimentalTime
 
 private const val MAX_TASK_VALUE_ENTRIES = 100
 private const val MAX_TASK_RESULT_ENTRIES = 1000
+private const val TRANSIENT_RESULT_PATH_VALUE_KEY = "__transient_result_path"
+private const val TRANSIENT_RESULT_MESSAGE_VALUE_KEY = "__transient_result_message"
+private const val FAILURE_COUNT_VALUE_KEY = "__failure_count"
+private const val FAILURE_FIRST_PATH_VALUE_KEY = "__failure_first_path"
+private const val FAILURE_FIRST_MESSAGE_VALUE_KEY = "__failure_first_message"
 
 
 enum class TaskType {
@@ -161,6 +166,107 @@ data class Task(
         return copy(values = newValues)
     }
 
+    fun withTransientResult(path: String, message: String): Task {
+        var updated = this
+        if (values[TRANSIENT_RESULT_PATH_VALUE_KEY] != path) {
+            updated = updated.withValue(TRANSIENT_RESULT_PATH_VALUE_KEY, path)
+        }
+        if (updated.values[TRANSIENT_RESULT_MESSAGE_VALUE_KEY] != message) {
+            updated = updated.withValue(TRANSIENT_RESULT_MESSAGE_VALUE_KEY, message)
+        }
+        return updated
+    }
+
+    fun withoutTransientResult(path: String? = null): Task {
+        val currentMessage = values[TRANSIENT_RESULT_MESSAGE_VALUE_KEY] ?: return this
+        val currentPath = values[TRANSIENT_RESULT_PATH_VALUE_KEY]
+        if (path != null && currentPath != path) return this
+        var updated = this
+        if (updated.values.containsKey(TRANSIENT_RESULT_PATH_VALUE_KEY)) {
+            updated = updated.withoutValue(TRANSIENT_RESULT_PATH_VALUE_KEY)
+        }
+        if (updated.values.containsKey(TRANSIENT_RESULT_MESSAGE_VALUE_KEY)) {
+            updated = updated.withoutValue(TRANSIENT_RESULT_MESSAGE_VALUE_KEY)
+        }
+        return if (currentMessage == updated.values[TRANSIENT_RESULT_MESSAGE_VALUE_KEY]) this else updated
+    }
+
+    fun transientResultPath(): String? = values[TRANSIENT_RESULT_PATH_VALUE_KEY]
+
+    fun transientResultMessage(): String? = values[TRANSIENT_RESULT_MESSAGE_VALUE_KEY]
+
+    fun failureCount(): Int {
+        values[FAILURE_COUNT_VALUE_KEY]?.toIntOrNull()?.let { stored ->
+            return stored.coerceAtLeast(0)
+        }
+        return failedRetryEntries().size
+    }
+
+    fun firstFailurePath(): String? {
+        return values[FAILURE_FIRST_PATH_VALUE_KEY]
+            ?.takeIf { item -> item.isNotBlank() }
+            ?: failedRetryEntries().firstOrNull()?.resultPath
+    }
+
+    fun firstFailureMessage(): String? {
+        return values[FAILURE_FIRST_MESSAGE_VALUE_KEY]
+            ?.takeIf { item -> item.isNotBlank() }
+            ?: failedRetryEntries().firstOrNull()?.failureMessage?.takeIf { item -> item.isNotBlank() }
+    }
+
+    fun withFailureSummary(failureCount: Int, firstFailurePath: String?, firstFailureMessage: String?): Task {
+        val normalizedCount = failureCount.coerceAtLeast(0)
+        var updated = this
+        if (normalizedCount <= 0) {
+            if (updated.values.containsKey(FAILURE_COUNT_VALUE_KEY)) {
+                updated = updated.withoutValue(FAILURE_COUNT_VALUE_KEY)
+            }
+            if (updated.values.containsKey(FAILURE_FIRST_PATH_VALUE_KEY)) {
+                updated = updated.withoutValue(FAILURE_FIRST_PATH_VALUE_KEY)
+            }
+            if (updated.values.containsKey(FAILURE_FIRST_MESSAGE_VALUE_KEY)) {
+                updated = updated.withoutValue(FAILURE_FIRST_MESSAGE_VALUE_KEY)
+            }
+            return updated
+        }
+
+        val normalizedPath = firstFailurePath?.takeIf { item -> item.isNotBlank() }.orEmpty()
+        val normalizedMessage = firstFailureMessage?.takeIf { item -> item.isNotBlank() }.orEmpty()
+        updated = updated.withValue(FAILURE_COUNT_VALUE_KEY, normalizedCount.toString())
+        if (normalizedPath.isNotEmpty()) {
+            updated = updated.withValue(FAILURE_FIRST_PATH_VALUE_KEY, normalizedPath)
+        } else if (updated.values.containsKey(FAILURE_FIRST_PATH_VALUE_KEY)) {
+            updated = updated.withoutValue(FAILURE_FIRST_PATH_VALUE_KEY)
+        }
+        if (normalizedMessage.isNotEmpty()) {
+            updated = updated.withValue(FAILURE_FIRST_MESSAGE_VALUE_KEY, normalizedMessage)
+        } else if (updated.values.containsKey(FAILURE_FIRST_MESSAGE_VALUE_KEY)) {
+            updated = updated.withoutValue(FAILURE_FIRST_MESSAGE_VALUE_KEY)
+        }
+        return updated
+    }
+
+    fun withFailureSummary(entries: List<TaskRetryEntry>): Task {
+        val first = entries.firstOrNull()
+        return withFailureSummary(
+            failureCount = entries.size,
+            firstFailurePath = first?.resultPath,
+            firstFailureMessage = first?.failureMessage,
+        )
+    }
+
+    fun appendFailureSummary(path: String, message: String): Task {
+        if (path.isBlank() && message.isBlank()) return this
+        val currentCount = failureCount()
+        val firstPath = firstFailurePath()
+        val firstMessage = firstFailureMessage()
+        return withFailureSummary(
+            failureCount = currentCount + 1,
+            firstFailurePath = firstPath ?: path,
+            firstFailureMessage = firstMessage ?: message,
+        )
+    }
+
     /**
      * 写入单个结果条目；若超过 `MAX_TASK_RESULT_ENTRIES` 会移除最早插入的条目。
      *
@@ -222,7 +328,9 @@ data class Task(
     }
 }
 
-class TaskState {
+class TaskState(
+    private val failureResultStore: TaskFailureResultStore = TempTaskFailureResultStore(),
+) {
     val tasks = mutableStateListOf<Task>()
     private val cancelKeys = MutableStateFlow<Set<Long>>(emptySet())
     private val pauseKeys = MutableStateFlow<Set<Long>>(emptySet())
@@ -268,6 +376,7 @@ class TaskState {
         val removed = tasks.removeAll { item ->  item.key == key }
         clearSignals(key)
         if (removed) {
+            failureResultStore.deleteTask(key)
             notifyChanged()
         }
         return removed
@@ -277,6 +386,7 @@ class TaskState {
         val removed = tasks.removeAll { item ->  item.key == task.key }
         if (removed) {
             clearSignals(task.key)
+            failureResultStore.deleteTask(task.key)
             notifyChanged()
         }
         return removed
@@ -469,7 +579,13 @@ class TaskState {
     fun putResult(task: Task, key: String, value: String): Boolean {
         val index = findIndexByKey(task.key)
         return if (index >= 0) {
-            replaceTask(index, tasks[index].withResult(key, value))
+            val target = tasks[index]
+            val updated = if (value.isTransientTaskResultMessage()) {
+                target.withTransientResult(key, value)
+            } else {
+                target.withoutTransientResult(key).withResult(key, value)
+            }
+            replaceTask(index, updated)
         } else {
             false
         }
@@ -482,10 +598,16 @@ class TaskState {
         val index = findIndexByKey(task.key)
         return if (index >= 0) {
             val target = tasks[index]
-            if (!target.result.containsKey(key)) {
+            val clearedTransient = target.withoutTransientResult(key)
+            val updated = if (clearedTransient.result.containsKey(key)) {
+                clearedTransient.withoutResult(key)
+            } else {
+                clearedTransient
+            }
+            if (updated == target) {
                 false
             } else {
-                replaceTask(index, target.withoutResult(key))
+                replaceTask(index, updated)
             }
         } else {
             false
@@ -493,13 +615,56 @@ class TaskState {
     }
 
     fun getMeaningfulResult(task: Task, preferredKey: String? = null): String? {
-        val index = findIndexByKey(task.key)
-        if (index < 0) return null
-        val result = tasks[index].result
+        val currentTask = getTask(task.key) ?: return null
+        preferredKey?.let { key ->
+            if (currentTask.firstFailurePath() == key) {
+                currentTask.firstFailureMessage()
+                    ?.takeIf { item -> item.isMeaningfulTaskResult() }
+                    ?.let { return it }
+            }
+        }
+        preferredKey?.let { key ->
+            currentTask.retryEntries
+                .firstOrNull { entry ->
+                    entry.state == TaskRetryState.FAILURE &&
+                        entry.resultPath == key &&
+                        entry.failureMessage.isMeaningfulTaskResult()
+                }
+                ?.failureMessage
+                ?.let { return it }
+        }
+        val result = currentTask.result
         preferredKey?.let { key ->
             result[key]?.takeIf { it.isMeaningfulTaskResult() }?.let { return it }
         }
+        currentTask.firstFailureMessage()
+            ?.takeIf { item -> item.isMeaningfulTaskResult() }
+            ?.let { return it }
+        currentTask.retryEntries
+            .asReversed()
+            .firstOrNull { entry ->
+                entry.state == TaskRetryState.FAILURE && entry.failureMessage.isMeaningfulTaskResult()
+            }
+            ?.failureMessage
+            ?.let { return it }
         return result.entries.lastOrNull { (_, value) -> value.isMeaningfulTaskResult() }?.value
+    }
+
+    fun getFailureCount(task: Task): Int {
+        val currentTask = getTask(task.key) ?: task
+        val summaryCount = currentTask.failureCount()
+        return if (summaryCount > 0) {
+            summaryCount
+        } else {
+            currentTask.failedRetryEntries().count { item -> item.failureMessage.isNotBlank() }
+        }
+    }
+
+    fun getFailureSummary(task: Task): Pair<String, String>? {
+        val currentTask = getTask(task.key) ?: task
+        val path = currentTask.firstFailurePath()?.takeIf { item -> item.isNotBlank() } ?: return null
+        val message = currentTask.firstFailureMessage()?.takeIf { item -> item.isNotBlank() } ?: return null
+        return path to message
     }
 
     fun getTask(taskKey: Long): Task? = tasks.firstOrNull { item -> item.key == taskKey }
@@ -538,7 +703,16 @@ class TaskState {
         var target = tasks[index]
         var changed = false
         entryKeys.forEach { entryKey ->
-            val updated = target.updateRetryEntryState(entryKey, TaskRetryState.PENDING)
+            val updated = target.retryEntries.indexOfFirst { item -> item.entryKey == entryKey }
+                .takeIf { it >= 0 }
+                ?.let { entryIndex ->
+                    val currentEntry = target.retryEntries[entryIndex]
+                    val newEntries = target.retryEntries.toMutableList()
+                    newEntries[entryIndex] = currentEntry
+                        .withState(TaskRetryState.PENDING)
+                        .withFailureMessage("")
+                    target.copy(retryEntries = newEntries)
+                } ?: target
             if (updated != target) {
                 target = updated
                 changed = true
@@ -552,13 +726,58 @@ class TaskState {
     }
 
     fun getFailedRetryEntries(task: Task): List<TaskRetryEntry> {
-        return getRetryEntries(task).filter { item -> item.state == TaskRetryState.FAILURE }
+        val currentTask = getTask(task.key) ?: task
+        val storeEntries = failureResultStore.loadFailures(currentTask.key).entries
+        if (storeEntries.isNotEmpty()) {
+            return storeEntries
+        }
+        return getRetryEntries(currentTask).filter { item -> item.state == TaskRetryState.FAILURE }
     }
 
-    fun hasFailedRetryEntries(task: Task): Boolean = getFailedRetryEntries(task).isNotEmpty()
+    fun hasFailedRetryEntries(task: Task): Boolean = getFailureCount(task) > 0
 
     fun hasRetryEntry(task: Task, entryKey: String): Boolean {
         return getRetryEntries(task).any { item -> item.entryKey == entryKey }
+    }
+
+    fun loadFailureDisplayResults(task: Task): List<Pair<String, String>> {
+        val currentTask = getTask(task.key) ?: task
+        val loadedFailures = failureResultStore.loadFailures(currentTask.key)
+        val failedResults = when {
+            loadedFailures.entries.isNotEmpty() -> loadedFailures.entries
+            else -> currentTask.failedRetryEntries()
+        }.mapNotNull { entry ->
+            entry.failureMessage.takeIf { item -> item.isNotBlank() }?.let { message ->
+                entry.resultPath to message
+            }
+        }
+        val summaryFallback = if (failedResults.isEmpty()) {
+            getFailureSummary(currentTask)?.let { listOf(it) }.orEmpty()
+        } else {
+            emptyList()
+        }
+        val failedPaths = failedResults.map { item -> item.first }.toSet()
+        return (failedResults + summaryFallback) + currentTask.result.entries
+            .filterNot { entry -> entry.key in failedPaths }
+            .map { entry -> entry.toPair() }
+    }
+
+    fun hasLoadableRetryFailures(task: Task): Boolean {
+        val currentTask = getTask(task.key) ?: task
+        return when {
+            failureResultStore.loadFailures(currentTask.key).entries.isNotEmpty() -> true
+            else -> currentTask.failedRetryEntries().isNotEmpty()
+        }
+    }
+
+    fun replaceFailureEntries(task: Task, entries: List<TaskRetryEntry>): Boolean {
+        failureResultStore.replaceFailures(task.key, entries)
+        val index = findIndexByKey(task.key)
+        if (index < 0) return false
+        val updated = tasks[index]
+            .withFailureSummary(entries)
+            .withRetryEntries(emptyList())
+        return replaceTask(index, updated)
     }
 
     fun recordRetryFailure(
@@ -566,16 +785,54 @@ class TaskState {
         entry: TaskRetryEntry,
         message: String,
         fallback: String,
+        remainingFailures: List<TaskRetryEntry>? = null,
     ): String {
         val normalized = message.ifBlank { fallback }
-        upsertRetryEntry(task, entry.withState(TaskRetryState.FAILURE))
-        putResult(task, entry.resultPath, normalized)
+        failureResultStore.recordFailure(task.key, entry, normalized)
+        removeResult(task, entry.resultPath)
+        val index = findIndexByKey(task.key)
+        if (index >= 0) {
+            val target = tasks[index]
+            val updated = when {
+                remainingFailures != null -> target
+                    .withFailureSummary(remainingFailures)
+                    .withRetryEntries(emptyList())
+
+                else -> target
+                    .appendFailureSummary(entry.resultPath, normalized)
+                    .withRetryEntries(emptyList())
+            }
+            replaceTask(index, updated)
+        }
         return normalized
     }
 
-    fun recordRetrySuccess(task: Task, entry: TaskRetryEntry) {
-        upsertRetryEntry(task, entry.withState(TaskRetryState.SUCCESS))
+    fun recordRetrySuccess(task: Task, entry: TaskRetryEntry, remainingFailures: List<TaskRetryEntry>? = null) {
+        failureResultStore.recordResolved(task.key, entry)
         removeResult(task, entry.resultPath)
+        val index = findIndexByKey(task.key)
+        if (index >= 0) {
+            val target = tasks[index]
+            val updated = when {
+                remainingFailures != null -> target
+                    .withFailureSummary(remainingFailures)
+                    .withRetryEntries(emptyList())
+
+                else -> {
+                    val nextCount = (target.failureCount() - 1).coerceAtLeast(0)
+                    if (nextCount == 0) {
+                        target.withFailureSummary(0, null, null).withRetryEntries(emptyList())
+                    } else {
+                        target.withFailureSummary(
+                            failureCount = nextCount,
+                            firstFailurePath = target.firstFailurePath(),
+                            firstFailureMessage = target.firstFailureMessage(),
+                        ).withRetryEntries(emptyList())
+                    }
+                }
+            }
+            replaceTask(index, updated)
+        }
     }
 
 

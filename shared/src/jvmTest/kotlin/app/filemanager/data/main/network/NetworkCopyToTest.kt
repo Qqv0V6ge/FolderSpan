@@ -11,11 +11,7 @@ import app.filemanager.ui.state.main.TaskType
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.io.path.createTempDirectory
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class NetworkCopyToTest {
     @Test
@@ -109,7 +105,12 @@ class NetworkCopyToTest {
             assertEquals(listOf("/remote-root", "/remote-root/file.txt"), fakeClient.recordedPaths)
 
             val storedTask = localTaskState.tasks.first { it.key == task.key }
-            assertEquals("S3 查询对象失败: HTTP 403", storedTask.result["/remote-root/file.txt"])
+            assertEquals(
+                "S3 查询对象失败: HTTP 403",
+                localTaskState.getFailedRetryEntries(storedTask)
+                    .first { it.resultPath == "/remote-root/file.txt" }
+                    .failureMessage
+            )
             assertTrue(storedTask.result["/remote-root"]!!.contains("批量上传部分失败"))
         } finally {
             sourceDir.deleteRecursively()
@@ -166,7 +167,12 @@ class NetworkCopyToTest {
             assertTrue(result.isFailure)
             val storedTask = localTaskState.tasks.first { it.key == task.key }
             val childTargetPath = File(targetRoot, "file.txt").absolutePath
-            assertEquals("网络连接已中断", storedTask.result[childTargetPath])
+            assertEquals(
+                "网络连接已中断",
+                localTaskState.getFailedRetryEntries(storedTask)
+                    .first { it.resultPath == childTargetPath }
+                    .failureMessage
+            )
             assertTrue(storedTask.result[targetRoot.absolutePath]!!.contains("批量下载部分失败"))
             assertFalse(File(childTargetPath).exists())
         } finally {

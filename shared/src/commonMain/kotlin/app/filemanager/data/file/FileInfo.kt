@@ -462,12 +462,7 @@ data class FileSimpleInfo(
         }
 
         fun markSuccess(src: FileSimpleInfo, targetPath: String) {
-            val entry = retryEntry(src, targetPath)
-            if (taskState.hasRetryEntry(task, entry.entryKey)) {
-                taskState.recordRetrySuccess(task, entry)
-            } else {
-                taskState.removeResult(task, targetPath)
-            }
+            taskState.removeResult(task, targetPath)
         }
 
         fun markFailure(

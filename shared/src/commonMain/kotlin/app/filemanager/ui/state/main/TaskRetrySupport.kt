@@ -35,6 +35,7 @@ data class TaskRetryEntry(
     @ProtoNumber(10) val isDirectory: Boolean = false,
     @ProtoNumber(11) val size: Long = 0L,
     @ProtoNumber(12) val state: TaskRetryState = TaskRetryState.PENDING,
+    @ProtoNumber(13) val failureMessage: String = "",
 ) {
     val resultPath: String
         get() = when (stage) {
@@ -45,6 +46,10 @@ data class TaskRetryEntry(
 
     fun withState(newState: TaskRetryState): TaskRetryEntry {
         return if (state == newState) this else copy(state = newState)
+    }
+
+    fun withFailureMessage(message: String): TaskRetryEntry {
+        return if (failureMessage == message) this else copy(failureMessage = message)
     }
 }
 
