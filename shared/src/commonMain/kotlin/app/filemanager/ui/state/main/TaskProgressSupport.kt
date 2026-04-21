@@ -13,5 +13,5 @@ internal fun TaskState.putCreatingFolderProgress(task: Task, path: String): Bool
     if (path.isNotBlank()) {
         putValue(task, "path", path)
     }
-    return putResult(task, "", buildCreatingFolderMessage(path))
+    return putTransientResult(task, "", buildCreatingFolderMessage(path))
 }

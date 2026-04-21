@@ -62,6 +62,53 @@ class NetworkCopyToTest {
     }
 
     @Test
+    fun successfulLocalDirectoryUploadDoesNotRetainPerFileProgressResults() = runBlocking {
+        val sourceDir = createTempDirectory(prefix = "network-copy-progress-").toFile()
+        val childFile = File(sourceDir, "file.txt")
+        childFile.writeText("hello")
+
+        val localTaskState = TaskState()
+        val fakeClient = FakeNetworkClient(
+            uploadProgressSteps = listOf(2L, 5L)
+        )
+        val network = buildTestNetwork(fakeClient, localTaskState)
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            protocol = FileProtocol.Local
+        )
+        localTaskState.addOrUpdate(task)
+
+        val src = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            name = sourceDir.name,
+            isDirectory = true,
+            path = sourceDir.absolutePath,
+            protocol = FileProtocol.Local,
+            size = 0L
+        )
+        val dest = FileSimpleInfo.nullFileSimpleInfo().withCopy(
+            name = "remote-root",
+            isDirectory = true,
+            path = "/remote-root",
+            protocol = FileProtocol.Network,
+            protocolId = network.protocolId,
+            size = 0L
+        )
+
+        try {
+            val result = network.copyTo(task, src, dest)
+
+            assertTrue(result.isSuccess)
+            val storedTask = localTaskState.tasks.first { it.key == task.key }
+            assertTrue(storedTask.result.isEmpty())
+            assertNull(storedTask.transientResultPath())
+            assertNull(storedTask.transientResultMessage())
+        } finally {
+            sourceDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun localDirectoryUploadReturnsFailureAndRecordsChildError() = runBlocking {
         val sourceDir = createTempDirectory(prefix = "network-copy-upload-").toFile()
         val childFile = File(sourceDir, "file.txt")
@@ -201,6 +248,7 @@ class NetworkCopyToTest {
         private val uploadResult: Result<Boolean> = Result.success(true),
         private val listedEntries: Map<String, List<NetworkFileEntry>> = emptyMap(),
         private val downloadResults: Map<String, Result<Boolean>> = emptyMap(),
+        private val uploadProgressSteps: List<Long> = emptyList(),
     ) : NetworkClient {
         val recordedPaths = mutableListOf<String>()
 
@@ -224,6 +272,9 @@ class NetworkCopyToTest {
             onProgress: (Long, Long) -> Unit
         ): Result<Boolean> {
             recordedPaths += remotePath
+            uploadProgressSteps.forEach { doneBytes ->
+                onProgress(doneBytes, size)
+            }
             return uploadResult
         }
 

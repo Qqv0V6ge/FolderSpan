@@ -32,7 +32,14 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 private const val MAX_TASK_VALUE_ENTRIES = 100
-private const val MAX_TASK_RESULT_ENTRIES = 1000
+private const val MAX_TASK_RESULT_ENTRIES = 100
+private const val TASK_PATH_VALUE_KEY = "path"
+private const val TASK_PROGRESS_CUR_VALUE_KEY = "progressCur"
+private const val TASK_PROGRESS_MAX_VALUE_KEY = "progressMax"
+private const val TASK_PROTOCOL_LABEL_VALUE_KEY = "protocolLabel"
+private const val TASK_ENDPOINT_VALUE_KEY = "endpoint"
+private const val TASK_SOURCE_PATH_VALUE_KEY = "sourcePath"
+private const val TASK_TARGET_PATH_VALUE_KEY = "targetPath"
 private const val TRANSIENT_RESULT_PATH_VALUE_KEY = "__transient_result_path"
 private const val TRANSIENT_RESULT_MESSAGE_VALUE_KEY = "__transient_result_message"
 private const val FAILURE_COUNT_VALUE_KEY = "__failure_count"
@@ -146,49 +153,94 @@ data class Task(
      * @return 更新后的任务实体
      */
     fun withValue(key: String, value: String): Task {
-        val current = values[key]
-        if (current == value) return this
-        val newValues = LinkedHashMap(values).apply { remove(key) }
-        if (newValues.size >= MAX_TASK_VALUE_ENTRIES) {
-            val iterator = newValues.entries.iterator()
-            if (iterator.hasNext()) {
-                iterator.next()
-                iterator.remove()
+        return withValues(listOf(key to value))
+    }
+
+    fun withValues(entries: Iterable<Pair<String, String>>): Task {
+        val updates = entries.toList()
+        if (updates.isEmpty()) return this
+        val newValues = LinkedHashMap(values)
+        var changed = false
+        updates.forEach { (key, value) ->
+            if (newValues[key] == value) return@forEach
+            changed = true
+            newValues.remove(key)
+            if (newValues.size >= MAX_TASK_VALUE_ENTRIES) {
+                val iterator = newValues.entries.iterator()
+                if (iterator.hasNext()) {
+                    iterator.next()
+                    iterator.remove()
+                }
+            }
+            newValues[key] = value
+        }
+        return if (changed) copy(values = newValues) else this
+    }
+
+    fun withoutValues(keys: Collection<String>): Task {
+        if (keys.isEmpty()) return this
+        if (keys.none { key -> values.containsKey(key) }) return this
+        val newValues = values.toMutableMap()
+        keys.forEach { key -> newValues.remove(key) }
+        return copy(values = newValues)
+    }
+
+    fun clearCompletedRuntimeState(): Task {
+        val retainedPath = values[TASK_PATH_VALUE_KEY]
+        val runtimeKeys = setOf(
+            TASK_PROGRESS_CUR_VALUE_KEY,
+            TASK_PROGRESS_MAX_VALUE_KEY,
+            TASK_PROTOCOL_LABEL_VALUE_KEY,
+            TASK_ENDPOINT_VALUE_KEY,
+            TASK_SOURCE_PATH_VALUE_KEY,
+            TASK_TARGET_PATH_VALUE_KEY,
+            TRANSIENT_RESULT_PATH_VALUE_KEY,
+            TRANSIENT_RESULT_MESSAGE_VALUE_KEY,
+            FAILURE_COUNT_VALUE_KEY,
+            FAILURE_FIRST_PATH_VALUE_KEY,
+            FAILURE_FIRST_MESSAGE_VALUE_KEY,
+        )
+        val retainedValues = buildMap {
+            retainedPath?.let { path -> put(TASK_PATH_VALUE_KEY, path) }
+            this@Task.values.forEach { (key, value) ->
+                if (key !in runtimeKeys && key != TASK_PATH_VALUE_KEY) {
+                    put(key, value)
+                }
             }
         }
-        newValues[key] = value
-        return copy(values = newValues)
+        return when {
+            result.isEmpty() && retryEntries.isEmpty() && values == retainedValues -> this
+            else -> copy(
+                values = retainedValues,
+                result = emptyMap(),
+                retryEntries = emptyList(),
+            )
+        }
     }
 
     fun withoutValue(key: String): Task {
-        if (!values.containsKey(key)) return this
-        val newValues = values.toMutableMap().apply { remove(key) }
-        return copy(values = newValues)
+        return withoutValues(listOf(key))
     }
 
     fun withTransientResult(path: String, message: String): Task {
-        var updated = this
-        if (values[TRANSIENT_RESULT_PATH_VALUE_KEY] != path) {
-            updated = updated.withValue(TRANSIENT_RESULT_PATH_VALUE_KEY, path)
-        }
-        if (updated.values[TRANSIENT_RESULT_MESSAGE_VALUE_KEY] != message) {
-            updated = updated.withValue(TRANSIENT_RESULT_MESSAGE_VALUE_KEY, message)
-        }
-        return updated
+        return withValues(
+            listOf(
+                TRANSIENT_RESULT_PATH_VALUE_KEY to path,
+                TRANSIENT_RESULT_MESSAGE_VALUE_KEY to message,
+            )
+        )
     }
 
     fun withoutTransientResult(path: String? = null): Task {
-        val currentMessage = values[TRANSIENT_RESULT_MESSAGE_VALUE_KEY] ?: return this
+        if (!values.containsKey(TRANSIENT_RESULT_MESSAGE_VALUE_KEY)) return this
         val currentPath = values[TRANSIENT_RESULT_PATH_VALUE_KEY]
         if (path != null && currentPath != path) return this
-        var updated = this
-        if (updated.values.containsKey(TRANSIENT_RESULT_PATH_VALUE_KEY)) {
-            updated = updated.withoutValue(TRANSIENT_RESULT_PATH_VALUE_KEY)
-        }
-        if (updated.values.containsKey(TRANSIENT_RESULT_MESSAGE_VALUE_KEY)) {
-            updated = updated.withoutValue(TRANSIENT_RESULT_MESSAGE_VALUE_KEY)
-        }
-        return if (currentMessage == updated.values[TRANSIENT_RESULT_MESSAGE_VALUE_KEY]) this else updated
+        return withoutValues(
+            listOf(
+                TRANSIENT_RESULT_PATH_VALUE_KEY,
+                TRANSIENT_RESULT_MESSAGE_VALUE_KEY,
+            )
+        )
     }
 
     fun transientResultPath(): String? = values[TRANSIENT_RESULT_PATH_VALUE_KEY]
@@ -548,9 +600,13 @@ class TaskState(
      * 为任务写入进度或附加信息的键值对。
      */
     fun putValue(task: Task, key: String, value: String): Boolean {
+        return putValues(task, listOf(key to value))
+    }
+
+    fun putValues(task: Task, entries: Iterable<Pair<String, String>>): Boolean {
         val index = findIndexByKey(task.key)
         return if (index >= 0) {
-            replaceTask(index, tasks[index].withValue(key, value))
+            replaceTask(index, tasks[index].withValues(entries))
         } else {
             false
         }
@@ -586,6 +642,15 @@ class TaskState(
                 target.withoutTransientResult(key).withResult(key, value)
             }
             replaceTask(index, updated)
+        } else {
+            false
+        }
+    }
+
+    fun putTransientResult(task: Task, key: String, value: String): Boolean {
+        val index = findIndexByKey(task.key)
+        return if (index >= 0) {
+            replaceTask(index, tasks[index].withTransientResult(key, value))
         } else {
             false
         }
@@ -967,6 +1032,10 @@ class TaskState(
     private suspend fun finalizeTask(taskKey: Long) {
         queueMutex.withLock {
             scheduledTasks.remove(taskKey)
+            val currentTask = getTask(taskKey)
+            if (currentTask?.status == StatusEnum.SUCCESS) {
+                update(currentTask.clearCompletedRuntimeState())
+            }
             if (runningTaskKey == taskKey) {
                 runningTaskKey = null
             }

@@ -148,8 +148,13 @@ open class Network(
     }
 
     private fun updateTaskProgress(task: Task, current: Int, total: Int) {
-        taskState.putValue(task, "progressMax", total.toString())
-        taskState.putValue(task, "progressCur", current.coerceAtLeast(0).toString())
+        taskState.putValues(
+            task,
+            listOf(
+                "progressMax" to total.toString(),
+                "progressCur" to current.coerceAtLeast(0).toString(),
+            )
+        )
     }
 
     private fun calculateTotalBlocks(totalBytes: Long): Int {
@@ -1001,7 +1006,7 @@ private class NetworkProgressTracker(
         } else {
             "$message ${this.doneBytes.formatBytes()}, 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
         }
-        taskState.putResult(task, destPath, text)
+        taskState.putTransientResult(task, destPath, text)
         lastLogMs = now
     }
 }
