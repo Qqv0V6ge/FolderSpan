@@ -45,6 +45,19 @@ private const val TRANSIENT_RESULT_MESSAGE_VALUE_KEY = "__transient_result_messa
 private const val FAILURE_COUNT_VALUE_KEY = "__failure_count"
 private const val FAILURE_FIRST_PATH_VALUE_KEY = "__failure_first_path"
 private const val FAILURE_FIRST_MESSAGE_VALUE_KEY = "__failure_first_message"
+private val COMPLETED_RUNTIME_VALUE_KEYS = setOf(
+    TASK_PROGRESS_CUR_VALUE_KEY,
+    TASK_PROGRESS_MAX_VALUE_KEY,
+    TASK_PROTOCOL_LABEL_VALUE_KEY,
+    TASK_ENDPOINT_VALUE_KEY,
+    TASK_SOURCE_PATH_VALUE_KEY,
+    TASK_TARGET_PATH_VALUE_KEY,
+    TRANSIENT_RESULT_PATH_VALUE_KEY,
+    TRANSIENT_RESULT_MESSAGE_VALUE_KEY,
+    FAILURE_COUNT_VALUE_KEY,
+    FAILURE_FIRST_PATH_VALUE_KEY,
+    FAILURE_FIRST_MESSAGE_VALUE_KEY,
+)
 
 
 enum class TaskType {
@@ -159,6 +172,7 @@ data class Task(
     fun withValues(entries: Iterable<Pair<String, String>>): Task {
         val updates = entries.toList()
         if (updates.isEmpty()) return this
+        if (updates.all { (key, value) -> values[key] == value }) return this
         val newValues = LinkedHashMap(values)
         var changed = false
         updates.forEach { (key, value) ->
@@ -187,23 +201,11 @@ data class Task(
 
     fun clearCompletedRuntimeState(): Task {
         val retainedPath = values[TASK_PATH_VALUE_KEY]
-        val runtimeKeys = setOf(
-            TASK_PROGRESS_CUR_VALUE_KEY,
-            TASK_PROGRESS_MAX_VALUE_KEY,
-            TASK_PROTOCOL_LABEL_VALUE_KEY,
-            TASK_ENDPOINT_VALUE_KEY,
-            TASK_SOURCE_PATH_VALUE_KEY,
-            TASK_TARGET_PATH_VALUE_KEY,
-            TRANSIENT_RESULT_PATH_VALUE_KEY,
-            TRANSIENT_RESULT_MESSAGE_VALUE_KEY,
-            FAILURE_COUNT_VALUE_KEY,
-            FAILURE_FIRST_PATH_VALUE_KEY,
-            FAILURE_FIRST_MESSAGE_VALUE_KEY,
-        )
         val retainedValues = buildMap {
             retainedPath?.let { path -> put(TASK_PATH_VALUE_KEY, path) }
             this@Task.values.forEach { (key, value) ->
-                if (key !in runtimeKeys && key != TASK_PATH_VALUE_KEY) {
+                // Network/UI diagnostics are only relevant while the task is active.
+                if (key !in COMPLETED_RUNTIME_VALUE_KEYS && key != TASK_PATH_VALUE_KEY) {
                     put(key, value)
                 }
             }
@@ -457,7 +459,7 @@ class TaskState(
         if (task.status == StatusEnum.LOADING) {
             pauseKeys.update { item ->  item + task.key }
             updateStatus(task, StatusEnum.PAUSE)
-            taskScope.launch {
+            taskScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 queueMutex.withLock {
                     removeQueuedTaskLocked(task.key)
                     if (runningTaskKey == null) {
@@ -472,7 +474,7 @@ class TaskState(
         if (pauseKeys.value.contains(task.key)) {
             pauseKeys.update { item ->  item - task.key }
             updateStatus(task, StatusEnum.LOADING)
-            taskScope.launch {
+            taskScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 queueMutex.withLock {
                     if (!scheduledTasks.containsKey(task.key)) {
                         return@withLock

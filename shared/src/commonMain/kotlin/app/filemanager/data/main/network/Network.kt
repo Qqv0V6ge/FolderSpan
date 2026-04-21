@@ -129,17 +129,20 @@ open class Network(
     }
 
     private fun updateTaskDetails(task: Task, sourcePath: String, targetPath: String) {
-        taskState.putValue(task, "protocolLabel", protocol)
-        val endpoint = buildEndpoint()
-        if (endpoint.isNotBlank()) {
-            taskState.putValue(task, "endpoint", endpoint)
+        val updates = buildList {
+            add("protocolLabel" to protocol)
+            val endpoint = buildEndpoint()
+            if (endpoint.isNotBlank()) {
+                add("endpoint" to endpoint)
+            }
+            if (sourcePath.isNotBlank()) {
+                add("sourcePath" to sourcePath)
+            }
+            if (targetPath.isNotBlank()) {
+                add("targetPath" to targetPath)
+            }
         }
-        if (sourcePath.isNotBlank()) {
-            taskState.putValue(task, "sourcePath", sourcePath)
-        }
-        if (targetPath.isNotBlank()) {
-            taskState.putValue(task, "targetPath", targetPath)
-        }
+        taskState.putValues(task, updates)
     }
 
     private fun updateTaskPath(task: Task, path: String) {
@@ -256,7 +259,7 @@ open class Network(
                         val totalBlocks = calculateTotalBlocks(totalBytes)
                         updateTaskPath(task, destFileSimpleInfo.path)
                         updateTaskProgress(task, 0, totalBlocks)
-                        taskState.putResult(task, destFileSimpleInfo.path, "开始上传")
+                        taskState.putTransientResult(task, destFileSimpleInfo.path, "开始上传")
                         val tracker = NetworkProgressTracker(
                             task = task,
                             destPath = destFileSimpleInfo.path,
@@ -308,7 +311,7 @@ open class Network(
                             srcFileSimpleInfo.path + localSeparator
                         }
                         ensureRunning()
-                        taskState.putResult(task, "", "正在统计需要复制的数据")
+                        taskState.putTransientResult(task, "", "正在统计需要复制的数据")
                         var plannedEntries = 0
                         try {
                             PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
@@ -439,7 +442,7 @@ open class Network(
                             updateTaskPath(task, remotePath)
                             val totalBytes = entry.size.coerceAtLeast(0L)
                             val totalBlocks = calculateTotalBlocks(totalBytes)
-                            taskState.putResult(task, remotePath, "开始上传")
+                            taskState.putTransientResult(task, remotePath, "开始上传")
                             val tracker = NetworkProgressTracker(
                                 task = task,
                                 destPath = remotePath,
@@ -575,7 +578,7 @@ open class Network(
                         val totalBlocks = calculateTotalBlocks(totalBytes)
                         updateTaskPath(task, destFileSimpleInfo.path)
                         updateTaskProgress(task, 0, totalBlocks)
-                        taskState.putResult(task, destFileSimpleInfo.path, "开始下载")
+                        taskState.putTransientResult(task, destFileSimpleInfo.path, "开始下载")
                         val tracker = NetworkProgressTracker(
                             task = task,
                             destPath = destFileSimpleInfo.path,
@@ -628,7 +631,7 @@ open class Network(
                         }
                         val destRoot = destFileSimpleInfo.path
                         ensureRunning()
-                        taskState.putResult(task, "", "正在统计需要复制的数据")
+                        taskState.putTransientResult(task, "", "正在统计需要复制的数据")
                         var plannedEntries = 0
                         val pendingCountDirs = ArrayDeque<String>()
                         pendingCountDirs.add(srcFileSimpleInfo.path)
@@ -772,7 +775,7 @@ open class Network(
                             taskState.removeResult(task, "")
                             val totalBytes = entry.size.coerceAtLeast(0L)
                             val totalBlocks = calculateTotalBlocks(totalBytes)
-                            taskState.putResult(task, localPath, "开始下载")
+                            taskState.putTransientResult(task, localPath, "开始下载")
                             val tracker = NetworkProgressTracker(
                                 task = task,
                                 destPath = localPath,

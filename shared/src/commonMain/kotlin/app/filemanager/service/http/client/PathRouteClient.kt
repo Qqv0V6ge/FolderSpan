@@ -520,7 +520,7 @@ class PathRouteClient(
         }
 
         var plannedEntries = 0
-        taskState.putResult(task, "", "正在统计需要复制的数据")
+        taskState.putTransientResult(task, "", "正在统计需要复制的数据")
         taskState.putValue(task, "progressMax", "0")
 
         try {
@@ -855,7 +855,7 @@ class PathRouteClient(
                     val resultText =
                         "$progressMessage ${doneBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
                     LogKit.i(resultText)
-                    taskState.putResult(task, destPath, resultText)
+                    taskState.putTransientResult(task, destPath, resultText)
                     onProgress?.invoke(doneBlocks.toInt(), totalBlocks.toInt())
                     lastLogMs = now
                     lastLoggedBytes = doneBytes
@@ -905,28 +905,28 @@ class PathRouteClient(
                     val paused = taskState.isTaskPaused(task.key)
                     if (lastPaused != paused) {
                         if (paused) {
-                            taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端暂停")
+                            taskState.putTransientResult(task, destFileSimpleInfo.path, "正在请求远端暂停")
                             val result = runCatching {
                                 manager.fileRouteClient.controlCopy(copyRequestId, CopyPathControlAction.Pause)
                             }.getOrNull()
                             if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                taskState.putResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
+                                taskState.putTransientResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
                             } else {
-                                taskState.putResult(
+                                taskState.putTransientResult(
                                     task,
                                     destFileSimpleInfo.path,
                                     result?.exceptionOrNull()?.message ?: "远端暂停请求失败"
                                 )
                             }
                         } else if (lastPaused != null) {
-                            taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端继续")
+                            taskState.putTransientResult(task, destFileSimpleInfo.path, "正在请求远端继续")
                             val result = runCatching {
                                 manager.fileRouteClient.controlCopy(copyRequestId, CopyPathControlAction.Resume)
                             }.getOrNull()
                             if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                taskState.putResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
+                                taskState.putTransientResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
                             } else {
-                                taskState.putResult(
+                                taskState.putTransientResult(
                                     task,
                                     destFileSimpleInfo.path,
                                     result?.exceptionOrNull()?.message ?: "远端继续请求失败"
@@ -940,7 +940,7 @@ class PathRouteClient(
             }
             taskState.putValue(task, "progressCur", "0")
             taskState.putValue(task, "progressMax", "0")
-            taskState.putResult(task, destFileSimpleInfo.path, "正在设备内复制")
+            taskState.putTransientResult(task, destFileSimpleInfo.path, "正在设备内复制")
             val copyResult = try {
                 manager.fileRouteClient.copyPath(
                     srcPath = srcFileSimpleInfo.path,
@@ -952,7 +952,7 @@ class PathRouteClient(
                         taskState.putValue(task, "progressCur", progress.progressCur.toString())
                         taskState.putValue(task, "progressMax", progress.progressMax.toString())
                         if (progress.message.isNotBlank()) {
-                            taskState.putResult(task, destFileSimpleInfo.path, progress.message)
+                            taskState.putTransientResult(task, destFileSimpleInfo.path, progress.message)
                         }
                     },
                     requestId = copyRequestId,
@@ -1011,7 +1011,7 @@ class PathRouteClient(
             val chunkCount = fileSimpleInfo.getChunkCount()
             val config = calculateTransferConfig(fileSimpleInfo.size, chunkCount)
             LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
-            taskState.putResult(task, destFileSimpleInfoPath, "开始上传")
+            taskState.putTransientResult(task, destFileSimpleInfoPath, "开始上传")
 
             val progressTracker = ProgressTracker(
                 task, destFileSimpleInfoPath, config.totalBytes, config.totalBlocks.toLong(), taskState, onProgress
@@ -1081,7 +1081,7 @@ class PathRouteClient(
             val chunkCount = fileSimpleInfo.getChunkCount()
             val config = calculateTransferConfig(fileSimpleInfo.size, chunkCount)
             LogKit.i("开始下载: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
-            taskState.putResult(task, destFileSimpleInfoPath, "开始下载")
+            taskState.putTransientResult(task, destFileSimpleInfoPath, "开始下载")
 
             val progressTracker = ProgressTracker(
                 task, destFileSimpleInfoPath, config.totalBytes, config.totalBlocks.toLong(), taskState, onProgress
@@ -1180,7 +1180,7 @@ class PathRouteClient(
             val chunkCount = fileSimpleInfo.getChunkCount()
             val config = calculateTransferConfig(fileSimpleInfo.size, chunkCount)
             LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
-            taskState.putResult(task, destFileSimpleInfoPath, "开始传输")
+            taskState.putTransientResult(task, destFileSimpleInfoPath, "开始传输")
 
             val progressTracker = ProgressTracker(
                 task, destFileSimpleInfoPath, config.totalBytes, config.totalBlocks.toLong(), taskState, onProgress

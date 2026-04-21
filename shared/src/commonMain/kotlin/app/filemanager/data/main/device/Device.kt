@@ -404,7 +404,7 @@ data class Device(
                             progressMax = progress.progressMax.toString(),
                         )
                         if (progress.message.isNotBlank()) {
-                            taskState.putResult(task, targetPath, progress.message)
+                            taskState.putTransientResult(task, targetPath, progress.message)
                         }
                     }
                 )
@@ -439,28 +439,28 @@ data class Device(
                         val paused = taskState.isTaskPaused(task.key)
                         if (lastPaused != paused) {
                             if (paused) {
-                                taskState.putResult(task, targetPath, "正在请求暂停传输")
+                                taskState.putTransientResult(task, targetPath, "正在请求暂停传输")
                                 val result = runCatching {
                                     sourceWebRtcClient.pauseTransfer(streamRequestId)
                                 }.getOrNull()
                                 if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putResult(task, targetPath, "已暂停传输")
+                                    taskState.putTransientResult(task, targetPath, "已暂停传输")
                                 } else {
-                                    taskState.putResult(
+                                    taskState.putTransientResult(
                                         task,
                                         targetPath,
                                         result?.exceptionOrNull()?.message ?: "暂停传输失败"
                                     )
                                 }
                             } else if (lastPaused != null) {
-                                taskState.putResult(task, targetPath, "正在请求继续传输")
+                                taskState.putTransientResult(task, targetPath, "正在请求继续传输")
                                 val result = runCatching {
                                     sourceWebRtcClient.resumeTransfer(streamRequestId)
                                 }.getOrNull()
                                 if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putResult(task, targetPath, "已恢复传输")
+                                    taskState.putTransientResult(task, targetPath, "已恢复传输")
                                 } else {
-                                    taskState.putResult(
+                                    taskState.putTransientResult(
                                         task,
                                         targetPath,
                                         result?.exceptionOrNull()?.message ?: "继续传输失败"
@@ -490,7 +490,7 @@ data class Device(
                                 progressCur = completedChunks.toString(),
                                 progressMax = chunkCount.toString(),
                             )
-                            taskState.putResult(
+                            taskState.putTransientResult(
                                 task,
                                 targetPath,
                                 "下载进度 ${transferredBytes.formatPercent(totalBytes)} (${completedChunks}/${chunkCount}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
@@ -518,28 +518,28 @@ data class Device(
                         val paused = taskState.isTaskPaused(task.key)
                         if (lastPaused != paused) {
                             if (paused) {
-                                taskState.putResult(task, targetPath, "正在请求暂停传输")
+                                taskState.putTransientResult(task, targetPath, "正在请求暂停传输")
                                 val result = runCatching {
                                     targetWebRtcClient.pauseTransfer(streamRequestId)
                                 }.getOrNull()
                                 if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putResult(task, targetPath, "已暂停传输")
+                                    taskState.putTransientResult(task, targetPath, "已暂停传输")
                                 } else {
-                                    taskState.putResult(
+                                    taskState.putTransientResult(
                                         task,
                                         targetPath,
                                         result?.exceptionOrNull()?.message ?: "暂停传输失败"
                                     )
                                 }
                             } else if (lastPaused != null) {
-                                taskState.putResult(task, targetPath, "正在请求继续传输")
+                                taskState.putTransientResult(task, targetPath, "正在请求继续传输")
                                 val result = runCatching {
                                     targetWebRtcClient.resumeTransfer(streamRequestId)
                                 }.getOrNull()
                                 if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putResult(task, targetPath, "已恢复传输")
+                                    taskState.putTransientResult(task, targetPath, "已恢复传输")
                                 } else {
-                                    taskState.putResult(
+                                    taskState.putTransientResult(
                                         task,
                                         targetPath,
                                         result?.exceptionOrNull()?.message ?: "继续传输失败"
@@ -569,7 +569,7 @@ data class Device(
                                 progressCur = completedChunks.toString(),
                                 progressMax = chunkCount.toString(),
                             )
-                            taskState.putResult(
+                            taskState.putTransientResult(
                                 task,
                                 targetPath,
                                 "上传进度 ${transferredBytes.formatPercent(totalBytes)} (${completedChunks}/${chunkCount}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
@@ -585,7 +585,7 @@ data class Device(
             val pipelineConfig = resolveTransportPipelineConfig(sourceDevice, targetDevice)
             val chunkCount = calculateDeviceTransportChunkCount(file.size, pipelineConfig.chunkSize)
             val startMs = Clock.System.now().toEpochMilliseconds()
-            taskState.putResult(task, targetPath, startText)
+            taskState.putTransientResult(task, targetPath, startText)
             updateTaskChunkProgress(progressMax = chunkCount.toString())
             return runDeviceTransportPipeline(
                 totalBytes = file.size,
@@ -636,7 +636,7 @@ data class Device(
                     val totalBlocks = progress.totalChunks.toLong().coerceAtLeast(1L)
                     taskState.putValue(task, "path", targetPath)
                     updateTaskChunkProgress(progressCur = progress.completedChunks.toString())
-                    taskState.putResult(
+                    taskState.putTransientResult(
                         task,
                         targetPath,
                         "${progressLabel}进度 ${progress.transferredBytes.formatPercent(file.size)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
@@ -676,7 +676,7 @@ data class Device(
                     if (success) {
                         successCount++
                         if (message.isNotEmpty()) {
-                            taskState.putResult(task, targetPath, message)
+                            taskState.putTransientResult(task, targetPath, message)
                         } else {
                             taskState.removeResult(task, targetPath)
                         }
@@ -724,7 +724,7 @@ data class Device(
             }
 
             var plannedEntries = 0
-            taskState.putResult(task, "", "正在统计需要复制的数据")
+            taskState.putTransientResult(task, "", "正在统计需要复制的数据")
             taskState.putValue(task, "progressMax", "0")
 
             if (sourceDevice == null) {
@@ -958,28 +958,28 @@ data class Device(
                             val paused = taskState.isTaskPaused(task.key)
                             if (lastPaused != paused) {
                                 if (paused) {
-                                    taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端暂停")
+                                    taskState.putTransientResult(task, destFileSimpleInfo.path, "正在请求远端暂停")
                                     val result = runCatching {
                                         activeFileClient.controlCopy(copyRequestId, CopyPathControlAction.Pause)
                                     }.getOrNull()
                                     if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                        taskState.putResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
+                                        taskState.putTransientResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
                                     } else {
-                                        taskState.putResult(
+                                        taskState.putTransientResult(
                                             task,
                                             destFileSimpleInfo.path,
                                             result?.exceptionOrNull()?.message ?: "远端暂停请求失败"
                                         )
                                     }
                                 } else if (lastPaused != null) {
-                                    taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端继续")
+                                    taskState.putTransientResult(task, destFileSimpleInfo.path, "正在请求远端继续")
                                     val result = runCatching {
                                         activeFileClient.controlCopy(copyRequestId, CopyPathControlAction.Resume)
                                     }.getOrNull()
                                     if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                        taskState.putResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
+                                        taskState.putTransientResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
                                     } else {
-                                        taskState.putResult(
+                                        taskState.putTransientResult(
                                             task,
                                             destFileSimpleInfo.path,
                                             result?.exceptionOrNull()?.message ?: "远端继续请求失败"
@@ -993,7 +993,7 @@ data class Device(
                     }
                     taskState.putValue(task, "progressCur", "0")
                     taskState.putValue(task, "progressMax", "0")
-                    taskState.putResult(task, destFileSimpleInfo.path, "正在设备内复制")
+                    taskState.putTransientResult(task, destFileSimpleInfo.path, "正在设备内复制")
                     val copyResult = try {
                         activeFileClient.copyPath(
                             srcPath = srcFileSimpleInfo.path,
@@ -1004,7 +1004,7 @@ data class Device(
                                 taskState.putValue(task, "progressCur", progress.progressCur.toString())
                                 taskState.putValue(task, "progressMax", progress.progressMax.toString())
                                 if (progress.message.isNotBlank()) {
-                                    taskState.putResult(task, destFileSimpleInfo.path, progress.message)
+                                    taskState.putTransientResult(task, destFileSimpleInfo.path, progress.message)
                                 }
                             }
                         )

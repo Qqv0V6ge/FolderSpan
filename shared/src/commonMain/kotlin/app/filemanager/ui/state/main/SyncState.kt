@@ -14,25 +14,10 @@ import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.network.buildProtocolId
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
-import app.filemanager.db.SyncTask as DbSyncTask
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.utils.FileUtils
-import app.filemanager.utils.PathUtils
-import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.executeAsListAwait
-import app.filemanager.utils.executeAsOneAwait
-import app.filemanager.utils.executeAsOneOrNullAwait
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import app.filemanager.utils.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -40,6 +25,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import app.filemanager.db.SyncTask as DbSyncTask
 
 enum class SyncEndpointType {
     Local,
@@ -1097,13 +1083,13 @@ class SyncState(
             protocol = toProtocol(task.targetType),
             protocolId = task.targetRef,
         )
-        taskState.putResult(operationTask, destinationPath, "开始同步")
+        taskState.putTransientResult(operationTask, destinationPath, "开始同步")
 
         repeat(attempts) { index ->
             ensureOperationRunning(operationTask.key)
 
             if (index > 0) {
-                taskState.putResult(operationTask, destinationPath, "重试中(${index + 1}/$attempts)")
+                taskState.putTransientResult(operationTask, destinationPath, "重试中(${index + 1}/$attempts)")
             }
 
             val result = try {
@@ -1121,7 +1107,7 @@ class SyncState(
             }
 
             if (result.isSuccess && result.getOrDefault(false)) {
-                taskState.putResult(operationTask, destinationPath, "同步完成")
+                taskState.putTransientResult(operationTask, destinationPath, "同步完成")
                 return Result.success(true)
             }
 
