@@ -1,66 +1,23 @@
 package app.filemanager.ui.screen.device
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Badge
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.ListItem
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.device.DeviceJoinDeviceRole
@@ -75,21 +32,10 @@ import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.data.ConnectType
-import app.filemanager.service.data.ConnectType.Connect
-import app.filemanager.service.data.ConnectType.Fail
-import app.filemanager.service.data.ConnectType.Loading
-import app.filemanager.service.data.ConnectType.New
-import app.filemanager.service.data.ConnectType.Rejected
-import app.filemanager.service.data.ConnectType.UnConnect
+import app.filemanager.service.data.ConnectType.*
 import app.filemanager.service.data.SocketDevice
+import app.filemanager.ui.components.dialog.*
 import app.filemanager.ui.components.drawer.DeviceConnectNewDialog
-import app.filemanager.ui.components.dialog.DeleteDeviceDialog
-import app.filemanager.ui.components.dialog.DeviceBatchConnectionDialog
-import app.filemanager.ui.components.dialog.DeviceBatchDeleteDialog
-import app.filemanager.ui.components.dialog.DeviceBatchRoleDialog
-import app.filemanager.ui.components.dialog.DeviceEditDialog
-import app.filemanager.ui.components.dialog.EditCombinedDeviceDialog
-import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.model.buildDeviceConnectOptionsUiState
@@ -993,6 +939,14 @@ private fun DeviceAccessBlock(
     device: DeviceJoinDeviceRole?
 ) {
     val status = rememberAccessStatus(category, device)
+    val directionIcon = when (category) {
+        DeviceCategory.SERVER -> Icons.AutoMirrored.Filled.ArrowBack
+        DeviceCategory.CLIENT -> Icons.AutoMirrored.Filled.ArrowForward
+    }
+    val density = LocalDensity.current
+    val labelStyle = typography.labelLarge
+    val iconContainerSize = with(density) { labelStyle.lineHeight.toDp() }
+    val iconSize = with(density) { labelStyle.fontSize.toDp() }
 
     Surface(
         color = colorScheme.surfaceVariant.copy(alpha = 0.28f),
@@ -1009,11 +963,32 @@ private fun DeviceAccessBlock(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = label,
-                    style = typography.labelLarge,
-                    color = colorScheme.onSurface
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        color = colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(iconContainerSize),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = directionIcon,
+                                contentDescription = null,
+                                modifier = Modifier.size(iconSize),
+                                tint = colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                    Text(
+                        text = label,
+                        style = labelStyle,
+                        color = colorScheme.onSurface
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
