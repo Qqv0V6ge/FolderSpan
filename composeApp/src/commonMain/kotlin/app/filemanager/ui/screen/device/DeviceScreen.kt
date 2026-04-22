@@ -25,8 +25,8 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.device.DeviceCategory
-import app.filemanager.data.main.device.DeviceConnectType.AUTO_CONNECT
-import app.filemanager.data.main.device.DeviceConnectType.PERMANENTLY_BANNED
+import app.filemanager.data.main.device.DeviceConnectType
+import app.filemanager.data.main.device.DeviceConnectType.*
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileManagerDatabase
@@ -608,6 +608,27 @@ class DeviceScreen : Screen {
                                 selectedDeleteItem = item
                                 showDeleteDialog = true
                             },
+                            onQuickUpdateAccess = { category, connectionType ->
+                                scope.launch {
+                                    val currentAccess = when (category) {
+                                        DeviceCategory.SERVER -> item.serverAccess
+                                        DeviceCategory.CLIENT -> item.clientAccess
+                                    }
+                                    deviceSettingsState.upsertDeviceAccess(
+                                        deviceId = item.id,
+                                        deviceName = item.name,
+                                        category = category,
+                                        connectionType = connectionType,
+                                        roleId = currentAccess?.roleId?.takeIf { roleId ->
+                                            category == DeviceCategory.SERVER && roleId != -1L
+                                        },
+                                        refreshAfter = false
+                                    )
+                                    refreshDevices()
+                                    refreshClientAccessDevices()
+                                    deviceSettingsState.refresh()
+                                }
+                            },
                             onOutgoingPrimaryAction = { connection ->
                                 when (connection.connectType) {
                                     UnConnect, Fail, Rejected -> connectDevice(connection)
@@ -645,6 +666,7 @@ class DeviceScreen : Screen {
         onSelectionToggle: () -> Unit,
         onEditClick: () -> Unit,
         onDeleteClick: () -> Unit,
+        onQuickUpdateAccess: (DeviceCategory, DeviceConnectType) -> Unit,
         onOutgoingPrimaryAction: (SocketDevice) -> Unit,
         onOutgoingDisconnect: (SocketDevice) -> Unit,
         onIncomingDisconnect: () -> Unit
@@ -740,13 +762,21 @@ class DeviceScreen : Screen {
                         DeviceAccessBlock(
                             label = "被访问",
                             category = DeviceCategory.SERVER,
-                            device = item.serverAccess
+                            device = item.serverAccess,
+                            enabled = !selectionMode,
+                            onConnectionTypeChange = { connectionType ->
+                                onQuickUpdateAccess(DeviceCategory.SERVER, connectionType)
+                            }
                         )
 
                         DeviceAccessBlock(
                             label = "访问其他设备",
                             category = DeviceCategory.CLIENT,
-                            device = item.clientAccess
+                            device = item.clientAccess,
+                            enabled = !selectionMode,
+                            onConnectionTypeChange = { connectionType ->
+                                onQuickUpdateAccess(DeviceCategory.CLIENT, connectionType)
+                            }
                         )
                     }
                 }
@@ -936,25 +966,39 @@ private fun DeviceListItemMenu(
 private fun DeviceAccessBlock(
     label: String,
     category: DeviceCategory,
-    device: DeviceJoinDeviceRole?
+    device: DeviceJoinDeviceRole?,
+    enabled: Boolean,
+    onConnectionTypeChange: (DeviceConnectType) -> Unit
 ) {
     val status = rememberAccessStatus(category, device)
     val directionIcon = when (category) {
         DeviceCategory.SERVER -> Icons.AutoMirrored.Filled.ArrowBack
         DeviceCategory.CLIENT -> Icons.AutoMirrored.Filled.ArrowForward
     }
+    val connectionTypeOptions = when (category) {
+        DeviceCategory.SERVER -> serverConnectTypeNameMap
+        DeviceCategory.CLIENT -> clientConnectTypeNameMap
+    }
+    val currentConnectionType = device?.connectionType ?: APPROVED
     val density = LocalDensity.current
     val labelStyle = typography.labelLarge
     val iconContainerSize = with(density) { labelStyle.lineHeight.toDp() }
     val iconSize = with(density) { labelStyle.fontSize.toDp() }
+    var expanded by remember(device?.id, category, currentConnectionType, enabled) { mutableStateOf(false) }
 
     Surface(
         color = colorScheme.surfaceVariant.copy(alpha = 0.28f),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+        modifier = if (enabled) {
+            Modifier
+                .fillMaxWidth()
+                .clickable { expanded = true }
+        } else {
+            Modifier.fillMaxWidth()
+        }
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -989,21 +1033,53 @@ private fun DeviceAccessBlock(
                         color = colorScheme.onSurface
                     )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = status.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = status.tint
-                    )
-                    Text(
-                        text = status.label,
-                        style = typography.bodySmall,
-                        color = status.tint
-                    )
+                Box {
+                    Row(
+                        modifier = if (enabled) {
+                            Modifier.clickable { expanded = true }
+                        } else {
+                            Modifier
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = status.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = status.tint
+                        )
+                        Text(
+                            text = status.label,
+                            style = typography.bodySmall,
+                            color = status.tint
+                        )
+                        if (enabled) {
+                            Icon(
+                                imageVector = if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown,
+                                contentDescription = "修改$label",
+                                modifier = Modifier.size(18.dp),
+                                tint = colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false }
+                    ) {
+                        connectionTypeOptions
+                            .filterKeys { type -> type != currentConnectionType }
+                            .forEach { (type, optionLabel) ->
+                                DropdownMenuItem(
+                                    text = { Text(optionLabel) },
+                                    onClick = {
+                                        expanded = false
+                                        onConnectionTypeChange(type)
+                                    }
+                                )
+                            }
+                    }
                 }
             }
 
