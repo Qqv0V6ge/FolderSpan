@@ -706,7 +706,7 @@ class DeviceScreen : Screen {
             }
         ) {
             Column(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(if(!selectionMode && item.hasIncomingConnection) 16.dp else 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
