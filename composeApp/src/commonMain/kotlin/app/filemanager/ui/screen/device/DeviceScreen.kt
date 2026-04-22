@@ -79,6 +79,10 @@ private data class DeviceDisplayItem(
 ) {
     val isManageable: Boolean
         get() = device != null || serverAccess != null || clientAccess != null
+    val hasActiveOutgoingConnection: Boolean
+        get() = outgoingConnections.any { connection -> connection.hasActiveConnection() }
+    val isConnected: Boolean
+        get() = hasIncomingConnection || hasActiveOutgoingConnection
 }
 
 class DeviceScreen : Screen {
@@ -608,6 +612,14 @@ class DeviceScreen : Screen {
                                 selectedDeleteItem = item
                                 showDeleteDialog = true
                             },
+                            onForceCloseIncoming = {
+                                disconnectIncomingDevice(item.id)
+                            },
+                            onForceCloseOutgoing = {
+                                item.outgoingConnections
+                                    .filter { connection -> connection.hasActiveConnection() }
+                                    .forEach { connection -> disconnectDiscoveredDevice(connection) }
+                            },
                             onQuickUpdateAccess = { category, connectionType ->
                                 scope.launch {
                                     val currentAccess = when (category) {
@@ -666,6 +678,8 @@ class DeviceScreen : Screen {
         onSelectionToggle: () -> Unit,
         onEditClick: () -> Unit,
         onDeleteClick: () -> Unit,
+        onForceCloseIncoming: () -> Unit,
+        onForceCloseOutgoing: () -> Unit,
         onQuickUpdateAccess: (DeviceCategory, DeviceConnectType) -> Unit,
         onOutgoingPrimaryAction: (SocketDevice) -> Unit,
         onOutgoingDisconnect: (SocketDevice) -> Unit,
@@ -673,10 +687,11 @@ class DeviceScreen : Screen {
     ) {
         Card(
             colors = CardDefaults.cardColors(
-                containerColor = if (isSelected) {
-                    colorScheme.secondaryContainer
-                } else {
-                    colorScheme.surface
+                containerColor = when {
+                    isSelected -> colorScheme.secondaryContainer
+                    item.hasIncomingConnection -> colorScheme.tertiaryContainer.copy(alpha = 0.42f)
+                    item.isConnected -> colorScheme.primaryContainer.copy(alpha = 0.34f)
+                    else -> colorScheme.surface
                 }
             ),
             elevation = CardDefaults.cardElevation(
@@ -764,8 +779,12 @@ class DeviceScreen : Screen {
                             category = DeviceCategory.SERVER,
                             device = item.serverAccess,
                             enabled = !selectionMode,
+                            showForceClose = item.hasIncomingConnection,
                             onConnectionTypeChange = { connectionType ->
                                 onQuickUpdateAccess(DeviceCategory.SERVER, connectionType)
+                            },
+                            onForceClose = {
+                                onForceCloseIncoming()
                             }
                         )
 
@@ -774,8 +793,12 @@ class DeviceScreen : Screen {
                             category = DeviceCategory.CLIENT,
                             device = item.clientAccess,
                             enabled = !selectionMode,
+                            showForceClose = item.hasActiveOutgoingConnection,
                             onConnectionTypeChange = { connectionType ->
                                 onQuickUpdateAccess(DeviceCategory.CLIENT, connectionType)
+                            },
+                            onForceClose = {
+                                onForceCloseOutgoing()
                             }
                         )
                     }
@@ -968,7 +991,9 @@ private fun DeviceAccessBlock(
     category: DeviceCategory,
     device: DeviceJoinDeviceRole?,
     enabled: Boolean,
-    onConnectionTypeChange: (DeviceConnectType) -> Unit
+    showForceClose: Boolean,
+    onConnectionTypeChange: (DeviceConnectType) -> Unit,
+    onForceClose: () -> Unit
 ) {
     val status = rememberAccessStatus(category, device)
     val directionIcon = when (category) {
@@ -1091,11 +1116,44 @@ private fun DeviceAccessBlock(
                 )
             }
 
-            Text(
-                text = "上次连接: ${formatAccessTime(device?.lastConnection)}",
-                style = typography.bodySmall,
-                color = colorScheme.onSurfaceVariant
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "上次连接: ${formatAccessTime(device?.lastConnection)}",
+                    style = typography.bodySmall,
+                    color = colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (enabled && showForceClose) {
+                    Surface(
+                        color = colorScheme.errorContainer.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.clickable(onClick = onForceClose)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "关闭",
+                                modifier = Modifier.size(16.dp),
+                                tint = colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = "关闭",
+                                style = typography.bodySmall,
+                                color = colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -1247,5 +1305,9 @@ private fun buildDeviceDisplayItems(
             outgoingConnections = outgoingConnections.toList(),
             hasIncomingConnection = incomingConnected
         )
-    }
+    }.sortedWith(
+        compareByDescending<DeviceDisplayItem> { item -> item.hasIncomingConnection }
+            .thenByDescending { item -> item.isConnected }
+            .thenBy { item -> item.name.lowercase() }
+    )
 }
