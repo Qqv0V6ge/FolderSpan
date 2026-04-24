@@ -758,7 +758,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 return result
             }
 
-            taskState.putResult(task, "", "正在统计需要复制的数据")
+            taskState.putResult(task, "", "正在获取需要复制的数据")
             taskState.putValue(task, "progressMax", "0")
             val progressMutex = Mutex()
             var processed = 0

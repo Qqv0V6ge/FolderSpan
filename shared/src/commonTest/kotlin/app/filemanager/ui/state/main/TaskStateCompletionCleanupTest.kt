@@ -1,8 +1,7 @@
 package app.filemanager.ui.state.main
 
-import androidx.compose.runtime.snapshotFlow
 import app.filemanager.data.StatusEnum
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.*
@@ -11,7 +10,7 @@ class TaskStateCompletionCleanupTest {
     @Test
     fun successfulTaskCompletionClearsRuntimeStateButKeepsPath() = runBlocking {
         withTimeout(5_000L) {
-            val taskState = TaskState()
+            val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val task = Task(
                 taskType = TaskType.Copy,
                 key = 401L,
@@ -46,6 +45,11 @@ class TaskStateCompletionCleanupTest {
                     listOf(
                         "progressCur" to "3",
                         "progressMax" to "10",
+                        "__runtime_phase" to "execute",
+                        "__runtime_stage" to TaskRuntimeStage.COPY.name,
+                        "__runtime_queue_file" to "000001.queue",
+                        "__runtime_remaining" to "7",
+                        "__runtime_resumed" to "true",
                         "protocolLabel" to "S3",
                         "endpoint" to "device://peer",
                         "sourcePath" to "/source",
@@ -57,23 +61,31 @@ class TaskStateCompletionCleanupTest {
                 taskState.updateStatus(task, StatusEnum.SUCCESS)
             }
 
-            snapshotFlow { taskState.revision }
-                .first {
-                    val storedTask = taskState.getTask(task.key)
-                    storedTask != null &&
-                        storedTask.status == StatusEnum.SUCCESS &&
-                        storedTask.result.isEmpty() &&
-                        storedTask.retryEntries.isEmpty() &&
-                        storedTask.values["progressCur"] == null &&
-                        storedTask.values["progressMax"] == null &&
-                        storedTask.transientResultMessage() == null
+            while (true) {
+                val storedTask = taskState.getTask(task.key)
+                val completed = storedTask != null &&
+                    storedTask.status == StatusEnum.SUCCESS &&
+                    storedTask.result.isEmpty() &&
+                    storedTask.retryEntries.isEmpty() &&
+                    storedTask.values["progressCur"] == null &&
+                    storedTask.values["progressMax"] == null &&
+                    storedTask.transientResultMessage() == null
+                if (completed) {
+                    break
                 }
+                delay(10)
+            }
 
             val storedTask = assertNotNull(taskState.getTask(task.key))
             assertEquals(StatusEnum.SUCCESS, storedTask.status)
             assertEquals("/target", storedTask.values["path"])
             assertNull(storedTask.values["progressCur"])
             assertNull(storedTask.values["progressMax"])
+            assertNull(storedTask.values["__runtime_phase"])
+            assertNull(storedTask.values["__runtime_stage"])
+            assertNull(storedTask.values["__runtime_queue_file"])
+            assertNull(storedTask.values["__runtime_remaining"])
+            assertNull(storedTask.values["__runtime_resumed"])
             assertNull(storedTask.values["protocolLabel"])
             assertNull(storedTask.values["endpoint"])
             assertNull(storedTask.values["sourcePath"])
@@ -105,5 +117,23 @@ class TaskStateCompletionCleanupTest {
         )
 
         assertSame(task, updated)
+    }
+
+    @Test
+    fun taskUsesOverallProgressWhenAvailable() {
+        val task = Task(
+            taskType = TaskType.Copy,
+            key = 403L,
+            status = StatusEnum.LOADING,
+            values = mapOf(
+                "progressCur" to "7",
+                "progressMax" to "12",
+                "__overall_progress_cur" to "3",
+                "__overall_progress_max" to "20",
+            ),
+        )
+
+        assertEquals(3, task.currentProgressCur())
+        assertEquals(20, task.currentProgressMax())
     }
 }

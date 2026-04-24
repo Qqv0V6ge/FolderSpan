@@ -266,7 +266,7 @@ data class FileSimpleInfo(
             var completedUnits = 0L
             var completedBytes = 0L
 
-            emitProgress(0, 0, destPath, "正在统计需要复制的数据")
+            emitProgress(0, 0, destPath, "正在获取需要复制的数据")
             ensureRunning()
 
             PathUtils.traverse(srcRootPath).collect { fileAndFolder ->
@@ -689,7 +689,7 @@ data class FileSimpleInfo(
             taskState.removeResult(task, "")
         }
 
-        taskState.putResult(task, "", "正在统计需要复制的数据")
+        taskState.putResult(task, "", "正在获取需要复制的数据")
         taskState.putValue(task, "progressMax", "0")
 
         try {

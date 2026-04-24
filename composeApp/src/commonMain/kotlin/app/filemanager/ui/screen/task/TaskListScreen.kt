@@ -25,6 +25,7 @@ import app.filemanager.ui.components.dialog.TaskInfoDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.TaskType
@@ -39,6 +40,7 @@ object TaskListScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val taskState = koinInject<TaskState>()
+        val fileState = koinInject<FileState>()
 
         var checkedTask by remember { mutableStateOf<Task?>(null) }
         var selectedFilter by remember { mutableStateOf<StatusEnum?>(null) }
@@ -160,6 +162,26 @@ object TaskListScreen : Screen {
                             }
                         }
 
+                        val canContinue = selectedTasks.any { key ->
+                            tasks.find { item -> item.key == key }?.let(taskState::canContinueTask) == true
+                        }
+                        if (canContinue) {
+                            FloatingActionButton(
+                                onClick = {
+                                    selectedTasks.forEach { key ->
+                                        tasks.find { item -> item.key == key }?.let { task ->
+                                            if (task.status == StatusEnum.FAILURE && taskState.canContinueTask(task)) {
+                                                fileState.continueTask(task)
+                                            }
+                                        }
+                                    }
+                                },
+                                containerColor = colorScheme.primary
+                            ) {
+                                Icon(Icons.Default.Refresh, "继续任务")
+                            }
+                        }
+
                         // 删除按钮
                         FloatingActionButton(
                             onClick = {
@@ -258,6 +280,7 @@ object TaskListScreen : Screen {
                             selectionMode = selectionMode,
                             onPause = { taskState.requestPause(task) },
                             onResume = { taskState.requestResume(task) },
+                            onContinue = { fileState.continueTask(task) },
                             onDelete = {
                                 when (task.status) {
                                     StatusEnum.LOADING, StatusEnum.PAUSE -> taskState.requestCancel(task)
@@ -294,12 +317,14 @@ private fun TaskListItem(
     selectionMode: Boolean,
     onPause: () -> Unit,
     onResume: () -> Unit,
+    onContinue: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val taskState = koinInject<TaskState>()
-    val currentIndex = (task.values["progressCur"] ?: "0").toIntOrNull() ?: 0
-    val total = (task.values["progressMax"] ?: "0").toIntOrNull() ?: 0
+    val canContinueTask = remember(task, taskState.revision) { taskState.canContinueTask(task) }
+    val currentIndex = task.currentProgressCur()
+    val total = task.currentProgressMax()
     val progress = if (total > 0) (currentIndex.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
 
     val containerColor = when {
@@ -435,6 +460,25 @@ private fun TaskListItem(
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text("继续")
+                                }
+                            }
+
+                            StatusEnum.FAILURE if canContinueTask -> {
+                                FilledTonalButton(
+                                    onClick = onContinue,
+                                    modifier = Modifier.weight(1f),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = colorScheme.primaryContainer,
+                                        contentColor = colorScheme.onPrimaryContainer
+                                    )
+                                ) {
+                                    Icon(
+                                        Icons.Default.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("继续任务")
                                 }
                             }
 

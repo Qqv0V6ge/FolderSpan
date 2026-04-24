@@ -1,7 +1,7 @@
 package app.filemanager.ui.state.main
 
 import app.filemanager.exception.TimeoutException
-import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.*
 import kotlinx.coroutines.CancellationException
 
 internal open class TaskEndpointUnavailableException(
@@ -46,6 +46,7 @@ internal fun Throwable?.toTaskFailureMessage(fallback: String): String {
     val defaultMessage = fallback.ifBlank { "操作失败" }
     return when (this) {
         is CancellationException -> message?.takeIf { it.isNotBlank() } ?: "任务已取消"
+        is DeviceEndpointUnavailableException -> "设备离线"
         is TaskEndpointUnavailableException -> message?.takeIf { it.isNotBlank() } ?: defaultMessage
         is HttpRequestTimeoutException -> "请求超时，请检查连接状态"
         is TimeoutException -> message.takeIf { !it.isNullOrBlank() } ?: "请求超时，请检查连接状态"
@@ -61,6 +62,35 @@ internal fun TaskState.resolveTaskFailureMessage(
 ): String {
     val meaningful = preferredPath?.let { path -> getMeaningfulResult(task, path) } ?: getMeaningfulResult(task)
     return error.toTaskFailureMessage(meaningful ?: fallback)
+}
+
+fun shouldHideTaskResultPath(message: String): Boolean {
+    val normalized = message.trim()
+    if (normalized.isEmpty()) return false
+    return normalized == "设备离线" ||
+        normalized == "任务已取消" ||
+        normalized.startsWith("请求超时") ||
+        normalized.endsWith("已断开连接") ||
+        normalized.endsWith("共享会话已失效")
+}
+
+fun normalizeTaskResultDisplay(path: String, message: String): Pair<String, String> {
+    val normalizedPath = path.trim()
+    val normalizedMessage = message.trim()
+    return if (normalizedPath.isNotEmpty() && shouldHideTaskResultPath(normalizedMessage)) {
+        "" to normalizedMessage
+    } else {
+        normalizedPath to normalizedMessage
+    }
+}
+
+fun formatTaskResultDisplay(path: String, message: String): String {
+    val (displayPath, displayMessage) = normalizeTaskResultDisplay(path, message)
+    return if (displayPath.isNotEmpty()) {
+        "$displayPath: $displayMessage"
+    } else {
+        displayMessage
+    }
 }
 
 internal fun String.isTransientTaskResultMessage(): Boolean {

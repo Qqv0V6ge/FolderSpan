@@ -520,7 +520,7 @@ class PathRouteClient(
         }
 
         var plannedEntries = 0
-        taskState.putTransientResult(task, "", "正在统计需要复制的数据")
+        taskState.putTransientResult(task, "", "正在获取需要复制的数据")
         taskState.putValue(task, "progressMax", "0")
 
         try {

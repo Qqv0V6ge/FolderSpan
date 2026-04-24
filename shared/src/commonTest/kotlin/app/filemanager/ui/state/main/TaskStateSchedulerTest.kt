@@ -12,7 +12,7 @@ class TaskStateSchedulerTest {
     @Test
     fun pausedTaskAllowsNextQueuedTaskToRunAndResumeAfterCurrentTask() = runBlocking {
         withTimeout(5_000L) {
-            val taskState = TaskState()
+            val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val events = Channel<String>(Channel.UNLIMITED)
 
             val taskA = task(key = 101L)
@@ -71,7 +71,7 @@ class TaskStateSchedulerTest {
     @Test
     fun resumedTasksPreserveResumeOrderAheadOfNormalQueue() = runBlocking {
         withTimeout(5_000L) {
-            val taskState = TaskState()
+            val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val events = Channel<String>(Channel.UNLIMITED)
 
             val taskA = task(key = 201L)

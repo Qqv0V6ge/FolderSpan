@@ -16,11 +16,14 @@ import app.filemanager.data.StatusEnum
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
+import app.filemanager.ui.state.main.formatTaskResultDisplay
+import app.filemanager.ui.state.main.normalizeTaskResultDisplay
 import app.filemanager.utils.scrollToAfterFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+
 @Composable
 fun TaskInfoDialog(
     task: Task,
@@ -34,13 +37,13 @@ fun TaskInfoDialog(
     val latestTask = remember(revision, task) {
         taskState.tasks.firstOrNull { item ->  item.key == task.key } ?: task
     }
-    val canRetryFailedItems by produceState(
-        initialValue = taskState.hasLoadableRetryFailures(latestTask),
+    val canContinueTask by produceState(
+        initialValue = taskState.canContinueTask(latestTask),
         key1 = latestTask.key,
         key2 = revision,
     ) {
         value = withContext(Dispatchers.Default) {
-            taskState.hasLoadableRetryFailures(latestTask)
+            taskState.canContinueTask(latestTask)
         }
     }
 
@@ -61,11 +64,11 @@ fun TaskInfoDialog(
             when (latestTask.status) {
                 StatusEnum.SUCCESS -> Box(Modifier.size(0.dp))
                 StatusEnum.FAILURE -> Row {
-                    if (canRetryFailedItems) {
+                    if (canContinueTask) {
                         TextButton(
-                            onClick = { fileState.retryFailedTask(latestTask) }
+                            onClick = { fileState.continueTask(latestTask) }
                         ) {
-                            Text("重试失败项")
+                            Text("继续任务")
                         }
                     }
                     TextButton(onToResult) {
@@ -143,14 +146,18 @@ private fun FileOperation(task: Task) {
         }
     }
 
-    val currentIndex = (currentTask.values["progressCur"] ?: "0").toIntOrNull() ?: 0
-    val total = (currentTask.values["progressMax"] ?: "0").toIntOrNull() ?: 0
+    val currentIndex = currentTask.currentProgressCur()
+    val total = currentTask.currentProgressMax()
     val progress = if (total > 0) (currentIndex.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
     val transientMessage = currentTask.transientResultMessage()
     val transientPath = currentTask.transientResultPath().orEmpty()
     val failureCount = remember(currentTask, taskState.revision) { taskState.getFailureCount(currentTask) }
     val failureSummary = remember(currentTask, taskState.revision) { taskState.getFailureSummary(currentTask) }
-    val summaryResults = remember(currentTask.result) { currentTask.result.entries.take(5).map { it.toPair() } }
+    val summaryResults = remember(currentTask.result) {
+        currentTask.result.entries.take(5).map { entry ->
+            normalizeTaskResultDisplay(entry.key, entry.value)
+        }
+    }
     Column {
         LinearProgressIndicator(
             progress = { progress },
@@ -208,16 +215,14 @@ private fun FileOperation(task: Task) {
         }
         if (failureCount > 0) {
             Spacer(Modifier.height(12.dp))
-            Text("失败项：$failureCount")
             failureSummary?.let { (path, message) ->
-                Spacer(Modifier.height(8.dp))
                 SelectionContainer {
                     Box(
                         Modifier
                             .heightIn(max = 200.dp)
                             .verticalScroll(scrollState)
                     ) {
-                        Text("$path: $message")
+                        Text(formatTaskResultDisplay(path, message))
                     }
                 }
             }
@@ -225,7 +230,8 @@ private fun FileOperation(task: Task) {
                 Spacer(Modifier.height(8.dp))
                 Text("其余失败详情请点击“查看结果”")
             }
-        } else if (summaryResults.isNotEmpty()) {
+        }
+        if (failureCount == 0 && summaryResults.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             SelectionContainer {
                 Box(
@@ -237,11 +243,7 @@ private fun FileOperation(task: Task) {
                         buildString {
                             summaryResults.forEachIndexed { index, item ->
                                 if (index > 0) append('\n')
-                                if (item.first.isNotEmpty()) {
-                                    append(item.first)
-                                    append(": ")
-                                }
-                                append(item.second)
+                                append(formatTaskResultDisplay(item.first, item.second))
                             }
                         }
                     )

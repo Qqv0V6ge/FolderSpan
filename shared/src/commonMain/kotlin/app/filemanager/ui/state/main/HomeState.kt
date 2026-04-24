@@ -14,7 +14,6 @@ import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -263,7 +262,7 @@ class HomeState : KoinComponent {
             taskState.addOrUpdate(task)
             taskState.registerTaskHandler(task) {
                 try {
-                    val result = fileState.copyTo(task, src, dest)
+                    val result = fileState.executeCopyTask(task, src, dest)
                     if (result.isSuccess && result.getOrDefault(false)) {
                         taskState.delete(task)
                         fileState.updateFileAndFolder()

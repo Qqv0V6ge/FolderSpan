@@ -311,7 +311,7 @@ open class Network(
                             srcFileSimpleInfo.path + localSeparator
                         }
                         ensureRunning()
-                        taskState.putTransientResult(task, "", "正在统计需要复制的数据")
+                        taskState.putTransientResult(task, "", "正在获取需要复制的数据")
                         var plannedEntries = 0
                         try {
                             PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
@@ -631,7 +631,7 @@ open class Network(
                         }
                         val destRoot = destFileSimpleInfo.path
                         ensureRunning()
-                        taskState.putTransientResult(task, "", "正在统计需要复制的数据")
+                        taskState.putTransientResult(task, "", "正在获取需要复制的数据")
                         var plannedEntries = 0
                         val pendingCountDirs = ArrayDeque<String>()
                         pendingCountDirs.add(srcFileSimpleInfo.path)

@@ -36,6 +36,8 @@ private const val MAX_TASK_RESULT_ENTRIES = 100
 private const val TASK_PATH_VALUE_KEY = "path"
 private const val TASK_PROGRESS_CUR_VALUE_KEY = "progressCur"
 private const val TASK_PROGRESS_MAX_VALUE_KEY = "progressMax"
+private const val TASK_OVERALL_PROGRESS_CUR_VALUE_KEY = "__overall_progress_cur"
+private const val TASK_OVERALL_PROGRESS_MAX_VALUE_KEY = "__overall_progress_max"
 private const val TASK_PROTOCOL_LABEL_VALUE_KEY = "protocolLabel"
 private const val TASK_ENDPOINT_VALUE_KEY = "endpoint"
 private const val TASK_SOURCE_PATH_VALUE_KEY = "sourcePath"
@@ -45,9 +47,16 @@ private const val TRANSIENT_RESULT_MESSAGE_VALUE_KEY = "__transient_result_messa
 private const val FAILURE_COUNT_VALUE_KEY = "__failure_count"
 private const val FAILURE_FIRST_PATH_VALUE_KEY = "__failure_first_path"
 private const val FAILURE_FIRST_MESSAGE_VALUE_KEY = "__failure_first_message"
+private const val TASK_RUNTIME_PHASE_VALUE_KEY = "__runtime_phase"
+private const val TASK_RUNTIME_STAGE_VALUE_KEY = "__runtime_stage"
+private const val TASK_RUNTIME_QUEUE_FILE_VALUE_KEY = "__runtime_queue_file"
+private const val TASK_RUNTIME_REMAINING_VALUE_KEY = "__runtime_remaining"
+private const val TASK_RUNTIME_RESUMED_VALUE_KEY = "__runtime_resumed"
 private val COMPLETED_RUNTIME_VALUE_KEYS = setOf(
     TASK_PROGRESS_CUR_VALUE_KEY,
     TASK_PROGRESS_MAX_VALUE_KEY,
+    TASK_OVERALL_PROGRESS_CUR_VALUE_KEY,
+    TASK_OVERALL_PROGRESS_MAX_VALUE_KEY,
     TASK_PROTOCOL_LABEL_VALUE_KEY,
     TASK_ENDPOINT_VALUE_KEY,
     TASK_SOURCE_PATH_VALUE_KEY,
@@ -57,6 +66,11 @@ private val COMPLETED_RUNTIME_VALUE_KEYS = setOf(
     FAILURE_COUNT_VALUE_KEY,
     FAILURE_FIRST_PATH_VALUE_KEY,
     FAILURE_FIRST_MESSAGE_VALUE_KEY,
+    TASK_RUNTIME_PHASE_VALUE_KEY,
+    TASK_RUNTIME_STAGE_VALUE_KEY,
+    TASK_RUNTIME_QUEUE_FILE_VALUE_KEY,
+    TASK_RUNTIME_REMAINING_VALUE_KEY,
+    TASK_RUNTIME_RESUMED_VALUE_KEY,
 )
 
 
@@ -81,6 +95,37 @@ data class Task(
     @ProtoNumber(7) val protocolId: String = "",
     @ProtoNumber(8) val retryEntries: List<TaskRetryEntry> = emptyList(),
 ) {
+    private fun activeRuntimePhaseText(): String? {
+        return when (values[TASK_RUNTIME_PHASE_VALUE_KEY]) {
+            "scan" -> "遍历"
+            "execute" -> "执行"
+            else -> null
+        }
+    }
+
+    fun runtimePhaseText(): String? = activeRuntimePhaseText()
+
+    fun runtimeStageText(): String? {
+        return when (values[TASK_RUNTIME_STAGE_VALUE_KEY]) {
+            TaskRuntimeStage.COPY.name -> "复制"
+            TaskRuntimeStage.DELETE_SOURCE.name -> "删除源"
+            TaskRuntimeStage.DELETE.name -> "删除"
+            else -> null
+        }
+    }
+
+    fun runtimeQueueFile(): String? {
+        return values[TASK_RUNTIME_QUEUE_FILE_VALUE_KEY]?.takeIf { item -> item.isNotBlank() }
+    }
+
+    fun runtimeRemainingEntries(): Int? {
+        return values[TASK_RUNTIME_REMAINING_VALUE_KEY]?.toIntOrNull()
+    }
+
+    fun resumedFromRecovery(): Boolean {
+        return values[TASK_RUNTIME_RESUMED_VALUE_KEY] == "true"
+    }
+
     @Composable
     fun ToTitle(style: TextStyle = TextStyle.Default) {
         if (status == StatusEnum.SUCCESS) {
@@ -249,6 +294,20 @@ data class Task(
 
     fun transientResultMessage(): String? = values[TRANSIENT_RESULT_MESSAGE_VALUE_KEY]
 
+    fun currentProgressCur(): Int {
+        return values[TASK_OVERALL_PROGRESS_CUR_VALUE_KEY]
+            ?.toIntOrNull()
+            ?: values[TASK_PROGRESS_CUR_VALUE_KEY]?.toIntOrNull()
+            ?: 0
+    }
+
+    fun currentProgressMax(): Int {
+        return values[TASK_OVERALL_PROGRESS_MAX_VALUE_KEY]
+            ?.toIntOrNull()
+            ?: values[TASK_PROGRESS_MAX_VALUE_KEY]?.toIntOrNull()
+            ?: 0
+    }
+
     fun failureCount(): Int {
         values[FAILURE_COUNT_VALUE_KEY]?.toIntOrNull()?.let { stored ->
             return stored.coerceAtLeast(0)
@@ -384,12 +443,17 @@ data class Task(
 
 class TaskState(
     private val failureResultStore: TaskFailureResultStore = TempTaskFailureResultStore(),
+    private val runtimeStore: TaskRuntimePersistenceStore = TempTaskRuntimePersistenceStore(),
 ) {
     val tasks = mutableStateListOf<Task>()
     private val cancelKeys = MutableStateFlow<Set<Long>>(emptySet())
     private val pauseKeys = MutableStateFlow<Set<Long>>(emptySet())
     var revision by mutableIntStateOf(0)
         private set
+
+    init {
+        restorePersistedTasks()
+    }
 
     private fun notifyChanged() {
         revision++
@@ -403,6 +467,7 @@ class TaskState(
             return true
         }
         tasks[index] = newTask
+        runtimeStore.saveTaskSnapshot(newTask)
         notifyChanged()
         return true
     }
@@ -413,6 +478,7 @@ class TaskState(
             replaceTask(index, task)
         } else {
             tasks.add(task)
+            runtimeStore.saveTaskSnapshot(task)
             notifyChanged()
         }
     }
@@ -431,6 +497,8 @@ class TaskState(
         clearSignals(key)
         if (removed) {
             failureResultStore.deleteTask(key)
+            runtimeStore.deleteTaskSnapshot(key)
+            runtimeStore.clearTaskRuntime(key)
             notifyChanged()
         }
         return removed
@@ -441,6 +509,8 @@ class TaskState(
         if (removed) {
             clearSignals(task.key)
             failureResultStore.deleteTask(task.key)
+            runtimeStore.deleteTaskSnapshot(task.key)
+            runtimeStore.clearTaskRuntime(task.key)
             notifyChanged()
         }
         return removed
@@ -491,6 +561,7 @@ class TaskState(
     fun requestCancel(task: Task, reason: String = "用户取消任务") {
         cancelKeys.update { item ->  item + task.key }
         pauseKeys.update { item ->  item - task.key }
+        runtimeStore.clearTaskRuntime(task.key)
         if (reason.isNotEmpty()) {
             putResult(task, "cancel_reason", reason)
         }
@@ -580,6 +651,157 @@ class TaskState(
         pauseKeys.update { item ->  item - taskKey }
     }
 
+    fun loadRuntimeMeta(taskKey: Long): TaskRuntimeMeta? = runtimeStore.loadMeta(taskKey)
+
+    fun saveRuntimeMeta(meta: TaskRuntimeMeta) {
+        runtimeStore.saveMeta(meta)
+    }
+
+    fun loadRuntimeRunState(taskKey: Long): TaskRuntimeRunState? = runtimeStore.loadRunState(taskKey)
+
+    fun saveRuntimeRunState(runState: TaskRuntimeRunState) {
+        runtimeStore.saveRunState(runState)
+    }
+
+    fun deleteRuntimeRunState(taskKey: Long) {
+        runtimeStore.deleteRunState(taskKey)
+    }
+
+    fun appendRuntimeQueueEntries(taskKey: Long, stage: TaskRuntimeStage, entries: List<TaskRuntimeQueueEntry>) {
+        runtimeStore.appendQueueEntries(taskKey, stage, entries)
+    }
+
+    fun peekNextRuntimeQueueEntry(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        preferredFile: String? = null,
+    ): TaskRuntimeQueuedEntry? {
+        return runtimeStore.peekNextQueueEntry(taskKey, stage, preferredFile)
+    }
+
+    fun ackRuntimeQueueEntry(taskKey: Long, stage: TaskRuntimeStage, fileName: String) {
+        runtimeStore.ackQueueEntry(taskKey, stage, fileName)
+    }
+
+    fun listRuntimeQueueFiles(taskKey: Long, stage: TaskRuntimeStage): List<String> {
+        return runtimeStore.listPendingQueueFiles(taskKey, stage)
+    }
+
+    fun countPendingRuntimeEntries(taskKey: Long, stage: TaskRuntimeStage? = null): Int {
+        return runtimeStore.countPendingEntries(taskKey, stage)
+    }
+
+    fun hasPendingRuntimeEntries(taskKey: Long): Boolean {
+        return runtimeStore.hasPendingEntries(taskKey)
+    }
+
+    fun clearRuntime(taskKey: Long) {
+        runtimeStore.clearTaskRuntime(taskKey)
+    }
+
+    fun putRuntimeStatus(
+        task: Task,
+        phase: TaskRuntimePhase,
+        stage: TaskRuntimeStage? = null,
+        queueFile: String? = null,
+        remainingEntries: Int? = null,
+        resumedFromRecovery: Boolean? = null,
+    ): Boolean {
+        val phaseValue = phase.toTaskRuntimePhaseValue() ?: return false
+        val keysToRemove = buildList {
+            if (stage == null) add(TASK_RUNTIME_STAGE_VALUE_KEY)
+            if (queueFile == null) add(TASK_RUNTIME_QUEUE_FILE_VALUE_KEY)
+            if (remainingEntries == null) add(TASK_RUNTIME_REMAINING_VALUE_KEY)
+            if (resumedFromRecovery == null) add(TASK_RUNTIME_RESUMED_VALUE_KEY)
+        }
+        if (keysToRemove.isNotEmpty()) {
+            removeValues(task, keysToRemove)
+        }
+        val values = buildList {
+            add(TASK_RUNTIME_PHASE_VALUE_KEY to phaseValue)
+            stage?.let { currentStage -> add(TASK_RUNTIME_STAGE_VALUE_KEY to currentStage.name) }
+            queueFile?.let { currentQueueFile -> add(TASK_RUNTIME_QUEUE_FILE_VALUE_KEY to currentQueueFile) }
+            remainingEntries?.let { pendingCount -> add(TASK_RUNTIME_REMAINING_VALUE_KEY to pendingCount.toString()) }
+            resumedFromRecovery?.let { resumed -> add(TASK_RUNTIME_RESUMED_VALUE_KEY to resumed.toString()) }
+        }
+        return putValues(task, values)
+    }
+
+    fun clearRuntimeStatus(task: Task): Boolean {
+        return removeValues(
+            task,
+            listOf(
+                TASK_RUNTIME_PHASE_VALUE_KEY,
+                TASK_RUNTIME_STAGE_VALUE_KEY,
+                TASK_RUNTIME_QUEUE_FILE_VALUE_KEY,
+                TASK_RUNTIME_REMAINING_VALUE_KEY,
+                TASK_RUNTIME_RESUMED_VALUE_KEY,
+            ),
+        )
+    }
+
+    fun canContinueTask(task: Task): Boolean {
+        return task.status != StatusEnum.SUCCESS && runtimeStore.hasPendingEntries(task.key)
+    }
+
+    private fun restorePersistedTasks() {
+        val restored = runtimeStore.loadTaskSnapshots()
+            .mapNotNull(::normalizeRestoredTask)
+        if (restored.isEmpty()) return
+        tasks.addAll(restored)
+        notifyChanged()
+    }
+
+    private fun normalizeRestoredTask(task: Task): Task? {
+        if (task.status == StatusEnum.SUCCESS) {
+            runtimeStore.clearTaskRuntime(task.key)
+            return task
+        }
+        val meta = runtimeStore.loadMeta(task.key)
+        val runState = runtimeStore.loadRunState(task.key)
+        val hasPendingEntries = runtimeStore.hasPendingEntries(task.key)
+        if (meta == null && runState == null && !hasPendingEntries) {
+            return task
+        }
+        if (task.status != StatusEnum.LOADING && task.status != StatusEnum.PAUSE) {
+            return task
+        }
+        val interruptedPath = runState?.currentEntryPath
+            ?.takeIf { item -> item.isNotBlank() }
+            ?: meta?.target?.path?.takeIf { item -> item.isNotBlank() }
+            ?: meta?.source?.path?.takeIf { item -> item.isNotBlank() }
+            ?: task.values[TASK_PATH_VALUE_KEY].orEmpty()
+        val normalized = task
+            .withStatus(StatusEnum.FAILURE)
+            .let { current ->
+                var updated = current
+                if (interruptedPath.isNotBlank()) {
+                    updated = updated.withValue(TASK_PATH_VALUE_KEY, interruptedPath)
+                }
+                updated = if (hasPendingEntries) {
+                    updated.withResult(interruptedPath.ifBlank { "runtime" }, "任务在应用退出后中断，可继续任务")
+                } else {
+                    updated
+                }
+                if (meta != null) {
+                    updated = updated.withValues(
+                        listOfNotNull(
+                            meta.currentPhase.toTaskRuntimePhaseValue()?.let { TASK_RUNTIME_PHASE_VALUE_KEY to it },
+                            runState?.currentStage?.name?.let { TASK_RUNTIME_STAGE_VALUE_KEY to it },
+                            runState?.currentQueueFile?.takeIf { item -> item.isNotBlank() }?.let {
+                                TASK_RUNTIME_QUEUE_FILE_VALUE_KEY to it
+                            },
+                            meta.remainingEntries.toString().let { TASK_RUNTIME_REMAINING_VALUE_KEY to it },
+                            if (hasPendingEntries) TASK_RUNTIME_RESUMED_VALUE_KEY to "true" else null,
+                        )
+                    )
+                }
+                updated
+            }
+        runtimeStore.saveTaskSnapshot(normalized)
+        return normalized
+    }
+
     fun updateProtocol(task: Task, protocol: FileProtocol): Boolean {
         val index = findIndexByKey(task.key)
         return if (index >= 0) {
@@ -614,17 +836,41 @@ class TaskState(
         }
     }
 
+    fun putOverallProgress(task: Task, current: Int, total: Int): Boolean {
+        return putValues(
+            task,
+            listOf(
+                TASK_OVERALL_PROGRESS_CUR_VALUE_KEY to current.coerceAtLeast(0).toString(),
+                TASK_OVERALL_PROGRESS_MAX_VALUE_KEY to total.coerceAtLeast(0).toString(),
+            )
+        )
+    }
+
+    fun clearOverallProgress(task: Task): Boolean {
+        return removeValues(
+            task,
+            listOf(
+                TASK_OVERALL_PROGRESS_CUR_VALUE_KEY,
+                TASK_OVERALL_PROGRESS_MAX_VALUE_KEY,
+            )
+        )
+    }
+
     /**
      * 移除任务上的临时状态值。
      */
     fun removeValue(task: Task, key: String): Boolean {
+        return removeValues(task, listOf(key))
+    }
+
+    fun removeValues(task: Task, keys: Collection<String>): Boolean {
         val index = findIndexByKey(task.key)
         return if (index >= 0) {
             val target = tasks[index]
-            if (!target.values.containsKey(key)) {
+            if (keys.none { key -> target.values.containsKey(key) }) {
                 false
             } else {
-                replaceTask(index, target.withoutValue(key))
+                replaceTask(index, target.withoutValues(keys))
             }
         } else {
             false
@@ -731,7 +977,7 @@ class TaskState(
         val currentTask = getTask(task.key) ?: task
         val path = currentTask.firstFailurePath()?.takeIf { item -> item.isNotBlank() } ?: return null
         val message = currentTask.firstFailureMessage()?.takeIf { item -> item.isNotBlank() } ?: return null
-        return path to message
+        return normalizeTaskResultDisplay(path, message)
     }
 
     fun getTask(taskKey: Long): Task? = tasks.firstOrNull { item -> item.key == taskKey }
@@ -763,31 +1009,6 @@ class TaskState(
         }
     }
 
-    fun resetRetryEntries(task: Task, entryKeys: Collection<String>): Boolean {
-        if (entryKeys.isEmpty()) return false
-        val index = findIndexByKey(task.key)
-        if (index < 0) return false
-        var target = tasks[index]
-        var changed = false
-        entryKeys.forEach { entryKey ->
-            val updated = target.retryEntries.indexOfFirst { item -> item.entryKey == entryKey }
-                .takeIf { it >= 0 }
-                ?.let { entryIndex ->
-                    val currentEntry = target.retryEntries[entryIndex]
-                    val newEntries = target.retryEntries.toMutableList()
-                    newEntries[entryIndex] = currentEntry
-                        .withState(TaskRetryState.PENDING)
-                        .withFailureMessage("")
-                    target.copy(retryEntries = newEntries)
-                } ?: target
-            if (updated != target) {
-                target = updated
-                changed = true
-            }
-        }
-        return if (changed) replaceTask(index, target) else false
-    }
-
     fun getRetryEntries(task: Task): List<TaskRetryEntry> {
         return getTask(task.key)?.retryEntries ?: task.retryEntries
     }
@@ -803,19 +1024,16 @@ class TaskState(
 
     fun hasFailedRetryEntries(task: Task): Boolean = getFailureCount(task) > 0
 
-    fun hasRetryEntry(task: Task, entryKey: String): Boolean {
-        return getRetryEntries(task).any { item -> item.entryKey == entryKey }
-    }
-
     fun loadFailureDisplayResults(task: Task): List<Pair<String, String>> {
         val currentTask = getTask(task.key) ?: task
         val loadedFailures = failureResultStore.loadFailures(currentTask.key)
-        val failedResults = when {
+        val failedEntries = when {
             loadedFailures.entries.isNotEmpty() -> loadedFailures.entries
             else -> currentTask.failedRetryEntries()
-        }.mapNotNull { entry ->
+        }
+        val failedResults = failedEntries.mapNotNull { entry ->
             entry.failureMessage.takeIf { item -> item.isNotBlank() }?.let { message ->
-                entry.resultPath to message
+                normalizeTaskResultDisplay(entry.resultPath, message)
             }
         }
         val summaryFallback = if (failedResults.isEmpty()) {
@@ -823,18 +1041,10 @@ class TaskState(
         } else {
             emptyList()
         }
-        val failedPaths = failedResults.map { item -> item.first }.toSet()
+        val failedPaths = failedEntries.map { item -> item.resultPath }.toSet()
         return (failedResults + summaryFallback) + currentTask.result.entries
             .filterNot { entry -> entry.key in failedPaths }
-            .map { entry -> entry.toPair() }
-    }
-
-    fun hasLoadableRetryFailures(task: Task): Boolean {
-        val currentTask = getTask(task.key) ?: task
-        return when {
-            failureResultStore.loadFailures(currentTask.key).entries.isNotEmpty() -> true
-            else -> currentTask.failedRetryEntries().isNotEmpty()
-        }
+            .map { entry -> normalizeTaskResultDisplay(entry.key, entry.value) }
     }
 
     fun replaceFailureEntries(task: Task, entries: List<TaskRetryEntry>): Boolean {
@@ -1036,6 +1246,7 @@ class TaskState(
             scheduledTasks.remove(taskKey)
             val currentTask = getTask(taskKey)
             if (currentTask?.status == StatusEnum.SUCCESS) {
+                runtimeStore.clearTaskRuntime(taskKey)
                 update(currentTask.clearCompletedRuntimeState())
             }
             if (runningTaskKey == taskKey) {
@@ -1078,4 +1289,11 @@ private fun String.isMeaningfulTaskResult(): Boolean {
     val message = trim()
     if (message.isEmpty()) return false
     return !message.isTransientTaskResultMessage()
+}
+
+private fun TaskRuntimePhase.toTaskRuntimePhaseValue(): String? {
+    return when (this) {
+        TaskRuntimePhase.SCANNING -> "scan"
+        TaskRuntimePhase.EXECUTING -> "execute"
+    }
 }

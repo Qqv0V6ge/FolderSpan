@@ -537,550 +537,27 @@ class FileState : KoinComponent {
     // 提交并执行删除任务
     fun deleteFile(task: Task, deleteFileSimpleInfo: FileSimpleInfo) {
         LogKit.i("开始删除文件: ${deleteFileSimpleInfo.path}")
-
-        val work: suspend () -> Unit = taskRun@{
-            // 处理取消并刷新列表
-            suspend fun handleCancellation(): Boolean {
-                if (!taskState.isTaskCancelled(task.key)) return false
-                LogKit.i("删除任务已取消: ${deleteFileSimpleInfo.path}")
-                taskState.updateStatus(task, StatusEnum.FAILURE)
-                taskState.clearSignals(task.key)
-                updateFileAndFolder()
-                return true
-            }
-
-            // 校验任务暂停/取消状态
-            suspend fun ensureRunning(): Boolean {
-                if (!taskState.awaitIfPaused(task.key)) {
-                    handleCancellation()
-                    return false
-                }
-                if (taskState.isTaskCancelled(task.key)) {
-                    handleCancellation()
-                    return false
-                }
-                return true
-            }
-
-            fun shouldSkipDirectory(
-                path: String,
-                separator: String,
-                failedPaths: Set<String>
-            ): Boolean {
-                if (failedPaths.isEmpty()) return false
-                val normalizedPath = normalizePath(path, separator)
-                val prefix = if (normalizedPath == separator) normalizedPath else normalizedPath + separator
-                return failedPaths.any { failed ->
-                    val normalizedFailed = normalizePath(failed, separator)
-                    normalizedFailed == normalizedPath || normalizedFailed.startsWith(prefix)
-                }
-            }
-
-            var successCount = 0
-            var failureCount = 0
-            var progressMax = 0
-            val retryStage = if (task.taskType == TaskType.Move) {
-                TaskRetryStage.DELETE_SOURCE
-            } else {
-                TaskRetryStage.DELETE
-            }
-
-            // 删除失败的文件
-            val deleteFailureFilePaths = mutableSetOf<String>()
-
-            fun recordDeleteFailure(
-                file: FileSimpleInfo,
-                message: String,
-                fallback: String = "删除失败",
-            ) {
-                taskState.recordRetryFailure(
-                    task = task,
-                    entry = buildDeleteRetryEntry(task.taskType, file, retryStage),
-                    message = message,
-                    fallback = fallback,
-                )
-            }
-
-            fun recordSkippedDirectoryFailure(file: FileSimpleInfo) {
-                recordDeleteFailure(file, "子项删除失败", "子项删除失败")
-            }
-
-            fun registerDiscovered(count: Int) {
-                if (count <= 0) return
-                progressMax += count
-                taskState.putValue(task, "progressMax", progressMax.toString())
-            }
-
+        taskState.addOrUpdate(task)
+        taskState.registerTaskHandler(task) {
             try {
-                when (val desk = _deskType.value) {
-                    is Local -> {
-                        // 执行本地删除逻辑
-                        // 执行远程批量删除逻辑
-                        suspend fun deleteFileInternal(
-                            file: FileSimpleInfo,
-                            onFailure: () -> Unit
-                        ) {
-                            taskState.putResult(
-                                task,
-                                "",
-                                file.path,
-                            )
-                            val deleteFile = withContext(Dispatchers.Default) {
-                                FileUtils.deleteFile(file.path)
-                            }
-                            if (deleteFile.isSuccess && deleteFile.getOrNull() == true) {
-                                successCount++
-                            } else {
-                                failureCount++
-                                onFailure()
-                                LogKit.e("删除失败: ${file.path}", deleteFile.exceptionOrNull())
-                                recordDeleteFailure(file, deleteFile.exceptionOrNull()?.message ?: "")
-                            }
-                            taskState.putValue(
-                                task,
-                                "progressCur",
-                                (successCount + failureCount).toString()
-                            )
-                        }
-
-                        LogKit.d("本地删除模式")
-                        suspend fun listChildren(path: String): Result<List<FileSimpleInfo>> {
-                            return withContext(Dispatchers.Default) {
-                                PathUtils.getFileAndFolder(path)
-                            }.fold(
-                                onSuccess = { Result.success(it) },
-                                onFailure = { failure ->
-                                    if (failure is EmptyDataException) {
-                                        Result.success(emptyList())
-                                    } else {
-                                        Result.failure(failure)
-                                    }
-                                }
-                            )
-                        }
-
-                        suspend fun countRecursively(file: FileSimpleInfo): Int {
-                            if (!file.isDirectory) return 1
-                            val childrenResult = listChildren(file.path)
-                            if (childrenResult.isFailure) {
-                                throw (childrenResult.exceptionOrNull() ?: Exception("读取失败"))
-                            }
-                            return 1 + childrenResult.getOrDefault(emptyList()).sumOf { child ->
-                                countRecursively(child)
-                            }
-                        }
-
-                        suspend fun deleteRecursively(file: FileSimpleInfo) {
-                            if (!ensureRunning()) throw CancellationException("task cancelled")
-                            if (!file.isDirectory) {
-                                deleteFileInternal(
-                                    file = file,
-                                    onFailure = {
-                                        deleteFailureFilePaths.add(
-                                            file.path.replaceLast(
-                                                "${desk.pathSeparator}${file.name}",
-                                                ""
-                                            )
-                                        )
-                                    }
-                                )
-                                return
-                            }
-
-                            val childrenResult = listChildren(file.path)
-                            if (childrenResult.isFailure) {
-                                failureCount++
-                                deleteFailureFilePaths.add(file.path)
-                                recordDeleteFailure(
-                                    file,
-                                    childrenResult.exceptionOrNull()?.message ?: "读取失败",
-                                    "读取失败"
-                                )
-                                return
-                            }
-
-                            val children = childrenResult.getOrDefault(emptyList())
-
-                            children.filterNot { it.isDirectory }.forEach { child ->
-                                if (!ensureRunning()) throw CancellationException("task cancelled")
-                                deleteFileInternal(
-                                    file = child,
-                                    onFailure = {
-                                        deleteFailureFilePaths.add(
-                                            child.path.replaceLast(
-                                                "${desk.pathSeparator}${child.name}",
-                                                ""
-                                            )
-                                        )
-                                    }
-                                )
-                            }
-
-                            children.filter { it.isDirectory }.forEach { child ->
-                                deleteRecursively(child)
-                            }
-
-                            if (shouldSkipDirectory(file.path, desk.pathSeparator, deleteFailureFilePaths)) {
-                                failureCount++
-                                recordSkippedDirectoryFailure(file)
-                                return
-                            }
-
-                            deleteFileInternal(
-                                file = file,
-                                onFailure = { deleteFailureFilePaths.add(file.path) }
-                            )
-                        }
-
-                        taskState.putResult(task, "", "正在统计需要删除的数据")
-                        val totalEntries = try {
-                            countRecursively(deleteFileSimpleInfo)
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (error: Throwable) {
-                            failureCount++
-                            recordDeleteFailure(
-                                deleteFileSimpleInfo,
-                                error.message ?: "读取失败",
-                                "读取失败"
-                            )
-                            taskState.updateStatus(task, StatusEnum.FAILURE)
-                            updateFileAndFolder()
-                            return@taskRun
-                        }
-                        registerDiscovered(totalEntries)
-                        taskState.putValue(task, "progressCur", "0")
-                        deleteRecursively(deleteFileSimpleInfo)
-
-                        val isFinish = progressMax == successCount && failureCount == 0
-                        LogKit.i("本地删除完成: 成功=$successCount, 失败=$failureCount, 结果=$isFinish")
-                        if (isFinish) {
-                            taskState.delete(task)
-                        } else {
-                            taskState.updateStatus(task, StatusEnum.FAILURE)
-                        }
-                        updateFileAndFolder()
-                        return@taskRun
-                    }
-
-                    is Device -> {
-                        LogKit.d("远程设备删除模式: ${desk.name}")
-                        taskState.updateProtocol(task, FileProtocol.Device)
-                        taskState.updateProtocolId(task, desk.id)
-
-                        suspend fun deleteFileInternal(
-                            files: List<FileSimpleInfo>,
-                            onFailure: (FileSimpleInfo) -> Unit
-                        ) {
-                            if (files.isEmpty()) return
-                            if (!ensureRunning()) throw CancellationException("task cancelled")
-                            taskState.putResult(
-                                task,
-                                "",
-                                files.first().path,
-                            )
-                            val deleteResults = withContext(Dispatchers.Default) {
-                                desk.files.delete(files.map { item -> item.path })
-                            }
-                            if (deleteResults.isSuccess) {
-                                val results = deleteResults.getOrDefault(listOf())
-                                files.forEachIndexed { index, file ->
-                                    if (!ensureRunning()) throw CancellationException("task cancelled")
-                                    if (results.getOrNull(index)?.getOrDefault(false) == true) {
-                                        successCount++
-                                    } else {
-                                        onFailure(file)
-                                        failureCount++
-                                        LogKit.e("远程设备删除失败: ${file.path}")
-                                        recordDeleteFailure(
-                                            file,
-                                            results.getOrNull(index)?.exceptionOrNull()?.message.orEmpty(),
-                                        )
-                                    }
-                                }
-                                if (results.size > files.size) {
-                                    for (index in files.size until results.size) {
-                                        if (!ensureRunning()) throw CancellationException("task cancelled")
-                                        if (results[index].getOrDefault(false)) {
-                                            successCount++
-                                        } else {
-                                            failureCount++
-                                        }
-                                    }
-                                }
-                            } else {
-                                files.forEach { file ->
-                                    if (!ensureRunning()) throw CancellationException("task cancelled")
-                                    onFailure(file)
-                                    LogKit.e("远程设备删除失败: ${file.path}")
-                                    recordDeleteFailure(file, deleteResults.exceptionOrNull()?.message.orEmpty())
-                                }
-                                failureCount += files.size
-                            }
-                            taskState.putValue(
-                                task,
-                                "progressCur",
-                                (successCount + failureCount).toString()
-                            )
-                        }
-
-                        val listBatchId = buildListRequestBatchId(desk)
-
-                        suspend fun listChildren(path: String): Result<List<FileSimpleInfo>> {
-                            return desk.paths.getList(path, batchId = listBatchId)
-                        }
-
-                        suspend fun countRecursively(file: FileSimpleInfo): Int {
-                            if (!file.isDirectory) return 1
-                            val childrenResult = listChildren(file.path)
-                            if (childrenResult.isFailure) {
-                                throw (childrenResult.exceptionOrNull() ?: Exception("遍历失败"))
-                            }
-                            return 1 + childrenResult.getOrDefault(emptyList()).sumOf { child ->
-                                countRecursively(child)
-                            }
-                        }
-
-                        suspend fun deleteRecursively(file: FileSimpleInfo) {
-                            if (!ensureRunning()) throw CancellationException("task cancelled")
-                            if (!file.isDirectory) {
-                                deleteFileInternal(
-                                    files = listOf(file),
-                                    onFailure = { failed ->
-                                        deleteFailureFilePaths.add(
-                                            failed.path.replaceLast(
-                                                "${desk.pathSeparator}${failed.name}",
-                                                ""
-                                            )
-                                        )
-                                    }
-                                )
-                                return
-                            }
-
-                            val childrenResult = listChildren(file.path)
-                            if (childrenResult.isFailure) {
-                                failureCount++
-                                deleteFailureFilePaths.add(file.path)
-                                recordDeleteFailure(
-                                    file,
-                                    childrenResult.exceptionOrNull()?.message ?: "遍历失败",
-                                    "遍历失败"
-                                )
-                                return
-                            }
-
-                            val children = childrenResult.getOrDefault(emptyList())
-
-                            children.filterNot { it.isDirectory }
-                                .chunked(50)
-                                .forEach { chunk ->
-                                    if (!ensureRunning()) throw CancellationException("task cancelled")
-                                    deleteFileInternal(
-                                        files = chunk,
-                                        onFailure = { failed ->
-                                            deleteFailureFilePaths.add(
-                                                failed.path.replaceLast(
-                                                    "${desk.pathSeparator}${failed.name}",
-                                                    ""
-                                                )
-                                            )
-                                        }
-                                    )
-                                }
-
-                            children.filter { it.isDirectory }.forEach { child ->
-                                deleteRecursively(child)
-                            }
-
-                            if (shouldSkipDirectory(file.path, desk.pathSeparator, deleteFailureFilePaths)) {
-                                failureCount++
-                                recordSkippedDirectoryFailure(file)
-                                return
-                            }
-
-                            deleteFileInternal(
-                                files = listOf(file),
-                                onFailure = { failed ->
-                                    deleteFailureFilePaths.add(failed.path)
-                                }
-                            )
-                        }
-
-                        taskState.putResult(task, "", "正在统计需要删除的数据")
-                        val totalEntries = try {
-                            countRecursively(deleteFileSimpleInfo)
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (error: Throwable) {
-                            failureCount++
-                            recordDeleteFailure(
-                                deleteFileSimpleInfo,
-                                error.message ?: "遍历失败",
-                                "遍历失败"
-                            )
-                            taskState.updateStatus(task, StatusEnum.FAILURE)
-                            updateFileAndFolder()
-                            return@taskRun
-                        }
-                        registerDiscovered(totalEntries)
-                        taskState.putValue(task, "progressCur", "0")
-                        deleteRecursively(deleteFileSimpleInfo)
-
-                        val isSuccess = progressMax == successCount && failureCount == 0
-                        LogKit.i("远程设备删除完成: 成功=$successCount, 失败=$failureCount, 结果=$isSuccess")
-                        if (isSuccess) {
-                            taskState.delete(task)
-                        } else {
-                            taskState.updateStatus(task, StatusEnum.FAILURE)
-                        }
-                        updateFileAndFolder()
-                        return@taskRun
-                    }
-
-                    is NetworkAccess -> {
-                        LogKit.d("网络删除模式: ${(desk as? Network)?.name ?: "Network"}")
-                        taskState.updateProtocol(task, FileProtocol.Network)
-                        taskState.updateProtocolId(task, desk.protocolId)
-                        val separator = if (desk is Network) desk.pathSeparator else "/"
-
-                        suspend fun deleteFileInternal(
-                            file: FileSimpleInfo,
-                            onFailure: () -> Unit
-                        ) {
-                            if (!ensureRunning()) throw CancellationException("task cancelled")
-                            taskState.putResult(task, "", file.path)
-                            val deleteResult = desk.delete(file.path, file.isDirectory)
-                            if (deleteResult.isSuccess && deleteResult.getOrDefault(false)) {
-                                successCount++
-                            } else {
-                                failureCount++
-                                onFailure()
-                                LogKit.e("网络删除失败: ${file.path}", deleteResult.exceptionOrNull())
-                                recordDeleteFailure(file, deleteResult.exceptionOrNull()?.message ?: "")
-                            }
-                            taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
-                        }
-
-                        val listBatchId = buildListRequestBatchId(desk)
-
-                        suspend fun listChildren(path: String): Result<List<FileSimpleInfo>> {
-                            return desk.getList(path, batchId = listBatchId)
-                        }
-
-                        suspend fun countRecursively(file: FileSimpleInfo): Int {
-                            if (!file.isDirectory) return 1
-                            val childrenResult = listChildren(file.path)
-                            if (childrenResult.isFailure) {
-                                throw (childrenResult.exceptionOrNull() ?: Exception("读取失败"))
-                            }
-                            return 1 + childrenResult.getOrDefault(emptyList()).sumOf { child ->
-                                countRecursively(child)
-                            }
-                        }
-
-                        suspend fun deleteRecursively(file: FileSimpleInfo) {
-                            if (!ensureRunning()) throw CancellationException("task cancelled")
-                            if (!file.isDirectory) {
-                                deleteFileInternal(
-                                    file,
-                                    onFailure = {
-                                        deleteFailureFilePaths.add(
-                                            file.path.replaceLast(
-                                                "$separator${file.name}",
-                                                ""
-                                            )
-                                        )
-                                    }
-                                )
-                                return
-                            }
-
-                            val childrenResult = listChildren(file.path)
-                            if (childrenResult.isFailure) {
-                                failureCount++
-                                deleteFailureFilePaths.add(file.path)
-                                recordDeleteFailure(
-                                    file,
-                                    childrenResult.exceptionOrNull()?.message ?: "读取失败",
-                                    "读取失败"
-                                )
-                                return
-                            }
-
-                            val children = childrenResult.getOrDefault(emptyList())
-
-                            children.filterNot { it.isDirectory }.forEach { child ->
-                                if (!ensureRunning()) throw CancellationException("task cancelled")
-                                deleteFileInternal(
-                                    child,
-                                    onFailure = {
-                                        deleteFailureFilePaths.add(
-                                            child.path.replaceLast(
-                                                "$separator${child.name}",
-                                                ""
-                                            )
-                                        )
-                                    }
-                                )
-                            }
-
-                            children.filter { it.isDirectory }.forEach { child ->
-                                deleteRecursively(child)
-                            }
-
-                            if (shouldSkipDirectory(file.path, separator, deleteFailureFilePaths)) {
-                                failureCount++
-                                recordSkippedDirectoryFailure(file)
-                                return
-                            }
-
-                            deleteFileInternal(file, onFailure = { deleteFailureFilePaths.add(file.path) })
-                        }
-
-                        taskState.putResult(task, "", "正在统计需要删除的数据")
-                        val totalEntries = try {
-                            countRecursively(deleteFileSimpleInfo)
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (error: Throwable) {
-                            failureCount++
-                            recordDeleteFailure(
-                                deleteFileSimpleInfo,
-                                error.message ?: "读取失败",
-                                "读取失败"
-                            )
-                            taskState.updateStatus(task, StatusEnum.FAILURE)
-                            updateFileAndFolder()
-                            return@taskRun
-                        }
-                        registerDiscovered(totalEntries)
-                        taskState.putValue(task, "progressCur", "0")
-                        deleteRecursively(deleteFileSimpleInfo)
-
-                        val isSuccess = progressMax == successCount && failureCount == 0
-                        if (isSuccess) {
-                            taskState.delete(task)
-                        } else {
-                            taskState.updateStatus(task, StatusEnum.FAILURE)
-                        }
-                        updateFileAndFolder()
-                        return@taskRun
-                    }
-
-                    else -> {
-                        LogKit.e("删除失败: 不支持的磁盘类型")
-                        taskState.updateStatus(task, StatusEnum.FAILURE)
-                        return@taskRun
-                    }
+                val result = executeDeleteTask(task, deleteFileSimpleInfo)
+                if (result.isSuccess && result.getOrDefault(false)) {
+                    taskState.delete(task)
+                } else {
+                    val message = taskState.resolveTaskFailureMessage(
+                        task = task,
+                        preferredPath = deleteFileSimpleInfo.path,
+                        error = result.exceptionOrNull(),
+                        fallback = "删除失败",
+                    )
+                    taskState.putResult(task, deleteFileSimpleInfo.path, message)
+                    taskState.updateStatus(task, StatusEnum.FAILURE)
                 }
+                updateFileAndFolder()
             } finally {
                 taskState.clearSignals(task.key)
             }
         }
-
-        taskState.addOrUpdate(task)
-        taskState.registerTaskHandler(task) { work() }
     }
 
     init {
@@ -1464,84 +941,41 @@ class FileState : KoinComponent {
         }
     }
 
-    fun retryFailedTask(task: Task) {
+    fun continueTask(task: Task) {
         val latestTask = taskState.getTask(task.key) ?: task
-        val failedEntries = taskState.getFailedRetryEntries(latestTask)
-            .sortedWith(
-                compareBy<TaskRetryEntry> {
-                    when (it.stage) {
-                        TaskRetryStage.COPY -> 0
-                        TaskRetryStage.DELETE_SOURCE -> 1
-                        TaskRetryStage.DELETE -> 2
-                    }
-                }.thenBy { it.resultPath }
-            )
-        if (failedEntries.isEmpty()) return
-
-        taskState.clearSignals(latestTask.key)
-        taskState.updateStatus(latestTask, StatusEnum.LOADING)
-        taskState.putValue(latestTask, "progressMax", failedEntries.size.toString())
-        taskState.putValue(latestTask, "progressCur", "0")
-        taskState.putValue(latestTask, "path", failedEntries.first().resultPath)
-
-        val currentTask = taskState.getTask(latestTask.key) ?: latestTask.withStatus(StatusEnum.LOADING)
-        val resultKeysToClear = currentTask.result.keys.toList()
-        resultKeysToClear.forEach { key ->
-            taskState.removeResult(currentTask, key)
-        }
-
+        if (!taskState.hasPendingRuntimeEntries(latestTask.key)) return
+        val meta = taskState.loadRuntimeMeta(latestTask.key)
+            ?: buildFallbackRuntimeMeta(latestTask, taskState.countPendingRuntimeEntries(latestTask.key))
+        val resumedTask = latestTask.withStatus(StatusEnum.LOADING)
+        taskState.addOrUpdate(resumedTask)
+        val currentTask = taskState.getTask(latestTask.key) ?: resumedTask
         taskState.registerTaskHandler(currentTask) {
             try {
-                var processed = 0
-                val remainingEntries = failedEntries.toMutableList()
-                failedEntries.forEach { entry ->
-                    val latest = taskState.getTask(currentTask.key) ?: currentTask
-                    taskState.putValue(latest, "path", entry.resultPath)
-                    val result = when (entry.stage) {
-                        TaskRetryStage.COPY -> retryCopyEntry(latest, entry)
-                        TaskRetryStage.DELETE,
-                        TaskRetryStage.DELETE_SOURCE -> retryDeleteEntry(latest, entry)
-                    }
-                    if (result.isSuccess && result.getOrDefault(false)) {
-                        remainingEntries.removeAll { item -> item.entryKey == entry.entryKey }
-                        taskState.recordRetrySuccess(latest, entry, remainingEntries)
-                    } else {
-                        val fallback = when (entry.stage) {
-                            TaskRetryStage.COPY -> if (entry.isDirectory) "文件夹创建失败" else "复制失败"
-                            TaskRetryStage.DELETE -> "删除失败"
-                            TaskRetryStage.DELETE_SOURCE -> "删除失败"
-                        }
-                        val failureMessage = taskState.recordRetryFailure(
-                            latest,
-                            entry,
-                            result.exceptionOrNull().toTaskFailureMessage(fallback),
-                            fallback,
-                            remainingFailures = remainingEntries.map { item ->
-                                if (item.entryKey == entry.entryKey) {
-                                    item.withState(TaskRetryState.FAILURE).withFailureMessage(
-                                        result.exceptionOrNull().toTaskFailureMessage(fallback)
-                                    )
-                                } else {
-                                    item
-                                }
-                            },
-                        )
-                        val entryIndex = remainingEntries.indexOfFirst { item -> item.entryKey == entry.entryKey }
-                        if (entryIndex >= 0) {
-                            remainingEntries[entryIndex] = remainingEntries[entryIndex]
-                                .withState(TaskRetryState.FAILURE)
-                                .withFailureMessage(failureMessage)
-                        }
-                    }
-                    processed++
-                    taskState.putValue(latest, "progressCur", processed.toString())
-                }
-
-                val remaining = remainingEntries.toList()
-                taskState.replaceFailureEntries(currentTask, remaining)
-                if (remaining.isEmpty()) {
+                val result = executePendingTask(currentTask, meta, resumedFromRecovery = true)
+                if (result.isSuccess && result.getOrDefault(false)) {
                     taskState.delete(currentTask)
+                    updateFileAndFolder()
+                } else if (result.isFailure && result.exceptionOrNull() is CancellationException) {
+                    taskState.updateStatus(currentTask, StatusEnum.FAILURE)
                 } else {
+                    val runState = taskState.loadRuntimeRunState(currentTask.key)
+                    val latestMeta = taskState.loadRuntimeMeta(currentTask.key) ?: meta
+                    val preferredPath = runState?.currentEntryPath
+                        ?.takeIf { item -> item.isNotBlank() }
+                        ?: latestMeta.target?.path?.takeIf { item -> item.isNotBlank() }
+                        ?: latestMeta.source.path
+                    val fallback = when (latestMeta.taskType) {
+                        TaskType.Copy -> "复制失败"
+                        TaskType.Move -> "移动失败"
+                        TaskType.Delete -> "删除失败"
+                    }
+                    val message = taskState.resolveTaskFailureMessage(
+                        task = currentTask,
+                        preferredPath = preferredPath,
+                        error = result.exceptionOrNull(),
+                        fallback = fallback,
+                    )
+                    taskState.putResult(currentTask, preferredPath.orEmpty(), message)
                     taskState.updateStatus(currentTask, StatusEnum.FAILURE)
                 }
             } finally {
@@ -1550,29 +984,774 @@ class FileState : KoinComponent {
         }
     }
 
-    private suspend fun retryCopyEntry(
+    internal suspend fun executeCopyTask(
         task: Task,
-        entry: TaskRetryEntry,
+        src: FileSimpleInfo,
+        dest: FileSimpleInfo,
     ): Result<Boolean> {
-        val src = buildRetryFileSimpleInfo(
-            path = entry.srcPath,
-            protocol = entry.srcProtocol,
-            protocolId = entry.srcProtocolId,
-            isDirectory = entry.isDirectory,
-            size = entry.size,
+        val meta = prepareCopyRuntime(task, src, dest)
+        return executePendingTask(task, meta)
+    }
+
+    internal suspend fun executeMoveTask(
+        task: Task,
+        src: FileSimpleInfo,
+        dest: FileSimpleInfo,
+    ): Result<Boolean> {
+        val meta = prepareMoveRuntime(task, src, dest)
+        return executePendingTask(task, meta)
+    }
+
+    internal suspend fun executeDeleteTask(
+        task: Task,
+        target: FileSimpleInfo,
+    ): Result<Boolean> {
+        val meta = prepareDeleteRuntime(task, target)
+        return executePendingTask(task, meta)
+    }
+
+    private suspend fun executePendingTask(
+        task: Task,
+        meta: TaskRuntimeMeta,
+        resumedFromRecovery: Boolean = false,
+    ): Result<Boolean> {
+        var runtimeMeta = taskState.loadRuntimeMeta(task.key) ?: meta
+        var runState = taskState.loadRuntimeRunState(task.key) ?: buildInitialRunState(task, runtimeMeta)
+        val totalEntries = runtimeMeta.totalEntries.coerceAtLeast(1)
+        var processedEntries = (runtimeMeta.totalEntries - runtimeMeta.remainingEntries)
+            .coerceAtLeast(0)
+            .coerceAtMost(totalEntries)
+        taskState.putOverallProgress(task, processedEntries, totalEntries)
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.EXECUTING,
+            stage = runState.currentStage ?: resolveNextPendingRuntimeStage(task.key),
+            queueFile = runState.currentQueueFile.takeIf { item -> item.isNotBlank() },
+            remainingEntries = taskState.countPendingRuntimeEntries(task.key),
+            resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
         )
-        val dest = buildRetryFileSimpleInfo(
-            path = entry.destPath,
-            protocol = entry.destProtocol,
-            protocolId = entry.destProtocolId,
-            isDirectory = entry.isDirectory,
-            size = entry.size,
+        runState.currentEntryPath
+            .takeIf { item -> item.isNotBlank() }
+            ?.let { path -> taskState.putValue(task, "path", path) }
+        try {
+            while (true) {
+                ensureQueuedTaskRunning(task)
+                val currentStage = resolveNextPendingRuntimeStage(task.key, runState.currentStage) ?: break
+                val queuedEntry = taskState.peekNextRuntimeQueueEntry(
+                    taskKey = task.key,
+                    stage = currentStage,
+                    preferredFile = runState.currentQueueFile.takeIf { item -> item.isNotBlank() },
+                )
+                if (queuedEntry == null) {
+                    runState = runState.copy(
+                        currentPhase = TaskRuntimePhase.EXECUTING,
+                        currentStage = currentStage,
+                        currentQueueFile = "",
+                        currentEntryPath = "",
+                    )
+                    taskState.saveRuntimeRunState(runState)
+                    continue
+                }
+                val entry = queuedEntry.entry
+                val entryPath = entry.displayPath()
+                val startAt = Clock.System.now().toEpochMilliseconds()
+                runState = runState.copy(
+                    currentPhase = TaskRuntimePhase.EXECUTING,
+                    currentStage = currentStage,
+                    currentQueueFile = queuedEntry.fileName,
+                    currentEntryPath = entryPath,
+                    lastStartedAt = startAt,
+                )
+                runtimeMeta = runtimeMeta.copy(
+                    currentPhase = TaskRuntimePhase.EXECUTING,
+                    resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                    lastError = "",
+                    updatedAt = startAt,
+                )
+                taskState.saveRuntimeRunState(runState)
+                taskState.saveRuntimeMeta(runtimeMeta)
+                taskState.putValue(task, "path", entryPath)
+                taskState.putRuntimeStatus(
+                    task = task,
+                    phase = TaskRuntimePhase.EXECUTING,
+                    stage = currentStage,
+                    queueFile = queuedEntry.fileName,
+                    remainingEntries = runtimeMeta.remainingEntries,
+                    resumedFromRecovery = runtimeMeta.resumedFromRecovery,
+                )
+
+                val result = when (currentStage) {
+                    TaskRuntimeStage.COPY -> executeCopyQueueEntry(task, entry)
+                    TaskRuntimeStage.DELETE_SOURCE,
+                    TaskRuntimeStage.DELETE -> executeDeleteQueueEntry(task, entry)
+                }
+                val failure = result.exceptionOrNull()
+                if (failure is CancellationException) {
+                    throw failure
+                }
+                if (taskState.isTaskCancelled(task.key)) {
+                    throw CancellationException("任务已取消")
+                }
+                if (result.getOrNull() != true) {
+                    val message = failure?.message ?: "任务执行失败"
+                    runtimeMeta = runtimeMeta.copy(
+                        currentPhase = TaskRuntimePhase.EXECUTING,
+                        resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                        lastError = message,
+                        updatedAt = Clock.System.now().toEpochMilliseconds(),
+                    )
+                    taskState.saveRuntimeMeta(runtimeMeta)
+                    return Result.failure(failure ?: Exception(message))
+                }
+
+                taskState.ackRuntimeQueueEntry(task.key, currentStage, queuedEntry.fileName)
+                val remainingEntries = taskState.countPendingRuntimeEntries(task.key)
+                val ackAt = Clock.System.now().toEpochMilliseconds()
+                processedEntries++
+                runtimeMeta = runtimeMeta.copy(
+                    currentPhase = TaskRuntimePhase.EXECUTING,
+                    resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                    remainingEntries = remainingEntries,
+                    lastError = "",
+                    updatedAt = ackAt,
+                )
+                runState = runState.copy(
+                    currentPhase = TaskRuntimePhase.EXECUTING,
+                    currentStage = currentStage,
+                    currentQueueFile = queuedEntry.fileName,
+                    currentEntryPath = entryPath,
+                    lastAckedAt = ackAt,
+                )
+                taskState.saveRuntimeMeta(runtimeMeta)
+                taskState.saveRuntimeRunState(runState)
+                taskState.putOverallProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
+
+                val nextStage = resolveNextPendingRuntimeStage(task.key, currentStage)
+                val nextQueueEntry = nextStage?.let { stage ->
+                    taskState.peekNextRuntimeQueueEntry(task.key, stage)
+                }
+                taskState.putRuntimeStatus(
+                    task = task,
+                    phase = TaskRuntimePhase.EXECUTING,
+                    stage = nextStage,
+                    queueFile = nextQueueEntry?.fileName,
+                    remainingEntries = remainingEntries,
+                    resumedFromRecovery = runtimeMeta.resumedFromRecovery,
+                )
+                nextQueueEntry?.entry?.displayPath()
+                    ?.takeIf { path -> path.isNotBlank() }
+                    ?.let { nextPath -> taskState.putValue(task, "path", nextPath) }
+            }
+            taskState.putOverallProgress(task, totalEntries, totalEntries)
+            return Result.success(true)
+        } catch (cancel: CancellationException) {
+            return Result.failure(cancel)
+        } catch (error: Exception) {
+            runtimeMeta = runtimeMeta.copy(
+                currentPhase = TaskRuntimePhase.EXECUTING,
+                resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                lastError = error.message.orEmpty(),
+                updatedAt = Clock.System.now().toEpochMilliseconds(),
+            )
+            taskState.saveRuntimeMeta(runtimeMeta)
+            return Result.failure(error)
+        }
+    }
+
+    private suspend fun prepareCopyRuntime(
+        task: Task,
+        src: FileSimpleInfo,
+        dest: FileSimpleInfo,
+    ): TaskRuntimeMeta {
+        taskState.loadRuntimeMeta(task.key)
+            ?.takeIf { taskState.hasPendingRuntimeEntries(task.key) }
+            ?.let { meta -> return meta }
+        taskState.putTransientResult(task, "", TASK_COPY_SCAN_MESSAGE)
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.SCANNING,
+            remainingEntries = 0,
+            resumedFromRecovery = false,
         )
+        val entries = buildCopyQueueEntries(src, dest)
+        return persistQueuedRuntime(
+            task = task,
+            source = src.toEndpointRef(),
+            target = dest.toEndpointRef(),
+            entriesByStage = mapOf(TaskRuntimeStage.COPY to entries),
+        )
+    }
+
+    private suspend fun prepareMoveRuntime(
+        task: Task,
+        src: FileSimpleInfo,
+        dest: FileSimpleInfo,
+    ): TaskRuntimeMeta {
+        taskState.loadRuntimeMeta(task.key)
+            ?.takeIf { taskState.hasPendingRuntimeEntries(task.key) }
+            ?.let { meta -> return meta }
+        taskState.putTransientResult(task, "", TASK_COPY_SCAN_MESSAGE)
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.SCANNING,
+            remainingEntries = 0,
+            resumedFromRecovery = false,
+        )
+        val copyEntries = buildCopyQueueEntries(src, dest)
+        val deleteEntries = buildDeleteQueueEntries(src, TaskRuntimeStage.DELETE_SOURCE)
+        return persistQueuedRuntime(
+            task = task,
+            source = src.toEndpointRef(),
+            target = dest.toEndpointRef(),
+            entriesByStage = linkedMapOf(
+                TaskRuntimeStage.COPY to copyEntries,
+                TaskRuntimeStage.DELETE_SOURCE to deleteEntries,
+            ),
+        )
+    }
+
+    private suspend fun prepareDeleteRuntime(
+        task: Task,
+        target: FileSimpleInfo,
+    ): TaskRuntimeMeta {
+        taskState.loadRuntimeMeta(task.key)
+            ?.takeIf { taskState.hasPendingRuntimeEntries(task.key) }
+            ?.let { meta -> return meta }
+        taskState.putTransientResult(task, "", TASK_DELETE_SCAN_MESSAGE)
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.SCANNING,
+            remainingEntries = 0,
+            resumedFromRecovery = false,
+        )
+        val entries = buildDeleteQueueEntries(target, TaskRuntimeStage.DELETE)
+        return persistQueuedRuntime(
+            task = task,
+            source = target.toEndpointRef(),
+            target = null,
+            entriesByStage = mapOf(TaskRuntimeStage.DELETE to entries),
+        )
+    }
+
+    private fun persistQueuedRuntime(
+        task: Task,
+        source: TaskRuntimeEndpointRef,
+        target: TaskRuntimeEndpointRef?,
+        entriesByStage: Map<TaskRuntimeStage, List<TaskRuntimeQueueEntry>>,
+    ): TaskRuntimeMeta {
+        taskState.clearRuntime(task.key)
+        val now = Clock.System.now().toEpochMilliseconds()
+        val totalEntries = entriesByStage.values.sumOf { entries -> entries.size }
+        entriesByStage.forEach { (stage, entries) ->
+            taskState.appendRuntimeQueueEntries(task.key, stage, entries.sortedBy { entry -> entry.order })
+        }
+        val meta = TaskRuntimeMeta(
+            taskKey = task.key,
+            taskType = task.taskType,
+            source = source,
+            target = target,
+            currentPhase = TaskRuntimePhase.EXECUTING,
+            scanCompleted = true,
+            resumedFromRecovery = false,
+            totalEntries = totalEntries,
+            remainingEntries = totalEntries,
+            createdAt = now,
+            updatedAt = now,
+        )
+        taskState.saveRuntimeMeta(meta)
+        val runState = buildInitialRunState(task, meta)
+        taskState.saveRuntimeRunState(runState)
+        taskState.putOverallProgress(task, 0, totalEntries.coerceAtLeast(1))
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.EXECUTING,
+            stage = runState.currentStage,
+            queueFile = runState.currentQueueFile.takeIf { item -> item.isNotBlank() },
+            remainingEntries = totalEntries,
+            resumedFromRecovery = false,
+        )
+        val initialPath = runState.currentEntryPath
+            .takeIf { item -> item.isNotBlank() }
+            ?: target?.path?.takeIf { item -> item.isNotBlank() }
+            ?: source.path
+        if (initialPath.isNotBlank()) {
+            taskState.putValue(task, "path", initialPath)
+        }
+        return meta
+    }
+
+    private fun buildInitialRunState(
+        task: Task,
+        meta: TaskRuntimeMeta,
+    ): TaskRuntimeRunState {
+        val stage = resolveNextPendingRuntimeStage(task.key)
+        val nextEntry = stage?.let { currentStage -> taskState.peekNextRuntimeQueueEntry(task.key, currentStage) }
+        return TaskRuntimeRunState(
+            taskKey = task.key,
+            runId = buildTaskRuntimeRunId(task.key),
+            currentPhase = TaskRuntimePhase.EXECUTING,
+            currentStage = stage,
+            currentQueueFile = nextEntry?.fileName.orEmpty(),
+            currentEntryPath = nextEntry?.entry?.displayPath()
+                ?.takeIf { item -> item.isNotBlank() }
+                ?: meta.target?.path?.takeIf { item -> item.isNotBlank() }
+                ?: meta.source.path,
+        )
+    }
+
+    private fun buildFallbackRuntimeMeta(
+        task: Task,
+        remainingEntries: Int,
+    ): TaskRuntimeMeta {
+        val now = Clock.System.now().toEpochMilliseconds()
+        return TaskRuntimeMeta(
+            taskKey = task.key,
+            taskType = task.taskType,
+            source = TaskRuntimeEndpointRef(
+                protocol = task.protocol,
+                protocolId = task.protocolId,
+                path = task.values["path"].orEmpty(),
+            ),
+            target = null,
+            currentPhase = TaskRuntimePhase.EXECUTING,
+            scanCompleted = true,
+            resumedFromRecovery = true,
+            totalEntries = remainingEntries,
+            remainingEntries = remainingEntries,
+            createdAt = now,
+            updatedAt = now,
+        )
+    }
+
+    private fun resolveNextPendingRuntimeStage(
+        taskKey: Long,
+        preferredStage: TaskRuntimeStage? = null,
+    ): TaskRuntimeStage? {
+        val orderedStages = listOf(
+            TaskRuntimeStage.COPY,
+            TaskRuntimeStage.DELETE_SOURCE,
+            TaskRuntimeStage.DELETE,
+        )
+        preferredStage
+            ?.takeIf { stage -> taskState.listRuntimeQueueFiles(taskKey, stage).isNotEmpty() }
+            ?.let { stage -> return stage }
+        return orderedStages.firstOrNull { stage ->
+            taskState.listRuntimeQueueFiles(taskKey, stage).isNotEmpty()
+        }
+    }
+
+    private suspend fun buildCopyQueueEntries(
+        src: FileSimpleInfo,
+        dest: FileSimpleInfo,
+    ): List<TaskRuntimeQueueEntry> {
+        if (!src.isDirectory) {
+            return listOf(
+                buildCopyQueueEntry(
+                    order = 0,
+                    src = src,
+                    dest = dest,
+                )
+            )
+        }
+        val children = collectDirectoryEntries(src)
+            .sortedWith(
+                compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                    .thenBy { entry -> !entry.isDirectory }
+                    .thenBy { entry -> entry.path }
+        )
+        val ordered = listOf(src) + children
+        return ordered.mapIndexed { index, entry ->
+            val targetPath = entry.path.replaceFirst(src.path, dest.path)
+            buildCopyQueueEntry(
+                order = index,
+                src = entry,
+                dest = entry.withCopy(
+                    path = targetPath,
+                    protocol = dest.protocol,
+                    protocolId = dest.protocolId,
+                ),
+            )
+        }
+    }
+
+    private suspend fun buildDeleteQueueEntries(
+        target: FileSimpleInfo,
+        stage: TaskRuntimeStage,
+    ): List<TaskRuntimeQueueEntry> {
+        val entries = if (target.isDirectory) {
+            collectDirectoryEntries(target) + target
+        } else {
+            listOf(target)
+        }
+        return entries
+            .sortedWith(
+                compareByDescending<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                    .thenBy { entry -> entry.isDirectory }
+                    .thenBy { entry -> entry.path }
+            )
+            .mapIndexed { index, entry ->
+                buildDeleteQueueEntry(
+                    order = index,
+                    stage = stage,
+                    target = entry,
+                )
+            }
+    }
+
+    private suspend fun collectDirectoryEntries(root: FileSimpleInfo): List<FileSimpleInfo> {
+        if (!root.isDirectory) return emptyList()
+        val collected = mutableListOf<FileSimpleInfo>()
+        when (root.protocol) {
+            FileProtocol.Local -> {
+                PathUtils.traverse(root.path).collect { result ->
+                    if (result.isSuccess) {
+                        collected += result.getOrDefault(emptyList()).map { entry ->
+                            entry.withCopy(protocol = FileProtocol.Local, protocolId = "")
+                        }
+                    } else {
+                        throw (result.exceptionOrNull() ?: Exception("遍历失败"))
+                    }
+                }
+            }
+
+            FileProtocol.Device -> {
+                val device = resolveDevice(_deskType.value, root.protocolId)
+                    ?: throw DeviceEndpointUnavailableException("源设备已断开连接")
+                device.paths.traverse(root.path).collect { result ->
+                    if (result.isSuccess) {
+                        collected += result.getOrDefault(emptyList()).map { entry ->
+                            entry.withCopy(protocol = FileProtocol.Device, protocolId = root.protocolId)
+                        }
+                    } else {
+                        throw (result.exceptionOrNull() ?: Exception("遍历失败"))
+                    }
+                }
+            }
+
+            FileProtocol.Share -> {
+                val share = deviceState.shares.firstOrNull { item -> item.id == root.protocolId }
+                    ?: throw ShareSessionUnavailableException()
+                share.traverse(root.path).collect { result ->
+                    if (result.isSuccess) {
+                        collected += result.getOrDefault(emptyList()).map { entry ->
+                            entry.withCopy(protocol = FileProtocol.Share, protocolId = root.protocolId)
+                        }
+                    } else {
+                        throw (result.exceptionOrNull() ?: Exception("遍历失败"))
+                    }
+                }
+            }
+
+            FileProtocol.Network -> {
+                val networkAccess = resolveNetworkAccess(_deskType.value, root.protocolId)
+                    ?: throw TaskEndpointUnavailableException("来源网络已断开连接")
+                networkAccess.traverse(root.path).collect { result ->
+                    if (result.isSuccess) {
+                        collected += result.getOrDefault(emptyList()).map { entry ->
+                            entry.withCopy(protocol = FileProtocol.Network, protocolId = root.protocolId)
+                        }
+                    } else {
+                        throw (result.exceptionOrNull() ?: Exception("遍历失败"))
+                    }
+                }
+            }
+        }
+        return collected
+    }
+
+    private suspend fun ensureQueuedTaskRunning(task: Task) {
+        if (!taskState.awaitIfPaused(task.key)) {
+            throw CancellationException("任务已取消")
+        }
+        if (taskState.isTaskCancelled(task.key)) {
+            throw CancellationException("任务已取消")
+        }
+    }
+
+    private suspend fun executeCopyQueueEntry(
+        task: Task,
+        entry: TaskRuntimeQueueEntry,
+    ): Result<Boolean> {
+        val trackedEntry = entry.toCopyRetryEntry(task.taskType)
+        if (entry.kind == TaskRuntimeEntryKind.DIRECTORY_CREATE) {
+            taskState.putCreatingFolderProgress(task, entry.destPath)
+            val result = createDirectoryForQueueEntry(entry)
+            if (result.isSuccess && result.getOrDefault(false)) {
+                resolveSuccessfulMainQueueEntry(task, trackedEntry)
+            }
+            if (result.isFailure || !result.getOrDefault(false)) {
+                if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
+                    taskState.recordRetryFailure(
+                        task = task,
+                        entry = trackedEntry,
+                        message = result.exceptionOrNull()?.message.orEmpty(),
+                        fallback = "文件夹创建失败",
+                    )
+                }
+            }
+            return result
+        }
+        val src = entry.toSourceFileSimpleInfo()
+        val dest = entry.toTargetFileSimpleInfo()
         val sourceDesk = resolveDeskForProtocol(entry.srcProtocol, entry.srcProtocolId)
-            ?: return Result.failure(resolveMissingEndpointError(entry.srcProtocol, true))
+        if (sourceDesk == null) {
+            val failure = resolveMissingEndpointError(entry.srcProtocol, true)
+            if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
+                taskState.recordRetryFailure(
+                    task = task,
+                    entry = trackedEntry,
+                    message = failure.message.orEmpty(),
+                    fallback = "复制失败",
+                )
+            }
+            return Result.failure(failure)
+        }
         val targetDesk = resolveDeskForProtocol(entry.destProtocol, entry.destProtocolId)
-            ?: return Result.failure(resolveMissingEndpointError(entry.destProtocol, false))
-        return runCopyAcrossEndpoints(task, src, dest, sourceDesk, targetDesk)
+        if (targetDesk == null) {
+            val failure = resolveMissingEndpointError(entry.destProtocol, false)
+            if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
+                taskState.recordRetryFailure(
+                    task = task,
+                    entry = trackedEntry,
+                    message = failure.message.orEmpty(),
+                    fallback = "复制失败",
+                )
+            }
+            return Result.failure(failure)
+        }
+        val result = runCopyAcrossEndpoints(task, src, dest, sourceDesk, targetDesk)
+        if (result.isSuccess && result.getOrDefault(false)) {
+            resolveSuccessfulMainQueueEntry(task, trackedEntry)
+        } else if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
+            taskState.recordRetryFailure(
+                task = task,
+                entry = trackedEntry,
+                message = result.exceptionOrNull()?.message.orEmpty(),
+                fallback = "复制失败",
+            )
+        }
+        return result
+    }
+
+    private suspend fun executeDeleteQueueEntry(
+        task: Task,
+        entry: TaskRuntimeQueueEntry,
+    ): Result<Boolean> {
+        val retryEntry = entry.toDeleteRetryEntry(task.taskType)
+        val result = retryDeleteEntry(task, retryEntry)
+        if (result.isSuccess && result.getOrDefault(false)) {
+            resolveSuccessfulMainQueueEntry(task, retryEntry)
+            return result
+        }
+        if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == retryEntry.entryKey }) {
+            taskState.recordRetryFailure(
+                task = task,
+                entry = retryEntry,
+                message = result.exceptionOrNull()?.message.orEmpty(),
+                fallback = "删除失败",
+            )
+        }
+        return result
+    }
+
+    private fun resolveSuccessfulMainQueueEntry(task: Task, entry: TaskRetryEntry) {
+        val latestTask = taskState.getTask(task.key) ?: task
+        val remainingFailures = taskState.getFailedRetryEntries(latestTask)
+            .filterNot { item -> item.entryKey == entry.entryKey }
+        if (remainingFailures.size != taskState.getFailedRetryEntries(latestTask).size) {
+            taskState.recordRetrySuccess(latestTask, entry, remainingFailures)
+        } else {
+            taskState.removeResult(latestTask, entry.resultPath)
+        }
+    }
+
+    private suspend fun createDirectoryForQueueEntry(entry: TaskRuntimeQueueEntry): Result<Boolean> {
+        return when (entry.destProtocol) {
+            FileProtocol.Local -> FileUtils.createFolder(entry.destPath)
+
+            FileProtocol.Device -> {
+                val device = resolveDevice(_deskType.value, entry.destProtocolId)
+                    ?: return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+                device.files.createFolders(listOf(entry.destPath)).fold(
+                    onSuccess = { results -> results.firstOrNull() ?: Result.failure(Exception("文件夹创建失败")) },
+                    onFailure = { failure -> Result.failure(failure) }
+                )
+            }
+
+            FileProtocol.Network -> {
+                val networkAccess = resolveNetworkAccess(_deskType.value, entry.destProtocolId)
+                    ?: return Result.failure(TaskEndpointUnavailableException("目标网络已断开连接"))
+                val separator = resolveProtocolPathSeparator(entry.destProtocol, entry.destProtocolId)
+                val (parentPath, name) = splitParentAndName(entry.destPath, separator)
+                networkAccess.createFolder(parentPath, name)
+            }
+
+            FileProtocol.Share -> Result.failure(Exception("共享目标不支持创建文件夹"))
+        }
+    }
+
+    private fun buildCopyQueueEntry(
+        order: Int,
+        src: FileSimpleInfo,
+        dest: FileSimpleInfo,
+    ): TaskRuntimeQueueEntry {
+        return TaskRuntimeQueueEntry(
+            entryId = buildTaskRetryEntryKey(
+                stage = TaskRetryStage.COPY,
+                srcPath = src.path,
+                srcProtocol = src.protocol,
+                srcProtocolId = src.protocolId,
+                destPath = dest.path,
+                destProtocol = dest.protocol,
+                destProtocolId = dest.protocolId,
+            ),
+            stage = TaskRuntimeStage.COPY,
+            kind = if (src.isDirectory) {
+                TaskRuntimeEntryKind.DIRECTORY_CREATE
+            } else {
+                TaskRuntimeEntryKind.FILE_COPY
+            },
+            order = order,
+            src = src.toEndpointRef(),
+            dest = dest.toEndpointRef(),
+            isDirectory = src.isDirectory,
+            size = src.size,
+        )
+    }
+
+    private fun buildDeleteQueueEntry(
+        order: Int,
+        stage: TaskRuntimeStage,
+        target: FileSimpleInfo,
+    ): TaskRuntimeQueueEntry {
+        val retryStage = when (stage) {
+            TaskRuntimeStage.COPY -> TaskRetryStage.COPY
+            TaskRuntimeStage.DELETE_SOURCE -> TaskRetryStage.DELETE_SOURCE
+            TaskRuntimeStage.DELETE -> TaskRetryStage.DELETE
+        }
+        return TaskRuntimeQueueEntry(
+            entryId = buildTaskRetryEntryKey(
+                stage = retryStage,
+                srcPath = target.path,
+                srcProtocol = target.protocol,
+                srcProtocolId = target.protocolId,
+                destPath = "",
+                destProtocol = FileProtocol.Local,
+                destProtocolId = "",
+            ),
+            stage = stage,
+            kind = when (stage) {
+                TaskRuntimeStage.DELETE_SOURCE -> TaskRuntimeEntryKind.SOURCE_DELETE
+                TaskRuntimeStage.DELETE -> TaskRuntimeEntryKind.TARGET_DELETE
+                TaskRuntimeStage.COPY -> TaskRuntimeEntryKind.FILE_COPY
+            },
+            order = order,
+            src = target.toEndpointRef(),
+            isDirectory = target.isDirectory,
+            size = target.size,
+        )
+    }
+
+    private fun resolveProtocolPathSeparator(
+        protocol: FileProtocol,
+        protocolId: String,
+    ): String {
+        return when (protocol) {
+            FileProtocol.Local -> PathUtils.getPathSeparator()
+            FileProtocol.Device -> resolveDevice(_deskType.value, protocolId)?.pathSeparator
+                ?: PathUtils.getPathSeparator()
+
+            FileProtocol.Share -> "/"
+            FileProtocol.Network -> (resolveNetworkAccess(_deskType.value, protocolId) as? Network)?.pathSeparator ?: "/"
+        }
+    }
+
+    private fun splitParentAndName(path: String, separator: String): Pair<String, String> {
+        val trimmed = path.trimEnd(separator.firstOrNull() ?: '/')
+        val lastIndex = trimmed.lastIndexOf(separator)
+        if (lastIndex <= 0) {
+            return separator to trimmed.removePrefix(separator)
+        }
+        val parent = trimmed.substring(0, lastIndex).ifBlank { separator }
+        val name = trimmed.substring(lastIndex + separator.length)
+        return parent to name
+    }
+
+    private val TaskRuntimeQueueEntry.srcPath: String
+        get() = src.path
+
+    private val TaskRuntimeQueueEntry.srcProtocol: FileProtocol
+        get() = src.protocol
+
+    private val TaskRuntimeQueueEntry.srcProtocolId: String
+        get() = src.protocolId
+
+    private val TaskRuntimeQueueEntry.destPath: String
+        get() = dest.path
+
+    private val TaskRuntimeQueueEntry.destProtocol: FileProtocol
+        get() = dest.protocol
+
+    private val TaskRuntimeQueueEntry.destProtocolId: String
+        get() = dest.protocolId
+
+    private fun FileSimpleInfo.toEndpointRef(): TaskRuntimeEndpointRef {
+        return TaskRuntimeEndpointRef(
+            protocol = protocol,
+            protocolId = protocolId,
+            path = path,
+        )
+    }
+
+    private fun TaskRuntimeQueueEntry.displayPath(): String {
+        return when (kind) {
+            TaskRuntimeEntryKind.DIRECTORY_CREATE,
+            TaskRuntimeEntryKind.FILE_COPY -> destPath.ifBlank { srcPath }
+
+            TaskRuntimeEntryKind.SOURCE_DELETE,
+            TaskRuntimeEntryKind.TARGET_DELETE -> srcPath.ifBlank { destPath }
+        }
+    }
+
+    private fun TaskRuntimeQueueEntry.toSourceFileSimpleInfo(): FileSimpleInfo {
+        return buildRetryFileSimpleInfo(
+            path = srcPath,
+            protocol = srcProtocol,
+            protocolId = srcProtocolId,
+            isDirectory = isDirectory,
+            size = size,
+        )
+    }
+
+    private fun TaskRuntimeQueueEntry.toTargetFileSimpleInfo(): FileSimpleInfo {
+        return buildRetryFileSimpleInfo(
+            path = destPath,
+            protocol = destProtocol,
+            protocolId = destProtocolId,
+            isDirectory = isDirectory,
+            size = size,
+        )
+    }
+
+    private fun TaskRuntimeQueueEntry.toCopyRetryEntry(taskType: TaskType): TaskRetryEntry {
+        return buildCopyRetryEntry(
+            taskType = taskType,
+            src = toSourceFileSimpleInfo(),
+            dest = toTargetFileSimpleInfo(),
+        )
+    }
+
+    private fun TaskRuntimeQueueEntry.toDeleteRetryEntry(taskType: TaskType): TaskRetryEntry {
+        val retryStage = when (stage) {
+            TaskRuntimeStage.COPY -> TaskRetryStage.COPY
+            TaskRuntimeStage.DELETE_SOURCE -> TaskRetryStage.DELETE_SOURCE
+            TaskRuntimeStage.DELETE -> TaskRetryStage.DELETE
+        }
+        return buildDeleteRetryEntry(
+            taskType = taskType,
+            target = toSourceFileSimpleInfo(),
+            stage = retryStage,
+        )
     }
 
     private suspend fun retryDeleteEntry(
@@ -2035,31 +2214,31 @@ class FileState : KoinComponent {
                     val paused = taskState.isTaskPaused(task.key)
                     if (lastPaused != paused) {
                         if (paused) {
-                            taskState.putResult(task, displayPath, "正在请求暂停传输")
+                            taskState.putResult(task, displayPath, TASK_REMOTE_PAUSE_REQUEST_MESSAGE)
                             val result = runCatching {
                                 webRtcClient.pauseTransfer(streamRequestId)
                             }.getOrNull()
                             if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                taskState.putResult(task, displayPath, "已暂停传输")
+                                taskState.putResult(task, displayPath, TASK_REMOTE_PAUSE_WAITING_MESSAGE)
                             } else {
                                 taskState.putResult(
                                     task,
                                     displayPath,
-                                    result?.exceptionOrNull()?.message ?: "暂停传输失败"
+                                    result?.exceptionOrNull()?.message ?: TASK_REMOTE_PAUSE_FAILURE_MESSAGE
                                 )
                             }
                         } else if (lastPaused != null) {
-                            taskState.putResult(task, displayPath, "正在请求继续传输")
+                            taskState.putResult(task, displayPath, TASK_REMOTE_RESUME_REQUEST_MESSAGE)
                             val result = runCatching {
                                 webRtcClient.resumeTransfer(streamRequestId)
                             }.getOrNull()
                             if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                taskState.putResult(task, displayPath, "已恢复传输")
+                                taskState.putResult(task, displayPath, TASK_REMOTE_RESUME_WAITING_MESSAGE)
                             } else {
                                 taskState.putResult(
                                     task,
                                     displayPath,
-                                    result?.exceptionOrNull()?.message ?: "继续传输失败"
+                                    result?.exceptionOrNull()?.message ?: TASK_REMOTE_RESUME_FAILURE_MESSAGE
                                 )
                             }
                         }
@@ -2327,7 +2506,7 @@ class FileState : KoinComponent {
             taskState.addOrUpdate(task)
             taskState.registerTaskHandler(task) {
                 try {
-                    val result = copyTo(task, operation.first, operation.second)
+                    val result = executeCopyTask(task, operation.first, operation.second)
                     if (result.isSuccess && result.getOrDefault(false)) {
                         taskState.delete(task)
                         updateFileAndFolder()
@@ -2338,15 +2517,8 @@ class FileState : KoinComponent {
                             error = result.exceptionOrNull(),
                             fallback = "文件复制失败",
                         )
-                        if (!taskState.hasFailedRetryEntries(task)) {
-                            taskState.recordRetryFailure(
-                                task = task,
-                                entry = buildCopyRetryEntry(task.taskType, operation.first, operation.second),
-                                message = message,
-                                fallback = "文件复制失败",
-                            )
-                        }
                         taskState.updateStatus(task, StatusEnum.FAILURE)
+                        taskState.putResult(task, operation.second.path, message)
                     }
                 } finally {
                     taskState.clearSignals(task.key)
@@ -2475,12 +2647,11 @@ class FileState : KoinComponent {
         tasks.forEach { (task, operation) ->
             taskState.addOrUpdate(task)
             taskState.registerTaskHandler(task) {
-                var shouldClearSignals = true
                 try {
-                    val result = copyTo(task, operation.first, operation.second)
+                    val result = executeMoveTask(task, operation.first, operation.second)
                     if (result.isSuccess && result.getOrDefault(false)) {
-                        shouldClearSignals = false
-                        deleteFile(task, operation.first)
+                        taskState.delete(task)
+                        updateFileAndFolder()
                         return@registerTaskHandler
                     } else {
                         val message = taskState.resolveTaskFailureMessage(
@@ -2489,20 +2660,11 @@ class FileState : KoinComponent {
                             error = result.exceptionOrNull(),
                             fallback = "文件移动失败",
                         )
-                        if (!taskState.hasFailedRetryEntries(task)) {
-                            taskState.recordRetryFailure(
-                                task = task,
-                                entry = buildCopyRetryEntry(task.taskType, operation.first, operation.second),
-                                message = message,
-                                fallback = "文件移动失败",
-                            )
-                        }
                         taskState.updateStatus(task, StatusEnum.FAILURE)
+                        taskState.putResult(task, operation.second.path, message)
                     }
                 } finally {
-                    if (shouldClearSignals) {
-                        taskState.clearSignals(task.key)
-                    }
+                    taskState.clearSignals(task.key)
                 }
             }
         }
@@ -2538,7 +2700,7 @@ class FileState : KoinComponent {
         taskState.addOrUpdate(task)
         taskState.registerTaskHandler(task) {
             try {
-                val result = copyTo(task, file, destFileInfo)
+                val result = executeCopyTask(task, file, destFileInfo)
                 if (result.isSuccess && result.getOrDefault(false)) {
                     taskState.delete(task)
                     FileUtils.openFile(targetPath)
@@ -2549,15 +2711,8 @@ class FileState : KoinComponent {
                         error = result.exceptionOrNull(),
                         fallback = "文件下载失败",
                     )
-                    if (!taskState.hasFailedRetryEntries(task)) {
-                        taskState.recordRetryFailure(
-                            task = task,
-                            entry = buildCopyRetryEntry(task.taskType, file, destFileInfo),
-                            message = message,
-                            fallback = "文件下载失败",
-                        )
-                    }
                     taskState.updateStatus(task, StatusEnum.FAILURE)
+                    taskState.putResult(task, destFileInfo.path, message)
                 }
             } finally {
                 taskState.clearSignals(task.key)

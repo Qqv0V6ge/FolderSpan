@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 class TaskProgressSupportTest {
     @Test
     fun putCreatingFolderProgressRecordsConcretePath() {
-        val taskState = TaskState()
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val task = Task(
             taskType = TaskType.Copy,
             status = StatusEnum.LOADING,
@@ -31,7 +31,7 @@ class TaskProgressSupportTest {
 
     @Test
     fun removeResultAlsoClearsTransientMessageForMatchingPath() {
-        val taskState = TaskState()
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val task = Task(
             taskType = TaskType.Copy,
             status = StatusEnum.LOADING,

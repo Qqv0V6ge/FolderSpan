@@ -8,6 +8,7 @@ import app.filemanager.service.network.NetworkFileEntry
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.TaskType
+import app.filemanager.ui.state.main.TestTaskRuntimePersistenceStore
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.io.path.createTempDirectory
@@ -22,7 +23,7 @@ class NetworkCopyToTest {
         val childFile = File(nestedDir, "file.txt")
         childFile.writeText("hello")
 
-        val localTaskState = TaskState()
+        val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val fakeClient = FakeNetworkClient()
         val network = buildTestNetwork(fakeClient, localTaskState)
         val task = Task(
@@ -67,7 +68,7 @@ class NetworkCopyToTest {
         val childFile = File(sourceDir, "file.txt")
         childFile.writeText("hello")
 
-        val localTaskState = TaskState()
+        val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val fakeClient = FakeNetworkClient(
             uploadProgressSteps = listOf(2L, 5L)
         )
@@ -114,7 +115,7 @@ class NetworkCopyToTest {
         val childFile = File(sourceDir, "file.txt")
         childFile.writeText("hello")
 
-        val localTaskState = TaskState()
+        val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val fakeClient = FakeNetworkClient(
             uploadResult = Result.failure(Exception("S3 查询对象失败: HTTP 403"))
         )
@@ -167,7 +168,7 @@ class NetworkCopyToTest {
     @Test
     fun networkDirectoryDownloadReturnsFailureAndSummaryWhenChildTransferFails() = runBlocking {
         val targetRoot = createTempDirectory(prefix = "network-copy-download-").toFile()
-        val localTaskState = TaskState()
+        val localTaskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val fakeClient = FakeNetworkClient(
             listedEntries = mapOf(
                 "/remote-root" to listOf(

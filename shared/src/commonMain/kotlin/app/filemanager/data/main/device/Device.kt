@@ -439,31 +439,31 @@ data class Device(
                         val paused = taskState.isTaskPaused(task.key)
                         if (lastPaused != paused) {
                             if (paused) {
-                                taskState.putTransientResult(task, targetPath, "正在请求暂停传输")
+                                taskState.putTransientResult(task, targetPath, TASK_REMOTE_PAUSE_REQUEST_MESSAGE)
                                 val result = runCatching {
                                     sourceWebRtcClient.pauseTransfer(streamRequestId)
                                 }.getOrNull()
                                 if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putTransientResult(task, targetPath, "已暂停传输")
+                                    taskState.putTransientResult(task, targetPath, TASK_REMOTE_PAUSE_WAITING_MESSAGE)
                                 } else {
                                     taskState.putTransientResult(
                                         task,
                                         targetPath,
-                                        result?.exceptionOrNull()?.message ?: "暂停传输失败"
+                                        result?.exceptionOrNull()?.message ?: TASK_REMOTE_PAUSE_FAILURE_MESSAGE
                                     )
                                 }
                             } else if (lastPaused != null) {
-                                taskState.putTransientResult(task, targetPath, "正在请求继续传输")
+                                taskState.putTransientResult(task, targetPath, TASK_REMOTE_RESUME_REQUEST_MESSAGE)
                                 val result = runCatching {
                                     sourceWebRtcClient.resumeTransfer(streamRequestId)
                                 }.getOrNull()
                                 if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putTransientResult(task, targetPath, "已恢复传输")
+                                    taskState.putTransientResult(task, targetPath, TASK_REMOTE_RESUME_WAITING_MESSAGE)
                                 } else {
                                     taskState.putTransientResult(
                                         task,
                                         targetPath,
-                                        result?.exceptionOrNull()?.message ?: "继续传输失败"
+                                        result?.exceptionOrNull()?.message ?: TASK_REMOTE_RESUME_FAILURE_MESSAGE
                                     )
                                 }
                             }
@@ -518,31 +518,31 @@ data class Device(
                         val paused = taskState.isTaskPaused(task.key)
                         if (lastPaused != paused) {
                             if (paused) {
-                                taskState.putTransientResult(task, targetPath, "正在请求暂停传输")
+                                taskState.putTransientResult(task, targetPath, TASK_REMOTE_PAUSE_REQUEST_MESSAGE)
                                 val result = runCatching {
                                     targetWebRtcClient.pauseTransfer(streamRequestId)
                                 }.getOrNull()
                                 if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putTransientResult(task, targetPath, "已暂停传输")
+                                    taskState.putTransientResult(task, targetPath, TASK_REMOTE_PAUSE_WAITING_MESSAGE)
                                 } else {
                                     taskState.putTransientResult(
                                         task,
                                         targetPath,
-                                        result?.exceptionOrNull()?.message ?: "暂停传输失败"
+                                        result?.exceptionOrNull()?.message ?: TASK_REMOTE_PAUSE_FAILURE_MESSAGE
                                     )
                                 }
                             } else if (lastPaused != null) {
-                                taskState.putTransientResult(task, targetPath, "正在请求继续传输")
+                                taskState.putTransientResult(task, targetPath, TASK_REMOTE_RESUME_REQUEST_MESSAGE)
                                 val result = runCatching {
                                     targetWebRtcClient.resumeTransfer(streamRequestId)
                                 }.getOrNull()
                                 if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                    taskState.putTransientResult(task, targetPath, "已恢复传输")
+                                    taskState.putTransientResult(task, targetPath, TASK_REMOTE_RESUME_WAITING_MESSAGE)
                                 } else {
                                     taskState.putTransientResult(
                                         task,
                                         targetPath,
-                                        result?.exceptionOrNull()?.message ?: "继续传输失败"
+                                        result?.exceptionOrNull()?.message ?: TASK_REMOTE_RESUME_FAILURE_MESSAGE
                                     )
                                 }
                             }
@@ -724,7 +724,7 @@ data class Device(
             }
 
             var plannedEntries = 0
-            taskState.putTransientResult(task, "", "正在统计需要复制的数据")
+            taskState.putTransientResult(task, "", "正在获取需要复制的数据")
             taskState.putValue(task, "progressMax", "0")
 
             if (sourceDevice == null) {

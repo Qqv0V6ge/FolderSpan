@@ -1,0 +1,486 @@
+package app.filemanager.ui.state.main
+
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.utils.FileUtils
+import app.filemanager.utils.LogKit
+import app.filemanager.utils.PathUtils
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+private const val TASK_RUNTIME_BASE_DIR_NAME = "task-runtime"
+private const val TASK_RUNTIME_META_FILE_NAME = "meta.json"
+private const val TASK_RUNTIME_RUN_FILE_NAME = "run.json"
+private const val TASK_RUNTIME_TASK_FILE_NAME = "task.json"
+private const val TASK_RUNTIME_PENDING_DIR_NAME = "pending"
+private const val TASK_RUNTIME_QUEUE_FILE_SUFFIX = ".queue"
+private const val TASK_RUNTIME_QUEUE_CHUNK_SIZE = 256
+private const val TASK_RUNTIME_SCHEMA_VERSION = 2
+
+@Serializable
+enum class TaskRuntimePhase {
+    SCANNING,
+    EXECUTING,
+}
+
+@Serializable
+enum class TaskRuntimeStage {
+    COPY,
+    DELETE_SOURCE,
+    DELETE,
+}
+
+@Serializable
+enum class TaskRuntimeEntryKind {
+    DIRECTORY_CREATE,
+    FILE_COPY,
+    SOURCE_DELETE,
+    TARGET_DELETE,
+}
+
+@Serializable
+data class TaskRuntimeEndpointRef(
+    val protocol: FileProtocol = FileProtocol.Local,
+    val protocolId: String = "",
+    val path: String = "",
+)
+
+@Serializable
+data class TaskRuntimeMeta(
+    val schemaVersion: Int = TASK_RUNTIME_SCHEMA_VERSION,
+    val taskKey: Long,
+    val taskType: TaskType,
+    val source: TaskRuntimeEndpointRef = TaskRuntimeEndpointRef(),
+    val target: TaskRuntimeEndpointRef? = null,
+    val currentPhase: TaskRuntimePhase = TaskRuntimePhase.SCANNING,
+    val scanCompleted: Boolean = false,
+    val resumedFromRecovery: Boolean = false,
+    val totalEntries: Int = 0,
+    val remainingEntries: Int = 0,
+    val lastError: String = "",
+    val createdAt: Long,
+    val updatedAt: Long = createdAt,
+)
+
+@Serializable
+data class TaskRuntimeRunState(
+    val taskKey: Long,
+    val runId: String,
+    val currentPhase: TaskRuntimePhase = TaskRuntimePhase.EXECUTING,
+    val currentStage: TaskRuntimeStage? = null,
+    val currentQueueFile: String = "",
+    val currentEntryPath: String = "",
+    val lastStartedAt: Long = 0L,
+    val lastAckedAt: Long = 0L,
+)
+
+@Serializable
+data class TaskRuntimeQueueEntry(
+    val entryId: String,
+    val stage: TaskRuntimeStage,
+    val kind: TaskRuntimeEntryKind,
+    val src: TaskRuntimeEndpointRef = TaskRuntimeEndpointRef(),
+    val dest: TaskRuntimeEndpointRef = TaskRuntimeEndpointRef(),
+    val isDirectory: Boolean = false,
+    val size: Long = 0L,
+    val order: Int = 0,
+)
+
+data class TaskRuntimeQueuedEntry(
+    val fileName: String,
+    val entry: TaskRuntimeQueueEntry,
+)
+
+interface TaskRuntimePersistenceStore {
+    fun loadTaskSnapshots(): List<Task>
+
+    fun loadTaskSnapshot(taskKey: Long): Task?
+
+    fun saveTaskSnapshot(task: Task)
+
+    fun deleteTaskSnapshot(taskKey: Long)
+
+    fun loadMeta(taskKey: Long): TaskRuntimeMeta?
+
+    fun saveMeta(meta: TaskRuntimeMeta)
+
+    fun loadRunState(taskKey: Long): TaskRuntimeRunState?
+
+    fun saveRunState(runState: TaskRuntimeRunState)
+
+    fun deleteRunState(taskKey: Long)
+
+    fun appendQueueEntries(taskKey: Long, stage: TaskRuntimeStage, entries: List<TaskRuntimeQueueEntry>)
+
+    fun peekNextQueueEntry(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        preferredFile: String? = null,
+    ): TaskRuntimeQueuedEntry?
+
+    fun ackQueueEntry(taskKey: Long, stage: TaskRuntimeStage, fileName: String)
+
+    fun listPendingQueueFiles(taskKey: Long, stage: TaskRuntimeStage): List<String>
+
+    fun countPendingEntries(taskKey: Long, stage: TaskRuntimeStage? = null): Int
+
+    fun hasPendingEntries(taskKey: Long): Boolean
+
+    fun clearTaskRuntime(taskKey: Long)
+}
+
+@OptIn(ExperimentalTime::class)
+class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    override fun loadTaskSnapshots(): List<Task> {
+        val baseDir = buildRuntimeBaseDir()
+        if (!PathUtils.exists(baseDir)) return emptyList()
+        return PathUtils.getFileAndFolder(baseDir)
+            .getOrDefault(emptyList())
+            .filter { item -> item.isDirectory }
+            .mapNotNull { item ->
+                loadJsonFile<Task>(
+                    path = item.path + PathUtils.getPathSeparator() + TASK_RUNTIME_TASK_FILE_NAME,
+                    label = "任务快照",
+                )
+            }
+            .sortedBy { task -> task.key }
+    }
+
+    override fun loadTaskSnapshot(taskKey: Long): Task? {
+        return loadJsonFile(buildTaskSnapshotPath(taskKey), "任务快照", taskKey)
+    }
+
+    override fun saveTaskSnapshot(task: Task) {
+        writeTextFile(
+            path = buildTaskSnapshotPath(task.key),
+            content = json.encodeToString(Task.serializer(), task),
+            label = "任务快照",
+            taskKey = task.key,
+        )
+    }
+
+    override fun deleteTaskSnapshot(taskKey: Long) {
+        deleteFileIfExists(buildTaskSnapshotPath(taskKey), "任务快照", taskKey)
+    }
+
+    override fun loadMeta(taskKey: Long): TaskRuntimeMeta? {
+        return loadJsonFile(buildMetaFilePath(taskKey), "任务元数据", taskKey)
+    }
+
+    override fun saveMeta(meta: TaskRuntimeMeta) {
+        writeTextFile(
+            path = buildMetaFilePath(meta.taskKey),
+            content = json.encodeToString(TaskRuntimeMeta.serializer(), meta),
+            label = "任务元数据",
+            taskKey = meta.taskKey,
+        )
+    }
+
+    override fun loadRunState(taskKey: Long): TaskRuntimeRunState? {
+        return loadJsonFile(buildRunStateFilePath(taskKey), "任务运行状态", taskKey)
+    }
+
+    override fun saveRunState(runState: TaskRuntimeRunState) {
+        writeTextFile(
+            path = buildRunStateFilePath(runState.taskKey),
+            content = json.encodeToString(TaskRuntimeRunState.serializer(), runState),
+            label = "任务运行状态",
+            taskKey = runState.taskKey,
+        )
+    }
+
+    override fun deleteRunState(taskKey: Long) {
+        deleteFileIfExists(buildRunStateFilePath(taskKey), "任务运行状态", taskKey)
+    }
+
+    override fun appendQueueEntries(taskKey: Long, stage: TaskRuntimeStage, entries: List<TaskRuntimeQueueEntry>) {
+        if (entries.isEmpty()) return
+        ensurePendingStageDirectory(taskKey, stage)
+        var nextFileIndex = nextQueueFileIndex(taskKey, stage)
+        entries.chunked(TASK_RUNTIME_QUEUE_CHUNK_SIZE).forEach { chunk ->
+            val fileName = buildQueueFileName(nextFileIndex++)
+            val content = chunk.joinToString(separator = "\n") { entry ->
+                json.encodeToString(TaskRuntimeQueueEntry.serializer(), entry)
+            } + "\n"
+            writeTextFile(
+                path = buildQueueFilePath(taskKey, stage, fileName),
+                content = content,
+                label = "任务队列分片",
+                taskKey = taskKey,
+            )
+        }
+    }
+
+    override fun peekNextQueueEntry(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        preferredFile: String?,
+    ): TaskRuntimeQueuedEntry? {
+        val queueFiles = listPendingQueueFiles(taskKey, stage)
+        if (queueFiles.isEmpty()) return null
+        val orderedFiles = buildList {
+            preferredFile?.takeIf { item -> item in queueFiles }?.let(::add)
+            addAll(queueFiles.filterNot { item -> item == preferredFile })
+        }
+        orderedFiles.forEach { fileName ->
+            val path = buildQueueFilePath(taskKey, stage, fileName)
+            val firstLine = readQueueLines(path, taskKey).firstOrNull { line -> line.isNotBlank() }
+            if (firstLine == null) {
+                deleteFileIfExists(path, "空队列分片", taskKey)
+                return@forEach
+            }
+            return TaskRuntimeQueuedEntry(
+                fileName = fileName,
+                entry = parseQueueEntry(firstLine, taskKey, stage, fileName),
+            )
+        }
+        return null
+    }
+
+    override fun ackQueueEntry(taskKey: Long, stage: TaskRuntimeStage, fileName: String) {
+        val path = buildQueueFilePath(taskKey, stage, fileName)
+        if (!PathUtils.exists(path)) return
+        val remainingLines = readQueueLines(path, taskKey)
+            .filter { line -> line.isNotBlank() }
+            .drop(1)
+        if (remainingLines.isEmpty()) {
+            deleteFileIfExists(path, "任务队列分片", taskKey)
+            return
+        }
+        replaceTextFile(
+            path = path,
+            content = remainingLines.joinToString(separator = "\n", postfix = "\n"),
+            label = "任务队列分片",
+            taskKey = taskKey,
+        )
+    }
+
+    override fun listPendingQueueFiles(taskKey: Long, stage: TaskRuntimeStage): List<String> {
+        val stageDir = buildPendingStageDirPath(taskKey, stage)
+        if (!PathUtils.exists(stageDir)) return emptyList()
+        return PathUtils.getFileAndFolder(stageDir)
+            .getOrDefault(emptyList())
+            .asSequence()
+            .filter { item -> !item.isDirectory }
+            .map { item -> item.path.substringAfterLast(PathUtils.getPathSeparator()) }
+            .filter { item -> item.endsWith(TASK_RUNTIME_QUEUE_FILE_SUFFIX) }
+            .sorted()
+            .toList()
+    }
+
+    override fun countPendingEntries(taskKey: Long, stage: TaskRuntimeStage?): Int {
+        return when (stage) {
+            null -> TaskRuntimeStage.entries.sumOf { item -> countPendingEntries(taskKey, item) }
+            else -> listPendingQueueFiles(taskKey, stage).sumOf { fileName ->
+                readQueueLines(buildQueueFilePath(taskKey, stage, fileName), taskKey)
+                    .count { line -> line.isNotBlank() }
+            }
+        }
+    }
+
+    override fun hasPendingEntries(taskKey: Long): Boolean {
+        return TaskRuntimeStage.entries.any { stage -> listPendingQueueFiles(taskKey, stage).isNotEmpty() }
+    }
+
+    override fun clearTaskRuntime(taskKey: Long) {
+        val taskDir = buildTaskDirPath(taskKey)
+        if (!PathUtils.exists(taskDir)) return
+        runCatching {
+            PathUtils.deleteDirectory(taskDir)
+        }.onFailure { error ->
+            LogKit.e("删除任务 runtime 目录失败: taskKey=$taskKey, path=$taskDir", error)
+        }
+    }
+
+    private inline fun <reified T> loadJsonFile(
+        path: String,
+        label: String,
+        taskKey: Long? = null,
+    ): T? {
+        if (!PathUtils.exists(path)) return null
+        return runCatching {
+            val content = FileUtils.readFile(path).getOrElse { failure -> throw failure }
+                .decodeToString()
+            json.decodeFromString<T>(content)
+        }.onFailure { error ->
+            LogKit.e("读取${label}失败: path=$path, taskKey=${taskKey ?: "unknown"}", error)
+        }.getOrNull()
+    }
+
+    private fun writeTextFile(
+        path: String,
+        content: String,
+        label: String,
+        taskKey: Long,
+    ) {
+        ensureParentDirectory(path)
+        runCatching {
+            if (PathUtils.exists(path)) {
+                FileUtils.deleteFile(path).getOrElse { failure -> throw failure }
+            }
+            FileUtils.createFile(path).getOrElse { failure -> throw failure }
+            FileUtils.appendToFile(path, content)
+        }.onFailure { error ->
+            LogKit.e("写入${label}失败: path=$path, taskKey=$taskKey", error)
+        }
+    }
+
+    private fun replaceTextFile(
+        path: String,
+        content: String,
+        label: String,
+        taskKey: Long,
+    ) {
+        ensureParentDirectory(path)
+        val tempPath = path + ".tmp"
+        runCatching {
+            if (PathUtils.exists(tempPath)) {
+                FileUtils.deleteFile(tempPath).getOrElse { failure -> throw failure }
+            }
+            FileUtils.createFile(tempPath).getOrElse { failure -> throw failure }
+            FileUtils.appendToFile(tempPath, content)
+            if (PathUtils.exists(path)) {
+                FileUtils.deleteFile(path).getOrElse { failure -> throw failure }
+            }
+            renameSiblingFile(tempPath, path).getOrElse { failure -> throw failure }
+        }.onFailure { error ->
+            LogKit.e("替换${label}失败: path=$path, taskKey=$taskKey", error)
+        }
+    }
+
+    private fun deleteFileIfExists(
+        path: String,
+        label: String,
+        taskKey: Long,
+    ) {
+        if (!PathUtils.exists(path)) return
+        FileUtils.deleteFile(path).onFailure { error ->
+            LogKit.e("删除${label}失败: path=$path, taskKey=$taskKey", error)
+        }
+    }
+
+    private fun ensureParentDirectory(path: String) {
+        PathUtils.createDirectoryIfNotExists(buildParentPath(path))
+    }
+
+    private fun ensurePendingStageDirectory(taskKey: Long, stage: TaskRuntimeStage) {
+        PathUtils.createDirectoryIfNotExists(buildPendingStageDirPath(taskKey, stage))
+    }
+
+    private fun readQueueLines(path: String, taskKey: Long): List<String> {
+        return runCatching {
+            FileUtils.readFileLines(path)
+        }.onFailure { error ->
+            LogKit.e("读取任务队列分片失败: path=$path, taskKey=$taskKey", error)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun parseQueueEntry(
+        line: String,
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        fileName: String,
+    ): TaskRuntimeQueueEntry {
+        return runCatching {
+            json.decodeFromString(TaskRuntimeQueueEntry.serializer(), line)
+        }.getOrElse { error ->
+            throw IllegalStateException(
+                "解析任务队列分片失败: taskKey=$taskKey, stage=$stage, file=$fileName",
+                error,
+            )
+        }
+    }
+
+    private fun renameSiblingFile(
+        fromPath: String,
+        toPath: String,
+    ): Result<Boolean> {
+        val parentPath = buildParentPath(fromPath)
+        return FileUtils.rename(
+            path = parentPath,
+            oldName = fromPath.substringAfterLast(PathUtils.getPathSeparator()),
+            newName = toPath.substringAfterLast(PathUtils.getPathSeparator()),
+        )
+    }
+
+    private fun nextQueueFileIndex(taskKey: Long, stage: TaskRuntimeStage): Int {
+        val lastFile = listPendingQueueFiles(taskKey, stage).lastOrNull() ?: return 1
+        return lastFile.substringBefore('.').toIntOrNull()?.plus(1) ?: 1
+    }
+
+    private fun buildRuntimeBaseDir(): String {
+        return buildCacheChildPath(TASK_RUNTIME_BASE_DIR_NAME)
+    }
+
+    private fun buildTaskDirPath(taskKey: Long): String {
+        return buildRuntimeBaseDir() + PathUtils.getPathSeparator() + taskKey.toString()
+    }
+
+    private fun buildTaskSnapshotPath(taskKey: Long): String {
+        return buildTaskDirPath(taskKey) + PathUtils.getPathSeparator() + TASK_RUNTIME_TASK_FILE_NAME
+    }
+
+    private fun buildMetaFilePath(taskKey: Long): String {
+        return buildTaskDirPath(taskKey) + PathUtils.getPathSeparator() + TASK_RUNTIME_META_FILE_NAME
+    }
+
+    private fun buildRunStateFilePath(taskKey: Long): String {
+        return buildTaskDirPath(taskKey) + PathUtils.getPathSeparator() + TASK_RUNTIME_RUN_FILE_NAME
+    }
+
+    private fun buildPendingStageDirPath(taskKey: Long, stage: TaskRuntimeStage): String {
+        return buildTaskDirPath(taskKey) +
+            PathUtils.getPathSeparator() +
+            TASK_RUNTIME_PENDING_DIR_NAME +
+            PathUtils.getPathSeparator() +
+            stage.toDirectoryName()
+    }
+
+    private fun buildQueueFilePath(taskKey: Long, stage: TaskRuntimeStage, fileName: String): String {
+        return buildPendingStageDirPath(taskKey, stage) + PathUtils.getPathSeparator() + fileName
+    }
+
+    private fun buildCacheChildPath(name: String): String {
+        val separator = PathUtils.getPathSeparator()
+        val cachePath = PathUtils.getCachePath().trimEnd('/', '\\')
+        return if (cachePath.endsWith(separator)) {
+            cachePath + name
+        } else {
+            cachePath + separator + name
+        }
+    }
+
+    private fun buildParentPath(path: String): String {
+        val separator = PathUtils.getPathSeparator()
+        val normalized = path.trimEnd('/', '\\')
+        val lastSeparatorIndex = normalized.lastIndexOf(separator)
+        return if (lastSeparatorIndex <= 0) {
+            separator
+        } else {
+            normalized.substring(0, lastSeparatorIndex)
+        }
+    }
+
+    private fun buildQueueFileName(index: Int): String {
+        return index.toString().padStart(6, '0') + TASK_RUNTIME_QUEUE_FILE_SUFFIX
+    }
+
+    private fun TaskRuntimeStage.toDirectoryName(): String {
+        return when (this) {
+            TaskRuntimeStage.COPY -> "copy"
+            TaskRuntimeStage.DELETE_SOURCE -> "delete-source"
+            TaskRuntimeStage.DELETE -> "delete"
+        }
+    }
+}
+
+@OptIn(ExperimentalTime::class)
+fun buildTaskRuntimeRunId(taskKey: Long): String {
+    return "${taskKey}-${Clock.System.now().toEpochMilliseconds()}"
+}

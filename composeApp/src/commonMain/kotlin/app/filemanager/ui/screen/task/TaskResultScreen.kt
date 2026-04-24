@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.error.ErrorEmptyData
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.components.text.HighlightedText
-import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import cafe.adriel.voyager.core.screen.Screen
@@ -38,7 +37,6 @@ class TaskResultScreen(
         val navigator = LocalNavigator.currentOrThrow
 
         val taskState = koinInject<TaskState>()
-        val fileState = koinInject<FileState>()
 
         val revision = taskState.revision
         val currentTask = remember(revision) { taskState.tasks.firstOrNull { item ->  item.key == task.key } }
@@ -52,16 +50,6 @@ class TaskResultScreen(
                 taskState.loadFailureDisplayResults(displayTask)
             }
         }
-        val canRetryFailedItems by produceState(
-            initialValue = taskState.hasLoadableRetryFailures(displayTask),
-            key1 = displayTask.key,
-            key2 = revision,
-        ) {
-            value = withContext(Dispatchers.Default) {
-                taskState.hasLoadableRetryFailures(displayTask)
-            }
-        }
-
         // 搜索输入草稿
         var searchInputText by remember { mutableStateOf("") }
         var useRegexInput by remember { mutableStateOf(false) }
@@ -122,15 +110,6 @@ class TaskResultScreen(
                             }
                         ) {
                             Icon(Icons.AutoMirrored.Default.ArrowBack, contentDescription = null)
-                        }
-                    },
-                    actions = {
-                        if (canRetryFailedItems) {
-                            TextButton(
-                                onClick = { fileState.retryFailedTask(displayTask) }
-                            ) {
-                                Text("重试失败项")
-                            }
                         }
                     },
                 )

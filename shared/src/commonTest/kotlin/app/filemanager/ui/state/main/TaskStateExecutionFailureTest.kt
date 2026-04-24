@@ -13,7 +13,7 @@ class TaskStateExecutionFailureTest {
     @Test
     fun uncaughtTaskExceptionMarksTaskFailedAndReleasesQueue() = runBlocking {
         withTimeout(5_000L) {
-            val taskState = TaskState()
+            val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val events = Channel<String>(Channel.UNLIMITED)
 
             val failedTask = Task(
@@ -45,7 +45,7 @@ class TaskStateExecutionFailureTest {
 
             val latestFailedTask = assertNotNull(taskState.getTask(failedTask.key))
             assertEquals(StatusEnum.FAILURE, latestFailedTask.status)
-            assertEquals("目标设备已断开连接", taskState.getMeaningfulResult(latestFailedTask, "/target"))
+            assertEquals("设备离线", taskState.getMeaningfulResult(latestFailedTask, "/target"))
 
             assertEquals("next:start", events.receive())
             assertEquals("next:done", events.receive())

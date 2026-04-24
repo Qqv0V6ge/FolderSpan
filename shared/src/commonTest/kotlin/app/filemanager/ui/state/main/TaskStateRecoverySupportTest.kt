@@ -1,0 +1,177 @@
+package app.filemanager.ui.state.main
+
+import app.filemanager.data.StatusEnum
+import app.filemanager.data.file.FileProtocol
+import kotlin.test.*
+
+class TaskStateRecoverySupportTest {
+    @Test
+    fun restoresInterruptedTaskAsRecoverableFailure() {
+        val runtimeStore = TestTaskRuntimePersistenceStore()
+        val task = Task(
+            taskType = TaskType.Copy,
+            key = 501L,
+            status = StatusEnum.LOADING,
+            values = mapOf("path" to "/src/root"),
+            protocol = FileProtocol.Local,
+        )
+        runtimeStore.saveTaskSnapshot(task)
+        runtimeStore.saveMeta(
+            TaskRuntimeMeta(
+                taskKey = task.key,
+                taskType = task.taskType,
+                source = TaskRuntimeEndpointRef(
+                    protocol = FileProtocol.Local,
+                    path = "/src/root",
+                ),
+                target = TaskRuntimeEndpointRef(
+                    protocol = FileProtocol.Local,
+                    path = "/dest/root",
+                ),
+                currentPhase = TaskRuntimePhase.EXECUTING,
+                scanCompleted = true,
+                totalEntries = 1,
+                remainingEntries = 1,
+                createdAt = 1L,
+                updatedAt = 2L,
+            )
+        )
+        runtimeStore.appendQueueEntries(
+            taskKey = task.key,
+            stage = TaskRuntimeStage.COPY,
+            entries = listOf(
+                TaskRuntimeQueueEntry(
+                    entryId = "copy-1",
+                    stage = TaskRuntimeStage.COPY,
+                    kind = TaskRuntimeEntryKind.FILE_COPY,
+                    src = TaskRuntimeEndpointRef(
+                        protocol = FileProtocol.Local,
+                        path = "/src/root/file.txt",
+                    ),
+                    dest = TaskRuntimeEndpointRef(
+                        protocol = FileProtocol.Local,
+                        path = "/dest/root/file.txt",
+                    ),
+                    order = 0,
+                )
+            ),
+        )
+        runtimeStore.saveRunState(
+            TaskRuntimeRunState(
+                taskKey = task.key,
+                runId = "run-501",
+                currentPhase = TaskRuntimePhase.EXECUTING,
+                currentStage = TaskRuntimeStage.COPY,
+                currentQueueFile = "000001.queue",
+                currentEntryPath = "/dest/root/file.txt",
+                lastStartedAt = 3L,
+            )
+        )
+
+        val taskState = TaskState(TestTaskFailureResultStore(), runtimeStore)
+        val restored = assertNotNull(taskState.getTask(task.key))
+
+        assertEquals(StatusEnum.FAILURE, restored.status)
+        assertEquals("/dest/root/file.txt", restored.values["path"])
+        assertTrue(taskState.canContinueTask(restored))
+        assertEquals("任务在应用退出后中断，可继续任务", restored.result["/dest/root/file.txt"])
+        assertEquals("execute", restored.values["__runtime_phase"])
+        assertEquals(TaskRuntimeStage.COPY.name, restored.values["__runtime_stage"])
+        assertEquals("000001.queue", restored.values["__runtime_queue_file"])
+        assertEquals("1", restored.values["__runtime_remaining"])
+        assertEquals("true", restored.values["__runtime_resumed"])
+    }
+
+    @Test
+    fun requestCancelRemovesRuntimeFilesImmediately() {
+        val runtimeStore = TestTaskRuntimePersistenceStore()
+        val taskState = TaskState(TestTaskFailureResultStore(), runtimeStore)
+        val task = Task(
+            taskType = TaskType.Delete,
+            key = 502L,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+        runtimeStore.saveMeta(
+            TaskRuntimeMeta(
+                taskKey = task.key,
+                taskType = task.taskType,
+                source = TaskRuntimeEndpointRef(
+                    protocol = FileProtocol.Local,
+                    path = "/tmp/remove.txt",
+                ),
+                currentPhase = TaskRuntimePhase.EXECUTING,
+                scanCompleted = true,
+                totalEntries = 1,
+                remainingEntries = 1,
+                createdAt = 1L,
+            )
+        )
+        runtimeStore.appendQueueEntries(
+            taskKey = task.key,
+            stage = TaskRuntimeStage.DELETE,
+            entries = listOf(
+                TaskRuntimeQueueEntry(
+                    entryId = "delete-1",
+                    stage = TaskRuntimeStage.DELETE,
+                    kind = TaskRuntimeEntryKind.TARGET_DELETE,
+                    src = TaskRuntimeEndpointRef(
+                        protocol = FileProtocol.Local,
+                        path = "/tmp/remove.txt",
+                    ),
+                    order = 0,
+                )
+            ),
+        )
+        runtimeStore.saveRunState(
+            TaskRuntimeRunState(
+                taskKey = task.key,
+                runId = "run-502",
+                currentPhase = TaskRuntimePhase.EXECUTING,
+                currentStage = TaskRuntimeStage.DELETE,
+                currentQueueFile = "000001.queue",
+            )
+        )
+
+        taskState.requestCancel(task)
+
+        assertNull(runtimeStore.loadMeta(task.key))
+        assertNull(runtimeStore.loadRunState(task.key))
+        assertFalse(runtimeStore.hasPendingEntries(task.key))
+    }
+
+    @Test
+    fun runtimeWithoutPendingQueueDoesNotExposeContinueAction() {
+        val runtimeStore = TestTaskRuntimePersistenceStore()
+        val taskState = TaskState(TestTaskFailureResultStore(), runtimeStore)
+        val task = Task(
+            taskType = TaskType.Move,
+            key = 503L,
+            status = StatusEnum.FAILURE,
+        )
+        taskState.addOrUpdate(task)
+        runtimeStore.saveMeta(
+            TaskRuntimeMeta(
+                taskKey = task.key,
+                taskType = task.taskType,
+                source = TaskRuntimeEndpointRef(
+                    protocol = FileProtocol.Local,
+                    path = "/src/file.txt",
+                ),
+                target = TaskRuntimeEndpointRef(
+                    protocol = FileProtocol.Local,
+                    path = "/dest/file.txt",
+                ),
+                currentPhase = TaskRuntimePhase.EXECUTING,
+                scanCompleted = true,
+                totalEntries = 2,
+                remainingEntries = 0,
+                createdAt = 1L,
+            )
+        )
+
+        assertFalse(taskState.canContinueTask(task))
+        assertTrue(runtimeStore.loadMeta(task.key) != null)
+        assertFalse(runtimeStore.hasPendingEntries(task.key))
+    }
+}

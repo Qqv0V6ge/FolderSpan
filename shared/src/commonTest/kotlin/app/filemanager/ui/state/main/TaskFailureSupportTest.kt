@@ -1,12 +1,15 @@
 package app.filemanager.ui.state.main
 
 import app.filemanager.data.StatusEnum
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class TaskFailureSupportTest {
     @Test
     fun resolveTaskFailureMessageIgnoresTransientProgressMessages() {
-        val taskState = TaskState(TestTaskFailureResultStore())
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
         val task = Task(
             taskType = TaskType.Copy,
             status = StatusEnum.LOADING,
@@ -30,7 +33,7 @@ class TaskFailureSupportTest {
 
     @Test
     fun resolveTaskFailureMessageFallsBackToOtherMeaningfulErrors() {
-        val taskState = TaskState(TestTaskFailureResultStore())
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
         val task = Task(
             taskType = TaskType.Copy,
             status = StatusEnum.LOADING,
@@ -38,10 +41,10 @@ class TaskFailureSupportTest {
         taskState.addOrUpdate(task)
 
         taskState.putResult(task, "/target/file.txt", "下载进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
-        taskState.putResult(task, "/target", "目标设备已断开连接")
+        taskState.putResult(task, "/target", "设备离线")
 
         assertEquals(
-            "目标设备已断开连接",
+            "设备离线",
             taskState.resolveTaskFailureMessage(
                 task = task,
                 preferredPath = "/target/file.txt",
@@ -53,20 +56,39 @@ class TaskFailureSupportTest {
     @Test
     fun loadFailureDisplayResultsFallsBackToStoredSummaryWhenFailureFileIsMissing() {
         val store = TestTaskFailureResultStore().apply { fileAvailable = false }
-        val taskState = TaskState(store)
+        val taskState = TaskState(store, TestTaskRuntimePersistenceStore())
         val task = Task(
             taskType = TaskType.Copy,
             status = StatusEnum.FAILURE,
         ).withFailureSummary(
             failureCount = 1,
             firstFailurePath = "/target/file.txt",
-            firstFailureMessage = "目标设备已断开连接",
+            firstFailureMessage = "设备离线",
         )
         taskState.addOrUpdate(task)
 
         val displayResults = taskState.loadFailureDisplayResults(task)
 
-        assertEquals(listOf("/target/file.txt" to "目标设备已断开连接"), displayResults)
-        assertFalse(taskState.hasLoadableRetryFailures(task))
+        assertEquals(listOf("" to "设备离线"), displayResults)
+    }
+
+    @Test
+    fun formatTaskResultDisplayOmitsPathForEndpointLevelErrors() {
+        assertEquals(
+            "设备离线",
+            formatTaskResultDisplay("/storage/emulated/0/node_modules", "设备离线")
+        )
+        assertEquals(
+            "请求超时，请检查连接状态",
+            formatTaskResultDisplay("/storage/emulated/0/node_modules", "请求超时，请检查连接状态")
+        )
+    }
+
+    @Test
+    fun formatTaskResultDisplayKeepsPathForFileSpecificErrors() {
+        assertEquals(
+            "/storage/emulated/0/node_modules: 写入失败",
+            formatTaskResultDisplay("/storage/emulated/0/node_modules", "写入失败")
+        )
     }
 }
