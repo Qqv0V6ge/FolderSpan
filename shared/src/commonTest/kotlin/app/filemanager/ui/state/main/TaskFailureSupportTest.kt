@@ -1,10 +1,8 @@
 package app.filemanager.ui.state.main
 
 import app.filemanager.data.StatusEnum
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import app.filemanager.data.file.FileProtocol
+import kotlin.test.*
 
 class TaskFailureSupportTest {
     @Test
@@ -70,6 +68,32 @@ class TaskFailureSupportTest {
         val displayResults = taskState.loadFailureDisplayResults(task)
 
         assertEquals(listOf("" to "设备离线"), displayResults)
+    }
+
+    @Test
+    fun inMemoryFailureMarkersDoNotLoadFailureStore() {
+        val store = TestTaskFailureResultStore()
+        val taskState = TaskState(store, TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Delete,
+            status = StatusEnum.LOADING,
+        )
+        val retryEntry = TaskRetryEntry(
+            entryKey = "delete|local|/tmp/remove.txt",
+            taskType = TaskType.Delete,
+            stage = TaskRetryStage.DELETE,
+            srcPath = "/tmp/remove.txt",
+            srcProtocol = FileProtocol.Local,
+        )
+        taskState.addOrUpdate(task)
+
+        assertFalse(taskState.hasInMemoryFailureMarkers(task))
+        assertEquals(0, store.loadFailuresCount)
+
+        taskState.recordRetryFailure(task, retryEntry, "删除失败", "删除失败")
+
+        assertTrue(taskState.hasInMemoryFailureMarkers(task))
+        assertEquals(0, store.loadFailuresCount)
     }
 
     @Test

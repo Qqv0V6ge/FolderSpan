@@ -1091,6 +1091,11 @@ class TaskState(
 
     fun hasFailedRetryEntries(task: Task): Boolean = getFailureCount(task) > 0
 
+    fun hasInMemoryFailureMarkers(task: Task): Boolean {
+        val currentTask = getTask(task.key) ?: task
+        return currentTask.failureCount() > 0 || currentTask.failedRetryEntries().isNotEmpty()
+    }
+
     fun loadFailureDisplayResults(task: Task): List<Pair<String, String>> {
         val currentTask = getTask(task.key) ?: task
         val loadedFailures = failureResultStore.loadFailures(currentTask.key)

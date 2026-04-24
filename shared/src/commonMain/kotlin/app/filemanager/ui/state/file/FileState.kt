@@ -103,6 +103,8 @@ private data class PendingRuntimeQueue(
     val category: TaskRuntimeQueueCategory,
 )
 
+private const val TASK_RUNTIME_STATE_FLUSH_INTERVAL = 32
+
 private data class TaskRuntimeQueueEntriesByCategory(
     val directories: List<TaskRuntimeQueueEntry> = emptyList(),
     val files: List<TaskRuntimeQueueEntry> = emptyList(),
@@ -1049,10 +1051,55 @@ class FileState : KoinComponent {
     ): Result<Boolean> {
         var runtimeMeta = taskState.loadRuntimeMeta(task.key) ?: meta
         var runState = taskState.loadRuntimeRunState(task.key) ?: buildInitialRunState(task, runtimeMeta)
+        if (resumedFromRecovery || runtimeMeta.resumedFromRecovery) {
+            val pendingEntries = taskState.countPendingRuntimeEntries(task.key)
+            if (pendingEntries != runtimeMeta.remainingEntries) {
+                runtimeMeta = runtimeMeta.copy(
+                    resumedFromRecovery = true,
+                    totalEntries = runtimeMeta.totalEntries.coerceAtLeast(pendingEntries),
+                    remainingEntries = pendingEntries,
+                    updatedAt = Clock.System.now().toEpochMilliseconds(),
+                )
+            }
+        }
         val totalEntries = runtimeMeta.totalEntries.coerceAtLeast(1)
         var processedEntries = (runtimeMeta.totalEntries - runtimeMeta.remainingEntries)
             .coerceAtLeast(0)
             .coerceAtMost(totalEntries)
+        var activeQueue: PendingRuntimeQueue? = null
+        var ackedSinceLastStateFlush = TASK_RUNTIME_STATE_FLUSH_INTERVAL
+        var lastFlushedStage: TaskRuntimeStage? = null
+        var lastFlushedCategory: TaskRuntimeQueueCategory? = null
+        var lastFlushedQueueFile = ""
+
+        fun flushRuntimeState(force: Boolean = false) {
+            val queueChanged = runState.currentStage != lastFlushedStage ||
+                runState.currentQueueCategory != lastFlushedCategory ||
+                runState.currentQueueFile != lastFlushedQueueFile
+            if (!force && !queueChanged && ackedSinceLastStateFlush < TASK_RUNTIME_STATE_FLUSH_INTERVAL) {
+                return
+            }
+            taskState.saveRuntimeMeta(runtimeMeta)
+            taskState.saveRuntimeRunState(runState)
+            taskState.putOverallProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
+            taskState.putRuntimeStatus(
+                task = task,
+                phase = TaskRuntimePhase.EXECUTING,
+                stage = runState.currentStage,
+                category = runState.currentQueueCategory,
+                queueFile = runState.currentQueueFile.takeIf { item -> item.isNotBlank() },
+                remainingEntries = runtimeMeta.remainingEntries,
+                resumedFromRecovery = runtimeMeta.resumedFromRecovery,
+            )
+            runState.currentEntryPath
+                .takeIf { item -> item.isNotBlank() }
+                ?.let { path -> taskState.putValue(task, "path", path) }
+            lastFlushedStage = runState.currentStage
+            lastFlushedCategory = runState.currentQueueCategory
+            lastFlushedQueueFile = runState.currentQueueFile
+            ackedSinceLastStateFlush = 0
+        }
+
         try {
             taskState.putOverallProgress(task, processedEntries, totalEntries)
             val currentQueue = resolveNextPendingRuntimeQueue(
@@ -1079,11 +1126,11 @@ class FileState : KoinComponent {
                 ?.let { path -> taskState.putValue(task, "path", path) }
             while (true) {
                 ensureQueuedTaskRunning(task)
-                val currentQueue = resolveNextPendingRuntimeQueue(
+                val currentQueue = activeQueue ?: resolveNextPendingRuntimeQueue(
                     taskKey = task.key,
                     preferredStage = runState.currentStage,
                     preferredCategory = runState.currentQueueCategory,
-                ) ?: break
+                )?.also { queue -> activeQueue = queue } ?: break
                 val currentStage = currentQueue.stage
                 val currentCategory = currentQueue.category
                 val queuedEntry = taskState.peekNextRuntimeQueueEntry(
@@ -1105,7 +1152,13 @@ class FileState : KoinComponent {
                         currentQueueFile = "",
                         currentEntryPath = "",
                     )
-                    taskState.saveRuntimeRunState(runState)
+                    runtimeMeta = runtimeMeta.copy(
+                        currentPhase = TaskRuntimePhase.EXECUTING,
+                        resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                        updatedAt = Clock.System.now().toEpochMilliseconds(),
+                    )
+                    activeQueue = null
+                    flushRuntimeState(force = true)
                     continue
                 }
                 val entry = queuedEntry.entry
@@ -1125,18 +1178,7 @@ class FileState : KoinComponent {
                     lastError = "",
                     updatedAt = startAt,
                 )
-                taskState.saveRuntimeRunState(runState)
-                taskState.saveRuntimeMeta(runtimeMeta)
-                taskState.putValue(task, "path", entryPath)
-                taskState.putRuntimeStatus(
-                    task = task,
-                    phase = TaskRuntimePhase.EXECUTING,
-                    stage = currentStage,
-                    category = currentCategory,
-                    queueFile = queuedEntry.fileName,
-                    remainingEntries = runtimeMeta.remainingEntries,
-                    resumedFromRecovery = runtimeMeta.resumedFromRecovery,
-                )
+                flushRuntimeState()
 
                 val result = when (currentStage) {
                     TaskRuntimeStage.COPY -> executeCopyQueueEntry(task, entry)
@@ -1158,7 +1200,7 @@ class FileState : KoinComponent {
                         lastError = message,
                         updatedAt = Clock.System.now().toEpochMilliseconds(),
                     )
-                    taskState.saveRuntimeMeta(runtimeMeta)
+                    flushRuntimeState(force = true)
                     return Result.failure(failure ?: Exception(message))
                 }
 
@@ -1181,30 +1223,8 @@ class FileState : KoinComponent {
                     currentEntryPath = entryPath,
                     lastAckedAt = ackAt,
                 )
-                taskState.saveRuntimeMeta(runtimeMeta)
-                taskState.saveRuntimeRunState(runState)
-                taskState.putOverallProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
-
-                val nextQueue = resolveNextPendingRuntimeQueue(
-                    taskKey = task.key,
-                    preferredStage = currentStage,
-                    preferredCategory = currentCategory,
-                )
-                val nextQueueEntry = nextQueue?.let { queue ->
-                    taskState.peekNextRuntimeQueueEntry(task.key, queue.stage, queue.category)
-                }
-                taskState.putRuntimeStatus(
-                    task = task,
-                    phase = TaskRuntimePhase.EXECUTING,
-                    stage = nextQueue?.stage,
-                    category = nextQueue?.category,
-                    queueFile = nextQueueEntry?.fileName,
-                    remainingEntries = remainingEntries,
-                    resumedFromRecovery = runtimeMeta.resumedFromRecovery,
-                )
-                nextQueueEntry?.entry?.displayPath()
-                    ?.takeIf { path -> path.isNotBlank() }
-                    ?.let { nextPath -> taskState.putValue(task, "path", nextPath) }
+                ackedSinceLastStateFlush++
+                flushRuntimeState()
             }
             taskState.putOverallProgress(task, totalEntries, totalEntries)
             return Result.success(true)
@@ -1217,7 +1237,7 @@ class FileState : KoinComponent {
                 lastError = error.message.orEmpty(),
                 updatedAt = Clock.System.now().toEpochMilliseconds(),
             )
-            taskState.saveRuntimeMeta(runtimeMeta)
+            flushRuntimeState(force = true)
             return Result.failure(error)
         }
     }
@@ -1643,7 +1663,7 @@ class FileState : KoinComponent {
         val retryEntry = entry.toDeleteRetryEntry(task.taskType)
         val result = retryDeleteEntry(task, retryEntry)
         if (result.isSuccess && result.getOrDefault(false)) {
-            resolveSuccessfulMainQueueEntry(task, retryEntry)
+            resolveSuccessfulMainQueueEntry(task, retryEntry, clearResultWhenNoFailure = false)
             return result
         }
         if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == retryEntry.entryKey }) {
@@ -1657,11 +1677,22 @@ class FileState : KoinComponent {
         return result
     }
 
-    private fun resolveSuccessfulMainQueueEntry(task: Task, entry: TaskRetryEntry) {
+    private fun resolveSuccessfulMainQueueEntry(
+        task: Task,
+        entry: TaskRetryEntry,
+        clearResultWhenNoFailure: Boolean = true,
+    ) {
+        if (!taskState.hasInMemoryFailureMarkers(task)) {
+            if (clearResultWhenNoFailure) {
+                taskState.removeResult(task, entry.resultPath)
+            }
+            return
+        }
         val latestTask = taskState.getTask(task.key) ?: task
-        val remainingFailures = taskState.getFailedRetryEntries(latestTask)
+        val failedEntries = taskState.getFailedRetryEntries(latestTask)
+        val remainingFailures = failedEntries
             .filterNot { item -> item.entryKey == entry.entryKey }
-        if (remainingFailures.size != taskState.getFailedRetryEntries(latestTask).size) {
+        if (remainingFailures.size != failedEntries.size) {
             taskState.recordRetrySuccess(latestTask, entry, remainingFailures)
         } else {
             taskState.removeResult(latestTask, entry.resultPath)

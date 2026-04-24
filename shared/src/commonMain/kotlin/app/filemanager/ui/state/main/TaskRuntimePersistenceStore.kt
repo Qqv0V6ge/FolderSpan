@@ -162,6 +162,14 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
+    private val queueLineCache = mutableMapOf<RuntimeQueueFileKey, List<String>>()
+
+    private data class RuntimeQueueFileKey(
+        val taskKey: Long,
+        val stage: TaskRuntimeStage,
+        val category: TaskRuntimeQueueCategory,
+        val fileName: String,
+    )
 
     override fun loadTaskSnapshots(): List<Task> {
         val baseDir = buildRuntimeBaseDir()
@@ -236,9 +244,10 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         var nextFileIndex = nextQueueFileIndex(taskKey, stage, category)
         entries.chunked(TASK_RUNTIME_QUEUE_CHUNK_SIZE).forEach { chunk ->
             val fileName = buildQueueFileName(nextFileIndex++)
-            val content = chunk.joinToString(separator = "\n") { entry ->
+            val lines = chunk.map { entry ->
                 json.encodeToString(TaskRuntimeQueueEntry.serializer(), entry)
-            } + "\n"
+            }
+            val content = lines.joinToString(separator = "\n", postfix = "\n")
             writeTextFile(
                 path = buildQueueFilePath(taskKey, stage, category, fileName),
                 content = content,
@@ -254,25 +263,41 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         category: TaskRuntimeQueueCategory,
         preferredFile: String?,
     ): TaskRuntimeQueuedEntry? {
+        preferredFile
+            ?.takeIf { fileName -> fileName.endsWith(TASK_RUNTIME_QUEUE_FILE_SUFFIX) }
+            ?.let { fileName ->
+                peekQueueFile(taskKey, stage, category, fileName)?.let { queuedEntry -> return queuedEntry }
+            }
         val queueFiles = listPendingQueueFiles(taskKey, stage, category)
         if (queueFiles.isEmpty()) return null
-        val orderedFiles = buildList {
-            preferredFile?.takeIf { item -> item in queueFiles }?.let(::add)
-            addAll(queueFiles.filterNot { item -> item == preferredFile })
-        }
-        orderedFiles.forEach { fileName ->
-            val path = buildQueueFilePath(taskKey, stage, category, fileName)
-            val firstLine = readQueueLines(path, taskKey).firstOrNull { line -> line.isNotBlank() }
-            if (firstLine == null) {
-                deleteFileIfExists(path, "空队列分片", taskKey)
-                return@forEach
-            }
-            return TaskRuntimeQueuedEntry(
-                fileName = fileName,
-                entry = parseQueueEntry(firstLine, taskKey, stage, fileName),
-            )
+        queueFiles.filterNot { item -> item == preferredFile }.forEach { fileName ->
+            peekQueueFile(taskKey, stage, category, fileName)?.let { queuedEntry -> return queuedEntry }
         }
         return null
+    }
+
+    private fun peekQueueFile(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        fileName: String,
+    ): TaskRuntimeQueuedEntry? {
+        val path = buildQueueFilePath(taskKey, stage, category, fileName)
+        val queueFileKey = RuntimeQueueFileKey(taskKey, stage, category, fileName)
+        if (!PathUtils.exists(path)) {
+            queueLineCache.remove(queueFileKey)
+            return null
+        }
+        val firstLine = readQueueLines(queueFileKey, path, taskKey).firstOrNull { line -> line.isNotBlank() }
+        if (firstLine == null) {
+            deleteFileIfExists(path, "空队列分片", taskKey)
+            queueLineCache.remove(queueFileKey)
+            return null
+        }
+        return TaskRuntimeQueuedEntry(
+            fileName = fileName,
+            entry = parseQueueEntry(firstLine, taskKey, stage, fileName),
+        )
     }
 
     override fun ackQueueEntry(
@@ -282,12 +307,17 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         fileName: String,
     ) {
         val path = buildQueueFilePath(taskKey, stage, category, fileName)
-        if (!PathUtils.exists(path)) return
-        val remainingLines = readQueueLines(path, taskKey)
+        val queueFileKey = RuntimeQueueFileKey(taskKey, stage, category, fileName)
+        if (!PathUtils.exists(path)) {
+            queueLineCache.remove(queueFileKey)
+            return
+        }
+        val remainingLines = readQueueLines(queueFileKey, path, taskKey)
             .filter { line -> line.isNotBlank() }
             .drop(1)
         if (remainingLines.isEmpty()) {
             deleteFileIfExists(path, "任务队列分片", taskKey)
+            queueLineCache.remove(queueFileKey)
             return
         }
         replaceTextFile(
@@ -296,6 +326,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             label = "任务队列分片",
             taskKey = taskKey,
         )
+        queueLineCache[queueFileKey] = remainingLines
     }
 
     override fun listPendingQueueFiles(
@@ -330,7 +361,12 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             }
 
             else -> listPendingQueueFiles(taskKey, stage, category).sumOf { fileName ->
-                readQueueLines(buildQueueFilePath(taskKey, stage, category, fileName), taskKey)
+                readQueueLines(
+                    RuntimeQueueFileKey(taskKey, stage, category, fileName),
+                    buildQueueFilePath(taskKey, stage, category, fileName),
+                    taskKey,
+                    useCache = false,
+                )
                     .count { line -> line.isNotBlank() }
             }
         }
@@ -346,6 +382,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
 
     override fun clearTaskRuntime(taskKey: Long) {
         val taskDir = buildTaskDirPath(taskKey)
+        queueLineCache.keys.removeAll { key -> key.taskKey == taskKey }
         if (!PathUtils.exists(taskDir)) return
         runCatching {
             PathUtils.deleteDirectory(taskDir)
@@ -433,12 +470,24 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         PathUtils.createDirectoryIfNotExists(buildPendingCategoryDirPath(taskKey, stage, category))
     }
 
-    private fun readQueueLines(path: String, taskKey: Long): List<String> {
+    private fun readQueueLines(
+        key: RuntimeQueueFileKey,
+        path: String,
+        taskKey: Long,
+        useCache: Boolean = true,
+    ): List<String> {
+        if (useCache) {
+            queueLineCache[key]?.let { lines -> return lines }
+        }
         return runCatching {
             FileUtils.readFileLines(path)
         }.getOrElse { error ->
             LogKit.e("读取任务队列分片失败: path=$path, taskKey=$taskKey", error)
             throw IllegalStateException("读取任务队列分片失败: taskKey=$taskKey, path=$path", error)
+        }.also { lines ->
+            if (useCache) {
+                queueLineCache[key] = lines
+            }
         }
     }
 

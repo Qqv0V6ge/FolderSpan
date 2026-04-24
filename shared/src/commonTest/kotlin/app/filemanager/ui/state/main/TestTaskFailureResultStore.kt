@@ -3,6 +3,8 @@ package app.filemanager.ui.state.main
 class TestTaskFailureResultStore : TaskFailureResultStore {
     private val entriesByTask = mutableMapOf<Long, MutableList<TaskRetryEntry>>()
     var fileAvailable: Boolean = true
+    var loadFailuresCount: Int = 0
+        private set
 
     override fun recordFailure(taskKey: Long, entry: TaskRetryEntry, message: String) {
         val entries = entriesByTask.getOrPut(taskKey) { mutableListOf() }
@@ -20,6 +22,7 @@ class TestTaskFailureResultStore : TaskFailureResultStore {
     }
 
     override fun loadFailures(taskKey: Long): TaskFailureLoadedResult {
+        loadFailuresCount++
         return TaskFailureLoadedResult(
             entries = entriesByTask[taskKey].orEmpty().toList(),
             fileAvailable = fileAvailable,
