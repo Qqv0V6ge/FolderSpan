@@ -8,6 +8,7 @@
 - docs / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/ios-native-libs.md
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
 - docs / Local/Device/Share/Network 任务传输与状态提示文本说明（含目录创建路径提示）：docs/transfer-task-status-texts.md
+- docs / 文件任务两阶段队列执行模型说明（含 Copy/Move/Delete/继续任务时序）：docs/file-task-queued-runtime-flow.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md

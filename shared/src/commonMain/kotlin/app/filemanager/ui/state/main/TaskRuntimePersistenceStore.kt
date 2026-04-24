@@ -16,7 +16,7 @@ private const val TASK_RUNTIME_TASK_FILE_NAME = "task.json"
 private const val TASK_RUNTIME_PENDING_DIR_NAME = "pending"
 private const val TASK_RUNTIME_QUEUE_FILE_SUFFIX = ".queue"
 private const val TASK_RUNTIME_QUEUE_CHUNK_SIZE = 256
-private const val TASK_RUNTIME_SCHEMA_VERSION = 2
+private const val TASK_RUNTIME_SCHEMA_VERSION = 3
 
 @Serializable
 enum class TaskRuntimePhase {
@@ -29,6 +29,12 @@ enum class TaskRuntimeStage {
     COPY,
     DELETE_SOURCE,
     DELETE,
+}
+
+@Serializable
+enum class TaskRuntimeQueueCategory {
+    DIRECTORIES,
+    FILES,
 }
 
 @Serializable
@@ -69,6 +75,7 @@ data class TaskRuntimeRunState(
     val runId: String,
     val currentPhase: TaskRuntimePhase = TaskRuntimePhase.EXECUTING,
     val currentStage: TaskRuntimeStage? = null,
+    val currentQueueCategory: TaskRuntimeQueueCategory? = null,
     val currentQueueFile: String = "",
     val currentEntryPath: String = "",
     val lastStartedAt: Long = 0L,
@@ -111,19 +118,38 @@ interface TaskRuntimePersistenceStore {
 
     fun deleteRunState(taskKey: Long)
 
-    fun appendQueueEntries(taskKey: Long, stage: TaskRuntimeStage, entries: List<TaskRuntimeQueueEntry>)
+    fun appendQueueEntries(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        entries: List<TaskRuntimeQueueEntry>,
+    )
 
     fun peekNextQueueEntry(
         taskKey: Long,
         stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
         preferredFile: String? = null,
     ): TaskRuntimeQueuedEntry?
 
-    fun ackQueueEntry(taskKey: Long, stage: TaskRuntimeStage, fileName: String)
+    fun ackQueueEntry(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        fileName: String,
+    )
 
-    fun listPendingQueueFiles(taskKey: Long, stage: TaskRuntimeStage): List<String>
+    fun listPendingQueueFiles(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+    ): List<String>
 
-    fun countPendingEntries(taskKey: Long, stage: TaskRuntimeStage? = null): Int
+    fun countPendingEntries(
+        taskKey: Long,
+        stage: TaskRuntimeStage? = null,
+        category: TaskRuntimeQueueCategory? = null,
+    ): Int
 
     fun hasPendingEntries(taskKey: Long): Boolean
 
@@ -199,17 +225,22 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         deleteFileIfExists(buildRunStateFilePath(taskKey), "任务运行状态", taskKey)
     }
 
-    override fun appendQueueEntries(taskKey: Long, stage: TaskRuntimeStage, entries: List<TaskRuntimeQueueEntry>) {
+    override fun appendQueueEntries(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        entries: List<TaskRuntimeQueueEntry>,
+    ) {
         if (entries.isEmpty()) return
-        ensurePendingStageDirectory(taskKey, stage)
-        var nextFileIndex = nextQueueFileIndex(taskKey, stage)
+        ensurePendingCategoryDirectory(taskKey, stage, category)
+        var nextFileIndex = nextQueueFileIndex(taskKey, stage, category)
         entries.chunked(TASK_RUNTIME_QUEUE_CHUNK_SIZE).forEach { chunk ->
             val fileName = buildQueueFileName(nextFileIndex++)
             val content = chunk.joinToString(separator = "\n") { entry ->
                 json.encodeToString(TaskRuntimeQueueEntry.serializer(), entry)
             } + "\n"
             writeTextFile(
-                path = buildQueueFilePath(taskKey, stage, fileName),
+                path = buildQueueFilePath(taskKey, stage, category, fileName),
                 content = content,
                 label = "任务队列分片",
                 taskKey = taskKey,
@@ -220,16 +251,17 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     override fun peekNextQueueEntry(
         taskKey: Long,
         stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
         preferredFile: String?,
     ): TaskRuntimeQueuedEntry? {
-        val queueFiles = listPendingQueueFiles(taskKey, stage)
+        val queueFiles = listPendingQueueFiles(taskKey, stage, category)
         if (queueFiles.isEmpty()) return null
         val orderedFiles = buildList {
             preferredFile?.takeIf { item -> item in queueFiles }?.let(::add)
             addAll(queueFiles.filterNot { item -> item == preferredFile })
         }
         orderedFiles.forEach { fileName ->
-            val path = buildQueueFilePath(taskKey, stage, fileName)
+            val path = buildQueueFilePath(taskKey, stage, category, fileName)
             val firstLine = readQueueLines(path, taskKey).firstOrNull { line -> line.isNotBlank() }
             if (firstLine == null) {
                 deleteFileIfExists(path, "空队列分片", taskKey)
@@ -243,8 +275,13 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         return null
     }
 
-    override fun ackQueueEntry(taskKey: Long, stage: TaskRuntimeStage, fileName: String) {
-        val path = buildQueueFilePath(taskKey, stage, fileName)
+    override fun ackQueueEntry(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        fileName: String,
+    ) {
+        val path = buildQueueFilePath(taskKey, stage, category, fileName)
         if (!PathUtils.exists(path)) return
         val remainingLines = readQueueLines(path, taskKey)
             .filter { line -> line.isNotBlank() }
@@ -261,10 +298,14 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         )
     }
 
-    override fun listPendingQueueFiles(taskKey: Long, stage: TaskRuntimeStage): List<String> {
-        val stageDir = buildPendingStageDirPath(taskKey, stage)
-        if (!PathUtils.exists(stageDir)) return emptyList()
-        return PathUtils.getFileAndFolder(stageDir)
+    override fun listPendingQueueFiles(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+    ): List<String> {
+        val categoryDir = buildPendingCategoryDirPath(taskKey, stage, category)
+        if (!PathUtils.exists(categoryDir)) return emptyList()
+        return PathUtils.getFileAndFolder(categoryDir)
             .getOrDefault(emptyList())
             .asSequence()
             .filter { item -> !item.isDirectory }
@@ -274,18 +315,33 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             .toList()
     }
 
-    override fun countPendingEntries(taskKey: Long, stage: TaskRuntimeStage?): Int {
-        return when (stage) {
-            null -> TaskRuntimeStage.entries.sumOf { item -> countPendingEntries(taskKey, item) }
-            else -> listPendingQueueFiles(taskKey, stage).sumOf { fileName ->
-                readQueueLines(buildQueueFilePath(taskKey, stage, fileName), taskKey)
+    override fun countPendingEntries(
+        taskKey: Long,
+        stage: TaskRuntimeStage?,
+        category: TaskRuntimeQueueCategory?,
+    ): Int {
+        return when {
+            stage == null -> TaskRuntimeStage.entries.sumOf { currentStage ->
+                countPendingEntries(taskKey, currentStage, category)
+            }
+
+            category == null -> TaskRuntimeQueueCategory.entries.sumOf { currentCategory ->
+                countPendingEntries(taskKey, stage, currentCategory)
+            }
+
+            else -> listPendingQueueFiles(taskKey, stage, category).sumOf { fileName ->
+                readQueueLines(buildQueueFilePath(taskKey, stage, category, fileName), taskKey)
                     .count { line -> line.isNotBlank() }
             }
         }
     }
 
     override fun hasPendingEntries(taskKey: Long): Boolean {
-        return TaskRuntimeStage.entries.any { stage -> listPendingQueueFiles(taskKey, stage).isNotEmpty() }
+        return TaskRuntimeStage.entries.any { stage ->
+            TaskRuntimeQueueCategory.entries.any { category ->
+                listPendingQueueFiles(taskKey, stage, category).isNotEmpty()
+            }
+        }
     }
 
     override fun clearTaskRuntime(taskKey: Long) {
@@ -369,16 +425,21 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         PathUtils.createDirectoryIfNotExists(buildParentPath(path))
     }
 
-    private fun ensurePendingStageDirectory(taskKey: Long, stage: TaskRuntimeStage) {
-        PathUtils.createDirectoryIfNotExists(buildPendingStageDirPath(taskKey, stage))
+    private fun ensurePendingCategoryDirectory(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+    ) {
+        PathUtils.createDirectoryIfNotExists(buildPendingCategoryDirPath(taskKey, stage, category))
     }
 
     private fun readQueueLines(path: String, taskKey: Long): List<String> {
         return runCatching {
             FileUtils.readFileLines(path)
-        }.onFailure { error ->
+        }.getOrElse { error ->
             LogKit.e("读取任务队列分片失败: path=$path, taskKey=$taskKey", error)
-        }.getOrDefault(emptyList())
+            throw IllegalStateException("读取任务队列分片失败: taskKey=$taskKey, path=$path", error)
+        }
     }
 
     private fun parseQueueEntry(
@@ -409,8 +470,12 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         )
     }
 
-    private fun nextQueueFileIndex(taskKey: Long, stage: TaskRuntimeStage): Int {
-        val lastFile = listPendingQueueFiles(taskKey, stage).lastOrNull() ?: return 1
+    private fun nextQueueFileIndex(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+    ): Int {
+        val lastFile = listPendingQueueFiles(taskKey, stage, category).lastOrNull() ?: return 1
         return lastFile.substringBefore('.').toIntOrNull()?.plus(1) ?: 1
     }
 
@@ -442,8 +507,23 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             stage.toDirectoryName()
     }
 
-    private fun buildQueueFilePath(taskKey: Long, stage: TaskRuntimeStage, fileName: String): String {
-        return buildPendingStageDirPath(taskKey, stage) + PathUtils.getPathSeparator() + fileName
+    private fun buildPendingCategoryDirPath(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+    ): String {
+        return buildPendingStageDirPath(taskKey, stage) +
+            PathUtils.getPathSeparator() +
+            category.toDirectoryName()
+    }
+
+    private fun buildQueueFilePath(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        fileName: String,
+    ): String {
+        return buildPendingCategoryDirPath(taskKey, stage, category) + PathUtils.getPathSeparator() + fileName
     }
 
     private fun buildCacheChildPath(name: String): String {
@@ -476,6 +556,13 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             TaskRuntimeStage.COPY -> "copy"
             TaskRuntimeStage.DELETE_SOURCE -> "delete-source"
             TaskRuntimeStage.DELETE -> "delete"
+        }
+    }
+
+    private fun TaskRuntimeQueueCategory.toDirectoryName(): String {
+        return when (this) {
+            TaskRuntimeQueueCategory.DIRECTORIES -> "directories"
+            TaskRuntimeQueueCategory.FILES -> "files"
         }
     }
 }

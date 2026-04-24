@@ -49,6 +49,7 @@ private const val FAILURE_FIRST_PATH_VALUE_KEY = "__failure_first_path"
 private const val FAILURE_FIRST_MESSAGE_VALUE_KEY = "__failure_first_message"
 private const val TASK_RUNTIME_PHASE_VALUE_KEY = "__runtime_phase"
 private const val TASK_RUNTIME_STAGE_VALUE_KEY = "__runtime_stage"
+private const val TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY = "__runtime_queue_category"
 private const val TASK_RUNTIME_QUEUE_FILE_VALUE_KEY = "__runtime_queue_file"
 private const val TASK_RUNTIME_REMAINING_VALUE_KEY = "__runtime_remaining"
 private const val TASK_RUNTIME_RESUMED_VALUE_KEY = "__runtime_resumed"
@@ -68,9 +69,16 @@ private val COMPLETED_RUNTIME_VALUE_KEYS = setOf(
     FAILURE_FIRST_MESSAGE_VALUE_KEY,
     TASK_RUNTIME_PHASE_VALUE_KEY,
     TASK_RUNTIME_STAGE_VALUE_KEY,
+    TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY,
     TASK_RUNTIME_QUEUE_FILE_VALUE_KEY,
     TASK_RUNTIME_REMAINING_VALUE_KEY,
     TASK_RUNTIME_RESUMED_VALUE_KEY,
+)
+
+private val orderedRuntimeStages = listOf(
+    TaskRuntimeStage.COPY,
+    TaskRuntimeStage.DELETE_SOURCE,
+    TaskRuntimeStage.DELETE,
 )
 
 
@@ -110,6 +118,14 @@ data class Task(
             TaskRuntimeStage.COPY.name -> "复制"
             TaskRuntimeStage.DELETE_SOURCE.name -> "删除源"
             TaskRuntimeStage.DELETE.name -> "删除"
+            else -> null
+        }
+    }
+
+    fun runtimeQueueCategoryText(): String? {
+        return when (values[TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY]) {
+            TaskRuntimeQueueCategory.DIRECTORIES.name -> "目录"
+            TaskRuntimeQueueCategory.FILES.name -> "文件"
             else -> null
         }
     }
@@ -667,28 +683,47 @@ class TaskState(
         runtimeStore.deleteRunState(taskKey)
     }
 
-    fun appendRuntimeQueueEntries(taskKey: Long, stage: TaskRuntimeStage, entries: List<TaskRuntimeQueueEntry>) {
-        runtimeStore.appendQueueEntries(taskKey, stage, entries)
+    fun appendRuntimeQueueEntries(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        entries: List<TaskRuntimeQueueEntry>,
+    ) {
+        runtimeStore.appendQueueEntries(taskKey, stage, category, entries)
     }
 
     fun peekNextRuntimeQueueEntry(
         taskKey: Long,
         stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
         preferredFile: String? = null,
     ): TaskRuntimeQueuedEntry? {
-        return runtimeStore.peekNextQueueEntry(taskKey, stage, preferredFile)
+        return runtimeStore.peekNextQueueEntry(taskKey, stage, category, preferredFile)
     }
 
-    fun ackRuntimeQueueEntry(taskKey: Long, stage: TaskRuntimeStage, fileName: String) {
-        runtimeStore.ackQueueEntry(taskKey, stage, fileName)
+    fun ackRuntimeQueueEntry(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        fileName: String,
+    ) {
+        runtimeStore.ackQueueEntry(taskKey, stage, category, fileName)
     }
 
-    fun listRuntimeQueueFiles(taskKey: Long, stage: TaskRuntimeStage): List<String> {
-        return runtimeStore.listPendingQueueFiles(taskKey, stage)
+    fun listRuntimeQueueFiles(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+    ): List<String> {
+        return runtimeStore.listPendingQueueFiles(taskKey, stage, category)
     }
 
-    fun countPendingRuntimeEntries(taskKey: Long, stage: TaskRuntimeStage? = null): Int {
-        return runtimeStore.countPendingEntries(taskKey, stage)
+    fun countPendingRuntimeEntries(
+        taskKey: Long,
+        stage: TaskRuntimeStage? = null,
+        category: TaskRuntimeQueueCategory? = null,
+    ): Int {
+        return runtimeStore.countPendingEntries(taskKey, stage, category)
     }
 
     fun hasPendingRuntimeEntries(taskKey: Long): Boolean {
@@ -703,6 +738,7 @@ class TaskState(
         task: Task,
         phase: TaskRuntimePhase,
         stage: TaskRuntimeStage? = null,
+        category: TaskRuntimeQueueCategory? = null,
         queueFile: String? = null,
         remainingEntries: Int? = null,
         resumedFromRecovery: Boolean? = null,
@@ -710,6 +746,7 @@ class TaskState(
         val phaseValue = phase.toTaskRuntimePhaseValue() ?: return false
         val keysToRemove = buildList {
             if (stage == null) add(TASK_RUNTIME_STAGE_VALUE_KEY)
+            if (category == null) add(TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY)
             if (queueFile == null) add(TASK_RUNTIME_QUEUE_FILE_VALUE_KEY)
             if (remainingEntries == null) add(TASK_RUNTIME_REMAINING_VALUE_KEY)
             if (resumedFromRecovery == null) add(TASK_RUNTIME_RESUMED_VALUE_KEY)
@@ -720,6 +757,7 @@ class TaskState(
         val values = buildList {
             add(TASK_RUNTIME_PHASE_VALUE_KEY to phaseValue)
             stage?.let { currentStage -> add(TASK_RUNTIME_STAGE_VALUE_KEY to currentStage.name) }
+            category?.let { currentCategory -> add(TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY to currentCategory.name) }
             queueFile?.let { currentQueueFile -> add(TASK_RUNTIME_QUEUE_FILE_VALUE_KEY to currentQueueFile) }
             remainingEntries?.let { pendingCount -> add(TASK_RUNTIME_REMAINING_VALUE_KEY to pendingCount.toString()) }
             resumedFromRecovery?.let { resumed -> add(TASK_RUNTIME_RESUMED_VALUE_KEY to resumed.toString()) }
@@ -733,6 +771,7 @@ class TaskState(
             listOf(
                 TASK_RUNTIME_PHASE_VALUE_KEY,
                 TASK_RUNTIME_STAGE_VALUE_KEY,
+                TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY,
                 TASK_RUNTIME_QUEUE_FILE_VALUE_KEY,
                 TASK_RUNTIME_REMAINING_VALUE_KEY,
                 TASK_RUNTIME_RESUMED_VALUE_KEY,
@@ -766,7 +805,8 @@ class TaskState(
         if (task.status != StatusEnum.LOADING && task.status != StatusEnum.PAUSE) {
             return task
         }
-        val interruptedPath = runState?.currentEntryPath
+        val fallbackQueue = runState ?: resolveEarliestRuntimeRunState(task, meta)
+        val interruptedPath = fallbackQueue?.currentEntryPath
             ?.takeIf { item -> item.isNotBlank() }
             ?: meta?.target?.path?.takeIf { item -> item.isNotBlank() }
             ?: meta?.source?.path?.takeIf { item -> item.isNotBlank() }
@@ -787,11 +827,12 @@ class TaskState(
                     updated = updated.withValues(
                         listOfNotNull(
                             meta.currentPhase.toTaskRuntimePhaseValue()?.let { TASK_RUNTIME_PHASE_VALUE_KEY to it },
-                            runState?.currentStage?.name?.let { TASK_RUNTIME_STAGE_VALUE_KEY to it },
-                            runState?.currentQueueFile?.takeIf { item -> item.isNotBlank() }?.let {
+                            fallbackQueue?.currentStage?.name?.let { TASK_RUNTIME_STAGE_VALUE_KEY to it },
+                            fallbackQueue?.currentQueueCategory?.name?.let { TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY to it },
+                            fallbackQueue?.currentQueueFile?.takeIf { item -> item.isNotBlank() }?.let {
                                 TASK_RUNTIME_QUEUE_FILE_VALUE_KEY to it
                             },
-                            meta.remainingEntries.toString().let { TASK_RUNTIME_REMAINING_VALUE_KEY to it },
+                            runtimeStore.countPendingEntries(task.key).toString().let { TASK_RUNTIME_REMAINING_VALUE_KEY to it },
                             if (hasPendingEntries) TASK_RUNTIME_RESUMED_VALUE_KEY to "true" else null,
                         )
                     )
@@ -800,6 +841,32 @@ class TaskState(
             }
         runtimeStore.saveTaskSnapshot(normalized)
         return normalized
+    }
+
+    private fun resolveEarliestRuntimeRunState(
+        task: Task,
+        meta: TaskRuntimeMeta?,
+    ): TaskRuntimeRunState? {
+        val stage = orderedRuntimeStages.firstOrNull { currentStage ->
+            currentStage.orderedQueueCategories().any { category ->
+                runtimeStore.listPendingQueueFiles(task.key, currentStage, category).isNotEmpty()
+            }
+        } ?: return null
+        val category = stage.orderedQueueCategories().firstOrNull { currentCategory ->
+            runtimeStore.listPendingQueueFiles(task.key, stage, currentCategory).isNotEmpty()
+        } ?: return null
+        val fileName = runtimeStore.listPendingQueueFiles(task.key, stage, category).firstOrNull().orEmpty()
+        return TaskRuntimeRunState(
+            taskKey = task.key,
+            runId = buildTaskRuntimeRunId(task.key),
+            currentPhase = TaskRuntimePhase.EXECUTING,
+            currentStage = stage,
+            currentQueueCategory = category,
+            currentQueueFile = fileName,
+            currentEntryPath = meta?.target?.path?.takeIf { item -> item.isNotBlank() }
+                ?: meta?.source?.path?.takeIf { item -> item.isNotBlank() }
+                ?: task.values[TASK_PATH_VALUE_KEY].orEmpty(),
+        )
     }
 
     fun updateProtocol(task: Task, protocol: FileProtocol): Boolean {
@@ -1295,5 +1362,20 @@ private fun TaskRuntimePhase.toTaskRuntimePhaseValue(): String? {
     return when (this) {
         TaskRuntimePhase.SCANNING -> "scan"
         TaskRuntimePhase.EXECUTING -> "execute"
+    }
+}
+
+private fun TaskRuntimeStage.orderedQueueCategories(): List<TaskRuntimeQueueCategory> {
+    return when (this) {
+        TaskRuntimeStage.COPY -> listOf(
+            TaskRuntimeQueueCategory.DIRECTORIES,
+            TaskRuntimeQueueCategory.FILES,
+        )
+
+        TaskRuntimeStage.DELETE_SOURCE,
+        TaskRuntimeStage.DELETE -> listOf(
+            TaskRuntimeQueueCategory.FILES,
+            TaskRuntimeQueueCategory.DIRECTORIES,
+        )
     }
 }

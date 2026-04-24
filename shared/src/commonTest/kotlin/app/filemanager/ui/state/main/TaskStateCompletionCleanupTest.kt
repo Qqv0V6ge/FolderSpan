@@ -47,6 +47,7 @@ class TaskStateCompletionCleanupTest {
                         "progressMax" to "10",
                         "__runtime_phase" to "execute",
                         "__runtime_stage" to TaskRuntimeStage.COPY.name,
+                        "__runtime_queue_category" to TaskRuntimeQueueCategory.FILES.name,
                         "__runtime_queue_file" to "000001.queue",
                         "__runtime_remaining" to "7",
                         "__runtime_resumed" to "true",
@@ -83,6 +84,7 @@ class TaskStateCompletionCleanupTest {
             assertNull(storedTask.values["progressMax"])
             assertNull(storedTask.values["__runtime_phase"])
             assertNull(storedTask.values["__runtime_stage"])
+            assertNull(storedTask.values["__runtime_queue_category"])
             assertNull(storedTask.values["__runtime_queue_file"])
             assertNull(storedTask.values["__runtime_remaining"])
             assertNull(storedTask.values["__runtime_resumed"])

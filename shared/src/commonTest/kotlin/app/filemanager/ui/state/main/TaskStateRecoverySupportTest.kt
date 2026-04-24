@@ -39,6 +39,7 @@ class TaskStateRecoverySupportTest {
         runtimeStore.appendQueueEntries(
             taskKey = task.key,
             stage = TaskRuntimeStage.COPY,
+            category = TaskRuntimeQueueCategory.FILES,
             entries = listOf(
                 TaskRuntimeQueueEntry(
                     entryId = "copy-1",
@@ -62,6 +63,7 @@ class TaskStateRecoverySupportTest {
                 runId = "run-501",
                 currentPhase = TaskRuntimePhase.EXECUTING,
                 currentStage = TaskRuntimeStage.COPY,
+                currentQueueCategory = TaskRuntimeQueueCategory.FILES,
                 currentQueueFile = "000001.queue",
                 currentEntryPath = "/dest/root/file.txt",
                 lastStartedAt = 3L,
@@ -77,6 +79,7 @@ class TaskStateRecoverySupportTest {
         assertEquals("任务在应用退出后中断，可继续任务", restored.result["/dest/root/file.txt"])
         assertEquals("execute", restored.values["__runtime_phase"])
         assertEquals(TaskRuntimeStage.COPY.name, restored.values["__runtime_stage"])
+        assertEquals(TaskRuntimeQueueCategory.FILES.name, restored.values["__runtime_queue_category"])
         assertEquals("000001.queue", restored.values["__runtime_queue_file"])
         assertEquals("1", restored.values["__runtime_remaining"])
         assertEquals("true", restored.values["__runtime_resumed"])
@@ -110,6 +113,7 @@ class TaskStateRecoverySupportTest {
         runtimeStore.appendQueueEntries(
             taskKey = task.key,
             stage = TaskRuntimeStage.DELETE,
+            category = TaskRuntimeQueueCategory.FILES,
             entries = listOf(
                 TaskRuntimeQueueEntry(
                     entryId = "delete-1",
@@ -129,6 +133,7 @@ class TaskStateRecoverySupportTest {
                 runId = "run-502",
                 currentPhase = TaskRuntimePhase.EXECUTING,
                 currentStage = TaskRuntimeStage.DELETE,
+                currentQueueCategory = TaskRuntimeQueueCategory.FILES,
                 currentQueueFile = "000001.queue",
             )
         )
@@ -173,5 +178,68 @@ class TaskStateRecoverySupportTest {
         assertFalse(taskState.canContinueTask(task))
         assertTrue(runtimeStore.loadMeta(task.key) != null)
         assertFalse(runtimeStore.hasPendingEntries(task.key))
+    }
+
+    @Test
+    fun restoresCategoryWhenRunStateIsMissing() {
+        val runtimeStore = TestTaskRuntimePersistenceStore()
+        val task = Task(
+            taskType = TaskType.Delete,
+            key = 504L,
+            status = StatusEnum.LOADING,
+            values = mapOf("path" to "/tmp/root"),
+            protocol = FileProtocol.Local,
+        )
+        runtimeStore.saveTaskSnapshot(task)
+        runtimeStore.saveMeta(
+            TaskRuntimeMeta(
+                taskKey = task.key,
+                taskType = task.taskType,
+                source = TaskRuntimeEndpointRef(protocol = FileProtocol.Local, path = "/tmp/root"),
+                currentPhase = TaskRuntimePhase.EXECUTING,
+                scanCompleted = true,
+                totalEntries = 2,
+                remainingEntries = 2,
+                createdAt = 1L,
+            )
+        )
+        runtimeStore.appendQueueEntries(
+            taskKey = task.key,
+            stage = TaskRuntimeStage.DELETE,
+            category = TaskRuntimeQueueCategory.DIRECTORIES,
+            entries = listOf(
+                TaskRuntimeQueueEntry(
+                    entryId = "delete-dir",
+                    stage = TaskRuntimeStage.DELETE,
+                    kind = TaskRuntimeEntryKind.TARGET_DELETE,
+                    src = TaskRuntimeEndpointRef(protocol = FileProtocol.Local, path = "/tmp/root"),
+                    isDirectory = true,
+                    order = 0,
+                )
+            ),
+        )
+        runtimeStore.appendQueueEntries(
+            taskKey = task.key,
+            stage = TaskRuntimeStage.DELETE,
+            category = TaskRuntimeQueueCategory.FILES,
+            entries = listOf(
+                TaskRuntimeQueueEntry(
+                    entryId = "delete-file",
+                    stage = TaskRuntimeStage.DELETE,
+                    kind = TaskRuntimeEntryKind.TARGET_DELETE,
+                    src = TaskRuntimeEndpointRef(protocol = FileProtocol.Local, path = "/tmp/root/a.txt"),
+                    order = 0,
+                )
+            ),
+        )
+
+        val taskState = TaskState(TestTaskFailureResultStore(), runtimeStore)
+        val restored = assertNotNull(taskState.getTask(task.key))
+
+        assertEquals(StatusEnum.FAILURE, restored.status)
+        assertEquals(TaskRuntimeStage.DELETE.name, restored.values["__runtime_stage"])
+        assertEquals(TaskRuntimeQueueCategory.FILES.name, restored.values["__runtime_queue_category"])
+        assertEquals("2", restored.values["__runtime_remaining"])
+        assertTrue(taskState.canContinueTask(restored))
     }
 }

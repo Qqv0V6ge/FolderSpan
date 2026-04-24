@@ -98,6 +98,38 @@ private fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPip
     }
 }
 
+private data class PendingRuntimeQueue(
+    val stage: TaskRuntimeStage,
+    val category: TaskRuntimeQueueCategory,
+)
+
+private data class TaskRuntimeQueueEntriesByCategory(
+    val directories: List<TaskRuntimeQueueEntry> = emptyList(),
+    val files: List<TaskRuntimeQueueEntry> = emptyList(),
+) {
+    val byCategory: Map<TaskRuntimeQueueCategory, List<TaskRuntimeQueueEntry>> = linkedMapOf(
+        TaskRuntimeQueueCategory.DIRECTORIES to directories,
+        TaskRuntimeQueueCategory.FILES to files,
+    )
+
+    val totalSize: Int = directories.size + files.size
+}
+
+private fun TaskRuntimeStage.orderedQueueCategories(): List<TaskRuntimeQueueCategory> {
+    return when (this) {
+        TaskRuntimeStage.COPY -> listOf(
+            TaskRuntimeQueueCategory.DIRECTORIES,
+            TaskRuntimeQueueCategory.FILES,
+        )
+
+        TaskRuntimeStage.DELETE_SOURCE,
+        TaskRuntimeStage.DELETE -> listOf(
+            TaskRuntimeQueueCategory.FILES,
+            TaskRuntimeQueueCategory.DIRECTORIES,
+        )
+    }
+}
+
 class FileState : KoinComponent {
     val taskState: TaskState by inject()
     val fileBookmarkState: FileBookmarkState by inject()
@@ -1021,31 +1053,55 @@ class FileState : KoinComponent {
         var processedEntries = (runtimeMeta.totalEntries - runtimeMeta.remainingEntries)
             .coerceAtLeast(0)
             .coerceAtMost(totalEntries)
-        taskState.putOverallProgress(task, processedEntries, totalEntries)
-        taskState.putRuntimeStatus(
-            task = task,
-            phase = TaskRuntimePhase.EXECUTING,
-            stage = runState.currentStage ?: resolveNextPendingRuntimeStage(task.key),
-            queueFile = runState.currentQueueFile.takeIf { item -> item.isNotBlank() },
-            remainingEntries = taskState.countPendingRuntimeEntries(task.key),
-            resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
-        )
-        runState.currentEntryPath
-            .takeIf { item -> item.isNotBlank() }
-            ?.let { path -> taskState.putValue(task, "path", path) }
         try {
+            taskState.putOverallProgress(task, processedEntries, totalEntries)
+            val currentQueue = resolveNextPendingRuntimeQueue(
+                taskKey = task.key,
+                preferredStage = runState.currentStage,
+                preferredCategory = runState.currentQueueCategory,
+            )
+            taskState.putRuntimeStatus(
+                task = task,
+                phase = TaskRuntimePhase.EXECUTING,
+                stage = currentQueue?.stage,
+                category = currentQueue?.category,
+                queueFile = runState.currentQueueFile
+                    .takeIf { item ->
+                        item.isNotBlank() &&
+                            runState.currentStage == currentQueue?.stage &&
+                            runState.currentQueueCategory == currentQueue?.category
+                    },
+                remainingEntries = runtimeMeta.remainingEntries,
+                resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+            )
+            runState.currentEntryPath
+                .takeIf { item -> item.isNotBlank() }
+                ?.let { path -> taskState.putValue(task, "path", path) }
             while (true) {
                 ensureQueuedTaskRunning(task)
-                val currentStage = resolveNextPendingRuntimeStage(task.key, runState.currentStage) ?: break
+                val currentQueue = resolveNextPendingRuntimeQueue(
+                    taskKey = task.key,
+                    preferredStage = runState.currentStage,
+                    preferredCategory = runState.currentQueueCategory,
+                ) ?: break
+                val currentStage = currentQueue.stage
+                val currentCategory = currentQueue.category
                 val queuedEntry = taskState.peekNextRuntimeQueueEntry(
                     taskKey = task.key,
                     stage = currentStage,
-                    preferredFile = runState.currentQueueFile.takeIf { item -> item.isNotBlank() },
+                    category = currentCategory,
+                    preferredFile = runState.currentQueueFile
+                        .takeIf { item ->
+                            item.isNotBlank() &&
+                                runState.currentStage == currentStage &&
+                                runState.currentQueueCategory == currentCategory
+                        },
                 )
                 if (queuedEntry == null) {
                     runState = runState.copy(
                         currentPhase = TaskRuntimePhase.EXECUTING,
                         currentStage = currentStage,
+                        currentQueueCategory = currentCategory,
                         currentQueueFile = "",
                         currentEntryPath = "",
                     )
@@ -1058,6 +1114,7 @@ class FileState : KoinComponent {
                 runState = runState.copy(
                     currentPhase = TaskRuntimePhase.EXECUTING,
                     currentStage = currentStage,
+                    currentQueueCategory = currentCategory,
                     currentQueueFile = queuedEntry.fileName,
                     currentEntryPath = entryPath,
                     lastStartedAt = startAt,
@@ -1075,6 +1132,7 @@ class FileState : KoinComponent {
                     task = task,
                     phase = TaskRuntimePhase.EXECUTING,
                     stage = currentStage,
+                    category = currentCategory,
                     queueFile = queuedEntry.fileName,
                     remainingEntries = runtimeMeta.remainingEntries,
                     resumedFromRecovery = runtimeMeta.resumedFromRecovery,
@@ -1104,8 +1162,8 @@ class FileState : KoinComponent {
                     return Result.failure(failure ?: Exception(message))
                 }
 
-                taskState.ackRuntimeQueueEntry(task.key, currentStage, queuedEntry.fileName)
-                val remainingEntries = taskState.countPendingRuntimeEntries(task.key)
+                taskState.ackRuntimeQueueEntry(task.key, currentStage, currentCategory, queuedEntry.fileName)
+                val remainingEntries = (runtimeMeta.remainingEntries - 1).coerceAtLeast(0)
                 val ackAt = Clock.System.now().toEpochMilliseconds()
                 processedEntries++
                 runtimeMeta = runtimeMeta.copy(
@@ -1118,6 +1176,7 @@ class FileState : KoinComponent {
                 runState = runState.copy(
                     currentPhase = TaskRuntimePhase.EXECUTING,
                     currentStage = currentStage,
+                    currentQueueCategory = currentCategory,
                     currentQueueFile = queuedEntry.fileName,
                     currentEntryPath = entryPath,
                     lastAckedAt = ackAt,
@@ -1126,14 +1185,19 @@ class FileState : KoinComponent {
                 taskState.saveRuntimeRunState(runState)
                 taskState.putOverallProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
 
-                val nextStage = resolveNextPendingRuntimeStage(task.key, currentStage)
-                val nextQueueEntry = nextStage?.let { stage ->
-                    taskState.peekNextRuntimeQueueEntry(task.key, stage)
+                val nextQueue = resolveNextPendingRuntimeQueue(
+                    taskKey = task.key,
+                    preferredStage = currentStage,
+                    preferredCategory = currentCategory,
+                )
+                val nextQueueEntry = nextQueue?.let { queue ->
+                    taskState.peekNextRuntimeQueueEntry(task.key, queue.stage, queue.category)
                 }
                 taskState.putRuntimeStatus(
                     task = task,
                     phase = TaskRuntimePhase.EXECUTING,
-                    stage = nextStage,
+                    stage = nextQueue?.stage,
+                    category = nextQueue?.category,
                     queueFile = nextQueueEntry?.fileName,
                     remainingEntries = remainingEntries,
                     resumedFromRecovery = runtimeMeta.resumedFromRecovery,
@@ -1237,13 +1301,20 @@ class FileState : KoinComponent {
         task: Task,
         source: TaskRuntimeEndpointRef,
         target: TaskRuntimeEndpointRef?,
-        entriesByStage: Map<TaskRuntimeStage, List<TaskRuntimeQueueEntry>>,
+        entriesByStage: Map<TaskRuntimeStage, TaskRuntimeQueueEntriesByCategory>,
     ): TaskRuntimeMeta {
         taskState.clearRuntime(task.key)
         val now = Clock.System.now().toEpochMilliseconds()
-        val totalEntries = entriesByStage.values.sumOf { entries -> entries.size }
+        val totalEntries = entriesByStage.values.sumOf { entries -> entries.totalSize }
         entriesByStage.forEach { (stage, entries) ->
-            taskState.appendRuntimeQueueEntries(task.key, stage, entries.sortedBy { entry -> entry.order })
+            entries.byCategory.forEach { (category, categoryEntries) ->
+                taskState.appendRuntimeQueueEntries(
+                    taskKey = task.key,
+                    stage = stage,
+                    category = category,
+                    entries = categoryEntries.sortedBy { entry -> entry.order },
+                )
+            }
         }
         val meta = TaskRuntimeMeta(
             taskKey = task.key,
@@ -1266,6 +1337,7 @@ class FileState : KoinComponent {
             task = task,
             phase = TaskRuntimePhase.EXECUTING,
             stage = runState.currentStage,
+            category = runState.currentQueueCategory,
             queueFile = runState.currentQueueFile.takeIf { item -> item.isNotBlank() },
             remainingEntries = totalEntries,
             resumedFromRecovery = false,
@@ -1284,17 +1356,18 @@ class FileState : KoinComponent {
         task: Task,
         meta: TaskRuntimeMeta,
     ): TaskRuntimeRunState {
-        val stage = resolveNextPendingRuntimeStage(task.key)
-        val nextEntry = stage?.let { currentStage -> taskState.peekNextRuntimeQueueEntry(task.key, currentStage) }
+        val queue = resolveNextPendingRuntimeQueue(task.key)
+        val queueFile = queue?.let { currentQueue ->
+            taskState.listRuntimeQueueFiles(task.key, currentQueue.stage, currentQueue.category).firstOrNull()
+        }
         return TaskRuntimeRunState(
             taskKey = task.key,
             runId = buildTaskRuntimeRunId(task.key),
             currentPhase = TaskRuntimePhase.EXECUTING,
-            currentStage = stage,
-            currentQueueFile = nextEntry?.fileName.orEmpty(),
-            currentEntryPath = nextEntry?.entry?.displayPath()
-                ?.takeIf { item -> item.isNotBlank() }
-                ?: meta.target?.path?.takeIf { item -> item.isNotBlank() }
+            currentStage = queue?.stage,
+            currentQueueCategory = queue?.category,
+            currentQueueFile = queueFile.orEmpty(),
+            currentEntryPath = meta.target?.path?.takeIf { item -> item.isNotBlank() }
                 ?: meta.source.path,
         )
     }
@@ -1323,70 +1396,86 @@ class FileState : KoinComponent {
         )
     }
 
-    private fun resolveNextPendingRuntimeStage(
+    private fun resolveNextPendingRuntimeQueue(
         taskKey: Long,
         preferredStage: TaskRuntimeStage? = null,
-    ): TaskRuntimeStage? {
+        preferredCategory: TaskRuntimeQueueCategory? = null,
+    ): PendingRuntimeQueue? {
         val orderedStages = listOf(
             TaskRuntimeStage.COPY,
             TaskRuntimeStage.DELETE_SOURCE,
             TaskRuntimeStage.DELETE,
         )
-        preferredStage
-            ?.takeIf { stage -> taskState.listRuntimeQueueFiles(taskKey, stage).isNotEmpty() }
-            ?.let { stage -> return stage }
-        return orderedStages.firstOrNull { stage ->
-            taskState.listRuntimeQueueFiles(taskKey, stage).isNotEmpty()
+        preferredStage?.let { stage ->
+            resolveNextPendingRuntimeCategory(taskKey, stage, preferredCategory)
+                ?.let { category -> return PendingRuntimeQueue(stage, category) }
+        }
+        return orderedStages.firstNotNullOfOrNull { stage ->
+            resolveNextPendingRuntimeCategory(taskKey, stage)
+                ?.let { category -> PendingRuntimeQueue(stage, category) }
+        }
+    }
+
+    private fun resolveNextPendingRuntimeCategory(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        preferredCategory: TaskRuntimeQueueCategory? = null,
+    ): TaskRuntimeQueueCategory? {
+        val categories = stage.orderedQueueCategories()
+        preferredCategory
+            ?.takeIf { category -> category in categories }
+            ?.takeIf { category -> taskState.listRuntimeQueueFiles(taskKey, stage, category).isNotEmpty() }
+            ?.let { category -> return category }
+        return categories.firstOrNull { category ->
+            taskState.listRuntimeQueueFiles(taskKey, stage, category).isNotEmpty()
         }
     }
 
     private suspend fun buildCopyQueueEntries(
         src: FileSimpleInfo,
         dest: FileSimpleInfo,
-    ): List<TaskRuntimeQueueEntry> {
+    ): TaskRuntimeQueueEntriesByCategory {
         if (!src.isDirectory) {
-            return listOf(
-                buildCopyQueueEntry(
-                    order = 0,
-                    src = src,
-                    dest = dest,
-                )
-            )
-        }
-        val children = collectDirectoryEntries(src)
-            .sortedWith(
-                compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
-                    .thenBy { entry -> !entry.isDirectory }
-                    .thenBy { entry -> entry.path }
-        )
-        val ordered = listOf(src) + children
-        return ordered.mapIndexed { index, entry ->
-            val targetPath = entry.path.replaceFirst(src.path, dest.path)
-            buildCopyQueueEntry(
-                order = index,
-                src = entry,
-                dest = entry.withCopy(
-                    path = targetPath,
-                    protocol = dest.protocol,
-                    protocolId = dest.protocolId,
+            return TaskRuntimeQueueEntriesByCategory(
+                files = listOf(
+                    buildCopyQueueEntry(
+                        order = 0,
+                        src = src,
+                        dest = dest,
+                    )
                 ),
             )
         }
+        val children = collectDirectoryEntries(src)
+        val directories = (listOf(src) + children.filter { entry -> entry.isDirectory })
+            .sortedWith(
+                compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                    .thenBy { entry -> entry.path }
+            )
+            .mapIndexed { index, entry -> buildCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest)) }
+        val files = children
+            .filterNot { entry -> entry.isDirectory }
+            .sortedWith(
+                compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                    .thenBy { entry -> entry.path }
+            )
+            .mapIndexed { index, entry -> buildCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest)) }
+        return TaskRuntimeQueueEntriesByCategory(directories = directories, files = files)
     }
 
     private suspend fun buildDeleteQueueEntries(
         target: FileSimpleInfo,
         stage: TaskRuntimeStage,
-    ): List<TaskRuntimeQueueEntry> {
+    ): TaskRuntimeQueueEntriesByCategory {
         val entries = if (target.isDirectory) {
             collectDirectoryEntries(target) + target
         } else {
             listOf(target)
         }
-        return entries
+        val files = entries
+            .filterNot { entry -> entry.isDirectory }
             .sortedWith(
                 compareByDescending<FileSimpleInfo> { entry -> entry.path.pathLevel() }
-                    .thenBy { entry -> entry.isDirectory }
                     .thenBy { entry -> entry.path }
             )
             .mapIndexed { index, entry ->
@@ -1396,6 +1485,20 @@ class FileState : KoinComponent {
                     target = entry,
                 )
             }
+        val directories = entries
+            .filter { entry -> entry.isDirectory }
+            .sortedWith(
+                compareByDescending<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                    .thenBy { entry -> entry.path }
+            )
+            .mapIndexed { index, entry ->
+                buildDeleteQueueEntry(
+                    order = index,
+                    stage = stage,
+                    target = entry,
+                )
+            }
+        return TaskRuntimeQueueEntriesByCategory(directories = directories, files = files)
     }
 
     private suspend fun collectDirectoryEntries(root: FileSimpleInfo): List<FileSimpleInfo> {
@@ -1675,6 +1778,17 @@ class FileState : KoinComponent {
         val parent = trimmed.substring(0, lastIndex).ifBlank { separator }
         val name = trimmed.substring(lastIndex + separator.length)
         return parent to name
+    }
+
+    private fun FileSimpleInfo.toCopyDestination(
+        sourceRoot: FileSimpleInfo,
+        targetRoot: FileSimpleInfo,
+    ): FileSimpleInfo {
+        return withCopy(
+            path = path.replaceFirst(sourceRoot.path, targetRoot.path),
+            protocol = targetRoot.protocol,
+            protocolId = targetRoot.protocolId,
+        )
     }
 
     private val TaskRuntimeQueueEntry.srcPath: String
