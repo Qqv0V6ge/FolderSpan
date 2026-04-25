@@ -1680,7 +1680,7 @@ class FileState : KoinComponent {
     private fun resolveSuccessfulMainQueueEntry(
         task: Task,
         entry: TaskRetryEntry,
-        clearResultWhenNoFailure: Boolean = true,
+        clearResultWhenNoFailure: Boolean = false,
     ) {
         if (!taskState.hasInMemoryFailureMarkers(task)) {
             if (clearResultWhenNoFailure) {
