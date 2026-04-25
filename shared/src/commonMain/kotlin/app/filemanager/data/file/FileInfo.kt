@@ -6,7 +6,6 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
-import app.filemanager.utils.withFileIoWakeLockSuspend
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
@@ -93,7 +92,7 @@ data class FileSimpleInfo(
         destPath: String,
         onProgress: (suspend (current: Int, total: Int, doneBytes: Long) -> Unit)? = null,
         shouldContinue: suspend () -> Boolean = { true }
-    ): Result<Boolean> = withFileIoWakeLockSuspend("writeToFile:$path->$destPath") {
+    ): Result<Boolean> {
         if (!shouldContinue()) {
             return Result.failure(CancellationException("任务已取消"))
         }
@@ -144,7 +143,7 @@ data class FileSimpleInfo(
         destPath: String,
         shouldContinue: suspend () -> Boolean = { true },
         onProgress: (suspend (CopyPathProgress) -> Unit)? = null,
-    ): Result<Boolean> = withFileIoWakeLockSuspend("copyTo:$path->$destPath") {
+    ): Result<Boolean> {
         val cancellation = CancellationException("任务已取消")
 
         suspend fun ensureRunning() {
@@ -431,7 +430,7 @@ data class FileSimpleInfo(
         task: Task,
         destPath: String,
         taskState: TaskState
-    ): Result<Boolean> = withFileIoWakeLockSuspend("taskCopyTo:$path->$destPath") {
+    ): Result<Boolean> {
         val cancellation = CancellationException("任务已取消")
 
         suspend fun ensureRunning() {

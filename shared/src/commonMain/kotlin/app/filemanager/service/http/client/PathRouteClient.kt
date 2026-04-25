@@ -211,9 +211,7 @@ class PathRouteClient(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo
-    ): Result<Boolean> = withFileIoWakeLockSuspend(
-        "deviceCopy:${srcFileSimpleInfo.path}->${destFileSimpleInfo.path}"
-    ) {
+    ): Result<Boolean> {
         try {
         LogKit.d("copyFile: $srcFileSimpleInfo -> $destFileSimpleInfo")
         var successCount = 0

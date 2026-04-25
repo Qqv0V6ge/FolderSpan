@@ -152,9 +152,9 @@ actual object FileUtils {
         }
     }
 
-    actual fun readFile(path: String): Result<ByteArray> = withFileIoWakeLock("readFile:$path") {
+    actual fun readFile(path: String): Result<ByteArray> {
         val normalizedPath = path.trim()
-        IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+        return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
             if (!fileManager.fileExistsAtPath(normalizedPath)) {
                 return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
             }
@@ -178,7 +178,7 @@ actual object FileUtils {
     }
 
     actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> =
-        withFileIoWakeLock("readFileRange:$path") {
+        run {
             val normalizedPath = path.trim()
             IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
                 if (!fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
@@ -243,10 +243,10 @@ actual object FileUtils {
                 }
             }
         }
-    }.withFileIoWakeLock("readFileChunks:$path")
+    }
 
     actual suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> =
-        withFileIoWakeLockSuspend("writeBytes:$path") {
+        run {
             val normalizedPath = path.trim()
             IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
                 runCatching {
@@ -272,9 +272,9 @@ actual object FileUtils {
             }
         }
 
-    actual fun createFile(path: String): Result<Boolean> = withFileIoWakeLock("createFile:$path") {
+    actual fun createFile(path: String): Result<Boolean> {
         val normalizedPath = path.trim()
-        IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+        return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
             if (fileManager.fileExistsAtPath(normalizedPath)) {
                 return@withSecurityScopeIfNeeded Result.failure(Exception("Create file failed"))
             }
@@ -303,7 +303,7 @@ actual object FileUtils {
         }
     }
 
-    actual fun appendToFile(path: String, content: String) = withFileIoWakeLock("appendToFile:$path") {
+    actual fun appendToFile(path: String, content: String) {
         val normalizedPath = path.trim()
         IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
             if (!fileManager.fileExistsAtPath(normalizedPath)) {

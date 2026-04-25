@@ -653,9 +653,7 @@ class HttpShareRouteClientManager : KoinComponent {
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo
-    ): Result<Boolean> = withFileIoWakeLockSuspend(
-        "shareCopy:${srcFileSimpleInfo.path}->${destFileSimpleInfo.path}"
-    ) {
+    ): Result<Boolean> {
         try {
             LogKit.d("共享复制: $srcFileSimpleInfo -> $destFileSimpleInfo")
             taskState.putValue(task, "path", destFileSimpleInfo.path)

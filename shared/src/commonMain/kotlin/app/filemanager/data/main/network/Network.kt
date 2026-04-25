@@ -17,7 +17,6 @@ import app.filemanager.service.network.NetworkFileEntry
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
-import app.filemanager.utils.withFileIoWakeLockSuspend
 import io.ktor.util.date.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
@@ -216,9 +215,7 @@ open class Network(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
-    ): Result<Boolean> = withFileIoWakeLockSuspend(
-        "networkCopy:${srcFileSimpleInfo.path}->${destFileSimpleInfo.path}"
-    ) {
+    ): Result<Boolean> {
         val cancellation = CancellationException("任务已取消")
 
         fun markCopySuccess(src: FileSimpleInfo, dest: FileSimpleInfo) {

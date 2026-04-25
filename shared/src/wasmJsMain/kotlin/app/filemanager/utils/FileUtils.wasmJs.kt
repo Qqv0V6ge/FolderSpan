@@ -46,21 +46,21 @@ actual object FileUtils {
         return result
     }
 
-    actual fun readFile(path: String): Result<ByteArray> = withFileIoWakeLock("readFile:$path") {
+    actual fun readFile(path: String): Result<ByteArray> {
         WebFileSystemApiStore.requestRead(path)
         WebFileSystemApiStore.readCached(path)?.let { item ->
-            return@withFileIoWakeLock Result.success(item)
+            return Result.success(item)
         }
 
         val memoryResult = WebInMemoryFileStore.readFile(path)
         if (memoryResult.isSuccess) {
             val bytes = memoryResult.getOrNull() ?: byteArrayOf()
             WebFileSystemApiStore.cacheAndPersist(path, bytes)
-            return@withFileIoWakeLock Result.success(bytes)
+            return Result.success(bytes)
         }
 
         val message = memoryResult.exceptionOrNull()?.message.orEmpty()
-        if (message.contains("仅有元数据")) {
+        return if (message.contains("仅有元数据")) {
             Result.failure(Exception("文件仅保存在本地，不在内存中"))
         } else {
             memoryResult
@@ -68,10 +68,10 @@ actual object FileUtils {
     }
 
     actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> =
-        withFileIoWakeLock("readFileRange:$path") {
-            if (start < 0 || end < start) return@withFileIoWakeLock Result.failure(Exception("无效的范围"))
-            val bytes = readFile(path).getOrElse { item -> return@withFileIoWakeLock Result.failure(item) }
-            if (end > bytes.size.toLong()) return@withFileIoWakeLock Result.failure(Exception("无效的范围"))
+        run {
+            if (start < 0 || end < start) return@run Result.failure(Exception("无效的范围"))
+            val bytes = readFile(path).getOrElse { item -> return@run Result.failure(item) }
+            if (end > bytes.size.toLong()) return@run Result.failure(Exception("无效的范围"))
             Result.success(bytes.copyOfRange(start.toInt(), end.toInt()))
         }
 
@@ -97,10 +97,10 @@ actual object FileUtils {
             offset = end
             index++
         }
-    }.withFileIoWakeLock("readFileChunks:$path")
+    }
 
     actual suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> =
-        withFileIoWakeLockSuspend("writeBytes:$path") {
+        run {
             val result = WebInMemoryFileStore.writeBytesMetadataOnly(path, fileSize, data.size, offset)
             if (result.getOrDefault(false)) {
                 WebFileSystemApiStore.persistLocalFile(
@@ -113,12 +113,12 @@ actual object FileUtils {
             result
         }
 
-    actual fun createFile(path: String): Result<Boolean> = withFileIoWakeLock("createFile:$path") {
+    actual fun createFile(path: String): Result<Boolean> {
         val result = WebInMemoryFileStore.createFile(path)
         if (result.getOrDefault(false)) {
             WebFileSystemApiStore.cacheAndPersist(path, byteArrayOf())
         }
-        result
+        return result
     }
 
     actual fun readFileLines(path: String): List<String> {
@@ -129,7 +129,7 @@ actual object FileUtils {
         return content.split("\n")
     }
 
-    actual fun appendToFile(path: String, content: String) = withFileIoWakeLock("appendToFile:$path") {
+    actual fun appendToFile(path: String, content: String) {
         WebInMemoryFileStore.appendToFile(path, content).getOrElse { item -> throw item }
         val bytes = WebInMemoryFileStore.readFile(path).getOrElse { item -> throw item }
         WebFileSystemApiStore.cacheAndPersist(path, bytes)

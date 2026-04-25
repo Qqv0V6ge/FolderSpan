@@ -138,8 +138,8 @@ actual object FileUtils {
         }
     }
 
-    actual fun readFile(path: String): Result<ByteArray> = withFileIoWakeLock("readFile:$path") {
-        try {
+    actual fun readFile(path: String): Result<ByteArray> {
+        return try {
             val file = File(path)
             if (!file.exists()) {
                 Result.failure(Exception("文件不存在"))
@@ -158,19 +158,19 @@ actual object FileUtils {
     }
 
     actual fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> =
-        withFileIoWakeLock("readFileRange:$path") {
+        run {
             try {
                 val file = File(path)
                 if (!file.exists()) {
-                    return@withFileIoWakeLock Result.failure(Exception("文件不存在"))
+                    return@run Result.failure(Exception("文件不存在"))
                 }
                 if (!file.canRead()) {
-                    return@withFileIoWakeLock Result.failure(AuthorityException("没有权限读取该文件"))
+                    return@run Result.failure(AuthorityException("没有权限读取该文件"))
                 }
 
                 val fileLength = file.length()
                 if (start < 0 || end > fileLength || start > end) {
-                    return@withFileIoWakeLock Result.failure(Exception("无效的范围"))
+                    return@run Result.failure(Exception("无效的范围"))
                 }
 
                 Result.success(
@@ -235,15 +235,15 @@ actual object FileUtils {
                 currentIndex++
             }
         }
-    }.withFileIoWakeLock("readFileChunks:$path")
+    }
 
     actual suspend fun writeBytes(
         path: String,
         fileSize: Long,
         data: ByteArray,
         offset: Long
-    ): Result<Boolean> = withFileIoWakeLockSuspend("writeBytes:$path") {
-        try {
+    ): Result<Boolean> {
+        return try {
             val file = File(path)
 
             if (!file.exists()) {
@@ -251,7 +251,7 @@ actual object FileUtils {
             }
 
             if (fileSize == 0L) {
-                return@withFileIoWakeLockSuspend Result.success(true)
+                return Result.success(true)
             }
 
             RandomAccessFile(file, "rw").use { raf ->
@@ -270,8 +270,8 @@ actual object FileUtils {
         }
     }
 
-    actual fun createFile(path: String): Result<Boolean> = withFileIoWakeLock("createFile:$path") {
-        try {
+    actual fun createFile(path: String): Result<Boolean> {
+        return try {
             val file = File(path)
 
             if (!file.exists()) {
@@ -290,7 +290,7 @@ actual object FileUtils {
         }
     }
 
-    actual fun appendToFile(path: String, content: String) = withFileIoWakeLock("appendToFile:$path") {
+    actual fun appendToFile(path: String, content: String) {
         fileSystem.appendingSink(path.toOkioPath()).buffer().use { sink ->
             sink.writeUtf8(content)
         }
