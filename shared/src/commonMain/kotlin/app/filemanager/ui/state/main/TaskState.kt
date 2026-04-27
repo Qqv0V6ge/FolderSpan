@@ -730,6 +730,18 @@ class TaskState(
         return runtimeStore.hasPendingEntries(taskKey)
     }
 
+    fun loadRuntimeTransferCheckpoint(taskKey: Long, entryId: String): TaskRuntimeTransferCheckpoint? {
+        return runtimeStore.loadTransferCheckpoint(taskKey, entryId)
+    }
+
+    fun saveRuntimeTransferCheckpoint(checkpoint: TaskRuntimeTransferCheckpoint) {
+        runtimeStore.saveTransferCheckpoint(checkpoint)
+    }
+
+    fun deleteRuntimeTransferCheckpoint(taskKey: Long, entryId: String) {
+        runtimeStore.deleteTransferCheckpoint(taskKey, entryId)
+    }
+
     fun clearRuntime(taskKey: Long) {
         runtimeStore.clearTaskRuntime(taskKey)
     }
@@ -1182,6 +1194,22 @@ class TaskState(
             }
             replaceTask(index, updated)
         }
+    }
+
+    fun clearRetryFailureForRetry(task: Task, entry: TaskRetryEntry): Boolean {
+        failureResultStore.recordResolved(task.key, entry)
+        removeResult(task, entry.resultPath)
+        val index = findIndexByKey(task.key)
+        if (index < 0) return false
+        val target = tasks[index]
+        val remainingFailures = getFailedRetryEntries(target)
+            .filterNot { item -> item.entryKey == entry.entryKey }
+        val updated = target
+            .withFailureSummary(remainingFailures)
+            .withRetryEntries(emptyList())
+            .withoutResult(entry.resultPath)
+            .withoutTransientResult(entry.resultPath)
+        return replaceTask(index, updated)
     }
 
 

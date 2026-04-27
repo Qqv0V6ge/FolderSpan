@@ -20,6 +20,29 @@ The system SHALL persist a structured manifest before executing copy, move, and 
 - **THEN** the system SHALL persist the ordered delete entries
 - **AND** a later `继续任务` action SHALL continue with the remaining delete entries instead of traversing the directory again
 
+### Requirement: Large local and device file copies SHALL persist transfer checkpoints
+The system SHALL persist per-file transfer checkpoints for local/device file copy entries whose size is greater than or equal to `MAX_LENGTH * 30`.
+
+#### Scenario: Continue large file copy from completed chunks
+- **GIVEN** a local or device file copy entry is at least `MAX_LENGTH * 30` bytes
+- **AND** some chunks have already been written successfully
+- **WHEN** the task fails and the user later chooses `继续任务`
+- **THEN** the system SHALL continue copying from the first unfinished chunk
+- **AND** the file SHALL NOT be copied from byte offset `0`
+
+#### Scenario: Small file copy keeps file-level retry behavior
+- **GIVEN** a file copy entry is smaller than `MAX_LENGTH * 30` bytes
+- **WHEN** the task fails and the user later chooses `继续任务`
+- **THEN** the system SHALL retry that file entry from the beginning
+- **AND** it SHALL NOT create a per-file transfer checkpoint
+
+#### Scenario: Invalid transfer checkpoint resets current file
+- **GIVEN** a large file copy has a persisted transfer checkpoint
+- **AND** the target file is missing or incompatible with that checkpoint
+- **WHEN** the user chooses `继续任务`
+- **THEN** the system SHALL discard the invalid transfer checkpoint
+- **AND** the current file entry SHALL restart from byte offset `0`
+
 ### Requirement: Failed or interrupted file operation tasks SHALL expose continue entry points
 The system SHALL expose a `继续任务` action when a task still has persisted manifest/checkpoint state indicating unfinished entries.
 

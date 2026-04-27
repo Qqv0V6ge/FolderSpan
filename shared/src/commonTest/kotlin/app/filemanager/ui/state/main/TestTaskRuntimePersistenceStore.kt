@@ -4,6 +4,7 @@ class TestTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     val taskSnapshots = linkedMapOf<Long, Task>()
     val metas = mutableMapOf<Long, TaskRuntimeMeta>()
     val runStates = mutableMapOf<Long, TaskRuntimeRunState>()
+    val transferCheckpoints = mutableMapOf<Pair<Long, String>, TaskRuntimeTransferCheckpoint>()
     val pendingEntries =
         mutableMapOf<Long, MutableMap<TaskRuntimeStage, MutableMap<TaskRuntimeQueueCategory, LinkedHashMap<String, MutableList<TaskRuntimeQueueEntry>>>>>()
     val corruptedQueueFiles = mutableSetOf<QueueFileKey>()
@@ -130,10 +131,23 @@ class TestTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         }
     }
 
+    override fun loadTransferCheckpoint(taskKey: Long, entryId: String): TaskRuntimeTransferCheckpoint? {
+        return transferCheckpoints[taskKey to entryId]
+    }
+
+    override fun saveTransferCheckpoint(checkpoint: TaskRuntimeTransferCheckpoint) {
+        transferCheckpoints[checkpoint.taskKey to checkpoint.entryId] = checkpoint
+    }
+
+    override fun deleteTransferCheckpoint(taskKey: Long, entryId: String) {
+        transferCheckpoints.remove(taskKey to entryId)
+    }
+
     override fun clearTaskRuntime(taskKey: Long) {
         metas.remove(taskKey)
         runStates.remove(taskKey)
         pendingEntries.remove(taskKey)
+        transferCheckpoints.keys.removeAll { key -> key.first == taskKey }
     }
 
     private fun categoryQueues(

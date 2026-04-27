@@ -97,6 +97,36 @@ class TaskFailureSupportTest {
     }
 
     @Test
+    fun clearRetryFailureForRetryHidesOldErrorWhileEntryIsRunningAgain() {
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        val retryEntry = TaskRetryEntry(
+            entryKey = "COPY|Local||/source.bin|Local||/target.bin",
+            taskType = TaskType.Copy,
+            stage = TaskRetryStage.COPY,
+            srcPath = "/source.bin",
+            srcProtocol = FileProtocol.Local,
+            destPath = "/target.bin",
+            destProtocol = FileProtocol.Local,
+        )
+        taskState.addOrUpdate(task)
+        taskState.recordRetryFailure(task, retryEntry, "401 Unauthorized，已经终止该请求", "复制失败")
+        taskState.putResult(task, retryEntry.resultPath, "401 Unauthorized，已经终止该请求")
+
+        taskState.clearRetryFailureForRetry(task, retryEntry)
+        taskState.putTransientResult(task, retryEntry.resultPath, "传输进度 50% (15/30), 速度 1 MB/s, 剩余 1 秒")
+
+        val latestTask = assertNotNull(taskState.getTask(task.key))
+        assertEquals(0, taskState.getFailureCount(latestTask))
+        assertNull(taskState.getFailureSummary(latestTask))
+        assertTrue(taskState.loadFailureDisplayResults(latestTask).isEmpty())
+        assertEquals("传输进度 50% (15/30), 速度 1 MB/s, 剩余 1 秒", latestTask.transientResultMessage())
+    }
+
+    @Test
     fun formatTaskResultDisplayOmitsPathForEndpointLevelErrors() {
         assertEquals(
             "设备离线",

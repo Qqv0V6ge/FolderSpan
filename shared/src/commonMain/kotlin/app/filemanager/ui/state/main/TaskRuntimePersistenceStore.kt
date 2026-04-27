@@ -14,7 +14,9 @@ private const val TASK_RUNTIME_META_FILE_NAME = "meta.json"
 private const val TASK_RUNTIME_RUN_FILE_NAME = "run.json"
 private const val TASK_RUNTIME_TASK_FILE_NAME = "task.json"
 private const val TASK_RUNTIME_PENDING_DIR_NAME = "pending"
+private const val TASK_RUNTIME_TRANSFER_DIR_NAME = "transfer"
 private const val TASK_RUNTIME_QUEUE_FILE_SUFFIX = ".queue"
+private const val TASK_RUNTIME_TRANSFER_FILE_SUFFIX = ".json"
 private const val TASK_RUNTIME_QUEUE_CHUNK_SIZE = 256
 private const val TASK_RUNTIME_SCHEMA_VERSION = 3
 
@@ -99,6 +101,19 @@ data class TaskRuntimeQueuedEntry(
     val entry: TaskRuntimeQueueEntry,
 )
 
+@Serializable
+data class TaskRuntimeTransferCheckpoint(
+    val schemaVersion: Int = TASK_RUNTIME_SCHEMA_VERSION,
+    val taskKey: Long,
+    val entryId: String,
+    val destPath: String,
+    val fileSize: Long,
+    val chunkSize: Int,
+    val completedChunks: Int = 0,
+    val createdAt: Long,
+    val updatedAt: Long = createdAt,
+)
+
 interface TaskRuntimePersistenceStore {
     fun loadTaskSnapshots(): List<Task>
 
@@ -152,6 +167,12 @@ interface TaskRuntimePersistenceStore {
     ): Int
 
     fun hasPendingEntries(taskKey: Long): Boolean
+
+    fun loadTransferCheckpoint(taskKey: Long, entryId: String): TaskRuntimeTransferCheckpoint?
+
+    fun saveTransferCheckpoint(checkpoint: TaskRuntimeTransferCheckpoint)
+
+    fun deleteTransferCheckpoint(taskKey: Long, entryId: String)
 
     fun clearTaskRuntime(taskKey: Long)
 }
@@ -380,6 +401,28 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         }
     }
 
+    override fun loadTransferCheckpoint(taskKey: Long, entryId: String): TaskRuntimeTransferCheckpoint? {
+        return loadJsonFile<TaskRuntimeTransferCheckpoint>(
+            buildTransferCheckpointPath(taskKey, entryId),
+            "文件恢复检查点",
+            taskKey,
+        )
+            ?.takeIf { checkpoint -> checkpoint.entryId == entryId }
+    }
+
+    override fun saveTransferCheckpoint(checkpoint: TaskRuntimeTransferCheckpoint) {
+        writeTextFile(
+            path = buildTransferCheckpointPath(checkpoint.taskKey, checkpoint.entryId),
+            content = json.encodeToString(TaskRuntimeTransferCheckpoint.serializer(), checkpoint),
+            label = "文件恢复检查点",
+            taskKey = checkpoint.taskKey,
+        )
+    }
+
+    override fun deleteTransferCheckpoint(taskKey: Long, entryId: String) {
+        deleteFileIfExists(buildTransferCheckpointPath(taskKey, entryId), "文件恢复检查点", taskKey)
+    }
+
     override fun clearTaskRuntime(taskKey: Long) {
         val taskDir = buildTaskDirPath(taskKey)
         queueLineCache.keys.removeAll { key -> key.taskKey == taskKey }
@@ -556,6 +599,12 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             stage.toDirectoryName()
     }
 
+    private fun buildTransferCheckpointDirPath(taskKey: Long): String {
+        return buildTaskDirPath(taskKey) +
+            PathUtils.getPathSeparator() +
+            TASK_RUNTIME_TRANSFER_DIR_NAME
+    }
+
     private fun buildPendingCategoryDirPath(
         taskKey: Long,
         stage: TaskRuntimeStage,
@@ -573,6 +622,12 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         fileName: String,
     ): String {
         return buildPendingCategoryDirPath(taskKey, stage, category) + PathUtils.getPathSeparator() + fileName
+    }
+
+    private fun buildTransferCheckpointPath(taskKey: Long, entryId: String): String {
+        return buildTransferCheckpointDirPath(taskKey) +
+            PathUtils.getPathSeparator() +
+            buildTransferCheckpointFileName(entryId)
     }
 
     private fun buildCacheChildPath(name: String): String {
@@ -598,6 +653,18 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
 
     private fun buildQueueFileName(index: Int): String {
         return index.toString().padStart(6, '0') + TASK_RUNTIME_QUEUE_FILE_SUFFIX
+    }
+
+    private fun buildTransferCheckpointFileName(entryId: String): String {
+        val suffix = entryId
+            .takeLast(64)
+            .map { char -> if (char.isLetterOrDigit() || char == '-' || char == '_') char else '_' }
+            .joinToString("")
+            .ifBlank { "entry" }
+        val hash = entryId.fold(1125899906842597L) { acc, char -> acc * 31L + char.code.toLong() }
+            .toString()
+            .replace("-", "n")
+        return "$suffix-$hash$TASK_RUNTIME_TRANSFER_FILE_SUFFIX"
     }
 
     private fun TaskRuntimeStage.toDirectoryName(): String {

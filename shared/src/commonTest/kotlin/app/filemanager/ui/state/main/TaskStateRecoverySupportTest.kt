@@ -137,11 +137,23 @@ class TaskStateRecoverySupportTest {
                 currentQueueFile = "000001.queue",
             )
         )
+        runtimeStore.saveTransferCheckpoint(
+            TaskRuntimeTransferCheckpoint(
+                taskKey = task.key,
+                entryId = "delete-1",
+                destPath = "/tmp/remove.txt",
+                fileSize = 1024L,
+                chunkSize = 128,
+                completedChunks = 1,
+                createdAt = 1L,
+            )
+        )
 
         taskState.requestCancel(task)
 
         assertNull(runtimeStore.loadMeta(task.key))
         assertNull(runtimeStore.loadRunState(task.key))
+        assertNull(runtimeStore.loadTransferCheckpoint(task.key, "delete-1"))
         assertFalse(runtimeStore.hasPendingEntries(task.key))
     }
 

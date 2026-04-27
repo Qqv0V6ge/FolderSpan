@@ -103,6 +103,8 @@ private data class PendingRuntimeQueue(
     val category: TaskRuntimeQueueCategory,
 )
 
+private val recoverableTransferProtocols = setOf(FileProtocol.Local, FileProtocol.Device)
+
 private const val TASK_RUNTIME_STATE_FLUSH_INTERVAL = 32
 
 private data class TaskRuntimeQueueEntriesByCategory(
@@ -1205,6 +1207,7 @@ class FileState : KoinComponent {
                 }
 
                 taskState.ackRuntimeQueueEntry(task.key, currentStage, currentCategory, queuedEntry.fileName)
+                taskState.deleteRuntimeTransferCheckpoint(task.key, entry.entryId)
                 val remainingEntries = (runtimeMeta.remainingEntries - 1).coerceAtLeast(0)
                 val ackAt = Clock.System.now().toEpochMilliseconds()
                 processedEntries++
@@ -1642,7 +1645,14 @@ class FileState : KoinComponent {
             }
             return Result.failure(failure)
         }
-        val result = runCopyAcrossEndpoints(task, src, dest, sourceDesk, targetDesk)
+        taskState.clearRetryFailureForRetry(task, trackedEntry)
+        val recoverableResult = copyRecoverableLargeFileQueueEntry(
+            task = task,
+            entry = entry,
+            sourceDesk = sourceDesk,
+            targetDesk = targetDesk,
+        )
+        val result = recoverableResult ?: runCopyAcrossEndpoints(task, src, dest, sourceDesk, targetDesk)
         if (result.isSuccess && result.getOrDefault(false)) {
             resolveSuccessfulMainQueueEntry(task, trackedEntry)
         } else if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
@@ -1654,6 +1664,128 @@ class FileState : KoinComponent {
             )
         }
         return result
+    }
+
+    private suspend fun copyRecoverableLargeFileQueueEntry(
+        task: Task,
+        entry: TaskRuntimeQueueEntry,
+        sourceDesk: DiskBase,
+        targetDesk: DiskBase,
+    ): Result<Boolean>? {
+        if (!entry.shouldUseTransferRecovery()) {
+            taskState.deleteRuntimeTransferCheckpoint(task.key, entry.entryId)
+            return null
+        }
+
+        val sourceClient = when (entry.srcProtocol) {
+            FileProtocol.Local -> null
+            FileProtocol.Device -> resolveDeviceFileClient(sourceDesk, entry.srcProtocolId)
+                ?: return Result.failure(DeviceEndpointUnavailableException("源设备已断开连接"))
+
+            FileProtocol.Share,
+            FileProtocol.Network -> return null
+        }
+        val targetClient = when (entry.destProtocol) {
+            FileProtocol.Local -> null
+            FileProtocol.Device -> resolveDeviceFileClient(targetDesk, entry.destProtocolId)
+                ?: return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+
+            FileProtocol.Share,
+            FileProtocol.Network -> return null
+        }
+
+        val chunkSize = resolveTransferRecoveryChunkSize(sourceDesk, targetDesk)
+        val totalChunks = calculateDeviceTransportChunkCount(entry.size, chunkSize)
+        val useChunkOverallProgress = shouldUseChunkOverallProgress(task, entry)
+        val startMs = Clock.System.now().toEpochMilliseconds()
+        var lastProgressAt = 0L
+        taskState.putValue(task, "path", entry.destPath)
+        if (useChunkOverallProgress) {
+            taskState.putOverallProgress(task, 0, totalChunks)
+        } else {
+            taskState.putValue(task, "progressMax", totalChunks.toString())
+        }
+
+        suspend fun readChunk(startOffset: Long, endOffset: Long): Result<ByteArray> {
+            return when (entry.srcProtocol) {
+                FileProtocol.Local -> FileUtils.readFileRange(entry.srcPath, startOffset, endOffset)
+                FileProtocol.Device -> sourceClient?.readBytes(entry.srcPath, startOffset, endOffset)
+                    ?: Result.failure(DeviceEndpointUnavailableException("源设备已断开连接"))
+
+                FileProtocol.Share,
+                FileProtocol.Network -> Result.failure(Exception("不支持文件恢复"))
+            }
+        }
+
+        suspend fun writeChunk(
+            chunkIndex: Int,
+            startOffset: Long,
+            bytes: ByteArray,
+        ): Result<Boolean> {
+            return when (entry.destProtocol) {
+                FileProtocol.Local -> FileUtils.writeBytes(
+                    path = entry.destPath,
+                    fileSize = entry.size,
+                    data = bytes,
+                    offset = startOffset,
+                )
+
+                FileProtocol.Device -> targetClient?.writeBytes(
+                    fileSize = entry.size,
+                    blockIndex = chunkIndex.toLong(),
+                    blockLength = bytes.size.toLong(),
+                    path = entry.destPath,
+                    byteArray = bytes,
+                    startOffset = startOffset,
+                ) ?: Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+
+                FileProtocol.Share,
+                FileProtocol.Network -> Result.failure(Exception("不支持文件恢复"))
+            }
+        }
+
+        return copyFileWithTransferCheckpoint(
+            taskKey = task.key,
+            entryId = entry.entryId,
+            destPath = entry.destPath,
+            fileSize = entry.size,
+            chunkSize = chunkSize,
+            loadCheckpoint = { taskState.loadRuntimeTransferCheckpoint(task.key, entry.entryId) },
+            saveCheckpoint = { checkpoint -> taskState.saveRuntimeTransferCheckpoint(checkpoint) },
+            deleteCheckpoint = { taskState.deleteRuntimeTransferCheckpoint(task.key, entry.entryId) },
+            targetSize = {
+                loadTransferTargetSize(
+                    protocol = entry.destProtocol,
+                    path = entry.destPath,
+                    targetClient = targetClient,
+                )
+            },
+            readChunk = ::readChunk,
+            writeChunk = ::writeChunk,
+            ensureRunning = { ensureQueuedTaskRunning(task) },
+            onProgress = { progress ->
+                val now = Clock.System.now().toEpochMilliseconds()
+                if (useChunkOverallProgress) {
+                    taskState.putOverallProgress(task, progress.completedChunks, progress.totalChunks)
+                } else {
+                    taskState.putValue(task, "progressCur", progress.completedChunks.toString())
+                }
+                if (now - lastProgressAt >= 1000L || progress.completedChunks == progress.totalChunks) {
+                    val elapsed = maxOf(1L, now - startMs)
+                    val speedBps = (progress.transferredBytes * 1000.0) / elapsed
+                    val remainingBytes = (entry.size - progress.transferredBytes).coerceAtLeast(0L)
+                    val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                    taskState.putTransientResult(
+                        task,
+                        entry.destPath,
+                        "传输进度 ${progress.transferredBytes.formatPercent(entry.size)} " +
+                            "(${progress.completedChunks}/${progress.totalChunks}), " +
+                            "速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                    )
+                    lastProgressAt = now
+                }
+            },
+        )
     }
 
     private suspend fun executeDeleteQueueEntry(
@@ -1977,6 +2109,71 @@ class FileState : KoinComponent {
             FileProtocol.Share -> ShareSessionUnavailableException("${label}共享会话已失效")
             FileProtocol.Network -> TaskEndpointUnavailableException("${label}网络已断开连接")
             FileProtocol.Local -> Exception("${label}路径不可用")
+        }
+    }
+
+    private fun shouldUseChunkOverallProgress(
+        task: Task,
+        entry: TaskRuntimeQueueEntry,
+    ): Boolean {
+        val meta = taskState.loadRuntimeMeta(task.key) ?: return false
+        return shouldUseChunkOverallProgressForSingleFileTask(
+            taskType = task.taskType,
+            totalEntries = meta.totalEntries,
+            stage = entry.stage,
+        )
+    }
+
+    private fun TaskRuntimeQueueEntry.shouldUseTransferRecovery(): Boolean {
+        if (kind != TaskRuntimeEntryKind.FILE_COPY || isDirectory) return false
+        if (!shouldUseTaskFileRecovery(size)) return false
+        if (destPath.isBlank() || srcPath.isBlank()) return false
+        return srcProtocol in recoverableTransferProtocols &&
+            destProtocol in recoverableTransferProtocols
+    }
+
+    private fun resolveTransferRecoveryChunkSize(
+        sourceDesk: DiskBase,
+        targetDesk: DiskBase,
+    ): Int {
+        val usesWebRtc = listOf(sourceDesk, targetDesk)
+            .filterIsInstance<Device>()
+            .any { device -> device.usesWebRtcFileTransport() }
+        return if (usesWebRtc) {
+            resolveWebRtcRpcCopyChunkSize()
+        } else {
+            MAX_LENGTH
+        }
+    }
+
+    private fun resolveDeviceFileClient(
+        preferredDesk: DiskBase,
+        deviceId: String,
+    ): DeviceFileClient? {
+        val device = resolveDevice(preferredDesk, deviceId) ?: return null
+        return device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient
+    }
+
+    private suspend fun loadTransferTargetSize(
+        protocol: FileProtocol,
+        path: String,
+        targetClient: DeviceFileClient?,
+    ): Long? {
+        if (path.isBlank()) return null
+        return when (protocol) {
+            FileProtocol.Local -> FileUtils.getFile(path)
+                .getOrNull()
+                ?.takeIf { file -> !file.isDirectory }
+                ?.size
+
+            FileProtocol.Device -> targetClient
+                ?.getFileByPath(path)
+                ?.getOrNull()
+                ?.takeIf { file -> !file.isDirectory }
+                ?.size
+
+            FileProtocol.Share,
+            FileProtocol.Network -> null
         }
     }
 
