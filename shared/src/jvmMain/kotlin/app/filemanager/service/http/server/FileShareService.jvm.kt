@@ -5,9 +5,8 @@ import app.filemanager.routes.*
 import app.filemanager.service.http.plugins.installCORS
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsUtils
-import io.ktor.server.application.*
+import io.ktor.server.cio.*
 import io.ktor.server.engine.*
-import io.ktor.server.netty.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.ExperimentalSerializationApi
 import java.util.concurrent.atomic.AtomicBoolean
@@ -36,8 +35,8 @@ actual suspend fun startFileShareService() {
         val port = SettingsUtils.fileShare.getPort()
 
         try {
-            LogKit.i("启动文件共享服务 (Netty) 端口 $port")
-            embeddedServer(Netty, port) {
+            LogKit.i("启动文件共享服务 (CIO) 端口 $port")
+            embeddedServer(CIO, port) {
                 installCORS()
 
                 LogKit.d("注册路由: device, bookmark, path, file, share")

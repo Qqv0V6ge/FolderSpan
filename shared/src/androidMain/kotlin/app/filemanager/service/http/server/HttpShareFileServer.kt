@@ -1,27 +1,20 @@
 package app.filemanager.service.http.server
 
 import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import app.filemanager.androidContext
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.LogKit
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.cio.*
 import io.ktor.server.engine.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.io.InputStream
-import androidx.core.net.toUri
-import io.ktor.server.netty.Netty
 
 /**
  * HttpShareFileServer的Android平台实现类
@@ -73,7 +66,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         try {
             LogKit.i("启动 HttpShareFileServer，端口: $port")
             val engine = embeddedServer(
-                Netty, // 使用CIO引擎，适合Android平台
+                CIO, // 使用CIO引擎，适合Android平台
                 applicationEnvironment {
                     log = LoggerFactory.getLogger("ktor.application")
                 },
