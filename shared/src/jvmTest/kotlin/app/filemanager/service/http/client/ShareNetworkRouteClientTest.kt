@@ -1,13 +1,10 @@
 package app.filemanager.service.http.client
 
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
-import io.ktor.client.request.HttpRequestData
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.headersOf
-import io.ktor.utils.io.ByteReadChannel
+import io.ktor.client.*
+import io.ktor.client.engine.mock.*
+import io.ktor.client.request.*
+import io.ktor.http.*
+import io.ktor.utils.io.*
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -79,7 +76,7 @@ class ShareNetworkRouteClientTest {
 
     @Test
     fun calculateCompletedBlocksUsesTransferredBytesInsteadOfReadCount() {
-        val totalBytes = 1024L * 1024L * 1024L
+        val totalBytes = HttpRouteClientManager.MAX_LENGTH.toLong() * 1024L
         val totalBlocks = 1024L
 
         assertEquals(
@@ -88,13 +85,18 @@ class ShareNetworkRouteClientTest {
         )
         assertEquals(
             2L,
-            calculateCompletedBlocks((2L * 1024L * 1024L) - 1L, totalBytes, HttpRouteClientManager.MAX_LENGTH, totalBlocks)
+            calculateCompletedBlocks(
+                (2L * HttpRouteClientManager.MAX_LENGTH.toLong()) - 1L,
+                totalBytes,
+                HttpRouteClientManager.MAX_LENGTH,
+                totalBlocks
+            )
         )
     }
 
     @Test
     fun calculateCompletedBlocksClampsToTotalBlocks() {
-        val totalBytes = 3L * 1024L * 1024L
+        val totalBytes = 3L * HttpRouteClientManager.MAX_LENGTH.toLong()
         val totalBlocks = 3L
 
         assertEquals(

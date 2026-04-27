@@ -315,7 +315,7 @@ data class Device(
             } else {
                 DeviceTransportPipelineConfig(
                     chunkSize = resolveTransportChunkSize(sourceDevice, targetDevice),
-                    pipelineDepth = 1,
+                    pipelineDepth = HttpRouteClientManager.DEVICE_TRANSPORT_PIPELINE_DEPTH,
                 )
             }
         }

@@ -3,7 +3,6 @@ package app.filemanager.routes
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.exception.AuthorityException
-import app.filemanager.extensions.parentPath
 import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileCopyService
@@ -11,11 +10,9 @@ import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.CryptoProtoBuf
-import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
-import app.filemanager.utils.PathUtils
 import io.ktor.http.*
-import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*
@@ -143,7 +140,7 @@ fun Route.fileRoutes(): KoinComponent {
                         val request = call.receiveProtobuf<WriteBytesRequest>()
                         val token = call.getAuthToken().orEmpty()
                         LogKit.d(
-                            "写入块请求: path=${request.path}, idx=${request.blockIndex}, len=${request.blockLength}"
+                            "写入块请求: path=${request.path}, idx=${request.blockIndex}, len=${request.blockLength}, max=$MAX_LENGTH"
                         )
                         call.respondBooleanResult(
                             result = fileService.writeBytes(token, request),
@@ -161,7 +158,10 @@ fun Route.fileRoutes(): KoinComponent {
                 post("/read-bytes") {
                     try {
                         val request = call.receiveProtobuf<ReadBytesRequest>()
-                        LogKit.d("读取范围请求: path=${request.path}, start=${request.startOffset}, end=${request.endOffset}")
+                        LogKit.d(
+                            "读取范围请求: path=${request.path}, start=${request.startOffset}, end=${request.endOffset}, " +
+                                "len=${request.endOffset - request.startOffset}, max=$MAX_LENGTH"
+                        )
                         val token = call.getAuthToken().orEmpty()
                         val result = fileService.readBytes(token, request)
                         if (result.isSuccess) {

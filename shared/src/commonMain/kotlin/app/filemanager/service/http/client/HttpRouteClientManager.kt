@@ -263,9 +263,19 @@ class HttpRouteClientManager : KoinComponent {
         /**
          * 表示最大分片长度的常量，用于定义在数据传输过程中每个分片的最大长度。
          * 此值用于确保分片在网络传输时的稳定性和效率，避免超出可接受的大小限制。
-         * 常量默认为 1024 * 1024 !MB。
+         * 常量默认为 4 * 1024 * 1024，即 4MB。
          */
         // 增大分片长度以降低请求开销、提升吞吐（按需再调大/调小）
-        const val MAX_LENGTH = 1024 * 1024 // 1MB 最大分片长度
+        const val MAX_LENGTH = 4 * 1024 * 1024 // 4MB 最大分片长度
+
+        /**
+         * HTTP 分片传输的最大并发块数量。
+         */
+        const val MAX_CONCURRENT_FILE_CHUNKS = 32
+
+        /**
+         * 设备间普通 HTTP 分片管线深度。读写两端都会按该深度启动 worker。
+         */
+        const val DEVICE_TRANSPORT_PIPELINE_DEPTH = 16
     }
 }

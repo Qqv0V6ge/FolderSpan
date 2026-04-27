@@ -4,6 +4,7 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileClient
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
 import io.ktor.client.*
@@ -15,8 +16,8 @@ import io.ktor.http.*
 import io.ktor.utils.io.*
 import kotlinx.io.EOFException
 
-private const val DEVICE_COPY_STREAM_TIMEOUT_MS = 10_000L
-private const val DEVICE_COPY_BLOCK_TIMEOUT_MS = 8_000L
+private const val DEVICE_COPY_STREAM_TIMEOUT_MS = 30_000L
+private const val DEVICE_COPY_BLOCK_TIMEOUT_MS = 20_000L
 
 class FileRouteClient(
     private val httpClient: HttpClient,
@@ -331,8 +332,8 @@ class FileRouteClient(
             val bytes = response.body<ByteArray>()
             val data: ByteArray = CryptoProtoBuf.decode(bytes)
             val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
-            if (expectedSize > HttpRouteClientManager.MAX_LENGTH.toLong()) {
-                throw Exception("读取范围超过单块限制: ${HttpRouteClientManager.MAX_LENGTH}")
+            if (expectedSize > MAX_LENGTH.toLong()) {
+                throw Exception("读取范围超过单块限制: $MAX_LENGTH")
             }
             if (data.size != expectedSize.toInt()) {
                 throw Exception(

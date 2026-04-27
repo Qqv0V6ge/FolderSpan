@@ -5,11 +5,15 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.extensions.*
 import app.filemanager.service.data.*
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_CONCURRENT_FILE_CHUNKS
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
 import app.filemanager.ui.state.main.*
-import app.filemanager.utils.*
+import app.filemanager.utils.CryptoProtoBuf
+import app.filemanager.utils.FileUtils
+import app.filemanager.utils.LogKit
+import app.filemanager.utils.PathUtils
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
@@ -766,6 +770,7 @@ class PathRouteClient(
         block: suspend (index: Int) -> Boolean
     ): Boolean = coroutineScope {
         val jobs = mutableListOf<Job>()
+        val resultMutex = Mutex()
         var allOk = true
         var index = 0
 
@@ -773,7 +778,7 @@ class PathRouteClient(
             ensureActive()
             // 等待当前批次完成，保持最多 parallelism 个任务
             while (jobs.size >= parallelism) {
-                jobs.removeAll { item ->  item.isCompleted }
+                jobs.removeAll { item -> item.isCompleted }
                 if (jobs.size >= parallelism) {
                     ensureActive()
                     delay(10)
@@ -785,7 +790,9 @@ class PathRouteClient(
                 ensureActive()
                 val ok = block(currentIndex)
                 if (!ok) {
-                    allOk = false
+                    resultMutex.withLock {
+                        allOk = false
+                    }
                 }
             }
             jobs.add(job)
@@ -795,7 +802,7 @@ class PathRouteClient(
         // 等待所有剩余任务完成
         jobs.joinAll()
         ensureActive()
-        allOk
+        resultMutex.withLock { allOk }
     }
 
     /**
@@ -811,7 +818,7 @@ class PathRouteClient(
      * 计算传输配置
      */
     private fun calculateTransferConfig(fileSize: Long, chunkCount: Int): TransferConfig {
-        val parallelism = minOf(16, chunkCount)
+        val parallelism = minOf(MAX_CONCURRENT_FILE_CHUNKS, chunkCount)
         return TransferConfig(fileSize, chunkCount, parallelism)
     }
 

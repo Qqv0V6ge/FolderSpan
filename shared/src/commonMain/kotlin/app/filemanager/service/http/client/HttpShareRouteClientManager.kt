@@ -1081,7 +1081,9 @@ class HttpShareRouteClientManager : KoinComponent {
                 return Result.success(true)
             }
 
-            val semaphore = Semaphore(min(16, chunkCount))
+            val semaphore = Semaphore(
+                min(HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS, chunkCount)
+            )
             val progressMutex = Mutex()
             val totalBlocks = chunkCount.toLong()
             val totalBytes = fileSimpleInfo.size
