@@ -2,8 +2,8 @@ package app.filemanager.ui.state.main
 
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
-import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.device.DeviceCategory
@@ -16,29 +16,20 @@ import app.filemanager.extensions.isSame24Subnet
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
 import app.filemanager.notification.*
-import app.filemanager.service.data.ConnectType
+import app.filemanager.service.bookmark.DeviceBookmarkService
+import app.filemanager.service.data.*
 import app.filemanager.service.data.ConnectType.Fail
-import app.filemanager.service.data.DeviceThemeResponse
-import app.filemanager.service.data.DeviceTransportType
-import app.filemanager.service.data.ShareRequestPollRequest
-import app.filemanager.service.data.ShareRequestPollResponse
-import app.filemanager.service.data.SocketDevice
+import app.filemanager.service.file.DeviceFileCopyService
+import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
+import app.filemanager.service.http.client.HttpRouteDisconnectReason
 import app.filemanager.service.http.client.HttpShareRouteClientManager
-import app.filemanager.service.bookmark.DeviceBookmarkService
-import app.filemanager.service.file.DeviceFileService
-import app.filemanager.service.file.DeviceFileCopyService
-import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
-import app.filemanager.service.webrtc.MultiPeerWebRtcController
-import app.filemanager.service.webrtc.WebRtcConnectRequestEvent
-import app.filemanager.service.webrtc.SignalingDevice
-import app.filemanager.service.webrtc.WebRtcConnectionStatus
-import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
-import app.filemanager.service.webrtc.WebRtcConfig
+import app.filemanager.service.path.DevicePathService
+import app.filemanager.service.webrtc.*
 import app.filemanager.service.webrtc.client.WebRtcDeviceBookmarkClient
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.service.webrtc.client.WebRtcDevicePathClient
@@ -255,7 +246,9 @@ class DeviceState : KoinComponent {
 
     suspend fun scanner(address: List<String>, port: Int) {
         val path = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}scanner_server_cache"
-        val readFile = FileUtils.readFile(path)
+        val readFile = withContext(Dispatchers.Default) {
+            FileUtils.readFile(path)
+        }
         // 扫描结果收集到本地集合，避免跨线程修改共享可变集合
         val scannedIps = mutableListOf<String>()
         val (localDeviceId, localIpSet) = withContext(Dispatchers.Default) {
@@ -551,46 +544,91 @@ class DeviceState : KoinComponent {
     }
 
     private suspend fun connectHttpDevice(connectDevice: SocketDevice) {
-        val httpRouteClientManager = HttpRouteClientManager()
-        val fileState = inject<FileState>()
-        httpRouteClientManager.onCancelConnect {
-            // 401 或连接被取消时，移除该设备的连接状态
-            devices.removeAll { item -> item.id == connectDevice.id }
+        val fileState = inject<FileState>().value
+        val connection = mainScope.async(Dispatchers.Default) {
+            val httpRouteClientManager = HttpRouteClientManager()
+            httpRouteClientManager.onCancelConnect { reason ->
+                val connectType = when (reason) {
+                    HttpRouteDisconnectReason.Unauthorized -> Fail
+                    HttpRouteDisconnectReason.Explicit -> ConnectType.UnConnect
+                }
+                clearHttpDeviceConnection(
+                    deviceId = connectDevice.id,
+                    fileState = fileState,
+                    connectType = connectType,
+                )
+            }
+
+            try {
+                httpRouteClientManager.connect(connectDevice)
+                startHttpHeartbeat(connectDevice.id, httpRouteClientManager, fileState)
+            } catch (error: Throwable) {
+                if (error !is CancellationException) {
+                    clearHttpDeviceConnection(
+                        deviceId = connectDevice.id,
+                        fileState = fileState,
+                        connectType = Fail,
+                    )
+                }
+                throw error
+            }
+        }
+        connection.await()
+    }
+
+    private suspend fun clearHttpDeviceConnection(
+        deviceId: String,
+        fileState: FileState,
+        connectType: ConnectType,
+        cancelHeartbeat: Boolean = true,
+    ) {
+        withContext(Dispatchers.Main) {
+            // 401、显式断开或心跳失败时，移除该设备的连接状态
+            devices.removeAll { item -> item.id == deviceId }
             val updatedDevices = socketDevices.map { item ->
-                if (item.id == connectDevice.id) item.withCopy(connectType = Fail, httpClient = null) else item
+                if (item.id == deviceId) {
+                    item.withCopy(connectType = connectType, httpClient = null)
+                } else {
+                    item
+                }
             }
             socketDevices.clear()
             socketDevices.addAll(updatedDevices)
-            fileState.value.updateDesk(FileProtocol.Local, Local())
+            fileState.updateDesk(FileProtocol.Local, Local())
             // 取消并移除对应心跳任务
-            heartbeatJobs.remove(connectDevice.id)?.cancel()
+            if (cancelHeartbeat) {
+                heartbeatJobs.remove(deviceId)?.cancel()
+            }
         }
-        // 使用独立的 SupervisorJob，避免因 UI 组合作用域取消而中断连接建立
-        withContext(Dispatchers.Default + SupervisorJob()) {
-            httpRouteClientManager.connect(connectDevice)
-        }
-        // 在长生命周期作用域中启动心跳任务，避免受 UI 组合作用域取消影响
-        heartbeatJobs[connectDevice.id]?.cancel()
-        heartbeatJobs[connectDevice.id] = mainScope.launch {
-            try {
-                withContext(Dispatchers.Default) {
-                    httpRouteClientManager.deviceRouteClient.heartbeat()
+    }
+
+    private suspend fun startHttpHeartbeat(
+        deviceId: String,
+        httpRouteClientManager: HttpRouteClientManager,
+        fileState: FileState,
+    ) {
+        withContext(Dispatchers.Main) {
+            // 在长生命周期作用域中启动心跳任务，避免受 UI 组合作用域取消影响
+            heartbeatJobs[deviceId]?.cancel()
+            heartbeatJobs[deviceId] = mainScope.launch {
+                try {
+                    withContext(Dispatchers.Default) {
+                        httpRouteClientManager.deviceRouteClient.heartbeat()
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    clearHttpDeviceConnection(
+                        deviceId = deviceId,
+                        fileState = fileState,
+                        connectType = Fail,
+                        cancelHeartbeat = false,
+                    )
+                    // 心跳异常结束，无需额外处理（onCancelConnect/服务端清理会同步状态）
+                } finally {
+                    // 结束即移除记录
+                    heartbeatJobs.remove(deviceId)
                 }
-            } catch (_: Exception) {
-                // 401 或连接被取消时，移除该设备的连接状态
-                devices.removeAll { item -> item.id == connectDevice.id }
-                val updatedDevices = socketDevices.map { item ->
-                    if (item.id == connectDevice.id) item.withCopy(connectType = Fail, httpClient = null) else item
-                }
-                socketDevices.clear()
-                socketDevices.addAll(updatedDevices)
-                fileState.value.updateDesk(FileProtocol.Local, Local())
-                // 取消并移除对应心跳任务
-                heartbeatJobs.remove(connectDevice.id)?.cancel()
-                // 心跳异常结束，无需额外处理（onCancelConnect/服务端清理会同步状态）
-            } finally {
-                // 结束即移除记录
-                heartbeatJobs.remove(connectDevice.id)
             }
         }
     }

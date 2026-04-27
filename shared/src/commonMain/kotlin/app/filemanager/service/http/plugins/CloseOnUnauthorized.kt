@@ -1,7 +1,7 @@
 package app.filemanager.service.http.plugins
 
-import io.ktor.client.plugins.api.*
 import app.filemanager.utils.LogKit
+import io.ktor.client.plugins.api.*
 import io.ktor.http.*
 import kotlinx.coroutines.CancellationException
 
@@ -14,7 +14,7 @@ import kotlinx.coroutines.CancellationException
  *   2) 抛出 CancellationException 终止本次请求处理。
  */
 class CloseOnUnauthorizedConfig {
-    var onUnauthorized: (() -> Unit)? = null
+    var onUnauthorized: (suspend () -> Unit)? = null
 }
 
 val CloseOnUnauthorized = createClientPlugin(

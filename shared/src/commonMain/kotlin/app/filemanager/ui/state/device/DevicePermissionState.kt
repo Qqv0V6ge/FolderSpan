@@ -6,8 +6,10 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class DevicePermissionState(private val database: FileManagerDatabase) {
     val permissions = mutableStateListOf<DevicePermission>()
@@ -15,35 +17,55 @@ class DevicePermissionState(private val database: FileManagerDatabase) {
 
     init {
         scope.launch {
-            permissions.addAll(database.devicePermissionQueries.select().executeAsListAwait())
+            val loadedPermissions = withContext(Dispatchers.Default) {
+                database.devicePermissionQueries.select().executeAsListAwait()
+            }
+            permissions.addAll(loadedPermissions)
         }
     }
 
     suspend fun delete(permission: DevicePermission, index: Int) {
-        database.devicePermissionQueries.deleteById(permission.id).awaitDatabaseReady()
-        permissions.removeAt(index)
+        withContext(Dispatchers.Default) {
+            database.devicePermissionQueries.deleteById(permission.id).awaitDatabaseReady()
+        }
+        withContext(Dispatchers.Main) {
+            if (index in permissions.indices) {
+                permissions.removeAt(index)
+            }
+        }
     }
 
     suspend fun update(permission: DevicePermission, index: Int) {
-        database.devicePermissionQueries.updateById(
-            path = permission.path,
-            useAll = permission.useAll,
-            read = permission.read,
-            write = permission.write,
-            remove = permission.remove,
-            rename = permission.rename,
-            sortOrder = permission.sortOrder,
-            comment = permission.comment,
-            id = permission.id
-        ).awaitDatabaseReady()
-        permissions[index] = permission
+        withContext(Dispatchers.Default) {
+            database.devicePermissionQueries.updateById(
+                path = permission.path,
+                useAll = permission.useAll,
+                read = permission.read,
+                write = permission.write,
+                remove = permission.remove,
+                rename = permission.rename,
+                sortOrder = permission.sortOrder,
+                comment = permission.comment,
+                id = permission.id
+            ).awaitDatabaseReady()
+        }
+        withContext(Dispatchers.Main) {
+            if (index in permissions.indices) {
+                permissions[index] = permission
+            }
+        }
     }
 
     suspend fun create(path: String, comment: String?) {
-        database.devicePermissionQueries.insert(path, comment).awaitDatabaseReady()
-        database.devicePermissionQueries.lastInsertRowId().executeAsOneOrNullAwait()?.let { id ->
-            database.devicePermissionQueries.selectById(id).executeAsOneOrNullAwait()?.let { permission ->
-                permissions.add(permission)
+        val createdPermission = withContext(Dispatchers.Default) {
+            database.devicePermissionQueries.insert(path, comment).awaitDatabaseReady()
+            database.devicePermissionQueries.lastInsertRowId().executeAsOneOrNullAwait()?.let { id ->
+                database.devicePermissionQueries.selectById(id).executeAsOneOrNullAwait()
+            }
+        }
+        if (createdPermission != null) {
+            withContext(Dispatchers.Main) {
+                permissions.add(createdPermission)
             }
         }
     }

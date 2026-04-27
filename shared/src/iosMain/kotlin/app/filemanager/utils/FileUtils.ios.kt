@@ -5,39 +5,19 @@ package app.filemanager.utils
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.exception.AuthorityException
+import kotlinx.cinterop.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.cinterop.BooleanVar
-import kotlinx.cinterop.BetaInteropApi
-import kotlinx.cinterop.ObjCObjectVar
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.usePinned
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.value
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import okio.BufferedSource
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.buffer
 import okio.use
-import platform.Foundation.NSError
-import platform.Foundation.NSFileManager
-import platform.Foundation.NSFileSystemFreeSize
-import platform.Foundation.NSFileSystemSize
-import platform.Foundation.NSNumber
-import platform.posix.O_APPEND
-import platform.posix.O_RDONLY
-import platform.posix.O_WRONLY
-import platform.posix.close
-import platform.posix.open
-import platform.posix.pread
-import platform.posix.pwrite
-import platform.posix.read
-import platform.posix.stat
-import platform.posix.timespec
-import platform.posix.write
+import platform.Foundation.*
+import platform.posix.*
 
 actual object FileUtils {
     private val fileManager = NSFileManager.defaultManager
@@ -243,10 +223,10 @@ actual object FileUtils {
                 }
             }
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     actual suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> =
-        run {
+        withContext(Dispatchers.Default) {
             val normalizedPath = path.trim()
             IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
                 runCatching {

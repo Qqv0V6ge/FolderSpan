@@ -4,8 +4,11 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.exception.AuthorityException
 import app.filemanager.extensions.toFileSimpleInfo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import okio.BufferedSource
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -235,15 +238,15 @@ actual object FileUtils {
                 currentIndex++
             }
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
     actual suspend fun writeBytes(
         path: String,
         fileSize: Long,
         data: ByteArray,
         offset: Long
-    ): Result<Boolean> {
-        return try {
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
             val file = File(path)
 
             if (!file.exists()) {
@@ -251,18 +254,18 @@ actual object FileUtils {
             }
 
             if (fileSize == 0L) {
-                return Result.success(true)
-            }
-
-            RandomAccessFile(file, "rw").use { raf ->
-                if (raf.length() > fileSize) {
-                    raf.setLength(fileSize)
+                Result.success(true)
+            } else {
+                RandomAccessFile(file, "rw").use { raf ->
+                    if (raf.length() > fileSize) {
+                        raf.setLength(fileSize)
+                    }
+                    raf.seek(offset)
+                    raf.write(data)
                 }
-                raf.seek(offset)
-                raf.write(data)
-            }
 
-            Result.success(true)
+                Result.success(true)
+            }
         } catch (e: SecurityException) {
             Result.failure(AuthorityException("没有权限写入文件"))
         } catch (e: Exception) {

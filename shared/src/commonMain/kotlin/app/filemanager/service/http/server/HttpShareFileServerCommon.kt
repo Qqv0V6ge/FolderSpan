@@ -8,11 +8,7 @@ import app.filemanager.extensions.getClientDeviceInfo
 import app.filemanager.extensions.parsePath
 import app.filemanager.service.http.plugins.installCORS
 import app.filemanager.service.http.plugins.installHttpSecurityHeaders
-import app.filemanager.service.http.server.templates.HtmlTemplates
-import app.filemanager.service.http.server.templates.PageAssets
-import app.filemanager.service.http.server.templates.SvgIcon
-import app.filemanager.service.http.server.templates.ThemeConfigScriptBuilder
-import app.filemanager.service.http.server.templates.svgIconDefinition
+import app.filemanager.service.http.server.templates.*
 import app.filemanager.service.http.server.templates.route.BreadcrumbItem
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.main.MainState
@@ -28,12 +24,14 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.util.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * HttpShareFileServer的通用功能抽象类，包含Android和JVM平台共享的代码
@@ -294,7 +292,9 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     val pathSegments = urlPath.parsePath()
                     val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
                     val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments)
-                    val fileSimpleInfoResult = FileUtils.getFile(path).getOrNull()
+                    val fileSimpleInfoResult = withContext(Dispatchers.Default) {
+                        FileUtils.getFile(path).getOrNull()
+                    }
 
                     // 如果文件信息结果为空，则重定向到根目录
                     if (fileSimpleInfoResult == null) {
@@ -313,12 +313,14 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     }
 
                     // 检查路径中的每个段落，判断是否包含隐藏文件
-                    if (files.first == false && buildSharedPathChecks(
-                            parentFileSimpleInfo.path,
-                            relativeSegments
-                        ).any { checkPath ->
-                            val fileSimpleInfo = FileUtils.getFile(checkPath).getOrNull()
-                            fileSimpleInfo != null && fileSimpleInfo.isHidden == true
+                    if (files.first == false && withContext(Dispatchers.Default) {
+                            buildSharedPathChecks(
+                                parentFileSimpleInfo.path,
+                                relativeSegments
+                            ).any { checkPath ->
+                                val fileSimpleInfo = FileUtils.getFile(checkPath).getOrNull()
+                                fileSimpleInfo != null && fileSimpleInfo.isHidden == true
+                            }
                         }
                     ) {
                         if (call.isApiRequest()) {
@@ -336,7 +338,9 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         return@get
                     }
 
-                    val fileSimpleInfos = PathUtils.getFileAndFolder(path).getOrDefault(listOf())
+                    val fileSimpleInfos = withContext(Dispatchers.Default) {
+                        PathUtils.getFileAndFolder(path).getOrDefault(listOf())
+                    }
                         .filter { file ->
                             val searchMatch = file.name.contains(call.request.queryParameters["search"] ?: "")
                             val visibilityMatch = if (files.first == true) true else !file.isHidden

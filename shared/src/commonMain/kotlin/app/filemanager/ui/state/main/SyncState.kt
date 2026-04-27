@@ -2200,9 +2200,11 @@ class SyncState(
                 .mapNotNull(::dbTaskToUiTask)
         }
 
-        tasks.clear()
-        tasks.addAll(reloaded)
-        notifyChanged()
+        withContext(Dispatchers.Main) {
+            tasks.clear()
+            tasks.addAll(reloaded)
+            notifyChanged()
+        }
     }
 
 }

@@ -4,10 +4,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.graphics.vector.ImageVector
-import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.Local
+import app.filemanager.data.main.device.Device
 import app.filemanager.db.FileBookmark
 import app.filemanager.utils.BookmarkManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -23,23 +25,33 @@ class FileBookmarkState : KoinComponent {
         val deskType = fileState.deskType.value
         if (deskType is Local) {
             // 直接从数据库加载所有书签
-            bookmarks.clear()
-            bookmarks.addAll(BookmarkManager.getBookmarks())
+            val localBookmarks = withContext(Dispatchers.Default) {
+                BookmarkManager.getBookmarks()
+            }
+            replaceBookmarks(localBookmarks)
         }
 
         if (deskType is Device) {
             val remoteBookmarks = deskType.bookmarks.get()
             if (remoteBookmarks.isSuccess) {
-                bookmarks.clear()
-                bookmarks.addAll(remoteBookmarks.getOrDefault(listOf()))
+                replaceBookmarks(remoteBookmarks.getOrDefault(listOf()))
             }
+        }
+    }
+
+    private suspend fun replaceBookmarks(nextBookmarks: List<DrawerBookmark>) {
+        withContext(Dispatchers.Main) {
+            bookmarks.clear()
+            bookmarks.addAll(nextBookmarks)
         }
     }
 
     suspend fun add(name: String, type: DrawerBookmarkType, path: String, icon: String? = null): Result<Boolean> {
         val deskType = fileState.deskType.value
         if (deskType is Local) {
-            return BookmarkManager.createBookmark(name, path, type, icon ?: "")
+            return withContext(Dispatchers.Default) {
+                BookmarkManager.createBookmark(name, path, type, icon ?: "")
+            }
         }
 
         if (deskType is Device) {
@@ -63,7 +75,9 @@ class FileBookmarkState : KoinComponent {
     ): Result<Boolean> {
         val deskType = fileState.deskType.value
         if (deskType is Local) {
-            return BookmarkManager.updateBookmark(id, name, path, type, icon ?: "")
+            return withContext(Dispatchers.Default) {
+                BookmarkManager.updateBookmark(id, name, path, type, icon ?: "")
+            }
         }
 
         if (deskType is Device) {
@@ -76,7 +90,9 @@ class FileBookmarkState : KoinComponent {
     suspend fun delete(id: Long): Result<Boolean> {
         val deskType = fileState.deskType.value
         if (deskType is Local) {
-            return BookmarkManager.deleteBookmark(id)
+            return withContext(Dispatchers.Default) {
+                BookmarkManager.deleteBookmark(id)
+            }
         }
 
         if (deskType is Device) {
@@ -89,7 +105,9 @@ class FileBookmarkState : KoinComponent {
     suspend fun updateSort(bookmarks: List<DrawerBookmark>): Result<Boolean> {
         val deskType = fileState.deskType.value
         if (deskType is Local) {
-            return BookmarkManager.updateSort(bookmarks)
+            return withContext(Dispatchers.Default) {
+                BookmarkManager.updateSort(bookmarks)
+            }
         }
 
         // 远程设备暂不支持排序

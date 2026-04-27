@@ -1,17 +1,16 @@
 package app.filemanager.service.network
 
-import app.filemanager.data.main.network.*
+import app.filemanager.data.main.network.FtpPathEncoding
+import app.filemanager.data.main.network.Network
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.apache.commons.net.ftp.*
-import java.io.ByteArrayInputStream
-import java.io.FileInputStream
-import java.io.FileOutputStream
-import java.io.FilterInputStream
-import java.io.FilterOutputStream
+import java.io.*
 
 internal class FtpNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
-    private suspend fun <T> withClient(block: suspend (FTPClient) -> T): Result<T> {
+    private suspend fun <T> withClient(block: suspend (FTPClient) -> T): Result<T> = withContext(Dispatchers.IO) {
         val ftpExtras = network.extras.ftp
         val client: FTPClient = if (ftpExtras.ftpsEnabled) FTPSClient() else FTPClient()
         val resolved = NetworkHostUtils.resolveHostPort(network.host, 21)
@@ -22,7 +21,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         LogKit.i(
             "FTP 连接: $host:$port passive=${ftpExtras.passiveMode} ftps=${ftpExtras.ftpsEnabled} encoding=${ftpExtras.pathEncoding}"
         )
-        return try {
+        try {
             client.controlEncoding = controlEncoding
             client.autodetectUTF8 = autoDetectUtf8
             client.connect(host, port)

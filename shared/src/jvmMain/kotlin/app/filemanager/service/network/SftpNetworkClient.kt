@@ -1,21 +1,23 @@
 package app.filemanager.service.network
 
-import app.filemanager.data.main.network.*
 import app.filemanager.PlatformType
 import app.filemanager.data.main.device.DeviceType
+import app.filemanager.data.main.network.Network
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
-import org.bouncycastle.jce.provider.BouncyCastleProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.apache.sshd.client.SshClient
-import org.apache.sshd.client.session.ClientSession
+import org.apache.sshd.client.config.hosts.KnownHostEntry
 import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier
 import org.apache.sshd.client.keyverifier.ServerKeyVerifier
-import org.apache.sshd.client.config.hosts.KnownHostEntry
+import org.apache.sshd.client.session.ClientSession
 import org.apache.sshd.common.NamedResource
 import org.apache.sshd.common.config.keys.KeyUtils
+import org.apache.sshd.common.util.security.SecurityUtils
 import org.apache.sshd.sftp.client.SftpClient
 import org.apache.sshd.sftp.client.SftpClientFactory
-import org.apache.sshd.common.util.security.SecurityUtils
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.ByteArrayInputStream
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -24,7 +26,7 @@ import java.security.Security
 import kotlin.time.Instant
 
 internal class SftpNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
-    private suspend fun <T> withClient(block: suspend (SftpClient) -> T): Result<T> {
+    private suspend fun <T> withClient(block: suspend (SftpClient) -> T): Result<T> = withContext(Dispatchers.IO) {
         ensureBouncyCastleProvider()
         var client: SshClient? = null
         var session: ClientSession? = null
@@ -36,7 +38,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
         val authHint = if (sftpExtras.privateKey.isNotBlank()) "key" else "password"
         val knownHostsHint = if (sftpExtras.knownHosts.isNotBlank()) "known_hosts=provided" else "known_hosts=any"
         LogKit.i("SFTP 连接: $host:$port user=${network.username} auth=$authHint $knownHostsHint")
-        return try {
+        try {
             client = SshClient.setUpDefaultClient()
             client.start()
             if (sftpExtras.knownHosts.isNotBlank()) {

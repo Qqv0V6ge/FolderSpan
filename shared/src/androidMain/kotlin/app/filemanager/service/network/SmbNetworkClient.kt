@@ -1,6 +1,6 @@
 package app.filemanager.service.network
 
-import app.filemanager.data.main.network.*
+import app.filemanager.data.main.network.Network
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import com.hierynomus.msdtyp.AccessMask
@@ -13,12 +13,14 @@ import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.*
 
 internal class SmbNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
-    private suspend fun <T> withShare(block: suspend (DiskShare) -> T): Result<T> {
+    private suspend fun <T> withShare(block: suspend (DiskShare) -> T): Result<T> = withContext(Dispatchers.IO) {
         val client = SMBClient()
         var connection: Connection? = null
         var session: Session? = null
@@ -30,7 +32,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
         val shareNamePreview = smbExtras.share.ifBlank { "<empty>" }
         val domainPreview = smbExtras.domain.ifBlank { "default" }
         LogKit.i("SMB 连接: $host:$port share=$shareNamePreview domain=$domainPreview user=${network.username}")
-        return try {
+        try {
             connection = client.connect(host, port)
             val domain = smbExtras.domain.ifBlank { null }
             val auth = AuthenticationContext(network.username, network.password.toCharArray(), domain)

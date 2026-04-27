@@ -47,6 +47,10 @@ class ShareNetworkRouteClient(
     internal val requestRegistry = HttpClientRequestRegistry()
     private val taskState: TaskState by inject()
 
+    private suspend fun <T> withBlockingFileIo(block: () -> T): T = withContext(Dispatchers.Default) {
+        block()
+    }
+
     /**
      * 断开链接分享会话，并取消未完成请求。
      *
@@ -265,7 +269,9 @@ class ShareNetworkRouteClient(
                     taskState.putValue(task, "path", destFileSimpleInfo.path)
 
                     ensureRunning()
-                    val rootResult = FileUtils.createFolder(destFileSimpleInfo.path)
+                    val rootResult = withBlockingFileIo {
+                        FileUtils.createFolder(destFileSimpleInfo.path)
+                    }
                     if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
                         val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
                         markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message.ifEmpty { "文件夹创建失败" }, "文件夹创建失败")
@@ -288,7 +294,7 @@ class ShareNetworkRouteClient(
                                     taskState.putResult(task, destPath, "开始下载")
                                 }
                                 val result = if (entry.info.size == 0L) {
-                                    FileUtils.createFile(destPath)
+                                    withBlockingFileIo { FileUtils.createFile(destPath) }
                                 } else {
                                     writeBytes(
                                         path = entry.info.path,
@@ -402,7 +408,7 @@ class ShareNetworkRouteClient(
                                     ensureRunning()
                                     val destPath = buildDestPath(destFileSimpleInfo.path, entry.relativePath)
                                     taskState.putCreatingFolderProgress(task, destPath)
-                                    val result = FileUtils.createFolder(destPath)
+                                    val result = withBlockingFileIo { FileUtils.createFolder(destPath) }
                                     result.fold(
                                         onSuccess = { created ->
                                             if (created) {
@@ -491,7 +497,7 @@ class ShareNetworkRouteClient(
         if (srcFileSimpleInfo.size == 0L) {
             taskState.putValue(task, "progressMax", "1")
             taskState.putValue(task, "progressCur", "1")
-            return FileUtils.createFile(destFileSimpleInfo.path)
+            return withBlockingFileIo { FileUtils.createFile(destFileSimpleInfo.path) }
         }
 
         val maxChunkSize = HttpRouteClientManager.MAX_LENGTH

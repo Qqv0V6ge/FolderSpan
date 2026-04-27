@@ -3,20 +3,17 @@
 package app.filemanager.service.network
 
 import app.filemanager.data.main.network.*
-import app.filemanager.data.main.network.Network
 import app.filemanager.utils.IosSecurityScopeStore
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
-import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.cstr
-import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
@@ -25,6 +22,8 @@ import kotlinx.cinterop.set
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUUID
@@ -36,13 +35,13 @@ import platform.libssh2.LIBSSH2_KNOWNHOST_CHECK_MATCH
 import platform.libssh2.LIBSSH2_KNOWNHOST_FILE_OPENSSH
 import platform.libssh2.LIBSSH2_KNOWNHOST_KEYENC_RAW
 import platform.libssh2.LIBSSH2_KNOWNHOST_TYPE_PLAIN
-import platform.libssh2.LIBSSH2_SFTP
 import platform.libssh2.LIBSSH2_SESSION
+import platform.libssh2.LIBSSH2_SFTP
 import platform.libssh2.LIBSSH2_SFTP_ATTRIBUTES
 import platform.libssh2.LIBSSH2_SFTP_ATTR_ACMODTIME
 import platform.libssh2.LIBSSH2_SFTP_ATTR_SIZE
-import platform.libssh2.LIBSSH2_SFTP_OPENFILE
 import platform.libssh2.LIBSSH2_SFTP_OPENDIR
+import platform.libssh2.LIBSSH2_SFTP_OPENFILE
 import platform.libssh2.LIBSSH2_SFTP_RENAME_OVERWRITE
 import platform.libssh2.LIBSSH2_SFTP_S_IFDIR
 import platform.libssh2.LIBSSH2_SFTP_S_IFMT
@@ -72,24 +71,32 @@ import platform.libssh2.libssh2_sftp_unlink_ex
 import platform.libssh2.libssh2_sftp_write
 import platform.libssh2.libssh2_userauth_password_ex
 import platform.libssh2.libssh2_userauth_publickey_fromfile_ex
-import platform.posix.AF_UNSPEC
-import platform.posix.SOCK_STREAM
-import platform.posix.addrinfo
-import platform.posix.close
-import platform.posix.connect
-import platform.posix.errno
-import platform.posix.freeaddrinfo
-import platform.posix.getaddrinfo
-import platform.posix.open
-import platform.posix.read
-import platform.posix.socket
-import platform.posix.strerror
-import platform.posix.write
-import platform.posix.O_CREAT
-import platform.posix.O_RDONLY
-import platform.posix.O_TRUNC
-import platform.posix.O_WRONLY
-import platform.posix.size_tVar
+import platform.posix.*
+import kotlin.Boolean
+import kotlin.ByteArray
+import kotlin.Exception
+import kotlin.IllegalStateException
+import kotlin.Int
+import kotlin.Long
+import kotlin.OptIn
+import kotlin.Result
+import kotlin.String
+import kotlin.Unit
+import kotlin.compareTo
+import kotlin.let
+import kotlin.text.contains
+import kotlin.text.encodeToByteArray
+import kotlin.text.endsWith
+import kotlin.text.isBlank
+import kotlin.text.isNotBlank
+import kotlin.text.replace
+import kotlin.text.startsWith
+import kotlin.text.toInt
+import kotlin.text.toLong
+import kotlin.text.toULong
+import kotlin.text.trim
+import kotlin.toUInt
+import kotlin.toULong
 
 internal class SftpNetworkClient(private val network: Network) : NetworkClient {
     override suspend fun list(
@@ -329,7 +336,8 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun <T> withSftp(block: (CPointer<LIBSSH2_SFTP>) -> Result<T>): Result<T> {
+    private suspend fun <T> withSftp(block: (CPointer<LIBSSH2_SFTP>) -> Result<T>): Result<T> =
+        withContext(Dispatchers.Default) {
         var socketFd = -1
         var session: CPointer<LIBSSH2_SESSION>? = null
         var sftp: CPointer<LIBSSH2_SFTP>? = null
@@ -345,27 +353,27 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
         LogKit.i("SFTP 连接: $host:$port user=${network.username} auth=$authHint $knownHostsHint")
         try {
             if (libssh2_init(0) != 0) {
-                return Result.failure(Exception("初始化 SFTP 失败"))
+                return@withContext Result.failure(Exception("初始化 SFTP 失败"))
             }
             socketFd = connectSocket(host, port)
             if (socketFd < 0) {
-                return Result.failure(Exception("连接 SFTP 服务器失败"))
+                return@withContext Result.failure(Exception("连接 SFTP 服务器失败"))
             }
             session = libssh2_session_init_ex(null, null, null, null)
-                ?: return Result.failure(Exception("初始化 SFTP 会话失败"))
+                ?: return@withContext Result.failure(Exception("初始化 SFTP 会话失败"))
             detectLibssh2Stub(session)?.let { message ->
                 LogKit.w(message)
-                return Result.failure(IllegalStateException(message))
+                return@withContext Result.failure(IllegalStateException(message))
             }
             libssh2_session_set_blocking(session, 1)
             if (libssh2_session_handshake(session, socketFd) != 0) {
-                return Result.failure(Exception(sessionError(session, "SFTP 握手失败")))
+                return@withContext Result.failure(Exception(sessionError(session, "SFTP 握手失败")))
             }
             if (sftpExtras.knownHosts.isNotBlank()) {
                 knownHostsPath = writeTempFile("known_hosts", sftpExtras.knownHosts)
                 knownHosts = libssh2_knownhost_init(session)
                 if (knownHosts == null) {
-                    return Result.failure(Exception("初始化 known_hosts 失败"))
+                    return@withContext Result.failure(Exception("初始化 known_hosts 失败"))
                 }
                 val readRc = libssh2_knownhost_readfile(
                     knownHosts,
@@ -373,13 +381,13 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                     LIBSSH2_KNOWNHOST_FILE_OPENSSH
                 )
                 if (readRc < 0) {
-                    return Result.failure(Exception("读取 known_hosts 失败"))
+                    return@withContext Result.failure(Exception("读取 known_hosts 失败"))
                 }
                 memScoped {
                     val keyLen = alloc<size_tVar>()
                     val keyType = alloc<IntVar>()
                     val hostKey = libssh2_session_hostkey(session, keyLen.ptr, keyType.ptr)
-                        ?: return Result.failure(Exception("获取主机密钥失败"))
+                        ?: return@withContext Result.failure(Exception("获取主机密钥失败"))
                     val hostCstr = host.cstr
                     val check = libssh2_knownhost_checkp(
                         knownHosts,
@@ -391,7 +399,7 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                         null
                     )
                     if (check != LIBSSH2_KNOWNHOST_CHECK_MATCH) {
-                        return Result.failure(Exception("known_hosts 校验失败"))
+                        return@withContext Result.failure(Exception("known_hosts 校验失败"))
                     }
                 }
             }
@@ -416,15 +424,15 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient {
                 )
             }
             if (authResult != 0) {
-                return Result.failure(Exception(sessionError(session, "SFTP 认证失败")))
+                return@withContext Result.failure(Exception(sessionError(session, "SFTP 认证失败")))
             }
             sftp = libssh2_sftp_init(session)
-                ?: return Result.failure(Exception(sessionError(session, "SFTP 初始化失败")))
+                ?: return@withContext Result.failure(Exception(sessionError(session, "SFTP 初始化失败")))
             LogKit.i("SFTP 已连接: $host:$port")
-            return block(sftp)
+            block(sftp)
         } catch (e: Exception) {
             LogKit.w("SFTP 操作失败: ${e.message}", e)
-            return Result.failure(e)
+            Result.failure(e)
         } finally {
             if (sftp != null) {
                 libssh2_sftp_shutdown(sftp)

@@ -3,29 +3,30 @@
 package app.filemanager.service.network
 
 import app.filemanager.data.main.network.*
-import app.filemanager.utils.LogKit
 import app.filemanager.utils.IosSecurityScopeStore
+import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
-import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.StableRef
-import kotlinx.cinterop.asStableRef
 import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.usePinned
-import kotlinx.cinterop.readBytes
+import kotlinx.cinterop.asStableRef
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.readBytes
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
-import platform.CoreFoundation.CFStringConvertEncodingToNSStringEncoding
-import platform.CoreFoundation.kCFStringEncodingGB_18030_2000
-import platform.CoreFoundation.kCFStringEncodingShiftJIS
-import platform.CoreFoundation.kCFStringEncodingDOSKorean
-import platform.CoreFoundation.kCFStringEncodingWindowsCyrillic
-import platform.curl.CURL_GLOBAL_DEFAULT
+import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import platform.CoreFoundation.*
+import platform.Foundation.*
 import platform.curl.CURLE_OK
 import platform.curl.CURLOPT_CUSTOMREQUEST
 import platform.curl.CURLOPT_FTPPORT
@@ -33,14 +34,15 @@ import platform.curl.CURLOPT_INFILESIZE_LARGE
 import platform.curl.CURLOPT_NOBODY
 import platform.curl.CURLOPT_PASSWORD
 import platform.curl.CURLOPT_QUOTE
-import platform.curl.CURLOPT_READFUNCTION
 import platform.curl.CURLOPT_READDATA
+import platform.curl.CURLOPT_READFUNCTION
 import platform.curl.CURLOPT_UPLOAD
 import platform.curl.CURLOPT_URL
 import platform.curl.CURLOPT_USERNAME
 import platform.curl.CURLOPT_USE_SSL
-import platform.curl.CURLOPT_WRITEFUNCTION
 import platform.curl.CURLOPT_WRITEDATA
+import platform.curl.CURLOPT_WRITEFUNCTION
+import platform.curl.CURL_GLOBAL_DEFAULT
 import platform.curl.curl_easy_cleanup
 import platform.curl.curl_easy_init
 import platform.curl.curl_easy_perform
@@ -51,21 +53,46 @@ import platform.curl.curl_global_init
 import platform.curl.curl_slist
 import platform.curl.curl_slist_append
 import platform.curl.curl_slist_free_all
-import platform.Foundation.NSData
-import platform.Foundation.NSString
-import platform.Foundation.NSUTF8StringEncoding
-import platform.Foundation.create
-import platform.Foundation.dataUsingEncoding
-import platform.posix.fclose
-import platform.posix.fopen
-import platform.posix.fread
-import platform.posix.fwrite
-import platform.posix.size_t
-import platform.posix.FILE
-import kotlinx.datetime.LocalDateTime
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.toInstant
-import kotlinx.datetime.toLocalDateTime
+import platform.posix.*
+import kotlin.text.Regex
+import kotlin.text.StringBuilder
+import kotlin.text.any
+import kotlin.text.contains
+import kotlin.text.count
+import kotlin.text.decodeToString
+import kotlin.text.encodeToByteArray
+import kotlin.text.endsWith
+import kotlin.text.equals
+import kotlin.text.first
+import kotlin.text.firstOrNull
+import kotlin.text.forEach
+import kotlin.text.ifBlank
+import kotlin.text.indexOf
+import kotlin.text.isBlank
+import kotlin.text.isEmpty
+import kotlin.text.isNotBlank
+import kotlin.text.isNotEmpty
+import kotlin.text.lines
+import kotlin.text.lowercase
+import kotlin.text.orEmpty
+import kotlin.text.padStart
+import kotlin.text.removeSuffix
+import kotlin.text.replace
+import kotlin.text.split
+import kotlin.text.startsWith
+import kotlin.text.substring
+import kotlin.text.substringAfterLast
+import kotlin.text.substringBefore
+import kotlin.text.take
+import kotlin.text.toInt
+import kotlin.text.toIntOrNull
+import kotlin.text.toLong
+import kotlin.text.toLongOrNull
+import kotlin.text.toString
+import kotlin.text.trim
+import kotlin.text.trimEnd
+import kotlin.text.trimStart
+import kotlin.text.uppercase
 import kotlin.time.Clock
 
 internal class FtpNetworkClient(private val network: Network) : NetworkClient {
@@ -186,7 +213,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun fetchListing(path: String, useMlsd: Boolean): Result<String> {
+    private suspend fun fetchListing(path: String, useMlsd: Boolean): Result<String> {
         val targetPath = path.trimEnd('/')
         val listingPath = if (targetPath.isBlank()) "" else "$targetPath/"
         val hasNonAsciiPath = listingPath.any { it.code > 0x7F }
@@ -284,7 +311,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun fetchListingOnce(
+    private suspend fun fetchListingOnce(
         path: String,
         useMlsd: Boolean,
         urlPathMode: UrlPathMode,
@@ -327,7 +354,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun fetchListingViaCwd(
+    private suspend fun fetchListingViaCwd(
         path: String,
         useMlsd: Boolean,
         urlPathMode: UrlPathMode,
@@ -402,7 +429,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         RAW_UNICODE,
     }
 
-    private fun performQuote(commands: List<String>): Result<Boolean> {
+    private suspend fun performQuote(commands: List<String>): Result<Boolean> {
         var slist: CPointer<curl_slist>? = null
         return try {
             commands.forEach { cmd ->
@@ -425,19 +452,24 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun <T> withCurl(label: String, url: String, warnOnFailure: Boolean = true, block: (COpaquePointer) -> Result<T>): Result<T> {
+    private suspend fun <T> withCurl(
+        label: String,
+        url: String,
+        warnOnFailure: Boolean = true,
+        block: (COpaquePointer) -> Result<T>
+    ): Result<T> = withContext(Dispatchers.Default) {
         LogKit.i("FTP $label: $url")
         val globalInit = curl_global_init(CURL_GLOBAL_DEFAULT.toLong())
         if (globalInit != CURLE_OK) {
             LogKit.w("FTP 初始化失败: $label")
-            return Result.failure(Exception("初始化 FTP 客户端失败"))
+            return@withContext Result.failure(Exception("初始化 FTP 客户端失败"))
         }
         val curl = curl_easy_init() ?: run {
             curl_global_cleanup()
             LogKit.w("FTP 初始化失败: $label")
-            return Result.failure(Exception("初始化 FTP 客户端失败"))
+            return@withContext Result.failure(Exception("初始化 FTP 客户端失败"))
         }
-        return try {
+        try {
             configureCommon(curl, url)
             val result = runCatching { block(curl) }.getOrElse { error ->
                 LogKit.w("FTP $label 异常: ${error.message}", error)

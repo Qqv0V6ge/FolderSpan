@@ -3,24 +3,17 @@
 package app.filemanager.service.network
 
 import app.filemanager.data.main.network.*
-import app.filemanager.data.main.network.Network
 import app.filemanager.utils.IosSecurityScopeStore
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import cnames.structs.smb2_context
 import kotlinx.cinterop.CPointer
-import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.refTo
 import kotlinx.cinterop.toKString
-import platform.posix.O_CREAT
-import platform.posix.O_RDONLY
-import platform.posix.O_TRUNC
-import platform.posix.O_WRONLY
-import platform.posix.close
-import platform.posix.open
-import platform.posix.read
-import platform.posix.write
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import platform.posix.*
 import platform.smb2.SMB2_TYPE_DIRECTORY
 import platform.smb2.smb2_close
 import platform.smb2.smb2_closedir
@@ -212,12 +205,12 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
         }
     }
 
-    private fun <T> withShare(block: (CPointer<smb2_context>) -> Result<T>): Result<T> {
-        val ctx = smb2_init_context() ?: return Result.failure(Exception("初始化 SMB 失败"))
+    private suspend fun <T> withShare(block: (CPointer<smb2_context>) -> Result<T>): Result<T> = withContext(Dispatchers.Default) {
+        val ctx = smb2_init_context() ?: return@withContext Result.failure(Exception("初始化 SMB 失败"))
         detectSmbStub(ctx)?.let { message ->
             smb2_destroy_context(ctx)
             LogKit.w(message)
-            return Result.failure(IllegalStateException(message))
+            return@withContext Result.failure(IllegalStateException(message))
         }
         try {
             val resolved = NetworkHostUtils.resolveHostPort(network.host, 445)
@@ -232,16 +225,16 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             if (smbExtras.domain.isNotBlank()) {
                 smb2_set_domain(ctx, smbExtras.domain)
             }
-            val share = smbExtras.share.ifBlank { return Result.failure(Exception("SMB 共享名不能为空")) }
+            val share = smbExtras.share.ifBlank { return@withContext Result.failure(Exception("SMB 共享名不能为空")) }
             val hostPort = if (port != 445) NetworkHostUtils.combineHostPort(host, port) else host
             val rc = smb2_connect_share(ctx, hostPort, share, network.username)
             if (rc != 0) {
                 val error = smbError(ctx)
                 LogKit.w("SMB 连接失败: $error")
-                return Result.failure(Exception(error))
+                return@withContext Result.failure(Exception(error))
             }
             LogKit.i("SMB 已连接: $hostPort share=$share")
-            return block(ctx)
+            block(ctx)
         } finally {
             smb2_disconnect_share(ctx)
             smb2_destroy_context(ctx)

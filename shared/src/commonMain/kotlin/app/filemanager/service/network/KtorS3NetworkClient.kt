@@ -11,6 +11,8 @@ import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
@@ -507,7 +509,9 @@ internal class KtorS3NetworkClient(
             val endExclusive = minOf(start + partSize, localSize)
             if (endExclusive <= start) continue
 
-            val partBytesResult = FileUtils.readFileRange(localPath, start, endExclusive)
+            val partBytesResult = withBlockingFileIo {
+                FileUtils.readFileRange(localPath, start, endExclusive)
+            }
             if (partBytesResult.isFailure) {
                 return Result.failure(partBytesResult.exceptionOrNull() ?: Exception("读取分片失败"))
             }
@@ -759,14 +763,14 @@ internal class KtorS3NetworkClient(
         return "$localPath.s3.resume.$digest.state"
     }
 
-    private fun loadMultipartResumeState(
+    private suspend fun loadMultipartResumeState(
         statePath: String,
         key: String,
         fileSize: Long,
         partSize: Long,
-    ): S3MultipartResumeState? {
+    ): S3MultipartResumeState? = withBlockingFileIo {
         val lines = runCatching { FileUtils.readFileLines(statePath) }.getOrDefault(emptyList())
-        if (lines.isEmpty()) return null
+        if (lines.isEmpty()) return@withBlockingFileIo null
 
         var version: String? = null
         var uploadId: String? = null
@@ -797,26 +801,26 @@ internal class KtorS3NetworkClient(
             }
         }
 
-        if (version != S3_MULTIPART_STATE_VERSION) return null
-        if (uploadId.isNullOrBlank()) return null
-        if (storedKey != key) return null
-        if (storedFileSize != fileSize) return null
-        if (storedPartSize != partSize) return null
+        if (version != S3_MULTIPART_STATE_VERSION) return@withBlockingFileIo null
+        if (uploadId.isNullOrBlank()) return@withBlockingFileIo null
+        if (storedKey != key) return@withBlockingFileIo null
+        if (storedFileSize != fileSize) return@withBlockingFileIo null
+        if (storedPartSize != partSize) return@withBlockingFileIo null
 
-        return S3MultipartResumeState(
+        S3MultipartResumeState(
             uploadId = uploadId,
             partEtags = partEtags
         )
     }
 
-    private fun persistMultipartResumeState(
+    private suspend fun persistMultipartResumeState(
         statePath: String,
         uploadId: String,
         key: String,
         fileSize: Long,
         partSize: Long,
         partEtags: Map<Int, String>,
-    ) {
+    ) = withBlockingFileIo {
         val content = buildString {
             append("version=")
             append(S3_MULTIPART_STATE_VERSION)
@@ -854,26 +858,33 @@ internal class KtorS3NetworkClient(
         }
     }
 
-    private fun clearMultipartState(statePath: String) {
+    private suspend fun clearMultipartState(statePath: String) = withBlockingFileIo {
         runCatching {
             FileUtils.deleteFile(statePath)
         }
     }
 
-    private fun localExistingFileSize(localPath: String): Long {
-        val localFile = FileUtils.getFile(localPath).getOrNull() ?: return 0L
-        if (localFile.isDirectory) return 0L
-        return localFile.size.coerceAtLeast(0L)
+    private suspend fun localExistingFileSize(localPath: String): Long = withBlockingFileIo {
+        val localFile = FileUtils.getFile(localPath).getOrNull()
+        if (localFile == null || localFile.isDirectory) {
+            0L
+        } else {
+            localFile.size.coerceAtLeast(0L)
+        }
     }
 
-    private fun prepareLocalFileForDownload(localPath: String, keepExisting: Boolean): Result<Boolean> {
-        if (!keepExisting) {
-            runCatching { FileUtils.deleteFile(localPath) }
+    private suspend fun prepareLocalFileForDownload(localPath: String, keepExisting: Boolean): Result<Boolean> =
+        withBlockingFileIo {
+            if (!keepExisting) {
+                runCatching { FileUtils.deleteFile(localPath) }
+            }
+            val exists = FileUtils.getFile(localPath).isSuccess
+            if (exists) {
+                Result.success(true)
+            } else {
+                FileUtils.createFile(localPath)
+            }
         }
-        val exists = FileUtils.getFile(localPath).isSuccess
-        if (exists) return Result.success(true)
-        return FileUtils.createFile(localPath)
-    }
 
     private fun parseContentRange(value: String?): S3ContentRange? {
         if (value.isNullOrBlank()) return null
@@ -1194,11 +1205,17 @@ internal class KtorS3NetworkClient(
         return Result.failure(Exception(errorMessage))
     }
 
-    private fun resolveLocalFileSize(localPath: String, hintedSize: Long): Long {
+    private suspend fun resolveLocalFileSize(localPath: String, hintedSize: Long): Long {
         if (hintedSize >= 0L) {
             return hintedSize
         }
-        return FileUtils.getFile(localPath).getOrNull()?.size ?: -1L
+        return withBlockingFileIo {
+            FileUtils.getFile(localPath).getOrNull()?.size ?: -1L
+        }
+    }
+
+    private suspend fun <T> withBlockingFileIo(block: () -> T): T = withContext(Dispatchers.Default) {
+        block()
     }
 
     private fun resolveEndpointConfig(): S3EndpointConfig {

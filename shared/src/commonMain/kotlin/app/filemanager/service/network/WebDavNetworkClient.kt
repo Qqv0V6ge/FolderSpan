@@ -1,6 +1,8 @@
 package app.filemanager.service.network
 
-import app.filemanager.data.main.network.*
+import app.filemanager.data.main.network.Network
+import app.filemanager.data.main.network.WebDavAuthType
+import app.filemanager.data.main.network.WebDavDriveExtras
 import app.filemanager.service.http.client.createNoProxyHttpClient
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
@@ -10,12 +12,11 @@ import io.ktor.client.plugins.auth.providers.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import io.ktor.http.content.OutgoingContent
-import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.http.content.*
+import io.ktor.utils.io.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.time.Instant
-import io.ktor.utils.io.readAvailable
-import io.ktor.utils.io.writeFully
-import kotlinx.coroutines.flow.collect
 
 private const val WEBDAV_STREAM_BUFFER_SIZE = 64 * 1024
 private const val WEBDAV_CHUNK_SIZE = 1024L * 1024L
@@ -114,7 +115,9 @@ internal class WebDavNetworkClient(
                     LogKit.w("WebDav 下载失败: HTTP ${response.status.value} $body")
                     return@execute Result.failure(Exception(body))
                 }
-                val createResult = FileUtils.createFile(localPath)
+                val createResult = withContext(Dispatchers.Default) {
+                    FileUtils.createFile(localPath)
+                }
                 if (createResult.isFailure) {
                     return@execute Result.failure(createResult.exceptionOrNull() ?: Exception("创建文件失败"))
                 }

@@ -14,6 +14,8 @@ import app.filemanager.service.data.PathExistsRequest
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 typealias DevicePathEntries = Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>
 
@@ -36,7 +38,9 @@ class DevicePathService(
             return Result.failure(IllegalArgumentException("路径不能为空"))
         }
 
-        val fileAndFolder = request.path.getFileAndFolder()
+        val fileAndFolder = withContext(Dispatchers.Default) {
+            request.path.getFileAndFolder()
+        }
         if (fileAndFolder.isFailure) {
             val error = fileAndFolder.exceptionOrNull() ?: Exception("获取路径失败")
             if (error is EmptyDataException) {
@@ -55,12 +59,14 @@ class DevicePathService(
         )
     }
 
-    fun rootPaths(authToken: String): Result<List<PathInfo>> {
+    suspend fun rootPaths(authToken: String): Result<List<PathInfo>> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
-        val rootPaths = PathUtils.getRootPaths()
+        val rootPaths = withContext(Dispatchers.Default) {
+            PathUtils.getRootPaths()
+        }
         val result = if (rootPaths.isFailure) {
             emptyList()
         } else {
@@ -122,7 +128,9 @@ class DevicePathService(
         if (path.isEmpty()) {
             return Result.failure(IllegalArgumentException(emptyPathMessage))
         }
-        return runCatching(block).onFailure { error ->
+        return withContext(Dispatchers.Default) {
+            runCatching(block)
+        }.onFailure { error ->
             LogKit.e("设备路径操作失败: path=$path, permission=$permission, msg=${error.message}", error)
         }
     }

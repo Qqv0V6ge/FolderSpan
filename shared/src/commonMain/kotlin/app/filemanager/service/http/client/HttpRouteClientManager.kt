@@ -14,9 +14,15 @@ import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.protobuf.*
+import kotlinx.coroutines.*
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+
+internal enum class HttpRouteDisconnectReason {
+    Unauthorized,
+    Explicit,
+}
 
 class HttpRouteClientManager : KoinComponent {
     private val deviceState by inject<DeviceState>()
@@ -41,7 +47,7 @@ class HttpRouteClientManager : KoinComponent {
     private fun createHttpClient(
         baseUrl: String,
         token: String = "",
-        onCancelConnect: (() -> Unit)? = null,
+        onCancelConnect: (suspend () -> Unit)? = null,
     ): HttpClient {
         return createNoProxyHttpClient {
             install(ContentNegotiation) {
@@ -69,7 +75,8 @@ class HttpRouteClientManager : KoinComponent {
     private lateinit var sharedHttpClient: HttpClient
 
     // 外部取消连接/鉴权失效回调
-    private var cancelConnectCallback: (() -> Unit)? = null
+    private var cancelConnectCallback: (suspend (HttpRouteDisconnectReason) -> Unit)? = null
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /**
      * 设置取消连接时的外部回调函数
@@ -77,7 +84,9 @@ class HttpRouteClientManager : KoinComponent {
      * @param callback 取消连接时执行的回调，可用于 UI 通知或业务逻辑清理
      * @return 当前 HttpRouteClientManager 实例，支持链式调用
      */
-    fun onCancelConnect(callback: () -> Unit): HttpRouteClientManager {
+    internal fun onCancelConnect(
+        callback: suspend (HttpRouteDisconnectReason) -> Unit
+    ): HttpRouteClientManager {
         cancelConnectCallback = callback
         return this
     }
@@ -91,26 +100,40 @@ class HttpRouteClientManager : KoinComponent {
      * - 清空认证令牌和 httpClient 引用
      * - 关闭共享的 HttpClient 实例
      */
-    private fun handleCancelConnect() {
+    private suspend fun handleCancelConnect() {
         try {
-            cancelConnectCallback?.invoke()
+            cancelConnectCallback?.invoke(HttpRouteDisconnectReason.Unauthorized)
         } catch (_: Exception) {
             // 忽略外部回调抛出的异常，继续执行默认清理
         } finally {
+            cleanupConnectedDevice(ConnectType.UnConnect)
+            closeSharedHttpClient()
+            cleanupScope.cancel()
+        }
+    }
+
+    private suspend fun cleanupConnectedDevice(connectType: ConnectType) {
+        withContext(Dispatchers.Main) {
             // 默认清理：更新设备连接状态并关闭客户端
-            val index = deviceState.socketDevices.indexOfFirst { item ->  item.httpClient == this }
+            val index = deviceState.socketDevices.indexOfFirst { item ->
+                item.httpClient == this@HttpRouteClientManager
+            }
             if (index >= 0) {
                 val socketDevice = deviceState.socketDevices[index]
                 // 从已连接列表移除
-                deviceState.devices.removeAll { item ->  item.id == socketDevice.id }
-                // 更新为未连接状态并清空 token 与 httpClient 引用
+                deviceState.devices.removeAll { item -> item.id == socketDevice.id }
+                // 更新连接状态并清空 token 与 httpClient 引用
                 deviceState.socketDevices[index] = socketDevice.withCopy(
-                    connectType = ConnectType.UnConnect,
+                    connectType = connectType,
                     token = "",
                     httpClient = null,
                 )
             }
-            // 关闭共享 HttpClient
+        }
+    }
+
+    private fun closeSharedHttpClient() {
+        if (::sharedHttpClient.isInitialized) {
             runCatching { sharedHttpClient.close() }
         }
     }
@@ -160,14 +183,16 @@ class HttpRouteClientManager : KoinComponent {
             token = result.getOrThrow().token,
             httpClient = this,
         )
-        val index = deviceState.socketDevices.indexOfFirst { item ->  item.id == connectDevice.id }
-        if (index >= 0) {
-            deviceState.socketDevices[index] = socketDevice
-        } else {
-            deviceState.socketDevices.add(socketDevice)
-        }
-        if (socketDevice.connectType == ConnectType.Connect) {
-            deviceState.devices.add(socketDevice.toDevice())
+        withContext(Dispatchers.Main) {
+            val index = deviceState.socketDevices.indexOfFirst { item -> item.id == connectDevice.id }
+            if (index >= 0) {
+                deviceState.socketDevices[index] = socketDevice
+            } else {
+                deviceState.socketDevices.add(socketDevice)
+            }
+            if (socketDevice.connectType == ConnectType.Connect) {
+                deviceState.devices.add(socketDevice.toDevice())
+            }
         }
     }
 
@@ -176,11 +201,24 @@ class HttpRouteClientManager : KoinComponent {
      *
      * @return 始终返回 true 表示断开操作已执行
      */
-    fun disconnect(): Boolean {
-        // 通知外部取消（用于清理 UI 状态、停止心跳等）
-        runCatching { cancelConnectCallback?.invoke() }
+    fun disconnect(notifyCancel: Boolean = true): Boolean {
+        if (notifyCancel) {
+            // 通知外部取消（用于清理 UI 状态、停止心跳等）
+            cleanupScope.launch {
+                try {
+                    cancelConnectCallback?.invoke(HttpRouteDisconnectReason.Explicit)
+                } catch (_: Exception) {
+                    // 忽略外部回调抛出的异常，继续执行默认清理
+                } finally {
+                    cleanupConnectedDevice(ConnectType.UnConnect)
+                    cleanupScope.cancel()
+                }
+            }
+        } else {
+            cleanupScope.cancel()
+        }
         // 关闭共享的 HttpClient
-        sharedHttpClient.close()
+        closeSharedHttpClient()
         return true
     }
 

@@ -63,6 +63,10 @@ class HttpShareRouteClientManager : KoinComponent {
 
     internal val requestRegistry = HttpClientRequestRegistry()
 
+    private suspend fun <T> withBlockingFileIo(block: () -> T): T = withContext(Dispatchers.Default) {
+        block()
+    }
+
     private lateinit var httpClient: HttpClient
     var token: String = ""
 
@@ -256,7 +260,9 @@ class HttpShareRouteClientManager : KoinComponent {
         connectDevice: SocketDevice,
         savePath: String
     ): AutoSaveResult {
-        val destFileSimpleInfo = FileUtils.getFile(savePath).getOrElse { failure ->
+        val destFileSimpleInfo = withBlockingFileIo {
+            FileUtils.getFile(savePath)
+        }.getOrElse { failure ->
             val message = failure.message ?: "保存路径不可用"
             LogKit.e("自动接收目标路径获取失败: $message", failure)
             return AutoSaveResult(false, message)
@@ -738,7 +744,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 taskState.putValue(task, "progressMax", "1")
                 ensureActive()
                 taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-                val result = FileUtils.createFolder(destFileSimpleInfo.path)
+                val result = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
                 taskState.putValue(task, "progressCur", "1")
                 result.onSuccess { created ->
                     if (created) {
@@ -814,7 +820,7 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-            val rootResult = FileUtils.createFolder(destFileSimpleInfo.path)
+            val rootResult = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
             if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
                 val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
                 markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message.ifEmpty { "文件夹创建失败" }, "文件夹创建失败")
@@ -835,7 +841,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
                 val destPath = destFileSimpleInfo.path + normalizedEntry.path
                 taskState.putCreatingFolderProgress(task, destPath)
-                val result = FileUtils.createFolder(destPath)
+                val result = withBlockingFileIo { FileUtils.createFolder(destPath) }
                 result.fold(
                     onSuccess = { created ->
                         if (created) {
@@ -1054,7 +1060,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
             if (fileSimpleInfo.size == 0L) {
                 ensureActive()
-                val result = FileUtils.createFile(destPath)
+                val result = withBlockingFileIo { FileUtils.createFile(destPath) }
                 result.onSuccess { created ->
                     if (created) {
                         taskState.removeResult(task, destPath)

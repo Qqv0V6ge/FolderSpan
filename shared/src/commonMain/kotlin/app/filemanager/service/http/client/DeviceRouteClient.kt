@@ -1,20 +1,17 @@
 package app.filemanager.service.http.client
 
-import app.filemanager.service.data.DeviceConnectRequest
-import app.filemanager.service.data.DeviceConnectResponse
-import app.filemanager.service.data.DeviceHeartbeatRequest
-import app.filemanager.service.data.DeviceHeartbeatResponse
-import app.filemanager.service.data.DeviceThemeRequest
-import app.filemanager.service.data.DeviceThemeResponse
+import app.filemanager.service.data.*
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
-import io.ktor.client.statement.*
 import io.ktor.http.*
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -131,26 +128,26 @@ class DeviceRouteClient(
 
                 // 检查最大重试次数
                 if (!connectedOnce && retryCount >= maxRetries) {
-                    runCatching { manager.disconnect() }
+                    runCatching { manager.disconnect(notifyCancel = false) }
                     LogKit.e("心跳首次连接重试 $retryCount 次后仍失败，停止: ${e.message}")
                     throw Exception("心跳首次连接重试 $retryCount 次后仍失败")
                 }
 
                 if (!connectedOnce && now - start >= 60 * 1000L) {
-                    runCatching { manager.disconnect() }
+                    runCatching { manager.disconnect(notifyCancel = false) }
                     LogKit.e("心跳首次连接超过 1 分钟仍失败，停止: ${e.message}")
                     throw e
                 }
 
                 // 检查连续失败次数
                 if (connectedOnce && consecutiveFailures >= 2) {
-                    runCatching { manager.disconnect() }
+                    runCatching { manager.disconnect(notifyCancel = false) }
                     LogKit.e("心跳连续失败 $consecutiveFailures 次，停止: ${e.message}")
                     throw Exception("心跳连续失败 $consecutiveFailures 次")
                 }
 
                 if (now - lastSuccessTime >= 10_000L) {
-                    runCatching { manager.disconnect() }
+                    runCatching { manager.disconnect(notifyCancel = false) }
                     LogKit.e("心跳在 10 秒内多次连接失败，停止: ${e.message}")
                     throw Exception("心跳在 10 秒内多次连接失败")
                 }

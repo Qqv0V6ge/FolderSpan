@@ -15,8 +15,11 @@ import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.exception.AuthorityException
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.shizuku.ShizukuManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import okio.buffer
 import okio.sink
 import okio.source
@@ -252,9 +255,9 @@ actual object FileUtils {
                         index++
                     }
                 }
-            }
+            }.flowOn(Dispatchers.IO)
         }
-        return readFileChunksWithFallback(path, chunkSize)
+        return readFileChunksWithFallback(path, chunkSize).flowOn(Dispatchers.IO)
     }
 
     actual suspend fun writeBytes(
@@ -262,12 +265,15 @@ actual object FileUtils {
         fileSize: Long,
         data: ByteArray,
         offset: Long
-    ): Result<Boolean> {
-        if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        return withShizukuFallback(
-            primary = { localWriteBytes(path, fileSize, data, offset) },
-            fallback = { client -> remoteWriteBytes(client, path, fileSize, data, offset) }
-        )
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (path.startsWith("content://")) {
+            contentUriReadOnlyFailure()
+        } else {
+            withShizukuFallback(
+                primary = { localWriteBytes(path, fileSize, data, offset) },
+                fallback = { client -> remoteWriteBytes(client, path, fileSize, data, offset) }
+            )
+        }
     }
 
     actual fun createFile(path: String): Result<Boolean> {

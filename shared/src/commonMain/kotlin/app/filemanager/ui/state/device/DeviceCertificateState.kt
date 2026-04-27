@@ -3,8 +3,10 @@ package app.filemanager.ui.state.device
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.executeAsListAwait
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 
 class DeviceCertificateState(private val database: FileManagerDatabase) {
     private data class AuthState(
@@ -198,9 +200,11 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
     suspend fun checkPermission(token: String, path: String, permission: String): Boolean {
         val roleId = authState.value.permissions[token] ?: return true
 
-        val rolePermissions = database.deviceRoleDevicePermissionQueries
-            .queryByRoleId(roleId)
-            .executeAsListAwait()
+        val rolePermissions = withContext(Dispatchers.Default) {
+            database.deviceRoleDevicePermissionQueries
+                .queryByRoleId(roleId)
+                .executeAsListAwait()
+        }
 
         if (rolePermissions.isEmpty()) {
             return true

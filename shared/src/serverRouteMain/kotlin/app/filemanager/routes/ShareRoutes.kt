@@ -13,11 +13,7 @@ import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
 import app.filemanager.extensions.replaceLast
 import app.filemanager.notification.DeviceShareRequestAction
-import app.filemanager.plugins.ProtobufRequest
-import app.filemanager.plugins.getAuthToken
-import app.filemanager.plugins.receiveProtobuf
-import app.filemanager.plugins.respondProtobuf
-import app.filemanager.plugins.respondProtobufFailure
+import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.file.*
@@ -26,8 +22,9 @@ import app.filemanager.utils.*
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.*
-import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -201,11 +198,13 @@ fun Route.shareRoutes(): KoinComponent {
                             "共享读取范围命中文件: requestPath=${request.path}, resolvedPath=${fileSimpleInfo.path}, protocol=${fileSimpleInfo.protocol}, size=${fileSimpleInfo.size}, requestSize=$requestSize"
                         )
 
-                        val readResult = FileUtils.readFileRange(
-                            fileSimpleInfo.path,
-                            request.startOffset,
-                            request.endOffset
-                        )
+                        val readResult = withContext(Dispatchers.Default) {
+                            FileUtils.readFileRange(
+                                fileSimpleInfo.path,
+                                request.startOffset,
+                                request.endOffset
+                            )
+                        }
 
                         if (readResult.isSuccess) {
                             val data = readResult.getOrNull() ?: byteArrayOf()
@@ -422,11 +421,11 @@ fun Route.shareRoutes(): KoinComponent {
          * @throws ParameterErrorException 当文件不存在时抛出
          * @throws AuthorityException 当尝试访问无权限的隐藏文件时抛出
          */
-        private fun validatePathAndCheckHiddenFileAccess(
+        private suspend fun validatePathAndCheckHiddenFileAccess(
             relativePath: String,
             parentFile: FileSimpleInfo,
             accessPermission: Pair<Boolean, Any>
-        ): FileSimpleInfo {
+        ): FileSimpleInfo = withContext(Dispatchers.Default) {
             val normalizedRelativePath = if (relativePath.startsWith("/")) relativePath else "/$relativePath"
 
             // 对 content:// 单文件共享做专门处理，避免把 URI 误拼接成 ".../文件名"
@@ -438,7 +437,7 @@ fun Route.shareRoutes(): KoinComponent {
                 if (!accessPermission.first && fileInfo.isHidden) {
                     throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
                 }
-                return fileInfo
+                return@withContext fileInfo
             }
 
             // 检查文件是否隐藏
@@ -460,7 +459,7 @@ fun Route.shareRoutes(): KoinComponent {
                 throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
             }
 
-            return fileInfo
+            fileInfo
         }
 
         private suspend fun ApplicationCall.respondShareFailure(error: Exception) {

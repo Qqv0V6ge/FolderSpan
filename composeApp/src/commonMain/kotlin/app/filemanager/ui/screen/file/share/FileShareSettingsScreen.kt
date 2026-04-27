@@ -1,7 +1,8 @@
 package app.filemanager.ui.screen.file.share
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -13,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.db.deviceReceiveShare.SelectAll
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.ui.components.dialog.EditDeviceDialog
 import app.filemanager.ui.components.grid.GridList
@@ -26,6 +26,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 class FileShareSettingsScreen() : Screen {
@@ -51,7 +52,9 @@ class FileShareSettingsScreen() : Screen {
 
         // 加载所有设备数据
         LaunchedEffect(Unit) {
-            devices = database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
+            devices = withContext(Dispatchers.Default) {
+                database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
+            }
         }
 
         AppScaffold(
@@ -85,16 +88,18 @@ class FileShareSettingsScreen() : Screen {
                     key = { device -> device.id }
                 ) { device ->
                     DeviceListItem(device, onDelete = {
-                        scope.launch(Dispatchers.Default) {
+                        scope.launch {
                             when (snackbarHostState.showSnackbar(
                                 "确认删除${device.name}吗？",
                                 actionLabel = "删除",
                             )) {
                                 SnackbarResult.Dismissed -> {}
                                 SnackbarResult.ActionPerformed -> {
-                                    database.deviceReceiveShareQueries.deleteById(device.id)
-                                        .awaitDatabaseReady()
-                                    devices = database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
+                                    devices = withContext(Dispatchers.Default) {
+                                        database.deviceReceiveShareQueries.deleteById(device.id)
+                                            .awaitDatabaseReady()
+                                        database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
+                                    }
                                 }
                             }
                         }
@@ -112,12 +117,14 @@ class FileShareSettingsScreen() : Screen {
                     onDismiss = { showEditDialog = false }, // 关闭对话框
                     onConfirm = { updatedDevice ->
                         scope.launch {
-                            database.deviceReceiveShareQueries.updateConnectionTypeAndPathById(
-                                connectionType = updatedDevice.connectionType,
-                                path = updatedDevice.path,
-                                id = updatedDevice.id
-                            ).awaitDatabaseReady()
-                            devices = database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
+                            devices = withContext(Dispatchers.Default) {
+                                database.deviceReceiveShareQueries.updateConnectionTypeAndPathById(
+                                    connectionType = updatedDevice.connectionType,
+                                    path = updatedDevice.path,
+                                    id = updatedDevice.id
+                                ).awaitDatabaseReady()
+                                database.deviceReceiveShareQueries.selectAll().executeAsListAwait()
+                            }
                             showEditDialog = false
                         }
                     }
