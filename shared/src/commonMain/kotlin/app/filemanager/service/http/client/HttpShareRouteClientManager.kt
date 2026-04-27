@@ -604,7 +604,7 @@ class HttpShareRouteClientManager : KoinComponent {
      * @return Result<ByteArray> 包含读取到的字节数据
      */
     @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun readBytes(
+    suspend fun readBytes(
         path: String,
         startOffset: Long,
         endOffset: Long,

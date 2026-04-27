@@ -1,13 +1,19 @@
 package app.filemanager.ui.state.file
 
 import androidx.compose.runtime.*
+import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.main.DiskBase
+import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.extensions.randomString
 import app.filemanager.notification.NotificationFactoryConfig
 import app.filemanager.notification.RequestNotificationDispatcher
 import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.notification.RequestNotificationKind
+import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.utils.DeviceRequestLogUtils
 import app.filemanager.utils.FileUtils
@@ -24,6 +30,8 @@ import kotlin.time.ExperimentalTime
 
 class FileShareState : KoinComponent {
     private val notificationState by inject<NotificationState>()
+    private val deviceState by inject<DeviceState>()
+    private val networkState by inject<NetworkState>()
     private val notificationConfig = NotificationFactoryConfig(
         showInBell = true,
         showInBanner = true,
@@ -37,7 +45,7 @@ class FileShareState : KoinComponent {
         private set
 
     fun updateIncomingFiles(files: List<FileSimpleInfo>) {
-        incomingFiles = files.toList()
+        incomingFiles = filterShareableFiles(files)
     }
 
     fun clearIncomingFiles() {
@@ -59,6 +67,39 @@ class FileShareState : KoinComponent {
     // 已授权通过链接访问文件的设备
     // Map<设备id, Pair<是否允许访问隐藏文件, 分享文件列表>>
     val authorizedLinkShareDevices = mutableStateMapOf<Device, Pair<Boolean, List<FileSimpleInfo>>>()
+
+    fun authorizeLinkShareDevice(
+        device: Device,
+        allowHidden: Boolean,
+        files: List<FileSimpleInfo>,
+    ) {
+        authorizedLinkShareDevices[device] = Pair(allowHidden, filterShareableFiles(files))
+    }
+
+    fun filterShareableFiles(files: Iterable<FileSimpleInfo>): List<FileSimpleInfo> {
+        return filterLinkShareableFiles(files, ::resolveLinkShareDisk)
+    }
+
+    fun isLinkShareFileAllowed(file: FileSimpleInfo): Boolean {
+        return isLinkShareDiskAllowed(resolveLinkShareDisk(file))
+    }
+
+    fun resolveLinkShareDisk(file: FileSimpleInfo): DiskBase? {
+        return when (file.protocol) {
+            FileProtocol.Local -> Local()
+            FileProtocol.Device -> deviceState.resolveConnectedDevice(file.protocolId)
+            FileProtocol.Share -> {
+                if (file.protocolId == SYSTEM_SHARE_DESK_ID) {
+                    Local()
+                } else {
+                    deviceState.shares.firstOrNull { item -> item.id == file.protocolId }
+                }
+            }
+
+            FileProtocol.Network -> networkState.networks
+                .firstOrNull { item -> item.protocolId == file.protocolId }
+        }
+    }
 
     // 等待授权通过链接访问文件的设备
     val pendingLinkShareDevices = mutableStateListOf<Device>()
@@ -86,7 +127,7 @@ class FileShareState : KoinComponent {
         val device = pendingLinkShareDevices.firstOrNull { item -> item.id == deviceId } ?: return
         val defaults = resolveLinkShareDefaults()
         pendingLinkShareDevices.removeAll { item -> item.id == deviceId }
-        authorizedLinkShareDevices[device] = Pair(defaults.allowHidden, defaults.files)
+        authorizeLinkShareDevice(device, defaults.allowHidden, defaults.files)
         clearLinkShareRequestNotification(deviceId)
     }
 
@@ -131,15 +172,15 @@ class FileShareState : KoinComponent {
         private set
 
     fun updateLinkShareDefaults(allowHidden: Boolean, files: List<FileSimpleInfo>) {
-        linkShareDefaults = LinkShareDefaults(allowHidden, files.toList())
+        linkShareDefaults = LinkShareDefaults(allowHidden, filterShareableFiles(files))
     }
 
     fun resolveLinkShareDefaults(): LinkShareDefaults {
         val current = linkShareDefaults
         return if (current != null) {
-            current
+            LinkShareDefaults(current.allowHidden, filterShareableFiles(current.files))
         } else {
-            LinkShareDefaults(SettingsUtils.easyFileShare.getHideFile(), files.toList())
+            LinkShareDefaults(SettingsUtils.easyFileShare.getHideFile(), filterShareableFiles(files))
         }
     }
 
@@ -238,6 +279,17 @@ data class LinkShareDefaults(
     val allowHidden: Boolean,
     val files: List<FileSimpleInfo>
 )
+
+internal fun filterLinkShareableFiles(
+    files: Iterable<FileSimpleInfo>,
+    resolveDisk: (FileSimpleInfo) -> DiskBase?,
+): List<FileSimpleInfo> {
+    return files.filter { file -> isLinkShareDiskAllowed(resolveDisk(file)) }
+}
+
+internal fun isLinkShareDiskAllowed(disk: DiskBase?): Boolean {
+    return disk?.menuPermission?.share == true
+}
 
 
 /**

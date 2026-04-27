@@ -681,11 +681,11 @@ object FileShareScreen : Screen {
                                                 curLinkDevice?.let { device ->
                                                     fileShareState.removePendingLinkShareDevice(device.id)
                                                 }
-                                                fileShareState.authorizedLinkShareDevices[curLinkDevice!!] =
-                                                    Pair(
-                                                        isHideFile,
-                                                        fileShareState.checkedFiles.toList()
-                                                    )
+                                                fileShareState.authorizeLinkShareDevice(
+                                                    curLinkDevice!!,
+                                                    isHideFile,
+                                                    fileShareState.checkedFiles.toList()
+                                                )
                                                 fileShareState.updateLinkShareDefaults(
                                                     isHideFile,
                                                     fileShareState.checkedFiles.toList()

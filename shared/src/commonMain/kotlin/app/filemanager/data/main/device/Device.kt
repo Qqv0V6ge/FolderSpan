@@ -1070,6 +1070,19 @@ data class Device(
             }
         }
 
+        suspend fun readBytes(
+            path: String,
+            startOffset: Long,
+            endOffset: Long,
+        ): Result<ByteArray> {
+            return try {
+                getFileClient().readBytes(path, startOffset, endOffset)
+            } catch (e: Exception) {
+                LogKit.e("设备读取文件范围失败: ${e.message}", e)
+                Result.failure(e)
+            }
+        }
+
         suspend fun appendContent(path: String, content: String): Result<Boolean> {
             return try {
                 getFileClient().appendToFile(path, content)

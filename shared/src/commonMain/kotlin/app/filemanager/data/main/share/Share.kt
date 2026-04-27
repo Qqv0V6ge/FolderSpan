@@ -133,6 +133,32 @@ data class Share(
         }
     }
 
+    suspend fun readBytes(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+    ): Result<ByteArray> {
+        return try {
+            val result = clientManager.readBytes(path, startOffset, endOffset)
+            if (result.isFailure) {
+                val error = result.exceptionOrNull()
+                if (shouldDisconnect(error)) {
+                    LogKit.e("共享读取范围失败: ${error?.message}", error)
+                    handleError()
+                } else {
+                    LogKit.w("共享读取范围失败: ${error?.message}", error)
+                }
+            }
+            result
+        } catch (e: Exception) {
+            LogKit.e("共享读取范围请求异常", e)
+            if (shouldDisconnect(e)) {
+                handleError()
+            }
+            Result.failure(e)
+        }
+    }
+
     fun traverse(
         path: String,
         requestId: String? = null,

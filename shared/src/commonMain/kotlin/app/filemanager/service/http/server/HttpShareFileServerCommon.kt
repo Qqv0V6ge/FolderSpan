@@ -3,9 +3,15 @@ package app.filemanager.service.http.server
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.main.DiskBase
+import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.network.NetworkAccess
+import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.extensions.getClientDeviceInfo
 import app.filemanager.extensions.parsePath
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.plugins.installCORS
 import app.filemanager.service.http.plugins.installHttpSecurityHeaders
 import app.filemanager.service.http.server.templates.*
@@ -24,7 +30,11 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.util.*
+import io.ktor.utils.io.*
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -173,7 +183,11 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                                 .firstOrNull { item ->  item.key.hasSameHost(clientRequest) }
                             if (sameHostAuthorized != null) {
                                 // 不替换原有授权，仅为当前设备复制授权，避免重复认证
-                                fileShareState.authorizedLinkShareDevices[clientRequest] = sameHostAuthorized.value
+                                fileShareState.authorizeLinkShareDevice(
+                                    clientRequest,
+                                    sameHostAuthorized.value.first,
+                                    sameHostAuthorized.value.second
+                                )
                                 LogKit.i("同 host 自动授权: ${clientRequest.id}")
                                 // 清理等待列表中可能存在的相同 host 设备
                                 val toRemove = fileShareState.pendingLinkShareDevices.filter { item ->  item.hasSameHost(clientRequest) }
@@ -186,8 +200,11 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
 
                         // 自动批准
                         if (fileShareState.autoApprove.value) {
-                            fileShareState.authorizedLinkShareDevices[clientRequest] =
-                                Pair(SettingsUtils.easyFileShare.getHideFile(), fileShareState.files.toList())
+                            fileShareState.authorizeLinkShareDevice(
+                                clientRequest,
+                                SettingsUtils.easyFileShare.getHideFile(),
+                                fileShareState.files.toList()
+                            )
                             LogKit.i("自动批准链接分享: $clientRequest")
                         }
 
@@ -220,8 +237,11 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                             } else {
                                 LogKit.d("链接分享密码验证通过")
                                 fileShareState.removePendingLinkShareDevice(clientRequest.id)
-                                fileShareState.authorizedLinkShareDevices[clientRequest] =
-                                    Pair(SettingsUtils.easyFileShare.getHideFile(), fileShareState.files.toList())
+                                fileShareState.authorizeLinkShareDevice(
+                                    clientRequest,
+                                    SettingsUtils.easyFileShare.getHideFile(),
+                                    fileShareState.files.toList()
+                                )
                             }
                         }
                     }
@@ -234,7 +254,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         .addPath("/")
 
                     val sharedFileInfo = fileShareState.authorizedLinkShareDevices[clientRequest]
-                    val files = sharedFileInfo?.second ?: listOf()
+                    val files = sharedFileInfo?.second?.let { fileShareState.filterShareableFiles(it) } ?: listOf()
                     if (files.isEmpty() && fileShareState.connectPassword.value.isEmpty()) {
                         if (call.isApiRequest()) {
                             LogKit.d("文件准备中(API)")
@@ -273,14 +293,20 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }
                         .addPath(urlPath)
 
-                    val files =
+                    val authorizedFiles =
                         fileShareState.authorizedLinkShareDevices[clientRequest] ?: return@get call.respondRedirect(
                             "/",
                             permanent = false
                         )
 
+                    val rawParentFileSimpleInfo = authorizedFiles.second.find { item -> urlPath.matchesSharedRoot(item) }
+                    if (rawParentFileSimpleInfo != null && !fileShareState.isLinkShareFileAllowed(rawParentFileSimpleInfo)) {
+                        LogKit.w("无权分享该磁盘文件: $urlPath")
+                        return@get call.respondShareForbidden("无权分享该路径")
+                    }
 
-                    val parentFileSimpleInfo = files.second.find { item ->  urlPath.indexOf("/${item.name}") == 0 }
+                    val files = fileShareState.filterShareableFiles(authorizedFiles.second)
+                    val parentFileSimpleInfo = files.find { item -> urlPath.matchesSharedRoot(item) }
                     if (parentFileSimpleInfo == null) {
                         if (call.isApiRequest()) {
                             return@get call.respond(HttpStatusCode.NotFound, "路径不存在")
@@ -288,17 +314,25 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                             return@get call.respondRedirect("/", permanent = false)
                         }
                     }
+                    val shareDisk = fileShareState.resolveLinkShareDisk(parentFileSimpleInfo)
+                    if (!fileShareState.isLinkShareFileAllowed(parentFileSimpleInfo) || shareDisk == null) {
+                        LogKit.w("链接分享磁盘不可用或无权限: $urlPath")
+                        return@get call.respondShareForbidden("无权分享该路径")
+                    }
 
                     val pathSegments = urlPath.parsePath()
                     val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
-                    val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments)
-                    val fileSimpleInfoResult = withContext(Dispatchers.Default) {
-                        FileUtils.getFile(path).getOrNull()
-                    }
+                    val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
+                    val fileSimpleInfoResult = getSharedFileInfo(
+                        root = parentFileSimpleInfo,
+                        disk = shareDisk,
+                        path = path,
+                        relativeSegments = relativeSegments
+                    ).getOrNull()
 
                     // 如果文件信息结果为空，则重定向到根目录
                     if (fileSimpleInfoResult == null) {
-                        if (path.startsWith("content://")) {
+                        if (shareDisk is Local && path.startsWith("content://")) {
                             LogKit.i("下载文件(内容Uri): $path")
                             call.downloadFile(path)
                             return@get
@@ -313,15 +347,11 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     }
 
                     // 检查路径中的每个段落，判断是否包含隐藏文件
-                    if (files.first == false && withContext(Dispatchers.Default) {
-                            buildSharedPathChecks(
-                                parentFileSimpleInfo.path,
-                                relativeSegments
-                            ).any { checkPath ->
-                                val fileSimpleInfo = FileUtils.getFile(checkPath).getOrNull()
-                                fileSimpleInfo != null && fileSimpleInfo.isHidden == true
-                            }
-                        }
+                    if (authorizedFiles.first == false && containsHiddenSharedPath(
+                            root = parentFileSimpleInfo,
+                            disk = shareDisk,
+                            relativeSegments = relativeSegments
+                        )
                     ) {
                         if (call.isApiRequest()) {
                             LogKit.w("无权访问隐藏文件: $urlPath")
@@ -334,16 +364,15 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     // 下载文件
                     if (!fileSimpleInfoResult.isDirectory) {
                         LogKit.i("下载文件: ${fileSimpleInfoResult.path}")
-                        call.downloadFile(fileSimpleInfoResult.path)
+                        call.downloadSharedFile(parentFileSimpleInfo, shareDisk, fileSimpleInfoResult, path)
                         return@get
                     }
 
-                    val fileSimpleInfos = withContext(Dispatchers.Default) {
-                        PathUtils.getFileAndFolder(path).getOrDefault(listOf())
-                    }
+                    val fileSimpleInfos = getSharedFileList(parentFileSimpleInfo, shareDisk, path)
+                        .getOrDefault(listOf())
                         .filter { file ->
                             val searchMatch = file.name.contains(call.request.queryParameters["search"] ?: "")
-                            val visibilityMatch = if (files.first == true) true else !file.isHidden
+                            val visibilityMatch = if (authorizedFiles.first == true) true else !file.isHidden
                             searchMatch && visibilityMatch
                         }
                         .map { file -> file.withCopy(path = "$urlPath/${file.name}".urlPath()) }
@@ -518,24 +547,269 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
         }
     }
 
-    private fun buildSharedPath(rootPath: String, relativeSegments: List<String>): String {
+    private fun String.matchesSharedRoot(root: FileSimpleInfo): Boolean {
+        val rootPath = "/${root.name}"
+        return this == rootPath || this.startsWith("$rootPath/")
+    }
+
+    private fun buildSharedPath(
+        rootPath: String,
+        relativeSegments: List<String>,
+        separator: String,
+    ): String {
         if (relativeSegments.isEmpty()) {
             return rootPath
         }
-        val separator = PathUtils.getPathSeparator()
+        val pathSeparator = separator.ifBlank { "/" }
         val normalizedRootPath = rootPath.trimEnd('/', '\\')
-        return normalizedRootPath + separator + relativeSegments.joinToString(separator)
+        return normalizedRootPath + pathSeparator + relativeSegments.joinToString(pathSeparator)
     }
 
-    private fun buildSharedPathChecks(rootPath: String, relativeSegments: List<String>): List<String> {
-        val paths = mutableListOf(rootPath)
+    private suspend fun getSharedFileInfo(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        path: String,
+        relativeSegments: List<String>,
+    ): Result<FileSimpleInfo> {
         if (relativeSegments.isEmpty()) {
-            return paths
+            if (disk is Share && disk.protocol == ShareProtocol.Remote) {
+                return Result.success(root.withSharedProtocol(root))
+            }
+            return getSharedFileByPath(root, disk, path)
         }
-        relativeSegments.indices.forEach { index ->
-            paths.add(buildSharedPath(rootPath, relativeSegments.subList(0, index + 1)))
+        if (disk is Share && disk.protocol == ShareProtocol.Remote) {
+            return findSharedChildInfo(root, disk, relativeSegments)
         }
-        return paths
+        return getSharedFileByPath(root, disk, path)
+    }
+
+    private suspend fun getSharedFileByPath(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        path: String,
+    ): Result<FileSimpleInfo> {
+        val result = when (disk) {
+            is Local -> withContext(Dispatchers.Default) { FileUtils.getFile(path) }
+            is Device -> disk.files.get(path)
+            is Share -> {
+                if (disk.protocol == ShareProtocol.System) {
+                    withContext(Dispatchers.Default) { FileUtils.getFile(path) }
+                } else {
+                    Result.failure(Exception("远程共享不支持直接查询文件信息"))
+                }
+            }
+
+            is NetworkAccess -> disk.getFile(path)
+            else -> Result.failure(Exception("当前磁盘不支持链接分享"))
+        }
+        return result.map { item -> item.withSharedProtocol(root) }
+    }
+
+    private suspend fun findSharedChildInfo(
+        root: FileSimpleInfo,
+        share: Share,
+        relativeSegments: List<String>,
+    ): Result<FileSimpleInfo> {
+        val parentSegments = relativeSegments.dropLast(1)
+        val parentPath = buildSharedPath(root.path, parentSegments, share.pathSeparator)
+        val childName = relativeSegments.lastOrNull()
+            ?: return Result.failure(Exception("路径不存在"))
+        return getSharedFileList(root, share, parentPath).mapCatching { children ->
+            children.firstOrNull { item -> item.name == childName }
+                ?: throw Exception("路径不存在")
+        }
+    }
+
+    private suspend fun getSharedFileList(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        path: String,
+    ): Result<List<FileSimpleInfo>> {
+        val result = when (disk) {
+            is Local -> withContext(Dispatchers.Default) { PathUtils.getFileAndFolder(path) }
+            is Device -> disk.paths.getList(path)
+            is Share -> {
+                if (disk.protocol == ShareProtocol.System) {
+                    val systemPath = if (path == "/") "content://" else path
+                    withContext(Dispatchers.Default) { PathUtils.getFileAndFolder(systemPath) }
+                } else {
+                    disk.getFileList(path)
+                }
+            }
+
+            is NetworkAccess -> disk.getList(path)
+            else -> Result.failure(Exception("当前磁盘不支持链接分享"))
+        }
+        return result.map { files -> files.map { item -> item.withSharedProtocol(root) } }
+    }
+
+    private suspend fun containsHiddenSharedPath(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        relativeSegments: List<String>,
+    ): Boolean {
+        if (root.isHidden) {
+            return true
+        }
+        return relativeSegments.indices.any { index ->
+            val segments = relativeSegments.subList(0, index + 1)
+            val checkPath = buildSharedPath(root.path, segments, disk.pathSeparator)
+            getSharedFileInfo(root, disk, checkPath, segments).getOrNull()?.isHidden == true
+        }
+    }
+
+    private fun FileSimpleInfo.withSharedProtocol(root: FileSimpleInfo): FileSimpleInfo {
+        return withCopy(
+            protocol = root.protocol,
+            protocolId = root.protocolId
+        )
+    }
+
+    private suspend fun ApplicationCall.respondShareForbidden(message: String) {
+        if (isApiRequest()) {
+            respond(HttpStatusCode.Forbidden, message)
+        } else {
+            respondRedirect("/", permanent = false)
+        }
+    }
+
+    private suspend fun ApplicationCall.downloadSharedFile(
+        root: FileSimpleInfo,
+        disk: DiskBase,
+        file: FileSimpleInfo,
+        path: String,
+    ) {
+        when (disk) {
+            is Local -> downloadFile(path)
+            is Device,
+            is Share -> respondSharedByteRangeDownload(disk, file.withSharedProtocol(root), path)
+            else -> respond(HttpStatusCode.BadRequest, "当前磁盘不支持链接下载")
+        }
+    }
+
+    private suspend fun ApplicationCall.respondSharedByteRangeDownload(
+        disk: DiskBase,
+        file: FileSimpleInfo,
+        path: String,
+    ) {
+        response.header(
+            HttpHeaders.ContentDisposition,
+            ContentDisposition.Attachment.withParameter(
+                ContentDisposition.Parameters.FileName,
+                file.name
+            ).toString()
+        )
+        response.header(HttpHeaders.CacheControl, "no-cache, no-store, must-revalidate")
+        response.header(HttpHeaders.AcceptRanges, "bytes")
+
+        val fileSize = file.size.coerceAtLeast(0L)
+        val range = parseRangeHeader(request.header(HttpHeaders.Range), fileSize)
+        if (fileSize == 0L) {
+            response.header(HttpHeaders.ContentLength, "0")
+            respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
+            return
+        }
+
+        val start = range?.first ?: 0L
+        val endInclusive = range?.last ?: (fileSize - 1)
+        val contentLength = endInclusive - start + 1
+        if (range != null) {
+            response.status(HttpStatusCode.PartialContent)
+            response.header(HttpHeaders.ContentRange, "bytes $start-$endInclusive/$fileSize")
+        }
+        response.header(HttpHeaders.ContentLength, contentLength.toString())
+        respondBytesWriter(
+            contentType = ContentType.Application.OctetStream,
+            contentLength = contentLength
+        ) {
+            streamSharedFileRange(disk, path, start, endInclusive + 1)
+        }
+    }
+
+    private suspend fun ByteWriteChannel.streamSharedFileRange(
+        disk: DiskBase,
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+    ) = coroutineScope {
+        var nextReadOffset = startOffset
+        var nextWriteOffset = startOffset
+        val pendingReads = mutableMapOf<Long, Deferred<ByteArray>>()
+
+        fun launchRead(offset: Long): Deferred<ByteArray> {
+            val nextOffset = minOf(offset + MAX_LENGTH.toLong(), endOffset)
+            return async(Dispatchers.Default) {
+                val bytes = readSharedFileRange(disk, path, offset, nextOffset)
+                    .getOrElse { error -> throw error }
+                val expectedSize = (nextOffset - offset).toInt()
+                if (bytes.size != expectedSize) {
+                    throw Exception(
+                        "读取文件范围长度不匹配: expect=$expectedSize, actual=${bytes.size}, range=$offset-$nextOffset"
+                    )
+                }
+                bytes
+            }
+        }
+
+        fun fillPrefetchWindow() {
+            while (
+                nextReadOffset < endOffset &&
+                pendingReads.size < SHARED_DOWNLOAD_PREFETCH_CHUNKS
+            ) {
+                val offset = nextReadOffset
+                pendingReads[offset] = launchRead(offset)
+                nextReadOffset = minOf(offset + MAX_LENGTH.toLong(), endOffset)
+            }
+        }
+
+        fillPrefetchWindow()
+        while (nextWriteOffset < endOffset) {
+            val bytes = pendingReads.remove(nextWriteOffset)?.await()
+                ?: throw Exception("读取文件范围失败")
+            writeFully(bytes)
+            nextWriteOffset += bytes.size
+            fillPrefetchWindow()
+        }
+    }
+
+    private suspend fun readSharedFileRange(
+        disk: DiskBase,
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+    ): Result<ByteArray> {
+        return when (disk) {
+            is Device -> disk.files.readBytes(path, startOffset, endOffset)
+            is Share -> {
+                if (disk.protocol == ShareProtocol.Remote) {
+                    disk.readBytes(path, startOffset, endOffset)
+                } else {
+                    Result.failure(Exception("系统分享应由本地下载处理"))
+                }
+            }
+
+            else -> Result.failure(Exception("当前磁盘不支持范围读取"))
+        }
+    }
+
+    private fun parseRangeHeader(rangeHeader: String?, fileSize: Long): LongRange? {
+        if (rangeHeader == null || !rangeHeader.startsWith("bytes=") || fileSize <= 0) {
+            return null
+        }
+        val rangeParts = rangeHeader.substring(6).split("-", limit = 2)
+        if (rangeParts.size != 2) {
+            return null
+        }
+        val start = rangeParts[0].toLongOrNull() ?: return null
+        val end = if (rangeParts[1].isNotEmpty()) {
+            rangeParts[1].toLongOrNull() ?: return null
+        } else {
+            fileSize - 1
+        }
+        if (start < 0 || end >= fileSize || start > end) {
+            return null
+        }
+        return start..end
     }
 
     @OptIn(ExperimentalResourceApi::class)
@@ -698,3 +972,4 @@ data class StaticResource(
 )
 
 private val LINK_SHARE_DEVICE_KEY = AttributeKey<Device>("LinkShareDevice")
+private const val SHARED_DOWNLOAD_PREFETCH_CHUNKS = 4
