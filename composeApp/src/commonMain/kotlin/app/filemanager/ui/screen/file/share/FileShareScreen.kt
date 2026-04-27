@@ -2,6 +2,7 @@ package app.filemanager.ui.screen.file.share
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
@@ -30,22 +32,22 @@ import app.filemanager.data.main.device.Device
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.timestampToSyncDate
-import app.filemanager.share.SystemShareItem
-import app.filemanager.share.shareSystemItems
 import app.filemanager.service.data.ConnectType.*
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
-import app.filemanager.ui.components.file.FileIcon
-import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.share.SystemShareItem
+import app.filemanager.share.shareSystemItems
 import app.filemanager.ui.components.buttons.IpsButton
 import app.filemanager.ui.components.dialog.FileShareDeviceLogDialog
 import app.filemanager.ui.components.dialog.FileShareMergeDialog
 import app.filemanager.ui.components.dialog.FileShareQrCodeDialog
 import app.filemanager.ui.components.dialog.FileShareSelectFilesDialog
 import app.filemanager.ui.components.drawer.AppDrawerHeader
+import app.filemanager.ui.components.file.FileIcon
 import app.filemanager.ui.components.fileshare.FileShareLinkCard
+import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.model.FileSelectionUiState
 import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
@@ -55,7 +57,10 @@ import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileShareType
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
-import app.filemanager.utils.*
+import app.filemanager.utils.DeviceRequestLogUtils
+import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils
+import app.filemanager.utils.calculateGridColumnCount
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -90,7 +95,7 @@ object FileShareScreen : Screen {
 
         val snackbarHostState = remember { SnackbarHostState() }
 
-        val socketDevices = deviceState.socketDevices.sortedBy { item ->  item.httpClient != null }
+        val socketDevices = deviceState.socketDevices.sortedBy { item -> item.httpClient != null }
 
         /* 链接方式分享 */
         var isExpandLinkShare by remember { mutableStateOf(true) }
@@ -210,7 +215,7 @@ object FileShareScreen : Screen {
 
         fun resolveSystemShareItems(): List<SystemShareItem> {
             if (checkedFiles.isEmpty()) return emptyList()
-            return checkedFiles.filter { item ->  item.path.isNotBlank() }.map { file ->
+            return checkedFiles.filter { item -> item.path.isNotBlank() }.map { file ->
                 SystemShareItem(
                     path = file.path,
                     displayName = file.name,
@@ -291,7 +296,7 @@ object FileShareScreen : Screen {
                         onClick = { launchFileSelector() },
                         content = { Icon(Icons.Default.Add, contentDescription = null) },
                     )
-                    
+
                     Spacer(Modifier.width(12.dp))
 
                     ExtendedFloatingActionButton(
@@ -316,19 +321,22 @@ object FileShareScreen : Screen {
                 ) {
                     item(span = { GridItemSpan(columnCount) }) {
                         Column {
-                            AppDrawerHeader(title = "链接方式分享", actions = {
-                                Icon(
-                                    if (isExpandLinkShare) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                    null,
-                                    Modifier.clip(RoundedCornerShape(25.dp))
-                                        .clickable { isExpandLinkShare = !isExpandLinkShare }
-                                )
-                            })
+                            AppDrawerHeader(
+                                title = "链接方式分享",
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 16.dp),
+                                actions = {
+                                    Icon(
+                                        if (isExpandLinkShare) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        null,
+                                        Modifier.clip(RoundedCornerShape(25.dp))
+                                            .clickable { isExpandLinkShare = !isExpandLinkShare }
+                                    )
+                                })
                             AnimatedVisibility(isExpandLinkShare) {
                                 FileShareLinkCard(
                                     fileShareState = fileShareState,
                                     httpShareFileServer = httpShareFileServer,
-                                    onClickOpenQRCode = { item ->  openQrCodeDialog = item },
+                                    onClickOpenQRCode = { item -> openQrCodeDialog = item },
                                     onShowMessage = { message ->
                                         scope.launch {
                                             snackbarHostState.showSnackbar(message)
@@ -628,6 +636,7 @@ object FileShareScreen : Screen {
 
                         FileShareType.DEVICE -> fileShareState.shareToDevices[curDevice!!.id]?.first
                             ?: SettingsUtils.easyFileShare.getDeviceHideFile()
+
                         FileShareType.SYSTEM -> false
                     }
 
@@ -642,6 +651,7 @@ object FileShareScreen : Screen {
                             val temp = fileShareState.shareToDevices[curDevice!!.id]?.second ?: listOf()
                             if (temp.size == fileShareState.files.size) 0 else -1
                         }
+
                         FileShareType.SYSTEM -> {
                             if (fileShareState.checkedFiles.size == fileShareState.files.size) 0 else -1
                         }
@@ -888,7 +898,7 @@ object FileShareScreen : Screen {
             if (showFileMergeDialog) {
                 val existingCount = files.size
                 val existingSet = files.toSet()
-                val uniqueIncomingCount = pendingIncomingFiles.orEmpty().count { item ->  !existingSet.contains(item) }
+                val uniqueIncomingCount = pendingIncomingFiles.orEmpty().count { item -> !existingSet.contains(item) }
                 FileShareMergeDialog(
                     existingCount = existingCount,
                     uniqueIncomingCount = uniqueIncomingCount,

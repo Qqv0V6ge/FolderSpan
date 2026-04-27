@@ -1,16 +1,20 @@
 package app.filemanager.ui.components.drawer
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun AppDrawerItem(
     title: String,
-    modifier: Modifier = Modifier,
+    modifier: Modifier? = null,
     actions: @Composable () -> Unit,
     content: @Composable () -> Unit
 ) {
@@ -22,10 +26,10 @@ fun AppDrawerItem(
 @Composable
 fun AppDrawerHeader(
     title: String,
-    modifier: Modifier = Modifier,
+    modifier: Modifier? = null,
     actions: @Composable () -> Unit
 ) {
-    Row(modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)) {
+    Row(modifier ?: Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)) {
         Text(title)
         Spacer(Modifier.weight(1f))
         actions()
