@@ -6,6 +6,9 @@ import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.buffer
 import org.apache.commons.net.ftp.*
 import java.io.*
 
@@ -88,9 +91,10 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         return withClient { client ->
-            FileOutputStream(localPath).use { output ->
-                val progressOutput = ProgressOutputStream(output, size, onProgress)
+            FileSystem.SYSTEM.sink(localPath.toPath()).buffer().use { sink ->
+                val progressOutput = ProgressOutputStream(sink.outputStream(), size, onProgress)
                 val success = client.retrieveFile(normalizePath(remotePath), progressOutput)
+                progressOutput.flush()
                 if (!success) {
                     throw IllegalStateException("FTP 下载失败: ${client.replyString}")
                 }
@@ -125,8 +129,8 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
         onProgress: (Long, Long) -> Unit
     ): Result<Boolean> {
         return withClient { client ->
-            FileInputStream(localPath).use { input ->
-                val progressInput = ProgressInputStream(input, size, onProgress)
+            FileSystem.SYSTEM.source(localPath.toPath()).buffer().use { source ->
+                val progressInput = ProgressInputStream(source.inputStream(), size, onProgress)
                 val success = client.storeFile(normalizePath(remotePath), progressInput)
                 if (!success) {
                     throw IllegalStateException("FTP 上传失败: ${client.replyString}")
@@ -178,7 +182,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient, C
 }
 
 private class ProgressInputStream(
-    input: FileInputStream,
+    input: InputStream,
     private val totalBytes: Long,
     private val onProgress: (Long, Long) -> Unit
 ) : FilterInputStream(input) {
@@ -204,7 +208,7 @@ private class ProgressInputStream(
 }
 
 private class ProgressOutputStream(
-    output: FileOutputStream,
+    output: OutputStream,
     private val totalBytes: Long,
     private val onProgress: (Long, Long) -> Unit
 ) : FilterOutputStream(output) {

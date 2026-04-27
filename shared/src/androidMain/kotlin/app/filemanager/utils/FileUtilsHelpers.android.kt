@@ -16,7 +16,6 @@ import okio.Path.Companion.toPath
 import okio.buffer
 import okio.source
 import java.io.File
-import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 
 private val fileSystem = FileSystem.SYSTEM
@@ -300,12 +299,13 @@ fun localWriteBytes(
         if (fileSize == 0L) {
             return Result.success(true)
         }
-        RandomAccessFile(file, "rw").use { raf ->
-            if (raf.length() > fileSize) {
-                raf.setLength(fileSize)
+        fileSystem.openReadWrite(path.toOkioPath()).use { handle ->
+            if (handle.size() > fileSize) {
+                handle.resize(fileSize)
             }
-            raf.seek(offset)
-            raf.write(data)
+            handle.sink(offset).buffer().use { sink ->
+                sink.write(data)
+            }
         }
         Result.success(true)
     } catch (e: SecurityException) {

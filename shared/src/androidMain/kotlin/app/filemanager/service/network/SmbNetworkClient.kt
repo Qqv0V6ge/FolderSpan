@@ -15,8 +15,9 @@ import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.FileInputStream
-import java.io.FileOutputStream
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.buffer
 import java.util.*
 
 internal class SmbNetworkClient(private val network: Network) : NetworkClient, ChunkReadableNetworkClient {
@@ -97,8 +98,8 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
             )
             file.use { opened ->
                 opened.inputStream.use { input ->
-                    FileOutputStream(localPath).use { output ->
-                        copyStreamWithProgress(input, output, size, onProgress)
+                    FileSystem.SYSTEM.sink(localPath.toPath()).buffer().use { sink ->
+                        copyStreamWithProgress(input, sink.outputStream(), size, onProgress)
                     }
                 }
             }
@@ -147,9 +148,9 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient, C
                 EnumSet.noneOf(SMB2CreateOptions::class.java)
             )
             file.use { opened ->
-                FileInputStream(localPath).use { input ->
+                FileSystem.SYSTEM.source(localPath.toPath()).buffer().use { source ->
                     opened.outputStream.use { output ->
-                        copyStreamWithProgress(input, output, size, onProgress)
+                        copyStreamWithProgress(source.inputStream(), output, size, onProgress)
                     }
                 }
             }

@@ -1,46 +1,22 @@
-@file:OptIn(ExperimentalForeignApi::class)
-
 package app.filemanager.service.http.server
 
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsUtils
-import io.ktor.http.ContentDisposition
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.server.application.Application
-import io.ktor.server.application.ApplicationCall
-import io.ktor.server.cio.CIO
-import io.ktor.server.engine.EmbeddedServer
-import io.ktor.server.engine.embeddedServer
-import io.ktor.server.request.header
-import io.ktor.server.response.header
-import io.ktor.server.response.respond
-import io.ktor.server.response.respondBytes
-import io.ktor.server.response.respondBytesWriter
-import io.ktor.utils.io.ByteWriteChannel
-import io.ktor.utils.io.writeFully
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.sizeOf
-import kotlinx.cinterop.usePinned
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.withContext
+import io.ktor.http.*
+import io.ktor.server.application.*
+import io.ktor.server.cio.*
+import io.ktor.server.engine.*
+import io.ktor.server.request.*
+import io.ktor.server.response.*
+import io.ktor.utils.io.*
+import io.ktor.utils.io.core.use
+import kotlinx.coroutines.*
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.buffer
 import platform.Foundation.NSLock
-import platform.posix.O_RDONLY
-import platform.posix.close
-import platform.posix.open
-import platform.posix.pread
 
 /**
  * HttpShareFileServer的iOS平台实现类
@@ -235,24 +211,22 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         start: Long,
         length: Long
     ) {
-        val fd = open(filePath, O_RDONLY)
-        if (fd < 0) return
-        try {
-            val buffer = ByteArray(IO_BUFFER_SIZE)
-            var offset = start
-            var remaining = length
-            while (remaining > 0) {
-                val toRead = minOf(buffer.size.toLong(), remaining).toInt()
-                val readCount = buffer.usePinned { pinned ->
-                    pread(fd, pinned.addressOf(0), toRead.toULong(), offset)
+        runCatching {
+            FileSystem.SYSTEM.openReadOnly(filePath.toPath()).use { handle ->
+                handle.source(start).buffer().use { source ->
+                    val buffer = ByteArray(IO_BUFFER_SIZE)
+                    var remaining = length
+                    while (remaining > 0) {
+                        val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+                        val readCount = source.read(buffer, 0, toRead)
+                        if (readCount <= 0) break
+                        writeFully(buffer, 0, readCount)
+                        remaining -= readCount
+                    }
                 }
-                if (readCount <= 0L) break
-                writeFully(buffer, 0, readCount.toInt())
-                offset += readCount
-                remaining -= readCount
             }
-        } finally {
-            close(fd)
+        }.onFailure { error ->
+            LogKit.w("读取分享文件失败: ${error.message}", error)
         }
     }
 

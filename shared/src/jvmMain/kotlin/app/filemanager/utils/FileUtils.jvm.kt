@@ -15,7 +15,6 @@ import okio.Path.Companion.toPath
 import okio.buffer
 import java.awt.Desktop
 import java.io.File
-import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.nio.file.attribute.PosixFileAttributes
@@ -256,12 +255,13 @@ actual object FileUtils {
             if (fileSize == 0L) {
                 Result.success(true)
             } else {
-                RandomAccessFile(file, "rw").use { raf ->
-                    if (raf.length() > fileSize) {
-                        raf.setLength(fileSize)
+                fileSystem.openReadWrite(path.toOkioPath()).use { handle ->
+                    if (handle.size() > fileSize) {
+                        handle.resize(fileSize)
                     }
-                    raf.seek(offset)
-                    raf.write(data)
+                    handle.sink(offset).buffer().use { sink ->
+                        sink.write(data)
+                    }
                 }
 
                 Result.success(true)

@@ -17,7 +17,8 @@ import okio.Path.Companion.toPath
 import okio.buffer
 import okio.use
 import platform.Foundation.*
-import platform.posix.*
+import platform.posix.stat
+import platform.posix.timespec
 
 actual object FileUtils {
     private val fileManager = NSFileManager.defaultManager
@@ -163,25 +164,24 @@ actual object FileUtils {
             IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
                 if (!fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
                 if (start < 0 || end < start) return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
+                val fileSize = existingFileSize(normalizedPath)
+                    ?: return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
+                if (end > fileSize) return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
                 val length = (end - start).coerceAtLeast(0)
                 if (length == 0L) return@withSecurityScopeIfNeeded Result.success(ByteArray(0))
                 if (length > Int.MAX_VALUE) return@withSecurityScopeIfNeeded Result.failure(Exception("Range too large"))
-                val fd = open(normalizedPath, O_RDONLY)
-                if (fd < 0) return@withSecurityScopeIfNeeded Result.failure(AuthorityException("Permission denied"))
-                try {
-                    val buffer = ByteArray(length.toInt())
-                    val readCount = buffer.usePinned { pinned ->
-                        // 范围读取保持真随机访问，避免每个分片都线性跳过前缀数据。
-                        pread(fd, pinned.addressOf(0), length.toULong(), start)
+
+                runCatching {
+                    // 范围读取保持真随机访问，避免每个分片都线性跳过前缀数据。
+                    fileSystem.openReadOnly(normalizedPath.toOkioPath()).use { handle ->
+                        handle.source(start).buffer().use { source ->
+                            source.readByteArray(length)
+                        }
                     }
-                    if (readCount < 0L) {
-                        Result.failure(Exception("Read failed"))
-                    } else {
-                        Result.success(buffer.copyOf(readCount.toInt()))
-                    }
-                } finally {
-                    close(fd)
-                }
+                }.fold(
+                    onSuccess = { Result.success(it) },
+                    onFailure = { Result.failure(mapFileError(it)) }
+                )
             }
         }
 

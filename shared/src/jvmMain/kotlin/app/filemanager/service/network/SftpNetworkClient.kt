@@ -7,6 +7,9 @@ import app.filemanager.utils.LogKit
 import app.filemanager.utils.NetworkHostUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.buffer
 import org.apache.sshd.client.SshClient
 import org.apache.sshd.client.config.hosts.KnownHostEntry
 import org.apache.sshd.client.keyverifier.AcceptAllServerKeyVerifier
@@ -19,8 +22,6 @@ import org.apache.sshd.sftp.client.SftpClient
 import org.apache.sshd.sftp.client.SftpClientFactory
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.ByteArrayInputStream
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.security.KeyPair
 import java.security.Security
 import kotlin.time.Instant
@@ -131,8 +132,8 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
     ): Result<Boolean> {
         return withClient { client ->
             client.read(normalizePath(remotePath)).use { input ->
-                FileOutputStream(localPath).use { output ->
-                    copyStreamWithProgress(input, output, size, onProgress)
+                FileSystem.SYSTEM.sink(localPath.toPath()).buffer().use { sink ->
+                    copyStreamWithProgress(input, sink.outputStream(), size, onProgress)
                 }
             }
             true
@@ -162,8 +163,8 @@ internal class SftpNetworkClient(private val network: Network) : NetworkClient, 
     ): Result<Boolean> {
         return withClient { client ->
             client.write(normalizePath(remotePath)).use { output ->
-                FileInputStream(localPath).use { input ->
-                    copyStreamWithProgress(input, output, size, onProgress)
+                FileSystem.SYSTEM.source(localPath.toPath()).buffer().use { source ->
+                    copyStreamWithProgress(source.inputStream(), output, size, onProgress)
                 }
             }
             true
