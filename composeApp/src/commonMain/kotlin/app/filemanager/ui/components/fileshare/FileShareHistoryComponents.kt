@@ -15,7 +15,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileShareHistory
 import app.filemanager.data.main.device.DeviceType
@@ -325,7 +324,7 @@ fun FileShareHistoryLabeledText(
     }
 }
 
-private fun sampleFileShareHistory(): FileShareHistory {
+internal fun sampleFileShareHistory(): FileShareHistory {
     return FileShareHistory(
         id = 1L,
         fileName = "report.pdf",
@@ -344,40 +343,4 @@ private fun sampleFileShareHistory(): FileShareHistory {
         targetDeviceName = "Mac",
         targetDeviceType = DeviceType.JVM
     )
-}
-
-@Preview
-@Composable
-private fun FileShareHistoryListItemPreview() {
-    FileShareHistoryListItem(
-        history = sampleFileShareHistory(),
-        onDelete = {}
-    )
-}
-
-@Preview
-@Composable
-private fun FileShareHistoryDetailDialogPreview() {
-    FileShareHistoryDetailDialog(
-        history = sampleFileShareHistory(),
-        onDismiss = {}
-    )
-}
-
-@Preview
-@Composable
-private fun FileShareHistoryDetailSectionPreview() {
-    FileShareHistoryDetailSection(
-        title = "文件信息",
-        icon = Icons.Default.Description
-    ) {
-        FileShareHistoryLabeledText("文件名", "report.pdf")
-        FileShareHistoryLabeledText("大小", "2.0 MB")
-    }
-}
-
-@Preview
-@Composable
-private fun FileShareHistoryLabeledTextPreview() {
-    FileShareHistoryLabeledText("路径", "/Documents/report.pdf")
 }

@@ -12,11 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
 // 空数据错误
-@Preview
 @Composable
 fun ErrorEmptyData(
     message: String = "找不到数据！",
@@ -26,7 +24,6 @@ fun ErrorEmptyData(
 }
 
 // 连接错误
-@Preview
 @Composable
 fun ErrorConnection(
     message: String? = null,
@@ -63,16 +60,4 @@ fun ErrorBase(
             }
         }
     }
-}
-
-@Preview
-@Composable
-private fun ErrorBlockPreview() {
-    ErrorBlock("权限受限，无法访问")
-}
-
-@Preview
-@Composable
-private fun ErrorBasePreview() {
-    ErrorBase("出现异常，请稍后重试")
 }

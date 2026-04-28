@@ -8,7 +8,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.tooling.preview.Preview
 
 /**
  * 高亮显示文本中的指定关键字。如果关键字在文本中匹配成功，则使用指定的样式对关键字进行高亮显示。
@@ -69,13 +68,4 @@ fun HighlightedText(
     }
 
     Text(annotatedString, modifier)
-}
-
-@Preview
-@Composable
-private fun HighlightedTextPreview() {
-    HighlightedText(
-        text = "文件管理器支持快速搜索",
-        keyword = "搜索"
-    )
 }

@@ -11,11 +11,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,7 +26,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
@@ -1004,7 +999,7 @@ fun FileWarningOperationDialog() {
 
 // 冲突项信息展示行
 @Composable
-private fun FileWarningDialogItem(newFile: FileSimpleInfo) {
+internal fun FileWarningDialogItem(newFile: FileSimpleInfo) {
     Row {
         if (newFile.isDirectory) {
             Text("${newFile.size}项", style = MaterialTheme.typography.bodySmall)
@@ -1018,63 +1013,4 @@ private fun FileWarningDialogItem(newFile: FileSimpleInfo) {
             style = MaterialTheme.typography.bodySmall
         )
     }
-}
-
-
-@Preview
-@Composable
-private fun FileInfoDialogPreview(){
-    FileInfoDialog(
-        fileInfo = FileSimpleInfo.nullFileSimpleInfo(),
-        onCancel = {}
-    )
-}
-
-@Preview
-@Composable
-private fun RemoteOpenConfirmDialogPreview() {
-    RemoteOpenConfirmDialog(
-        onConfirm = { _ -> },
-        onCancel = { _ -> }
-    )
-}
-
-@Preview
-@Composable
-private fun TextFieldDialogPreview() {
-    TextFieldDialog(
-        title = "输入名称",
-        label = "名称",
-        initText = "新建文件夹",
-        onCancel = { _ -> }
-    )
-}
-
-@Preview
-@Composable
-private fun TextFieldWithTypeDialogPreview() {
-    TextFieldWithTypeDialog(
-        title = "新建",
-        label = "名称",
-        initText = "示例",
-        onConfirm = { _, _ -> },
-        onCancel = {}
-    )
-}
-
-@Preview
-@Composable
-private fun FileWarningDialogItemPreview() {
-    FileWarningDialogItem(
-        FileSimpleInfo(
-            name = "photo.png",
-            isDirectory = false,
-            isHidden = false,
-            path = "/Pictures/photo.png",
-            mineType = ".png",
-            size = 2048,
-            createdDate = 0,
-            updatedDate = 0
-        )
-    )
 }

@@ -10,8 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import app.filemanager.ui.state.file.DrawerBookmark
-import app.filemanager.ui.state.file.DrawerBookmarkType
-import androidx.compose.ui.tooling.preview.Preview
 
 @Composable
 fun BookmarkListItem(
@@ -70,20 +68,5 @@ fun BookmarkListItem(
             )
         },
         trailingContent = trailingContent
-    )
-}
-
-@Preview
-@Composable
-private fun BookmarkListItemPreview() {
-    BookmarkListItem(
-        bookmark = DrawerBookmark(
-            id = 1L,
-            name = "下载",
-            type = DrawerBookmarkType.Download,
-            path = "/Downloads"
-        ),
-        onToggleSelect = {},
-        onClick = {}
     )
 }

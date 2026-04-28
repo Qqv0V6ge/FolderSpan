@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.DiskBase
@@ -34,13 +33,13 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 @Immutable
-private data class DiskSwitchMenuItemUiState(
+internal data class DiskSwitchMenuItemUiState(
     val id: String,
     val title: String,
 )
 
 @Immutable
-private data class DiskSwitchMenuUiState(
+internal data class DiskSwitchMenuUiState(
     val title: String,
     val items: List<DiskSwitchMenuItemUiState>,
 )
@@ -384,7 +383,7 @@ private fun DeskShareMenuButton(
 }
 
 @Composable
-private fun DeskNetworkMenuButton(
+internal fun DeskNetworkMenuButton(
     expanded: Boolean,
     uiState: DiskSwitchMenuUiState,
     onSelect: (String) -> Unit,
@@ -395,24 +394,5 @@ private fun DeskNetworkMenuButton(
         uiState = uiState,
         onSelect = onSelect,
         onDismissRequest = onDismissRequest
-    )
-}
-
-@Preview
-@Composable
-private fun DeskNetworkMenuButtonPreview() {
-    DeskNetworkMenuButton(
-        expanded = true,
-        uiState = DiskSwitchMenuUiState(
-            title = "网络",
-            items = listOf(
-                DiskSwitchMenuItemUiState(
-                    id = "network:smb://192.168.0.10",
-                    title = "NAS"
-                )
-            )
-        ),
-        onSelect = { _ -> },
-        onDismissRequest = { _ -> }
     )
 }

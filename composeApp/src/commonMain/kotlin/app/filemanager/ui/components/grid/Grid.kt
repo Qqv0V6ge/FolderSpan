@@ -2,12 +2,9 @@ package app.filemanager.ui.components.grid
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.filemanager.exception.AuthorityException
@@ -122,18 +119,6 @@ fun GridList(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Spacer(Modifier.height(floatingActionButtonPadding))
                 }
-            }
-        }
-    }
-}
-
-@Preview
-@Composable
-private fun GridListPreview() {
-    GridList {
-        items(3) {
-            TextButton({}) {
-                Text("Item")
             }
         }
     }

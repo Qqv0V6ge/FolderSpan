@@ -23,6 +23,7 @@ import app.filemanager.ui.components.buttons.buildFileFilterButtonGroupUiState
 import app.filemanager.ui.components.dialog.*
 import app.filemanager.ui.components.file.FileCard
 import app.filemanager.ui.components.file.FileGridCard
+import app.filemanager.ui.components.file.FileItemOperationStatus
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.grid.toGridListErrorState
@@ -31,10 +32,8 @@ import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileRecentState
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.*
 import app.filemanager.ui.state.main.DrawerState
-import app.filemanager.ui.state.main.HomeState
-import app.filemanager.ui.state.main.Task
-import app.filemanager.ui.state.main.TaskType
 import app.filemanager.utils.VerificationUtils
 import app.filemanager.utils.scrollToItemAfterFrame
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +45,7 @@ import org.koin.compose.koinInject
 fun FileScreen(snackbarHostState: SnackbarHostState) {
     val fileState = koinInject<FileState>()
     val homeState = koinInject<HomeState>()
+    val taskState = koinInject<TaskState>()
     val drawerState = koinInject<DrawerState>()
     val path by fileState.path.collectAsState()
     val autoHighlightPaths by homeState.autoHighlightPaths.collectAsState()
@@ -53,6 +53,8 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val exception by fileState.exception.collectAsState()
     val deskType by fileState.deskType.collectAsState()
     val fileInfo by homeState.fileInfo.collectAsState()
+    val isPasteCopyFile by homeState.isPasteCopyFile.collectAsState()
+    val isPasteMoveFile by homeState.isPasteMoveFile.collectAsState()
     val isRenameFile by homeState.isRenameFile.collectAsState()
     val isViewFile by homeState.isViewFile.collectAsState()
     val isRemoteOpenConfirmDialog by homeState.isRemoteOpenConfirmDialog.collectAsState()
@@ -84,6 +86,12 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val files = fileFilterState.filter(displayEntries, updateKey)
     val isSelectionMode = homeState.checkedFileSimpleInfo.isNotEmpty()
     val hasFloatingActionButton = !isSelectionMode && deskType !is Share
+    val deletingPaths = remember(taskState.revision, taskState.tasks.size) {
+        taskState.tasks
+            .filter { task -> task.taskType == TaskType.Delete && task.status == StatusEnum.LOADING }
+            .mapNotNull { task -> task.values["path"] }
+            .toSet()
+    }
 
     val scope = rememberCoroutineScope()
     val lazyGridState = rememberLazyGridState()
@@ -171,6 +179,12 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     ) {
         items(files, key = { item -> "${item.protocol}:${item.protocolId}:${item.path}" }) { item ->
             val isSelected = homeState.checkedFileSimpleInfo.contains(item)
+            val operationStatus = when {
+                item.path in deletingPaths -> FileItemOperationStatus.Delete
+                isSelected && isPasteCopyFile -> FileItemOperationStatus.Copy
+                isSelected && isPasteMoveFile -> FileItemOperationStatus.Move
+                else -> null
+            }
             val toggleSelection = {
                 homeState.clearAutoHighlightIfNeeded()
                 if (homeState.checkedFileSimpleInfo.contains(item)) {
@@ -227,6 +241,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     file = item,
                     isSelected = isSelected,
                     isSelectionMode = isSelectionMode,
+                    operationStatus = operationStatus,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(0.95f),
@@ -240,6 +255,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                     isSelected = isSelected,
                     isSelectionMode = isSelectionMode,
                     isFavorite = currentFavorites.contains(item.path),
+                    operationStatus = operationStatus,
                     modifier = Modifier,
                     onToggleSelect = onToggleSelect,
                     onClick = onClick,

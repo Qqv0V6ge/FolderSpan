@@ -1,7 +1,6 @@
 package app.filemanager.ui.components.menu
 
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -10,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.window.PopupProperties
 import app.filemanager.ui.components.model.StringListUiState
 
@@ -176,28 +174,4 @@ fun EditableExposedOutlinedDropdownMenu(
             }
         }
     }
-}
-
-@Preview
-@Composable
-private fun EditableExposedDropdownMenuPreview() {
-    var value by remember { mutableStateOf("选项 1") }
-    EditableExposedDropdownMenu(
-        optionsUiState = StringListUiState(listOf("选项 1", "选项 2", "选项 3")),
-        value = value,
-        onValueChange = { item ->  value = item },
-        label = { Text("选择") }
-    )
-}
-
-@Preview
-@Composable
-private fun EditableExposedOutlinedDropdownMenuPreview() {
-    var value by remember { mutableStateOf("选项 1") }
-    EditableExposedOutlinedDropdownMenu(
-        optionsUiState = StringListUiState(listOf("选项 1", "选项 2", "选项 3")),
-        value = value,
-        onValueChange = { item ->  value = item },
-        label = { Text("选择") }
-    )
 }

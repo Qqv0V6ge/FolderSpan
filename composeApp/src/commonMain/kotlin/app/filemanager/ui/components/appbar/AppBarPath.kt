@@ -17,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.share.Share
@@ -195,13 +194,13 @@ private fun buildPath(base: String, segments: List<String>, separator: String): 
 }
 
 @Immutable
-private data class PathSwitchDropdownItem(
+internal data class PathSwitchDropdownItem(
     val name: String,
     val path: String,
 )
 
 @Immutable
-private data class PathSwitchDropdownUiState(
+internal data class PathSwitchDropdownUiState(
     val items: List<PathSwitchDropdownItem>,
 )
 
@@ -280,7 +279,7 @@ fun PathSwitch(
  * @param leadingIcon 左侧图标插槽（命中书签时显示）
  */
 @Composable
-private fun RenderPathSwitch(
+internal fun RenderPathSwitch(
     name: String,
     dropdownUiState: PathSwitchDropdownUiState,
     selected: Boolean,
@@ -328,30 +327,6 @@ private fun RenderPathSwitch(
             }
         }
     }
-}
-
-@Preview
-@Composable
-private fun RenderPathSwitchPreview() {
-    RenderPathSwitch(
-        name = "Documents",
-        dropdownUiState = PathSwitchDropdownUiState(
-            items = listOf(
-                PathSwitchDropdownItem(
-                    name = "Work",
-                    path = "/Documents/Work",
-                ),
-                PathSwitchDropdownItem(
-                    name = "Personal",
-                    path = "/Documents/Personal",
-                )
-            )
-        ),
-        selected = false,
-        onClick = {},
-        onSelected = { _ -> },
-        leadingIcon = { Icon(Icons.Default.Folder, null) }
-    )
 }
 
 private const val PATH_SWITCH_LABEL_MAX_CHARS = 24

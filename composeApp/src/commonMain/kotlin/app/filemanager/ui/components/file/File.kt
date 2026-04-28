@@ -1,7 +1,7 @@
 package app.filemanager.ui.components.file
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -37,11 +37,16 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.HomeState
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import androidx.compose.ui.tooling.preview.Preview
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 private const val HIDDEN_FILE_ALPHA = 0.6f
+
+enum class FileItemOperationStatus(val label: String) {
+    Copy("复制中"),
+    Move("移动中"),
+    Delete("删除中"),
+}
 
 @Composable
 fun FileCard(
@@ -49,16 +54,37 @@ fun FileCard(
     isSelected: Boolean,
     isSelectionMode: Boolean = false,
     isFavorite: Boolean = false,
+    operationStatus: FileItemOperationStatus? = null,
     modifier: Modifier = Modifier,
     onToggleSelect: () -> Unit,
     onClick: () -> Unit,
     onRemove: () -> Unit,
     trailingContent: @Composable (() -> Unit)? = null,
 ) {
-    val containerColor = if (isSelected) colorScheme.secondaryContainer else Color.Transparent
-    val headlineColor = if (isSelected) colorScheme.onSecondaryContainer else colorScheme.onSurface
+    val selectedContainerColor = when (operationStatus) {
+        FileItemOperationStatus.Copy -> colorScheme.primaryContainer
+        FileItemOperationStatus.Move -> colorScheme.tertiaryContainer
+        FileItemOperationStatus.Delete -> colorScheme.errorContainer
+        null -> colorScheme.secondaryContainer
+    }
+    val selectedContentColor = when (operationStatus) {
+        FileItemOperationStatus.Copy -> colorScheme.onPrimaryContainer
+        FileItemOperationStatus.Move -> colorScheme.onTertiaryContainer
+        FileItemOperationStatus.Delete -> colorScheme.onErrorContainer
+        null -> colorScheme.onSecondaryContainer
+    }
+    val containerColor = when {
+        operationStatus != null -> selectedContainerColor
+        isSelected -> colorScheme.secondaryContainer
+        else -> Color.Transparent
+    }
+    val headlineColor = when {
+        operationStatus != null -> selectedContentColor
+        isSelected -> colorScheme.onSecondaryContainer
+        else -> colorScheme.onSurface
+    }
     val supportingColor =
-        if (isSelected) colorScheme.onSecondaryContainer.copy(alpha = 0.8f) else colorScheme.outline
+        if (operationStatus != null || isSelected) headlineColor.copy(alpha = 0.8f) else colorScheme.outline
     val itemAlpha = if (file.isHidden) HIDDEN_FILE_ALPHA else 1f
 
     ListItem(
@@ -76,7 +102,29 @@ fun FileCard(
             null
 //            }
         },
-        headlineContent = { if (file.name.isNotEmpty()) Text(file.name) },
+        headlineContent = {
+            if (operationStatus != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (file.name.isNotEmpty()) {
+                        Text(
+                            text = file.name,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    FileOperationBadge(operationStatus)
+                }
+            } else if (file.name.isNotEmpty()) {
+                Text(file.name)
+            }
+        },
         supportingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 file.protocol.toIcon()
@@ -138,13 +186,34 @@ fun FileGridCard(
     file: FileSimpleInfo,
     isSelected: Boolean,
     isSelectionMode: Boolean = false,
+    operationStatus: FileItemOperationStatus? = null,
     modifier: Modifier = Modifier,
     onToggleSelect: () -> Unit,
     onClick: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val containerColor = if (isSelected) colorScheme.secondaryContainer else Color.Transparent
-    val headlineColor = if (isSelected) colorScheme.onSecondaryContainer else colorScheme.onSurface
+    val selectedContainerColor = when (operationStatus) {
+        FileItemOperationStatus.Copy -> colorScheme.primaryContainer
+        FileItemOperationStatus.Move -> colorScheme.tertiaryContainer
+        FileItemOperationStatus.Delete -> colorScheme.errorContainer
+        null -> colorScheme.secondaryContainer
+    }
+    val selectedContentColor = when (operationStatus) {
+        FileItemOperationStatus.Copy -> colorScheme.onPrimaryContainer
+        FileItemOperationStatus.Move -> colorScheme.onTertiaryContainer
+        FileItemOperationStatus.Delete -> colorScheme.onErrorContainer
+        null -> colorScheme.onSecondaryContainer
+    }
+    val containerColor = when {
+        operationStatus != null -> selectedContainerColor
+        isSelected -> colorScheme.secondaryContainer
+        else -> Color.Transparent
+    }
+    val headlineColor = when {
+        operationStatus != null -> selectedContentColor
+        isSelected -> colorScheme.onSecondaryContainer
+        else -> colorScheme.onSurface
+    }
     val itemAlpha = if (file.isHidden) HIDDEN_FILE_ALPHA else 1f
     var isMenuExpanded by remember(file.path) { mutableStateOf(false) }
 
@@ -162,6 +231,16 @@ fun FileGridCard(
         colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Box(Modifier.fillMaxSize()) {
+            if (operationStatus != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = 5.dp, start = 5.dp)
+                ) {
+                    FileOperationBadge(operationStatus)
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -209,6 +288,44 @@ fun FileGridCard(
                     onExpandedChange = { expanded -> isMenuExpanded = expanded }
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FileOperationBadge(status: FileItemOperationStatus) {
+    val (containerColor, contentColor) = when (status) {
+        FileItemOperationStatus.Copy -> Pair(
+            colorScheme.primary,
+            colorScheme.onPrimary
+        )
+
+        FileItemOperationStatus.Move -> Pair(
+            colorScheme.tertiary,
+            colorScheme.onTertiary
+        )
+
+        FileItemOperationStatus.Delete -> Pair(
+            colorScheme.error,
+            colorScheme.onError
+        )
+    }
+
+    Surface(
+        color = containerColor,
+        contentColor = contentColor,
+        shape = RoundedCornerShape(50.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = status.label,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1
+            )
         }
     }
 }
@@ -309,84 +426,6 @@ fun FileFavoriteCard(
     )
 }
 
-@Preview
-@Composable
-private fun FileCardPreview() {
-    FileCard(
-        file = FileSimpleInfo(
-            name = "report.pdf",
-            description = "Monthly report",
-            isDirectory = false,
-            isHidden = false,
-            path = "/Documents/report.pdf",
-            mineType = "application/pdf",
-            size = 1_024L * 1_024L,
-            createdDate = 0,
-            updatedDate = 0,
-            protocol = FileProtocol.Local,
-            protocolId = ""
-        ),
-        isSelected = true,
-        isSelectionMode = true,
-        onToggleSelect = {},
-        onClick = {},
-        onRemove = {}
-    )
-}
-
-@Preview
-@Composable
-private fun FileGridCardPreview() {
-    FileGridCard(
-        file = FileSimpleInfo(
-            name = "Pictures",
-            description = "",
-            isDirectory = true,
-            isHidden = false,
-            path = "/storage/emulated/0/Pictures",
-            mineType = "",
-            size = 128,
-            createdDate = 0,
-            updatedDate = 0,
-            protocol = FileProtocol.Local,
-            protocolId = ""
-        ),
-        isSelected = false,
-        isSelectionMode = false,
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1.08f),
-        onToggleSelect = {},
-        onClick = {},
-        onRemove = {}
-    )
-}
-
-@Preview
-@Composable
-private fun FileFavoriteCardPreview() {
-    FileFavoriteCard(
-        favorite = FileFavorite(
-            id = 1L,
-            name = "Documents",
-            isDirectory = true,
-            isFixed = false,
-            path = "/Documents",
-            mineType = "",
-            size = 0L,
-            createdDate = 0L,
-            updatedDate = 0L,
-            protocol = FileProtocol.Local,
-            protocolId = ""
-        ),
-        onClick = {},
-        onFixed = {},
-        onRemove = {},
-        isSelectionMode = true,
-        isSelected = false
-    )
-}
-
 @Composable
 fun FileIcon(file: FileSimpleInfo, modifier: Modifier = Modifier) {
     val fileFilterState = koinInject<FileFilterState>()
@@ -470,10 +509,16 @@ fun FileCardMenu(
             }
         },
         onCopy = {
+            if (isPasteCopyFile) homeState.cancelCopyFile()
+            if (isPasteMoveFile) homeState.cancelMoveFile()
+            homeState.clearCheckedFiles()
             homeState.checkedFileSimpleInfo.add(file)
             homeState.copyFile()
         },
         onMove = {
+            if (isPasteCopyFile) homeState.cancelCopyFile()
+            if (isPasteMoveFile) homeState.cancelMoveFile()
+            homeState.clearCheckedFiles()
             homeState.checkedFileSimpleInfo.add(file)
             homeState.moveFile()
         },
@@ -583,7 +628,6 @@ fun FileBottomAppMenu(
     )
 }
 
-@Preview
 @Composable
 fun FileMenu(
     permission: DiskMenuPermission? = null,
@@ -808,26 +852,4 @@ fun FileFavoriteCardMenu(
                 })
         }
     }
-}
-
-@Preview
-@Composable
-private fun FileFavoriteCardMenuPreview() {
-    FileFavoriteCardMenu(
-        favorite = FileFavorite(
-            id = 1L,
-            name = "Documents",
-            isDirectory = true,
-            isFixed = false,
-            path = "/Documents",
-            mineType = "",
-            size = 0L,
-            createdDate = 0L,
-            updatedDate = 0L,
-            protocol = FileProtocol.Local,
-            protocolId = ""
-        ),
-        onFixed = {},
-        onRemove = {}
-    )
 }

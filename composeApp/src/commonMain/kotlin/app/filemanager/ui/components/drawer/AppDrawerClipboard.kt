@@ -12,21 +12,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -40,7 +27,6 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Local
 import app.filemanager.extensions.replaceLast
 import app.filemanager.ui.components.model.ClipboardPathDialogUiState
-import app.filemanager.ui.components.model.ClipboardPathCandidateUiState
 import app.filemanager.ui.components.model.buildClipboardPathDialogUiState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.HomeState
@@ -51,7 +37,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.tooling.preview.Preview
 
 @Stable
 internal class ClipboardOpenState(
@@ -235,27 +220,6 @@ internal fun ClipboardPathDialog(
                 Text("取消")
             }
         }
-    )
-}
-
-@Preview
-@Composable
-private fun ClipboardPathDialogPreview() {
-    ClipboardPathDialog(
-        uiState = ClipboardPathDialogUiState(
-            candidates = listOf(
-                ClipboardPathCandidateUiState(
-                    index = 0,
-                    displayPath = "/Documents/Work"
-                ),
-                ClipboardPathCandidateUiState(
-                    index = 1,
-                    displayPath = "/Downloads"
-                )
-            )
-        ),
-        onSelect = { _ -> },
-        onDismiss = {}
     )
 }
 
