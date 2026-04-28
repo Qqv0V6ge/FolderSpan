@@ -8,7 +8,7 @@ import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.PathExistsRequest
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
-import app.filemanager.service.webrtc.MultiPeerWebRtcController
+import app.filemanager.service.webrtc.controller.MultiPeerWebRtcController
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext

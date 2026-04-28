@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.controller.rpc
 
 import app.filemanager.extensions.randomString
 import app.filemanager.service.bookmark.DeviceBookmarkService
@@ -10,6 +10,7 @@ import app.filemanager.service.data.DeviceThemeResponse
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
+import app.filemanager.service.webrtc.WebRtcDeviceRpcMethod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.withLock

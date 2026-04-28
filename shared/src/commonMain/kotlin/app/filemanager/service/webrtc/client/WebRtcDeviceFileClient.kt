@@ -18,7 +18,7 @@ import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.data.RenameRequest
 import app.filemanager.service.data.WriteBytesRequest
 import app.filemanager.service.file.DeviceFileClient
-import app.filemanager.service.webrtc.MultiPeerWebRtcController
+import app.filemanager.service.webrtc.controller.MultiPeerWebRtcController
 
 class WebRtcDeviceFileClient(
     private val controller: MultiPeerWebRtcController,

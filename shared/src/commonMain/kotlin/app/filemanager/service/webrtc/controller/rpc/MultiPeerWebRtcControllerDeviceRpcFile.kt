@@ -1,8 +1,9 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.controller.rpc
 
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
+import app.filemanager.extensions.normalizeWebRtcRemoteProtocolId
 import app.filemanager.service.bookmark.DeviceBookmarkService
 import app.filemanager.service.data.AppendToFileRequest
 import app.filemanager.service.data.CreateDirectoryRequest
@@ -26,6 +27,9 @@ import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathEntries
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.path.restoreDevicePathEntries
+import app.filemanager.service.webrtc.controller.transfer.MultiPeerWebRtcControllerTransferReceive
+import app.filemanager.service.webrtc.WebRtcDeviceRpcMethod
+import app.filemanager.service.webrtc.controller.core.normalizeWebRtcRemoteProtocolId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromByteArray

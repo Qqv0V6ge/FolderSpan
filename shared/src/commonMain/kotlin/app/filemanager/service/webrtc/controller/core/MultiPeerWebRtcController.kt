@@ -1,88 +1,66 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.controller.core
 
 import app.filemanager.PlatformType
 import app.filemanager.createSettings
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.file.PathInfo
 import app.filemanager.extensions.formatFileSize
-import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
 import app.filemanager.service.bookmark.DeviceBookmarkService
-import app.filemanager.service.file.DeviceFileService
-import app.filemanager.service.file.DeviceFileCopyService
-import app.filemanager.service.data.AppendToFileRequest
-import app.filemanager.service.data.CreateBookmarkRequest
-import app.filemanager.service.data.CreateFileRequest
-import app.filemanager.service.data.CreateFolderRequest
-import app.filemanager.service.data.CopyPathControlRequest
 import app.filemanager.service.data.CopyPathProgress
-import app.filemanager.service.data.CopyPathRequest
-import app.filemanager.service.data.CreateDirectoryRequest
-import app.filemanager.service.data.DeleteBookmarkRequest
-import app.filemanager.service.data.DeleteRequest
-import app.filemanager.service.data.DeleteDirectoryRequest
-import app.filemanager.service.data.DeviceThemeRequest
 import app.filemanager.service.data.DeviceThemeResponse
-import app.filemanager.service.data.GetFileByPathAndNameRequest
-import app.filemanager.service.data.GetFileByPathRequest
-import app.filemanager.service.data.ListRequest
-import app.filemanager.service.data.PathExistsRequest
-import app.filemanager.service.data.ReadBytesRequest
-import app.filemanager.service.data.ReadFileLinesRequest
-import app.filemanager.service.data.RenameRequest
-import app.filemanager.service.data.SerializableResult
-import app.filemanager.service.data.UpdateBookmarkRequest
-import app.filemanager.service.data.WriteBytesRequest
-import app.filemanager.service.data.toResult
-import app.filemanager.service.data.toSerializableResult
-import app.filemanager.service.path.DevicePathEntries
+import app.filemanager.service.file.DeviceFileCopyService
+import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
-import app.filemanager.service.path.restoreDevicePathEntries
-import app.filemanager.ui.state.file.DrawerBookmark
-import app.filemanager.utils.FileUtils
+import app.filemanager.service.webrtc.ReceivedByteRangeTracker
+import app.filemanager.service.webrtc.SignalingDevice
+import app.filemanager.service.webrtc.SignalingIceCandidate
+import app.filemanager.service.webrtc.SignalingMessage
+import app.filemanager.service.webrtc.SpeedSnapshot
+import app.filemanager.service.webrtc.SpeedTracker
+import app.filemanager.service.webrtc.TransferDirection
+import app.filemanager.service.webrtc.TransferProgress
+import app.filemanager.service.webrtc.TransferStatus
+import app.filemanager.service.webrtc.WEB_RTC_PERSISTENT_PAYLOAD_CHANNEL_LABEL
+import app.filemanager.service.webrtc.WebRtcConfig
+import app.filemanager.service.webrtc.WebRtcConnectionStatus
+import app.filemanager.service.webrtc.WebRtcDataChannel
+import app.filemanager.service.webrtc.WebRtcDataChannelState
+import app.filemanager.service.webrtc.WebRtcDeviceRpcEnvelope
+import app.filemanager.service.webrtc.WebRtcFileStreamControlEnvelope
+import app.filemanager.service.webrtc.WebRtcFileStreamMissingRange
+import app.filemanager.service.webrtc.WebRtcIceCandidate
+import app.filemanager.service.webrtc.WebRtcIceServerConfig
+import app.filemanager.service.webrtc.WebRtcPeerConnection
+import app.filemanager.service.webrtc.WebRtcPeerConnectionState
+import app.filemanager.service.webrtc.WebRtcPeerSessionDisplayStatus
+import app.filemanager.service.webrtc.WebRtcSdpType
+import app.filemanager.service.webrtc.WebRtcSessionDescription
+import app.filemanager.service.webrtc.WebRtcSignalingClient
+import app.filemanager.service.webrtc.WebRtcStreamDeliveryMode
+import app.filemanager.service.webrtc.WebRtcTransportCapabilities
+import app.filemanager.service.webrtc.asTargetDevice
+import app.filemanager.service.webrtc.buildWebRtcIceServerAttempts
+import app.filemanager.service.webrtc.isRelay
+import app.filemanager.service.webrtc.isWebRtcPersistentPayloadChannelLabel
+import app.filemanager.service.webrtc.resolveWebRtcPeerSessionDisplayStatus
+import app.filemanager.service.webrtc.shouldRecreateWebRtcPersistentPayloadChannel
+import app.filemanager.service.webrtc.toDebugSummary
+import app.filemanager.service.webrtc.toSignalingDevice
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.SettingsUtils.KEY_DEVICE_ID
-import kotlin.math.min
-import kotlin.random.Random
-import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.yield
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.protobuf.ProtoBuf
-import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.encodeToByteArray
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 data class WebRtcPeerSessionSummary(
     val peer: SignalingDevice,
@@ -101,13 +79,6 @@ data class WebRtcConnectRequestEvent(
 
 internal fun buildWebRtcTransferProgressId(peerId: String, transferId: String): String {
     return "$peerId::$transferId"
-}
-
-internal fun FileSimpleInfo.normalizeWebRtcRemoteProtocolId(remoteId: String): FileSimpleInfo {
-    if (protocol != FileProtocol.Device || remoteId.isBlank() || protocolId == remoteId) {
-        return this
-    }
-    return withCopy(protocolId = remoteId)
 }
 
 internal fun FileInfo.normalizeWebRtcRemoteProtocolId(remoteId: String): FileInfo {
@@ -555,7 +526,8 @@ abstract class MultiPeerWebRtcControllerCore(
         closeSessionResources(session, reason)
         session.connectRequested = false
         session.status = status
-        _lastError.value = "与设备 ${session.peer.name?.takeIf { it.isNotBlank() } ?: session.remoteId} 的连接已断开，请手动重新连接"
+        _lastError.value =
+            "与设备 ${session.peer.name?.takeIf { it.isNotBlank() } ?: session.remoteId} 的连接已断开，请手动重新连接"
         publishPeerSessionStates()
     }
 
@@ -826,6 +798,7 @@ abstract class MultiPeerWebRtcControllerCore(
             val mapped = when (state) {
                 WebRtcPeerConnectionState.New,
                 WebRtcPeerConnectionState.Connecting -> WebRtcConnectionStatus.Connecting
+
                 WebRtcPeerConnectionState.Connected -> {
                     if (session.primaryChannel() != null) {
                         WebRtcConnectionStatus.Connected
@@ -833,6 +806,7 @@ abstract class MultiPeerWebRtcControllerCore(
                         WebRtcConnectionStatus.Connecting
                     }
                 }
+
                 WebRtcPeerConnectionState.Disconnected -> WebRtcConnectionStatus.Disconnected
                 WebRtcPeerConnectionState.Failed -> WebRtcConnectionStatus.Error
                 WebRtcPeerConnectionState.Closed -> WebRtcConnectionStatus.Disconnected
@@ -871,7 +845,7 @@ abstract class MultiPeerWebRtcControllerCore(
                 if (attempt.label != "configured") {
                     LogKit.w(
                         "PeerConnection created with fallback: remote=$remoteId " +
-                            "attempt=${attempt.label} ice=${attempt.iceServers.toDebugSummary()}"
+                                "attempt=${attempt.label} ice=${attempt.iceServers.toDebugSummary()}"
                     )
                 }
                 return result
@@ -879,8 +853,8 @@ abstract class MultiPeerWebRtcControllerCore(
             lastError = result.exceptionOrNull()
             LogKit.w(
                 "PeerConnection create failed: remote=$remoteId " +
-                    "attempt=${attempt.label} ice=${attempt.iceServers.toDebugSummary()} " +
-                    "reason=${lastError?.message}",
+                        "attempt=${attempt.label} ice=${attempt.iceServers.toDebugSummary()} " +
+                        "reason=${lastError?.message}",
                 lastError
             )
         }
@@ -960,9 +934,11 @@ abstract class MultiPeerWebRtcControllerCore(
                 }
                 session.controlChannel = channel
             }
+
             ChannelRole.Legacy -> {
                 session.legacyChannel = channel
             }
+
             ChannelRole.Stream -> {
                 if (isPersistentPayloadChannel) {
                     val existing = session.payloadChannel
@@ -1116,7 +1092,7 @@ abstract class MultiPeerWebRtcControllerCore(
         val payloadChannel = session.payloadChannel
         return payloadChannel?.takeIf {
             !shouldRecreateWebRtcPersistentPayloadChannel(it.label, it.state) &&
-                it.state == WebRtcDataChannelState.Open
+                    it.state == WebRtcDataChannelState.Open
         }
     }
 
@@ -1127,7 +1103,11 @@ abstract class MultiPeerWebRtcControllerCore(
         val deliveryMode = resolveStreamDeliveryMode(config)
         scope.launch(Dispatchers.Default) {
             if (generation != session.generation) return@launch
-            if (!shouldRecreateWebRtcPersistentPayloadChannel(session.payloadChannel?.label, session.payloadChannel?.state)) {
+            if (!shouldRecreateWebRtcPersistentPayloadChannel(
+                    session.payloadChannel?.label,
+                    session.payloadChannel?.state
+                )
+            ) {
                 return@launch
             }
             val recreated = createPersistentPayloadChannel(
@@ -1418,6 +1398,7 @@ abstract class MultiPeerWebRtcControllerCore(
             removeOnly -> {
                 filtered.forEach { peer -> current.removeAll { it.id == peer.id } }
             }
+
             appendOnly -> {
                 filtered.forEach { peer ->
                     val index = current.indexOfFirst { it.id == peer.id }
@@ -1428,6 +1409,7 @@ abstract class MultiPeerWebRtcControllerCore(
                     }
                 }
             }
+
             else -> {
                 current.clear()
                 filtered
@@ -1464,11 +1446,11 @@ abstract class MultiPeerWebRtcControllerCore(
         }
         val shouldPublish =
             force ||
-                progress.status != TransferStatus.InProgress ||
-                lastPublishedBytes == Long.MIN_VALUE ||
-                progress.transferredBytes >= progress.totalBytes ||
-                bytesDelta >= transferPublishStepBytes ||
-                now - lastPublishedAt >= transferPublishIntervalMs
+                    progress.status != TransferStatus.InProgress ||
+                    lastPublishedBytes == Long.MIN_VALUE ||
+                    progress.transferredBytes >= progress.totalBytes ||
+                    bytesDelta >= transferPublishStepBytes ||
+                    now - lastPublishedAt >= transferPublishIntervalMs
         if (shouldPublish) {
             publishedTransferBytes[progress.id] = progress.transferredBytes
             publishedTransferTimeMs[progress.id] = now
@@ -1492,9 +1474,9 @@ abstract class MultiPeerWebRtcControllerCore(
         val averageSpeed = completed.averageSpeedBytesPerSec.takeIf { it > 0L } ?: completed.speedBytesPerSec
         LogKit.i(
             "Transfer completed: id=${completed.id} peer=${completed.peerId} name=${completed.name} " +
-                "direction=${completed.direction} bytes=${completed.transferredBytes}/${completed.totalBytes}($totalText) " +
-                "instant=${completed.speedBytesPerSec.formatFileSize()}/s " +
-                "avg=${averageSpeed.formatFileSize()}/s elapsed=${formatElapsed(completed.elapsedMs)}"
+                    "direction=${completed.direction} bytes=${completed.transferredBytes}/${completed.totalBytes}($totalText) " +
+                    "instant=${completed.speedBytesPerSec.formatFileSize()}/s " +
+                    "avg=${averageSpeed.formatFileSize()}/s elapsed=${formatElapsed(completed.elapsedMs)}"
         )
     }
 
@@ -1509,10 +1491,10 @@ abstract class MultiPeerWebRtcControllerCore(
             clearLoggedTransferProgress(failed)
             LogKit.e(
                 "Transfer failed: id=${failed.id} peer=${failed.peerId} name=${failed.name} " +
-                    "direction=${failed.direction} bytes=${failed.transferredBytes}/${failed.totalBytes} " +
-                    "instant=${failed.speedBytesPerSec.formatFileSize()}/s " +
-                    "avg=${failed.averageSpeedBytesPerSec.formatFileSize()}/s " +
-                    "elapsed=${formatElapsed(failed.elapsedMs)} reason=$reason"
+                        "direction=${failed.direction} bytes=${failed.transferredBytes}/${failed.totalBytes} " +
+                        "instant=${failed.speedBytesPerSec.formatFileSize()}/s " +
+                        "avg=${failed.averageSpeedBytesPerSec.formatFileSize()}/s " +
+                        "elapsed=${formatElapsed(failed.elapsedMs)} reason=$reason"
             )
         } else {
             LogKit.e("Transfer failed: id=$id reason=$reason")
@@ -1537,8 +1519,8 @@ abstract class MultiPeerWebRtcControllerCore(
         }
         LogKit.i(
             "Transfer ${directionLabel(direction)} meta: peer=${session.remoteId} name=${session.peer.name ?: "-"} " +
-                "id=${meta.id} file=${meta.name} size=${meta.size}(${meta.size.formatFileSize()}) " +
-                "mime=$mime streams=$streams chunk=$chunkSize mode=$mode$pendingSuffix"
+                    "id=${meta.id} file=${meta.name} size=${meta.size}(${meta.size.formatFileSize()}) " +
+                    "mime=$mime streams=$streams chunk=$chunkSize mode=$mode$pendingSuffix"
         )
     }
 
@@ -1570,9 +1552,9 @@ abstract class MultiPeerWebRtcControllerCore(
         loggedTransferTimeMs[key] = now
         LogKit.d(
             "Transfer progress: id=${progress.id} peer=${progress.peerId} name=${progress.name} " +
-                "direction=${progress.direction} bytes=${progress.transferredBytes}/${progress.totalBytes} " +
-                "percent=$percent instant=${progress.speedBytesPerSec.formatFileSize()}/s " +
-                "avg=${progress.averageSpeedBytesPerSec.formatFileSize()}/s elapsed=${formatElapsed(progress.elapsedMs)}"
+                    "direction=${progress.direction} bytes=${progress.transferredBytes}/${progress.totalBytes} " +
+                    "percent=$percent instant=${progress.speedBytesPerSec.formatFileSize()}/s " +
+                    "avg=${progress.averageSpeedBytesPerSec.formatFileSize()}/s elapsed=${formatElapsed(progress.elapsedMs)}"
         )
     }
 
@@ -1598,6 +1580,7 @@ abstract class MultiPeerWebRtcControllerCore(
                 val tenths = (safeElapsedMs % 1_000L) / 100L
                 "${seconds}.${tenths}s"
             }
+
             else -> {
                 val minutes = safeElapsedMs / 60_000L
                 val seconds = (safeElapsedMs % 60_000L) / 1_000L
@@ -1670,7 +1653,7 @@ abstract class MultiPeerWebRtcControllerCore(
         if (session.isRelayConnection != wasRelay) {
             LogKit.i(
                 "Relay detection updated: peer=${session.remoteId} isRelay=${session.isRelayConnection} " +
-                    "candidates=${session.remoteIceCandidates.size}"
+                        "candidates=${session.remoteIceCandidates.size}"
             )
         }
     }

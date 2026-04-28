@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.controller.transfer
 
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.randomString
@@ -7,6 +7,15 @@ import app.filemanager.service.data.DeviceThemeResponse
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
+import app.filemanager.service.webrtc.TransferDirection
+import app.filemanager.service.webrtc.TransferIdleTimeoutTracker
+import app.filemanager.service.webrtc.WebRtcFileStreamControlEnvelope
+import app.filemanager.service.webrtc.WebRtcFileStreamControlType
+import app.filemanager.service.webrtc.WebRtcFileStreamTransferControlAction
+import app.filemanager.service.webrtc.buildWebRtcFileStreamControlResultKey
+import app.filemanager.service.webrtc.buildWebRtcFileStreamMissingRanges
+import app.filemanager.service.webrtc.resultTypeForControl
+import app.filemanager.service.webrtc.toControlType
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

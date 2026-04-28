@@ -30,7 +30,7 @@ import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.webrtc.SignalingDevice
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.WebRtcPeerSessionDisplayStatus
-import app.filemanager.service.webrtc.WebRtcPeerSessionSummary
+import app.filemanager.service.webrtc.controller.core.WebRtcPeerSessionSummary
 import app.filemanager.service.webrtc.toChineseLabel
 import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.screen.device.DeviceListScaffold

@@ -387,7 +387,9 @@ object HomeScreen : Screen {
                                             Task(
                                                 taskType = TaskType.Delete,
                                                 status = StatusEnum.LOADING,
-                                                values = mapOf("path" to item.path)
+                                                values = mapOf("path" to item.path),
+                                                protocol = item.protocol,
+                                                protocolId = item.protocolId,
                                             ),
                                             item,
                                         )

@@ -6,6 +6,14 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.path.buildDevicePathEntries
 import app.filemanager.service.path.restoreDevicePathEntries
+import app.filemanager.service.webrtc.controller.MultiPeerWebRtcController
+import app.filemanager.service.webrtc.controller.core.buildWebRtcTransferProgressId
+import app.filemanager.service.webrtc.controller.core.chooseTransferTargetPeerId
+import app.filemanager.service.webrtc.controller.core.normalizeWebRtcRemoteProtocolId
+import app.filemanager.service.webrtc.controller.core.shouldDisconnectOnConnectRejected
+import app.filemanager.service.webrtc.controller.core.shouldReconnectAfterConnectApproved
+import app.filemanager.service.webrtc.controller.core.shouldResetApprovalOnInboundConnectRequest
+import app.filemanager.service.webrtc.controller.core.shouldReuseConnectedSessionForConnectRequest
 import app.filemanager.utils.SettingsUtils
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals

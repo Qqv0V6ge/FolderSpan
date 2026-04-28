@@ -21,6 +21,7 @@ import app.filemanager.db.FileRecent
 import app.filemanager.db.ShareHistory
 import app.filemanager.db.SyncTask
 import app.filemanager.service.file.DeviceFileService
+import app.filemanager.service.webrtc.controller.rpc.MultiPeerWebRtcControllerDeviceRpc
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus

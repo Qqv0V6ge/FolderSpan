@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.controller.transfer
 
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.randomString
@@ -7,13 +7,16 @@ import app.filemanager.service.data.DeviceThemeResponse
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
+import app.filemanager.service.webrtc.TransferDirection
+import app.filemanager.service.webrtc.WebRtcFileStreamControlEnvelope
+import app.filemanager.service.webrtc.WebRtcFileStreamControlType
+import app.filemanager.service.webrtc.controller.MultiPeerWebRtcControllerConnection
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withTimeout
 
 abstract class MultiPeerWebRtcControllerTransferSend(
     scope: CoroutineScope,

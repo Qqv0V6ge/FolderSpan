@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.share.Share
+import app.filemanager.extensions.fileOperationKey
 import app.filemanager.ui.components.buttons.FileFilterButtonGroup
 import app.filemanager.ui.components.buttons.SortButton
 import app.filemanager.ui.components.buttons.buildFileFilterButtonGroupUiState
@@ -84,12 +85,16 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     }
     val displayEntries = if (isLoading && cachedEntries.isNotEmpty()) cachedEntries else currentEntries
     val files = fileFilterState.filter(displayEntries, updateKey)
-    val isSelectionMode = homeState.checkedFileSimpleInfo.isNotEmpty()
+    val selectedFiles = homeState.checkedFileSimpleInfo.toList()
+    val selectedOperationKeys = remember(selectedFiles) {
+        selectedFiles.map { item -> item.fileOperationKey() }.toSet()
+    }
+    val isSelectionMode = selectedFiles.isNotEmpty()
     val hasFloatingActionButton = !isSelectionMode && deskType !is Share
-    val deletingPaths = remember(taskState.revision, taskState.tasks.size) {
+    val deletingOperationKeys = remember(taskState.revision, taskState.tasks.size) {
         taskState.tasks
             .filter { task -> task.taskType == TaskType.Delete && task.status == StatusEnum.LOADING }
-            .mapNotNull { task -> task.values["path"] }
+            .mapNotNull { task -> task.fileOperationKey() }
             .toSet()
     }
 
@@ -177,18 +182,22 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         horizontalSpacing = 0.dp,
         floatingActionButtonPadding = if (hasFloatingActionButton) GridListFabPadding else 0.dp
     ) {
-        items(files, key = { item -> "${item.protocol}:${item.protocolId}:${item.path}" }) { item ->
-            val isSelected = homeState.checkedFileSimpleInfo.contains(item)
+        items(files, key = { item -> item.fileOperationKey() }) { item ->
+            val itemOperationKey = item.fileOperationKey()
+            val isSelected = itemOperationKey in selectedOperationKeys
             val operationStatus = when {
-                item.path in deletingPaths -> FileItemOperationStatus.Delete
+                itemOperationKey in deletingOperationKeys -> FileItemOperationStatus.Delete
                 isSelected && isPasteCopyFile -> FileItemOperationStatus.Copy
                 isSelected && isPasteMoveFile -> FileItemOperationStatus.Move
                 else -> null
             }
             val toggleSelection = {
                 homeState.clearAutoHighlightIfNeeded()
-                if (homeState.checkedFileSimpleInfo.contains(item)) {
-                    homeState.checkedFileSimpleInfo.remove(item)
+                val selectedIndex = homeState.checkedFileSimpleInfo.indexOfFirst { selectedItem ->
+                    selectedItem.fileOperationKey() == itemOperationKey
+                }
+                if (selectedIndex >= 0) {
+                    homeState.checkedFileSimpleInfo.removeAt(selectedIndex)
                 } else {
                     homeState.checkedFileSimpleInfo.add(item)
                 }
@@ -226,7 +235,9 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
                                 Task(
                                     taskType = TaskType.Delete,
                                     status = StatusEnum.LOADING,
-                                    values = mapOf("path" to item.path)
+                                    values = mapOf("path" to item.path),
+                                    protocol = item.protocol,
+                                    protocolId = item.protocolId,
                                 ),
                                 item
                             )

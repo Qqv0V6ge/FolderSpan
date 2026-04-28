@@ -1950,17 +1950,6 @@ class FileState : KoinComponent {
         return parent to name
     }
 
-    private fun FileSimpleInfo.toCopyDestination(
-        sourceRoot: FileSimpleInfo,
-        targetRoot: FileSimpleInfo,
-    ): FileSimpleInfo {
-        return withCopy(
-            path = path.replaceFirst(sourceRoot.path, targetRoot.path),
-            protocol = targetRoot.protocol,
-            protocolId = targetRoot.protocolId,
-        )
-    }
-
     private val TaskRuntimeQueueEntry.srcPath: String
         get() = src.path
 
@@ -1978,14 +1967,6 @@ class FileState : KoinComponent {
 
     private val TaskRuntimeQueueEntry.destProtocolId: String
         get() = dest.protocolId
-
-    private fun FileSimpleInfo.toEndpointRef(): TaskRuntimeEndpointRef {
-        return TaskRuntimeEndpointRef(
-            protocol = protocol,
-            protocolId = protocolId,
-            path = path,
-        )
-    }
 
     private fun TaskRuntimeQueueEntry.displayPath(): String {
         return when (kind) {

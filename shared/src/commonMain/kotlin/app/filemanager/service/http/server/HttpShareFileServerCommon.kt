@@ -11,6 +11,7 @@ import app.filemanager.data.main.share.Share
 import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.extensions.getClientDeviceInfo
 import app.filemanager.extensions.parsePath
+import app.filemanager.extensions.withSharedProtocol
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.plugins.installCORS
 import app.filemanager.service.http.plugins.installHttpSecurityHeaders
@@ -656,13 +657,6 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
             val checkPath = buildSharedPath(root.path, segments, disk.pathSeparator)
             getSharedFileInfo(root, disk, checkPath, segments).getOrNull()?.isHidden == true
         }
-    }
-
-    private fun FileSimpleInfo.withSharedProtocol(root: FileSimpleInfo): FileSimpleInfo {
-        return withCopy(
-            protocol = root.protocol,
-            protocolId = root.protocolId
-        )
     }
 
     private suspend fun ApplicationCall.respondShareForbidden(message: String) {

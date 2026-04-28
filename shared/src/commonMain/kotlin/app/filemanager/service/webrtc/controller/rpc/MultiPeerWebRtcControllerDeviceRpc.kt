@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.controller.rpc
 
 import app.filemanager.service.bookmark.DeviceBookmarkService
 import app.filemanager.service.data.DeviceThemeResponse

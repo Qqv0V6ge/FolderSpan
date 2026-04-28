@@ -6,7 +6,7 @@ import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.service.data.CreateBookmarkRequest
 import app.filemanager.service.data.DeleteBookmarkRequest
 import app.filemanager.service.data.UpdateBookmarkRequest
-import app.filemanager.service.webrtc.MultiPeerWebRtcController
+import app.filemanager.service.webrtc.controller.MultiPeerWebRtcController
 
 class WebRtcDeviceBookmarkClient(
     private val controller: MultiPeerWebRtcController,

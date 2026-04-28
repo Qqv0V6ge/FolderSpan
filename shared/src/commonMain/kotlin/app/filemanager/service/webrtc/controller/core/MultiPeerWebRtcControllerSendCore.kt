@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.controller.core
 
 import app.filemanager.PlatformType
 import app.filemanager.data.file.FileSimpleInfo
@@ -11,11 +11,45 @@ import app.filemanager.service.data.toResult
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
+import app.filemanager.service.webrtc.SignalingMessage
+import app.filemanager.service.webrtc.SpeedTracker
+import app.filemanager.service.webrtc.TransferDirection
+import app.filemanager.service.webrtc.TransferProgress
+import app.filemanager.service.webrtc.TransferStatus
+import app.filemanager.service.webrtc.WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES
+import app.filemanager.service.webrtc.WebRtcChunkCodec
+import app.filemanager.service.webrtc.WebRtcConfig
+import app.filemanager.service.webrtc.WebRtcDataChannel
+import app.filemanager.service.webrtc.WebRtcDataChannelState
+import app.filemanager.service.webrtc.WebRtcDeviceRpcEnvelope
+import app.filemanager.service.webrtc.WebRtcDeviceRpcMethod
+import app.filemanager.service.webrtc.WebRtcFileStreamControlEnvelope
+import app.filemanager.service.webrtc.WebRtcFileStreamControlType
+import app.filemanager.service.webrtc.WebRtcFileStreamMissingRange
+import app.filemanager.service.webrtc.WebRtcNegotiatedTransferPlan
+import app.filemanager.service.webrtc.WebRtcPeerConnection
+import app.filemanager.service.webrtc.WebRtcSendWindowAcquireResult
+import app.filemanager.service.webrtc.WebRtcStreamDeliveryMode
+import app.filemanager.service.webrtc.WebRtcStripedSendWindow
+import app.filemanager.service.webrtc.WebRtcTransferChannelTuning
+import app.filemanager.service.webrtc.WebRtcTransportCapabilities
+import app.filemanager.service.webrtc.adaptWebRtcTransferPlanForConcurrency
+import app.filemanager.service.webrtc.asTargetDevice
+import app.filemanager.service.webrtc.buildFallbackWebRtcTransferPlan
+import app.filemanager.service.webrtc.buildNegotiatedWebRtcTransferPlan
+import app.filemanager.service.webrtc.buildWebRtcFileStreamControlResultKey
+import app.filemanager.service.webrtc.encodeWebRtcDeviceRpcEnvelope
+import app.filemanager.service.webrtc.encodeWebRtcFileStreamControlEnvelope
+import app.filemanager.service.webrtc.normalizeWebRtcFileStreamMissingRanges
+import app.filemanager.service.webrtc.resolveLocalWebRtcDataChannelProfile
+import app.filemanager.service.webrtc.resolveWebRtcChunkPayloadSize
+import app.filemanager.service.webrtc.splitWebRtcFileStreamMissingRanges
+import app.filemanager.service.webrtc.sumWebRtcBufferedAmount
+import app.filemanager.service.webrtc.toTransportCapabilities
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import kotlin.math.min
 import kotlin.random.Random
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +60,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
@@ -34,7 +67,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.decodeFromByteArray
-import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -674,7 +706,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         val queues = channels.map { Channel<OutgoingChunk>(streamQueueCapacity) }
         val workers = channels.mapIndexed { index, channel ->
             launch(Dispatchers.Default) {
-                val workerRandom = FastPseudoRandom(Random.Default.nextLong())
+                val workerRandom = FastPseudoRandom(Random.nextLong())
                 val reusableFrame = WebRtcChunkCodec.prepareReusableFramedBuffer(
                     frameType = frameChunk,
                     transferIdBytes = transferIdBytes,

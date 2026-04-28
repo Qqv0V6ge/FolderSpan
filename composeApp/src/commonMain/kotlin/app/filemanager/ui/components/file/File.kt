@@ -109,6 +109,8 @@ fun FileCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    FileOperationBadge(operationStatus)
+
                     if (file.name.isNotEmpty()) {
                         Text(
                             text = file.name,
@@ -116,10 +118,7 @@ fun FileCard(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                    } else {
-                        Spacer(Modifier.weight(1f))
                     }
-                    FileOperationBadge(operationStatus)
                 }
             } else if (file.name.isNotEmpty()) {
                 Text(file.name)
@@ -311,22 +310,15 @@ private fun FileOperationBadge(status: FileItemOperationStatus) {
         )
     }
 
-    Surface(
-        color = containerColor,
+    Badge(
+        containerColor = containerColor,
         contentColor = contentColor,
-        shape = RoundedCornerShape(50.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = status.label,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1
-            )
-        }
+        Text(
+            text = status.label,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1
+        )
     }
 }
 
