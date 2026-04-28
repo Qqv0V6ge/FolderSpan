@@ -10,18 +10,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.filemanager.service.http.server.HttpShareFileServer
+import app.filemanager.service.http.server.toServerStartFailureMessage
 import app.filemanager.ui.components.dialog.EasyFileSharePathSelectorDialog
-import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.TextFieldDialog
+import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.model.FileSelectionUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 /**
@@ -33,7 +38,9 @@ class EasyFileShareSettingsScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
-        val snackbarHostState = SnackbarHostState()
+        val fileShareState = koinInject<FileShareState>()
+        val httpShareFileServer = remember(fileShareState) { HttpShareFileServer.getInstance(fileShareState) }
+        val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
 
         val easyFileSharePort by settingsState.easyFileSharePort.collectAsState()
@@ -57,6 +64,58 @@ class EasyFileShareSettingsScreen : Screen {
         LaunchedEffect(shouldShowSharePaths) {
             if (!shouldShowSharePaths) {
                 showSharePathSelector = false
+            }
+        }
+
+        fun showSnackbar(
+            message: String,
+            duration: SnackbarDuration = SnackbarDuration.Short
+        ) {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    duration = duration
+                )
+            }
+        }
+
+        fun showAutoStartRestartRequired(enabled: Boolean) {
+            showSnackbar(
+                message = if (enabled) {
+                    "已开启自动启动，重启应用后生效"
+                } else {
+                    "已关闭自动启动，重启应用后生效"
+                }
+            )
+        }
+
+        fun showPortUpdateFeedback(port: Int) {
+            if (!httpShareFileServer.isRunning()) return
+
+            scope.launch {
+                val result = snackbarHostState.showSnackbar(
+                    message = "端口已更新，当前服务正在运行，是否立即重启服务？",
+                    actionLabel = "重启",
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Long
+                )
+                if (result != SnackbarResult.ActionPerformed) return@launch
+
+                val restartResult = runCatching {
+                    withContext(Dispatchers.Default) {
+                        httpShareFileServer.stop()
+                        httpShareFileServer.start(port)
+                    }
+                }
+                snackbarHostState.showSnackbar(
+                    message = restartResult.fold(
+                        onSuccess = { "服务已使用新端口重启" },
+                        onFailure = { throwable ->
+                            "服务重启失败：${throwable.toServerStartFailureMessage(port)}"
+                        }
+                    ),
+                    duration = if (restartResult.isSuccess) SnackbarDuration.Short else SnackbarDuration.Long
+                )
             }
         }
 
@@ -113,18 +172,8 @@ class EasyFileShareSettingsScreen : Screen {
                             Switch(
                                 checked = easyFileShareAutoStart,
                                 onCheckedChange = { enabled ->
-                                    if (enabled && easyFileShareAutoStartOnOpen) {
-                                        settingsState.setEasyFileShareAutoStartOnOpen(false)
-                                    }
                                     settingsState.setEasyFileShareAutoStart(enabled)
-                                    if (enabled) {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                message = "自动启动将在重启应用后生效",
-                                                duration = SnackbarDuration.Short
-                                            )
-                                        }
-                                    }
+                                    showAutoStartRestartRequired(enabled)
                                 }
                             )
                         },
@@ -144,6 +193,10 @@ class EasyFileShareSettingsScreen : Screen {
                                     Text("未选择默认分享路径（自动启动将失效）")
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            "修改后仅影响新的链接分享连接",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
                                         easyFileShareSharePaths.forEach { path ->
                                             Text(path, style = MaterialTheme.typography.bodySmall)
                                         }
@@ -172,9 +225,6 @@ class EasyFileShareSettingsScreen : Screen {
                             Switch(
                                 checked = easyFileShareAutoStartOnOpen,
                                 onCheckedChange = { enabled ->
-                                    if (enabled && easyFileShareAutoStart) {
-                                        settingsState.setEasyFileShareAutoStart(false)
-                                    }
                                     settingsState.setEasyFileShareAutoStartOnOpen(enabled)
                                 }
                             )
@@ -208,7 +258,7 @@ class EasyFileShareSettingsScreen : Screen {
                 item {
                     ListItem(
                         headlineContent = { Text("默认自动允许") },
-                        supportingContent = { Text("设置\"自动允许\"选项的默认状态（与密码访问互斥）") },
+                        supportingContent = { Text("设置新连接的\"自动允许\"默认状态（与密码访问互斥）") },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareAutoApprove,
@@ -237,7 +287,7 @@ class EasyFileShareSettingsScreen : Screen {
                 item {
                     ListItem(
                         headlineContent = { Text("默认同设备自动允许") },
-                        supportingContent = { Text("开启后，同一设备的重复访问将直接自动允许（与自动允许互斥）") },
+                        supportingContent = { Text("开启后，同一设备的新连接将直接自动允许（与自动允许互斥）") },
                         trailingContent = {
                             Switch(
                                 checked = easyFileShareAutoAuthorizeSameDevice,
@@ -259,7 +309,7 @@ class EasyFileShareSettingsScreen : Screen {
                 item {
                     ListItem(
                         headlineContent = { Text("默认密码访问") },
-                        supportingContent = { Text("设置\"密码访问\"选项的默认状态（与自动允许互斥）") },
+                        supportingContent = { Text("设置新连接的\"密码访问\"默认状态（与自动允许互斥）") },
                         trailingContent = {
                             Switch(
                                 checked = easyFileSharePasswordAccess,
@@ -395,16 +445,12 @@ class EasyFileShareSettingsScreen : Screen {
                 onConfirm = { selectionUiState ->
                     settingsState.setEasyFileShareSharePaths(selectionUiState.files.map { item -> item.path })
                     showSharePathSelector = false
+                    showSnackbar("默认分享路径已更新，仅影响新的链接分享连接")
                 },
                 onClear = {
                     settingsState.setEasyFileShareSharePaths(emptyList())
                     showSharePathSelector = false
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = "默认分享路径已清空",
-                            duration = SnackbarDuration.Short
-                        )
-                    }
+                    showSnackbar("默认分享路径已清空，仅影响新的链接分享连接")
                 },
                 onDismiss = { showSharePathSelector = false }
             )
@@ -429,12 +475,10 @@ class EasyFileShareSettingsScreen : Screen {
                 showEditPortDialog.value = false
                 val port = text.toIntOrNull()
                 if (port != null && port in 1024..65535) {
+                    val oldPort = easyFileSharePort
                     settingsState.setEasyFileSharePort(port)
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = "端口已更新",
-                            duration = SnackbarDuration.Short
-                        )
+                    if (port != oldPort) {
+                        showPortUpdateFeedback(port)
                     }
                 }
             }

@@ -167,7 +167,7 @@ class FileShareState : KoinComponent {
     // Map<设备id, Pair<是否允许访问隐藏文件, 分享文件列表>>
     val shareToDevices = mutableStateMapOf<String, Pair<Boolean, List<FileSimpleInfo>>>()
 
-    // 链接分享默认授权配置（用于等待设备快速授权）
+    // 链接分享默认授权配置只在新授权时快照，避免设置变更覆盖已授权客户端。
     var linkShareDefaults by mutableStateOf<LinkShareDefaults?>(null)
         private set
 
