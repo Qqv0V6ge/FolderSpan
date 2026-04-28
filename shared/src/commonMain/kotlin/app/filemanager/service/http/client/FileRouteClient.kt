@@ -5,6 +5,8 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.transfer.HttpFileTransferStatus
+import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
 import io.ktor.client.*
@@ -23,6 +25,16 @@ class FileRouteClient(
     private val httpClient: HttpClient,
     private val manager: HttpRouteClientManager
 ) : DeviceFileClient {
+    private var latestTransferStatus: HttpFileTransferStatus = HttpFileTransferStatus.default()
+
+    override fun transferStatus(): HttpFileTransferStatus = latestTransferStatus
+
+    private fun updateTransferStatus(response: HttpResponse) {
+        HttpFileTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
+            latestTransferStatus = status
+        }
+    }
+
     override suspend fun copyPath(
         srcPath: String,
         destPath: String,
@@ -280,11 +292,13 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
+                updateTransferStatus(response)
                 val error = readHttpResponseException(response)
                 LogKit.w("写入块失败: HTTP ${response.status.value} ${error.message}")
                 throw error
             }
 
+            updateTransferStatus(response)
             val bytes = response.body<ByteArray>()
             val ok: Boolean = CryptoProtoBuf.decode(bytes)
             if (!ok) LogKit.w("写入块返回失败: path=$path, idx=$blockIndex") else LogKit.d("写入块成功: idx=$blockIndex")
@@ -324,11 +338,13 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
+                updateTransferStatus(response)
                 val error = readHttpResponseException(response)
                 LogKit.w("读取范围失败: HTTP ${response.status.value} ${error.message}")
                 throw error
             }
 
+            updateTransferStatus(response)
             val bytes = response.body<ByteArray>()
             val data: ByteArray = CryptoProtoBuf.decode(bytes)
             val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
@@ -569,11 +585,13 @@ class FileRouteClient(
             }
 
             if (!response.status.isSuccess()) {
+                updateTransferStatus(response)
                 val error = readHttpResponseException(response)
                 LogKit.w("追加文件内容失败: HTTP ${response.status.value} ${error.message}")
                 throw error
             }
 
+            updateTransferStatus(response)
             val bytes = response.body<ByteArray>()
             val success = CryptoProtoBuf.decode<Boolean>(bytes)
             LogKit.d("追加文件内容成功: path=$path")

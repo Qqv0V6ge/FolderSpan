@@ -8,6 +8,7 @@ import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
@@ -136,47 +137,55 @@ fun Route.fileRoutes(): KoinComponent {
                 }
 
                 post("/write-bytes") {
-                    try {
-                        val request = call.receiveProtobuf<WriteBytesRequest>()
-                        val token = call.getAuthToken().orEmpty()
-                        LogKit.d(
-                            "写入块请求: path=${request.path}, idx=${request.blockIndex}, len=${request.blockLength}, max=$MAX_LENGTH"
-                        )
-                        call.respondBooleanResult(
-                            result = fileService.writeBytes(token, request),
-                            successLog = "写入块成功: idx=${request.blockIndex}",
-                            forbiddenMessage = "没有权限写入该路径",
-                            badRequestMessage = "写入参数无效",
-                            genericFailure = "写入文件失败",
-                        )
-                    } catch (e: Exception) {
-                        LogKit.e("写入块异常: ${e.message}", e)
-                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
+                    HttpFileTransferStatusProvider.trackRequest {
+                        try {
+                            val request = call.receiveProtobuf<WriteBytesRequest>()
+                            val token = call.getAuthToken().orEmpty()
+                            LogKit.d(
+                                "写入块请求: path=${request.path}, idx=${request.blockIndex}, len=${request.blockLength}, max=$MAX_LENGTH"
+                            )
+                            call.respondBooleanResult(
+                                result = fileService.writeBytes(token, request),
+                                successLog = "写入块成功: idx=${request.blockIndex}",
+                                forbiddenMessage = "没有权限写入该路径",
+                                badRequestMessage = "写入参数无效",
+                                genericFailure = "写入文件失败",
+                            )
+                        } catch (e: Exception) {
+                            LogKit.e("写入块异常: ${e.message}", e)
+                            call.appendHttpFileTransferStatusHeaders()
+                            call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
+                        }
                     }
                 }
 
                 post("/read-bytes") {
-                    try {
-                        val request = call.receiveProtobuf<ReadBytesRequest>()
-                        LogKit.d(
-                            "读取范围请求: path=${request.path}, start=${request.startOffset}, end=${request.endOffset}, " +
-                                "len=${request.endOffset - request.startOffset}, max=$MAX_LENGTH"
-                        )
-                        val token = call.getAuthToken().orEmpty()
-                        val result = fileService.readBytes(token, request)
-                        if (result.isSuccess) {
-                            call.respondProtobuf(result.getOrThrow())
-                        } else {
-                            call.respondFileFailure(
-                                result = result,
-                                forbiddenMessage = "没有权限读取该路径",
-                                badRequestMessage = "读取参数无效",
-                                genericFailure = "读取文件失败",
+                    HttpFileTransferStatusProvider.trackRequest {
+                        try {
+                            val request = call.receiveProtobuf<ReadBytesRequest>()
+                            LogKit.d(
+                                "读取范围请求: path=${request.path}, start=${request.startOffset}, end=${request.endOffset}, " +
+                                    "len=${request.endOffset - request.startOffset}, max=$MAX_LENGTH"
                             )
+                            val token = call.getAuthToken().orEmpty()
+                            val result = fileService.readBytes(token, request)
+                            if (result.isSuccess) {
+                                call.appendHttpFileTransferStatusHeaders()
+                                call.respondProtobuf(result.getOrThrow())
+                            } else {
+                                call.appendHttpFileTransferStatusHeaders()
+                                call.respondFileFailure(
+                                    result = result,
+                                    forbiddenMessage = "没有权限读取该路径",
+                                    badRequestMessage = "读取参数无效",
+                                    genericFailure = "读取文件失败",
+                                )
+                            }
+                        } catch (e: Exception) {
+                            LogKit.e("读取范围异常: ${e.message}", e)
+                            call.appendHttpFileTransferStatusHeaders()
+                            call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                         }
-                    } catch (e: Exception) {
-                        LogKit.e("读取范围异常: ${e.message}", e)
-                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                     }
                 }
 
@@ -288,20 +297,23 @@ fun Route.fileRoutes(): KoinComponent {
                 }
 
                 post("/append-content") {
-                    try {
-                        val request = call.receiveProtobuf<AppendToFileRequest>()
-                        LogKit.i("追加文件内容请求: path=${request.path}, contentLength=${request.content.length}")
-                        val token = call.getAuthToken().orEmpty()
-                        call.respondBooleanResult(
-                            result = fileService.appendToFile(token, request),
-                            successLog = "追加文件内容成功: path=${request.path}",
-                            forbiddenMessage = "没有权限写入该文件",
-                            badRequestMessage = "路径不能为空",
-                            genericFailure = "追加文件内容失败",
-                        )
-                    } catch (e: Exception) {
-                        LogKit.e("追加文件内容失败: ${e.message}", e)
-                        call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
+                    HttpFileTransferStatusProvider.trackRequest {
+                        try {
+                            val request = call.receiveProtobuf<AppendToFileRequest>()
+                            LogKit.i("追加文件内容请求: path=${request.path}, contentLength=${request.content.length}")
+                            val token = call.getAuthToken().orEmpty()
+                            call.respondBooleanResult(
+                                result = fileService.appendToFile(token, request),
+                                successLog = "追加文件内容成功: path=${request.path}",
+                                forbiddenMessage = "没有权限写入该文件",
+                                badRequestMessage = "路径不能为空",
+                                genericFailure = "追加文件内容失败",
+                            )
+                        } catch (e: Exception) {
+                            LogKit.e("追加文件内容失败: ${e.message}", e)
+                            call.appendHttpFileTransferStatusHeaders()
+                            call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
+                        }
                     }
                 }
             }
@@ -331,9 +343,11 @@ fun Route.fileRoutes(): KoinComponent {
         ) {
             if (result.isSuccess) {
                 LogKit.d(successLog)
+                appendHttpFileTransferStatusHeaders()
                 respondProtobuf(result.getOrDefault(false))
                 return
             }
+            appendHttpFileTransferStatusHeaders()
             respondFileFailure(result, forbiddenMessage, badRequestMessage, genericFailure)
         }
 

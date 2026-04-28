@@ -15,6 +15,9 @@ import app.filemanager.notification.NotificationFactoryConfig
 import app.filemanager.notification.RequestNotificationDispatcher
 import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.service.data.*
+import app.filemanager.service.http.transfer.HttpFileTransferStatus
+import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
+import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.*
@@ -24,6 +27,7 @@ import io.ktor.client.call.*
 import io.ktor.client.plugins.*
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
+import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.protobuf.*
 import io.ktor.util.date.*
@@ -62,6 +66,29 @@ class HttpShareRouteClientManager : KoinComponent {
     private val notificationConfig = NotificationFactoryConfig()
 
     internal val requestRegistry = HttpClientRequestRegistry()
+    private var latestTransferStatus: HttpFileTransferStatus = HttpFileTransferStatus.default()
+
+    private fun updateTransferStatus(response: HttpResponse) {
+        HttpFileTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
+            latestTransferStatus = status
+        }
+    }
+
+    private fun transferChunkSize(): Int {
+        return latestTransferStatus
+            .takeIf { status -> status.sampledAtMillis > 0L }
+            ?.recommendedChunkBytes
+            ?.coerceIn(1, HttpRouteClientManager.MAX_LENGTH)
+            ?: HttpRouteClientManager.MAX_LENGTH
+    }
+
+    private fun transferParallelRequests(): Int {
+        return latestTransferStatus
+            .takeIf { status -> status.sampledAtMillis > 0L }
+            ?.recommendedParallelRequests
+            ?.coerceIn(1, HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS)
+            ?: HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS
+    }
 
     private suspend fun <T> withBlockingFileIo(block: () -> T): T = withContext(Dispatchers.Default) {
         block()
@@ -617,10 +644,12 @@ class HttpShareRouteClientManager : KoinComponent {
                     setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
                 }
                 if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
                     val error = readHttpResponseException(response)
                     LogKit.w("共享读取范围失败: HTTP ${response.status.value} ${error.message}")
                     throw error
                 }
+                updateTransferStatus(response)
                 val bytes = response.body<ByteArray>()
                 val data: ByteArray = CryptoProtoBuf.decode(bytes)
                 val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
@@ -706,7 +735,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
             // 单文件场景
             if (!srcFileSimpleInfo.isDirectory) {
-                val chunkCount = srcFileSimpleInfo.getChunkCount(HttpRouteClientManager.MAX_LENGTH)
+                val chunkCount = srcFileSimpleInfo.getChunkCount(transferChunkSize())
                 val totalChunks = if (chunkCount > 0) chunkCount else 1
                 taskState.putValue(task, "progressMax", totalChunks.toString())
                 ensureActive()
@@ -1074,7 +1103,8 @@ class HttpShareRouteClientManager : KoinComponent {
                 return result
             }
 
-            val chunkCount = fileSimpleInfo.getChunkCount(HttpRouteClientManager.MAX_LENGTH)
+            val chunkSize = transferChunkSize()
+            val chunkCount = fileSimpleInfo.getChunkCount(chunkSize)
             if (chunkCount <= 0) {
                 ensureActive()
                 onProgress?.invoke(1, 1)
@@ -1082,7 +1112,7 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             val semaphore = Semaphore(
-                min(HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS, chunkCount)
+                min(transferParallelRequests(), chunkCount)
             )
             val progressMutex = Mutex()
             val totalBlocks = chunkCount.toLong()
@@ -1121,9 +1151,10 @@ class HttpShareRouteClientManager : KoinComponent {
                             ensureActive()
                             val (startOffset, endOffset) = fileSimpleInfo.getChunkOffsets(
                                 index,
-                                HttpRouteClientManager.MAX_LENGTH
+                                chunkSize
                             )
                             ensureActive()
+                            delayForHttpTransferBackoff(latestTransferStatus)
                             val read = readBytes(srcPath, startOffset, endOffset)
                             if (read.isFailure) {
                                 taskState.putResult(

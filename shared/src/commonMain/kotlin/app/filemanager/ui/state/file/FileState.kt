@@ -23,7 +23,9 @@ import app.filemanager.exception.NetworkUnsupportedException
 import app.filemanager.extensions.*
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
+import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.FileOperationType.*
 import app.filemanager.ui.state.main.*
@@ -91,9 +93,14 @@ private fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPip
     return if (device.usesWebRtcFileTransport()) {
         resolveWebRtcRpcCopyPipelineConfig()
     } else {
+        val transferStatus = (device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient)
+            ?.transferStatus()
+            ?.clamped()
+            ?.takeIf { status -> status.sampledAtMillis > 0L }
         DeviceTransportPipelineConfig(
-            chunkSize = MAX_LENGTH,
-            pipelineDepth = 1,
+            chunkSize = transferStatus?.recommendedChunkBytes?.coerceIn(1, MAX_LENGTH) ?: MAX_LENGTH,
+            pipelineDepth = transferStatus?.recommendedParallelRequests?.coerceAtLeast(1)
+                ?: HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS,
         )
     }
 }
@@ -2421,6 +2428,7 @@ class FileState : KoinComponent {
                 try {
                     ensureRunning()
                     ensureTargetDeviceConnected()
+                    delayForHttpTransferBackoff(fileClient.transferStatus())
                     val writeResult = fileClient.writeBytes(
                         fileSize = resolvedSize,
                         blockIndex = writeBlockIndex,
@@ -2655,6 +2663,7 @@ class FileState : KoinComponent {
             readChunk = { _, startOffset, endOffset ->
                 ensureRunning()
                 ensureSourceDeviceConnected()
+                delayForHttpTransferBackoff(fileClient.transferStatus())
                 fileClient.readBytes(source.path, startOffset, endOffset).mapCatching { bytes ->
                     val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
                     if (bytes.size.toLong() != expectedBytes) {

@@ -5,8 +5,11 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.data.CopyPathControlAction
 import app.filemanager.service.data.CopyPathProgress
 import app.filemanager.service.data.RenameInfo
+import app.filemanager.service.http.transfer.HttpFileTransferStatus
 
 interface DeviceFileClient {
+    fun transferStatus(): HttpFileTransferStatus = HttpFileTransferStatus.default()
+
     suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>>
 
     suspend fun createFolders(paths: List<String>): Result<List<Result<Boolean>>>

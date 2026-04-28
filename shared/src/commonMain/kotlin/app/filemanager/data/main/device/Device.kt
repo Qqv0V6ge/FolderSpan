@@ -17,6 +17,7 @@ import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.DrawerBookmark
@@ -284,6 +285,10 @@ data class Device(
             ?: throw DeviceEndpointUnavailableException("设备已断开连接")
         }
 
+        private fun Device.peekTransferFileClient(): DeviceFileClient? {
+            return fileClient ?: host.values.firstOrNull()?.fileRouteClient
+        }
+
         private fun Device.resolveTransferPathClient(): DevicePathClient {
             return pathClient ?: host.values.firstOrNull()?.pathRouteClient
             ?: throw DeviceEndpointUnavailableException("设备已断开连接")
@@ -291,17 +296,6 @@ data class Device(
 
         private fun Device.requiresTransportAgnosticCopy(): Boolean {
             return host.isEmpty() && fileClient != null
-        }
-
-        private fun resolveTransportChunkSize(
-            sourceDevice: Device?,
-            targetDevice: Device?,
-        ): Int {
-            return if (listOfNotNull(sourceDevice, targetDevice).any { it.requiresTransportAgnosticCopy() }) {
-                resolveWebRtcRpcCopyChunkSize()
-            } else {
-                MAX_LENGTH
-            }
         }
 
         private fun resolveTransportPipelineConfig(
@@ -313,9 +307,20 @@ data class Device(
             return if (isWebRtcTransport) {
                 resolveWebRtcRpcCopyPipelineConfig()
             } else {
+                val statuses = listOfNotNull(
+                    sourceDevice?.peekTransferFileClient(),
+                    targetDevice?.peekTransferFileClient(),
+                ).filterNot { client -> client is WebRtcDeviceFileClient }
+                    .map { client -> client.transferStatus().clamped() }
+                val chunkSize = statuses.minOfOrNull { status -> status.recommendedChunkBytes } ?: MAX_LENGTH
+                val pipelineDepth = statuses.minOfOrNull { status -> status.recommendedParallelRequests }
+                    ?: HttpRouteClientManager.DEVICE_TRANSPORT_PIPELINE_DEPTH
                 DeviceTransportPipelineConfig(
-                    chunkSize = resolveTransportChunkSize(sourceDevice, targetDevice),
-                    pipelineDepth = HttpRouteClientManager.DEVICE_TRANSPORT_PIPELINE_DEPTH,
+                    chunkSize = chunkSize.coerceIn(1, MAX_LENGTH),
+                    pipelineDepth = pipelineDepth.coerceIn(
+                        1,
+                        HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS
+                    ),
                 )
             }
         }
@@ -593,11 +598,15 @@ data class Device(
                 readChunk = { index, startOffset, endOffset ->
                     ensureRunning()
                     when {
-                        sourceDevice != null -> sourceDevice.resolveTransferFileClient().readBytes(
-                            sourcePath,
-                            startOffset,
-                            endOffset,
-                        )
+                        sourceDevice != null -> {
+                            val sourceClient = sourceDevice.resolveTransferFileClient()
+                            delayForHttpTransferBackoff(sourceClient.transferStatus())
+                            sourceClient.readBytes(
+                                sourcePath,
+                                startOffset,
+                                endOffset,
+                            )
+                        }
                         else -> FileUtils.readFileRange(sourcePath, startOffset, endOffset)
                     }.mapCatching { bytes ->
                         val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
@@ -610,14 +619,18 @@ data class Device(
                 writeChunk = { chunk: DeviceTransportChunk ->
                     ensureRunning()
                     when {
-                        targetDevice != null -> targetDevice.resolveTransferFileClient().writeBytes(
-                            fileSize = file.size,
-                            blockIndex = chunk.index.toLong(),
-                            blockLength = chunk.size.toLong(),
-                            path = targetPath,
-                            byteArray = chunk.bytes,
-                            startOffset = chunk.startOffset,
-                        )
+                        targetDevice != null -> {
+                            val targetClient = targetDevice.resolveTransferFileClient()
+                            delayForHttpTransferBackoff(targetClient.transferStatus())
+                            targetClient.writeBytes(
+                                fileSize = file.size,
+                                blockIndex = chunk.index.toLong(),
+                                blockLength = chunk.size.toLong(),
+                                path = targetPath,
+                                byteArray = chunk.bytes,
+                                startOffset = chunk.startOffset,
+                            )
+                        }
                         else -> FileUtils.writeBytes(
                             path = targetPath,
                             fileSize = file.size,

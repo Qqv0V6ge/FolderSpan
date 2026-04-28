@@ -16,6 +16,7 @@ import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
 import app.filemanager.ui.state.file.*
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.*
@@ -145,87 +146,90 @@ fun Route.shareRoutes(): KoinComponent {
                 }
 
                 post("/read-bytes") {
-                    try {
-                        val request = call.receiveProtobuf<ReadBytesRequest>()
-                        LogKit.d("共享读取范围请求: path=${request.path}, start=${request.startOffset}, end=${request.endOffset}")
-                        val token = call.getAuthToken()
-                            ?: return@post call.respondShareFailure(AuthorityException("没有权限访问该路径"))
-
-                        if (request.startOffset < 0L || request.endOffset < 0L || request.path.isEmpty() || request.startOffset > request.endOffset) {
-                            LogKit.w("共享读取范围失败：参数无效")
-                            return@post call.respondShareFailure(ParameterErrorException("读取参数无效"))
-                        }
-
-                        // 限制单次读取的数据大小，防止内存溢出
-                        val maxBlockSize = MAX_LENGTH.toLong()
-                        val requestSize = request.endOffset - request.startOffset
-                        if (requestSize > maxBlockSize) {
-                            LogKit.w("共享读取范围失败：单次读取过大")
-                            return@post call.respondShareFailure(
-                                ParameterErrorException("单次读取数据过大，最大支持 ${maxBlockSize / 1024}KB")
-                            )
-                        }
-
-                        val validationResult: Pair<Boolean, List<FileSimpleInfo>>
+                    HttpFileTransferStatusProvider.trackRequest {
                         try {
-                            validationResult = validateShareAndGetFiles(
-                                token,
-                                request.path,
-                                call.buildShareTokenFingerprint()
-                            )
-                        } catch (e: Exception) {
-                            return@post call.respondShareFailure(e)
-                        }
+                            val request = call.receiveProtobuf<ReadBytesRequest>()
+                            LogKit.d("共享读取范围请求: path=${request.path}, start=${request.startOffset}, end=${request.endOffset}")
+                            val token = call.getAuthToken()
+                                ?: return@trackRequest call.respondShareFailure(AuthorityException("没有权限访问该路径"))
 
-                        val fileSimpleInfoList = validationResult.second
-                            .filter { file -> if (validationResult.first) true else !file.isHidden }
-
-                        val rootFileSimpleInfo =
-                            fileSimpleInfoList.find { item -> request.path.indexOf("/${item.name}") == 0 }
-                        if (rootFileSimpleInfo == null) {
-                            return@post call.respondShareFailure(EmptyDataException())
-                        }
-
-                        // 检查路径中的每个段落，判断是否包含隐藏文件
-                        val fileSimpleInfo: FileSimpleInfo
-                        try {
-                            fileSimpleInfo =
-                                validatePathAndCheckHiddenFileAccess(request.path, rootFileSimpleInfo, validationResult)
-                        } catch (e: Exception) {
-                            return@post call.respondShareFailure(e)
-                        }
-                        LogKit.d(
-                            "共享读取范围命中文件: requestPath=${request.path}, resolvedPath=${fileSimpleInfo.path}, protocol=${fileSimpleInfo.protocol}, size=${fileSimpleInfo.size}, requestSize=$requestSize"
-                        )
-
-                        val readResult = withContext(Dispatchers.Default) {
-                            FileUtils.readFileRange(
-                                fileSimpleInfo.path,
-                                request.startOffset,
-                                request.endOffset
-                            )
-                        }
-
-                        if (readResult.isSuccess) {
-                            val data = readResult.getOrNull() ?: byteArrayOf()
-                            if (data.size.toLong() != requestSize) {
-                                LogKit.w("共享读取范围失败：响应长度不匹配，expect=$requestSize, actual=${data.size}")
-                                return@post call.respondShareFailure(Exception("读取的数据长度与请求范围不匹配"))
+                            if (request.startOffset < 0L || request.endOffset < 0L || request.path.isEmpty() || request.startOffset > request.endOffset) {
+                                LogKit.w("共享读取范围失败：参数无效")
+                                return@trackRequest call.respondShareFailure(ParameterErrorException("读取参数无效"))
                             }
-                            LogKit.d("共享读取范围成功: bytes=${data.size}, resolvedPath=${fileSimpleInfo.path}")
-                            // 加密后的 Protobuf 字节数组响应
-                            call.respondProtobuf(data)
-                        } else {
-                            LogKit.w("共享读取范围失败: ${readResult.exceptionOrNull()?.message}")
-                            call.respondShareFailure(
-                                readResult.exceptionOrNull() as? Exception
-                                    ?: Exception("读取文件失败: ${readResult.exceptionOrNull()?.message}")
-                            )
-                        }
 
-                    } catch (e: Exception) {
-                        LogKit.e("共享读取范围异常: ${e.message}", e)
-                        call.respondShareFailure(e)
+                            // 限制单次读取的数据大小，防止内存溢出
+                            val maxBlockSize = MAX_LENGTH.toLong()
+                            val requestSize = request.endOffset - request.startOffset
+                            if (requestSize > maxBlockSize) {
+                                LogKit.w("共享读取范围失败：单次读取过大")
+                                return@trackRequest call.respondShareFailure(
+                                    ParameterErrorException("单次读取数据过大，最大支持 ${maxBlockSize / 1024}KB")
+                                )
+                            }
+
+                            val validationResult: Pair<Boolean, List<FileSimpleInfo>>
+                            try {
+                                validationResult = validateShareAndGetFiles(
+                                    token,
+                                    request.path,
+                                    call.buildShareTokenFingerprint()
+                                )
+                            } catch (e: Exception) {
+                                return@trackRequest call.respondShareFailure(e)
+                            }
+
+                            val fileSimpleInfoList = validationResult.second
+                                .filter { file -> if (validationResult.first) true else !file.isHidden }
+
+                            val rootFileSimpleInfo =
+                                fileSimpleInfoList.find { item -> request.path.indexOf("/${item.name}") == 0 }
+                            if (rootFileSimpleInfo == null) {
+                                return@trackRequest call.respondShareFailure(EmptyDataException())
+                            }
+
+                            // 检查路径中的每个段落，判断是否包含隐藏文件
+                            val fileSimpleInfo: FileSimpleInfo
+                            try {
+                                fileSimpleInfo =
+                                    validatePathAndCheckHiddenFileAccess(request.path, rootFileSimpleInfo, validationResult)
+                            } catch (e: Exception) {
+                                return@trackRequest call.respondShareFailure(e)
+                            }
+                            LogKit.d(
+                                "共享读取范围命中文件: requestPath=${request.path}, resolvedPath=${fileSimpleInfo.path}, protocol=${fileSimpleInfo.protocol}, size=${fileSimpleInfo.size}, requestSize=$requestSize"
+                            )
+
+                            val readResult = withContext(Dispatchers.Default) {
+                                FileUtils.readFileRange(
+                                    fileSimpleInfo.path,
+                                    request.startOffset,
+                                    request.endOffset
+                                )
+                            }
+
+                            if (readResult.isSuccess) {
+                                val data = readResult.getOrNull() ?: byteArrayOf()
+                                if (data.size.toLong() != requestSize) {
+                                    LogKit.w("共享读取范围失败：响应长度不匹配，expect=$requestSize, actual=${data.size}")
+                                    return@trackRequest call.respondShareFailure(Exception("读取的数据长度与请求范围不匹配"))
+                                }
+                                LogKit.d("共享读取范围成功: bytes=${data.size}, resolvedPath=${fileSimpleInfo.path}")
+                                call.appendHttpFileTransferStatusHeaders()
+                                // 加密后的 Protobuf 字节数组响应
+                                call.respondProtobuf(data)
+                            } else {
+                                LogKit.w("共享读取范围失败: ${readResult.exceptionOrNull()?.message}")
+                                call.respondShareFailure(
+                                    readResult.exceptionOrNull() as? Exception
+                                        ?: Exception("读取文件失败: ${readResult.exceptionOrNull()?.message}")
+                                )
+                            }
+
+                        } catch (e: Exception) {
+                            LogKit.e("共享读取范围异常: ${e.message}", e)
+                            call.respondShareFailure(e)
+                        }
                     }
                 }
 
@@ -469,6 +473,7 @@ fun Route.shareRoutes(): KoinComponent {
                 is ParameterErrorException -> HttpStatusCode.BadRequest
                 else -> HttpStatusCode.InternalServerError
             }
+            appendHttpFileTransferStatusHeaders()
             respondProtobufFailure(status, error)
         }
 

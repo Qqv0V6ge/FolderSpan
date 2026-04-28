@@ -1,0 +1,171 @@
+package app.filemanager.service.http.transfer
+
+import app.filemanager.service.http.client.HttpRouteClientManager
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+private const val STATUS_VERSION = 1
+private const val MIN_CHUNK_BYTES = 64 * 1024
+private const val MIN_PARALLEL_REQUESTS = 1
+private const val BUSY_RETRY_AFTER_MILLIS = 50L
+private const val BUSY_AVERAGE_MILLIS = 8_000L
+
+data class HttpFileTransferStatus(
+    val version: Int = STATUS_VERSION,
+    val recommendedChunkBytes: Int = HttpRouteClientManager.MAX_LENGTH,
+    val recommendedParallelRequests: Int = HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS,
+    val maxChunkBytes: Int = HttpRouteClientManager.MAX_LENGTH,
+    val maxParallelRequests: Int = HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS,
+    val activeRequests: Int = 0,
+    val busy: Boolean = false,
+    val retryAfterMillis: Long = 0L,
+    val sampledAtMillis: Long = 0L,
+) {
+    fun clamped(): HttpFileTransferStatus {
+        val safeMaxChunkBytes = maxChunkBytes.coerceIn(MIN_CHUNK_BYTES, HttpRouteClientManager.MAX_LENGTH)
+        val safeMaxParallelRequests =
+            maxParallelRequests.coerceIn(MIN_PARALLEL_REQUESTS, HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS)
+        return copy(
+            version = version.coerceAtLeast(STATUS_VERSION),
+            maxChunkBytes = safeMaxChunkBytes,
+            maxParallelRequests = safeMaxParallelRequests,
+            recommendedChunkBytes = recommendedChunkBytes.coerceIn(MIN_CHUNK_BYTES, safeMaxChunkBytes),
+            recommendedParallelRequests = recommendedParallelRequests.coerceIn(
+                MIN_PARALLEL_REQUESTS,
+                safeMaxParallelRequests
+            ),
+            activeRequests = activeRequests.coerceAtLeast(0),
+            retryAfterMillis = retryAfterMillis.coerceIn(0L, 5_000L),
+            sampledAtMillis = sampledAtMillis.coerceAtLeast(0L),
+        )
+    }
+
+    companion object {
+        fun default(sampledAtMillis: Long = 0L): HttpFileTransferStatus {
+            return HttpFileTransferStatus(sampledAtMillis = sampledAtMillis)
+        }
+    }
+}
+
+object HttpFileTransferStatusHeaders {
+    const val VERSION = "X-FileManager-Transfer-Status-Version"
+    const val RECOMMENDED_CHUNK_BYTES = "X-FileManager-Transfer-Recommended-Chunk-Bytes"
+    const val RECOMMENDED_PARALLEL_REQUESTS = "X-FileManager-Transfer-Recommended-Parallel-Requests"
+    const val MAX_CHUNK_BYTES = "X-FileManager-Transfer-Max-Chunk-Bytes"
+    const val MAX_PARALLEL_REQUESTS = "X-FileManager-Transfer-Max-Parallel-Requests"
+    const val ACTIVE_REQUESTS = "X-FileManager-Transfer-Active-Requests"
+    const val BUSY = "X-FileManager-Transfer-Busy"
+    const val RETRY_AFTER_MILLIS = "X-FileManager-Transfer-Retry-After-Millis"
+    const val SAMPLED_AT_MILLIS = "X-FileManager-Transfer-Sampled-At-Millis"
+
+    fun encode(status: HttpFileTransferStatus): Map<String, String> {
+        val safe = status.clamped()
+        return mapOf(
+            VERSION to safe.version.toString(),
+            RECOMMENDED_CHUNK_BYTES to safe.recommendedChunkBytes.toString(),
+            RECOMMENDED_PARALLEL_REQUESTS to safe.recommendedParallelRequests.toString(),
+            MAX_CHUNK_BYTES to safe.maxChunkBytes.toString(),
+            MAX_PARALLEL_REQUESTS to safe.maxParallelRequests.toString(),
+            ACTIVE_REQUESTS to safe.activeRequests.toString(),
+            BUSY to safe.busy.toString(),
+            RETRY_AFTER_MILLIS to safe.retryAfterMillis.toString(),
+            SAMPLED_AT_MILLIS to safe.sampledAtMillis.toString(),
+        )
+    }
+
+    fun parse(header: (String) -> String?): HttpFileTransferStatus? {
+        if (header(VERSION)?.toIntOrNull() == null) return null
+        return HttpFileTransferStatus(
+            version = header(VERSION)?.toIntOrNull() ?: STATUS_VERSION,
+            recommendedChunkBytes = header(RECOMMENDED_CHUNK_BYTES)?.toIntOrNull()
+                ?: HttpRouteClientManager.MAX_LENGTH,
+            recommendedParallelRequests = header(RECOMMENDED_PARALLEL_REQUESTS)?.toIntOrNull()
+                ?: HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS,
+            maxChunkBytes = header(MAX_CHUNK_BYTES)?.toIntOrNull() ?: HttpRouteClientManager.MAX_LENGTH,
+            maxParallelRequests = header(MAX_PARALLEL_REQUESTS)?.toIntOrNull()
+                ?: HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS,
+            activeRequests = header(ACTIVE_REQUESTS)?.toIntOrNull() ?: 0,
+            busy = header(BUSY)?.toBooleanStrictOrNull() ?: false,
+            retryAfterMillis = header(RETRY_AFTER_MILLIS)?.toLongOrNull() ?: 0L,
+            sampledAtMillis = header(SAMPLED_AT_MILLIS)?.toLongOrNull() ?: 0L,
+        ).clamped()
+    }
+}
+
+@OptIn(ExperimentalTime::class)
+object HttpFileTransferStatusProvider {
+    private val mutex = Mutex()
+    private var activeRequests = 0
+    private var recentAverageMillis = 0L
+
+    suspend fun requestStarted() {
+        mutex.withLock {
+            activeRequests += 1
+        }
+    }
+
+    suspend fun requestFinished(durationMillis: Long) {
+        mutex.withLock {
+            activeRequests = (activeRequests - 1).coerceAtLeast(0)
+            if (durationMillis > 0L) {
+                recentAverageMillis = if (recentAverageMillis <= 0L) {
+                    durationMillis
+                } else {
+                    ((recentAverageMillis * 3L) + durationMillis) / 4L
+                }
+            }
+        }
+    }
+
+    suspend fun <T> trackRequest(block: suspend () -> T): T {
+        val startedAt = nowMillis()
+        requestStarted()
+        try {
+            return block()
+        } finally {
+            requestFinished(nowMillis() - startedAt)
+        }
+    }
+
+    suspend fun snapshot(sampledAtMillis: Long = nowMillis()): HttpFileTransferStatus {
+        return mutex.withLock {
+            val maxParallel = HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS
+            val pressureStart = ((maxParallel * 3) / 4).coerceAtLeast(MIN_PARALLEL_REQUESTS)
+            val saturationStart = (maxParallel * 2).coerceAtLeast(maxParallel)
+            val isBusy = activeRequests >= saturationStart || recentAverageMillis >= BUSY_AVERAGE_MILLIS
+            val recommendedParallel = when {
+                activeRequests >= saturationStart -> max(MIN_PARALLEL_REQUESTS, maxParallel / 2)
+                activeRequests >= pressureStart -> max(MIN_PARALLEL_REQUESTS, (maxParallel * 3) / 4)
+                else -> maxParallel
+            }
+            val recommendedChunk = when {
+                activeRequests >= saturationStart -> max(MIN_CHUNK_BYTES, HttpRouteClientManager.MAX_LENGTH / 2)
+                else -> HttpRouteClientManager.MAX_LENGTH
+            }
+
+            HttpFileTransferStatus(
+                recommendedChunkBytes = min(recommendedChunk, HttpRouteClientManager.MAX_LENGTH),
+                recommendedParallelRequests = recommendedParallel.coerceIn(MIN_PARALLEL_REQUESTS, maxParallel),
+                maxChunkBytes = HttpRouteClientManager.MAX_LENGTH,
+                maxParallelRequests = maxParallel,
+                activeRequests = activeRequests,
+                busy = isBusy,
+                retryAfterMillis = if (isBusy) BUSY_RETRY_AFTER_MILLIS else 0L,
+                sampledAtMillis = sampledAtMillis,
+            ).clamped()
+        }
+    }
+
+    private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
+}
+
+suspend fun delayForHttpTransferBackoff(status: HttpFileTransferStatus) {
+    if (status.busy && status.retryAfterMillis > 0L) {
+        delay(status.retryAfterMillis)
+    }
+}
