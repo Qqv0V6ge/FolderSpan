@@ -14,7 +14,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
+import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
@@ -66,6 +68,7 @@ private fun updateDeviceStateAndConnect(
 fun AppDrawerDevice() {
     val mainState = koinInject<MainState>()
     val fileState = koinInject<FileState>()
+    val currentDesk by fileState.deskType.collectAsState()
 
     val drawerState = koinInject<DrawerState>()
     val isExpandDevice by drawerState.isExpandDevice.collectAsState()
@@ -163,6 +166,7 @@ fun AppDrawerDevice() {
             for (device in httpDevices) {
                 DeviceDrawerListItem(
                     device = device,
+                    selected = isSelectedDevice(currentDesk, device),
                     fileState = fileState,
                     deviceState = deviceState,
                     onRequireNewDeviceDialog = { socketDevice = it }
@@ -175,6 +179,7 @@ fun AppDrawerDevice() {
             for (device in webRtcDevices) {
                 DeviceDrawerListItem(
                     device = device,
+                    selected = isSelectedDevice(currentDesk, device),
                     fileState = fileState,
                     deviceState = deviceState,
                     onRequireNewDeviceDialog = { socketDevice = it }
@@ -206,6 +211,7 @@ private fun DeviceTransportSectionLabel(
 @Composable
 private fun DeviceDrawerListItem(
     device: SocketDevice,
+    selected: Boolean,
     fileState: FileState,
     deviceState: DeviceState,
     onRequireNewDeviceDialog: (SocketDevice) -> Unit
@@ -246,7 +252,7 @@ private fun DeviceDrawerListItem(
             }
         },
         label = { Text(device.name) },
-        selected = false,
+        selected = selected,
         onClick = {
             when (device.connectType) {
                 UnConnect, Fail, Rejected -> {
@@ -278,6 +284,19 @@ private fun DeviceDrawerListItem(
         },
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
+}
+
+private fun isSelectedDevice(
+    currentDesk: DiskBase,
+    device: SocketDevice
+): Boolean {
+    val currentDevice = currentDesk as? Device ?: return false
+    if (currentDevice.id != device.id) return false
+
+    return when (device.transportType) {
+        DeviceTransportType.Http -> currentDevice.host.isNotEmpty()
+        DeviceTransportType.WebRtc -> currentDevice.host.isEmpty()
+    }
 }
 
 @Composable

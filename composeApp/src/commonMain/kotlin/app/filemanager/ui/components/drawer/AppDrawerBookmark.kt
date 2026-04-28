@@ -7,17 +7,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +29,7 @@ import app.filemanager.utils.WindowSizeClass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
 @Composable
 fun AppDrawerBookmark() {
     val scope = rememberCoroutineScope()
@@ -60,7 +52,7 @@ fun AppDrawerBookmark() {
     }
 
     AppDrawerItem(
-        if (deskType is Device) "${deskType.name} - 书签" else "书签",
+        if (deskType is Device) "${deskType.name.split("-").firstOrNull() ?: ""} - 书签" else "书签",
         actions = {
             Row {
                 Icon(
