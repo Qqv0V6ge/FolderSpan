@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun TaskInfoDialog(
@@ -131,7 +132,7 @@ private fun FileOperation(task: Task) {
 
     LaunchedEffect(task.key) {
         while (true) {
-            delay(500)
+            delay(500.milliseconds)
 
             if (scrollState.value != scrollState.maxValue) {
                 scrollState.scrollToAfterFrame(scrollState.maxValue)

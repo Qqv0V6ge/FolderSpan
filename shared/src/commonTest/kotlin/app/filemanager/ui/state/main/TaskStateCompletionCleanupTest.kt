@@ -5,6 +5,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 class TaskStateCompletionCleanupTest {
     @Test
@@ -74,7 +75,7 @@ class TaskStateCompletionCleanupTest {
                 if (completed) {
                     break
                 }
-                delay(10)
+                delay(10.milliseconds)
             }
 
             val storedTask = assertNotNull(taskState.getTask(task.key))

@@ -8,6 +8,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.time.Duration.Companion.milliseconds
 
 class TaskStateExecutionFailureTest {
     @Test
@@ -40,7 +41,7 @@ class TaskStateExecutionFailureTest {
             }
 
             while (taskState.getTask(failedTask.key)?.status != StatusEnum.FAILURE) {
-                delay(10)
+                delay(10.milliseconds)
             }
 
             val latestFailedTask = assertNotNull(taskState.getTask(failedTask.key))

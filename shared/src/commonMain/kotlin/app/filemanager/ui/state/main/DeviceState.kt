@@ -29,7 +29,9 @@ import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
 import app.filemanager.service.path.DevicePathService
-import app.filemanager.service.webrtc.*
+import app.filemanager.service.webrtc.SignalingDevice
+import app.filemanager.service.webrtc.WebRtcConfig
+import app.filemanager.service.webrtc.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.client.WebRtcDeviceBookmarkClient
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.service.webrtc.client.WebRtcDevicePathClient
@@ -60,6 +62,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 
 class DeviceState : KoinComponent {
@@ -997,7 +1000,7 @@ class DeviceState : KoinComponent {
                     )
                     break
                 }
-                delay(1000)
+                delay(1000.milliseconds)
             }
             clearConnectionTimeout(deviceId)
         }
@@ -1023,7 +1026,7 @@ class DeviceState : KoinComponent {
                     clearShareRequestNotification(deviceId)
                     break
                 }
-                delay(1000)
+                delay(1000.milliseconds)
             }
             clearShareTimeout(deviceId)
         }

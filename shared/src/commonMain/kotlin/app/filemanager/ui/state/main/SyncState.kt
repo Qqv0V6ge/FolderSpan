@@ -24,6 +24,7 @@ import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 import app.filemanager.db.SyncTask as DbSyncTask
 
@@ -1118,7 +1119,7 @@ class SyncState(
 
             lastError = error ?: IllegalStateException("复制失败")
             if (index < attempts - 1) {
-                delay(200L)
+                delay(200.milliseconds)
             }
         }
 
@@ -2027,7 +2028,7 @@ class SyncState(
     private fun startScheduler() {
         scope.launch {
             while (true) {
-                delay(1_000L)
+                delay(1_000.milliseconds)
                 val now = nowMillis()
                 val dueTasks = tasks.filter { item ->
                     item.enabled &&

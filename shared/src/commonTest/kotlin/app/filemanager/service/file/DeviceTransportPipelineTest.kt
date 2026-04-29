@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class DeviceTransportPipelineTest {
     @Test
@@ -33,7 +34,7 @@ class DeviceTransportPipelineTest {
                     maxActiveReads = maxOf(maxActiveReads, activeReads)
                 }
                 try {
-                    delay(20)
+                    delay(20.milliseconds)
                     Result.success(source.copyOfRange(startOffset.toInt(), endOffset.toInt()))
                 } finally {
                     concurrencyMutex.withLock {
@@ -47,7 +48,7 @@ class DeviceTransportPipelineTest {
                     maxActiveWrites = maxOf(maxActiveWrites, activeWrites)
                 }
                 try {
-                    delay(20)
+                    delay(20.milliseconds)
                     chunk.bytes.copyInto(target, destinationOffset = chunk.startOffset.toInt())
                     Result.success(true)
                 } finally {

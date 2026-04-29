@@ -31,6 +31,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import kotlin.time.Duration.Companion.milliseconds
 
 @Immutable
 internal data class DiskSwitchMenuItemUiState(
@@ -196,7 +197,7 @@ fun DiskSwitchButton(
                 }
                 suppressResetJob?.cancel()
                 suppressResetJob = scope.launch {
-                    delay(50)
+                    delay(50.milliseconds)
                     suppressClick = false
                 }
             }

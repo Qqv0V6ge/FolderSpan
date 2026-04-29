@@ -9,17 +9,7 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
-import app.filemanager.db.Device
-import app.filemanager.db.DeviceConnect
-import app.filemanager.db.DeviceReceiveShare
-import app.filemanager.db.FileBookmark
-import app.filemanager.db.FileFavorite
-import app.filemanager.db.FileFilter
-import app.filemanager.db.FileManagerDatabase
-import app.filemanager.db.FilePathPreference
-import app.filemanager.db.FileRecent
-import app.filemanager.db.ShareHistory
-import app.filemanager.db.SyncTask
+import app.filemanager.db.*
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.webrtc.controller.rpc.MultiPeerWebRtcControllerDeviceRpc
 import app.filemanager.ui.state.device.DeviceCertificateState
@@ -31,20 +21,16 @@ import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.utils.DatabaseReady
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.SettingsUtils
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import java.nio.file.Files
 import kotlin.io.path.absolutePathString
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlin.time.Duration.Companion.milliseconds
 
 class WebRtcStreamTransferFailureJvmTest {
     @Test
@@ -71,7 +57,7 @@ class WebRtcStreamTransferFailureJvmTest {
                 remoteId = remoteId,
                 channel = LoopbackDataChannel(label = "control"),
             )
-            delay(50L)
+            delay(50.milliseconds)
 
             val result = withTimeout(2_000L) {
                 controller.downloadPeerFileToLocal(

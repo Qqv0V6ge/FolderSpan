@@ -37,6 +37,7 @@ import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val DEVICE_COPY_PREFETCH_QUEUE_CAPACITY = 128
 private const val DEVICE_COPY_PREFETCH_FILE_WORKERS = 6
@@ -474,7 +475,7 @@ data class Device(
                             }
                             lastPaused = paused
                         }
-                        delay(100)
+                        delay(100.milliseconds)
                     }
                 }
                 return try {
@@ -553,7 +554,7 @@ data class Device(
                             }
                             lastPaused = paused
                         }
-                        delay(100)
+                        delay(100.milliseconds)
                     }
                 }
                 return try {
@@ -1001,7 +1002,7 @@ data class Device(
                                 }
                                 lastPaused = paused
                             }
-                            delay(100)
+                            delay(100.milliseconds)
                         }
                     }
                     taskState.putValue(task, "progressCur", "0")

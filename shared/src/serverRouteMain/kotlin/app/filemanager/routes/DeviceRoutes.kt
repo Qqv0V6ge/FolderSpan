@@ -31,6 +31,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 
 @OptIn(ExperimentalSerializationApi::class, ExperimentalTime::class)
@@ -47,7 +48,7 @@ fun Route.deviceRoutes(): KoinComponent {
             // 定期清理令牌/设备，5分钟内无心跳
             cleanupScope.launch {
                 while (true) {
-                    delay(60_000L)
+                    delay(60_000.milliseconds)
                     val now = Clock.System.now().toEpochMilliseconds()
                     val staleIds = deviceState.remoteDeviceConnections
                         .filterValues { last -> now - last > 5 * 60 * 1000L }
@@ -207,7 +208,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                     try {
                                         val result = withTimeout(CONNECT_TIMEOUT * 1000L) {
                                             while (deviceState.connectionRequest[device.id]!!.first == WAITING) {
-                                                delay(1000L)
+                                                delay(1000.milliseconds)
                                             }
 
                                             when (deviceState.connectionRequest[device.id]!!.first) {
@@ -316,7 +317,7 @@ fun Route.deviceRoutes(): KoinComponent {
                             try {
                                 val result = withTimeout(CONNECT_TIMEOUT * 1000L) {
                                     while (deviceState.connectionRequest[device.id]!!.first == WAITING) {
-                                        delay(300L)
+                                        delay(300.milliseconds)
                                     }
 
                                     val roleId = when (deviceState.connectionRequest[device.id]!!.first) {

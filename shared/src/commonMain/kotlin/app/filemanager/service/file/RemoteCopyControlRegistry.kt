@@ -3,6 +3,7 @@ package app.filemanager.service.file
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.milliseconds
 
 enum class RemoteCopyStatus {
     Running,
@@ -48,7 +49,7 @@ object RemoteCopyControlRegistry {
                         onPaused?.invoke()
                         pauseNotified = true
                     }
-                    delay(150)
+                    delay(150.milliseconds)
                 }
 
                 RemoteCopyStatus.Cancelled -> return false

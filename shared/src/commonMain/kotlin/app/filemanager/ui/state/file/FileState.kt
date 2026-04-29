@@ -40,6 +40,7 @@ import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 
 // 每个磁盘的稳定键（不包含敏感信息），用于会话内路径记忆。
 internal fun buildDiskPathKey(desk: DiskBase): String = when (desk) {
@@ -2215,7 +2216,7 @@ class FileState : KoinComponent {
                     taskState.requestCancel(task, disconnectMessage)
                     break
                 }
-                delay(300)
+                delay(300.milliseconds)
             }
         }
         try {
@@ -2575,7 +2576,7 @@ class FileState : KoinComponent {
                         }
                         lastPaused = paused
                     }
-                    delay(100)
+                    delay(100.milliseconds)
                 }
             }
             val result = try {

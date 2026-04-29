@@ -28,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val PATH_COPY_PREFETCH_QUEUE_CAPACITY = 128
 private const val PATH_COPY_PREFETCH_FILE_WORKERS = 6
@@ -781,7 +782,7 @@ class PathRouteClient(
                 jobs.removeAll { item -> item.isCompleted }
                 if (jobs.size >= parallelism) {
                     ensureActive()
-                    delay(10)
+                    delay(10.milliseconds)
                 }
             }
 
@@ -940,7 +941,7 @@ class PathRouteClient(
                         }
                         lastPaused = paused
                     }
-                    delay(100)
+                    delay(100.milliseconds)
                 }
             }
             taskState.putValue(task, "progressCur", "0")
