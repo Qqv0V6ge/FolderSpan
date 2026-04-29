@@ -1,6 +1,7 @@
 package app.filemanager.service.network
 
-import app.filemanager.data.main.network.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -33,7 +34,9 @@ internal suspend fun relayStreamByChunks(
 ): Result<Boolean> {
     val buffer = ByteArray(NETWORK_STREAM_BUFFER_SIZE)
     while (true) {
-        val read = input.read(buffer)
+        val read = withContext(Dispatchers.IO) {
+            input.read(buffer)
+        }
         if (read <= 0) break
         val chunkResult = onChunk(buffer.copyOf(read), totalBytes)
         if (chunkResult.isFailure) {
