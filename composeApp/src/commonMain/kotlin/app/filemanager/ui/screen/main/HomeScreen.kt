@@ -372,6 +372,11 @@ object HomeScreen : Screen {
 
                 FileBottomAppMenu(
                     onRemove = { paths ->
+                        val filesToDelete = paths.toList()
+                        if (filesToDelete.isEmpty()) {
+                            return@FileBottomAppMenu
+                        }
+
                         scope.launch(Dispatchers.Default) {
                             when (snackbarHostState.showSnackbar(
                                 message = "确认要删除选择文件或文件夹吗？",
@@ -381,8 +386,7 @@ object HomeScreen : Screen {
                             )) {
                                 SnackbarResult.Dismissed -> {}
                                 SnackbarResult.ActionPerformed -> {
-                                    homeState.clearCheckedFiles()
-                                    for (item in paths) {
+                                    for (item in filesToDelete) {
                                         fileState.deleteFile(
                                             Task(
                                                 taskType = TaskType.Delete,
@@ -394,9 +398,11 @@ object HomeScreen : Screen {
                                             item,
                                         )
                                     }
+                                    homeState.clearCheckedFiles()
                                 }
                             }
                         }
+
                     },
                     onInfo = { files ->
                         if (files.size == 1) {
