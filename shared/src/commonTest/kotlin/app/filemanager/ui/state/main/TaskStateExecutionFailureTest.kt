@@ -13,7 +13,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class TaskStateExecutionFailureTest {
     @Test
     fun uncaughtTaskExceptionMarksTaskFailedAndReleasesQueue() = runBlocking {
-        withTimeout(5_000L) {
+        withTimeout(5_000.milliseconds) {
             val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val events = Channel<String>(Channel.UNLIMITED)
 

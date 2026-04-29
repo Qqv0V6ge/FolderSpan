@@ -1,19 +1,12 @@
 package app.filemanager.ui.state.main
 
 import app.filemanager.service.data.SocketDevice
-import io.ktor.client.HttpClient
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import io.ktor.client.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 
 class DevicePresenceMonitor(
     private val scope: CoroutineScope,
@@ -36,7 +29,7 @@ class DevicePresenceMonitor(
         monitorJob?.cancel()
         monitorJob = scope.launch(Dispatchers.Default) {
             while (isActive) {
-                delay(config.checkIntervalMs)
+                delay(config.checkIntervalMs.milliseconds)
                 prune()
             }
         }

@@ -59,7 +59,7 @@ class WebRtcStreamTransferFailureJvmTest {
             )
             delay(50.milliseconds)
 
-            val result = withTimeout(2_000L) {
+            val result = withTimeout(2_000.milliseconds) {
                 controller.downloadPeerFileToLocal(
                     remoteId = remoteId,
                     source = source,

@@ -1328,7 +1328,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             val ping = byteArrayOf(frameKeepAlive)
             while (generation == session.generation && channel.state == WebRtcDataChannelState.Open) {
                 channel.send(ping)
-                delay(keepAliveIntervalMs)
+                delay(keepAliveIntervalMs.milliseconds)
             }
         }
     }

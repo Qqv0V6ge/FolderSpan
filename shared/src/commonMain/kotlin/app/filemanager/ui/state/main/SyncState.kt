@@ -1094,7 +1094,7 @@ class SyncState(
             }
 
             val result = try {
-                withTimeout(task.timeoutSeconds.coerceAtLeast(1) * 1000L) {
+                withTimeout((task.timeoutSeconds.coerceAtLeast(1) * 1000).milliseconds) {
                     fileState.runCopyAcrossEndpoints(
                         task = operationTask,
                         src = source,

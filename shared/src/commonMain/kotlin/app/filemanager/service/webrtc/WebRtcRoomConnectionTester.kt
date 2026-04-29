@@ -1,16 +1,13 @@
 package app.filemanager.service.webrtc
 
 import app.filemanager.extensions.isConnectionException
-import io.ktor.util.network.UnresolvedAddressException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.coroutineScope
+import io.ktor.util.network.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlin.time.Duration.Companion.milliseconds
 
 const val DEFAULT_WEBRTC_ROOM_CONNECTION_TEST_TIMEOUT_MS = 8_000L
 
@@ -62,7 +59,7 @@ class WebRtcRoomConnectionTester(
                 coroutineScope {
                     client.connect(this)
 
-                    withTimeout(timeoutMs) {
+                    withTimeout(timeoutMs.milliseconds) {
                         merge(
                             client.openedEvents.map {
                                 WebRtcRoomConnectionTestResult.Success

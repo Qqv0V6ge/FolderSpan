@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 
 private const val STATUS_VERSION = 1
@@ -166,6 +167,6 @@ object HttpFileTransferStatusProvider {
 
 suspend fun delayForHttpTransferBackoff(status: HttpFileTransferStatus) {
     if (status.busy && status.retryAfterMillis > 0L) {
-        delay(status.retryAfterMillis)
+        delay(status.retryAfterMillis.milliseconds)
     }
 }

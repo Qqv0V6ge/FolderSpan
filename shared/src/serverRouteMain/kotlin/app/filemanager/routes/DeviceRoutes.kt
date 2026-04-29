@@ -206,7 +206,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                     }
 
                                     try {
-                                        val result = withTimeout(CONNECT_TIMEOUT * 1000L) {
+                                        val result = withTimeout((CONNECT_TIMEOUT * 1000).milliseconds) {
                                             while (deviceState.connectionRequest[device.id]!!.first == WAITING) {
                                                 delay(1000.milliseconds)
                                             }
@@ -315,7 +315,7 @@ fun Route.deviceRoutes(): KoinComponent {
                             }
 
                             try {
-                                val result = withTimeout(CONNECT_TIMEOUT * 1000L) {
+                                val result = withTimeout((CONNECT_TIMEOUT * 1000).milliseconds) {
                                     while (deviceState.connectionRequest[device.id]!!.first == WAITING) {
                                         delay(300.milliseconds)
                                     }

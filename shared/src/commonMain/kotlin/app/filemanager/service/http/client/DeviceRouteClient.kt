@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 
 class DeviceRouteClient(
@@ -118,7 +119,7 @@ class DeviceRouteClient(
                 consecutiveFailures = 0  // 心跳成功，重置连续失败计数
                 backoffMs = 1_000L
                 lastSuccessTime = Clock.System.now().toEpochMilliseconds()
-                delay(heartbeatIntervalMs)
+                delay(heartbeatIntervalMs.milliseconds)
             } catch (e: Exception) {
                 if (!currentCoroutineContext().isActive) throw CancellationException("cancelled")
                 if (e is CancellationException) throw e
@@ -152,7 +153,7 @@ class DeviceRouteClient(
                     throw Exception("心跳在 10 秒内多次连接失败")
                 }
 
-                delay(backoffMs)
+                delay(backoffMs.milliseconds)
                 LogKit.d("心跳重试 (第 $retryCount 次，连续失败 $consecutiveFailures 次)，退避 $backoffMs ms")
                 backoffMs = (backoffMs * 2).coerceAtMost(60_000L)
             }

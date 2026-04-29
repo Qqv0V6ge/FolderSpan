@@ -7,11 +7,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.milliseconds
 
 class TaskStateSchedulerTest {
     @Test
     fun pausedTaskAllowsNextQueuedTaskToRunAndResumeAfterCurrentTask() = runBlocking {
-        withTimeout(5_000L) {
+        withTimeout(5_000.milliseconds) {
             val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val events = Channel<String>(Channel.UNLIMITED)
 
@@ -70,7 +71,7 @@ class TaskStateSchedulerTest {
 
     @Test
     fun resumedTasksPreserveResumeOrderAheadOfNormalQueue() = runBlocking {
-        withTimeout(5_000L) {
+        withTimeout(5_000.milliseconds) {
             val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val events = Channel<String>(Channel.UNLIMITED)
 

@@ -1157,7 +1157,7 @@ class DeviceState : KoinComponent {
                     ) {
                         break
                     }
-                    delay(if (completedOnce) 2000L else 1000L)
+                    delay(if (completedOnce) 2000.milliseconds else 1000.milliseconds)
                 }
             } catch (_: CancellationException) {
                 // 取消分享会话：重置状态

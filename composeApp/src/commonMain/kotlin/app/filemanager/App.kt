@@ -4,44 +4,26 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import app.filemanager.data.main.device.DeviceType
 import app.filemanager.crash.installPlatformCrashHandler
-import app.filemanager.notification.NotificationDeepLinkHandler
-import app.filemanager.notification.RequestNotificationDispatcher
-import app.filemanager.notification.RequestNotificationFactory
-import app.filemanager.notification.StartupPermissionReminderCoordinator
-import app.filemanager.notification.initializeNotifications
+import app.filemanager.data.main.device.DeviceType
+import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.ShareProtocol
+import app.filemanager.notification.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.toServerStartFailureMessage
-import app.filemanager.data.main.share.Share
-import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.ui.components.crash.CrashBoundary
 import app.filemanager.ui.effects.OnAppResumeEffect
 import app.filemanager.ui.screen.crash.CrashScreen
 import app.filemanager.ui.screen.main.HomeScreen
 import app.filemanager.ui.screen.main.MainScreen
-import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.file.FileShareState
-import app.filemanager.ui.state.main.ColorSchemes
-import app.filemanager.ui.state.main.CrashState
-import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.MainState
-import app.filemanager.ui.state.main.NotificationState
-import app.filemanager.ui.state.main.NotificationType
-import app.filemanager.ui.state.main.toScreenState
+import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.*
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.*
@@ -49,12 +31,9 @@ import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.calculateWindowSizeClass
 import cafe.adriel.voyager.core.screen.Screen
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
 import org.koin.compose.koinInject
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val SYSTEM_SHARE_RESUME_REFRESH_RETRY_INTERVAL_MS = 500L
 private const val SYSTEM_SHARE_RESUME_REFRESH_MAX_ATTEMPTS = 10
@@ -229,7 +208,7 @@ fun App(
                         return@launch
                     }
 
-                    delay(SYSTEM_SHARE_RESUME_REFRESH_RETRY_INTERVAL_MS)
+                    delay(SYSTEM_SHARE_RESUME_REFRESH_RETRY_INTERVAL_MS.milliseconds)
                 }
             }
         }

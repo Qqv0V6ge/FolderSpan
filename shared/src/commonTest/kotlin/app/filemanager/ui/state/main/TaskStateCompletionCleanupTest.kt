@@ -10,7 +10,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class TaskStateCompletionCleanupTest {
     @Test
     fun successfulTaskCompletionClearsRuntimeStateButKeepsPath() = runBlocking {
-        withTimeout(5_000L) {
+        withTimeout(5_000.milliseconds) {
             val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val task = Task(
                 taskType = TaskType.Copy,

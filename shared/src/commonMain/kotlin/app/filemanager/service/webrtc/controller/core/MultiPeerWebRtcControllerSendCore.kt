@@ -649,7 +649,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 while (true) {
                     val remainingMs = flushDeadline - nowMs()
                     if (remainingMs <= 0L) break
-                    val next = withTimeoutOrNull(remainingMs) { progressDeltas.receiveCatching() } ?: break
+                    val next = withTimeoutOrNull(remainingMs.milliseconds) { progressDeltas.receiveCatching() } ?: break
                     if (next.isClosed) {
                         flushProgress(batchedDelta)
                         return@launch
@@ -774,7 +774,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             if (buffered + frame.size < bufferedAmountLimitBytes) {
                 return channel.send(frame)
             }
-            delay(bufferedAmountDelayMs)
+            delay(bufferedAmountDelayMs.milliseconds)
         }
         return false
     }
@@ -847,7 +847,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         while (nowMs() < deadline) {
             val remaining = deadline - nowMs()
             if (remaining <= 0L) break
-            val received = withTimeoutOrNull(minOf(remaining, 100L)) {
+            val received = withTimeoutOrNull(minOf(remaining, 100L).milliseconds) {
                 channel.onOpen.first()
             }
             if (received != null || channel.state == WebRtcDataChannelState.Open) return true
@@ -906,7 +906,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 )
                 return false
             }
-            delay(pollDelayMs)
+            delay(pollDelayMs.milliseconds)
         }
     }
 
@@ -1166,7 +1166,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             yield()
             spinCount + 1
         } else {
-            delay(tuning.bufferedAmountDelayMs)
+            delay(tuning.bufferedAmountDelayMs.milliseconds)
             0
         }
     }
@@ -1266,7 +1266,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             )
         }
         return try {
-            withTimeout(accessTokenRequestTimeoutMs) {
+            withTimeout(accessTokenRequestTimeoutMs.milliseconds) {
                 waiter.await()
             }
         } catch (error: TimeoutCancellationException) {
@@ -1378,7 +1378,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             if (!sent) {
                 return Result.failure(IllegalStateException("数据通道已关闭"))
             }
-            val response = withTimeout(deviceRpcTimeoutMs) {
+            val response = withTimeout(deviceRpcTimeoutMs.milliseconds) {
                 deferred.await()
             }
             decoder(response)
@@ -1532,7 +1532,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             throwIfFileStreamTransferCancelled(controlState)
             val paused = suspendTimeoutWhilePaused && isFileStreamTransferPaused(controlState)
             val sliceMs = minOf(250L, remainingMs)
-            val result = withTimeoutOrNull(sliceMs) { deferred.await() }
+            val result = withTimeoutOrNull(sliceMs.milliseconds) { deferred.await() }
             if (result != null) {
                 return result
             }
@@ -1593,7 +1593,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             throwIfFileStreamTransferCancelled(controlState)
             val paused = suspendTimeoutWhilePaused && isFileStreamTransferPaused(controlState)
             val sliceMs = minOf(250L, remainingMs)
-            val result = withTimeoutOrNull(sliceMs) { channel.receiveCatching() }
+            val result = withTimeoutOrNull(sliceMs.milliseconds) { channel.receiveCatching() }
             if (result != null) {
                 if (result.isClosed) {
                     throw result.exceptionOrNull() ?: IllegalStateException("文件流结果通道已关闭")

@@ -7,20 +7,13 @@ import app.filemanager.service.data.DeviceThemeResponse
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
-import app.filemanager.service.webrtc.TransferDirection
-import app.filemanager.service.webrtc.TransferIdleTimeoutTracker
-import app.filemanager.service.webrtc.WebRtcFileStreamControlEnvelope
-import app.filemanager.service.webrtc.WebRtcFileStreamControlType
-import app.filemanager.service.webrtc.WebRtcFileStreamTransferControlAction
-import app.filemanager.service.webrtc.buildWebRtcFileStreamControlResultKey
-import app.filemanager.service.webrtc.buildWebRtcFileStreamMissingRanges
-import app.filemanager.service.webrtc.resultTypeForControl
-import app.filemanager.service.webrtc.toControlType
+import app.filemanager.service.webrtc.*
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 
 abstract class MultiPeerWebRtcControllerTransferReceive(
     scope: CoroutineScope,
@@ -253,7 +246,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
             throwIfFileStreamTransferCancelled(controlState)
             val paused = isFileStreamTransferPaused(controlState)
             val sliceMs = minOf(250L, timeoutTracker.remainingMs())
-            val result = withTimeoutOrNull(sliceMs) { deferred.await() }
+            val result = withTimeoutOrNull(sliceMs.milliseconds) { deferred.await() }
             if (result != null) {
                 return result
             }
@@ -269,7 +262,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
                 throwIfFileStreamTransferCancelled(controlState)
                 val paused = isFileStreamTransferPaused(controlState)
                 val sliceMs = minOf(250L, timeoutTracker.remainingMs())
-                val result = withTimeoutOrNull(sliceMs) { deferred.await() }
+                val result = withTimeoutOrNull(sliceMs.milliseconds) { deferred.await() }
                 if (result != null) {
                     return result
                 }
