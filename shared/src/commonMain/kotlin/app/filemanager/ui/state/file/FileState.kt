@@ -127,6 +127,12 @@ private data class TaskRuntimeQueueEntriesByCategory(
     val totalSize: Int = directories.size + files.size
 }
 
+private data class PendingFileOperation(
+    val src: FileSimpleInfo,
+    val dest: FileSimpleInfo,
+    val replaceTarget: FileSimpleInfo? = null,
+)
+
 private fun TaskRuntimeStage.orderedQueueCategories(): List<TaskRuntimeQueueCategory> {
     return when (this) {
         TaskRuntimeStage.COPY -> listOf(
@@ -2739,69 +2745,44 @@ class FileState : KoinComponent {
         fileOperationState.isWarningOperationDialog.first { item -> !item }
         if (fileOperationState.files.isEmpty()) return
 
-        val fileOperations = mutableListOf<Pair<FileSimpleInfo, FileSimpleInfo>>()
+        val fileOperations = mutableListOf<PendingFileOperation>()
 
         for (file in fileOperationState.files) {
             if (file.isConflict) {
                 when (file.type) {
                     // 覆盖
                     Replace -> fileOperations.add(
-                        Pair(
-                            file.src,
-                            file.dest
+                        PendingFileOperation(
+                            src = file.src,
+                            dest = file.src.toPasteDestination(
+                                target = file.dest,
+                                targetPath = file.dest.path,
+                                targetName = file.src.name,
+                            ),
+                            replaceTarget = file.dest.takeIf { target ->
+                                target.isDirectory != file.src.isDirectory
+                            },
                         )
                     )
                     // 跳过
                     Jump -> {}
                     // 保留
                     Reserve -> {
-                        val fileName = if (file.src.isDirectory)
-                            file.src.name
-                        else
-                            file.src.name.replaceLast(file.src.mineType, "")
-
-                        val fileNameRegex = "${Regex.escape(fileName)}(\\(\\d*\\))?".toRegex()
-
-                        // 获取相同文件名
-                        val files = fileAndFolders
-                            .asSequence()
-                            .filter { item ->
-                                if (item.isDirectory) {
-                                    true
-                                } else {
-                                    !item.isDirectory
-                                }
-                            }
-                            .map { item ->
-                                if (item.isDirectory) {
-                                    item.name
-                                } else {
-                                    item.name.replace(item.mineType, "")
-                                }
-                            }
-                            .map { item -> fileNameRegex.find(item) }
-                            .filter { item -> item != null }
-                            .map { item -> item!!.value }
-                            .sortedByDescending { item -> item }
-                            .toSet()
-
-                        // 只存在一个文件
-                        val size: Int
-                        if (files.isEmpty() || files.size == 1) {
-                            size = 1
-                        } else {
-                            // 存在多个文件
-                            val oldSize = "\\([^()]*\\)\$".toRegex().find(files.first())!!.value
-                                .replace("(", "")
-                                .replace(")", "")
-                            size = oldSize.toInt()
-                        }
+                        val reservedName = buildReservedName(file.src, fileAndFolders)
+                        val reservedPath = joinDestinationPath(
+                            parentPath = destFileInfo.path,
+                            childName = reservedName,
+                            protocol = destFileInfo.protocol,
+                            protocolId = destFileInfo.protocolId,
+                        )
 
                         fileOperations.add(
-                            Pair(
-                                file.src,
-                                file.dest.copy(
-                                    path = "${destFileInfo.path}${PathUtils.getPathSeparator()}$fileName(${size + 1})${destFileInfo.mineType}"
+                            PendingFileOperation(
+                                src = file.src,
+                                dest = file.src.toPasteDestination(
+                                    target = destFileInfo,
+                                    targetPath = reservedPath,
+                                    targetName = reservedName,
                                 )
                             )
                         )
@@ -2812,14 +2793,12 @@ class FileState : KoinComponent {
             }
 
             fileOperations.add(
-                Pair(
-                    file.src,
-                    file.dest.copy(
-                        path = if (!file.src.isDirectory && !file.dest.isDirectory) {
-                            file.dest.path.replaceLast(file.dest.name, file.src.name)
-                        } else {
-                            "${file.dest.path}${PathUtils.getPathSeparator()}${file.src.name}"
-                        }
+                PendingFileOperation(
+                    src = file.src,
+                    dest = file.src.toPasteDestination(
+                        target = file.dest,
+                        targetPath = buildDefaultPasteTargetPath(file.src, file.dest),
+                        targetName = file.src.name,
                     )
                 )
             )
@@ -2829,9 +2808,9 @@ class FileState : KoinComponent {
             Task(
                 taskType = TaskType.Copy,
                 status = StatusEnum.LOADING,
-                values = mapOf("path" to operation.first.path),
-                protocol = operation.first.protocol,
-                protocolId = operation.first.protocolId,
+                values = mapOf("path" to operation.src.path),
+                protocol = operation.src.protocol,
+                protocolId = operation.src.protocolId,
             ) to operation
         }
 
@@ -2839,19 +2818,32 @@ class FileState : KoinComponent {
             taskState.addOrUpdate(task)
             taskState.registerTaskHandler(task) {
                 try {
-                    val result = executeCopyTask(task, operation.first, operation.second)
+                    val replaceResult = deleteReplaceTargetIfNeeded(task, operation.replaceTarget)
+                    if (replaceResult.isFailure || !replaceResult.getOrDefault(true)) {
+                        val message = taskState.resolveTaskFailureMessage(
+                            task = task,
+                            preferredPath = operation.replaceTarget?.path ?: operation.dest.path,
+                            error = replaceResult.exceptionOrNull(),
+                            fallback = "文件替换失败",
+                        )
+                        taskState.updateStatus(task, StatusEnum.FAILURE)
+                        taskState.putResult(task, operation.dest.path, message)
+                        return@registerTaskHandler
+                    }
+
+                    val result = executeCopyTask(task, operation.src, operation.dest)
                     if (result.isSuccess && result.getOrDefault(false)) {
                         taskState.delete(task)
                         updateFileAndFolder()
                     } else {
                         val message = taskState.resolveTaskFailureMessage(
                             task = task,
-                            preferredPath = operation.second.path,
+                            preferredPath = operation.dest.path,
                             error = result.exceptionOrNull(),
                             fallback = "文件复制失败",
                         )
                         taskState.updateStatus(task, StatusEnum.FAILURE)
-                        taskState.putResult(task, operation.second.path, message)
+                        taskState.putResult(task, operation.dest.path, message)
                     }
                 } finally {
                     taskState.clearSignals(task.key)
@@ -2881,69 +2873,44 @@ class FileState : KoinComponent {
         fileOperationState.isWarningOperationDialog.first { item -> !item }
         if (fileOperationState.files.isEmpty()) return
 
-        val fileOperations = mutableListOf<Pair<FileSimpleInfo, FileSimpleInfo>>()
+        val fileOperations = mutableListOf<PendingFileOperation>()
 
         for (file in fileOperationState.files) {
             if (file.isConflict) {
                 when (file.type) {
                     // 覆盖
                     Replace -> fileOperations.add(
-                        Pair(
-                            file.src,
-                            file.dest
+                        PendingFileOperation(
+                            src = file.src,
+                            dest = file.src.toPasteDestination(
+                                target = file.dest,
+                                targetPath = file.dest.path,
+                                targetName = file.src.name,
+                            ),
+                            replaceTarget = file.dest.takeIf { target ->
+                                target.isDirectory != file.src.isDirectory
+                            },
                         )
                     )
                     // 跳过
                     Jump -> {}
                     // 保留
                     Reserve -> {
-                        val fileName = if (file.src.isDirectory)
-                            file.src.name
-                        else
-                            file.src.name.replaceLast(file.src.mineType, "")
-
-                        val fileNameRegex = "${Regex.escape(fileName)}(\\(\\d*\\))?".toRegex()
-
-                        // 获取相同文件名
-                        val files = fileAndFolders
-                            .asSequence()
-                            .filter { item ->
-                                if (item.isDirectory) {
-                                    true
-                                } else {
-                                    !item.isDirectory
-                                }
-                            }
-                            .map { item ->
-                                if (item.isDirectory) {
-                                    item.name
-                                } else {
-                                    item.name.replace(item.mineType, "")
-                                }
-                            }
-                            .map { item -> fileNameRegex.find(item) }
-                            .filter { item -> item != null }
-                            .map { item -> item!!.value }
-                            .sortedByDescending { item -> item }
-                            .toSet()
-
-                        // 只存在一个文件
-                        val size: Int
-                        if (files.isEmpty() || files.size == 1) {
-                            size = 1
-                        } else {
-                            // 存在多个文件
-                            val oldSize = "\\([^()]*\\)\$".toRegex().find(files.first())!!.value
-                                .replace("(", "")
-                                .replace(")", "")
-                            size = oldSize.toInt()
-                        }
+                        val reservedName = buildReservedName(file.src, fileAndFolders)
+                        val reservedPath = joinDestinationPath(
+                            parentPath = destFileInfo.path,
+                            childName = reservedName,
+                            protocol = destFileInfo.protocol,
+                            protocolId = destFileInfo.protocolId,
+                        )
 
                         fileOperations.add(
-                            Pair(
-                                file.src,
-                                file.dest.copy(
-                                    path = "${destFileInfo.path}${PathUtils.getPathSeparator()}$fileName(${size + 1})${destFileInfo.mineType}"
+                            PendingFileOperation(
+                                src = file.src,
+                                dest = file.src.toPasteDestination(
+                                    target = destFileInfo,
+                                    targetPath = reservedPath,
+                                    targetName = reservedName,
                                 )
                             )
                         )
@@ -2954,14 +2921,12 @@ class FileState : KoinComponent {
             }
 
             fileOperations.add(
-                Pair(
-                    file.src,
-                    file.dest.copy(
-                        path = if (!file.src.isDirectory && !file.dest.isDirectory) {
-                            file.dest.path.replaceLast(file.dest.name, file.src.name)
-                        } else {
-                            "${file.dest.path}${PathUtils.getPathSeparator()}${file.src.name}"
-                        }
+                PendingFileOperation(
+                    src = file.src,
+                    dest = file.src.toPasteDestination(
+                        target = file.dest,
+                        targetPath = buildDefaultPasteTargetPath(file.src, file.dest),
+                        targetName = file.src.name,
                     )
                 )
             )
@@ -2971,9 +2936,9 @@ class FileState : KoinComponent {
             Task(
                 taskType = TaskType.Move,
                 status = StatusEnum.LOADING,
-                values = mapOf("path" to operation.first.path),
-                protocol = operation.first.protocol,
-                protocolId = operation.first.protocolId,
+                values = mapOf("path" to operation.src.path),
+                protocol = operation.src.protocol,
+                protocolId = operation.src.protocolId,
             ) to operation
         }
 
@@ -2981,7 +2946,20 @@ class FileState : KoinComponent {
             taskState.addOrUpdate(task)
             taskState.registerTaskHandler(task) {
                 try {
-                    val result = executeMoveTask(task, operation.first, operation.second)
+                    val replaceResult = deleteReplaceTargetIfNeeded(task, operation.replaceTarget)
+                    if (replaceResult.isFailure || !replaceResult.getOrDefault(true)) {
+                        val message = taskState.resolveTaskFailureMessage(
+                            task = task,
+                            preferredPath = operation.replaceTarget?.path ?: operation.dest.path,
+                            error = replaceResult.exceptionOrNull(),
+                            fallback = "文件替换失败",
+                        )
+                        taskState.updateStatus(task, StatusEnum.FAILURE)
+                        taskState.putResult(task, operation.dest.path, message)
+                        return@registerTaskHandler
+                    }
+
+                    val result = executeMoveTask(task, operation.src, operation.dest)
                     if (result.isSuccess && result.getOrDefault(false)) {
                         taskState.delete(task)
                         updateFileAndFolder()
@@ -2989,17 +2967,140 @@ class FileState : KoinComponent {
                     } else {
                         val message = taskState.resolveTaskFailureMessage(
                             task = task,
-                            preferredPath = operation.second.path,
+                            preferredPath = operation.dest.path,
                             error = result.exceptionOrNull(),
                             fallback = "文件移动失败",
                         )
                         taskState.updateStatus(task, StatusEnum.FAILURE)
-                        taskState.putResult(task, operation.second.path, message)
+                        taskState.putResult(task, operation.dest.path, message)
                     }
                 } finally {
                     taskState.clearSignals(task.key)
                 }
             }
+        }
+    }
+
+    private fun FileSimpleInfo.toPasteDestination(
+        target: FileSimpleInfo,
+        targetPath: String,
+        targetName: String,
+    ): FileSimpleInfo {
+        return copy(
+            name = targetName,
+            path = targetPath,
+            protocol = target.protocol,
+            protocolId = target.protocolId,
+        )
+    }
+
+    private fun buildDefaultPasteTargetPath(
+        srcFileInfo: FileSimpleInfo,
+        destFileInfo: FileSimpleInfo,
+    ): String {
+        return if (!destFileInfo.isDirectory) {
+            destFileInfo.path.replaceLast(destFileInfo.name, srcFileInfo.name)
+        } else {
+            joinDestinationPath(
+                parentPath = destFileInfo.path,
+                childName = srcFileInfo.name,
+                protocol = destFileInfo.protocol,
+                protocolId = destFileInfo.protocolId,
+            )
+        }
+    }
+
+    private fun joinDestinationPath(
+        parentPath: String,
+        childName: String,
+        protocol: FileProtocol,
+        protocolId: String,
+    ): String {
+        val separator = resolveProtocolPathSeparator(protocol, protocolId)
+        val normalizedParent = parentPath.trimEnd(separator.firstOrNull() ?: '/')
+        return if (normalizedParent.isBlank()) {
+            separator + childName
+        } else {
+            normalizedParent + separator + childName
+        }
+    }
+
+    private fun buildReservedName(
+        srcFileInfo: FileSimpleInfo,
+        existingFiles: List<FileSimpleInfo>,
+    ): String {
+        val (baseName, extension) = splitNameAndExtension(srcFileInfo.name, srcFileInfo.isDirectory)
+        val nameRegex = "^${Regex.escape(baseName)}(?:\\((\\d+)\\))?${Regex.escape(extension)}$".toRegex()
+        val maxIndex = existingFiles
+            .asSequence()
+            .mapNotNull { item -> nameRegex.matchEntire(item.name) }
+            .map { match -> match.groups[1]?.value?.toIntOrNull() ?: 1 }
+            .maxOrNull() ?: 1
+        return "$baseName(${maxIndex + 1})$extension"
+    }
+
+    private fun splitNameAndExtension(name: String, isDirectory: Boolean): Pair<String, String> {
+        if (isDirectory) return name to ""
+        val dotIndex = name.lastIndexOf('.')
+        if (dotIndex <= 0 || dotIndex == name.lastIndex) return name to ""
+        return name.substring(0, dotIndex) to name.substring(dotIndex)
+    }
+
+    private suspend fun deleteReplaceTargetIfNeeded(
+        task: Task,
+        target: FileSimpleInfo?,
+    ): Result<Boolean> {
+        if (target == null) return Result.success(true)
+        if (!taskState.awaitIfPaused(task.key) || taskState.isTaskCancelled(task.key)) {
+            return Result.failure(CancellationException("任务已取消"))
+        }
+
+        taskState.putTransientResult(task, target.path, "正在替换已有项目")
+        return deleteReplaceTarget(target).onSuccess {
+            taskState.removeResult(task, target.path)
+        }.onFailure { failure ->
+            taskState.putResult(task, target.path, failure.message.orEmpty().ifBlank { "删除旧目标失败" })
+        }
+    }
+
+    private suspend fun deleteReplaceTarget(target: FileSimpleInfo): Result<Boolean> {
+        return when (target.protocol) {
+            FileProtocol.Local -> withContext(Dispatchers.Default) {
+                runCatching {
+                    if (target.isDirectory) {
+                        PathUtils.deleteDirectory(target.path)
+                        true
+                    } else {
+                        FileUtils.deleteFile(target.path).getOrElse { failure -> throw failure }
+                    }
+                }.fold(
+                    onSuccess = { Result.success(it) },
+                    onFailure = { failure -> Result.failure(failure) },
+                )
+            }
+
+            FileProtocol.Device -> {
+                val device = resolveDevice(_deskType.value, target.protocolId)
+                    ?: return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+                if (target.isDirectory) {
+                    device.paths.deleteDirectory(target.path)
+                } else {
+                    device.files.delete(listOf(target.path)).fold(
+                        onSuccess = { results ->
+                            results.firstOrNull() ?: Result.failure(Exception("删除旧目标失败"))
+                        },
+                        onFailure = { failure -> Result.failure(failure) },
+                    )
+                }
+            }
+
+            FileProtocol.Network -> {
+                val networkAccess = resolveNetworkAccess(_deskType.value, target.protocolId)
+                    ?: return Result.failure(TaskEndpointUnavailableException("目标网络已断开连接"))
+                networkAccess.delete(target.path, target.isDirectory)
+            }
+
+            FileProtocol.Share -> Result.failure(Exception("共享目标不支持替换"))
         }
     }
 
@@ -3076,18 +3177,22 @@ class FileState : KoinComponent {
             // 文件 to 文件
             val isConflictFile =
                 !srcFileInfo.isDirectory && !destFileInfo.isDirectory && srcFileInfo.name == destFileInfo.name
+            // 文件夹 to 文件
+            val isConflictDirectoryFile =
+                srcFileInfo.isDirectory && !destFileInfo.isDirectory && srcFileInfo.name == destFileInfo.name
 
             // 是否冲突
-            val isConflict = isConflictFolder || isConflictFileFolder || isConflictFile
+            val isConflict = isConflictFolder || isConflictFileFolder || isConflictFile || isConflictDirectoryFile
 
             fileOperations.add(
                 FileOperation(
                     isConflict = isConflict,
                     src = srcFileInfo,
-                    dest = if (isConflict)
-                        fileAndFolders.first { item -> item.name == srcFileInfo.name }
-                    else
-                        destFileInfo,
+                    dest = if (isConflict) {
+                        fileAndFolders.firstOrNull { item -> item.name == srcFileInfo.name } ?: destFileInfo
+                    } else {
+                        destFileInfo
+                    },
                 )
             )
         }
