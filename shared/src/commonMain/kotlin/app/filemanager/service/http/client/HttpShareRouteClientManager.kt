@@ -529,6 +529,8 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
                 LogKit.d("共享列表成功: count=${fileSimpleInfos.size}")
                 Result.success(fileSimpleInfos)
+            } catch (e: CancellationException) {
+                Result.failure(e)
             } catch (e: Exception) {
                 LogKit.e("共享列表异常: ${e.message}", e)
                 Result.failure(e)

@@ -113,42 +113,44 @@ class PathRouteClient(
     ): Result<List<FileSimpleInfo>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("列出路径（客户端）: path=${request.path}")
-            val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
+                LogKit.i("列出路径（客户端）: path=${request.path}")
+                val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
 
-            val response = httpClient.post("/api/paths/list") {
-                setBody(CryptoProtoBuf.encode(request))
-            }
-
-            if (!response.status.isSuccess()) {
-                val error = readHttpResponseException(response)
-                LogKit.w("列出路径失败: HTTP ${response.status.value} ${error.message}")
-                throw error
-            }
-
-            val responseBody =
-                CryptoProtoBuf.decode<SerializableResult<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>>(
-                    response.body()
-                ).toResult()
-            if (responseBody.isFailure) {
-                throw responseBody.exceptionOrNull()!!
-            }
-            responseBody.getOrDefault(mapOf()).forEach { (protocol, fileInfos) ->
-                for (info in fileInfos) {
-                    fileSimpleInfos.add(info.apply {
-                        this.protocol = protocol.first
-                        this.protocolId = protocol.second
-                        this.path = request.path + this.path
-                    })
+                val response = httpClient.post("/api/paths/list") {
+                    setBody(CryptoProtoBuf.encode(request))
                 }
-            }
 
-            LogKit.d("列出路径成功: count=${fileSimpleInfos.size}")
-            Result.success(fileSimpleInfos)
+                if (!response.status.isSuccess()) {
+                    val error = readHttpResponseException(response)
+                    LogKit.w("列出路径失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
+                val responseBody =
+                    CryptoProtoBuf.decode<SerializableResult<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>>(
+                        response.body()
+                    ).toResult()
+                if (responseBody.isFailure) {
+                    throw responseBody.exceptionOrNull()!!
+                }
+                responseBody.getOrDefault(mapOf()).forEach { (protocol, fileInfos) ->
+                    for (info in fileInfos) {
+                        fileSimpleInfos.add(info.apply {
+                            this.protocol = protocol.first
+                            this.protocolId = protocol.second
+                            this.path = request.path + this.path
+                        })
+                    }
+                }
+
+                LogKit.d("列出路径成功: count=${fileSimpleInfos.size}")
+                Result.success(fileSimpleInfos)
+            } catch (e: CancellationException) {
+                Result.failure(e)
             } catch (e: Exception) {
-            LogKit.e("列出路径异常: ${e.message}", e)
-            Result.failure(e)
-        }
+                LogKit.e("列出路径异常: ${e.message}", e)
+                Result.failure(e)
+            }
         }
     }
 

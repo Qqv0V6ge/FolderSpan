@@ -90,7 +90,9 @@ data class Share(
             val result = deferred.await()
             if (result.isFailure) {
                 val error = result.exceptionOrNull()
-                if (shouldDisconnect(error)) {
+                if (error is CancellationException) {
+                    return result
+                } else if (shouldDisconnect(error)) {
                     LogKit.e("共享列表返回失败: ${error?.message}", error)
                     handleError()
                 } else {
@@ -98,6 +100,8 @@ data class Share(
                 }
             }
             result
+        } catch (e: CancellationException) {
+            Result.failure(e)
         } catch (e: Exception) {
             LogKit.e("共享列表请求异常", e)
             if (shouldDisconnect(e)) {

@@ -90,6 +90,8 @@ class ShareNetworkRouteClient(
                 val text = response.bodyAsText()
                 val list = json.decodeFromString<List<FileSimpleInfo>>(text)
                 Result.success(list)
+            } catch (e: CancellationException) {
+                Result.failure(e)
             } catch (e: Exception) {
                 LogKit.e("链接分享列表异常: ${e.message}", e)
                 Result.failure(e)

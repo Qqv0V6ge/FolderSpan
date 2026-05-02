@@ -24,6 +24,7 @@ import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.*
 import io.ktor.server.routing.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -139,6 +140,8 @@ fun Route.shareRoutes(): KoinComponent {
                                 }
                             }
                         }).toSerializableResult())
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: Exception) {
                         LogKit.e("共享列表异常: ${e.message}", e)
                         call.respondShareFailure(e)
