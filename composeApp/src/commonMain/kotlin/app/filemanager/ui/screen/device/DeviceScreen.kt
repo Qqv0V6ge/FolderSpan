@@ -139,6 +139,7 @@ class DeviceScreen : Screen {
             item.isManageable && item.id in selectedDeviceIds
         }
         val selectedAccessDevices = selectedDisplayItems.mapNotNull { item -> item.serverAccess }
+        val selectedRoleTargetItems = selectedDisplayItems
         val hasAllVisibleSelected = hasAllVisibleDevicesSelected(selectableDeviceIds, selectedDeviceIds)
         val showBatchActions = selectionMode && selectedDeviceIds.isNotEmpty()
 
@@ -442,15 +443,24 @@ class DeviceScreen : Screen {
         if (showBatchRoleDialog) {
             DeviceBatchRoleDialog(
                 count = selectedDeviceIds.size,
-                eligibleCount = selectedAccessDevices.size,
+                eligibleCount = selectedRoleTargetItems.size,
                 onDismissRequest = { showBatchRoleDialog = false },
                 onConfirm = { roleId ->
                     scope.launch {
-                        deviceSettingsState.updateDevicesRole(selectedAccessDevices, roleId)
-                        selectedAccessDevices.forEach { device ->
-                            deviceCertificateState.setDevicePermission(device.id, roleId)
+                        selectedRoleTargetItems.forEach { item ->
+                            deviceSettingsState.upsertDeviceAccess(
+                                deviceId = item.id,
+                                deviceName = item.name,
+                                category = DeviceCategory.SERVER,
+                                connectionType = item.serverAccess?.connectionType ?: APPROVED,
+                                roleId = roleId,
+                                refreshAfter = false
+                            )
+                            deviceCertificateState.setDevicePermission(item.id, roleId)
                         }
+                        deviceSettingsState.refresh()
                         refreshDevices()
+                        refreshClientAccessDevices()
                         clearSelection()
                         showBatchRoleDialog = false
                     }
@@ -530,7 +540,7 @@ class DeviceScreen : Screen {
                 when {
                     showBatchActions -> {
                         DeviceBatchActionsFab(
-                            showRoleAction = selectedAccessDevices.isNotEmpty(),
+                            showRoleAction = selectedRoleTargetItems.isNotEmpty(),
                             onBatchConnection = { showBatchConnectionDialog = true },
                             onBatchRole = { showBatchRoleDialog = true },
                             onBatchDelete = { showBatchDeleteDialog = true }
