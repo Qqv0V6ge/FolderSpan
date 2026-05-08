@@ -17,14 +17,14 @@ security-crypto = "1.1.0"
 shizuku = "13.1.5"
 
 # Kotlin 基础
-kotlin = "2.3.20"
+kotlin = "2.3.21"
 kotlinx-coroutines = "1.10.2"
 kotlinx-datetime = "0.7.1"
 kotlinx-serialization = "1.11.0"
 
 # Compose 界面
 composeMultiplatform = "1.10.3"
-composeHotReload = "1.0.0"
+composeHotReload = "1.1.0"
 compose-material-icons-extended = "1.7.3"
 compose-ui-tooling = "1.10.5"
 compose-image-loader = "1.10.0"
@@ -39,7 +39,7 @@ libres = "1.2.4"
 voyager = "1.1.0-beta03"
 
 # 网络 (Ktor)
-ktor = "3.4.2"
+ktor = "3.4.3"
 
 # 依赖注入 (Koin)
 koin = "4.2.1"
