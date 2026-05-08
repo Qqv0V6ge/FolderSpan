@@ -114,8 +114,8 @@ class DeviceScreen : Screen {
         var deviceType by remember { mutableStateOf<DeviceType?>(null) }
         var selectionMode by remember { mutableStateOf(false) }
         var selectedDeviceIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-        var showBatchConnectionDialog by remember { mutableStateOf(false) }
-        var showBatchRoleDialog by remember { mutableStateOf(false) }
+        var showBatchServerAccessDialog by remember { mutableStateOf(false) }
+        var showBatchClientAccessDialog by remember { mutableStateOf(false) }
         var showBatchDeleteDialog by remember { mutableStateOf(false) }
         var incomingConnectedDevices by remember { mutableStateOf(emptyList<DbDevice>()) }
 
@@ -137,8 +137,7 @@ class DeviceScreen : Screen {
         val selectedDisplayItems = displayItems.filter { item ->
             item.isManageable && item.id in selectedDeviceIds
         }
-        val selectedAccessDevices = selectedDisplayItems.mapNotNull { item -> item.serverAccess }
-        val selectedRoleTargetItems = selectedDisplayItems
+        val selectedConnectionTargetItems = selectedDisplayItems
         val hasAllVisibleSelected = hasAllVisibleDevicesSelected(selectableDeviceIds, selectedDeviceIds)
         val showBatchActions = selectionMode && selectedDeviceIds.isNotEmpty()
 
@@ -422,46 +421,60 @@ class DeviceScreen : Screen {
             )
         }
 
-        if (showBatchConnectionDialog) {
-            DeviceBatchConnectionDialog(
+        if (showBatchServerAccessDialog) {
+            DeviceBatchServerAccessDialog(
                 count = selectedDeviceIds.size,
-                eligibleCount = selectedAccessDevices.size,
+                eligibleCount = selectedConnectionTargetItems.size,
                 connectionOptions = buildDeviceConnectOptionsUiState(serverConnectTypeNameMap),
-                onDismissRequest = { showBatchConnectionDialog = false },
-                onConfirm = { connectionType ->
+                onDismissRequest = { showBatchServerAccessDialog = false },
+                onConfirm = { result ->
                     scope.launch {
-                        deviceSettingsState.updateDevicesConnectionType(selectedAccessDevices, connectionType)
-                        refreshDevices()
-                        clearSelection()
-                        showBatchConnectionDialog = false
-                    }
-                }
-            )
-        }
-
-        if (showBatchRoleDialog) {
-            DeviceBatchRoleDialog(
-                count = selectedDeviceIds.size,
-                eligibleCount = selectedRoleTargetItems.size,
-                onDismissRequest = { showBatchRoleDialog = false },
-                onConfirm = { roleId ->
-                    scope.launch {
-                        selectedRoleTargetItems.forEach { item ->
+                        selectedConnectionTargetItems.forEach { item ->
                             deviceSettingsState.upsertDeviceAccess(
                                 deviceId = item.id,
                                 deviceName = item.name,
                                 category = DeviceCategory.SERVER,
-                                connectionType = item.serverAccess?.connectionType ?: APPROVED,
-                                roleId = roleId,
+                                connectionType = result.connectionType,
+                                roleId = result.roleId
+                                    ?: item.serverAccess?.roleId?.takeIf { roleId -> roleId != -1L },
                                 refreshAfter = false
                             )
-                            deviceCertificateState.setDevicePermission(item.id, roleId)
+                            result.roleId?.let { roleId ->
+                                deviceCertificateState.setDevicePermission(item.id, roleId)
+                            }
                         }
                         deviceSettingsState.refresh()
                         refreshDevices()
                         refreshClientAccessDevices()
                         clearSelection()
-                        showBatchRoleDialog = false
+                        showBatchServerAccessDialog = false
+                    }
+                }
+            )
+        }
+
+        if (showBatchClientAccessDialog) {
+            DeviceBatchClientAccessDialog(
+                count = selectedDeviceIds.size,
+                eligibleCount = selectedConnectionTargetItems.size,
+                connectionOptions = buildDeviceConnectOptionsUiState(clientConnectTypeNameMap),
+                onDismissRequest = { showBatchClientAccessDialog = false },
+                onConfirm = { connectionType ->
+                    scope.launch {
+                        selectedConnectionTargetItems.forEach { item ->
+                            deviceSettingsState.upsertDeviceAccess(
+                                deviceId = item.id,
+                                deviceName = item.name,
+                                category = DeviceCategory.CLIENT,
+                                connectionType = connectionType,
+                                refreshAfter = false
+                            )
+                        }
+                        deviceSettingsState.refresh()
+                        refreshDevices()
+                        refreshClientAccessDevices()
+                        clearSelection()
+                        showBatchClientAccessDialog = false
                     }
                 }
             )
@@ -539,9 +552,8 @@ class DeviceScreen : Screen {
                 when {
                     showBatchActions -> {
                         DeviceBatchActionsFab(
-                            showRoleAction = selectedRoleTargetItems.isNotEmpty(),
-                            onBatchConnection = { showBatchConnectionDialog = true },
-                            onBatchRole = { showBatchRoleDialog = true },
+                            onBatchServerAccess = { showBatchServerAccessDialog = true },
+                            onBatchClientAccess = { showBatchClientAccessDialog = true },
                             onBatchDelete = { showBatchDeleteDialog = true }
                         )
                     }
@@ -933,22 +945,20 @@ private fun DeviceIncomingConnectionBlock(
 
 @Composable
 private fun DeviceBatchActionsFab(
-    showRoleAction: Boolean,
-    onBatchConnection: () -> Unit,
-    onBatchRole: () -> Unit,
+    onBatchServerAccess: () -> Unit,
+    onBatchClientAccess: () -> Unit,
     onBatchDelete: () -> Unit
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.padding(8.dp)
     ) {
-        FloatingActionButton(onClick = onBatchConnection) {
-            Icon(Icons.Default.Edit, contentDescription = "批量修改连接状态")
+        FloatingActionButton(onClick = onBatchServerAccess) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "批量修改被访问")
         }
-        if (showRoleAction) {
-            FloatingActionButton(onClick = onBatchRole) {
-                Icon(Icons.Default.Person, contentDescription = "批量修改角色")
-            }
+        FloatingActionButton(onClick = onBatchClientAccess) {
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "批量修改访问其他设备")
         }
         ExtendedFloatingActionButton(
             onClick = onBatchDelete,
