@@ -10,24 +10,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Markunread
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.MaterialTheme.typography
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -35,11 +21,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.timestampToAdaptiveDateTime
-import app.filemanager.notification.DeviceConnectActionResult
-import app.filemanager.notification.DeviceShareRequestAction
-import app.filemanager.notification.RequestNotificationKind
-import app.filemanager.notification.handleDeviceConnectRequest
-import app.filemanager.notification.handleDeviceShareRequest
+import app.filemanager.notification.*
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.ui.components.dialog.DeviceRoleSelectionDialog
 import app.filemanager.ui.components.dialog.DeviceShareSavePathDialog
@@ -325,9 +307,7 @@ data class NotificationDetailScreen(
 
         if (pendingRoleRequest != null) {
             val request = pendingRoleRequest!!
-            val roleOptions = remember(roleState.roles) {
-                buildDeviceRoleOptionsUiState(roleState.roles)
-            }
+            val roleOptions = buildDeviceRoleOptionsUiState(roleState.roles)
             var selectedRoleId by remember(request.socketDevice.id) { mutableStateOf<Long?>(null) }
 
             DeviceRoleSelectionDialog(

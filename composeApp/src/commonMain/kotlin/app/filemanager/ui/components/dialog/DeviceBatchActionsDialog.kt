@@ -81,9 +81,10 @@ fun DeviceBatchRoleDialog(
     onConfirm: (Long) -> Unit
 ) {
     val roleState = koinInject<DeviceRoleState>()
-    val roleOptions = remember(roleState.roles) {
-        buildDeviceRoleOptionsUiState(roleState.roles)
+    LaunchedEffect(roleState) {
+        roleState.refresh()
     }
+    val roleOptions = buildDeviceRoleOptionsUiState(roleState.roles)
     val roleNames = roleOptions.names
     var selectedRoleName by remember(roleNames) {
         mutableStateOf(roleNames.firstOrNull().orEmpty())

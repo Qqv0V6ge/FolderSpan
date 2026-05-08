@@ -16,17 +16,24 @@ class DeviceRoleState(private val database: FileManagerDatabase) {
 
     init {
         scope.launch {
-            val map = withContext(Dispatchers.Default) {
-                database.deviceRoleQueries.selectAll().executeAsListAwait().map { item ->
-                    DeviceRole(
-                        id = item.id,
-                        name = item.name,
-                        comment = item.comment,
-                        sortOrder = item.sortOrder,
-                        permissionCount = item.roleCount
-                    )
-                }
+            refresh()
+        }
+    }
+
+    suspend fun refresh() {
+        val map = withContext(Dispatchers.Default) {
+            database.deviceRoleQueries.selectAll().executeAsListAwait().map { item ->
+                DeviceRole(
+                    id = item.id,
+                    name = item.name,
+                    comment = item.comment,
+                    sortOrder = item.sortOrder,
+                    permissionCount = item.roleCount
+                )
             }
+        }
+        if (roles.toList() != map) {
+            roles.clear()
             roles.addAll(map)
         }
     }

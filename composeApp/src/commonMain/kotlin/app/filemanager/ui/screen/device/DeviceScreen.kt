@@ -126,7 +126,6 @@ class DeviceScreen : Screen {
             serverAccessById = accessDevicesById,
             clientAccessDevices = clientAccessDevices,
             socketDevices = deviceState.socketDevices,
-            connectedDevices = deviceState.devices.toList(),
             incomingConnectedDevices = incomingConnectedDevices,
             searchQuery = searchQuery,
             deviceType = deviceType
@@ -1251,7 +1250,6 @@ private fun buildDeviceDisplayItems(
     serverAccessById: Map<String, DeviceJoinDeviceRole>,
     clientAccessDevices: List<DeviceJoinDeviceRole>,
     socketDevices: List<SocketDevice>,
-    connectedDevices: List<Device>,
     incomingConnectedDevices: List<DbDevice>,
     searchQuery: String,
     deviceType: DeviceType?
@@ -1259,19 +1257,13 @@ private fun buildDeviceDisplayItems(
     val devicesById = devices.associateBy { device -> device.id }
     val clientAccessById = clientAccessDevices.associateBy { device -> device.id }
     val socketDevicesById = socketDevices.groupBy { device -> device.id }
-    val connectedDevicesById = connectedDevices.associateBy { device -> device.id }
     val incomingConnectedById = incomingConnectedDevices.associateBy { device -> device.id }
     val orderedIds = linkedSetOf<String>().apply {
         addAll(devices.map { device -> device.id })
-        addAll(serverAccessById.keys)
-        addAll(clientAccessById.keys)
-        addAll(socketDevices.map { device -> device.id })
-        addAll(connectedDevices.map { device -> device.id })
-        addAll(incomingConnectedDevices.map { device -> device.id })
     }
 
     return orderedIds.mapNotNull { deviceId ->
-        val device = devicesById[deviceId]
+        val device = devicesById[deviceId] ?: return@mapNotNull null
         val serverAccess = serverAccessById[deviceId]
         val clientAccess = clientAccessById[deviceId]
         val outgoingConnections = socketDevicesById[deviceId]
@@ -1280,22 +1272,10 @@ private fun buildDeviceDisplayItems(
                 compareByDescending<SocketDevice> { connection -> connection.hasActiveConnection() }
                     .thenBy { connection -> connection.transportType.name }
             )
-        val connectedDevice = connectedDevicesById[deviceId]
         val incomingConnected = incomingConnectedById.containsKey(deviceId)
-        val resolvedName = outgoingConnections.firstOrNull()?.name?.takeIf { connectionName -> connectionName.isNotBlank() }
-            ?: connectedDevice?.name?.takeIf { connectedName -> connectedName.isNotBlank() }
-            ?: serverAccess?.name?.takeIf { accessName -> accessName.isNotBlank() }
-            ?: clientAccess?.name?.takeIf { accessName -> accessName.isNotBlank() }
-            ?: device?.name?.takeIf { storedName -> storedName.isNotBlank() }
-            ?: incomingConnectedById[deviceId]?.name?.takeIf { storedName -> storedName.isNotBlank() }
+        val resolvedName = device.name.takeIf { storedName -> storedName.isNotBlank() }
             ?: return@mapNotNull null
-        val resolvedType = device?.type
-            ?: connectedDevice?.type
-            ?: serverAccess?.type
-            ?: clientAccess?.type
-            ?: outgoingConnections.firstOrNull()?.type
-            ?: incomingConnectedById[deviceId]?.type
-            ?: DeviceType.JVM
+        val resolvedType = device.type
 
         if (deviceType != null && resolvedType != deviceType) {
             return@mapNotNull null

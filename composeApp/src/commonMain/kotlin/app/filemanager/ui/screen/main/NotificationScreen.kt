@@ -1,7 +1,7 @@
 package app.filemanager.ui.screen.main
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -458,9 +458,7 @@ class NotificationScreen : Screen {
 
         if (pendingRoleRequest != null) {
             val request = pendingRoleRequest!!
-            val roleOptions = remember(roleState.roles) {
-                buildDeviceRoleOptionsUiState(roleState.roles)
-            }
+            val roleOptions = buildDeviceRoleOptionsUiState(roleState.roles)
             var selectedRoleId by remember(request.socketDevice.id) { mutableStateOf<Long?>(null) }
 
             DeviceRoleSelectionDialog(

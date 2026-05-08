@@ -71,9 +71,10 @@ fun EditDeviceDialog(
     onSaveChange: (updatedDevice: DeviceJoinDeviceRole) -> Unit
 ) {
     val roleState = koinInject<DeviceRoleState>()
-    val roleOptions = remember(roleState.roles) {
-        buildDeviceRoleOptionsUiState(roleState.roles)
+    LaunchedEffect(roleState) {
+        roleState.refresh()
     }
+    val roleOptions = buildDeviceRoleOptionsUiState(roleState.roles)
     val deviceKey = device.id
 
     var deviceName by rememberSaveable(deviceKey) { mutableStateOf(device.name) }
@@ -159,9 +160,10 @@ fun EditCombinedDeviceDialog(
     onSaveChange: (CombinedDeviceEditResult) -> Unit
 ) {
     val roleState = koinInject<DeviceRoleState>()
-    val roleOptions = remember(roleState.roles) {
-        buildDeviceRoleOptionsUiState(roleState.roles)
+    LaunchedEffect(roleState) {
+        roleState.refresh()
     }
+    val roleOptions = buildDeviceRoleOptionsUiState(roleState.roles)
     val roleNames = roleOptions.names
     val defaultServerConnectType = combinedServerConnectTypeNameMap[APPROVED].orEmpty()
     val defaultClientConnectType = combinedClientConnectTypeNameMap[APPROVED].orEmpty()
@@ -178,7 +180,7 @@ fun EditCombinedDeviceDialog(
             clientDevice?.let(::resolveCombinedConnectionLabel) ?: defaultClientConnectType
         )
     }
-    var deviceRole by rememberSaveable(combinedDeviceKey, roleState.roles.size) {
+    var deviceRole by rememberSaveable(combinedDeviceKey, roleNames) {
         mutableStateOf(
             serverDevice?.roleName?.takeIf { roleName -> roleName.isNotBlank() }
                 ?: roleState.roles.firstOrNull()?.name.orEmpty()

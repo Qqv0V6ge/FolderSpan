@@ -1,12 +1,9 @@
 package app.filemanager.ui.screen.settings
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -14,18 +11,17 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.crash.exitApp
 import app.filemanager.data.main.Local
-import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.CryptoKeyDialog
 import app.filemanager.ui.components.dialog.DeviceRoleSelectionDialog
-import app.filemanager.ui.components.model.buildDeviceRoleOptionsUiState
-import app.filemanager.ui.components.dialog.TextFieldDialog
-import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.components.dialog.PathSelectorDialog
+import app.filemanager.ui.components.dialog.TextFieldDialog
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.model.buildDeviceRoleOptionsUiState
+import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.PathUtils
@@ -382,9 +378,7 @@ class FileShareSettingsScreen : Screen {
 
         if (showAutoAuthorizeRoleDialog) {
             val initialRoleId = roleState.roles.firstOrNull { item -> item.id == fileShareAutoAuthorizeRoleId }?.id
-            val roleOptions = remember(roleState.roles) {
-                buildDeviceRoleOptionsUiState(roleState.roles)
-            }
+            val roleOptions = buildDeviceRoleOptionsUiState(roleState.roles)
             var selectedRoleId by remember(fileShareAutoAuthorizeRoleId, roleState.roles.size) {
                 mutableStateOf(initialRoleId)
             }
