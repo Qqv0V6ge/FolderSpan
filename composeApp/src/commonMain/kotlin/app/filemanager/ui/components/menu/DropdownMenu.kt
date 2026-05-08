@@ -21,6 +21,7 @@ fun EditableExposedDropdownMenu(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     readOnly: Boolean = false,
+    filterOptions: Boolean = !readOnly,
     optionEnabled: (String) -> Boolean = { true },
     optionContent: @Composable (String) -> Unit = { Text(it) },
     textStyle: TextStyle = LocalTextStyle.current,
@@ -42,6 +43,20 @@ fun EditableExposedDropdownMenu(
     colors: TextFieldColors = TextFieldDefaults.colors()
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var shouldFilter by remember { mutableStateOf(false) }
+    val menuAnchorType = if (readOnly) {
+        ExposedDropdownMenuAnchorType.PrimaryNotEditable
+    } else {
+        ExposedDropdownMenuAnchorType.PrimaryEditable
+    }
+    val menuItems = remember(optionsUiState.items, value, filterOptions, shouldFilter) {
+        if (!filterOptions || !shouldFilter || value.isBlank()) {
+            optionsUiState.items
+        } else {
+            optionsUiState.items.filter { item -> item.contains(value, ignoreCase = true) }
+        }
+    }
+
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = !expanded },
@@ -50,8 +65,11 @@ fun EditableExposedDropdownMenu(
             label = label,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             value = value,
-            onValueChange = onValueChange,
-            modifier = modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled),
+            onValueChange = { newValue ->
+                shouldFilter = true
+                onValueChange(newValue)
+            },
+            modifier = modifier.menuAnchor(menuAnchorType, enabled),
             enabled = enabled,
             readOnly = readOnly,
             textStyle = textStyle,
@@ -72,19 +90,20 @@ fun EditableExposedDropdownMenu(
             colors = colors,
         )
 
-        if (optionsUiState.items.isNotEmpty()) {
+        if (menuItems.isNotEmpty()) {
             DropdownMenu(
                 modifier = Modifier.exposedDropdownSize(true),
                 properties = PopupProperties(focusable = false),
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
             ) {
-                optionsUiState.items.forEach { selectionOption ->
+                menuItems.forEach { selectionOption ->
                     val isOptionEnabled = optionEnabled(selectionOption)
                     DropdownMenuItem(
                         text = { optionContent(selectionOption) },
                         onClick = {
                             if (!isOptionEnabled) return@DropdownMenuItem
+                            shouldFilter = false
                             onValueChange(selectionOption)
                             expanded = false
                         },

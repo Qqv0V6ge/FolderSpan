@@ -1,26 +1,21 @@
 package app.filemanager.ui.components.dialog
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.device.DeviceJoinDeviceRole
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
-import app.filemanager.data.main.device.DeviceConnectType.APPROVED
-import app.filemanager.data.main.device.DeviceConnectType.AUTO_CONNECT
-import app.filemanager.data.main.device.DeviceConnectType.PERMANENTLY_BANNED
+import app.filemanager.data.main.device.DeviceConnectType.*
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
 import app.filemanager.ui.components.model.DeviceConnectOptionsUiState
 import app.filemanager.ui.components.model.StringListUiState
@@ -137,6 +132,7 @@ fun EditDeviceDialog(
                     isError = deviceConnectType.isEmpty(),
                     onValueChange = { value -> deviceConnectType = value },
                     label = { Text("连接状态") },
+                    readOnly = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -237,33 +233,94 @@ fun EditCombinedDeviceDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                EditableExposedDropdownMenu(
-                    optionsUiState = StringListUiState(combinedServerConnectOptions.labels),
-                    value = serverConnectType,
-                    isError = serverConnectType.isEmpty(),
-                    onValueChange = { value -> serverConnectType = value },
-                    label = { Text("被访问状态") },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                DeviceAccessDirectionSection(
+                    icon = Icons.AutoMirrored.Filled.CallReceived,
+                    title = "被访问",
+                    subtitle = "其他设备连接这台设备时",
+                    iconTint = MaterialTheme.colorScheme.primary
+                ) {
+                    EditableExposedDropdownMenu(
+                        optionsUiState = StringListUiState(combinedServerConnectOptions.labels),
+                        value = serverConnectType,
+                        isError = serverConnectType.isEmpty(),
+                        onValueChange = { value -> serverConnectType = value },
+                        label = { Text("授权方式") },
+                        readOnly = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                EditableExposedDropdownMenu(
-                    optionsUiState = StringListUiState(roleNames),
-                    value = deviceRole,
-                    isError = roleNames.isNotEmpty() && deviceRole.isEmpty(),
-                    onValueChange = { value -> deviceRole = value },
-                    label = { Text("角色") },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    EditableExposedDropdownMenu(
+                        optionsUiState = StringListUiState(roleNames),
+                        value = deviceRole,
+                        isError = roleNames.isNotEmpty() && deviceRole.isEmpty(),
+                        onValueChange = { value -> deviceRole = value },
+                        label = { Text("访问角色") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
-                EditableExposedDropdownMenu(
-                    optionsUiState = StringListUiState(combinedClientConnectOptions.labels),
-                    value = clientConnectType,
-                    isError = clientConnectType.isEmpty(),
-                    onValueChange = { value -> clientConnectType = value },
-                    label = { Text("访问其他设备") },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                DeviceAccessDirectionSection(
+                    icon = Icons.AutoMirrored.Filled.CallMade,
+                    title = "访问其他设备",
+                    subtitle = "这台设备主动连接其他设备时",
+                    iconTint = MaterialTheme.colorScheme.tertiary
+                ) {
+                    EditableExposedDropdownMenu(
+                        optionsUiState = StringListUiState(combinedClientConnectOptions.labels),
+                        value = clientConnectType,
+                        isError = clientConnectType.isEmpty(),
+                        onValueChange = { value -> clientConnectType = value },
+                        label = { Text("连接方式") },
+                        readOnly = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     )
+}
+
+@Composable
+private fun DeviceAccessDirectionSection(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    iconTint: Color,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
+    }
 }
