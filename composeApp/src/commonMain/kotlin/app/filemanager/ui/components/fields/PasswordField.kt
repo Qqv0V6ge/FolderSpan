@@ -6,11 +6,7 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -22,6 +18,7 @@ internal fun PasswordOutlinedTextField(
     label: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
+    isError: Boolean = false,
     supportingText: (@Composable () -> Unit)? = null,
 ) {
     var visible by remember { mutableStateOf(false) }
@@ -32,6 +29,7 @@ internal fun PasswordOutlinedTextField(
         onValueChange = onValueChange,
         label = label,
         singleLine = singleLine,
+        isError = isError,
         supportingText = supportingText,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {

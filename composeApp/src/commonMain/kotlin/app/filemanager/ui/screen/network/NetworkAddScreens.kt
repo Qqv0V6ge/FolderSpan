@@ -1,61 +1,29 @@
 package app.filemanager.ui.screen.network
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
-import app.filemanager.data.main.network.NetworkShare
-import app.filemanager.data.main.network.FtpDriveExtras
-import app.filemanager.data.main.network.FtpPathEncoding
-import app.filemanager.data.main.network.NetworkDriveExtras
-import app.filemanager.data.main.network.S3DriveExtras
-import app.filemanager.data.main.network.SftpDriveExtras
-import app.filemanager.data.main.network.SmbDriveExtras
-import app.filemanager.data.main.network.WebDavAuthType
-import app.filemanager.data.main.network.WebDavDriveExtras
 import app.filemanager.data.main.device.DeviceType
+import app.filemanager.data.main.network.*
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListFabPadding
+import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
+import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.ui.screen.network.form.NetworkFtpForm
-import app.filemanager.ui.screen.network.form.NetworkShareForm
-import app.filemanager.ui.screen.network.form.NetworkS3Form
-import app.filemanager.ui.screen.network.form.NetworkSftpForm
-import app.filemanager.ui.screen.network.form.NetworkSmbForm
-import app.filemanager.ui.screen.network.form.WebDavHeaderEntryListSaver
-import app.filemanager.ui.screen.network.form.NetworkWebDavForm
-import app.filemanager.ui.screen.network.form.WebDavHeaderEntry
+import app.filemanager.ui.screen.network.form.*
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.utils.parseNetworkAddress
 import app.filemanager.utils.parseShareNetworkLink
+import app.filemanager.utils.parseSmbAddress
 import app.filemanager.utils.parseWebDavBaseUrl
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -64,12 +32,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
-import androidx.compose.runtime.rememberCoroutineScope
-import app.filemanager.data.main.network.Network
-import app.filemanager.data.main.network.NetworkProtocol
-import app.filemanager.ui.components.grid.GridListFabPadding
-import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
-import app.filemanager.ui.components.model.StringListUiState
 
 class NetworkAddEntryScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -97,6 +59,7 @@ class NetworkAddEntryScreen : Screen {
 
         var sftpPrivateKey by rememberSaveable { mutableStateOf("") }
         var sftpKnownHosts by rememberSaveable { mutableStateOf("") }
+        var sftpAuthType by rememberSaveable { mutableStateOf(SftpAuthType.Password) }
 
         var smbShareName by rememberSaveable { mutableStateOf("") }
         var smbDomain by rememberSaveable { mutableStateOf("") }
@@ -123,7 +86,6 @@ class NetworkAddEntryScreen : Screen {
 
         val nameError = networkName.isBlank()
         val hostEmpty = networkHost.isBlank()
-        val smbShareError = smbShareName.isBlank()
         val parsedShare = remember(shareAddress, protocol) {
             parseShareNetworkLink(shareAddress, protocol.port)
         }
@@ -134,7 +96,7 @@ class NetworkAddEntryScreen : Screen {
             if (protocol == NetworkAddProtocol.SFTP) parseNetworkAddress(networkHost, 22) else null
         }
         val smbParsedHost = remember(networkHost, protocol) {
-            if (protocol == NetworkAddProtocol.SMB) parseNetworkAddress(networkHost, 445) else null
+            if (protocol == NetworkAddProtocol.SMB) parseSmbAddress(networkHost, 445) else null
         }
         val webDavParsedHost = remember(networkHost, protocol) {
             if (protocol == NetworkAddProtocol.WebDav) parseWebDavBaseUrl(networkHost) else null
@@ -156,6 +118,8 @@ class NetworkAddEntryScreen : Screen {
         val ftpHostError = hostEmpty || ftpParsedHost == null
         val sftpHostError = hostEmpty || sftpParsedHost == null
         val smbHostError = hostEmpty || smbParsedHost == null
+        val resolvedSmbShareName = smbShareName.trim().ifBlank { smbParsedHost?.shareName.orEmpty() }
+        val smbShareError = resolvedSmbShareName.isBlank()
         val webDavHostError = hostEmpty || webDavParsedHost == null
         val s3HostError = hostEmpty || s3ParsedEndpoint == null
         val s3AccessKeyError = networkUsername.isBlank()
@@ -177,6 +141,7 @@ class NetworkAddEntryScreen : Screen {
             smbParsedHost == null -> "链接地址格式错误"
             else -> ""
         }
+        val smbShareErrorMessage = "请输入共享名，或在链接地址中包含共享名"
         val webDavHostErrorMessage = when {
             hostEmpty -> "链接地址不能为空"
             webDavParsedHost == null -> "链接地址格式错误"
@@ -255,10 +220,10 @@ class NetworkAddEntryScreen : Screen {
                         protocol = NetworkProtocol.SFTP.name,
                         host = parsedHost.normalizedHost,
                         username = networkUsername.trim(),
-                        password = networkPassword,
+                        password = sftpAuthType.selectedPassword(networkPassword),
                         extras = NetworkDriveExtras(
                             sftp = SftpDriveExtras(
-                                privateKey = sftpPrivateKey,
+                                privateKey = sftpAuthType.selectedPrivateKey(sftpPrivateKey),
                                 knownHosts = sftpKnownHosts
                             )
                         )
@@ -281,7 +246,7 @@ class NetworkAddEntryScreen : Screen {
                         password = networkPassword,
                         extras = NetworkDriveExtras(
                             smb = SmbDriveExtras(
-                                share = smbShareName.trim(),
+                                share = resolvedSmbShareName,
                                 domain = smbDomain.trim()
                             )
                         )
@@ -385,10 +350,10 @@ class NetworkAddEntryScreen : Screen {
                         protocol = NetworkProtocol.SFTP.name,
                         host = parsedHost.normalizedHost,
                         username = networkUsername.trim(),
-                        password = networkPassword,
+                        password = sftpAuthType.selectedPassword(networkPassword),
                         extras = NetworkDriveExtras(
                             sftp = SftpDriveExtras(
-                                privateKey = sftpPrivateKey,
+                                privateKey = sftpAuthType.selectedPrivateKey(sftpPrivateKey),
                                 knownHosts = sftpKnownHosts
                             )
                         )
@@ -405,7 +370,7 @@ class NetworkAddEntryScreen : Screen {
                         password = networkPassword,
                         extras = NetworkDriveExtras(
                             smb = SmbDriveExtras(
-                                share = smbShareName.trim(),
+                                share = resolvedSmbShareName,
                                 domain = smbDomain.trim()
                             )
                         )
@@ -601,6 +566,8 @@ class NetworkAddEntryScreen : Screen {
                             hostError = sftpHostError,
                             hostErrorMessage = sftpHostErrorMessage,
                             resolvedBaseUrl = resolvedAddress,
+                            authType = sftpAuthType,
+                            onAuthTypeChange = { sftpAuthType = it },
                             username = networkUsername,
                             onUsernameChange = { networkUsername = it },
                             password = networkPassword,
@@ -630,6 +597,8 @@ class NetworkAddEntryScreen : Screen {
                             shareName = smbShareName,
                             onShareNameChange = { smbShareName = it },
                             shareNameError = smbShareError,
+                            shareNameErrorMessage = smbShareErrorMessage,
+                            resolvedShareName = smbParsedHost?.shareName.orEmpty(),
                             domain = smbDomain,
                             onDomainChange = { smbDomain = it }
                         )

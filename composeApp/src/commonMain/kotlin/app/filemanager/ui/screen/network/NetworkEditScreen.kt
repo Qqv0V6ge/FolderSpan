@@ -3,7 +3,6 @@ package app.filemanager.ui.screen.network
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
@@ -21,6 +20,7 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.utils.parseNetworkAddress
 import app.filemanager.utils.parseShareNetworkLink
+import app.filemanager.utils.parseSmbAddress
 import app.filemanager.utils.parseWebDavBaseUrl
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
@@ -57,6 +57,9 @@ class NetworkEditScreen(
         var ftpsEnabled by rememberSaveable(formKey) { mutableStateOf(currentExtras.ftp.ftpsEnabled) }
         var ftpPathEncoding by rememberSaveable(formKey) { mutableStateOf(currentExtras.ftp.pathEncoding) }
         var privateKey by rememberSaveable(formKey) { mutableStateOf(currentExtras.sftp.privateKey) }
+        var sftpAuthType by rememberSaveable(formKey) {
+            mutableStateOf(sftpAuthTypeFromPrivateKey(currentExtras.sftp.privateKey))
+        }
         var knownHosts by rememberSaveable(formKey) { mutableStateOf(currentExtras.sftp.knownHosts) }
         var smbShare by rememberSaveable(formKey) { mutableStateOf(currentExtras.smb.share) }
         var smbDomain by rememberSaveable(formKey) { mutableStateOf(currentExtras.smb.domain) }
@@ -81,7 +84,6 @@ class NetworkEditScreen(
 
         val nameError = name.isBlank()
         val hostEmpty = host.isBlank()
-        val smbShareError = smbShare.isBlank()
         val parsedShare = remember(host) { parseShareNetworkLink(host, 1204) }
         val ftpParsedHost = remember(host, protocolName) {
             if (protocolName == NetworkProtocol.FTP.name) parseNetworkAddress(host, 21) else null
@@ -90,7 +92,7 @@ class NetworkEditScreen(
             if (protocolName == NetworkProtocol.SFTP.name) parseNetworkAddress(host, 22) else null
         }
         val smbParsedHost = remember(host, protocolName) {
-            if (protocolName == NetworkProtocol.SMB.name) parseNetworkAddress(host, 445) else null
+            if (protocolName == NetworkProtocol.SMB.name) parseSmbAddress(host, 445) else null
         }
         val webDavParsedHost = remember(host, protocolName) {
             if (protocolName == NetworkProtocol.WebDav.name) parseWebDavBaseUrl(host) else null
@@ -112,6 +114,8 @@ class NetworkEditScreen(
         val ftpHostError = hostEmpty || ftpParsedHost == null
         val sftpHostError = hostEmpty || sftpParsedHost == null
         val smbHostError = hostEmpty || smbParsedHost == null
+        val resolvedSmbShareName = smbShare.trim().ifBlank { smbParsedHost?.shareName.orEmpty() }
+        val smbShareError = resolvedSmbShareName.isBlank()
         val webDavHostError = hostEmpty || webDavParsedHost == null
         val s3HostError = hostEmpty || s3ParsedEndpoint == null
         val s3AccessKeyError = protocolName == NetworkProtocol.S3.name && username.isBlank()
@@ -133,6 +137,7 @@ class NetworkEditScreen(
             smbParsedHost == null -> "链接地址格式错误"
             else -> ""
         }
+        val smbShareErrorMessage = "请输入共享名，或在链接地址中包含共享名"
         val webDavHostErrorMessage = when {
             hostEmpty -> "链接地址不能为空"
             webDavParsedHost == null -> "链接地址格式错误"
@@ -199,14 +204,14 @@ class NetworkEditScreen(
 
                         NetworkProtocol.SFTP.name -> currentExtras.copy(
                             sftp = SftpDriveExtras(
-                                privateKey = privateKey,
+                                privateKey = sftpAuthType.selectedPrivateKey(privateKey),
                                 knownHosts = knownHosts
                             )
                         )
 
                         NetworkProtocol.SMB.name -> currentExtras.copy(
                             smb = SmbDriveExtras(
-                                share = smbShare.trim(),
+                                share = resolvedSmbShareName,
                                 domain = smbDomain.trim()
                             )
                         )
@@ -247,7 +252,11 @@ class NetworkEditScreen(
                         protocol = network.protocol,
                         host = resolvedHost,
                         username = username.trim(),
-                        password = password,
+                        password = if (protocolName == NetworkProtocol.SFTP.name) {
+                            sftpAuthType.selectedPassword(password)
+                        } else {
+                            password
+                        },
                         pinned = network.pinned,
                         extras = updatedExtras
                     )
@@ -290,14 +299,14 @@ class NetworkEditScreen(
 
                         NetworkProtocol.SFTP.name -> currentExtras.copy(
                             sftp = SftpDriveExtras(
-                                privateKey = privateKey,
+                                privateKey = sftpAuthType.selectedPrivateKey(privateKey),
                                 knownHosts = knownHosts
                             )
                         )
 
                         NetworkProtocol.SMB.name -> currentExtras.copy(
                             smb = SmbDriveExtras(
-                                share = smbShare.trim(),
+                                share = resolvedSmbShareName,
                                 domain = smbDomain.trim()
                             )
                         )
@@ -338,7 +347,11 @@ class NetworkEditScreen(
                         protocol = network.protocol,
                         host = resolvedHost,
                         username = username.trim(),
-                        password = password,
+                        password = if (protocolName == NetworkProtocol.SFTP.name) {
+                            sftpAuthType.selectedPassword(password)
+                        } else {
+                            password
+                        },
                         pinned = network.pinned,
                         extras = updatedExtras
                     )
@@ -402,6 +415,8 @@ class NetworkEditScreen(
                     )
                     ExtendedFloatingActionButton(
                         onClick = handleTestClick,
+                        containerColor = MaterialTheme.colorScheme.tertiary,
+                        contentColor = MaterialTheme.colorScheme.onTertiary,
                         icon = {
                             if (isTesting) {
                                 CircularProgressIndicator(
@@ -480,6 +495,8 @@ class NetworkEditScreen(
                                     hostError = hostError,
                                     hostErrorMessage = sftpHostErrorMessage,
                                     resolvedBaseUrl = sftpParsedHost?.displayAddress.orEmpty(),
+                                    authType = sftpAuthType,
+                                    onAuthTypeChange = { sftpAuthType = it },
                                     username = username,
                                     onUsernameChange = { username = it },
                                     password = password,
@@ -508,6 +525,8 @@ class NetworkEditScreen(
                                     shareName = smbShare,
                                     onShareNameChange = { smbShare = it },
                                     shareNameError = smbShareError,
+                                    shareNameErrorMessage = smbShareErrorMessage,
+                                    resolvedShareName = smbParsedHost?.shareName.orEmpty(),
                                     domain = smbDomain,
                                     onDomainChange = { smbDomain = it }
                                 )

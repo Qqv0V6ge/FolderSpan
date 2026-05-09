@@ -1,7 +1,6 @@
 package app.filemanager.utils
 
-import io.ktor.http.decodeURLQueryComponent
-import io.ktor.http.Url
+import io.ktor.http.*
 
 data class WebDavBaseUrl(
     val normalizedBaseUrl: String,
@@ -18,6 +17,13 @@ data class NetworkAddress(
     val normalizedHost: String,
     val displayAddress: String,
     val hostLabel: String,
+)
+
+data class SmbNetworkAddress(
+    val normalizedHost: String,
+    val displayAddress: String,
+    val hostLabel: String,
+    val shareName: String,
 )
 
 fun parseShareNetworkLink(input: String, defaultPort: Int? = null): ShareNetworkLink? {
@@ -99,6 +105,64 @@ fun parseNetworkAddress(input: String, defaultPort: Int? = null): NetworkAddress
         normalizedHost = normalized,
         displayAddress = normalized,
         hostLabel = normalized,
+    )
+}
+
+fun parseSmbAddress(input: String, defaultPort: Int? = null): SmbNetworkAddress? {
+    val trimmed = input.trim()
+    if (trimmed.isEmpty()) return null
+
+    val withoutFragment = trimmed.substringBefore("#")
+    val withoutQuery = withoutFragment.substringBefore("?")
+
+    val uncPrefix = "\\\\"
+    if (withoutQuery.startsWith(uncPrefix)) {
+        val remainder = withoutQuery.removePrefix(uncPrefix)
+        val parts = remainder.split('\\', '/', limit = 3)
+        val hostPart = parts.getOrNull(0).orEmpty()
+        val shareName = parts.getOrNull(1).orEmpty().trim()
+        val normalized = normalizeHostPort(hostPart, defaultPort) ?: return null
+        return SmbNetworkAddress(
+            normalizedHost = normalized,
+            displayAddress = listOf(normalized, shareName).filter { item -> item.isNotBlank() }.joinToString("\\"),
+            hostLabel = normalized,
+            shareName = shareName,
+        )
+    }
+
+    val schemeIndex = withoutQuery.indexOf("://")
+    if (schemeIndex > 0) {
+        val scheme = withoutQuery.substring(0, schemeIndex)
+        val remainder = withoutQuery.substring(schemeIndex + 3)
+        val hostPart = remainder.substringBefore("/").substringBefore("\\")
+        val pathPart = remainder.substringAfter(hostPart, "")
+        val shareName = pathPart.trim('/', '\\')
+            .substringBefore("/")
+            .substringBefore("\\")
+            .trim()
+        val normalized = normalizeHostPort(hostPart, defaultPort) ?: return null
+        val shareSuffix = shareName.takeIf { item -> item.isNotBlank() }?.let { item -> "/$item" }.orEmpty()
+        return SmbNetworkAddress(
+            normalizedHost = normalized,
+            displayAddress = "$scheme://$normalized$shareSuffix",
+            hostLabel = normalized,
+            shareName = shareName,
+        )
+    }
+
+    val hostPart = withoutQuery.substringBefore("/").substringBefore("\\")
+    val pathPart = withoutQuery.substringAfter(hostPart, "")
+    val shareName = pathPart.trim('/', '\\')
+        .substringBefore("/")
+        .substringBefore("\\")
+        .trim()
+    val normalized = normalizeHostPort(hostPart, defaultPort) ?: return null
+    val shareSuffix = shareName.takeIf { item -> item.isNotBlank() }?.let { item -> "/$item" }.orEmpty()
+    return SmbNetworkAddress(
+        normalizedHost = normalized,
+        displayAddress = "$normalized$shareSuffix",
+        hostLabel = normalized,
+        shareName = shareName,
     )
 }
 

@@ -82,7 +82,7 @@ fun AppDrawerNetwork() {
                     }
                 },
                 label = { Text("${network.name} ($protocolLabel)") },
-                selected = false,
+                selected = currentDesk is Network && currentDesk == network,
                 badge = {
                     if (isConnecting) {
                         Badge(
@@ -116,7 +116,7 @@ fun AppDrawerNetwork() {
                 NavigationDrawerItem(
                     icon = { Icon(Icons.Default.Language, contentDescription = null) },
                     label = { Text("${network.name} ($protocolLabel)") },
-                    selected = false,
+                    selected = currentDesk is Network && currentDesk == network,
                     onClick = {
                         val isConnected = networkState.connectedEntries.any { item -> item.id == entry.id }
                         if (isConnected) {

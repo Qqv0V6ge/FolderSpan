@@ -147,11 +147,13 @@ fun FileCard(
 
                     Spacer(Modifier.width(8.dp))
                 }
-                Text(
-                    file.createdDate.timestampToSyncDate(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = supportingColor
-                )
+                if (file.createdDate >= 0) {
+                    Text(
+                        file.createdDate.timestampToSyncDate(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = supportingColor
+                    )
+                }
             }
         },
         leadingContent = {
@@ -371,7 +373,9 @@ fun FileFavoriteCard(
 
                         Spacer(Modifier.width(8.dp))
                     }
-                    Text(favorite.createdDate.timestampToSyncDate(), style = MaterialTheme.typography.bodySmall)
+                    if (favorite.createdDate >= 0) {
+                        Text(favorite.createdDate.timestampToSyncDate(), style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     favorite.protocol.toIcon()

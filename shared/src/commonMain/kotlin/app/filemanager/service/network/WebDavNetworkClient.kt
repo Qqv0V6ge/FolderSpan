@@ -425,8 +425,8 @@ internal class WebDavNetworkClient(
                 path = displayPath,
                 isDirectory = isDirectory,
                 size = if (isDirectory) -1 else size,
-                createdDate = createdDate,
-                updatedDate = if (updatedDate != 0L) updatedDate else createdDate,
+                createdDate = if(isDirectory) -1 else createdDate,
+                updatedDate = if (isDirectory) -1 else updatedDate,
                 isHidden = name.startsWith(".")
             )
         }

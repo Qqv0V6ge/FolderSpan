@@ -9,12 +9,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -105,7 +100,7 @@ internal fun LazyGridScope.NetworkWebDavForm(
     item(span = { GridItemSpan(maxLineSpan) }) {
         NetworkEditSectionTitle("认证")
     }
-    item {
+    item(span = { GridItemSpan(maxLineSpan) }) {
         EditableExposedDropdownMenu(
             optionsUiState = StringListUiState(authOptions),
             value = authType.label(),
@@ -139,15 +134,6 @@ internal fun LazyGridScope.NetworkWebDavForm(
     if (authType == WebDavAuthType.Token) {
         item {
             OutlinedTextField(
-                value = token,
-                onValueChange = onTokenChange,
-                label = { Text("Token") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        item {
-            OutlinedTextField(
                 value = tokenHeaderName,
                 onValueChange = onTokenHeaderNameChange,
                 label = { Text("Token Header 名称") },
@@ -160,6 +146,15 @@ internal fun LazyGridScope.NetworkWebDavForm(
                 value = tokenPrefix,
                 onValueChange = onTokenPrefixChange,
                 label = { Text("Token 前缀") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = token,
+                onValueChange = onTokenChange,
+                label = { Text("Token") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )

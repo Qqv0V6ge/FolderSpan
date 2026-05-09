@@ -3,11 +3,7 @@ package app.filemanager.ui.screen.network.form
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import app.filemanager.ui.components.fields.PasswordOutlinedTextField
@@ -96,11 +92,12 @@ internal fun LazyGridScope.NetworkS3Form(
             onValueChange = onSecretAccessKeyChange,
             label = { Text("SecretAccessKey") },
             singleLine = true,
+            isError = secretAccessKeyError,
             supportingText = secretAccessKeySupportingText,
             modifier = Modifier.fillMaxWidth()
         )
     }
-    item(span = { GridItemSpan(maxLineSpan) }) {
+    item {
         PasswordOutlinedTextField(
             value = sessionToken,
             onValueChange = onSessionTokenChange,

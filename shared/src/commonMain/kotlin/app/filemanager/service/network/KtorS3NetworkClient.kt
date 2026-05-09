@@ -92,8 +92,8 @@ internal class KtorS3NetworkClient(
                             path = entryPath,
                             isDirectory = true,
                             size = -1L,
-                            createdDate = 0L,
-                            updatedDate = 0L,
+                            createdDate = -1L,
+                            updatedDate = -1L,
                             isHidden = dirName.startsWith('.')
                         )
                     }
@@ -122,8 +122,8 @@ internal class KtorS3NetworkClient(
                             path = entryPath,
                             isDirectory = isDirectory,
                             size = if (isDirectory) -1L else item.size,
-                            createdDate = updated,
-                            updatedDate = updated,
+                            createdDate = if(isDirectory) -1L else updated,
+                            updatedDate =  if(isDirectory) -1L else updated,
                             isHidden = name.startsWith('.')
                         )
                     }
