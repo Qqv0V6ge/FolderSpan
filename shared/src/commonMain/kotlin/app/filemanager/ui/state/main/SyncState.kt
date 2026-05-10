@@ -659,6 +659,12 @@ class SyncState(
         return runHistory[taskId].orEmpty()
     }
 
+    fun clearRunRecords(taskId: Long) {
+        if (!runHistory.containsKey(taskId)) return
+        runHistory.remove(taskId)
+        notifyChanged()
+    }
+
     fun getRunRecord(taskId: Long, runId: Long): SyncRunRecord? {
         return runHistory[taskId].orEmpty().firstOrNull { item -> item.runId == runId }
     }

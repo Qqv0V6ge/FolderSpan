@@ -358,17 +358,6 @@ class SyncEditScreen(
                     )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("启用任务")
-                        Switch(checked = enabled, onCheckedChange = { item -> enabled = item })
-                    }
-                }
-
-                item(span = { GridItemSpan(maxLineSpan) }) {
                     NetworkEditSectionTitle("来源")
                 }
                 item {
@@ -590,6 +579,16 @@ class SyncEditScreen(
                     }
                 }
                 if (scheduleType == SyncScheduleType.Interval) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("开启定时执行")
+                            Switch(checked = enabled, onCheckedChange = { item -> enabled = item })
+                        }
+                    }
                     item {
                         OutlinedTextField(
                             value = intervalMinutesText,

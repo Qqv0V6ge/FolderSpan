@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.timestampToYMDHM
 import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.model.StringMapUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.main.*
@@ -40,9 +42,11 @@ class SyncRunDetailScreen(
         val database = koinInject<FileManagerDatabase>()
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
+        var confirmClearRecords by remember(taskId) { mutableStateOf(false) }
 
         val task = syncState.getTask(taskId)
         val records = syncState.recordsFor(taskId)
+        val showClearRecordsAction = task != null && records.isNotEmpty()
         val connectedDeviceNameById = deviceState.devices.associate { item -> item.id to item.name }
         val taskDeviceIds = remember(task) {
             buildSet {
@@ -90,6 +94,19 @@ class SyncRunDetailScreen(
                 )
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
+            floatingActionButton = if (showClearRecordsAction) {
+                {
+                    ExtendedFloatingActionButton(
+                        onClick = { confirmClearRecords = true },
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        icon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                        text = { Text("清空记录") },
+                    )
+                }
+            } else {
+                null
+            },
         ) { paddingValues ->
             GridList(
                 modifier = Modifier
@@ -98,6 +115,7 @@ class SyncRunDetailScreen(
                     .padding(vertical = 8.dp),
                 verticalSpacing = 10.dp,
                 horizontalSpacing = 10.dp,
+                floatingActionButtonPadding = if (showClearRecordsAction) GridListFabPadding else 0.dp,
             ) {
                 if (task == null) {
                     item {
@@ -150,6 +168,38 @@ class SyncRunDetailScreen(
                     }
                 }
             }
+        }
+
+        if (confirmClearRecords && task != null) {
+            AlertDialog(
+                onDismissRequest = { confirmClearRecords = false },
+                icon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                title = { Text("清空执行记录？") },
+                text = {
+                    Text("将清空当前任务的 ${records.size} 条执行记录。此操作不能撤销。")
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            syncState.clearRunRecords(task.id)
+                            confirmClearRecords = false
+                            scope.launch {
+                                snackbarHostState.showSnackbar("已清空执行记录")
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error,
+                        ),
+                    ) {
+                        Text("清空")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClearRecords = false }) {
+                        Text("取消")
+                    }
+                },
+            )
         }
     }
 }

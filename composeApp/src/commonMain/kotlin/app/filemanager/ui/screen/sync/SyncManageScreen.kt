@@ -111,8 +111,8 @@ object SyncManageScreen : Screen {
                 tasks.filter { task ->
                     val enabledMatched = when (enabledFilter) {
                         SyncEnabledFilter.All -> true
-                        SyncEnabledFilter.Enabled -> task.enabled
-                        SyncEnabledFilter.Disabled -> !task.enabled
+                        SyncEnabledFilter.Enabled -> task.scheduleType == SyncScheduleType.Interval && task.enabled
+                        SyncEnabledFilter.Disabled -> task.scheduleType == SyncScheduleType.Interval && !task.enabled
                     }
 
                     val statusMatched = statusFilter.matches(task.lastStatus)
@@ -263,8 +263,12 @@ object SyncManageScreen : Screen {
             floatingActionButton = {
                 when {
                     showBatchActions -> {
-                        val enableSelected = selectedTasks.any { item -> !item.enabled }
+                        val selectedScheduledTasks = selectedTasks.filter { item ->
+                            item.scheduleType == SyncScheduleType.Interval
+                        }
+                        val enableSelected = selectedScheduledTasks.any { item -> !item.enabled }
                         SyncBatchActionsFab(
+                            showAutoToggle = selectedScheduledTasks.isNotEmpty(),
                             enableSelected = enableSelected,
                             onBatchRun = {
                                 val targets = selectedTasks.toList()
@@ -276,7 +280,8 @@ object SyncManageScreen : Screen {
                                 }
                             },
                             onBatchToggleEnabled = {
-                                val targets = selectedTasks.toList()
+                                val targets = selectedScheduledTasks
+                                if (targets.isEmpty()) return@SyncBatchActionsFab
                                 val nextEnabled = targets.any { task -> !task.enabled }
                                 targets.forEach { task ->
                                     syncState.updateEnabled(task.id, nextEnabled)
@@ -284,9 +289,9 @@ object SyncManageScreen : Screen {
                                 scope.launch {
                                     snackbarHostState.showSnackbar(
                                         if (nextEnabled) {
-                                            "已启用 ${targets.size} 个任务"
+                                            "已开启 ${targets.size} 个任务的定时执行"
                                         } else {
-                                            "已暂停 ${targets.size} 个任务"
+                                            "已关闭 ${targets.size} 个任务的定时执行"
                                         }
                                     )
                                 }
@@ -369,7 +374,7 @@ object SyncManageScreen : Screen {
                             syncState.updateEnabled(task.id, nextEnabled)
                             scope.launch {
                                 snackbarHostState.showSnackbar(
-                                    if (nextEnabled) "已启用任务" else "已暂停任务"
+                                    if (nextEnabled) "已开启定时执行" else "已关闭定时执行"
                                 )
                             }
                         },
@@ -455,6 +460,7 @@ object SyncManageScreen : Screen {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SyncTaskCard(
     task: SyncTask,
@@ -473,8 +479,12 @@ private fun SyncTaskCard(
     val statusText = statusLabel(task.lastStatus)
     val showStatus = task.lastStatus != SyncRunStatus.Idle
     val scheduleText = when (task.scheduleType) {
-        SyncScheduleType.Manual -> null
+        SyncScheduleType.Manual -> "手动执行"
         SyncScheduleType.Interval -> "每 ${task.intervalMinutes} 分钟"
+    }
+    val autoStateText = when (task.scheduleType) {
+        SyncScheduleType.Manual -> null
+        SyncScheduleType.Interval -> if (task.enabled) "定时已开启" else "定时已关闭"
     }
     val sourceLabel = endpointText(task.sourceType.name, task.sourceRef, task.sourcePath, deviceNameByIdUiState.items)
     val targetLabel = endpointText(task.targetType.name, task.targetRef, task.targetPath, deviceNameByIdUiState.items)
@@ -491,6 +501,11 @@ private fun SyncTaskCard(
         SyncRunStatus.Canceled,
         SyncRunStatus.Idle,
             -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val autoStateTint = if (task.enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     ListItem(
@@ -539,32 +554,22 @@ private fun SyncTaskCard(
                 overflow = TextOverflow.Ellipsis,
             )
         },
-        overlineContent = if (showStatus || scheduleText != null) {
-            {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (showStatus) {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = statusTint,
-                            maxLines = 1,
-                        )
-                    }
-                    if (scheduleText != null) {
-                        Text(
-                            text = scheduleText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
+        overlineContent = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (showStatus) {
+                    SyncMetaLabel(text = statusText, color = statusTint)
+                }
+                SyncMetaLabel(
+                    text = scheduleText,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (autoStateText != null) {
+                    SyncMetaLabel(text = autoStateText, color = autoStateTint)
                 }
             }
-        } else {
-            null
         },
         supportingContent = {
             Text(
@@ -607,19 +612,21 @@ private fun SyncTaskCard(
                                 },
                                 leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) }
                             )
-                            DropdownMenuItem(
-                                text = { Text(if (task.enabled) "暂停" else "启用") },
-                                onClick = {
-                                    menuExpanded = false
-                                    onToggle()
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        if (task.enabled) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                        contentDescription = null
-                                    )
-                                }
-                            )
+                            if (task.scheduleType == SyncScheduleType.Interval) {
+                                DropdownMenuItem(
+                                    text = { Text(if (task.enabled) "关闭定时执行" else "开启定时执行") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onToggle()
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (task.enabled) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                            contentDescription = null
+                                        )
+                                    }
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("复制") },
                                 onClick = {
@@ -645,23 +652,44 @@ private fun SyncTaskCard(
 }
 
 @Composable
+private fun SyncMetaLabel(text: String, color: androidx.compose.ui.graphics.Color) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        maxLines = 1,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun SyncBatchActionsFab(
+    showAutoToggle: Boolean,
     enableSelected: Boolean,
     onBatchRun: () -> Unit,
     onBatchToggleEnabled: () -> Unit,
     onBatchDelete: () -> Unit,
 ) {
-    Row(
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(8.dp)
     ) {
         FloatingActionButton(onClick = onBatchRun) {
             Icon(Icons.Default.PlayArrow, contentDescription = "批量运行")
         }
-        FloatingActionButton(onClick = onBatchToggleEnabled) {
-            Icon(
-                if (enableSelected) Icons.Default.PlayArrow else Icons.Default.Pause,
-                contentDescription = if (enableSelected) "批量启用" else "批量暂停"
+        if (showAutoToggle) {
+            ExtendedFloatingActionButton(
+                onClick = onBatchToggleEnabled,
+                icon = {
+                    Icon(
+                        if (enableSelected) Icons.Default.PlayArrow else Icons.Default.Pause,
+                        contentDescription = null
+                    )
+                },
+                text = {
+                    Text(if (enableSelected) "开启定时执行" else "关闭定时执行")
+                }
             )
         }
         ExtendedFloatingActionButton(
@@ -774,7 +802,7 @@ private fun SyncFilterSheet(
             }
 
             FilterSectionCard(
-                title = "启用状态",
+                title = "定时执行",
                 icon = Icons.Default.Schedule,
             ) {
                 FlowRow(
@@ -867,8 +895,8 @@ private fun SyncFilterSheet(
 }
 private enum class SyncEnabledFilter(val label: String) {
     All("全部"),
-    Enabled("启用"),
-    Disabled("暂停")
+    Enabled("已开启"),
+    Disabled("已关闭")
 }
 
 private enum class SyncStatusFilter(val label: String) {
