@@ -174,7 +174,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     GridList(
         isLoading = isLoading && cachedEntries.isEmpty(),
-        errorState = exception?.let { throwable -> throwable.toGridListErrorState() },
+        errorState = exception?.toGridListErrorState(),
         modifier = Modifier.fillMaxWidth(),
         state = lazyGridState,
         adaptiveMinCellSize = if (isFileGridView) 108.dp else null,

@@ -5,10 +5,11 @@ import app.filemanager.data.main.device.DeviceType
 import app.filemanager.security.TinkEncryption
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
+import app.filemanager.service.http.server.SocketClientIPEnum
+import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.settings.DataStoreSettings
 import app.filemanager.utils.PathUtils
 import com.russhwolf.settings.Settings
-import java.net.InetAddress
 import java.security.Key
 import java.util.*
 import javax.crypto.Cipher
@@ -50,8 +51,14 @@ actual fun getSocketDevice(): SocketDevice {
         id = settings.getString("deviceId", ""),
         name = settings.getString("deviceName", ""),
         pathSeparator = PathUtils.getPathSeparator(),
-        host = InetAddress.getLocalHost().hostAddress,
+        host = getLocalHostAddress(),
         type = PlatformType,
         connectType = ConnectType.UnConnect
     )
+}
+
+private fun getLocalHostAddress(): String {
+    return runCatching {
+        getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull()
+    }.getOrNull() ?: "127.0.0.1"
 }

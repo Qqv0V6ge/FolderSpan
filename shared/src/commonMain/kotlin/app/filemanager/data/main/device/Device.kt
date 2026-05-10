@@ -124,6 +124,7 @@ data class Device(
     val fileClient: DeviceFileClient? = null,
 ) : DiskBase(), KoinComponent {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        write = true,
         paste = true,
         copy = true,
         move = true,

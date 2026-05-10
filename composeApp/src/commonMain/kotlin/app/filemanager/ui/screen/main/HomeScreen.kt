@@ -19,7 +19,6 @@ import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.toIcon
 import app.filemanager.data.main.DiskMenuPermission
-import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.parsePath
 import app.filemanager.ui.components.appbar.AppBarPath
 import app.filemanager.ui.components.dialog.*
@@ -56,6 +55,7 @@ object HomeScreen : Screen {
         val path by fileState.path.collectAsState()
         val isCreateFolder by homeState.isCreateFolder.collectAsState()
         val deskType by fileState.deskType.collectAsState()
+        val canWriteCurrentDesk = deskType.menuPermission?.write == true
 
         val fileOperationState = koinInject<FileOperationState>()
         val isWarningOperationDialog by fileOperationState.isWarningOperationDialog.collectAsState()
@@ -66,7 +66,7 @@ object HomeScreen : Screen {
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = { HomeBottomBar(snackbarHostState) },
             floatingActionButton = {
-                if (homeState.checkedFileSimpleInfo.isEmpty() && deskType !is Share) {
+                if (homeState.checkedFileSimpleInfo.isEmpty() && canWriteCurrentDesk) {
                     ExtendedFloatingActionButton(
                         onClick = { homeState.updateCreateFolder(true) },
                         icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -203,6 +203,7 @@ object HomeScreen : Screen {
         val isPasteMoveFile by homeState.isPasteMoveFile.collectAsState()
         val deskType by fileState.deskType.collectAsState()
         val basePermission = deskType.menuPermission ?: DiskMenuPermission()
+        val canWriteCurrentDesk = basePermission.write
         val canPasteIntoCurrent = basePermission.paste
         val hasMenuPermission = basePermission.hasAnyPermission()
 
@@ -417,7 +418,7 @@ object HomeScreen : Screen {
                 Spacer(Modifier.width(8.dp))
             },
             floatingActionButton = {
-                if (!basePermission.setting) return@BottomAppBar
+                if (!canWriteCurrentDesk) return@BottomAppBar
                 FloatingActionButton(
                     onClick = { homeState.updateCreateFolder(true) },
                     containerColor = BottomAppBarDefaults.bottomAppBarFabColor,

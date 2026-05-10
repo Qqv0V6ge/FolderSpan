@@ -3,6 +3,7 @@ package app.filemanager.data.main
 import app.filemanager.utils.PathUtils
 
 data class DiskMenuPermission(
+    val write: Boolean = false,
     val paste: Boolean = false,
     val copy: Boolean = false,
     val move: Boolean = false,
@@ -14,7 +15,7 @@ data class DiskMenuPermission(
     val info: Boolean = false,
 ) {
     fun hasAnyPermission(): Boolean {
-        return paste || copy || move || delete || rename || setting || favorite || share || info
+        return write || paste || copy || move || delete || rename || setting || favorite || share || info
     }
 }
 
@@ -29,6 +30,7 @@ data class Local(
     override val pathSeparator: String = PathUtils.getPathSeparator(),
 ) : DiskBase() {
     override val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        write = true,
         paste = true,
         copy = true,
         move = true,

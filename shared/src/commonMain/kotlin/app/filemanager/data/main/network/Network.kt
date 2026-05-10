@@ -59,6 +59,7 @@ open class Network(
             NetworkProtocol.SMB.name,
             NetworkProtocol.WebDav.name,
             NetworkProtocol.S3.name -> DiskMenuPermission(
+                write = true,
                 paste = true,
                 copy = true,
                 move = true,
