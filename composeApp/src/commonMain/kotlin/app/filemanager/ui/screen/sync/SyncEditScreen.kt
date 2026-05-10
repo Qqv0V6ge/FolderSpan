@@ -31,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import kotlin.math.max
 
 class SyncEditScreen(
     private val taskId: Long? = null,
@@ -149,6 +150,7 @@ class SyncEditScreen(
             SyncEndpointType.Device -> deviceState.devices.firstOrNull { item -> item.id == targetRef }
             SyncEndpointType.Network -> networkState.networks.firstOrNull { item -> item.buildProtocolId() == targetRef }
         }
+
         fun openSourcePathSelector() {
             if (sourceType != SyncEndpointType.Local && sourceRef.isBlank()) {
                 coroutineScope.launch {
@@ -369,48 +371,45 @@ class SyncEditScreen(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     NetworkEditSectionTitle("来源")
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        EditableExposedOutlinedDropdownMenu(
+                            optionsUiState = StringListUiState(SyncEndpointType.entries.map { labelForType(it) }),
+                            value = labelForType(sourceType),
+                            onValueChange = { selected ->
+                                sourceType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
+                                    ?: sourceType
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            readOnly = true,
+                            label = { Text("来源类型") },
+                        )
+                    }
+                }
+                item(span = { GridItemSpan(max(1, maxLineSpan - 1)) }) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (sourceType == SyncEndpointType.Local) {
+                            SyncPathTextField(
+                                value = sourcePath,
+                                onValueChange = { item -> sourcePath = item },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = "来源路径",
+                                selectContentDescription = "选择来源路径",
+                                onSelectClick = { openSourcePathSelector() },
+                            )
+                        } else {
                             EditableExposedOutlinedDropdownMenu(
-                                optionsUiState = StringListUiState(SyncEndpointType.entries.map { labelForType(it) }),
-                                value = labelForType(sourceType),
+                                optionsUiState = StringListUiState(sourceDisplayOptions.map { item -> item.label }),
+                                value = selectedRefLabel(sourceType, sourceRef, sourceDisplayOptions),
                                 onValueChange = { selected ->
-                                    sourceType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
-                                        ?: sourceType
+                                    sourceRef = sourceDisplayOptions.firstOrNull { item -> item.label == selected }
+                                        ?.ref
+                                        .orEmpty()
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 readOnly = true,
-                                label = { Text("来源类型") },
+                                label = { Text("来源端点") },
                             )
-                        }
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (sourceType == SyncEndpointType.Local) {
-                                SyncPathTextField(
-                                    value = sourcePath,
-                                    onValueChange = { item -> sourcePath = item },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = "来源路径",
-                                    selectContentDescription = "选择来源路径",
-                                    onSelectClick = { openSourcePathSelector() },
-                                )
-                            } else {
-                                EditableExposedOutlinedDropdownMenu(
-                                    optionsUiState = StringListUiState(sourceDisplayOptions.map { item -> item.label }),
-                                    value = selectedRefLabel(sourceType, sourceRef, sourceDisplayOptions),
-                                    onValueChange = { selected ->
-                                        sourceRef = sourceDisplayOptions.firstOrNull { item -> item.label == selected }
-                                            ?.ref
-                                            .orEmpty()
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    readOnly = true,
-                                    label = { Text("来源端点") },
-                                )
-                            }
                         }
                     }
                 }
@@ -439,48 +438,45 @@ class SyncEditScreen(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     NetworkEditSectionTitle("目标")
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Box(modifier = Modifier.weight(1f)) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        EditableExposedOutlinedDropdownMenu(
+                            optionsUiState = StringListUiState(SyncEndpointType.entries.map { labelForType(it) }),
+                            value = labelForType(targetType),
+                            onValueChange = { selected ->
+                                targetType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
+                                    ?: targetType
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            readOnly = true,
+                            label = { Text("目标类型") },
+                        )
+                    }
+                }
+                item(span = { GridItemSpan(max(1, maxLineSpan - 1)) }) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        if (targetType == SyncEndpointType.Local) {
+                            SyncPathTextField(
+                                value = targetPath,
+                                onValueChange = { item -> targetPath = item },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = "目标路径",
+                                selectContentDescription = "选择目标路径",
+                                onSelectClick = { openTargetPathSelector() },
+                            )
+                        } else {
                             EditableExposedOutlinedDropdownMenu(
-                                optionsUiState = StringListUiState(SyncEndpointType.entries.map { labelForType(it) }),
-                                value = labelForType(targetType),
+                                optionsUiState = StringListUiState(targetDisplayOptions.map { item -> item.label }),
+                                value = selectedRefLabel(targetType, targetRef, targetDisplayOptions),
                                 onValueChange = { selected ->
-                                    targetType = SyncEndpointType.entries.firstOrNull { labelForType(it) == selected }
-                                        ?: targetType
+                                    targetRef = targetDisplayOptions.firstOrNull { item -> item.label == selected }
+                                        ?.ref
+                                        .orEmpty()
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 readOnly = true,
-                                label = { Text("目标类型") },
+                                label = { Text("目标端点") },
                             )
-                        }
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (targetType == SyncEndpointType.Local) {
-                                SyncPathTextField(
-                                    value = targetPath,
-                                    onValueChange = { item -> targetPath = item },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    label = "目标路径",
-                                    selectContentDescription = "选择目标路径",
-                                    onSelectClick = { openTargetPathSelector() },
-                                )
-                            } else {
-                                EditableExposedOutlinedDropdownMenu(
-                                    optionsUiState = StringListUiState(targetDisplayOptions.map { item -> item.label }),
-                                    value = selectedRefLabel(targetType, targetRef, targetDisplayOptions),
-                                    onValueChange = { selected ->
-                                        targetRef = targetDisplayOptions.firstOrNull { item -> item.label == selected }
-                                            ?.ref
-                                            .orEmpty()
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    readOnly = true,
-                                    label = { Text("目标端点") },
-                                )
-                            }
                         }
                     }
                 }
