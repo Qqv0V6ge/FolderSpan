@@ -1,19 +1,13 @@
 package app.filemanager.ui.screen.main
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import app.filemanager.ui.components.drawer.AppDrawer
 import app.filemanager.ui.navigator.HomeNavigator
@@ -27,22 +21,41 @@ fun MainScreen(screenType: WindowSizeClass) {
     val expandDrawer by mainState.isExpandDrawer.collectAsState()
     val onboardingDrawer by mainState.isOnboardingGuideDrawer.collectAsState()
     val shouldOpenDrawer = expandDrawer && !onboardingDrawer
+    val homeNavigator = remember { movableContentOf { HomeNavigator() } }
+    val compactDrawerState = rememberDrawerState(
+        initialValue = if (shouldOpenDrawer) DrawerValue.Open else DrawerValue.Closed,
+        confirmStateChange = { item ->
+            mainState.updateExpandDrawer(item == DrawerValue.Open)
+            true
+        },
+    )
+
+    LaunchedEffect(screenType, shouldOpenDrawer) {
+        if (screenType != WindowSizeClass.Compact) {
+            return@LaunchedEffect
+        }
+
+        val targetValue = if (shouldOpenDrawer) DrawerValue.Open else DrawerValue.Closed
+        if (compactDrawerState.currentValue == targetValue) {
+            return@LaunchedEffect
+        }
+
+        if (targetValue == DrawerValue.Open) {
+            compactDrawerState.open()
+        } else {
+            compactDrawerState.close()
+        }
+    }
 
     // 小屏
     if (screenType == WindowSizeClass.Compact) {
         ModalNavigationDrawer(
-            drawerState = DrawerState(
-                if (shouldOpenDrawer) DrawerValue.Open else DrawerValue.Closed,
-                confirmStateChange = { item ->
-                    mainState.updateExpandDrawer(item == DrawerValue.Open)
-                    true
-                },
-            ),
+            drawerState = compactDrawerState,
             drawerContent = {
                 AppDrawer()
             },
         ) {
-            HomeNavigator()
+            homeNavigator()
         }
     } else {
         Row(Modifier.background(colorScheme.background)) {
@@ -53,7 +66,7 @@ fun MainScreen(screenType: WindowSizeClass) {
             ) {
                 AppDrawer()
             }
-            HomeNavigator()
+            homeNavigator()
         }
     }
 }
