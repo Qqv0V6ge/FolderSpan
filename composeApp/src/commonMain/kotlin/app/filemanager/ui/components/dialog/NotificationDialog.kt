@@ -1,21 +1,12 @@
 package app.filemanager.ui.components.dialog
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -23,9 +14,9 @@ import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.Local
 import app.filemanager.ui.components.file.FileSelector
+import app.filemanager.ui.components.model.DeviceRoleOptionsUiState
 import app.filemanager.ui.components.model.FileFilterTypeListUiState
 import app.filemanager.ui.components.model.FileSelectionUiState
-import app.filemanager.ui.components.model.DeviceRoleOptionsUiState
 import app.filemanager.utils.PathUtils
 
 @Composable
@@ -37,6 +28,7 @@ fun DeviceShareSavePathDialog(
     title: String = "请选择要保存的目录"
 ) {
     var selectedFolder by remember { mutableStateOf<FileSimpleInfo?>(null) }
+    var currentPath by remember(openPath) { mutableStateOf(openPath) }
 
     AlertDialog(
         title = { Text(title) },
@@ -51,6 +43,9 @@ fun DeviceShareSavePathDialog(
                 fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
                 onFilesSelected = { files ->
                     selectedFolder = files.lastOrNull()
+                },
+                onPathChanged = { path ->
+                    currentPath = path
                 }
             )
         },
@@ -58,10 +53,10 @@ fun DeviceShareSavePathDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val path = selectedFolder?.path ?: return@TextButton
+                    val path = selectedFolder?.path ?: currentPath.ifBlank { return@TextButton }
                     onConfirm(path)
                 },
-                enabled = selectedFolder != null
+                enabled = selectedFolder != null || currentPath.isNotBlank()
             ) {
                 Text("确认")
             }

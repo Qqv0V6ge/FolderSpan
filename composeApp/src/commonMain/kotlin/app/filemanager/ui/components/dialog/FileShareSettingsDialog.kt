@@ -4,20 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterType
@@ -38,6 +27,7 @@ fun EditDeviceDialog(
     val deviceKey = device.id
     var connectionType by rememberSaveable(deviceKey) { mutableStateOf(device.connectionType) }
     var path by rememberSaveable(deviceKey) { mutableStateOf(device.path) }
+    var currentSelectorPath by rememberSaveable(deviceKey) { mutableStateOf(device.path) }
     var fileSimpleInfo by remember(deviceKey) { mutableStateOf(FileUtils.getFile(device.path).getOrNull()) }
 
     AlertDialog(
@@ -71,6 +61,7 @@ fun EditDeviceDialog(
                     enabled = connectionType == DeviceConnectType.AUTO_CONNECT,
                     onValueChange = { value ->
                         path = value
+                        currentSelectorPath = value
                         fileSimpleInfo = FileUtils.getFile(value).getOrNull()
                     },
                     label = { Text("路径") },
@@ -80,15 +71,24 @@ fun EditDeviceDialog(
                 if (fileSimpleInfo != null && connectionType == DeviceConnectType.AUTO_CONNECT) {
                     FileSelector(
                         deskType = Local(),
-                        openPath = path,
+                        openPath = currentSelectorPath,
                         isSingleSelection = true,
                         initialSelectionUiState = FileSelectionUiState(listOf(fileSimpleInfo!!)),
                         fileFilterTypesUiState = FileFilterTypeListUiState(listOf(FileFilterType.Folder)),
                         onFilesSelected = { files ->
-                            if (files.isNotEmpty()) {
-                                path = files.last().path
-                                fileSimpleInfo = files.last()
+                            val selected = files.lastOrNull()
+                            if (selected != null) {
+                                path = selected.path
+                                fileSimpleInfo = selected
+                            } else {
+                                path = currentSelectorPath
+                                fileSimpleInfo = FileUtils.getFile(currentSelectorPath).getOrNull()
                             }
+                        },
+                        onPathChanged = { currentPath ->
+                            currentSelectorPath = currentPath
+                            path = currentPath
+                            fileSimpleInfo = FileUtils.getFile(currentPath).getOrNull()
                         }
                     )
                 }

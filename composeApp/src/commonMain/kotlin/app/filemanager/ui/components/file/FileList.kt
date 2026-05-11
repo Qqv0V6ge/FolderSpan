@@ -78,6 +78,7 @@ private fun findMatchedRootPath(path: String, rootFileInfos: List<PathInfo>): Pa
  *   - 包含FileFilterType.File时：只能选择未分类的普通文件
  *   - 包含其他类型时：只能选择对应扩展名的文件类型
  * @param isSingleSelection 是否为单选模式，true表示只能选择一个文件/文件夹
+ * @param onPathChanged 当前浏览路径变化回调
  *
  * @sample
  * ```kotlin
@@ -134,6 +135,7 @@ fun FileSelector(
     openPath: String,
     initialSelectionUiState: FileSelectionUiState = FileSelectionUiState(),
     onFilesSelected: (List<FileSimpleInfo>) -> Unit = {},
+    onPathChanged: (String) -> Unit = {},
     fileFilterTypesUiState: FileFilterTypeListUiState = FileFilterTypeListUiState(),
     selectionFilterTypesUiState: FileFilterTypeListUiState = FileFilterTypeListUiState(),
     isSingleSelection: Boolean = false,
@@ -143,16 +145,23 @@ fun FileSelector(
     val defaultCheckedFiles = initialSelectionUiState.files
     val fileFilterTypes = fileFilterTypesUiState.items
     val selectionFilterTypes = selectionFilterTypesUiState.items
+    val currentOnPathChanged by rememberUpdatedState(onPathChanged)
 
     val fileFilterState = koinInject<FileFilterState>()
     val pathSeparator = remember(deskType.pathSeparator) {
         deskType.pathSeparator.ifBlank { PathUtils.getPathSeparator() }
     }
+    val selectorSessionKey = when (deskType) {
+        is Local -> "local:${deskType.name}:$pathSeparator"
+        is Device -> "device:${deskType.id}:$pathSeparator"
+        is NetworkAccess -> "network:${deskType.protocolId}:$pathSeparator"
+        else -> "${deskType.name}:$pathSeparator"
+    }
 
     val rootFileInfos = remember { mutableStateListOf<PathInfo>() }
     var rootPath by remember { mutableStateOf("") }
     // 当前路径
-    var path by remember(openPath, pathSeparator) {
+    var path by remember(selectorSessionKey) {
         mutableStateOf(openPath.ifBlank { pathSeparator })
     }
     // 当前路径下的文件列表
@@ -162,7 +171,7 @@ fun FileSelector(
     // 异常信息
     var exception by remember { mutableStateOf<Throwable?>(null) }
     // 已选中的文件列表
-    val checkedFiles = remember(initialSelectionUiState) {
+    val checkedFiles = remember(selectorSessionKey) {
         mutableStateListOf<FileSimpleInfo>().apply {
             addAll(defaultCheckedFiles)
         }
@@ -285,6 +294,7 @@ fun FileSelector(
     }
 
     LaunchedEffect(path) {
+        currentOnPathChanged(path)
         loadFilesFromPath()
     }
 
@@ -465,7 +475,7 @@ fun FileSelector(
             errorState = if (filterFiles.isEmpty()) {
                 GridListErrorState.EmptyData()
             } else {
-                exception?.let { throwable -> throwable.toGridListErrorState() }
+                exception?.toGridListErrorState()
             }
         ) {
             items(filterFiles, key = { item -> item.path }) { file ->
@@ -479,6 +489,10 @@ fun FileSelector(
                         if (checkedFiles.contains(file)) {
                             checkedFiles.remove(file)
                             onFilesSelected(checkedFiles.toList())
+                            return@FileCard
+                        }
+                        if (file.isDirectory) {
+                            path = file.path
                             return@FileCard
                         }
                         if (canSelectFile(file) && !file.isDirectory) {
@@ -495,9 +509,6 @@ fun FileSelector(
                                 onFilesSelected(checkedFiles.toList())
                             }
                             return@FileCard
-                        }
-                        if (file.isDirectory) {
-                            path = file.path
                         }
                     },
                     onRemove = {},

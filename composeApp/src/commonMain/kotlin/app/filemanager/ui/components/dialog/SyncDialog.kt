@@ -3,11 +3,7 @@ package app.filemanager.ui.components.dialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import app.filemanager.data.main.DiskBase
 import app.filemanager.ui.components.file.FileSelector
 
@@ -19,8 +15,11 @@ fun SyncPathSelectorDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var path by remember(selectedPath, deskType.pathSeparator) {
+    var currentPath by remember(selectedPath, deskType.pathSeparator) {
         mutableStateOf(selectedPath.ifBlank { deskType.pathSeparator })
+    }
+    var selectedItemPath by remember(selectedPath, deskType.pathSeparator) {
+        mutableStateOf<String?>(null)
     }
 
     AlertDialog(
@@ -29,19 +28,20 @@ fun SyncPathSelectorDialog(
         text = {
             FileSelector(
                 deskType = deskType,
-                openPath = path,
+                openPath = currentPath,
                 isSingleSelection = true,
                 onFilesSelected = { files ->
-                    files.lastOrNull()?.let { selected ->
-                        path = selected.path
-                    }
+                    selectedItemPath = files.lastOrNull()?.path
+                },
+                onPathChanged = { path ->
+                    currentPath = path
                 }
             )
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(path) },
-                enabled = path.isNotBlank(),
+                onClick = { onConfirm(selectedItemPath ?: currentPath) },
+                enabled = selectedItemPath != null || currentPath.isNotBlank(),
             ) {
                 Text("完成")
             }
