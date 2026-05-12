@@ -28,7 +28,8 @@ object DeviceWidgetCommandExecutor {
         if (deviceState.loadingDevices.value) return
         deviceState.scanner(
             getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
-            SettingsUtils.fileShare.getPort()
+            SettingsUtils.fileShare.getPort(),
+            resumeIfPaused = true
         )
     }
 

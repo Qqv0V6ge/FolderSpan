@@ -2,7 +2,6 @@ package app.filemanager.ui.screen.file.share
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,9 +20,7 @@ import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileSimpleInfo
@@ -160,6 +157,17 @@ object FileShareScreen : Screen {
                     easing = LinearEasing
                 ),
                 repeatMode = RepeatMode.Restart
+            )
+        )
+        val scannerScale by infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = if (loadingDevices) 1.35f else 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = 650,
+                    easing = FastOutSlowInEasing
+                ),
+                repeatMode = RepeatMode.Reverse
             )
         )
         var curDevice by remember { mutableStateOf<SocketDevice?>(null) }
@@ -466,18 +474,25 @@ object FileShareScreen : Screen {
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Icon(
-                                        Icons.Default.Sync,
-                                        null,
+                                        if (loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
+                                        if (loadingDevices) "暂停扫描" else "扫描设备",
                                         Modifier
                                             .clip(RoundedCornerShape(25.dp))
-                                            .graphicsLayer { rotationZ = rotation }
-                                            .alpha(if (loadingDevices) 0.5f else 1f)
+                                            .graphicsLayer {
+                                                rotationZ = if (loadingDevices) 0f else rotation
+                                                scaleX = scannerScale
+                                                scaleY = scannerScale
+                                            }
                                             .clickable {
-                                                if (loadingDevices) return@clickable
+                                                if (loadingDevices) {
+                                                    deviceState.pauseScanner()
+                                                    return@clickable
+                                                }
                                                 scope.launch(Dispatchers.Default) {
                                                     deviceState.scanner(
                                                         getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
                                                         SettingsUtils.fileShare.getPort(),
+                                                        resumeIfPaused = true
                                                     )
                                                 }
                                             }

@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
@@ -187,14 +186,13 @@ fun IpsButton() {
     val scope = rememberCoroutineScope()
 
 
-    Box(modifier = Modifier.wrapContentSize(Alignment.TopStart).alpha(if (loadingDevices) 0.5f else 1f)) {
+    Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
         Icon(
             Icons.Default.Sensors,
-            null,
+            "查看 IP 列表",
             Modifier
                 .clip(RoundedCornerShape(25.dp))
                 .clickable {
-                    if (loadingDevices) return@clickable
                     expanded = true
                 }
         )
@@ -206,11 +204,18 @@ fun IpsButton() {
                 DropdownMenuItem(
                     text = { Text(ip) },
                     onClick = {
-                        scope.launch(Dispatchers.Default) {
-                            deviceState.scanner(listOf(ip), SettingsUtils.fileShare.getPort())
+                        if (!loadingDevices) {
+                            scope.launch(Dispatchers.Default) {
+                                deviceState.scanner(
+                                    listOf(ip),
+                                    SettingsUtils.fileShare.getPort(),
+                                    resumeIfPaused = true
+                                )
+                            }
+                            expanded = false
                         }
-                        expanded = false
                     },
+                    enabled = !loadingDevices,
                     leadingIcon = { Icon(Icons.Default.Dns, null) },
                 )
             }

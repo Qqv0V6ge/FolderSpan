@@ -138,6 +138,14 @@ class DeviceState : KoinComponent {
     fun updateLoadingDevices(value: Boolean) {
         _loadingDevices.value = value
     }
+    private val _scannerPaused: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    private var scannerJob: Job? = null
+
+    fun pauseScanner() {
+        _scannerPaused.value = true
+        scannerJob?.cancel()
+        updateLoadingDevices(false)
+    }
 
     // Map<设备id, Pair<设备链接类型, 结束倒计时>>
     val connectionRequest = mutableStateMapOf<String, Pair<DeviceConnectType, Long>>()
@@ -250,85 +258,107 @@ class DeviceState : KoinComponent {
             .launchIn(mainScope)
     }
 
-    suspend fun scanner(address: List<String>, port: Int) {
-        val path = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}scanner_server_cache"
-        val readFile = withContext(Dispatchers.Default) {
-            FileUtils.readFile(path)
+    suspend fun scanner(address: List<String>, port: Int, resumeIfPaused: Boolean = false) {
+        if (resumeIfPaused) {
+            _scannerPaused.value = false
         }
-        // 扫描结果收集到本地集合，避免跨线程修改共享可变集合
-        val scannedIps = mutableListOf<String>()
-        val (localDeviceId, localIpSet) = withContext(Dispatchers.Default) {
-            val device = runCatching { getSocketDevice() }.getOrNull()
-            val ipSet = getLocalIpv4Set(address + listOfNotNull(device?.host))
-            Pair(device?.id.orEmpty(), ipSet)
-        }
+        if (_scannerPaused.value || scannerJob?.isActive == true) return
+
+        val currentJob = currentCoroutineContext().job
+        scannerJob = currentJob
         updateLoadingDevices(true)
-        val ipAddresses = mutableSetOf<String>().apply {
-            if (readFile.isSuccess) {
-                val bytes = readFile.getOrDefault(byteArrayOf())
-                addAll(
-                    bytes.decodeToString(0, bytes.size)
-                        .split(",")
-                        .map { item -> item.trim() }
-                        .filter { item -> item.isNotEmpty() }
-                )
+        try {
+            val path = "${PathUtils.getCachePath()}${PathUtils.getPathSeparator()}scanner_server_cache"
+            val readFile = withContext(Dispatchers.Default) {
+                FileUtils.readFile(path)
             }
-            for (host in address) {
-                addAll(host.getSubnetIps().filter { item -> item != host && item !in localIpSet })
+            currentCoroutineContext().ensureActive()
+            // 扫描结果收集到本地集合，避免跨线程修改共享可变集合
+            val scannedIps = mutableListOf<String>()
+            val (localDeviceId, localIpSet) = withContext(Dispatchers.Default) {
+                val device = runCatching { getSocketDevice() }.getOrNull()
+                val ipSet = getLocalIpv4Set(address + listOfNotNull(device?.host))
+                Pair(device?.id.orEmpty(), ipSet)
             }
-        }
-        ipAddresses.removeAll(localIpSet)
+            currentCoroutineContext().ensureActive()
+            val ipAddresses = mutableSetOf<String>().apply {
+                if (readFile.isSuccess) {
+                    val bytes = readFile.getOrDefault(byteArrayOf())
+                    addAll(
+                        bytes.decodeToString(0, bytes.size)
+                            .split(",")
+                            .map { item -> item.trim() }
+                            .filter { item -> item.isNotEmpty() }
+                    )
+                }
+                for (host in address) {
+                    addAll(host.getSubnetIps().filter { item -> item != host && item !in localIpSet })
+                }
+            }
+            ipAddresses.removeAll(localIpSet)
 
-        // 分批并发执行，每批 awaitAll，避免 while 轮询导致卡顿
-        for (chunk in ipAddresses.chunked(64)) {
-            val results = coroutineScope {
-                chunk.map { ip ->
-                    async(Dispatchers.Default) {
-                        if (ip in localIpSet) {
-                            // 双重兜底：绝不扫描或 Ping 本机 IP。
-                            return@async null
-                        }
-                        val device = runCatching { pingDevice(ip, port, localIpSet) }.getOrNull()
-                        if (device != null) return@async ip
-
-                        // ping 失败（异常或空响应）都视为离线：清理可能存在的旧记录
-                        val removedIds = withContext(Dispatchers.Main) {
-                            val ids = socketDevices
-                                .filter { item -> item.transportType == DeviceTransportType.Http && item.host == ip }
-                                .map { item -> item.id }
-                            socketDevices.removeAll { item ->
-                                item.transportType == DeviceTransportType.Http && item.host == ip
+            // 分批并发执行，每批 awaitAll，避免 while 轮询导致卡顿
+            for (chunk in ipAddresses.chunked(64)) {
+                currentCoroutineContext().ensureActive()
+                val results = coroutineScope {
+                    chunk.map { ip ->
+                        async(Dispatchers.Default) {
+                            if (ip in localIpSet) {
+                                // 双重兜底：绝不扫描或 Ping 本机 IP。
+                                return@async null
                             }
-                            devices.removeAll { item -> item.id in ids }
-                            ids
+                            val device = try {
+                                pingDevice(ip, port, localIpSet)
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                null
+                            }
+                            if (device != null) return@async ip
+
+                            // ping 失败（异常或空响应）都视为离线：清理可能存在的旧记录
+                            val removedIds = withContext(Dispatchers.Main) {
+                                val ids = socketDevices
+                                    .filter { item -> item.transportType == DeviceTransportType.Http && item.host == ip }
+                                    .map { item -> item.id }
+                                socketDevices.removeAll { item ->
+                                    item.transportType == DeviceTransportType.Http && item.host == ip
+                                }
+                                devices.removeAll { item -> item.id in ids }
+                                ids
+                            }
+                            for (id in removedIds) {
+                                heartbeatJobs.remove(id)?.cancel()
+                                presenceMonitor.forget(id)
+                            }
+                            null
                         }
-                        for (id in removedIds) {
-                            heartbeatJobs.remove(id)?.cancel()
-                            presenceMonitor.forget(id)
-                        }
-                        null
-                    }
-                }.awaitAll()
+                    }.awaitAll()
+                }
+                scannedIps.addAll(results.filterNotNull())
             }
-            scannedIps.addAll(results.filterNotNull())
-        }
 
-        if (localDeviceId.isNotBlank()) {
-            withContext(Dispatchers.Main) {
-                socketDevices.removeAll { item -> item.id == localDeviceId }
-                devices.removeAll { item -> item.id == localDeviceId }
+            currentCoroutineContext().ensureActive()
+            if (localDeviceId.isNotBlank()) {
+                withContext(Dispatchers.Main) {
+                    socketDevices.removeAll { item -> item.id == localDeviceId }
+                    devices.removeAll { item -> item.id == localDeviceId }
+                }
+            }
+
+            val toByteArray = scannedIps.joinToString(",").toByteArray()
+            FileUtils.writeBytes(
+                path,
+                fileSize = toByteArray.size.toLong(),
+                data = toByteArray,
+                offset = 0
+            )
+        } finally {
+            if (scannerJob == currentJob) {
+                scannerJob = null
+                updateLoadingDevices(false)
             }
         }
-
-        val toByteArray = scannedIps.joinToString(",").toByteArray()
-        FileUtils.writeBytes(
-            path,
-            fileSize = toByteArray.size.toLong(),
-            data = toByteArray,
-            offset = 0
-        )
-
-        updateLoadingDevices(false)
     }
 
     fun connectWebRtcRoom(config: WebRtcConfig) {

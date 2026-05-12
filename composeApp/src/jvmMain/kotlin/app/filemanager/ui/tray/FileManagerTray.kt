@@ -1,16 +1,10 @@
 package app.filemanager.ui.tray
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.window.ApplicationScope
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.Local
+import app.filemanager.data.main.device.Device
 import app.filemanager.extensions.randomString
 import app.filemanager.openUrl
 import app.filemanager.service.data.ConnectType
@@ -21,17 +15,17 @@ import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.screen.settings.SettingsScreen
-import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.file.FileShareState
+import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.SettingsUtils
 import com.kdroid.composetray.tray.api.Tray
 import filemanager.composeapp.generated.resources.Res
 import filemanager.composeapp.generated.resources.tray_icon
-import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -139,7 +133,8 @@ fun ApplicationScope.FileManagerTray(
                 scope.launch(Dispatchers.Default) {
                     deviceState.scanner(
                         getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
-                        SettingsUtils.fileShare.getPort()
+                        SettingsUtils.fileShare.getPort(),
+                        resumeIfPaused = true
                     )
                 }
             }
