@@ -23,6 +23,7 @@ import app.filemanager.utils.*
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.*
+import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -219,8 +220,7 @@ fun Route.shareRoutes(): KoinComponent {
                                 }
                                 LogKit.d("共享读取范围成功: bytes=${data.size}, resolvedPath=${fileSimpleInfo.path}")
                                 call.appendHttpFileTransferStatusHeaders()
-                                // 加密后的 Protobuf 字节数组响应
-                                call.respondProtobuf(data)
+                                call.respondBytes(data, ContentType.Application.OctetStream)
                             } else {
                                 LogKit.w("共享读取范围失败: ${readResult.exceptionOrNull()?.message}")
                                 call.respondShareFailure(

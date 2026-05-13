@@ -45,8 +45,11 @@ import org.koin.core.component.inject
 import kotlin.math.max
 import kotlin.math.min
 
-private const val SHARE_COPY_PREFETCH_QUEUE_CAPACITY = 128
-private const val SHARE_COPY_PREFETCH_FILE_WORKERS = 6
+private const val SHARE_COPY_PREFETCH_QUEUE_CAPACITY = 32
+private const val SHARE_COPY_PREFETCH_FILE_WORKERS = 4
+private const val SHARE_MIN_CHUNK_BYTES = 256 * 1024
+private const val SHARE_MAX_CHUNK_BYTES = 2 * 1024 * 1024
+private const val SHARE_MAX_CONCURRENT_FILE_CHUNKS = 12
 
 
 //基于 HTTP 的共享路由客户端管理器（对应服务端 ShareRoutes）。
@@ -78,16 +81,16 @@ class HttpShareRouteClientManager : KoinComponent {
         return latestTransferStatus
             .takeIf { status -> status.sampledAtMillis > 0L }
             ?.recommendedChunkBytes
-            ?.coerceIn(1, HttpRouteClientManager.MAX_LENGTH)
-            ?: HttpRouteClientManager.MAX_LENGTH
+            ?.coerceIn(SHARE_MIN_CHUNK_BYTES, SHARE_MAX_CHUNK_BYTES)
+            ?: SHARE_MAX_CHUNK_BYTES
     }
 
     private fun transferParallelRequests(): Int {
         return latestTransferStatus
             .takeIf { status -> status.sampledAtMillis > 0L }
             ?.recommendedParallelRequests
-            ?.coerceIn(1, HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS)
-            ?: HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS
+            ?.coerceIn(1, SHARE_MAX_CONCURRENT_FILE_CHUNKS)
+            ?: SHARE_MAX_CONCURRENT_FILE_CHUNKS
     }
 
     private suspend fun <T> withBlockingFileIo(block: () -> T): T = withContext(Dispatchers.Default) {
@@ -643,6 +646,7 @@ class HttpShareRouteClientManager : KoinComponent {
         return requestRegistry.trackResult(requestId, batchId) {
             try {
                 val response = httpClient.post("/api/share/read-bytes") {
+                    accept(ContentType.Application.OctetStream)
                     setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
                 }
                 if (!response.status.isSuccess()) {
@@ -652,8 +656,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     throw error
                 }
                 updateTransferStatus(response)
-                val bytes = response.body<ByteArray>()
-                val data: ByteArray = CryptoProtoBuf.decode(bytes)
+                val data = response.body<ByteArray>()
                 val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
                 if (expectedSize > HttpRouteClientManager.MAX_LENGTH.toLong()) {
                     throw Exception("共享读取范围超过单块限制: ${HttpRouteClientManager.MAX_LENGTH}")
@@ -735,6 +738,8 @@ class HttpShareRouteClientManager : KoinComponent {
                 ).awaitDatabaseReady()
             }
 
+            val sharedChunkSemaphore = Semaphore(SHARE_MAX_CONCURRENT_FILE_CHUNKS)
+
             // 单文件场景
             if (!srcFileSimpleInfo.isDirectory) {
                 val chunkCount = srcFileSimpleInfo.getChunkCount(transferChunkSize())
@@ -755,6 +760,7 @@ class HttpShareRouteClientManager : KoinComponent {
                         createdDate = srcFileSimpleInfo.createdDate,
                         updatedDate = srcFileSimpleInfo.updatedDate,
                     ),
+                    sharedChunkSemaphore,
                 ) { current, _ ->
                     taskState.putValue(task, "progressCur", current.toString())
                 }
@@ -794,7 +800,8 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             taskState.putResult(task, "", "正在获取需要复制的数据")
-            taskState.putValue(task, "progressMax", "0")
+            taskState.putValue(task, "progressMax", "1")
+            taskState.putValue(task, "progressCur", "0")
             val progressMutex = Mutex()
             var processed = 0
             var plannedEntries = 0
@@ -802,28 +809,6 @@ class HttpShareRouteClientManager : KoinComponent {
             var failureCount = 0
             var firstFailedPath: String? = null
             var firstError: String? = null
-
-            try {
-                traversePath(srcFileSimpleInfo.path).collect { result ->
-                    ensureActive()
-                    if (result.isSuccess) {
-                        plannedEntries += result.getOrDefault(emptyList()).size
-                    } else {
-                        throw (result.exceptionOrNull() ?: Exception("遍历源目录失败"))
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                val message = e.toTaskFailureMessage("遍历源目录失败")
-                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "遍历源目录失败")
-                recordHistory(false, message)
-                return Result.failure(e)
-            }
-
-            val resolvedProgressMax = plannedEntries.coerceAtLeast(1)
-            taskState.putValue(task, "progressMax", resolvedProgressMax.toString())
-            taskState.putValue(task, "progressCur", "0")
 
             suspend fun updateProgress(success: Boolean, path: String, message: String = "") {
                 progressMutex.withLock {
@@ -850,6 +835,14 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
             }
 
+            suspend fun registerPlannedEntries(count: Int) {
+                if (count <= 0) return
+                progressMutex.withLock {
+                    plannedEntries += count
+                    taskState.putValue(task, "progressMax", plannedEntries.toString())
+                }
+            }
+
             taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
             val rootResult = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
             if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
@@ -857,14 +850,6 @@ class HttpShareRouteClientManager : KoinComponent {
                 markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message.ifEmpty { "文件夹创建失败" }, "文件夹创建失败")
                 recordHistory(false, message)
                 return Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
-            }
-
-            if (plannedEntries == 0) {
-                taskState.putValue(task, "progressCur", resolvedProgressMax.toString())
-                taskState.removeResult(task, "")
-                taskState.removeResult(task, destFileSimpleInfo.path)
-                recordHistory(true)
-                return Result.success(true)
             }
 
             suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
@@ -936,7 +921,13 @@ class HttpShareRouteClientManager : KoinComponent {
                 ensureActive()
                 val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
                 val destPath = destFileSimpleInfo.path + normalizedEntry.path
-                val result = writeBytes(task, srcFileSimpleInfo, destFileSimpleInfo, normalizedEntry)
+                val result = writeBytes(
+                    task = task,
+                    srcFileSimpleInfo = srcFileSimpleInfo,
+                    destFileSimpleInfo = destFileSimpleInfo,
+                    fileSimpleInfo = normalizedEntry,
+                    sharedChunkSemaphore = sharedChunkSemaphore,
+                )
                 val success = result.isSuccess && result.getOrDefault(false)
                 val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
                 if (success) {
@@ -982,6 +973,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     compareBy<FileSimpleInfo> { item -> !item.isDirectory }
                         .thenBy { item -> item.path.pathLevel() }
                 )
+                registerPlannedEntries(normalizedEntries.size)
                 normalizedEntries.filter { it.isDirectory }.forEach { entry ->
                     processDirectoryEntry(entry)
                 }
@@ -995,7 +987,7 @@ class HttpShareRouteClientManager : KoinComponent {
             try {
                 coroutineScope {
                     val fileQueue = Channel<FileSimpleInfo>(capacity = SHARE_COPY_PREFETCH_QUEUE_CAPACITY)
-                    val workerCount = plannedEntries.coerceAtMost(SHARE_COPY_PREFETCH_FILE_WORKERS).coerceAtLeast(1)
+                    val workerCount = SHARE_COPY_PREFETCH_FILE_WORKERS.coerceAtLeast(1)
                     val workers = List(workerCount) {
                         launch(Dispatchers.Default) {
                             for (entry in fileQueue) {
@@ -1030,6 +1022,13 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             taskState.removeResult(task, "")
+            if (plannedEntries == 0) {
+                taskState.putValue(task, "progressMax", "1")
+                taskState.putValue(task, "progressCur", "1")
+                taskState.removeResult(task, destFileSimpleInfo.path)
+                recordHistory(true)
+                return Result.success(true)
+            }
             val historySuccess = failureCount == 0 && successCount == plannedEntries
             if (historySuccess) {
                 taskState.removeResult(task, destFileSimpleInfo.path)
@@ -1070,6 +1069,7 @@ class HttpShareRouteClientManager : KoinComponent {
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
         fileSimpleInfo: FileSimpleInfo,
+        sharedChunkSemaphore: Semaphore,
         onProgress: ((current: Int, total: Int) -> Unit)? = null
     ): Result<Boolean> {
         try {
@@ -1113,7 +1113,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 return Result.success(true)
             }
 
-            val semaphore = Semaphore(
+            val localChunkSemaphore = Semaphore(
                 min(transferParallelRequests(), chunkCount)
             )
             val progressMutex = Mutex()
@@ -1149,43 +1149,45 @@ class HttpShareRouteClientManager : KoinComponent {
             val allOk = coroutineScope {
                 (0 until chunkCount).map { index ->
                     async(Dispatchers.Default) {
-                        semaphore.withPermit {
-                            ensureActive()
-                            val (startOffset, endOffset) = fileSimpleInfo.getChunkOffsets(
-                                index,
-                                chunkSize
-                            )
-                            ensureActive()
-                            delayForHttpTransferBackoff(latestTransferStatus)
-                            val read = readBytes(srcPath, startOffset, endOffset)
-                            if (read.isFailure) {
-                                taskState.putResult(
-                                    task,
-                                    destPath,
-                                    read.exceptionOrNull().toTaskFailureMessage("读取失败")
+                        delayForHttpTransferBackoff(latestTransferStatus)
+                        localChunkSemaphore.withPermit {
+                            sharedChunkSemaphore.withPermit {
+                                ensureActive()
+                                val (startOffset, endOffset) = fileSimpleInfo.getChunkOffsets(
+                                    index,
+                                    chunkSize
                                 )
-                                return@withPermit false
-                            }
-                            val bytes = read.getOrNull() ?: return@withPermit false
-                            ensureActive()
-                            val write = FileUtils.writeBytes(
-                                path = destPath,
-                                fileSize = fileSimpleInfo.size,
-                                data = bytes,
-                                offset = startOffset
-                            )
-                            val ok = write.isSuccess && write.getOrDefault(false)
-                            if (!ok) {
-                                taskState.putResult(
-                                    task,
-                                    destPath,
-                                    write.exceptionOrNull().toTaskFailureMessage("写入失败")
+                                ensureActive()
+                                val read = readBytes(srcPath, startOffset, endOffset)
+                                if (read.isFailure) {
+                                    taskState.putResult(
+                                        task,
+                                        destPath,
+                                        read.exceptionOrNull().toTaskFailureMessage("读取失败")
+                                    )
+                                    return@withPermit false
+                                }
+                                val bytes = read.getOrNull() ?: return@withPermit false
+                                ensureActive()
+                                val write = FileUtils.writeBytes(
+                                    path = destPath,
+                                    fileSize = fileSimpleInfo.size,
+                                    data = bytes,
+                                    offset = startOffset
                                 )
-                                return@withPermit false
+                                val ok = write.isSuccess && write.getOrDefault(false)
+                                if (!ok) {
+                                    taskState.putResult(
+                                        task,
+                                        destPath,
+                                        write.exceptionOrNull().toTaskFailureMessage("写入失败")
+                                    )
+                                    return@withPermit false
+                                }
+                                ensureActive()
+                                emitProgress(bytes.size.toLong())
+                                true
                             }
-                            ensureActive()
-                            emitProgress(bytes.size.toLong())
-                            true
                         }
                     }
                 }.awaitAll().all { item -> item }
