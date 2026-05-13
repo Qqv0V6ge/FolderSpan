@@ -13,6 +13,7 @@ import app.filemanager.ui.components.drawer.AppDrawer
 import app.filemanager.ui.navigator.HomeNavigator
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.WindowSizeClass
+import kotlinx.coroutines.flow.distinctUntilChanged
 import org.koin.compose.koinInject
 
 @Composable
@@ -24,11 +25,26 @@ fun MainScreen(screenType: WindowSizeClass) {
     val homeNavigator = remember { movableContentOf { HomeNavigator() } }
     val compactDrawerState = rememberDrawerState(
         initialValue = if (shouldOpenDrawer) DrawerValue.Open else DrawerValue.Closed,
-        confirmStateChange = { item ->
-            mainState.updateExpandDrawer(item == DrawerValue.Open)
-            true
-        },
+        confirmStateChange = { true },
     )
+
+    LaunchedEffect(screenType, compactDrawerState) {
+        if (screenType != WindowSizeClass.Compact) {
+            return@LaunchedEffect
+        }
+
+        snapshotFlow { compactDrawerState.currentValue }
+            .distinctUntilChanged()
+            .collect { currentValue ->
+                val isOpen = currentValue == DrawerValue.Open
+                val currentExpandDrawer = mainState.isExpandDrawer.value
+                val currentOnboardingDrawer = mainState.isOnboardingGuideDrawer.value
+
+                if (!currentOnboardingDrawer && currentExpandDrawer != isOpen) {
+                    mainState.updateExpandDrawer(isOpen)
+                }
+            }
+    }
 
     LaunchedEffect(screenType, shouldOpenDrawer) {
         if (screenType != WindowSizeClass.Compact) {
@@ -36,7 +52,7 @@ fun MainScreen(screenType: WindowSizeClass) {
         }
 
         val targetValue = if (shouldOpenDrawer) DrawerValue.Open else DrawerValue.Closed
-        if (compactDrawerState.currentValue == targetValue) {
+        if (compactDrawerState.targetValue == targetValue) {
             return@LaunchedEffect
         }
 
