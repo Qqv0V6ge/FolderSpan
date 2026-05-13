@@ -133,6 +133,7 @@ fun App(
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isFileLoading by fileState.isLoading.collectAsState()
+    val isExternalShareHandling by fileState.isExternalShareHandling.collectAsState()
     val crashInfo by crashState.crashInfo.collectAsState()
     val restartToken by crashState.restartToken.collectAsState()
     var ignoreFirstResume by remember { mutableStateOf(true) }
@@ -175,6 +176,11 @@ fun App(
         val isFirstResume = ignoreFirstResume
         if (ignoreFirstResume) {
             ignoreFirstResume = false
+        }
+
+        if (isExternalShareHandling) {
+            pendingResumeRefreshJob?.cancel()
+            return@OnAppResumeEffect
         }
 
         val currentScreen = mainState.navigator?.lastItem

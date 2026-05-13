@@ -113,10 +113,19 @@ object ShareHandler : KoinComponent {
      * @param fileState 文件状态管理对象
      * @param uri 要打开的文件 URI
      */
-    fun handleOpenFile(activity: Activity, fileState: FileState, uri: Uri) {
+    fun handleOpenFile(
+        activity: Activity,
+        fileState: FileState,
+        uri: Uri,
+        onComplete: () -> Unit = {},
+    ) {
         CoroutineScope(Dispatchers.Main).launch {
-            shareMutex.withLock {
-                handleOpenFileLocked(activity, fileState, uri)
+            try {
+                shareMutex.withLock {
+                    handleOpenFileLocked(activity, fileState, uri)
+                }
+            } finally {
+                onComplete()
             }
         }
     }
@@ -211,7 +220,12 @@ object ShareHandler : KoinComponent {
      * @param fileState 文件状态管理对象
      * @param text 接收到的文本内容
      */
-    fun handleSharedText(activity: Activity, fileState: FileState, text: String) {
+    fun handleSharedText(
+        activity: Activity,
+        fileState: FileState,
+        text: String,
+        onComplete: () -> Unit = {},
+    ) {
         // 创建对话框布局容器
         val layout = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -287,6 +301,7 @@ object ShareHandler : KoinComponent {
             }
             .setCancelable(true)
             .show()
+        onComplete()
     }
 
     /**
@@ -300,56 +315,66 @@ object ShareHandler : KoinComponent {
      * @param fileState 文件状态管理对象
      * @param uris 分享的文件 URI 列表
      */
-    fun handleSharedFiles(activity: Activity, fileState: FileState, uris: List<Uri>) {
+    fun handleSharedFiles(
+        activity: Activity,
+        fileState: FileState,
+        uris: List<Uri>,
+        onComplete: () -> Unit = {},
+    ) {
         // 去除重复的 URI
         val uniqueUris = uris.distinctBy { item -> item.toString() }
         if (uniqueUris.isEmpty()) {
             Toast.makeText(activity, "没有可处理的文件", Toast.LENGTH_SHORT).show()
+            onComplete()
             return
         }
 
         // 单文件直接打开
         if (uniqueUris.size == 1) {
-            handleOpenFile(activity, fileState, uniqueUris.first())
+            handleOpenFile(activity, fileState, uniqueUris.first(), onComplete)
             return
         }
 
         // 在主线程协程中处理
         CoroutineScope(Dispatchers.Main).launch {
-            // 使用互斥锁避免并发问题
-            shareMutex.withLock {
-                // 在 IO 线程中读取所有文件的元数据
-                val sharedFiles = withContext(Dispatchers.IO) {
-                    uniqueUris.mapNotNull { uri ->
-                        val info = getFileInfoFromUri(activity.contentResolver, uri) ?: return@mapNotNull null
-                        val now = System.currentTimeMillis()
-                        // 构建 FileSimpleInfo 对象
-                        FileSimpleInfo(
-                            name = info.name,
-                            description = "",
-                            isDirectory = false,
-                            isHidden = false,
-                            path = uri.toString(),
-                            mineType = info.mimeType ?: "",
-                            size = info.size,
-                            createdDate = now,
-                            updatedDate = now,
-                            protocol = FileProtocol.Share,
-                            protocolId = SYSTEM_SHARE_DESK_ID,
-                        )
+            try {
+                // 使用互斥锁避免并发问题
+                shareMutex.withLock {
+                    // 在 IO 线程中读取所有文件的元数据
+                    val sharedFiles = withContext(Dispatchers.IO) {
+                        uniqueUris.mapNotNull { uri ->
+                            val info = getFileInfoFromUri(activity.contentResolver, uri) ?: return@mapNotNull null
+                            val now = System.currentTimeMillis()
+                            // 构建 FileSimpleInfo 对象
+                            FileSimpleInfo(
+                                name = info.name,
+                                description = "",
+                                isDirectory = false,
+                                isHidden = false,
+                                path = uri.toString(),
+                                mineType = info.mimeType ?: "",
+                                size = info.size,
+                                createdDate = now,
+                                updatedDate = now,
+                                protocol = FileProtocol.Share,
+                                protocolId = SYSTEM_SHARE_DESK_ID,
+                            )
+                        }
                     }
-                }
 
-                if (sharedFiles.isEmpty()) {
-                    Toast.makeText(activity, "无法读取分享的文件", Toast.LENGTH_SHORT).show()
-                    return@withLock
-                }
+                    if (sharedFiles.isEmpty()) {
+                        Toast.makeText(activity, "无法读取分享的文件", Toast.LENGTH_SHORT).show()
+                        return@withLock
+                    }
 
-                // 创建虚拟目录 URI（使用时间戳确保唯一性）
-                // 多文件分享用虚拟目录承载，便于在列表中展示
-                val bundleUri = "content://bundle/${System.currentTimeMillis()}".toUri()
-                SharedUriFileRegistry.put(bundleUri, sharedFiles)
-                fileState.updateDesk(FileProtocol.Share, ensureSystemShareDesk(), pathOverride = bundleUri.toString())
+                    // 创建虚拟目录 URI（使用时间戳确保唯一性）
+                    // 多文件分享用虚拟目录承载，便于在列表中展示
+                    val bundleUri = "content://bundle/${System.currentTimeMillis()}".toUri()
+                    SharedUriFileRegistry.put(bundleUri, sharedFiles)
+                    fileState.updateDesk(FileProtocol.Share, ensureSystemShareDesk(), pathOverride = bundleUri.toString())
+                }
+            } finally {
+                onComplete()
             }
         }
     }

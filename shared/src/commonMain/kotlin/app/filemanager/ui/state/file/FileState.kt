@@ -157,6 +157,10 @@ class FileState : KoinComponent {
     private val networkState: NetworkState by inject()
     private val mainState: MainState by inject()
     val mainScope = MainScope()
+    private var externalShareHandlingDepth = 0
+
+    private val _isExternalShareHandling: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    val isExternalShareHandling: StateFlow<Boolean> = _isExternalShareHandling
 
     private val homePath = PathUtils.getHomePath().ifBlank { PathUtils.getAppPath() }
 
@@ -286,6 +290,16 @@ class FileState : KoinComponent {
 
     private val _deskType: MutableStateFlow<DiskBase> = MutableStateFlow(Local())
     val deskType: StateFlow<DiskBase> = _deskType
+
+    fun beginExternalShareHandling() {
+        externalShareHandlingDepth += 1
+        _isExternalShareHandling.value = true
+    }
+
+    fun endExternalShareHandling() {
+        externalShareHandlingDepth = (externalShareHandlingDepth - 1).coerceAtLeast(0)
+        _isExternalShareHandling.value = externalShareHandlingDepth > 0
+    }
 
     // 切换桌面类型并刷新路径与主题
     fun updateDesk(

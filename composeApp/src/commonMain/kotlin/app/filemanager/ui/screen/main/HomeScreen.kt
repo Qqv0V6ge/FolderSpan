@@ -33,8 +33,6 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.VerificationUtils
 import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -42,12 +40,9 @@ import org.koin.compose.koinInject
 object HomeScreen : Screen {
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
-
         val scope = rememberCoroutineScope()
 
         val mainState = koinInject<MainState>()
-        mainState.updateNavigator(navigator)
         val editPath by mainState.isEditPath.collectAsState()
 
         val fileState = koinInject<FileState>()

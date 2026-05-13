@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
         LocalNotifier.handleIntent(intent)
         PlatformPermissionProvider.bind(this)
         shareIntentHandler = ShareIntentHandler(this, fileState)
+        prepareInitialScreen(intent)
         startBackgroundService()
 
         onBackPressedDispatcher.addCallback(this, backPressedCallback)
@@ -114,18 +115,14 @@ class MainActivity : ComponentActivity() {
         }
         setupDragAndDrop()
 
-        handleShortcutIntent(intent)
-        handleWidgetIntent(intent)
-        // 处理分享的文件或文本
-        shareIntentHandler.handle(intent)
+        handleEntryIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         LocalNotifier.handleIntent(intent)
-        handleShortcutIntent(intent)
-        handleWidgetIntent(intent)
-        shareIntentHandler.handle(intent)
+        handleEntryIntent(intent)
     }
 
     override fun onDestroy() {
@@ -140,6 +137,22 @@ class MainActivity : ComponentActivity() {
         findViewById<View?>(android.R.id.content)?.setOnDragListener { _, event ->
             shareIntentHandler.handleDragEvent(event)
         }
+    }
+
+    private fun prepareInitialScreen(intent: Intent?) {
+        if (shareIntentHandler.hasShareData(intent)) {
+            shareIntentHandler.prepare(intent)
+            mainState.requestOpenScreen(HomeScreen)
+        }
+    }
+
+    private fun handleEntryIntent(intent: Intent?) {
+        if (shareIntentHandler.handle(intent)) {
+            mainState.requestOpenScreen(HomeScreen)
+            return
+        }
+        handleShortcutIntent(intent)
+        handleWidgetIntent(intent)
     }
 
     private fun handleShortcutIntent(intent: Intent?) {

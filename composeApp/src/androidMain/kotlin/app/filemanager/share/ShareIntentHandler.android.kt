@@ -18,14 +18,55 @@ class ShareIntentHandler(
     private val fileState: FileState
 ) {
     private val heldDropPermissions = mutableListOf<DragAndDropPermissions>()
+    private var preparedShareIntent: Intent? = null
 
-    fun handle(intent: Intent?) {
-        if (intent == null) return
-        when (intent.action) {
-            Intent.ACTION_SEND -> handleSend(intent)
-            Intent.ACTION_SEND_MULTIPLE -> handleSendMultiple(intent)
-            Intent.ACTION_VIEW -> handleView(intent)
+    fun hasShareData(intent: Intent?): Boolean {
+        if (intent == null) return false
+        return when (intent.action) {
+            Intent.ACTION_SEND -> hasSendData(intent)
+            Intent.ACTION_SEND_MULTIPLE -> hasSendMultipleData(intent)
+            Intent.ACTION_VIEW -> intent.data != null
+            else -> false
         }
+    }
+
+    fun prepare(intent: Intent?) {
+        if (!hasShareData(intent) || preparedShareIntent === intent) return
+        preparedShareIntent = intent
+        fileState.beginExternalShareHandling()
+    }
+
+    fun handle(intent: Intent?): Boolean {
+        if (!hasShareData(intent)) {
+            return false
+        }
+        val isPrepared = preparedShareIntent === intent
+        preparedShareIntent = null
+        if (!isPrepared) {
+            fileState.beginExternalShareHandling()
+        }
+        var completed = false
+        fun complete() {
+            if (completed) return
+            completed = true
+            fileState.endExternalShareHandling()
+        }
+
+        val submitted = runCatching {
+            when (intent?.action) {
+                Intent.ACTION_SEND -> handleSend(intent) { complete() }
+                Intent.ACTION_SEND_MULTIPLE -> handleSendMultiple(intent) { complete() }
+                Intent.ACTION_VIEW -> handleView(intent) { complete() }
+                else -> false
+            }
+        }.getOrElse { error ->
+            complete()
+            throw error
+        }
+        if (!submitted) {
+            complete()
+        }
+        return true
     }
 
     /**
@@ -57,34 +98,45 @@ class ShareIntentHandler(
     /**
      * 响应 ACTION_SEND：区分文本分享及单文件分享。
      */
-    private fun handleSend(intent: Intent) {
+    private fun handleSend(intent: Intent, onComplete: () -> Unit): Boolean {
         if (intent.type?.startsWith("text/") == true) {
-            intent.getStringExtra(Intent.EXTRA_TEXT)?.let { sharedText ->
-                ShareHandler.handleSharedText(activity, fileState, sharedText)
-            }
-        } else {
-            intent.getParcelableUriExtra(Intent.EXTRA_STREAM)?.let { uri ->
-                ShareHandler.handleSharedFiles(activity, fileState, listOf(uri))
-            }
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return false
+            ShareHandler.handleSharedText(activity, fileState, sharedText, onComplete)
+            return true
         }
+        val uri = intent.getParcelableUriExtra(Intent.EXTRA_STREAM) ?: return false
+        ShareHandler.handleSharedFiles(activity, fileState, listOf(uri), onComplete)
+        return true
     }
 
     /**
      * 响应 ACTION_SEND_MULTIPLE：批量导入分享的文件列表。
      */
-    private fun handleSendMultiple(intent: Intent) {
-        intent.getParcelableUriListExtra(Intent.EXTRA_STREAM)?.let { uris ->
-            ShareHandler.handleSharedFiles(activity, fileState, uris)
-        }
+    private fun handleSendMultiple(intent: Intent, onComplete: () -> Unit): Boolean {
+        val uris = intent.getParcelableUriListExtra(Intent.EXTRA_STREAM) ?: return false
+        ShareHandler.handleSharedFiles(activity, fileState, uris, onComplete)
+        return true
     }
 
     /**
      * 响应 ACTION_VIEW：直接打开外部传入的文件 URI。
      */
-    private fun handleView(intent: Intent) {
-        intent.data?.let { uri ->
-            ShareHandler.handleOpenFile(activity, fileState, uri)
+    private fun handleView(intent: Intent, onComplete: () -> Unit): Boolean {
+        val uri = intent.data ?: return false
+        ShareHandler.handleOpenFile(activity, fileState, uri, onComplete)
+        return true
+    }
+
+    private fun hasSendData(intent: Intent): Boolean {
+        return if (intent.type?.startsWith("text/") == true) {
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.isNotBlank() == true
+        } else {
+            intent.getParcelableUriExtra(Intent.EXTRA_STREAM) != null
         }
+    }
+
+    private fun hasSendMultipleData(intent: Intent): Boolean {
+        return intent.getParcelableUriListExtra(Intent.EXTRA_STREAM)?.isNotEmpty() == true
     }
 
     private fun requestDropPermissions(event: DragEvent): DragAndDropPermissions? {
@@ -106,6 +158,10 @@ class ShareIntentHandler(
     }
 
     fun releaseDropPermissions() {
+        if (preparedShareIntent != null) {
+            fileState.endExternalShareHandling()
+            preparedShareIntent = null
+        }
         heldDropPermissions.forEach { permission ->
             runCatching { permission.release() }
         }
