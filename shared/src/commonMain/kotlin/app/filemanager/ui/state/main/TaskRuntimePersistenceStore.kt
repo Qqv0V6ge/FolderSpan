@@ -177,6 +177,12 @@ interface TaskRuntimePersistenceStore {
     fun clearTaskRuntime(taskKey: Long)
 }
 
+internal expect class TaskRuntimeStoreLock() {
+    fun lock()
+
+    fun unlock()
+}
+
 @OptIn(ExperimentalTime::class)
 class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     private val json = Json {
@@ -192,10 +198,14 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         val fileName: String,
     )
 
-    override fun loadTaskSnapshots(): List<Task> {
+    private companion object {
+        val operationLock = TaskRuntimeStoreLock()
+    }
+
+    override fun loadTaskSnapshots(): List<Task> = withOperationLock {
         val baseDir = buildRuntimeBaseDir()
-        if (!PathUtils.exists(baseDir)) return emptyList()
-        return PathUtils.getFileAndFolder(baseDir)
+        if (!PathUtils.exists(baseDir)) return@withOperationLock emptyList()
+        PathUtils.getFileAndFolder(baseDir)
             .getOrDefault(emptyList())
             .filter { item -> item.isDirectory }
             .mapNotNull { item ->
@@ -207,11 +217,11 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             .sortedBy { task -> task.key }
     }
 
-    override fun loadTaskSnapshot(taskKey: Long): Task? {
-        return loadJsonFile(buildTaskSnapshotPath(taskKey), "任务快照", taskKey)
+    override fun loadTaskSnapshot(taskKey: Long): Task? = withOperationLock {
+        loadJsonFile(buildTaskSnapshotPath(taskKey), "任务快照", taskKey)
     }
 
-    override fun saveTaskSnapshot(task: Task) {
+    override fun saveTaskSnapshot(task: Task) = withOperationLock {
         writeTextFile(
             path = buildTaskSnapshotPath(task.key),
             content = json.encodeToString(Task.serializer(), task),
@@ -220,15 +230,15 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         )
     }
 
-    override fun deleteTaskSnapshot(taskKey: Long) {
+    override fun deleteTaskSnapshot(taskKey: Long) = withOperationLock {
         deleteFileIfExists(buildTaskSnapshotPath(taskKey), "任务快照", taskKey)
     }
 
-    override fun loadMeta(taskKey: Long): TaskRuntimeMeta? {
-        return loadJsonFile(buildMetaFilePath(taskKey), "任务元数据", taskKey)
+    override fun loadMeta(taskKey: Long): TaskRuntimeMeta? = withOperationLock {
+        loadJsonFile(buildMetaFilePath(taskKey), "任务元数据", taskKey)
     }
 
-    override fun saveMeta(meta: TaskRuntimeMeta) {
+    override fun saveMeta(meta: TaskRuntimeMeta) = withOperationLock {
         writeTextFile(
             path = buildMetaFilePath(meta.taskKey),
             content = json.encodeToString(TaskRuntimeMeta.serializer(), meta),
@@ -237,11 +247,11 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         )
     }
 
-    override fun loadRunState(taskKey: Long): TaskRuntimeRunState? {
-        return loadJsonFile(buildRunStateFilePath(taskKey), "任务运行状态", taskKey)
+    override fun loadRunState(taskKey: Long): TaskRuntimeRunState? = withOperationLock {
+        loadJsonFile(buildRunStateFilePath(taskKey), "任务运行状态", taskKey)
     }
 
-    override fun saveRunState(runState: TaskRuntimeRunState) {
+    override fun saveRunState(runState: TaskRuntimeRunState) = withOperationLock {
         writeTextFile(
             path = buildRunStateFilePath(runState.taskKey),
             content = json.encodeToString(TaskRuntimeRunState.serializer(), runState),
@@ -250,7 +260,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         )
     }
 
-    override fun deleteRunState(taskKey: Long) {
+    override fun deleteRunState(taskKey: Long) = withOperationLock {
         deleteFileIfExists(buildRunStateFilePath(taskKey), "任务运行状态", taskKey)
     }
 
@@ -259,8 +269,8 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         stage: TaskRuntimeStage,
         category: TaskRuntimeQueueCategory,
         entries: List<TaskRuntimeQueueEntry>,
-    ) {
-        if (entries.isEmpty()) return
+    ) = withOperationLock {
+        if (entries.isEmpty()) return@withOperationLock
         ensurePendingCategoryDirectory(taskKey, stage, category)
         var nextFileIndex = nextQueueFileIndex(taskKey, stage, category)
         entries.chunked(TASK_RUNTIME_QUEUE_CHUNK_SIZE).forEach { chunk ->
@@ -283,18 +293,22 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         stage: TaskRuntimeStage,
         category: TaskRuntimeQueueCategory,
         preferredFile: String?,
-    ): TaskRuntimeQueuedEntry? {
+    ): TaskRuntimeQueuedEntry? = withOperationLock {
         preferredFile
             ?.takeIf { fileName -> fileName.endsWith(TASK_RUNTIME_QUEUE_FILE_SUFFIX) }
             ?.let { fileName ->
-                peekQueueFile(taskKey, stage, category, fileName)?.let { queuedEntry -> return queuedEntry }
+                peekQueueFile(taskKey, stage, category, fileName)?.let { queuedEntry ->
+                    return@withOperationLock queuedEntry
+                }
             }
-        val queueFiles = listPendingQueueFiles(taskKey, stage, category)
-        if (queueFiles.isEmpty()) return null
+        val queueFiles = listPendingQueueFilesLocked(taskKey, stage, category)
+        if (queueFiles.isEmpty()) return@withOperationLock null
         queueFiles.filterNot { item -> item == preferredFile }.forEach { fileName ->
-            peekQueueFile(taskKey, stage, category, fileName)?.let { queuedEntry -> return queuedEntry }
+            peekQueueFile(taskKey, stage, category, fileName)?.let { queuedEntry ->
+                return@withOperationLock queuedEntry
+            }
         }
-        return null
+        null
     }
 
     private fun peekQueueFile(
@@ -326,12 +340,12 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         stage: TaskRuntimeStage,
         category: TaskRuntimeQueueCategory,
         fileName: String,
-    ) {
+    ) = withOperationLock {
         val path = buildQueueFilePath(taskKey, stage, category, fileName)
         val queueFileKey = RuntimeQueueFileKey(taskKey, stage, category, fileName)
         if (!PathUtils.exists(path)) {
             queueLineCache.remove(queueFileKey)
-            return
+            return@withOperationLock
         }
         val remainingLines = readQueueLines(queueFileKey, path, taskKey)
             .filter { line -> line.isNotBlank() }
@@ -339,7 +353,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         if (remainingLines.isEmpty()) {
             deleteFileIfExists(path, "任务队列分片", taskKey)
             queueLineCache.remove(queueFileKey)
-            return
+            return@withOperationLock
         }
         replaceTextFile(
             path = path,
@@ -351,6 +365,14 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     }
 
     override fun listPendingQueueFiles(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+    ): List<String> = withOperationLock {
+        listPendingQueueFilesLocked(taskKey, stage, category)
+    }
+
+    private fun listPendingQueueFilesLocked(
         taskKey: Long,
         stage: TaskRuntimeStage,
         category: TaskRuntimeQueueCategory,
@@ -371,17 +393,25 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         taskKey: Long,
         stage: TaskRuntimeStage?,
         category: TaskRuntimeQueueCategory?,
+    ): Int = withOperationLock {
+        countPendingEntriesLocked(taskKey, stage, category)
+    }
+
+    private fun countPendingEntriesLocked(
+        taskKey: Long,
+        stage: TaskRuntimeStage?,
+        category: TaskRuntimeQueueCategory?,
     ): Int {
         return when {
             stage == null -> TaskRuntimeStage.entries.sumOf { currentStage ->
-                countPendingEntries(taskKey, currentStage, category)
+                countPendingEntriesLocked(taskKey, currentStage, category)
             }
 
             category == null -> TaskRuntimeQueueCategory.entries.sumOf { currentCategory ->
-                countPendingEntries(taskKey, stage, currentCategory)
+                countPendingEntriesLocked(taskKey, stage, currentCategory)
             }
 
-            else -> listPendingQueueFiles(taskKey, stage, category).sumOf { fileName ->
+            else -> listPendingQueueFilesLocked(taskKey, stage, category).sumOf { fileName ->
                 readQueueLines(
                     RuntimeQueueFileKey(taskKey, stage, category, fileName),
                     buildQueueFilePath(taskKey, stage, category, fileName),
@@ -393,16 +423,20 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         }
     }
 
-    override fun hasPendingEntries(taskKey: Long): Boolean {
+    override fun hasPendingEntries(taskKey: Long): Boolean = withOperationLock {
+        hasPendingEntriesLocked(taskKey)
+    }
+
+    private fun hasPendingEntriesLocked(taskKey: Long): Boolean {
         return TaskRuntimeStage.entries.any { stage ->
             TaskRuntimeQueueCategory.entries.any { category ->
-                listPendingQueueFiles(taskKey, stage, category).isNotEmpty()
+                listPendingQueueFilesLocked(taskKey, stage, category).isNotEmpty()
             }
         }
     }
 
-    override fun loadTransferCheckpoint(taskKey: Long, entryId: String): TaskRuntimeTransferCheckpoint? {
-        return loadJsonFile<TaskRuntimeTransferCheckpoint>(
+    override fun loadTransferCheckpoint(taskKey: Long, entryId: String): TaskRuntimeTransferCheckpoint? = withOperationLock {
+        loadJsonFile<TaskRuntimeTransferCheckpoint>(
             buildTransferCheckpointPath(taskKey, entryId),
             "文件恢复检查点",
             taskKey,
@@ -410,7 +444,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             ?.takeIf { checkpoint -> checkpoint.entryId == entryId }
     }
 
-    override fun saveTransferCheckpoint(checkpoint: TaskRuntimeTransferCheckpoint) {
+    override fun saveTransferCheckpoint(checkpoint: TaskRuntimeTransferCheckpoint) = withOperationLock {
         writeTextFile(
             path = buildTransferCheckpointPath(checkpoint.taskKey, checkpoint.entryId),
             content = json.encodeToString(TaskRuntimeTransferCheckpoint.serializer(), checkpoint),
@@ -419,14 +453,14 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         )
     }
 
-    override fun deleteTransferCheckpoint(taskKey: Long, entryId: String) {
+    override fun deleteTransferCheckpoint(taskKey: Long, entryId: String) = withOperationLock {
         deleteFileIfExists(buildTransferCheckpointPath(taskKey, entryId), "文件恢复检查点", taskKey)
     }
 
-    override fun clearTaskRuntime(taskKey: Long) {
+    override fun clearTaskRuntime(taskKey: Long) = withOperationLock {
         val taskDir = buildTaskDirPath(taskKey)
         queueLineCache.keys.removeAll { key -> key.taskKey == taskKey }
-        if (!PathUtils.exists(taskDir)) return
+        if (!PathUtils.exists(taskDir)) return@withOperationLock
         runCatching {
             PathUtils.deleteDirectory(taskDir)
         }.onFailure { error ->
@@ -455,16 +489,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         label: String,
         taskKey: Long,
     ) {
-        ensureParentDirectory(path)
-        runCatching {
-            if (PathUtils.exists(path)) {
-                FileUtils.deleteFile(path).getOrElse { failure -> throw failure }
-            }
-            FileUtils.createFile(path).getOrElse { failure -> throw failure }
-            FileUtils.appendToFile(path, content)
-        }.onFailure { error ->
-            LogKit.e("写入${label}失败: path=$path, taskKey=$taskKey", error)
-        }
+        replaceTextFile(path, content, label, taskKey)
     }
 
     private fun replaceTextFile(
@@ -567,8 +592,17 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         stage: TaskRuntimeStage,
         category: TaskRuntimeQueueCategory,
     ): Int {
-        val lastFile = listPendingQueueFiles(taskKey, stage, category).lastOrNull() ?: return 1
+        val lastFile = listPendingQueueFilesLocked(taskKey, stage, category).lastOrNull() ?: return 1
         return lastFile.substringBefore('.').toIntOrNull()?.plus(1) ?: 1
+    }
+
+    private inline fun <T> withOperationLock(block: () -> T): T {
+        operationLock.lock()
+        try {
+            return block()
+        } finally {
+            operationLock.unlock()
+        }
     }
 
     private fun buildRuntimeBaseDir(): String {
