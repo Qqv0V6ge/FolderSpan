@@ -5,10 +5,7 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.extensions.formatDuration
-import app.filemanager.extensions.formatPercent
-import app.filemanager.extensions.formatSpeed
-import app.filemanager.extensions.pathLevel
+import app.filemanager.extensions.*
 import app.filemanager.getSocketDevice
 import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.notification.NotificationFactoryConfig
@@ -31,9 +28,12 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.protobuf.*
 import io.ktor.util.date.*
+import io.ktor.utils.io.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
@@ -47,9 +47,12 @@ import kotlin.math.min
 
 private const val SHARE_COPY_PREFETCH_QUEUE_CAPACITY = 32
 private const val SHARE_COPY_PREFETCH_FILE_WORKERS = 4
-private const val SHARE_MIN_CHUNK_BYTES = 256 * 1024
-private const val SHARE_MAX_CHUNK_BYTES = 2 * 1024 * 1024
-private const val SHARE_MAX_CONCURRENT_FILE_CHUNKS = 12
+private const val SHARE_COPY_CHUNK_BYTES = 8 * 1024 * 1024
+private const val SHARE_COPY_MIN_CHUNK_BYTES = 4 * 1024 * 1024
+private const val SHARE_COPY_STREAM_BUFFER_BYTES = 1024 * 1024
+private const val SHARE_COPY_MAX_CONCURRENT_REQUESTS = 16
+private const val SHARE_COPY_MAX_IN_FLIGHT_BYTES = 64 * 1024 * 1024
+private const val SHARE_COPY_PROGRESS_BYTES = 1024 * 1024
 
 
 //基于 HTTP 的共享路由客户端管理器（对应服务端 ShareRoutes）。
@@ -58,7 +61,8 @@ private const val SHARE_MAX_CONCURRENT_FILE_CHUNKS = 12
 //- 连接认证：/api/share/connect
 //- 列表获取：/api/share/list
 //- 目录遍历：客户端递归调用 /api/share/list
-//- 按区间读取文件字节：/api/share/read-bytes
+//- 高吞吐复制：/api/share/read-bytes
+//- 低内存流式端点：/api/share/stream-file
 
 class HttpShareRouteClientManager : KoinComponent {
     private val deviceState by inject<DeviceState>()
@@ -77,20 +81,25 @@ class HttpShareRouteClientManager : KoinComponent {
         }
     }
 
-    private fun transferChunkSize(): Int {
+    private fun transferParallelRequests(): Int {
+        val statusBound = latestTransferStatus
+            .takeIf { status -> status.sampledAtMillis > 0L }
+            ?.recommendedParallelRequests
+            ?.coerceIn(1, SHARE_COPY_MAX_CONCURRENT_REQUESTS)
+            ?: SHARE_COPY_MAX_CONCURRENT_REQUESTS
+        val memoryBound = (SHARE_COPY_MAX_IN_FLIGHT_BYTES / SHARE_COPY_STREAM_BUFFER_BYTES.toLong())
+            .coerceAtLeast(1L)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        return min(statusBound, memoryBound)
+    }
+
+    private fun transferChunkBytes(): Int {
         return latestTransferStatus
             .takeIf { status -> status.sampledAtMillis > 0L }
             ?.recommendedChunkBytes
-            ?.coerceIn(SHARE_MIN_CHUNK_BYTES, SHARE_MAX_CHUNK_BYTES)
-            ?: SHARE_MAX_CHUNK_BYTES
-    }
-
-    private fun transferParallelRequests(): Int {
-        return latestTransferStatus
-            .takeIf { status -> status.sampledAtMillis > 0L }
-            ?.recommendedParallelRequests
-            ?.coerceIn(1, SHARE_MAX_CONCURRENT_FILE_CHUNKS)
-            ?: SHARE_MAX_CONCURRENT_FILE_CHUNKS
+            ?.coerceIn(SHARE_COPY_MIN_CHUNK_BYTES, HttpRouteClientManager.MAX_LENGTH)
+            ?: SHARE_COPY_CHUNK_BYTES
     }
 
     private suspend fun <T> withBlockingFileIo(block: () -> T): T = withContext(Dispatchers.Default) {
@@ -119,6 +128,7 @@ class HttpShareRouteClientManager : KoinComponent {
     ): HttpClient {
         return createNoProxyHttpClient {
             install(ContentNegotiation) { protobuf() }
+            install(HttpTimeout)
 
             defaultRequest {
                 url(baseUrl)
@@ -621,6 +631,13 @@ class HttpShareRouteClientManager : KoinComponent {
         return if (normalized.length > 1) normalized.trimEnd('/') else normalized
     }
 
+    private fun getSegmentCount(totalBytes: Long, segmentBytes: Int): Int {
+        if (totalBytes <= 0L) return 0
+        val safeSegmentBytes = segmentBytes.coerceAtLeast(1).toLong()
+        val count = ((totalBytes - 1L) / safeSegmentBytes) + 1L
+        return count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
     // ------------ 复制辅助（共享 -> 本地） ------------
 
     /**
@@ -643,7 +660,7 @@ class HttpShareRouteClientManager : KoinComponent {
         requestId: String? = null,
         batchId: String? = null,
     ): Result<ByteArray> {
-        return requestRegistry.trackResult(requestId, batchId) {
+        suspend fun execute(): Result<ByteArray> =
             try {
                 val response = httpClient.post("/api/share/read-bytes") {
                     accept(ContentType.Application.OctetStream)
@@ -663,7 +680,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
                 if (data.size != expectedSize.toInt()) {
                     throw Exception(
-                        "共享读取分片长度不匹配: expect=$expectedSize, actual=${data.size}, path=$path, range=$startOffset-$endOffset"
+                        "共享读取范围长度不匹配: expect=$expectedSize, actual=${data.size}, path=$path, range=$startOffset-$endOffset"
                     )
                 }
                 Result.success(data)
@@ -671,6 +688,74 @@ class HttpShareRouteClientManager : KoinComponent {
                 LogKit.e("共享读取范围异常: ${e.message}", e)
                 Result.failure(e)
             }
+
+        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
+            return execute()
+        }
+        return requestRegistry.trackResult(requestId, batchId) {
+            execute()
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private suspend fun readBytesRangeChunks(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+        requestId: String? = null,
+        batchId: String? = null,
+        onChunk: suspend (offset: Long, data: ByteArray) -> Unit,
+    ): Result<Boolean> {
+        suspend fun execute(): Result<Boolean> =
+            try {
+                val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
+                val response = httpClient.post("/api/share/read-bytes") {
+                    accept(ContentType.Application.OctetStream)
+                    setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
+                }
+                if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("共享读取流失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+                updateTransferStatus(response)
+                val contentLength = response.contentLength()
+                if (contentLength != null && contentLength != expectedSize) {
+                    throw Exception(
+                        "共享读取流长度不匹配: expect=$expectedSize, contentLength=$contentLength, path=$path, range=$startOffset-$endOffset"
+                    )
+                }
+                val channel = response.bodyAsChannel()
+                val buffer = ByteArray(SHARE_COPY_STREAM_BUFFER_BYTES)
+                var offset = startOffset
+                var totalRead = 0L
+                while (totalRead < expectedSize) {
+                    val readLimit = min(buffer.size.toLong(), expectedSize - totalRead).toInt()
+                    val read = channel.readAvailable(buffer, 0, readLimit)
+                    if (read <= 0) break
+                    onChunk(offset, buffer.copyOf(read))
+                    offset += read
+                    totalRead += read
+                }
+                if (totalRead != expectedSize) {
+                    throw Exception(
+                        "共享读取流不完整: expect=$expectedSize, actual=$totalRead, path=$path, range=$startOffset-$endOffset"
+                    )
+                }
+                Result.success(true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LogKit.e("共享读取流异常: ${e.message}", e)
+                Result.failure(e)
+            }
+
+        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
+            return execute()
+        }
+        return requestRegistry.trackResult(requestId, batchId) {
+            execute()
         }
     }
 
@@ -678,7 +763,7 @@ class HttpShareRouteClientManager : KoinComponent {
      * 从共享源复制文件或文件夹到本地目标
      *
      * 处理逻辑：
-     * - 单文件：按分片并发拉取并写入本地
+     * - 单文件：按并发 read-bytes 大块拉取并写入本地
      * - 空文件夹：直接创建目录
      * - 非空文件夹：先遍历获取结构，创建目录树，再并发复制所有文件
      *
@@ -738,15 +823,14 @@ class HttpShareRouteClientManager : KoinComponent {
                 ).awaitDatabaseReady()
             }
 
-            val sharedChunkSemaphore = Semaphore(SHARE_MAX_CONCURRENT_FILE_CHUNKS)
+            val sharedTransferSemaphore = Semaphore(SHARE_COPY_MAX_CONCURRENT_REQUESTS)
 
             // 单文件场景
             if (!srcFileSimpleInfo.isDirectory) {
-                val chunkCount = srcFileSimpleInfo.getChunkCount(transferChunkSize())
-                val totalChunks = if (chunkCount > 0) chunkCount else 1
-                taskState.putValue(task, "progressMax", totalChunks.toString())
+                val totalProgressUnits = max(1, srcFileSimpleInfo.getChunkCount(SHARE_COPY_PROGRESS_BYTES))
+                taskState.putValue(task, "progressMax", totalProgressUnits.toString())
                 ensureActive()
-                val result = writeBytes(
+                val result = copyFileToLocalFast(
                     task,
                     srcFileSimpleInfo,
                     destFileSimpleInfo,
@@ -760,7 +844,7 @@ class HttpShareRouteClientManager : KoinComponent {
                         createdDate = srcFileSimpleInfo.createdDate,
                         updatedDate = srcFileSimpleInfo.updatedDate,
                     ),
-                    sharedChunkSemaphore,
+                    sharedTransferSemaphore,
                 ) { current, _ ->
                     taskState.putValue(task, "progressCur", current.toString())
                 }
@@ -921,12 +1005,12 @@ class HttpShareRouteClientManager : KoinComponent {
                 ensureActive()
                 val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
                 val destPath = destFileSimpleInfo.path + normalizedEntry.path
-                val result = writeBytes(
+                val result = copyFileToLocalFast(
                     task = task,
                     srcFileSimpleInfo = srcFileSimpleInfo,
                     destFileSimpleInfo = destFileSimpleInfo,
                     fileSimpleInfo = normalizedEntry,
-                    sharedChunkSemaphore = sharedChunkSemaphore,
+                    sharedTransferSemaphore = sharedTransferSemaphore,
                 )
                 val success = result.isSuccess && result.getOrDefault(false)
                 val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
@@ -1054,8 +1138,8 @@ class HttpShareRouteClientManager : KoinComponent {
     /**
      * 复制单个文件（支持目录模式下的子文件）
      *
-     * 采用分片读取 + 本地随机写入的方式，分片大小复用 HttpRouteClientManager.MAX_LENGTH。
-     * 使用信号量限制并发数，支持进度回调和速度统计。
+     * 采用并发大段流式拉取 + 单文件句柄偏移写入。
+     * 每条流读取 4MB 连续范围，流内用 1MB 缓冲，任务内最多 16 条流并发。
      *
      * @param task 任务对象，用于进度跟踪
      * @param srcFileSimpleInfo 源文件根路径信息
@@ -1064,18 +1148,17 @@ class HttpShareRouteClientManager : KoinComponent {
      * @param onProgress 可选的进度回调函数，参数为 (当前块数, 总块数)
      * @return Result<Boolean> 写入是否成功
      */
-    private suspend fun writeBytes(
+    private suspend fun copyFileToLocalFast(
         task: Task,
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
         fileSimpleInfo: FileSimpleInfo,
-        sharedChunkSemaphore: Semaphore,
+        sharedTransferSemaphore: Semaphore,
         onProgress: ((current: Int, total: Int) -> Unit)? = null
     ): Result<Boolean> {
+        val srcPath = srcFileSimpleInfo.path + fileSimpleInfo.path
+        val destPath = destFileSimpleInfo.path + fileSimpleInfo.path
         try {
-            val srcPath = srcFileSimpleInfo.path + fileSimpleInfo.path
-            val destPath = destFileSimpleInfo.path + fileSimpleInfo.path
-
             taskState.putValue(task, "path", destPath)
 
             val cancellation = CancellationException("任务已取消")
@@ -1105,40 +1188,39 @@ class HttpShareRouteClientManager : KoinComponent {
                 return result
             }
 
-            val chunkSize = transferChunkSize()
-            val chunkCount = fileSimpleInfo.getChunkCount(chunkSize)
-            if (chunkCount <= 0) {
-                ensureActive()
-                onProgress?.invoke(1, 1)
-                return Result.success(true)
-            }
+            val totalBytes = fileSimpleInfo.size.coerceAtLeast(0L)
+            val chunkSize = transferChunkBytes().toLong()
+            val totalUnits = max(1, fileSimpleInfo.getChunkCount(SHARE_COPY_PROGRESS_BYTES))
+            val chunkCount = getSegmentCount(totalBytes, chunkSize.toInt())
+            val workerCount = min(transferParallelRequests(), chunkCount).coerceAtLeast(1)
 
-            val localChunkSemaphore = Semaphore(
-                min(transferParallelRequests(), chunkCount)
-            )
             val progressMutex = Mutex()
-            val totalBlocks = chunkCount.toLong()
-            val totalBytes = fileSimpleInfo.size
             val startMs = getTimeMillis()
             var lastLogMs = startMs
-            var doneBlocks = 0L
             var doneBytes = 0L
 
-            suspend fun emitProgress(bytesProcessed: Long) {
+            suspend fun emitProgress(bytesProcessed: Long = 0L, force: Boolean = false) {
                 progressMutex.withLock {
-                    doneBlocks++
-                    doneBytes += bytesProcessed
+                    doneBytes = (doneBytes + bytesProcessed).coerceAtMost(totalBytes)
+                    val currentUnits = if (doneBytes <= 0L) {
+                        0
+                    } else {
+                        ((doneBytes + SHARE_COPY_PROGRESS_BYTES - 1L) / SHARE_COPY_PROGRESS_BYTES)
+                            .toInt()
+                            .coerceAtMost(totalUnits)
+                    }
                     val now = getTimeMillis()
-                    if (now - lastLogMs >= 1000 || doneBlocks == totalBlocks) {
+                    val isComplete = doneBytes >= totalBytes
+                    if (force || isComplete || now - lastLogMs >= 1000) {
                         val elapsed = max(1L, now - startMs)
                         val speedBps = if (elapsed > 0) (doneBytes * 1000.0) / elapsed else 0.0
                         val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
                         val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
                         val resultText =
-                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBytes.formatBytes()}/${totalBytes.formatBytes()}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
                         LogKit.i(resultText)
                         taskState.putResult(task, destPath, resultText)
-                        onProgress?.invoke(doneBlocks.toInt(), totalBlocks.toInt())
+                        onProgress?.invoke(if (force || isComplete) totalUnits else currentUnits, totalUnits)
                         lastLogMs = now
                     }
                 }
@@ -1146,59 +1228,86 @@ class HttpShareRouteClientManager : KoinComponent {
 
             taskState.putResult(task, destPath, "开始下载")
 
-            val allOk = coroutineScope {
-                (0 until chunkCount).map { index ->
-                    async(Dispatchers.Default) {
-                        delayForHttpTransferBackoff(latestTransferStatus)
-                        localChunkSemaphore.withPermit {
-                            sharedChunkSemaphore.withPermit {
+            if (totalBytes <= HttpRouteClientManager.MAX_LENGTH.toLong()) {
+                delayForHttpTransferBackoff(latestTransferStatus)
+                val data = readBytes(srcPath, 0L, totalBytes).getOrElse { error ->
+                    taskState.putResult(task, destPath, error.toTaskFailureMessage("读取失败"))
+                    throw error
+                }
+                ensureActive()
+                val writeResult = FileUtils.writeBytes(destPath, totalBytes, data, 0L)
+                if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+                    val error = writeResult.exceptionOrNull() ?: Exception("写入失败")
+                    taskState.putResult(task, destPath, error.toTaskFailureMessage("写入失败"))
+                    return Result.failure(error)
+                }
+                emitProgress(data.size.toLong(), force = true)
+                taskState.removeResult(task, destPath)
+                return Result.success(true)
+            }
+
+            val rangeFlow = channelFlow {
+                val indexChannel = Channel<Int>(capacity = workerCount)
+                val producer = launch {
+                    try {
+                        for (segmentIndex in 0 until chunkCount) {
+                            ensureActive()
+                            indexChannel.send(segmentIndex)
+                        }
+                    } finally {
+                        indexChannel.close()
+                    }
+                }
+                val workers = List(workerCount) {
+                    launch(Dispatchers.Default) {
+                        for (segmentIndex in indexChannel) {
+                            ensureActive()
+                            delayForHttpTransferBackoff(latestTransferStatus)
+                            sharedTransferSemaphore.withPermit {
                                 ensureActive()
-                                val (startOffset, endOffset) = fileSimpleInfo.getChunkOffsets(
-                                    index,
-                                    chunkSize
-                                )
-                                ensureActive()
-                                val read = readBytes(srcPath, startOffset, endOffset)
-                                if (read.isFailure) {
-                                    taskState.putResult(
-                                        task,
-                                        destPath,
-                                        read.exceptionOrNull().toTaskFailureMessage("读取失败")
-                                    )
-                                    return@withPermit false
+                                val startOffset = segmentIndex * chunkSize
+                                val endOffset = min(startOffset + chunkSize, totalBytes)
+                                val readResult = readBytesRangeChunks(srcPath, startOffset, endOffset) { offset, data ->
+                                    ensureActive()
+                                    send(offset to data)
                                 }
-                                val bytes = read.getOrNull() ?: return@withPermit false
-                                ensureActive()
-                                val write = FileUtils.writeBytes(
-                                    path = destPath,
-                                    fileSize = fileSimpleInfo.size,
-                                    data = bytes,
-                                    offset = startOffset
-                                )
-                                val ok = write.isSuccess && write.getOrDefault(false)
-                                if (!ok) {
-                                    taskState.putResult(
-                                        task,
-                                        destPath,
-                                        write.exceptionOrNull().toTaskFailureMessage("写入失败")
-                                    )
-                                    return@withPermit false
+                                if (readResult.isFailure) {
+                                    val error = readResult.exceptionOrNull() ?: Exception("读取失败")
+                                    taskState.putResult(task, destPath, error.toTaskFailureMessage("读取失败"))
+                                    throw error
                                 }
-                                ensureActive()
-                                emitProgress(bytes.size.toLong())
-                                true
                             }
                         }
                     }
-                }.awaitAll().all { item -> item }
-            }
+                }
+                try {
+                    producer.join()
+                    workers.joinAll()
+                } finally {
+                    indexChannel.close()
+                }
+            }.buffer(0)
 
-            if (allOk) {
+            val write = FileUtils.writeByteRanges(
+                path = destPath,
+                fileSize = totalBytes,
+                ranges = rangeFlow,
+            ) { _, bytesWritten ->
+                ensureActive()
+                emitProgress(bytesWritten.toLong())
+            }
+            val allOk = write.isSuccess && write.getOrDefault(false)
+            if (!allOk) {
+                val error = write.exceptionOrNull() ?: Exception("写入失败")
+                taskState.putResult(task, destPath, error.toTaskFailureMessage("写入失败"))
+            } else {
                 taskState.removeResult(task, destPath)
             }
-
             return Result.success(allOk)
         } catch (e: CancellationException) {
+            return Result.failure(e)
+        } catch (e: Exception) {
+            taskState.putResult(task, destPath, e.toTaskFailureMessage("下载失败"))
             return Result.failure(e)
         }
     }

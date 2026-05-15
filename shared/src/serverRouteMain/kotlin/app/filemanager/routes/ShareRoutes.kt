@@ -25,14 +25,34 @@ import io.ktor.server.application.*
 import io.ktor.server.plugins.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.utils.io.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+
+private const val SHARE_STREAM_RESPONSE_CHUNK_BYTES = 1024 * 1024
+private const val SHARE_STREAM_MAX_RANGE_BYTES = 64L * 1024L * 1024L
+private const val SHARE_RESOLVED_FILE_CACHE_TTL_MS = 15_000L
+private const val SHARE_RESOLVED_FILE_CACHE_MAX_ENTRIES = 2048
+
+private data class ResolvedShareFileCacheKey(
+    val token: String,
+    val requestPath: String,
+    val clientIp: String?,
+    val userAgent: String?,
+)
+
+private data class ResolvedShareFileCacheEntry(
+    val fileInfo: FileSimpleInfo,
+    val expiresAtMillis: Long,
+)
 
 @OptIn(ExperimentalSerializationApi::class, ExperimentalTime::class)
 fun Route.shareRoutes(): KoinComponent {
@@ -42,6 +62,8 @@ fun Route.shareRoutes(): KoinComponent {
         private val fileState: FileState by inject()
         private val deviceState: DeviceState by inject()
         private val fileShareState: FileShareState by inject()
+        private val resolvedFileCacheMutex = Mutex()
+        private val resolvedFileCache = mutableMapOf<ResolvedShareFileCacheKey, ResolvedShareFileCacheEntry>()
 
         init {
             route("/api/share") {
@@ -153,7 +175,6 @@ fun Route.shareRoutes(): KoinComponent {
                     HttpFileTransferStatusProvider.trackRequest {
                         try {
                             val request = call.receiveProtobuf<ReadBytesRequest>()
-                            LogKit.d("共享读取范围请求: path=${request.path}, start=${request.startOffset}, end=${request.endOffset}")
                             val token = call.getAuthToken()
                                 ?: return@trackRequest call.respondShareFailure(AuthorityException("没有权限访问该路径"))
 
@@ -172,65 +193,131 @@ fun Route.shareRoutes(): KoinComponent {
                                 )
                             }
 
-                            val validationResult: Pair<Boolean, List<FileSimpleInfo>>
-                            try {
-                                validationResult = validateShareAndGetFiles(
-                                    token,
-                                    request.path,
-                                    call.buildShareTokenFingerprint()
+                            val fileSimpleInfo = try {
+                                resolveSharedFileInfoCached(
+                                    token = token,
+                                    requestPath = request.path,
+                                    fingerprint = call.buildShareTokenFingerprint()
                                 )
                             } catch (e: Exception) {
                                 return@trackRequest call.respondShareFailure(e)
                             }
 
-                            val fileSimpleInfoList = validationResult.second
-                                .filter { file -> if (validationResult.first) true else !file.isHidden }
-
-                            val rootFileSimpleInfo =
-                                fileSimpleInfoList.find { item -> request.path.indexOf("/${item.name}") == 0 }
-                            if (rootFileSimpleInfo == null) {
-                                return@trackRequest call.respondShareFailure(EmptyDataException())
-                            }
-
-                            // 检查路径中的每个段落，判断是否包含隐藏文件
-                            val fileSimpleInfo: FileSimpleInfo
-                            try {
-                                fileSimpleInfo =
-                                    validatePathAndCheckHiddenFileAccess(request.path, rootFileSimpleInfo, validationResult)
-                            } catch (e: Exception) {
-                                return@trackRequest call.respondShareFailure(e)
-                            }
-                            LogKit.d(
-                                "共享读取范围命中文件: requestPath=${request.path}, resolvedPath=${fileSimpleInfo.path}, protocol=${fileSimpleInfo.protocol}, size=${fileSimpleInfo.size}, requestSize=$requestSize"
-                            )
-
-                            val readResult = withContext(Dispatchers.Default) {
-                                FileUtils.readFileRange(
-                                    fileSimpleInfo.path,
-                                    request.startOffset,
-                                    request.endOffset
-                                )
-                            }
-
-                            if (readResult.isSuccess) {
-                                val data = readResult.getOrNull() ?: byteArrayOf()
-                                if (data.size.toLong() != requestSize) {
-                                    LogKit.w("共享读取范围失败：响应长度不匹配，expect=$requestSize, actual=${data.size}")
-                                    return@trackRequest call.respondShareFailure(Exception("读取的数据长度与请求范围不匹配"))
-                                }
-                                LogKit.d("共享读取范围成功: bytes=${data.size}, resolvedPath=${fileSimpleInfo.path}")
+                            if (requestSize == 0L) {
                                 call.appendHttpFileTransferStatusHeaders()
-                                call.respondBytes(data, ContentType.Application.OctetStream)
-                            } else {
-                                LogKit.w("共享读取范围失败: ${readResult.exceptionOrNull()?.message}")
-                                call.respondShareFailure(
-                                    readResult.exceptionOrNull() as? Exception
-                                        ?: Exception("读取文件失败: ${readResult.exceptionOrNull()?.message}")
-                                )
+                                call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
+                                return@trackRequest
+                            }
+
+                            call.response.header(HttpHeaders.CacheControl, "no-cache")
+                            call.response.header(HttpHeaders.ContentLength, requestSize.toString())
+                            call.appendHttpFileTransferStatusHeaders()
+                            call.respondBytesWriter(
+                                contentType = ContentType.Application.OctetStream,
+                                contentLength = requestSize
+                            ) {
+                                var bytesWritten = 0L
+                                FileUtils.readFileRangeChunks(
+                                    path = fileSimpleInfo.path,
+                                    start = request.startOffset,
+                                    end = request.endOffset,
+                                    chunkSize = SHARE_STREAM_RESPONSE_CHUNK_BYTES.toLong()
+                                ).collect { chunkResult ->
+                                    val (offset, data) = chunkResult.getOrElse { error ->
+                                        throw error
+                                    }
+                                    if (offset != request.startOffset + bytesWritten) {
+                                        throw Exception("读取范围偏移不连续")
+                                    }
+                                    writeFully(data)
+                                    bytesWritten += data.size
+                                }
+                                if (bytesWritten != requestSize) {
+                                    throw Exception("读取的数据长度与请求范围不匹配")
+                                }
                             }
 
                         } catch (e: Exception) {
                             LogKit.e("共享读取范围异常: ${e.message}", e)
+                            call.respondShareFailure(e)
+                        }
+                    }
+                }
+
+                post("/stream-file") {
+                    HttpFileTransferStatusProvider.trackRequest {
+                        try {
+                            val request = call.receiveProtobuf<ShareStreamFileRequest>()
+                            val token = call.getAuthToken()
+                                ?: return@trackRequest call.respondShareFailure(AuthorityException("没有权限访问该路径"))
+                            if (
+                                request.path.isBlank() ||
+                                request.startOffset < 0L ||
+                                request.endOffset < 0L ||
+                                request.startOffset > request.endOffset
+                            ) {
+                                return@trackRequest call.respondShareFailure(ParameterErrorException("读取参数无效"))
+                            }
+
+                            val requestSize = request.endOffset - request.startOffset
+                            if (requestSize > SHARE_STREAM_MAX_RANGE_BYTES) {
+                                return@trackRequest call.respondShareFailure(
+                                    ParameterErrorException("单次流式读取过大，最大支持 ${SHARE_STREAM_MAX_RANGE_BYTES / 1024 / 1024}MB")
+                                )
+                            }
+
+                            val fileSimpleInfo = try {
+                                resolveSharedFileInfoCached(
+                                    token = token,
+                                    requestPath = request.path,
+                                    fingerprint = call.buildShareTokenFingerprint()
+                                )
+                            } catch (e: Exception) {
+                                return@trackRequest call.respondShareFailure(e)
+                            }
+
+                            if (fileSimpleInfo.isDirectory) {
+                                return@trackRequest call.respondShareFailure(ParameterErrorException("不支持读取目录"))
+                            }
+                            if (request.endOffset > fileSimpleInfo.size) {
+                                return@trackRequest call.respondShareFailure(ParameterErrorException("读取范围超过文件大小"))
+                            }
+
+                            call.response.header(HttpHeaders.CacheControl, "no-cache")
+                            call.response.header(HttpHeaders.ContentLength, requestSize.toString())
+                            call.appendHttpFileTransferStatusHeaders()
+                            if (requestSize == 0L) {
+                                call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
+                                return@trackRequest
+                            }
+                            call.respondBytesWriter(
+                                contentType = ContentType.Application.OctetStream,
+                                contentLength = requestSize
+                            ) {
+                                var bytesWritten = 0L
+                                FileUtils.readFileRangeChunks(
+                                    path = fileSimpleInfo.path,
+                                    start = request.startOffset,
+                                    end = request.endOffset,
+                                    chunkSize = SHARE_STREAM_RESPONSE_CHUNK_BYTES.toLong()
+                                ).collect { chunkResult ->
+                                    val (offset, data) = chunkResult.getOrElse { error ->
+                                        throw error
+                                    }
+                                    if (offset != request.startOffset + bytesWritten) {
+                                        throw Exception("读取范围偏移不连续")
+                                    }
+                                    writeFully(data)
+                                    bytesWritten += data.size
+                                }
+                                if (bytesWritten != requestSize) {
+                                    throw Exception("读取的数据长度与请求范围不匹配")
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            LogKit.e("共享流式读取异常: ${e.message}", e)
                             call.respondShareFailure(e)
                         }
                     }
@@ -397,6 +484,20 @@ fun Route.shareRoutes(): KoinComponent {
             path: String,
             fingerprint: ShareTokenFingerprint
         ): Pair<Boolean, List<FileSimpleInfo>> {
+            val deviceToken = validateShareSession(token, path, fingerprint)
+
+            val sharedFiles =
+                fileShareState.shareToDevices[deviceToken.deviceId]
+                    ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+
+            return sharedFiles
+        }
+
+        private fun validateShareSession(
+            token: String,
+            path: String,
+            fingerprint: ShareTokenFingerprint,
+        ): ShareDeviceToken {
             val deviceToken =
                 fileShareState.deviceToken[token] ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
 
@@ -406,14 +507,11 @@ fun Route.shareRoutes(): KoinComponent {
                 fileShareState.shareToDevices.remove(deviceToken.deviceId)
                 throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
             }
-
-            val sharedFiles =
-                fileShareState.shareToDevices[deviceToken.deviceId]
-                    ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
-
+            if (!fileShareState.shareToDevices.containsKey(deviceToken.deviceId)) {
+                throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+            }
             if (path.isEmpty()) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
-
-            return sharedFiles
+            return deviceToken
         }
 
         /**
@@ -467,6 +565,71 @@ fun Route.shareRoutes(): KoinComponent {
             }
 
             fileInfo
+        }
+
+        private suspend fun resolveSharedFileInfo(
+            token: String,
+            requestPath: String,
+            fingerprint: ShareTokenFingerprint,
+        ): FileSimpleInfo {
+            val validationResult = validateShareAndGetFiles(token, requestPath, fingerprint)
+            val fileSimpleInfoList = validationResult.second
+                .filter { file -> if (validationResult.first) true else !file.isHidden }
+            val rootFileSimpleInfo = fileSimpleInfoList.find { item -> requestPath.indexOf("/${item.name}") == 0 }
+                ?: throw EmptyDataException()
+            return validatePathAndCheckHiddenFileAccess(requestPath, rootFileSimpleInfo, validationResult)
+        }
+
+        private suspend fun resolveSharedFileInfoCached(
+            token: String,
+            requestPath: String,
+            fingerprint: ShareTokenFingerprint,
+        ): FileSimpleInfo {
+            validateShareSession(token, requestPath, fingerprint)
+            val now = Clock.System.now().toEpochMilliseconds()
+            val key = ResolvedShareFileCacheKey(
+                token = token,
+                requestPath = requestPath,
+                clientIp = fingerprint.clientIp,
+                userAgent = fingerprint.userAgent,
+            )
+
+            val cached = resolvedFileCacheMutex.withLock {
+                val entry = resolvedFileCache[key]
+                if (entry != null && entry.expiresAtMillis > now) {
+                    resolvedFileCache[key] = entry.copy(expiresAtMillis = now + SHARE_RESOLVED_FILE_CACHE_TTL_MS)
+                    entry.fileInfo
+                } else {
+                    if (entry != null) {
+                        resolvedFileCache.remove(key)
+                    }
+                    null
+                }
+            }
+            if (cached != null) return cached
+
+            val resolved = resolveSharedFileInfo(token, requestPath, fingerprint)
+            resolvedFileCacheMutex.withLock {
+                pruneResolvedFileCache(now)
+                resolvedFileCache[key] = ResolvedShareFileCacheEntry(
+                    fileInfo = resolved,
+                    expiresAtMillis = now + SHARE_RESOLVED_FILE_CACHE_TTL_MS,
+                )
+            }
+            return resolved
+        }
+
+        private fun pruneResolvedFileCache(now: Long) {
+            val iterator = resolvedFileCache.entries.iterator()
+            while (iterator.hasNext()) {
+                if (iterator.next().value.expiresAtMillis <= now) {
+                    iterator.remove()
+                }
+            }
+            while (resolvedFileCache.size >= SHARE_RESOLVED_FILE_CACHE_MAX_ENTRIES) {
+                val oldestKey = resolvedFileCache.minByOrNull { item -> item.value.expiresAtMillis }?.key ?: break
+                resolvedFileCache.remove(oldestKey)
+            }
         }
 
         private suspend fun ApplicationCall.respondShareFailure(error: Exception) {

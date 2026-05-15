@@ -137,7 +137,7 @@ object HttpFileTransferStatusProvider {
         return mutex.withLock {
             val maxParallel = HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS
             val pressureStart = ((maxParallel * 3) / 4).coerceAtLeast(MIN_PARALLEL_REQUESTS)
-            val saturationStart = (maxParallel * 2).coerceAtLeast(maxParallel)
+            val saturationStart = maxParallel.coerceAtLeast(MIN_PARALLEL_REQUESTS)
             val isBusy = activeRequests >= saturationStart || recentAverageMillis >= BUSY_AVERAGE_MILLIS
             val recommendedParallel = when {
                 activeRequests >= saturationStart -> max(MIN_PARALLEL_REQUESTS, maxParallel / 2)

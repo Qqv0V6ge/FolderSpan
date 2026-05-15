@@ -108,6 +108,18 @@ expect object FileUtils {
     fun readFileChunks(path: String, chunkSize: Long): Flow<Result<Pair<Long, ByteArray>>>
 
     /**
+     * 从指定字节范围内顺序读取子块。
+     *
+     * @return Flow，每次发射一个 Result<Pair<字节偏移量, 字节数组>>。
+     */
+    fun readFileRangeChunks(
+        path: String,
+        start: Long,
+        end: Long,
+        chunkSize: Long
+    ): Flow<Result<Pair<Long, ByteArray>>>
+
+    /**
      * 将字节数据写入到指定路径的文件中。
      *
      * @param path 文件存储路径。
@@ -117,6 +129,16 @@ expect object FileUtils {
      * @return 如果写入成功，返回包含 true 的 Result；否则返回包含 false 或错误信息的 Result。
      */
     suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean>
+
+    /**
+     * 批量写入多个字节范围。平台实现应尽量在单次调用内复用同一个文件句柄。
+     */
+    suspend fun writeByteRanges(
+        path: String,
+        fileSize: Long,
+        ranges: Flow<Pair<Long, ByteArray>>,
+        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+    ): Result<Boolean>
 
     /**
      * 创建一个指定路径的文件。

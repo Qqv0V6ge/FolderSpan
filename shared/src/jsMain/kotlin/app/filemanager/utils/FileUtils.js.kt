@@ -99,6 +99,32 @@ actual object FileUtils {
         }
     }
 
+    actual fun readFileRangeChunks(
+        path: String,
+        start: Long,
+        end: Long,
+        chunkSize: Long
+    ): Flow<Result<Pair<Long, ByteArray>>> = flow {
+        if (chunkSize <= 0L || chunkSize > Int.MAX_VALUE.toLong() || start < 0L || end < start) {
+            emit(Result.failure(Exception("无效的范围")))
+            return@flow
+        }
+        val allBytes = readFile(path).getOrElse { item ->
+            emit(Result.failure(item))
+            return@flow
+        }
+        if (end > allBytes.size.toLong()) {
+            emit(Result.failure(Exception("无效的范围")))
+            return@flow
+        }
+        var offset = start
+        while (offset < end) {
+            val nextOffset = minOf(offset + chunkSize, end)
+            emit(Result.success(offset to allBytes.copyOfRange(offset.toInt(), nextOffset.toInt())))
+            offset = nextOffset
+        }
+    }
+
     actual suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> =
         run {
             val result = WebInMemoryFileStore.writeBytesMetadataOnly(path, fileSize, data.size, offset)
@@ -112,6 +138,27 @@ actual object FileUtils {
             }
             result
         }
+
+    actual suspend fun writeByteRanges(
+        path: String,
+        fileSize: Long,
+        ranges: Flow<Pair<Long, ByteArray>>,
+        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+    ): Result<Boolean> {
+        return runCatching {
+            ranges.collect { (offset, data) ->
+                val result = writeBytes(path, fileSize, data, offset)
+                if (result.isFailure || !result.getOrDefault(false)) {
+                    throw (result.exceptionOrNull() ?: Exception("写入失败"))
+                }
+                onRangeWritten(offset, data.size)
+            }
+            true
+        }.fold(
+            onSuccess = { Result.success(it) },
+            onFailure = { Result.failure(it) }
+        )
+    }
 
     actual fun createFile(path: String): Result<Boolean> {
         val result = WebInMemoryFileStore.createFile(path)

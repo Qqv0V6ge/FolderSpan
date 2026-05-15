@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import okio.BufferedSource
 import okio.buffer
 import okio.sink
 import okio.source
@@ -225,6 +226,102 @@ actual object FileUtils {
         } ?: throw IllegalStateException("无法读取分享文件")
     }
 
+    private fun skipBufferedSource(source: BufferedSource, byteCount: Long): Long {
+        var remaining = byteCount.coerceAtLeast(0L)
+        if (remaining == 0L) return 0L
+        val scratch = ByteArray(minOf(remaining, 8_192L).toInt())
+        var skipped = 0L
+        while (remaining > 0) {
+            val read = source.read(scratch, 0, minOf(remaining, scratch.size.toLong()).toInt())
+            if (read <= 0) break
+            skipped += read
+            remaining -= read
+        }
+        return skipped
+    }
+
+    private fun readContentUriRangeChunks(
+        path: String,
+        start: Long,
+        end: Long,
+        chunkSize: Long
+    ): Flow<Result<Pair<Long, ByteArray>>> = flow {
+        if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE || start < 0L || end < start) {
+            emit(Result.failure(Exception("无效的范围")))
+            return@flow
+        }
+        if (start == end) return@flow
+
+        val context = androidContext()
+        val uri = path.toUri()
+        val bufferSize = chunkSize.toInt()
+
+        suspend fun emitFromCurrentPosition(readChunk: (Int) -> ByteArray?) {
+            var offset = start
+            while (offset < end) {
+                val remaining = end - offset
+                val readSize = minOf(bufferSize.toLong(), remaining).toInt()
+                val data = readChunk(readSize) ?: break
+                if (data.isEmpty()) break
+                emit(Result.success(offset to data))
+                offset += data.size
+            }
+            if (offset != end) {
+                emit(Result.failure(Exception("读取范围长度不匹配")))
+            }
+        }
+
+        val descriptorRead = runCatching {
+            context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+                    input.channel.position(start)
+                    input.source().buffer().use { source ->
+                        emitFromCurrentPosition { readSize ->
+                            source.readChunkOrNull(readSize)
+                        }
+                    }
+                }
+                true
+            } ?: false
+        }.onFailure { error ->
+            LogKit.w("内容Uri 范围分块文件描述符读取失败，回退流读取: $path, ${error.message}")
+        }.getOrDefault(false)
+        if (descriptorRead) return@flow
+
+        val assetDescriptorRead = runCatching {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                afd.createInputStream().use { input ->
+                    input.channel.position(start)
+                    input.source().buffer().use { source ->
+                        emitFromCurrentPosition { readSize ->
+                            source.readChunkOrNull(readSize)
+                        }
+                    }
+                }
+                true
+            } ?: false
+        }.onFailure { error ->
+            LogKit.w("内容Uri 范围分块资源描述符读取失败，回退流读取: $path, ${error.message}")
+        }.getOrDefault(false)
+        if (assetDescriptorRead) return@flow
+
+        val input = context.contentResolver.openInputStream(uri)
+        if (input == null) {
+            emit(Result.failure(IllegalStateException("无法读取分享文件")))
+            return@flow
+        }
+        input.source().buffer().use { source ->
+            val skipped = skipBufferedSource(source, start)
+            if (skipped != start) {
+                emit(Result.failure(Exception("读取范围长度不匹配")))
+                return@flow
+            }
+            emitFromCurrentPosition { readSize ->
+                source.readChunkOrNull(readSize)
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
     actual fun readFileChunks(
         path: String,
         chunkSize: Long
@@ -260,6 +357,18 @@ actual object FileUtils {
         return readFileChunksWithFallback(path, chunkSize).flowOn(Dispatchers.IO)
     }
 
+    actual fun readFileRangeChunks(
+        path: String,
+        start: Long,
+        end: Long,
+        chunkSize: Long
+    ): Flow<Result<Pair<Long, ByteArray>>> {
+        if (path.startsWith("content://")) {
+            return readContentUriRangeChunks(path, start, end, chunkSize)
+        }
+        return readFileRangeChunksWithFallback(path, start, end, chunkSize).flowOn(Dispatchers.IO)
+    }
+
     actual suspend fun writeBytes(
         path: String,
         fileSize: Long,
@@ -273,6 +382,25 @@ actual object FileUtils {
                 primary = { localWriteBytes(path, fileSize, data, offset) },
                 fallback = { client -> remoteWriteBytes(client, path, fileSize, data, offset) }
             )
+        }
+    }
+
+    actual suspend fun writeByteRanges(
+        path: String,
+        fileSize: Long,
+        ranges: Flow<Pair<Long, ByteArray>>,
+        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (path.startsWith("content://")) {
+            contentUriReadOnlyFailure()
+        } else {
+            val primary = localWriteByteRanges(path, fileSize, ranges, onRangeWritten)
+            if (primary.isSuccess || !primary.exceptionOrNull().isPermissionError()) {
+                return@withContext primary
+            }
+            val client = ShizukuManager.withClient { item -> Result.success(item) }
+                .getOrElse { return@withContext primary }
+            remoteWriteByteRanges(client, path, fileSize, ranges, onRangeWritten)
         }
     }
 

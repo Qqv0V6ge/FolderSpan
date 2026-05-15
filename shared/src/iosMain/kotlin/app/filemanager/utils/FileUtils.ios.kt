@@ -225,6 +225,55 @@ actual object FileUtils {
         }
     }.flowOn(Dispatchers.Default)
 
+    actual fun readFileRangeChunks(
+        path: String,
+        start: Long,
+        end: Long,
+        chunkSize: Long
+    ): Flow<Result<Pair<Long, ByteArray>>> = flow {
+        val normalizedPath = path.trim()
+        IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            if (!fileManager.fileExistsAtPath(normalizedPath)) {
+                emit(Result.failure(Exception("File not found")))
+                return@withSecurityScopeIfNeeded
+            }
+            if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE || start < 0L || end < start) {
+                emit(Result.failure(Exception("Invalid range")))
+                return@withSecurityScopeIfNeeded
+            }
+            val fileSize = existingFileSize(normalizedPath)
+            if (fileSize == null) {
+                emit(Result.failure(Exception("File not found")))
+                return@withSecurityScopeIfNeeded
+            }
+            if (end > fileSize) {
+                emit(Result.failure(Exception("Invalid range")))
+                return@withSecurityScopeIfNeeded
+            }
+            if (start == end) return@withSecurityScopeIfNeeded
+
+            runCatching {
+                fileSystem.openReadOnly(normalizedPath.toOkioPath()).use { handle ->
+                    handle.source(start).buffer().use { source ->
+                        var offset = start
+                        while (offset < end) {
+                            val expectedSize = minOf(chunkSize, end - offset).toInt()
+                            val chunk = source.readChunkOrNull(expectedSize)
+                            if (chunk == null || chunk.size != expectedSize) {
+                                emit(Result.failure(Exception("Range read length mismatch")))
+                                return@withSecurityScopeIfNeeded
+                            }
+                            emit(Result.success(offset to chunk))
+                            offset += chunk.size
+                        }
+                    }
+                }
+            }.onFailure { error ->
+                emit(Result.failure(mapFileError(error)))
+            }
+        }
+    }.flowOn(Dispatchers.Default)
+
     actual suspend fun writeBytes(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> =
         withContext(Dispatchers.Default) {
             val normalizedPath = path.trim()
@@ -251,6 +300,42 @@ actual object FileUtils {
                 }
             }
         }
+
+    actual suspend fun writeByteRanges(
+        path: String,
+        fileSize: Long,
+        ranges: Flow<Pair<Long, ByteArray>>,
+        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+    ): Result<Boolean> = withContext(Dispatchers.Default) {
+        val normalizedPath = path.trim()
+        IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            runCatching {
+                if (!fileManager.fileExistsAtPath(normalizedPath)) {
+                    fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
+                }
+                if (fileSize == 0L) {
+                    return@withSecurityScopeIfNeeded Result.success(true)
+                }
+                fileSystem.openReadWrite(normalizedPath.toOkioPath()).use { handle ->
+                    if (handle.size() != fileSize) {
+                        handle.resize(fileSize)
+                    }
+                    ranges.collect { (offset, data) ->
+                        if (offset < 0L || offset + data.size > fileSize) {
+                            throw IllegalArgumentException("写入范围无效")
+                        }
+                        handle.sink(offset).buffer().use { sink ->
+                            sink.write(data)
+                        }
+                        onRangeWritten(offset, data.size)
+                    }
+                }
+                Result.success(true)
+            }.getOrElse { error ->
+                Result.failure(mapFileError(error))
+            }
+        }
+    }
 
     actual fun createFile(path: String): Result<Boolean> {
         val normalizedPath = path.trim()

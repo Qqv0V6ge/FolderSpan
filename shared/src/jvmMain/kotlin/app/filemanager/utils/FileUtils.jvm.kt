@@ -15,6 +15,9 @@ import okio.Path.Companion.toPath
 import okio.buffer
 import java.awt.Desktop
 import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.Paths
 import java.nio.file.attribute.PosixFileAttributes
@@ -176,12 +179,8 @@ actual object FileUtils {
                 }
 
                 Result.success(
-                    // 范围读取必须是随机访问；否则每个分片都从文件头跳过会让后半段越来越慢。
-                    fileSystem.openReadOnly(path.toOkioPath()).use { handle ->
-                        handle.source(start).buffer().use { source ->
-                            source.readByteArray(end - start)
-                        }
-                    }
+                    // 范围读取必须是定点随机访问；共享传输会并发请求不同 offset。
+                    file.readRangeBytesDirect(start, end)
                 )
             } catch (e: SecurityException) {
                 Result.failure(AuthorityException("没有权限"))
@@ -239,6 +238,44 @@ actual object FileUtils {
         }
     }.flowOn(Dispatchers.IO)
 
+    actual fun readFileRangeChunks(
+        path: String,
+        start: Long,
+        end: Long,
+        chunkSize: Long
+    ): Flow<Result<Pair<Long, ByteArray>>> = flow {
+        val file = File(path)
+        if (!file.exists()) {
+            emit(Result.failure(Exception("文件不存在")))
+            return@flow
+        }
+        if (!file.canRead()) {
+            emit(Result.failure(AuthorityException("没有权限读取该文件")))
+            return@flow
+        }
+        if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE || start < 0L || end < start || end > file.length()) {
+            emit(Result.failure(Exception("无效的范围")))
+            return@flow
+        }
+        if (start == end) return@flow
+
+        RandomAccessFile(file, "r").use { input ->
+            val channel = input.channel
+            var offset = start
+            while (offset < end) {
+                val expectedSize = minOf(chunkSize, end - offset).toInt()
+                val data = ByteArray(expectedSize)
+                val bytes = channel.readFully(offset, data, expectedSize)
+                if (bytes.size != expectedSize) {
+                    emit(Result.failure(Exception("读取范围长度不匹配")))
+                    return@flow
+                }
+                emit(Result.success(offset to bytes))
+                offset += bytes.size
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
     actual suspend fun writeBytes(
         path: String,
         fileSize: Long,
@@ -255,17 +292,58 @@ actual object FileUtils {
             if (fileSize == 0L) {
                 Result.success(true)
             } else {
-                fileSystem.openReadWrite(path.toOkioPath()).use { handle ->
-                    if (handle.size() > fileSize) {
-                        handle.resize(fileSize)
+                RandomAccessFile(file, "rw").use { output ->
+                    if (output.length() > fileSize) {
+                        output.setLength(fileSize)
                     }
-                    handle.sink(offset).buffer().use { sink ->
-                        sink.write(data)
-                    }
+                    output.channel.writeFully(data, offset)
                 }
 
                 Result.success(true)
             }
+        } catch (e: SecurityException) {
+            Result.failure(AuthorityException("没有权限写入文件"))
+        } catch (e: Exception) {
+            Result.failure(Exception(e.messageWithType(), e))
+        }
+    }
+
+    actual suspend fun writeByteRanges(
+        path: String,
+        fileSize: Long,
+        ranges: Flow<Pair<Long, ByteArray>>,
+        onRangeWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val file = File(path)
+            file.parentFile?.let { parent ->
+                if (!parent.exists() && !parent.mkdirs()) {
+                    return@withContext Result.failure(Exception("无法创建父目录"))
+                }
+            }
+            if (!file.exists()) {
+                fileSystem.sink(path.toOkioPath()).buffer().use { }
+            }
+            if (fileSize == 0L) {
+                RandomAccessFile(file, "rw").use { output ->
+                    output.setLength(0L)
+                }
+                return@withContext Result.success(true)
+            }
+            RandomAccessFile(file, "rw").use { output ->
+                if (output.length() != fileSize) {
+                    output.setLength(fileSize)
+                }
+                val channel = output.channel
+                ranges.collect { (offset, data) ->
+                    if (offset < 0L || offset + data.size > fileSize) {
+                        throw IllegalArgumentException("写入范围无效")
+                    }
+                    channel.writeFully(data, offset)
+                    onRangeWritten(offset, data.size)
+                }
+            }
+            Result.success(true)
         } catch (e: SecurityException) {
             Result.failure(AuthorityException("没有权限写入文件"))
         } catch (e: Exception) {
@@ -349,6 +427,52 @@ actual object FileUtils {
             totalRead += bytesRead
         }
         return if (totalRead == expectedSize) buffer else buffer.copyOf(totalRead)
+    }
+
+    private fun File.readRangeBytesDirect(start: Long, end: Long): ByteArray {
+        val rangeSize = (end - start).coerceAtLeast(0L)
+        if (rangeSize == 0L) return byteArrayOf()
+        if (rangeSize > Int.MAX_VALUE) {
+            throw IllegalArgumentException("读取范围过大")
+        }
+
+        val expectedSize = rangeSize.toInt()
+        val data = ByteArray(expectedSize)
+        RandomAccessFile(this, "r").use { input ->
+            return input.channel.readFully(start, data, expectedSize)
+        }
+    }
+
+    private fun FileChannel.readFully(start: Long, data: ByteArray, expectedSize: Int): ByteArray {
+        val buffer = ByteBuffer.wrap(data)
+        var position = start
+        while (buffer.hasRemaining()) {
+            val read = read(buffer, position)
+            if (read < 0) break
+            if (read == 0) {
+                Thread.yield()
+                continue
+            }
+            position += read
+        }
+        val totalRead = buffer.position()
+        return if (totalRead == expectedSize) data else data.copyOf(totalRead)
+    }
+
+    private fun FileChannel.writeFully(data: ByteArray, offset: Long) {
+        val buffer = ByteBuffer.wrap(data)
+        var position = offset
+        while (buffer.hasRemaining()) {
+            val written = write(buffer, position)
+            if (written < 0) {
+                throw IllegalStateException("写入文件失败")
+            }
+            if (written == 0) {
+                Thread.yield()
+                continue
+            }
+            position += written
+        }
     }
 
     private fun BufferedSource.readAllLines(): List<String> {
