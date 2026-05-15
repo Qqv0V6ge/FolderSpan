@@ -160,6 +160,13 @@ interface TaskRuntimePersistenceStore {
         category: TaskRuntimeQueueCategory,
     ): List<String>
 
+    fun loadPendingQueueEntries(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        limit: Int = Int.MAX_VALUE,
+    ): List<TaskRuntimeQueuedEntry>
+
     fun countPendingEntries(
         taskKey: Long,
         stage: TaskRuntimeStage? = null,
@@ -370,6 +377,33 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         category: TaskRuntimeQueueCategory,
     ): List<String> = withOperationLock {
         listPendingQueueFilesLocked(taskKey, stage, category)
+    }
+
+    override fun loadPendingQueueEntries(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        limit: Int,
+    ): List<TaskRuntimeQueuedEntry> = withOperationLock {
+        if (limit <= 0) return@withOperationLock emptyList()
+        val entries = mutableListOf<TaskRuntimeQueuedEntry>()
+        listPendingQueueFilesLocked(taskKey, stage, category).forEach { fileName ->
+            val queueFileKey = RuntimeQueueFileKey(taskKey, stage, category, fileName)
+            val path = buildQueueFilePath(taskKey, stage, category, fileName)
+            readQueueLines(queueFileKey, path, taskKey)
+                .asSequence()
+                .filter { line -> line.isNotBlank() }
+                .forEach { line ->
+                    entries += TaskRuntimeQueuedEntry(
+                        fileName = fileName,
+                        entry = parseQueueEntry(line, taskKey, stage, fileName),
+                    )
+                    if (entries.size >= limit) {
+                        return@withOperationLock entries
+                    }
+                }
+        }
+        entries
     }
 
     private fun listPendingQueueFilesLocked(

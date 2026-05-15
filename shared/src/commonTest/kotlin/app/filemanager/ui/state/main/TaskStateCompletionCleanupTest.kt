@@ -69,6 +69,7 @@ class TaskStateCompletionCleanupTest {
                     storedTask.status == StatusEnum.SUCCESS &&
                     storedTask.result.isEmpty() &&
                     storedTask.retryEntries.isEmpty() &&
+                    storedTask.activeResults.isEmpty() &&
                     storedTask.values["progressCur"] == null &&
                     storedTask.values["progressMax"] == null &&
                     storedTask.transientResultMessage() == null
@@ -97,6 +98,7 @@ class TaskStateCompletionCleanupTest {
             assertNull(storedTask.transientResultMessage())
             assertTrue(storedTask.result.isEmpty())
             assertTrue(storedTask.retryEntries.isEmpty())
+            assertTrue(storedTask.activeResults.isEmpty())
         }
     }
 

@@ -154,6 +154,21 @@ private fun FileOperation(task: Task) {
     val transientPath = currentTask.transientResultPath().orEmpty()
     val failureCount = remember(currentTask, taskState.revision) { taskState.getFailureCount(currentTask) }
     val failureSummary = remember(currentTask, taskState.revision) { taskState.getFailureSummary(currentTask) }
+    val queueResults by produceState(
+        initialValue = emptyList<Pair<String, String>>(),
+        key1 = currentTask.key,
+        key2 = currentTask.status,
+        key3 = taskState.revision,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            when (currentTask.status) {
+                StatusEnum.LOADING,
+                StatusEnum.PAUSE -> taskState.loadTaskDisplayResults(currentTask).take(5)
+
+                else -> emptyList()
+            }
+        }
+    }
     val summaryResults = remember(currentTask.result) {
         currentTask.result.entries.take(5).map { entry ->
             normalizeTaskResultDisplay(entry.key, entry.value)
@@ -197,7 +212,24 @@ private fun FileOperation(task: Task) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        if (!transientMessage.isNullOrBlank()) {
+        if (queueResults.isNotEmpty()) {
+            SelectionContainer {
+                Box(
+                    Modifier
+                        .heightIn(max = 200.dp)
+                        .verticalScroll(scrollState)
+                ) {
+                    Text(
+                        buildString {
+                            queueResults.forEachIndexed { index, item ->
+                                if (index > 0) append('\n')
+                                append(formatTaskResultDisplay(item.first, item.second))
+                            }
+                        }
+                    )
+                }
+            }
+        } else if (!transientMessage.isNullOrBlank()) {
             SelectionContainer {
                 Box(
                     Modifier

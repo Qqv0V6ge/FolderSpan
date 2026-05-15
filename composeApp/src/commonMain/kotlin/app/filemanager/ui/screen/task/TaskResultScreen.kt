@@ -11,7 +11,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.CodeOff
-import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -47,7 +47,7 @@ class TaskResultScreen(
             key2 = revision,
         ) {
             value = withContext(Dispatchers.Default) {
-                taskState.loadFailureDisplayResults(displayTask)
+                taskState.loadTaskDisplayResults(displayTask)
             }
         }
         // 搜索输入草稿
@@ -57,11 +57,10 @@ class TaskResultScreen(
         var appliedSearchText by remember { mutableStateOf("") }
         var appliedUseRegex by remember { mutableStateOf(false) }
 
-        // 预设错误类型示例，可根据项目实际情况进行调整
-        val errorTypes = displayResults.map { it.second }.toSet()
+        val messageTypes = displayResults.map { it.second }.toSet()
 
         // 多选 Chips 用到的状态
-        var selectedErrorTypes by remember { mutableStateOf(setOf<String>()) }
+        var selectedMessageTypes by remember { mutableStateOf(setOf<String>()) }
 
         val inputSearchRegex = remember(searchInputText, useRegexInput) {
             if (!useRegexInput || searchInputText.isEmpty()) {
@@ -84,16 +83,14 @@ class TaskResultScreen(
         }
 
         // 按照输入和多选过滤
-        val filteredResults = displayResults.filter { (dir, errorType) ->
+        val filteredResults = displayResults.filter { (path, message) ->
             val matchesSearch = when {
                 appliedSearchText.isEmpty() -> true
-                appliedUseRegex -> appliedSearchRegex?.containsMatchIn(dir) ?: false
-                else -> dir.contains(appliedSearchText, ignoreCase = true)
+                appliedUseRegex -> appliedSearchRegex?.containsMatchIn(path) ?: false
+                else -> path.contains(appliedSearchText, ignoreCase = true)
             }
-            // 判断目录名是否匹配搜索框中的文本
             matchesSearch &&
-                    // 如果没有选中任何错误类型，则不过滤。如果有选中，则只显示被选中的类型
-                    (selectedErrorTypes.isEmpty() || errorType in selectedErrorTypes)
+                (selectedMessageTypes.isEmpty() || message in selectedMessageTypes)
         }
 
         // 用于滚动的状态
@@ -128,7 +125,7 @@ class TaskResultScreen(
                     isError = searchInputText.isNotEmpty() && searchErrorText.isNotEmpty(),
                     singleLine = true,
                     onValueChange = { newText -> searchInputText = newText },
-                    label = { Text("搜索目录") },
+                    label = { Text("搜索路径") },
                     leadingIcon = {
                         IconButton(onClick = { useRegexInput = !useRegexInput }) {
                             Icon(
@@ -161,22 +158,22 @@ class TaskResultScreen(
                         Text("搜索")
                     }
                 }
-                // 多选 Chips：用于选择错误类型
+                // 多选 Chips：用于选择信息类型
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    errorTypes.forEach { type ->
+                    messageTypes.forEach { type ->
                         FilterChip(
-                            leadingIcon = { Icon(Icons.Default.Error, null) },
-                            selected = type in selectedErrorTypes,
+                            leadingIcon = { Icon(Icons.Default.Info, null) },
+                            selected = type in selectedMessageTypes,
                             onClick = {
-                                selectedErrorTypes = if (type in selectedErrorTypes) {
-                                    selectedErrorTypes - type
+                                selectedMessageTypes = if (type in selectedMessageTypes) {
+                                    selectedMessageTypes - type
                                 } else {
-                                    selectedErrorTypes + type
+                                    selectedMessageTypes + type
                                 }
                             },
                             shape = RoundedCornerShape(25.dp),
@@ -198,18 +195,18 @@ class TaskResultScreen(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "目录",
+                        text = "路径",
                         modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "错误信息",
+                        text = "信息",
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
 
                 // 遍历过滤后的 Map 条目
-                filteredResults.forEach { (dir, error) ->
+                filteredResults.forEach { (path, message) ->
                     SelectionContainer(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -217,12 +214,12 @@ class TaskResultScreen(
                     ) {
                         Row {
                             HighlightedText(
-                                text = dir,
+                                text = path,
                                 keyword = appliedSearchText,
                                 useRegex = appliedUseRegex,
                                 modifier = Modifier.weight(1f),
                             )
-                            Text(text = error)
+                            Text(text = message)
                         }
                     }
                 }

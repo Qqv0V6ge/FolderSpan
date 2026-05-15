@@ -102,6 +102,7 @@ data class Task(
     @ProtoNumber(6) val protocol: FileProtocol = FileProtocol.Local,
     @ProtoNumber(7) val protocolId: String = "",
     @ProtoNumber(8) val retryEntries: List<TaskRetryEntry> = emptyList(),
+    @ProtoNumber(9) val activeResults: Map<String, String> = emptyMap(),
 ) {
     private fun activeRuntimePhaseText(): String? {
         return when (values[TASK_RUNTIME_PHASE_VALUE_KEY]) {
@@ -272,11 +273,12 @@ data class Task(
             }
         }
         return when {
-            result.isEmpty() && retryEntries.isEmpty() && values == retainedValues -> this
+            result.isEmpty() && retryEntries.isEmpty() && activeResults.isEmpty() && values == retainedValues -> this
             else -> copy(
                 values = retainedValues,
                 result = emptyMap(),
                 retryEntries = emptyList(),
+                activeResults = emptyMap(),
             )
         }
     }
@@ -291,7 +293,7 @@ data class Task(
                 TRANSIENT_RESULT_PATH_VALUE_KEY to path,
                 TRANSIENT_RESULT_MESSAGE_VALUE_KEY to message,
             )
-        )
+        ).withActiveResult(path, message)
     }
 
     fun withoutTransientResult(path: String? = null): Task {
@@ -418,6 +420,31 @@ data class Task(
         return copy(result = newResult)
     }
 
+    fun withActiveResult(key: String, value: String): Task {
+        val normalizedValue = value.trim()
+        if (normalizedValue.isEmpty()) {
+            return withoutActiveResult(key)
+        }
+        val current = activeResults[key]
+        if (current == value) return this
+        val newResult = LinkedHashMap(activeResults)
+        if (!newResult.containsKey(key) && newResult.size >= MAX_TASK_RESULT_ENTRIES) {
+            val iterator = newResult.entries.iterator()
+            if (iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+        newResult[key] = value
+        return copy(activeResults = newResult)
+    }
+
+    fun withoutActiveResult(key: String): Task {
+        if (!activeResults.containsKey(key)) return this
+        val newResult = activeResults.toMutableMap().apply { remove(key) }
+        return copy(activeResults = newResult)
+    }
+
     fun withoutResult(key: String): Task {
         if (!result.containsKey(key)) return this
         val newResult = result.toMutableMap().apply { remove(key) }
@@ -425,6 +452,17 @@ data class Task(
     }
 
     fun clearResult(): Task = if (result.isEmpty()) this else copy(result = emptyMap())
+
+    fun clearActiveResults(): Task = if (activeResults.isEmpty()) this else copy(activeResults = emptyMap())
+
+    fun clearTransientResult(): Task {
+        return withoutValues(
+            listOf(
+                TRANSIENT_RESULT_PATH_VALUE_KEY,
+                TRANSIENT_RESULT_MESSAGE_VALUE_KEY,
+            )
+        )
+    }
 
     fun withRetryEntries(entries: List<TaskRetryEntry>): Task {
         if (retryEntries == entries) return this
@@ -535,7 +573,16 @@ class TaskState(
     fun updateStatus(task: Task, status: StatusEnum): Boolean {
         val index = findIndexByKey(task.key)
         return if (index >= 0) {
-            replaceTask(index, tasks[index].withStatus(status))
+            val updated = tasks[index].withStatus(status).let { updatedTask ->
+                when (status) {
+                    StatusEnum.SUCCESS,
+                    StatusEnum.FAILURE -> updatedTask.clearTransientResult().clearActiveResults()
+
+                    StatusEnum.LOADING,
+                    StatusEnum.PAUSE -> updatedTask
+                }
+            }
+            replaceTask(index, updated)
         } else {
             false
         }
@@ -825,6 +872,8 @@ class TaskState(
             ?: task.values[TASK_PATH_VALUE_KEY].orEmpty()
         val normalized = task
             .withStatus(StatusEnum.FAILURE)
+            .clearTransientResult()
+            .clearActiveResults()
             .let { current ->
                 var updated = current
                 if (interruptedPath.isNotBlank()) {
@@ -966,7 +1015,10 @@ class TaskState(
             val updated = if (value.isTransientTaskResultMessage()) {
                 target.withTransientResult(key, value)
             } else {
-                target.withoutTransientResult(key).withResult(key, value)
+                target
+                    .withoutTransientResult(key)
+                    .withoutActiveResult(key)
+                    .withResult(key, value)
             }
             replaceTask(index, updated)
         } else {
@@ -995,7 +1047,7 @@ class TaskState(
                 clearedTransient.withoutResult(key)
             } else {
                 clearedTransient
-            }
+            }.withoutActiveResult(key)
             if (updated == target) {
                 false
             } else {
@@ -1129,6 +1181,64 @@ class TaskState(
         return (failedResults + summaryFallback) + currentTask.result.entries
             .filterNot { entry -> entry.key in failedPaths }
             .map { entry -> normalizeTaskResultDisplay(entry.key, entry.value) }
+    }
+
+    fun loadTaskQueueDisplayResults(
+        task: Task,
+        limit: Int = MAX_TASK_RESULT_ENTRIES,
+    ): List<Pair<String, String>> {
+        val currentTask = getTask(task.key) ?: task
+        if (limit <= 0) return emptyList()
+        val runState = runtimeStore.loadRunState(currentTask.key)
+        val results = mutableListOf<Pair<String, String>>()
+        orderedRuntimeStages.forEach { stage ->
+            stage.orderedQueueCategories().forEach { category ->
+                val remainingLimit = limit - results.size
+                if (remainingLimit <= 0) return results
+                val queuedEntries = runtimeStore.loadPendingQueueEntries(
+                    taskKey = currentTask.key,
+                    stage = stage,
+                    category = category,
+                    limit = remainingLimit,
+                )
+                queuedEntries.forEach { queued ->
+                    val entry = queued.entry
+                    results += normalizeTaskResultDisplay(
+                        entry.queueDisplayPath(),
+                        entry.queueDisplayMessage(
+                            taskStatus = currentTask.status,
+                            stage = stage,
+                            category = category,
+                            fileName = queued.fileName,
+                            runState = runState,
+                        ),
+                    )
+                }
+            }
+        }
+        return results
+    }
+
+    fun loadActiveDisplayResults(task: Task): List<Pair<String, String>> {
+        val currentTask = getTask(task.key) ?: task
+        return currentTask.activeResults.entries
+            .filter { (_, value) -> value.isNotBlank() }
+            .map { entry -> normalizeTaskResultDisplay(entry.key, entry.value) }
+    }
+
+    fun loadTaskDisplayResults(task: Task): List<Pair<String, String>> {
+        val currentTask = getTask(task.key) ?: task
+        return when (currentTask.status) {
+            StatusEnum.LOADING,
+            StatusEnum.PAUSE -> {
+                val activeResults = loadActiveDisplayResults(currentTask)
+                val activePaths = activeResults.map { item -> item.first }.toSet()
+                activeResults + loadTaskQueueDisplayResults(currentTask)
+                    .filterNot { item -> item.first in activePaths }
+            }
+
+            else -> loadFailureDisplayResults(currentTask)
+        }
     }
 
     fun replaceFailureEntries(task: Task, entries: List<TaskRetryEntry>): Boolean {
@@ -1382,6 +1492,49 @@ class TaskState(
             }
         }
         return removed
+    }
+}
+
+private fun TaskRuntimeQueueEntry.queueDisplayPath(): String {
+    return when (kind) {
+        TaskRuntimeEntryKind.DIRECTORY_CREATE,
+        TaskRuntimeEntryKind.FILE_COPY -> dest.path.ifBlank { src.path }
+
+        TaskRuntimeEntryKind.SOURCE_DELETE,
+        TaskRuntimeEntryKind.TARGET_DELETE -> src.path.ifBlank { dest.path }
+    }
+}
+
+private fun TaskRuntimeQueueEntry.queueDisplayMessage(
+    taskStatus: StatusEnum,
+    stage: TaskRuntimeStage,
+    category: TaskRuntimeQueueCategory,
+    fileName: String,
+    runState: TaskRuntimeRunState?,
+): String {
+    val path = queueDisplayPath()
+    val isCurrent = runState?.currentStage == stage &&
+        runState.currentQueueCategory == category &&
+        runState.currentQueueFile == fileName &&
+        runState.currentEntryPath == path
+    val stateText = when {
+        isCurrent && taskStatus == StatusEnum.PAUSE -> "暂停中"
+        isCurrent -> "执行中"
+        else -> "队列中"
+    }
+    return "$stateText · ${queueActionText(category)}"
+}
+
+private fun TaskRuntimeQueueEntry.queueActionText(category: TaskRuntimeQueueCategory): String {
+    val targetType = when (category) {
+        TaskRuntimeQueueCategory.DIRECTORIES -> "目录"
+        TaskRuntimeQueueCategory.FILES -> "文件"
+    }
+    return when (kind) {
+        TaskRuntimeEntryKind.DIRECTORY_CREATE -> "创建目录"
+        TaskRuntimeEntryKind.FILE_COPY -> "复制$targetType"
+        TaskRuntimeEntryKind.SOURCE_DELETE -> "删除源$targetType"
+        TaskRuntimeEntryKind.TARGET_DELETE -> "删除$targetType"
     }
 }
 

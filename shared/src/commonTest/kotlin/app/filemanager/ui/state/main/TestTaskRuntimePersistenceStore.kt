@@ -105,6 +105,29 @@ class TestTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             .sorted()
     }
 
+    override fun loadPendingQueueEntries(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        limit: Int,
+    ): List<TaskRuntimeQueuedEntry> {
+        if (limit <= 0) return emptyList()
+        val result = mutableListOf<TaskRuntimeQueuedEntry>()
+        categoryQueues(taskKey, stage, category)
+            .filterValues { entries -> entries.isNotEmpty() }
+            .entries
+            .sortedBy { entry -> entry.key }
+            .forEach { (fileName, entries) ->
+                entries.forEach { entry ->
+                    result += TaskRuntimeQueuedEntry(fileName, entry)
+                    if (result.size >= limit) {
+                        return result
+                    }
+                }
+            }
+        return result
+    }
+
     override fun countPendingEntries(
         taskKey: Long,
         stage: TaskRuntimeStage?,

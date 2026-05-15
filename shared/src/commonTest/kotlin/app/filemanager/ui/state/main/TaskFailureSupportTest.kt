@@ -18,6 +18,11 @@ class TaskFailureSupportTest {
         taskState.putResult(task, "/target/file.txt", "传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
 
         assertTrue(taskState.getTask(task.key)?.result?.isEmpty() == true)
+        assertEquals("传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒", taskState.getTask(task.key)?.transientResultMessage())
+        assertEquals(
+            mapOf("/target/file.txt" to "传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒"),
+            taskState.getTask(task.key)?.activeResults,
+        )
         assertNull(taskState.getMeaningfulResult(task, "/target/file.txt"))
         assertEquals(
             "文件复制失败",
@@ -49,6 +54,115 @@ class TaskFailureSupportTest {
                 fallback = "文件复制失败",
             )
         )
+    }
+
+    @Test
+    fun taskDisplayResultsShowPendingRuntimeQueueWhileRunning() {
+        val runtimeStore = TestTaskRuntimePersistenceStore()
+        val taskState = TaskState(TestTaskFailureResultStore(), runtimeStore)
+        val task = Task(
+            taskType = TaskType.Copy,
+            key = 701L,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+        runtimeStore.appendQueueEntries(
+            taskKey = task.key,
+            stage = TaskRuntimeStage.COPY,
+            category = TaskRuntimeQueueCategory.FILES,
+            listOf(
+                TaskRuntimeQueueEntry(
+                    entryId = "copy-a",
+                    stage = TaskRuntimeStage.COPY,
+                    kind = TaskRuntimeEntryKind.FILE_COPY,
+                    src = TaskRuntimeEndpointRef(path = "/source/a.txt"),
+                    dest = TaskRuntimeEndpointRef(path = "/target/a.txt"),
+                    order = 0,
+                ),
+                TaskRuntimeQueueEntry(
+                    entryId = "copy-b",
+                    stage = TaskRuntimeStage.COPY,
+                    kind = TaskRuntimeEntryKind.FILE_COPY,
+                    src = TaskRuntimeEndpointRef(path = "/source/b.txt"),
+                    dest = TaskRuntimeEndpointRef(path = "/target/b.txt"),
+                    order = 1,
+                ),
+            ),
+        )
+        runtimeStore.saveRunState(
+            TaskRuntimeRunState(
+                taskKey = task.key,
+                runId = "run-701",
+                currentStage = TaskRuntimeStage.COPY,
+                currentQueueCategory = TaskRuntimeQueueCategory.FILES,
+                currentQueueFile = "000001.queue",
+                currentEntryPath = "/target/a.txt",
+            )
+        )
+
+        assertEquals(
+            listOf(
+                "/target/a.txt" to "执行中 · 复制文件",
+                "/target/b.txt" to "队列中 · 复制文件",
+            ),
+            taskState.loadTaskDisplayResults(task),
+        )
+    }
+
+    @Test
+    fun runningTaskDisplayResultsShowAllActiveTransientMessages() {
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+        taskState.putTransientResult(task, "/target/a.txt", "下载进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
+        taskState.putTransientResult(task, "/target/b.txt", "下载进度 25% (1/4), 速度 1 MB/s, 剩余 3 秒")
+        taskState.putTransientResult(task, "/target/a.txt", "下载进度 75% (3/4), 速度 1 MB/s, 剩余 1 秒")
+
+        assertEquals(
+            listOf(
+                "/target/a.txt" to "下载进度 75% (3/4), 速度 1 MB/s, 剩余 1 秒",
+                "/target/b.txt" to "下载进度 25% (1/4), 速度 1 MB/s, 剩余 3 秒",
+            ),
+            taskState.loadTaskDisplayResults(task),
+        )
+    }
+
+    @Test
+    fun removeResultClearsTransientEntry() {
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        taskState.putTransientResult(task, "/target/file.txt", "开始传输")
+        taskState.removeResult(task, "/target/file.txt")
+
+        val latestTask = assertNotNull(taskState.getTask(task.key))
+        assertNull(latestTask.transientResultMessage())
+        assertTrue(latestTask.activeResults.isEmpty())
+    }
+
+    @Test
+    fun failureStatusClearsTransientEntry() {
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        taskState.putTransientResult(task, "/target/file.txt", "传输进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
+        taskState.updateStatus(task, StatusEnum.FAILURE)
+
+        val latestTask = assertNotNull(taskState.getTask(task.key))
+        assertNull(latestTask.transientResultMessage())
+        assertTrue(latestTask.activeResults.isEmpty())
+        assertEquals(StatusEnum.FAILURE, latestTask.status)
     }
 
     @Test
