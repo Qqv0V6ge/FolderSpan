@@ -337,6 +337,7 @@ class PathRouteClient(
                     updatedDate = srcFileSimpleInfo.updatedDate,
                 ),
                 sharedTransferSemaphore = deviceTransferSemaphore,
+                allowDuplexDeviceTransfer = true,
             ) { current, total ->
                 taskState.putValue(task, "progressMax", total.toString())
                 taskState.putValue(task, "progressCur", current.toString())
@@ -787,38 +788,35 @@ class PathRouteClient(
         ensureActive: suspend () -> Unit,
         block: suspend (index: Int) -> Boolean
     ): Boolean = coroutineScope {
-        val jobs = mutableListOf<Job>()
+        if (chunkCount <= 0) return@coroutineScope true
         val resultMutex = Mutex()
         var allOk = true
-        var index = 0
-
-        while (index < chunkCount) {
-            ensureActive()
-            // 等待当前批次完成，保持最多 parallelism 个任务
-            while (jobs.size >= parallelism) {
-                jobs.removeAll { item -> item.isCompleted }
-                if (jobs.size >= parallelism) {
+        val workerCount = minOf(parallelism.coerceAtLeast(1), chunkCount)
+        val chunkIndexes = Channel<Int>(capacity = workerCount)
+        val workers = List(workerCount) {
+            launch(Dispatchers.Default) {
+                for (currentIndex in chunkIndexes) {
                     ensureActive()
-                    delay(10.milliseconds)
-                }
-            }
-
-            val currentIndex = index
-            val job = launch(Dispatchers.Default) {
-                ensureActive()
-                val ok = block(currentIndex)
-                if (!ok) {
-                    resultMutex.withLock {
-                        allOk = false
+                    val ok = block(currentIndex)
+                    if (!ok) {
+                        resultMutex.withLock {
+                            allOk = false
+                        }
                     }
                 }
             }
-            jobs.add(job)
-            index++
         }
 
-        // 等待所有剩余任务完成
-        jobs.joinAll()
+        try {
+            repeat(chunkCount) { index ->
+                ensureActive()
+                chunkIndexes.send(index)
+            }
+        } finally {
+            chunkIndexes.close()
+        }
+
+        workers.joinAll()
         ensureActive()
         resultMutex.withLock { allOk }
     }
@@ -929,6 +927,7 @@ class PathRouteClient(
         destFileSimpleInfo: FileSimpleInfo,
         fileSimpleInfo: FileSimpleInfo,
         sharedTransferSemaphore: Semaphore = Semaphore(DEVICE_COPY_MAX_CONCURRENT_REQUESTS),
+        allowDuplexDeviceTransfer: Boolean = false,
         onProgress: (suspend (current: Int, total: Int) -> Unit)? = null
     ): Result<Boolean> {
         try {
@@ -1430,6 +1429,10 @@ class PathRouteClient(
                 task, destFileSimpleInfoPath, config.totalBytes, progressUnits.toLong(), taskState, onProgress
             )
 
+            val readTransferSemaphore =
+                if (allowDuplexDeviceTransfer) Semaphore(config.parallelism) else sharedTransferSemaphore
+            val writeTransferSemaphore =
+                if (allowDuplexDeviceTransfer) Semaphore(config.parallelism) else sharedTransferSemaphore
             var committedBytes = 0L
             val pipelineResult = runDeviceTransportPipeline(
                 totalBytes = config.totalBytes,
@@ -1443,7 +1446,7 @@ class PathRouteClient(
                     ).coerceAtLeast(1),
                 ),
                 readChunk = { _, startOffset, endOffset ->
-                    sharedTransferSemaphore.withPermit {
+                    readTransferSemaphore.withPermit {
                         ensureActive()
                         delayForHttpTransferBackoff(sourceFileService.transferStatus())
                         val read = sourceFileService.readBytes(
@@ -1462,7 +1465,7 @@ class PathRouteClient(
                     }
                 },
                 writeChunk = { chunk ->
-                    sharedTransferSemaphore.withPermit {
+                    writeTransferSemaphore.withPermit {
                         ensureActive()
                         delayForHttpTransferBackoff(destFileService.transferStatus())
                         val write = destFileService.writeBytes(

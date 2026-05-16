@@ -11,7 +11,9 @@
 - Raw TLS 服务端支持 HTTP/1.1 keep-alive，让连续 range 请求复用同一个 TLS 连接，降低每个 range 的连接重建成本。
 - `X-FileManager-Transfer-*` 推荐策略在低压力时推荐更高并发，busy 回退仍保留但更晚触发。
 - 设备下载到本地优先走 range streaming 写入，避免每个 8MB range 再合并成额外 `ByteArray`。
+- 传输恢复/中转等跨实现管线同步采用设备直连 16MB 上限，避免推荐值在 UI 层被重新压回 8MB。
+- 本地上传调度改为 worker queue，去掉分块调度中的轮询空窗；单个大文件设备↔设备复制使用源/目标独立请求额度，提升全双工利用率。
 
 ## Impact
 - Affected specs: `http-file-transfer-status`
-- Affected code: `DeviceTransportPipeline.kt`, `PathRouteClient.kt`, `FileRouteClient.kt`, `DeviceFileService.kt`, `HttpFileTransferStatus.kt`, `FileRoutes.kt`, `RawTlsHttpServer.*.kt`, `RawHttpApiDispatcher.kt`, Android range file helpers, transfer tests
+- Affected code: `DeviceTransportPipeline.kt`, `PathRouteClient.kt`, `FileRouteClient.kt`, `DeviceFileService.kt`, `HttpFileTransferStatus.kt`, `FileRoutes.kt`, `RawTlsHttpServer.*.kt`, `RawHttpApiDispatcher.kt`, `FileState.kt`, `Device.kt`, Android range file helpers, transfer tests

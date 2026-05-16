@@ -20,5 +20,8 @@
 - keep-alive 只改变连接生命周期，不改变 `/api/files/read-bytes`、`/api/files/write-bytes` 或 `/api/share/read-bytes` 的请求/响应协议。
 - `/api/files/read-bytes` 与 `/api/files/write-bytes` 服务端使用设备直连专用 16MB 校验和 status header；Share 路由仍默认发布 8MB，避免 Share 客户端被错误推荐到更大的 range。
 - 写入偏移继续优先使用显式 `blockStartOffset`。旧客户端缺少该字段时，服务端仍按历史 8MB `blockIndex` 解释偏移，保证设备直连服务端接受 16MB 后不破坏老版本 8MB 分片写入。
+- `FileState` 与 `Device` 中的跨实现传输管线同步使用设备直连 16MB 上限；只有 WebRTC/RPC 继续走较小的专用 data channel 配置，避免 UI/恢复流程把 HTTP 直连推荐值压回 8MB。
 - 大文件下载使用 `readBytesRangeChunks + writeByteRanges` 流式落盘；8MB 以内的小文件保留单 range 快路径，避免为很小的省拷贝收益引入额外 flow 调度。
 - 设备到设备的大文件复制使用 `DeviceTransportPipeline`，让源设备读取和目标设备写入在有界队列内重叠，避免每个 chunk 必须完整读完再开始写。
+- 本地上传的大文件分片调度改为固定 worker queue，避免原先“达到并发上限后每 10ms 轮询 completed job”的调度空窗。
+- 单个大文件设备到设备复制使用源读、目标写独立 semaphore，充分利用两条 HTTP 连接；目录复制仍使用共享任务级 semaphore，避免多文件并发时请求数失控。

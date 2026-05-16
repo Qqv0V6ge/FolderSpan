@@ -16,7 +16,7 @@ import app.filemanager.service.data.ListRequest
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
 import app.filemanager.service.http.client.HttpRouteClientManager
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
@@ -320,8 +320,9 @@ data class Device(
                     ?.transferStatus()
                     ?.clamped()
                 val statuses = listOfNotNull(sourceStatus, targetStatus)
-                val chunkSize = statuses.minOfOrNull { status -> status.recommendedChunkBytes } ?: MAX_LENGTH
-                val safeChunkSize = chunkSize.coerceIn(1, MAX_LENGTH)
+                val chunkSize = statuses.minOfOrNull { status -> status.recommendedChunkBytes }
+                    ?: DEVICE_DIRECT_MAX_LENGTH
+                val safeChunkSize = chunkSize.coerceIn(1, DEVICE_DIRECT_MAX_LENGTH)
                 val memoryBound = (HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES / safeChunkSize.toLong())
                     .coerceAtLeast(1L)
                     .coerceAtMost(HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS.toLong())

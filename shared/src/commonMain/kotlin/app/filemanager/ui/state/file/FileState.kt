@@ -24,7 +24,7 @@ import app.filemanager.extensions.*
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
 import app.filemanager.service.http.client.HttpRouteClientManager
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.FileOperationType.*
@@ -98,7 +98,8 @@ private fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPip
             ?.transferStatus()
             ?.clamped()
             ?.takeIf { status -> status.sampledAtMillis > 0L }
-        val chunkSize = transferStatus?.recommendedChunkBytes?.coerceIn(1, MAX_LENGTH) ?: MAX_LENGTH
+        val chunkSize = transferStatus?.recommendedChunkBytes?.coerceIn(1, DEVICE_DIRECT_MAX_LENGTH)
+            ?: DEVICE_DIRECT_MAX_LENGTH
         val memoryBound = (HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES / chunkSize.toLong())
             .coerceAtLeast(1L)
             .coerceAtMost(HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS.toLong())
@@ -2162,7 +2163,7 @@ class FileState : KoinComponent {
         return if (usesWebRtc) {
             resolveWebRtcRpcCopyChunkSize()
         } else {
-            MAX_LENGTH
+            DEVICE_DIRECT_MAX_LENGTH
         }
     }
 
@@ -2704,7 +2705,7 @@ class FileState : KoinComponent {
         }
     }
 
-    private fun totalRelayBlocks(totalBytes: Long, chunkSize: Int = MAX_LENGTH): Int {
+    private fun totalRelayBlocks(totalBytes: Long, chunkSize: Int = DEVICE_DIRECT_MAX_LENGTH): Int {
         return calculateDeviceTransportChunkCount(totalBytes, chunkSize)
     }
 

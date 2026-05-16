@@ -17,6 +17,12 @@ The HTTP file clients SHALL parse transfer status headers when present and use t
 - **AND** clients still clamp actual concurrency by the 128MB in-flight budget
 - **AND** Share routes continue to advertise and enforce the generic 8MB range limit.
 
+#### Scenario: Device direct schedulers preserve larger chunks across copy flows
+- **WHEN** HTTP device direct clients receive a valid 16MB transfer status recommendation
+- **THEN** local-device, device-local, device-device, and recovery/relay schedulers SHALL preserve that device-direct chunk size within local in-flight limits
+- **AND** single-file device-device copies MAY use independent source-read and target-write request permits
+- **AND** multi-file directory copies still retain task-level request bounding.
+
 #### Scenario: Low pressure recommends high concurrency
 - **WHEN** the server observes low active byte-route pressure
 - **THEN** it MAY recommend parallel request counts up to `MAX_CONCURRENT_FILE_CHUNKS`
