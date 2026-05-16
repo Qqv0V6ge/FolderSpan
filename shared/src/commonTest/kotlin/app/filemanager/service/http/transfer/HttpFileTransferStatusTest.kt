@@ -56,7 +56,8 @@ class HttpFileTransferStatusTest {
             HttpFileTransferStatusHeaders.VERSION to "1",
             HttpFileTransferStatusHeaders.RECOMMENDED_CHUNK_BYTES to "1",
             HttpFileTransferStatusHeaders.RECOMMENDED_PARALLEL_REQUESTS to "-10",
-            HttpFileTransferStatusHeaders.MAX_CHUNK_BYTES to (HttpRouteClientManager.MAX_LENGTH * 4).toString(),
+            HttpFileTransferStatusHeaders.MAX_CHUNK_BYTES to
+                (HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH * 4).toString(),
             HttpFileTransferStatusHeaders.MAX_PARALLEL_REQUESTS to "999",
             HttpFileTransferStatusHeaders.ACTIVE_REQUESTS to "-1",
             HttpFileTransferStatusHeaders.BUSY to "not-a-boolean",
@@ -69,7 +70,7 @@ class HttpFileTransferStatusTest {
         assertNotNull(parsed)
         assertEquals(64 * 1024, parsed.recommendedChunkBytes)
         assertEquals(1, parsed.recommendedParallelRequests)
-        assertEquals(HttpRouteClientManager.MAX_LENGTH, parsed.maxChunkBytes)
+        assertEquals(HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH, parsed.maxChunkBytes)
         assertEquals(HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS, parsed.maxParallelRequests)
         assertEquals(0, parsed.activeRequests)
         assertFalse(parsed.busy)
@@ -95,6 +96,36 @@ class HttpFileTransferStatusTest {
             )
             assertEquals(0L, status.retryAfterMillis)
             assertEquals(42L, status.sampledAtMillis)
+        } finally {
+            HttpFileTransferStatusProvider.resetForTests()
+        }
+    }
+
+    @Test
+    fun snapshotDefaultsToGenericChunkLimitForSharedRoutes() = runBlocking {
+        HttpFileTransferStatusProvider.resetForTests()
+        try {
+            val status = HttpFileTransferStatusProvider.snapshot(sampledAtMillis = 42L)
+
+            assertEquals(HttpRouteClientManager.MAX_LENGTH, status.recommendedChunkBytes)
+            assertEquals(HttpRouteClientManager.MAX_LENGTH, status.maxChunkBytes)
+        } finally {
+            HttpFileTransferStatusProvider.resetForTests()
+        }
+    }
+
+    @Test
+    fun snapshotCanAdvertiseDeviceDirectChunkLimit() = runBlocking {
+        HttpFileTransferStatusProvider.resetForTests()
+        try {
+            val status = HttpFileTransferStatusProvider.snapshot(
+                sampledAtMillis = 42L,
+                maxChunkBytes = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+            )
+
+            assertEquals(HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH, status.recommendedChunkBytes)
+            assertEquals(HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH, status.maxChunkBytes)
+            assertEquals(HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS, status.recommendedParallelRequests)
         } finally {
             HttpFileTransferStatusProvider.resetForTests()
         }

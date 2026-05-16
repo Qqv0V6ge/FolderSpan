@@ -9,8 +9,10 @@
 - [x] 2.5 Stream device downloads to local range writes without unnecessary per-range `ByteArray` merge copies.
 - [x] 2.6 Reuse Raw TLS HTTP/1.1 connections across sequential range requests without changing byte-route payloads.
 - [x] 2.7 Pipeline device-to-device large file copy so source reads and destination writes overlap under bounded queue depth.
+- [x] 2.8 Raise only the device direct byte-route chunk ceiling to 16MB while keeping the 128MB in-flight budget and generic Share/WebRTC limits.
 
 ## 3. Verification
 - [x] 3.1 Update pipeline and transfer status tests for the new queue/concurrency and recommendation behavior.
 - [x] 3.2 Run OpenSpec validation and shared JVM tests.
 - [x] 3.3 Add keep-alive semantics coverage and run Android debug Kotlin compilation for Raw TLS changes.
+- [x] 3.4 Add coverage for device-direct 16MB status/range compatibility and rerun OpenSpec/JVM/Android verification.

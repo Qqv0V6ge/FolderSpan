@@ -5,7 +5,7 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.exception.AuthorityException
 import app.filemanager.extensions.toFileSimpleInfo
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.shizuku.ShizukuFileServiceClient
 import app.filemanager.shizuku.ShizukuManager
 import kotlinx.coroutines.flow.Flow
@@ -156,8 +156,8 @@ fun BufferedSource.readRangeBytes(start: Long, end: Long): ByteArray {
     val safeStart = start.coerceAtLeast(0L)
     val rangeSize = (end - safeStart).coerceAtLeast(0L)
     if (rangeSize == 0L) return byteArrayOf()
-    if (rangeSize > MAX_LENGTH.toLong()) {
-        throw IllegalArgumentException("读取范围超过单块限制: $MAX_LENGTH")
+    if (rangeSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
+        throw IllegalArgumentException("读取范围超过单块限制: $DEVICE_DIRECT_MAX_LENGTH")
     }
 
     val skipped = skipUpTo(safeStart)

@@ -4,7 +4,7 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileClient
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.RAW_BYTE_READ_BUFFER_BYTES
 import app.filemanager.service.http.transfer.HttpFileTransferStatus
 import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
@@ -279,6 +279,9 @@ class FileRouteClient(
                 if (byteArray.size.toLong() != blockLength) {
                     throw IllegalArgumentException("写入数据大小与声明块长度不匹配")
                 }
+                if (blockLength > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
+                    throw IllegalArgumentException("写入范围超过设备直连单块限制: $DEVICE_DIRECT_MAX_LENGTH")
+                }
                 val encodedFileSize = when {
                     fileSize <= Int.MAX_VALUE.toLong() -> fileSize
                     else -> Int.MAX_VALUE.toLong()
@@ -349,8 +352,8 @@ class FileRouteClient(
         suspend fun execute(): Result<ByteArray> =
             try {
                 val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
-                if (expectedSize > MAX_LENGTH.toLong()) {
-                    throw Exception("读取范围超过单块限制: $MAX_LENGTH")
+                if (expectedSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
+                    throw Exception("读取范围超过设备直连单块限制: $DEVICE_DIRECT_MAX_LENGTH")
                 }
                 val response = httpClient.post("/api/files/read-bytes") {
                     timeout {
@@ -403,8 +406,8 @@ class FileRouteClient(
         suspend fun execute(): Result<Boolean> =
             try {
                 val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
-                if (expectedSize > MAX_LENGTH.toLong()) {
-                    throw Exception("读取范围超过单块限制: $MAX_LENGTH")
+                if (expectedSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
+                    throw Exception("读取范围超过设备直连单块限制: $DEVICE_DIRECT_MAX_LENGTH")
                 }
                 val response = httpClient.post("/api/files/read-bytes") {
                     timeout {

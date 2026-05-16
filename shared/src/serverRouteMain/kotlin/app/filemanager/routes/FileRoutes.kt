@@ -7,6 +7,7 @@ import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
+import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.CryptoProtoBuf
@@ -31,7 +32,12 @@ private const val FILE_STREAM_RESPONSE_CHUNK_BYTES = 1024 * 1024
 fun Route.fileRoutes(): KoinComponent {
     return object : KoinComponent {
         private val deviceCertificateState by inject<DeviceCertificateState>()
-        private val fileService by lazy { DeviceFileService(deviceCertificateState) }
+        private val fileService by lazy {
+            DeviceFileService(
+                deviceCertificateState,
+                maxByteRangeLength = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+            )
+        }
         private val fileCopyService by lazy { DeviceFileCopyService(deviceCertificateState) }
 
         init {
@@ -147,7 +153,7 @@ fun Route.fileRoutes(): KoinComponent {
                         try {
                             val metadata = call.request.headers[WRITE_BYTES_STREAM_REQUEST_HEADER]
                             if (metadata.isNullOrBlank()) {
-                                call.appendHttpFileTransferStatusHeaders()
+                                call.appendDeviceFileTransferStatusHeaders()
                                 call.respondFileFailure(
                                     result = Result.failure<Boolean>(IllegalArgumentException("缺少写入元数据")),
                                     forbiddenMessage = "没有权限写入该路径",
@@ -159,7 +165,7 @@ fun Route.fileRoutes(): KoinComponent {
                             val request = runCatching {
                                 CryptoProtoBuf.decode<WriteBytesStreamRequest>(Base64.decode(metadata))
                             }.getOrElse { error ->
-                                call.appendHttpFileTransferStatusHeaders()
+                                call.appendDeviceFileTransferStatusHeaders()
                                 call.respondFileFailure(
                                     result = Result.failure<Boolean>(
                                         IllegalArgumentException("写入元数据无效", error)
@@ -173,7 +179,7 @@ fun Route.fileRoutes(): KoinComponent {
                             val token = call.getAuthToken().orEmpty()
                             val preparedResult = fileService.prepareWriteBytes(token, request)
                             if (preparedResult.isFailure) {
-                                call.appendHttpFileTransferStatusHeaders()
+                                call.appendDeviceFileTransferStatusHeaders()
                                 call.respondFileFailure(
                                     result = preparedResult,
                                     forbiddenMessage = "没有权限写入该路径",
@@ -185,7 +191,7 @@ fun Route.fileRoutes(): KoinComponent {
                             val prepared = preparedResult.getOrThrow()
                             val data = call.receive<ByteArray>()
                             if (data.size.toLong() != prepared.blockLength) {
-                                call.appendHttpFileTransferStatusHeaders()
+                                call.appendDeviceFileTransferStatusHeaders()
                                 call.respondFileFailure(
                                     result = Result.failure<Boolean>(IllegalArgumentException("数据大小与声明的块长度不匹配")),
                                     forbiddenMessage = "没有权限写入该路径",
@@ -203,10 +209,10 @@ fun Route.fileRoutes(): KoinComponent {
                                 ranges = ranges,
                             ) { _, _ -> }
                             if (writeResult.isSuccess && writeResult.getOrDefault(false)) {
-                                call.appendHttpFileTransferStatusHeaders()
+                                call.appendDeviceFileTransferStatusHeaders()
                                 call.respondProtobuf(true)
                             } else {
-                                call.appendHttpFileTransferStatusHeaders()
+                                call.appendDeviceFileTransferStatusHeaders()
                                 call.respondFileFailure(
                                     result = writeResult,
                                     forbiddenMessage = "没有权限写入该路径",
@@ -216,7 +222,7 @@ fun Route.fileRoutes(): KoinComponent {
                             }
                         } catch (e: Exception) {
                             LogKit.e("写入块异常: ${e.message}", e)
-                            call.appendHttpFileTransferStatusHeaders()
+                            call.appendDeviceFileTransferStatusHeaders()
                             call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                         }
                     }
@@ -229,7 +235,7 @@ fun Route.fileRoutes(): KoinComponent {
                             val token = call.getAuthToken().orEmpty()
                             val preparedResult = fileService.prepareReadBytes(token, request)
                             if (preparedResult.isFailure) {
-                                call.appendHttpFileTransferStatusHeaders()
+                                call.appendDeviceFileTransferStatusHeaders()
                                 call.respondFileFailure(
                                     result = preparedResult,
                                     forbiddenMessage = "没有权限读取该路径",
@@ -243,14 +249,14 @@ fun Route.fileRoutes(): KoinComponent {
                             if (prepared.requestSize == 0L) {
                                 call.response.header(HttpHeaders.CacheControl, "no-cache")
                                 call.response.header(HttpHeaders.ContentLength, "0")
-                                call.appendHttpFileTransferStatusHeaders()
+                                call.appendDeviceFileTransferStatusHeaders()
                                 call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
                                 return@trackRequest
                             }
 
                             call.response.header(HttpHeaders.CacheControl, "no-cache")
                             call.response.header(HttpHeaders.ContentLength, prepared.requestSize.toString())
-                            call.appendHttpFileTransferStatusHeaders()
+                            call.appendDeviceFileTransferStatusHeaders()
                             call.respondBytesWriter(
                                 contentType = ContentType.Application.OctetStream,
                                 contentLength = prepared.requestSize,
@@ -275,7 +281,7 @@ fun Route.fileRoutes(): KoinComponent {
                             }
                         } catch (e: Exception) {
                             LogKit.e("读取范围异常: ${e.message}", e)
-                            call.appendHttpFileTransferStatusHeaders()
+                            call.appendDeviceFileTransferStatusHeaders()
                             call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                         }
                     }
@@ -403,7 +409,7 @@ fun Route.fileRoutes(): KoinComponent {
                             )
                         } catch (e: Exception) {
                             LogKit.e("追加文件内容失败: ${e.message}", e)
-                            call.appendHttpFileTransferStatusHeaders()
+                            call.appendDeviceFileTransferStatusHeaders()
                             call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
                         }
                     }
@@ -435,11 +441,11 @@ fun Route.fileRoutes(): KoinComponent {
         ) {
             if (result.isSuccess) {
                 LogKit.d(successLog)
-                appendHttpFileTransferStatusHeaders()
+                appendDeviceFileTransferStatusHeaders()
                 respondProtobuf(result.getOrDefault(false))
                 return
             }
-            appendHttpFileTransferStatusHeaders()
+            appendDeviceFileTransferStatusHeaders()
             respondFileFailure(result, forbiddenMessage, badRequestMessage, genericFailure)
         }
 
@@ -499,6 +505,10 @@ fun Route.fileRoutes(): KoinComponent {
                     error ?: Exception(genericFailure)
                 )
             }
+        }
+
+        private suspend fun ApplicationCall.appendDeviceFileTransferStatusHeaders() {
+            appendHttpFileTransferStatusHeaders(HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH)
         }
     }
 }

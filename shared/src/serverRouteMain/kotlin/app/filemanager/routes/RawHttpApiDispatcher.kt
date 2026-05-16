@@ -21,6 +21,7 @@ import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
 import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
@@ -127,7 +128,12 @@ class RawHttpApiDispatcher : KoinComponent {
     private val fileShareState by inject<FileShareState>()
     private val fileBookmarkState by inject<app.filemanager.ui.state.file.FileBookmarkState>()
 
-    private val fileService by lazy { DeviceFileService(deviceCertificateState) }
+    private val fileService by lazy {
+        DeviceFileService(
+            deviceCertificateState,
+            maxByteRangeLength = DEVICE_DIRECT_MAX_LENGTH,
+        )
+    }
     private val fileCopyService by lazy { DeviceFileCopyService(deviceCertificateState) }
     private val pathService by lazy { DevicePathService(deviceCertificateState) }
     private val bookmarkService by lazy {
@@ -491,9 +497,9 @@ class RawHttpApiDispatcher : KoinComponent {
             "/api/files/append-content" -> withTransferStatus {
                 val result = fileService.appendToFile(token, request.decodeProtobuf<AppendToFileRequest>())
                 if (result.isSuccess) {
-                    protobuf(result.getOrDefault(false), extraHeaders = transferStatusHeaders())
+                    protobuf(result.getOrDefault(false), extraHeaders = deviceTransferStatusHeaders())
                 } else {
-                    fileFailure(result, extraHeaders = transferStatusHeaders())
+                    fileFailure(result, extraHeaders = deviceTransferStatusHeaders())
                 }
             }
 
@@ -525,23 +531,26 @@ class RawHttpApiDispatcher : KoinComponent {
             val metadata = request.header(WRITE_BYTES_STREAM_REQUEST_HEADER)
                 ?: return@withTransferStatus fileFailure(
                     Result.failure<Boolean>(IllegalArgumentException("缺少写入元数据")),
-                    extraHeaders = transferStatusHeaders()
+                    extraHeaders = deviceTransferStatusHeaders()
                 )
             val streamRequest = runCatching {
                 CryptoProtoBuf.decode<WriteBytesStreamRequest>(Base64.decode(metadata))
             }.getOrElse { error ->
                 return@withTransferStatus fileFailure(
                     Result.failure<Boolean>(IllegalArgumentException("写入元数据无效", error)),
-                    extraHeaders = transferStatusHeaders()
+                    extraHeaders = deviceTransferStatusHeaders()
                 )
             }
             val prepared = fileService.prepareWriteBytes(token, streamRequest).getOrElse { error ->
-                return@withTransferStatus fileFailure(Result.failure<Boolean>(error), extraHeaders = transferStatusHeaders())
+                return@withTransferStatus fileFailure(
+                    Result.failure<Boolean>(error),
+                    extraHeaders = deviceTransferStatusHeaders()
+                )
             }
             if (request.body.size.toLong() != prepared.blockLength) {
                 return@withTransferStatus fileFailure(
                     Result.failure<Boolean>(IllegalArgumentException("数据大小与声明的块长度不匹配")),
-                    extraHeaders = transferStatusHeaders()
+                    extraHeaders = deviceTransferStatusHeaders()
                 )
             }
             val result = FileUtils.writeBytes(
@@ -550,8 +559,8 @@ class RawHttpApiDispatcher : KoinComponent {
                 data = request.body,
                 offset = prepared.blockOffset
             )
-            if (result.isSuccess) protobuf(result.getOrDefault(false), extraHeaders = transferStatusHeaders())
-            else fileFailure(result, extraHeaders = transferStatusHeaders())
+            if (result.isSuccess) protobuf(result.getOrDefault(false), extraHeaders = deviceTransferStatusHeaders())
+            else fileFailure(result, extraHeaders = deviceTransferStatusHeaders())
         }
     }
 
@@ -559,9 +568,12 @@ class RawHttpApiDispatcher : KoinComponent {
         return withTransferStatus {
             val body = request.decodeProtobuf<ReadBytesRequest>()
             val prepared = fileService.prepareReadBytes(token, body).getOrElse { error ->
-                return@withTransferStatus fileFailure(Result.failure<ByteArray>(error), extraHeaders = transferStatusHeaders())
+                return@withTransferStatus fileFailure(
+                    Result.failure<ByteArray>(error),
+                    extraHeaders = deviceTransferStatusHeaders()
+                )
             }
-            val headers = commonHeaders() + transferStatusHeaders() + mapOf(
+            val headers = commonHeaders() + deviceTransferStatusHeaders() + mapOf(
                 "Content-Type" to OCTET_STREAM_CONTENT_TYPE,
                 "Cache-Control" to "no-cache"
             )
@@ -967,8 +979,14 @@ class RawHttpApiDispatcher : KoinComponent {
         return HttpFileTransferStatusProvider.trackRequest { block() }
     }
 
-    private suspend fun transferStatusHeaders(): Map<String, String> {
-        return HttpFileTransferStatusHeaders.encode(HttpFileTransferStatusProvider.snapshot())
+    private suspend fun deviceTransferStatusHeaders(): Map<String, String> {
+        return transferStatusHeaders(DEVICE_DIRECT_MAX_LENGTH)
+    }
+
+    private suspend fun transferStatusHeaders(maxChunkBytes: Int = MAX_LENGTH): Map<String, String> {
+        return HttpFileTransferStatusHeaders.encode(
+            HttpFileTransferStatusProvider.snapshot(maxChunkBytes = maxChunkBytes)
+        )
     }
 
     private inline fun <reified T> RawHttpRequest.decodeProtobuf(): T = CryptoProtoBuf.decode(body)

@@ -277,12 +277,19 @@ class HttpRouteClientManager : KoinComponent {
         const val PORT = 12040
 
         /**
-         * 表示最大分片长度的常量，用于定义在数据传输过程中每个分片的最大长度。
+         * 表示通用 HTTP/Share/RPC 分片长度的常量，用于定义在数据传输过程中每个分片的默认最大长度。
          * 此值用于确保分片在网络传输时的稳定性和效率，避免超出可接受的大小限制。
          * 常量默认为 8 * 1024 * 1024，即 8MB。
          */
-        // 增大分片长度以降低请求开销、提升吞吐（按需再调大/调小）
         const val MAX_LENGTH = 8 * 1024 * 1024 // 8MB 最大分片长度
+
+        /**
+         * 设备直连 HTTP byte-route 的最大分片长度。
+         *
+         * 设备直连复制使用显式 startOffset 写入，因此可以在不改变协议字段的情况下把
+         * range 请求从 8MB 提高到 16MB，减少高吞吐局域网中的请求往返和调度开销。
+         */
+        const val DEVICE_DIRECT_MAX_LENGTH = 16 * 1024 * 1024
 
         /**
          * HTTP 分片传输的最大并发块数量。

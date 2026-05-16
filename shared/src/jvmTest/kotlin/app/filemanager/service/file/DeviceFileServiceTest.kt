@@ -28,6 +28,7 @@ import app.filemanager.service.data.GetFileByPathRequest
 import app.filemanager.service.data.ReadBytesRequest
 import app.filemanager.service.data.ReadFileLinesRequest
 import app.filemanager.service.data.WriteBytesRequest
+import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
@@ -37,6 +38,7 @@ import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.utils.DatabaseReady
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.runBlocking
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import kotlin.io.path.absolutePathString
 import kotlin.test.Test
@@ -150,6 +152,79 @@ class DeviceFileServiceTest {
         )
         assertTrue(readResult.isSuccess)
         assertContentEquals("hello-webrtc".encodeToByteArray(), readResult.getOrThrow())
+    }
+
+    @Test
+    fun deviceDirectServiceCanAcceptLargerExplicitByteRangesWithoutBreakingLegacyOffsets() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("device-file-direct-range")
+        val target = directory.resolve("large.bin").absolutePathString()
+        val largerThanGeneric = HttpRouteClientManager.MAX_LENGTH + 1L
+        RandomAccessFile(target, "rw").use { file ->
+            file.setLength(largerThanGeneric)
+        }
+
+        val defaultService = DeviceFileService(certificateState)
+        val defaultRead = defaultService.prepareReadBytes(
+            token,
+            ReadBytesRequest(target, 0L, largerThanGeneric)
+        )
+        assertTrue(defaultRead.isFailure)
+
+        val defaultResult = defaultService.prepareWriteBytes(
+            token,
+            WriteBytesRequest(
+                fileSize = largerThanGeneric,
+                blockIndex = 0L,
+                blockLength = largerThanGeneric,
+                path = target,
+                byteArray = byteArrayOf(),
+                actualFileSizeText = largerThanGeneric.toString(),
+                blockStartOffset = 0L,
+            ).toStreamRequest()
+        )
+        assertTrue(defaultResult.isFailure)
+
+        val deviceDirectService = DeviceFileService(
+            certificateState,
+            maxByteRangeLength = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+        )
+        val largerRead = deviceDirectService.prepareReadBytes(
+            token,
+            ReadBytesRequest(target, 0L, largerThanGeneric)
+        ).getOrThrow()
+        assertEquals(largerThanGeneric, largerRead.requestSize)
+
+        val largerRange = deviceDirectService.prepareWriteBytes(
+            token,
+            WriteBytesRequest(
+                fileSize = largerThanGeneric,
+                blockIndex = 0L,
+                blockLength = largerThanGeneric,
+                path = target,
+                byteArray = byteArrayOf(),
+                actualFileSizeText = largerThanGeneric.toString(),
+                blockStartOffset = 0L,
+            ).toStreamRequest()
+        ).getOrThrow()
+        assertEquals(largerThanGeneric, largerRange.blockLength)
+        assertEquals(0L, largerRange.blockOffset)
+
+        val legacyOffset = deviceDirectService.prepareWriteBytes(
+            token,
+            WriteBytesRequest(
+                fileSize = largerThanGeneric,
+                blockIndex = 1L,
+                blockLength = 1L,
+                path = target,
+                byteArray = byteArrayOf(),
+                actualFileSizeText = largerThanGeneric.toString(),
+            ).toStreamRequest()
+        ).getOrThrow()
+        assertEquals(HttpRouteClientManager.MAX_LENGTH.toLong(), legacyOffset.blockOffset)
     }
 
     @Test

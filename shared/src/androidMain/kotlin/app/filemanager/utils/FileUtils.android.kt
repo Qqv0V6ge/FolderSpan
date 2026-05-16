@@ -13,7 +13,7 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.exception.AuthorityException
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.shizuku.ShizukuManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -183,8 +183,8 @@ actual object FileUtils {
         val safeStart = start.coerceAtLeast(0L)
         val expectedSize = (end - safeStart).coerceAtLeast(0L)
         if (expectedSize == 0L) return byteArrayOf()
-        if (expectedSize > MAX_LENGTH.toLong()) {
-            throw IllegalArgumentException("读取范围超过单块限制: $MAX_LENGTH")
+        if (expectedSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
+            throw IllegalArgumentException("读取范围超过单块限制: $DEVICE_DIRECT_MAX_LENGTH")
         }
 
         val dataByFileDescriptor = runCatching {

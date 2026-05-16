@@ -6,12 +6,12 @@
 ## What Changes
 - 设备直连本地↔设备、设备↔本地、设备↔设备复制继续使用现有 HTTP/Raw TLS byte routes，但提升默认流水线深度和缓冲效率。
 - 传输管线支持读 worker、写 worker 和队列深度独立配置，让读侧可以预取更多块，写侧按目标能力消费。
-- 设备直连 HTTP 热路径将 in-flight 上限从 64MB 提高到 128MB，单块最大仍保持 8MB。
+- 设备直连 HTTP 热路径将 in-flight 上限从 64MB 提高到 128MB，并把设备直连 byte-route 单块上限提高到 16MB，以减少大文件 range 请求数量。
 - 客户端 raw byte 读取缓冲提升并统一设备与 Share 读取策略，减少每个 range 的读取循环与小块复制成本。
-- Raw TLS 服务端支持 HTTP/1.1 keep-alive，让连续 range 请求复用同一个 TLS 连接，降低每 8MB range 的连接重建成本。
+- Raw TLS 服务端支持 HTTP/1.1 keep-alive，让连续 range 请求复用同一个 TLS 连接，降低每个 range 的连接重建成本。
 - `X-FileManager-Transfer-*` 推荐策略在低压力时推荐更高并发，busy 回退仍保留但更晚触发。
 - 设备下载到本地优先走 range streaming 写入，避免每个 8MB range 再合并成额外 `ByteArray`。
 
 ## Impact
 - Affected specs: `http-file-transfer-status`
-- Affected code: `DeviceTransportPipeline.kt`, `PathRouteClient.kt`, `FileRouteClient.kt`, `HttpShareRouteClientManager.kt`, `HttpFileTransferStatus.kt`, `RawTlsHttpServer.*.kt`, `RawHttpApiDispatcher.kt`, transfer tests
+- Affected code: `DeviceTransportPipeline.kt`, `PathRouteClient.kt`, `FileRouteClient.kt`, `DeviceFileService.kt`, `HttpFileTransferStatus.kt`, `FileRoutes.kt`, `RawTlsHttpServer.*.kt`, `RawHttpApiDispatcher.kt`, Android range file helpers, transfer tests

@@ -5,7 +5,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
@@ -28,7 +27,10 @@ data class HttpFileTransferStatus(
     val sampledAtMillis: Long = 0L,
 ) {
     fun clamped(): HttpFileTransferStatus {
-        val safeMaxChunkBytes = maxChunkBytes.coerceIn(MIN_CHUNK_BYTES, HttpRouteClientManager.MAX_LENGTH)
+        val safeMaxChunkBytes = maxChunkBytes.coerceIn(
+            MIN_CHUNK_BYTES,
+            HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
+        )
         val safeMaxParallelRequests =
             maxParallelRequests.coerceIn(MIN_PARALLEL_REQUESTS, HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS)
         return copy(
@@ -133,9 +135,16 @@ object HttpFileTransferStatusProvider {
         }
     }
 
-    suspend fun snapshot(sampledAtMillis: Long = nowMillis()): HttpFileTransferStatus {
+    suspend fun snapshot(
+        sampledAtMillis: Long = nowMillis(),
+        maxChunkBytes: Int = HttpRouteClientManager.MAX_LENGTH,
+    ): HttpFileTransferStatus {
         return mutex.withLock {
             val maxParallel = HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS
+            val safeMaxChunkBytes = maxChunkBytes.coerceIn(
+                MIN_CHUNK_BYTES,
+                HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
+            )
             val pressureStart = ((maxParallel * 7) / 8).coerceAtLeast(MIN_PARALLEL_REQUESTS)
             val saturationStart = maxParallel.coerceAtLeast(MIN_PARALLEL_REQUESTS)
             val overloadStart = (maxParallel * 2).coerceAtLeast(saturationStart)
@@ -147,12 +156,11 @@ object HttpFileTransferStatusProvider {
                 recentAverageMillis >= BUSY_AVERAGE_MILLIS -> max(MIN_PARALLEL_REQUESTS, (maxParallel * 3) / 4)
                 else -> maxParallel
             }
-            val recommendedChunk = HttpRouteClientManager.MAX_LENGTH
 
             HttpFileTransferStatus(
-                recommendedChunkBytes = min(recommendedChunk, HttpRouteClientManager.MAX_LENGTH),
+                recommendedChunkBytes = safeMaxChunkBytes,
                 recommendedParallelRequests = recommendedParallel.coerceIn(MIN_PARALLEL_REQUESTS, maxParallel),
-                maxChunkBytes = HttpRouteClientManager.MAX_LENGTH,
+                maxChunkBytes = safeMaxChunkBytes,
                 maxParallelRequests = maxParallel,
                 activeRequests = activeRequests,
                 busy = isBusy,

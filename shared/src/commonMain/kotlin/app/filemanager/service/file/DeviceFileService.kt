@@ -31,6 +31,7 @@ data class PreparedReadBytesRequest(
 
 class DeviceFileService(
     private val deviceCertificateState: DeviceCertificateState,
+    private val maxByteRangeLength: Int = MAX_LENGTH,
     private val localDeviceIdProvider: () -> String = {
         createSettings().getString("deviceId", "")
     }
@@ -148,11 +149,12 @@ class DeviceFileService(
         if (request.blockIndex < 0L || request.blockLength < 0L || request.path.isEmpty()) {
             return Result.failure(IllegalArgumentException("写入参数无效"))
         }
-        val maxBlockSize = MAX_LENGTH.toLong()
+        val maxBlockSize = maxByteRangeLength.toLong()
         if (request.blockLength > maxBlockSize) {
             return Result.failure(IllegalArgumentException("单次写入数据过大"))
         }
-        val blockOffset = request.resolveBlockStartOffset(maxBlockSize).getOrElse {
+        // 旧客户端没有 blockStartOffset，只能按历史 8MB blockIndex 解释偏移。
+        val blockOffset = request.resolveBlockStartOffset(MAX_LENGTH.toLong()).getOrElse {
             return Result.failure(it)
         }
         val blockEnd = blockOffset + request.blockLength
@@ -196,7 +198,7 @@ class DeviceFileService(
         if (request.startOffset < 0L || request.endOffset < 0L || request.path.isEmpty() || request.startOffset > request.endOffset) {
             return Result.failure(IllegalArgumentException("读取参数无效"))
         }
-        val maxBlockSize = MAX_LENGTH.toLong()
+        val maxBlockSize = maxByteRangeLength.toLong()
         val requestSize = request.endOffset - request.startOffset
         if (requestSize > maxBlockSize) {
             return Result.failure(IllegalArgumentException("单次读取数据过大"))
