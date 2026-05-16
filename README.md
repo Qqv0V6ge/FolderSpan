@@ -30,6 +30,16 @@
   .\gradlew.bat :composeApp:assembleDebug
   ```
 
+要安装并启动到指定 Android 设备，先通过 `adb devices` 确认设备 ID，然后指定 `ANDROID_SERIAL` 安装，并用 `adb -s` 启动：
+- 在 macOS/Linux 上
+  ```shell
+  ANDROID_SERIAL=1a094bab ./gradlew :composeApp:installDebug && adb -s 1a094bab shell monkey -p app.filemanager 1
+  ```
+- 在 Windows 上
+  ```shell
+  set ANDROID_SERIAL=1a094bab && .\gradlew.bat :composeApp:installDebug && adb -s 1a094bab shell monkey -p app.filemanager 1
+  ```
+
 ### 构建和运行桌面 (JVM) 应用
 
 要构建和运行桌面应用的开发版本，请使用 IDE 工具栏中运行小部件的运行配置，或直接从终端运行：
@@ -40,6 +50,16 @@
 - 在 Windows 上
   ```shell
   .\gradlew.bat :composeApp:run
+  ```
+
+要使用 Compose Hot Reload 运行 JVM 桌面应用：
+- 在 macOS/Linux 上
+  ```shell
+  ./gradlew :composeApp:hotRunJvm
+  ```
+- 在 Windows 上
+  ```shell
+  .\gradlew.bat :composeApp:hotRunJvm
   ```
 
 ### 构建和运行 Web 应用
