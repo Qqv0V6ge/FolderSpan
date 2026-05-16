@@ -194,8 +194,7 @@ object FileShareScreen : Screen {
             fileShareState.deviceRequestLog.clear()
         }
 
-        LaunchedEffect(loadingDevices) {
-            if (loadingDevices) return@LaunchedEffect
+        LaunchedEffect(Unit) {
             withContext(Dispatchers.Default) {
                 deviceState.scanner(
                     getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
