@@ -7,7 +7,10 @@
 - [x] 2.3 Increase and unify raw byte read buffers for device and Share HTTP clients.
 - [x] 2.4 Adjust `HttpFileTransferStatusProvider` recommendations to stay aggressive under low pressure and retain busy retry under high pressure.
 - [x] 2.5 Stream device downloads to local range writes without unnecessary per-range `ByteArray` merge copies.
+- [x] 2.6 Reuse Raw TLS HTTP/1.1 connections across sequential range requests without changing byte-route payloads.
+- [x] 2.7 Pipeline device-to-device large file copy so source reads and destination writes overlap under bounded queue depth.
 
 ## 3. Verification
 - [x] 3.1 Update pipeline and transfer status tests for the new queue/concurrency and recommendation behavior.
 - [x] 3.2 Run OpenSpec validation and shared JVM tests.
+- [x] 3.3 Add keep-alive semantics coverage and run Android debug Kotlin compilation for Raw TLS changes.

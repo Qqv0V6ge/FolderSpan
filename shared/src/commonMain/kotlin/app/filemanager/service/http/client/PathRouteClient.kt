@@ -5,6 +5,8 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.extensions.*
 import app.filemanager.service.data.*
+import app.filemanager.service.file.DeviceTransportPipelineConfig
+import app.filemanager.service.file.runDeviceTransportPipeline
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.path.DevicePathClient
@@ -1428,63 +1430,80 @@ class PathRouteClient(
                 task, destFileSimpleInfoPath, config.totalBytes, progressUnits.toLong(), taskState, onProgress
             )
 
-            val allOk = processConcurrentChunks(config.totalBlocks, config.parallelism, { ensureActive() }) { index ->
-                ensureActive()
-                val startOffset = index * chunkSize.toLong()
-                val endOffset = minOf(startOffset + chunkSize.toLong(), config.totalBytes)
-                val transferResult = sharedTransferSemaphore.withPermit {
-                    ensureActive()
-                    delayForHttpTransferBackoff(sourceFileService.transferStatus())
-                    val read = sourceFileService.readBytes(
-                        srcFileSimpleInfoPath,
-                        startOffset,
-                        endOffset
-                    )
-                    if (read.isFailure) {
-                        taskState.putResult(
-                            task,
-                            destFileSimpleInfoPath,
-                            read.exceptionOrNull().toTaskFailureMessage("读取失败")
+            var committedBytes = 0L
+            val pipelineResult = runDeviceTransportPipeline(
+                totalBytes = config.totalBytes,
+                config = DeviceTransportPipelineConfig(
+                    chunkSize = chunkSize,
+                    readParallelism = config.parallelism,
+                    writeParallelism = config.parallelism,
+                    queueDepth = minOf(
+                        HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH,
+                        config.parallelism,
+                    ).coerceAtLeast(1),
+                ),
+                readChunk = { _, startOffset, endOffset ->
+                    sharedTransferSemaphore.withPermit {
+                        ensureActive()
+                        delayForHttpTransferBackoff(sourceFileService.transferStatus())
+                        val read = sourceFileService.readBytes(
+                            srcFileSimpleInfoPath,
+                            startOffset,
+                            endOffset,
                         )
-                        return@withPermit Result.failure<ByteArray>(
-                            read.exceptionOrNull() ?: Exception("读取失败")
-                        )
+                        if (read.isFailure) {
+                            taskState.putResult(
+                                task,
+                                destFileSimpleInfoPath,
+                                read.exceptionOrNull().toTaskFailureMessage("读取失败")
+                            )
+                        }
+                        read
                     }
-
-                    val bytes = read.getOrNull() ?: return@withPermit Result.failure(Exception("读取失败"))
-                    ensureActive()
-                    delayForHttpTransferBackoff(destFileService.transferStatus())
-                    val write = destFileService.writeBytes(
-                        fileSize = fileSimpleInfo.size,
-                        blockIndex = index.toLong(),
-                        blockLength = bytes.size.toLong(),
-                        path = destFileSimpleInfoPath,
-                        byteArray = bytes,
-                        startOffset = startOffset,
-                    )
-                    if (write.isFailure || !write.getOrDefault(false)) {
-                        taskState.putResult(
-                            task,
-                            destFileSimpleInfoPath,
-                            write.exceptionOrNull().toTaskFailureMessage("写入失败")
+                },
+                writeChunk = { chunk ->
+                    sharedTransferSemaphore.withPermit {
+                        ensureActive()
+                        delayForHttpTransferBackoff(destFileService.transferStatus())
+                        val write = destFileService.writeBytes(
+                            fileSize = fileSimpleInfo.size,
+                            blockIndex = chunk.index.toLong(),
+                            blockLength = chunk.size.toLong(),
+                            path = destFileSimpleInfoPath,
+                            byteArray = chunk.bytes,
+                            startOffset = chunk.startOffset,
                         )
-                        return@withPermit Result.failure<ByteArray>(
-                            write.exceptionOrNull() ?: Exception("写入失败")
-                        )
+                        if (write.isFailure || !write.getOrDefault(false)) {
+                            taskState.putResult(
+                                task,
+                                destFileSimpleInfoPath,
+                                write.exceptionOrNull().toTaskFailureMessage("写入失败")
+                            )
+                        }
+                        write
                     }
-                    Result.success(bytes)
-                }
-                val bytes = transferResult.getOrElse {
-                    return@processConcurrentChunks false
-                }
-                ensureActive()
-                progressTracker.updateProgress(bytes.size.toLong(), "传输进度")
-                true
+                },
+                onChunkCommitted = { progress ->
+                    ensureActive()
+                    val deltaBytes = progress.transferredBytes - committedBytes
+                    committedBytes = progress.transferredBytes
+                    progressTracker.updateProgress(deltaBytes, "传输进度")
+                },
+            )
+            pipelineResult.exceptionOrNull()?.let { error ->
+                if (error is CancellationException) throw error
             }
+            val allOk = pipelineResult.isSuccess && pipelineResult.getOrDefault(0L) == config.totalBytes
 
             LogKit.i("传输完成: ${fileSimpleInfo.name} 结果=${allOk}")
             if (allOk) {
                 taskState.removeResult(task, destFileSimpleInfoPath)
+            } else {
+                taskState.putResult(
+                    task,
+                    destFileSimpleInfoPath,
+                    pipelineResult.exceptionOrNull().toTaskFailureMessage("传输失败")
+                )
             }
             return Result.success(allOk)
         }

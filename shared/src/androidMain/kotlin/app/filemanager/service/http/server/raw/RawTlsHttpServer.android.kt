@@ -63,16 +63,26 @@ class RawTlsHttpServer {
             try {
                 client.soTimeout = SOCKET_TIMEOUT_MS
                 client.startHandshake()
-                val request = parseRequest(client)
-                val response = dispatcher.dispatch(request)
-                writeResponse(client.getOutputStream(), response)
+                val output = client.getOutputStream()
+                while (currentCoroutineContext().isActive) {
+                    val request = try {
+                        parseRequest(client)
+                    } catch (_: EOFException) {
+                        break
+                    }
+                    val keepAlive = request.shouldKeepAliveConnection()
+                    val response = dispatcher.dispatch(request)
+                    writeResponse(output, response, keepAlive)
+                    if (!keepAlive) break
+                }
             } catch (_: EOFException) {
             } catch (error: Throwable) {
                 LogKit.e("Raw TLS HTTP 请求处理异常: ${error.message}", error)
                 runCatching {
                     writeResponse(
                         client.getOutputStream(),
-                        RawHttpResponse.bytes(500, body = byteArrayOf())
+                        RawHttpResponse.bytes(500, body = byteArrayOf()),
+                        keepAlive = false,
                     )
                 }
             }
@@ -87,6 +97,7 @@ class RawTlsHttpServer {
         if (requestParts.size < 2) throw IllegalArgumentException("HTTP 请求行无效")
         val method = requestParts[0].trim()
         val target = requestParts[1].trim()
+        val protocolVersion = requestParts.getOrNull(2)?.trim().orEmpty().ifBlank { "HTTP/1.0" }
         val path = target.substringBefore("?").ifBlank { "/" }
         val queryParameters = parseQuery(target.substringAfter("?", ""))
         val headers = linkedMapOf<String, String>()
@@ -107,6 +118,7 @@ class RawTlsHttpServer {
         return RawHttpRequest(
             method = method,
             path = path,
+            protocolVersion = protocolVersion,
             queryParameters = queryParameters,
             headers = headers,
             body = body,
@@ -114,10 +126,10 @@ class RawTlsHttpServer {
         )
     }
 
-    private suspend fun writeResponse(output: OutputStream, response: RawHttpResponse) {
+    private suspend fun writeResponse(output: OutputStream, response: RawHttpResponse, keepAlive: Boolean) {
         val headers = linkedMapOf<String, String>()
         headers.putAll(response.headers)
-        headers.putIfAbsent("Connection", "close")
+        headers.putIfAbsent("Connection", if (keepAlive) "keep-alive" else "close")
         when (val body = response.body) {
             is RawHttpBody.Bytes -> {
                 headers["Content-Length"] = body.bytes.size.toString()

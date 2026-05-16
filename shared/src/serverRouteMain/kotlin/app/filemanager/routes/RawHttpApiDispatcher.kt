@@ -49,12 +49,26 @@ import kotlin.time.ExperimentalTime
 data class RawHttpRequest(
     val method: String,
     val path: String,
+    val protocolVersion: String = "HTTP/1.1",
     val queryParameters: Map<String, String> = emptyMap(),
     val headers: Map<String, String> = emptyMap(),
     val body: ByteArray = byteArrayOf(),
     val remoteHost: String? = null,
 ) {
     fun header(name: String): String? = headers[name.lowercase()]
+}
+
+internal fun RawHttpRequest.shouldKeepAliveConnection(): Boolean {
+    val connectionTokens = header("connection")
+        ?.split(",")
+        ?.map { item -> item.trim().lowercase() }
+        .orEmpty()
+    if ("close" in connectionTokens) return false
+    return if (protocolVersion.equals("HTTP/1.1", ignoreCase = true)) {
+        true
+    } else {
+        "keep-alive" in connectionTokens
+    }
 }
 
 data class RawHttpResponse(
@@ -1015,7 +1029,6 @@ class RawHttpApiDispatcher : KoinComponent {
     private fun commonHeaders(): Map<String, String> {
         return mapOf(
             "Server" to "FileManager-RawTLS",
-            "Connection" to "close",
             "Access-Control-Allow-Origin" to "*",
             "Access-Control-Allow-Headers" to "Authorization, Content-Type, $WRITE_BYTES_STREAM_REQUEST_HEADER",
             "Access-Control-Allow-Methods" to "POST, OPTIONS"
