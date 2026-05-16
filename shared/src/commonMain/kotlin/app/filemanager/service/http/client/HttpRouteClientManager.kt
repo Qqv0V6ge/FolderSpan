@@ -290,7 +290,28 @@ class HttpRouteClientManager : KoinComponent {
         const val MAX_CONCURRENT_FILE_CHUNKS = 64
 
         /**
-         * 设备间普通 HTTP 分片管线深度。读写两端都会按该深度启动 worker。
+         * 设备直连 HTTP 分片传输的最大 in-flight byte 预算。
+         */
+        const val DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES = 128 * 1024 * 1024
+
+        /**
+         * 设备直连 HTTP 客户端本地默认并发上限。保留 128MB 预算，但避免直接把
+         * 8MB range 拉到 16 路导致 TLS、磁盘或 GC 反压。
+         */
+        const val DEVICE_DIRECT_MAX_PARALLEL_REQUESTS = 12
+
+        /**
+         * 设备直连读写解耦管线的预取队列深度。
+         */
+        const val DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH = 4
+
+        /**
+         * 设备与 Share raw byte 响应的客户端读取缓冲。
+         */
+        const val RAW_BYTE_READ_BUFFER_BYTES = 2 * 1024 * 1024
+
+        /**
+         * 设备间普通 HTTP 分片管线深度上限。
          */
         const val DEVICE_TRANSPORT_PIPELINE_DEPTH = 64
     }

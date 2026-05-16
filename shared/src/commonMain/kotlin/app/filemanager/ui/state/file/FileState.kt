@@ -98,10 +98,21 @@ private fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPip
             ?.transferStatus()
             ?.clamped()
             ?.takeIf { status -> status.sampledAtMillis > 0L }
+        val chunkSize = transferStatus?.recommendedChunkBytes?.coerceIn(1, MAX_LENGTH) ?: MAX_LENGTH
+        val memoryBound = (HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES / chunkSize.toLong())
+            .coerceAtLeast(1L)
+            .coerceAtMost(HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS.toLong())
+            .toInt()
+        val parallelism = minOf(
+            transferStatus?.recommendedParallelRequests?.coerceAtLeast(1)
+                ?: HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
+            memoryBound,
+        )
         DeviceTransportPipelineConfig(
-            chunkSize = transferStatus?.recommendedChunkBytes?.coerceIn(1, MAX_LENGTH) ?: MAX_LENGTH,
-            pipelineDepth = transferStatus?.recommendedParallelRequests?.coerceAtLeast(1)
-                ?: HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS,
+            chunkSize = chunkSize,
+            readParallelism = parallelism,
+            writeParallelism = parallelism,
+            queueDepth = minOf(HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH, memoryBound).coerceAtLeast(1),
         )
     }
 }
@@ -2389,7 +2400,7 @@ class FileState : KoinComponent {
         val startMs = Clock.System.now().toEpochMilliseconds()
         var lastLogMs = startMs
         val relayBuffer = ByteArray(pipelineConfig.chunkSize)
-        val writeSemaphore = kotlinx.coroutines.sync.Semaphore(pipelineConfig.pipelineDepth)
+        val writeSemaphore = kotlinx.coroutines.sync.Semaphore(pipelineConfig.writeParallelism)
         val writeProgressMutex = kotlinx.coroutines.sync.Mutex()
         val pendingWrites = mutableListOf<Job>()
         taskState.putValue(task, "progressCur", "0")

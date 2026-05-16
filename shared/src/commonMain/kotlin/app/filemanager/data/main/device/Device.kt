@@ -309,20 +309,36 @@ data class Device(
             return if (isWebRtcTransport) {
                 resolveWebRtcRpcCopyPipelineConfig()
             } else {
-                val statuses = listOfNotNull(
-                    sourceDevice?.peekTransferFileClient(),
-                    targetDevice?.peekTransferFileClient(),
-                ).filterNot { client -> client is WebRtcDeviceFileClient }
-                    .map { client -> client.transferStatus().clamped() }
+                val sourceStatus = sourceDevice
+                    ?.peekTransferFileClient()
+                    ?.takeUnless { client -> client is WebRtcDeviceFileClient }
+                    ?.transferStatus()
+                    ?.clamped()
+                val targetStatus = targetDevice
+                    ?.peekTransferFileClient()
+                    ?.takeUnless { client -> client is WebRtcDeviceFileClient }
+                    ?.transferStatus()
+                    ?.clamped()
+                val statuses = listOfNotNull(sourceStatus, targetStatus)
                 val chunkSize = statuses.minOfOrNull { status -> status.recommendedChunkBytes } ?: MAX_LENGTH
-                val pipelineDepth = statuses.minOfOrNull { status -> status.recommendedParallelRequests }
-                    ?: HttpRouteClientManager.DEVICE_TRANSPORT_PIPELINE_DEPTH
+                val safeChunkSize = chunkSize.coerceIn(1, MAX_LENGTH)
+                val memoryBound = (HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES / safeChunkSize.toLong())
+                    .coerceAtLeast(1L)
+                    .coerceAtMost(HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS.toLong())
+                    .toInt()
+                fun boundedParallelism(requested: Int?): Int {
+                    val candidate = requested ?: HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS
+                    return minOf(candidate.coerceAtLeast(1), memoryBound)
+                }
+                val queueDepth = minOf(
+                    HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH,
+                    memoryBound,
+                ).coerceAtLeast(1)
                 DeviceTransportPipelineConfig(
-                    chunkSize = chunkSize.coerceIn(1, MAX_LENGTH),
-                    pipelineDepth = pipelineDepth.coerceIn(
-                        1,
-                        HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS
-                    ),
+                    chunkSize = safeChunkSize,
+                    readParallelism = boundedParallelism(sourceStatus?.recommendedParallelRequests),
+                    writeParallelism = boundedParallelism(targetStatus?.recommendedParallelRequests),
+                    queueDepth = queueDepth,
                 )
             }
         }

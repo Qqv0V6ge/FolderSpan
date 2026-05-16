@@ -10,11 +10,28 @@ import kotlinx.coroutines.sync.withLock
 
 internal data class DeviceTransportPipelineConfig(
     val chunkSize: Int,
-    val pipelineDepth: Int,
+    val readParallelism: Int,
+    val writeParallelism: Int,
+    val queueDepth: Int,
 ) {
+    constructor(
+        chunkSize: Int,
+        pipelineDepth: Int,
+    ) : this(
+        chunkSize = chunkSize,
+        readParallelism = pipelineDepth,
+        writeParallelism = pipelineDepth,
+        queueDepth = pipelineDepth,
+    )
+
+    val pipelineDepth: Int
+        get() = minOf(readParallelism, writeParallelism, queueDepth)
+
     init {
         require(chunkSize > 0) { "chunkSize must be positive" }
-        require(pipelineDepth > 0) { "pipelineDepth must be positive" }
+        require(readParallelism > 0) { "readParallelism must be positive" }
+        require(writeParallelism > 0) { "writeParallelism must be positive" }
+        require(queueDepth > 0) { "queueDepth must be positive" }
     }
 }
 
@@ -73,14 +90,16 @@ internal suspend fun runDeviceTransportPipeline(
     return runCatching {
         coroutineScope {
             val totalChunks = calculateDeviceTransportChunkCount(totalBytes, config.chunkSize)
-            val workerCount = minOf(config.pipelineDepth, totalChunks).coerceAtLeast(1)
-            val chunkIndexes = Channel<Int>(capacity = workerCount)
-            val chunkQueue = Channel<DeviceTransportChunk>(capacity = workerCount)
+            val readWorkerCount = minOf(config.readParallelism, totalChunks).coerceAtLeast(1)
+            val writeWorkerCount = minOf(config.writeParallelism, totalChunks).coerceAtLeast(1)
+            val queueCapacity = minOf(config.queueDepth, totalChunks).coerceAtLeast(1)
+            val chunkIndexes = Channel<Int>(capacity = readWorkerCount)
+            val chunkQueue = Channel<DeviceTransportChunk>(capacity = queueCapacity)
             val progressMutex = Mutex()
             var transferredBytes = 0L
             var completedChunks = 0
 
-            val readers = List(workerCount) {
+            val readers = List(readWorkerCount) {
                 launch(Dispatchers.Default) {
                     for (chunkIndex in chunkIndexes) {
                         val (startOffset, endOffset) = calculateDeviceTransportRange(
@@ -112,7 +131,7 @@ internal suspend fun runDeviceTransportPipeline(
                 chunkQueue.close()
             }
 
-            val writers = List(workerCount) {
+            val writers = List(writeWorkerCount) {
                 launch(Dispatchers.Default) {
                     for (chunk in chunkQueue) {
                         val writeResult = writeChunk(chunk)

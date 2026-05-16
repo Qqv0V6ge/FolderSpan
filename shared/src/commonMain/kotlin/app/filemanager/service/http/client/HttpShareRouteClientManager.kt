@@ -55,7 +55,6 @@ private const val SHARE_COPY_STREAM_BUFFER_BYTES = 1024 * 1024
 private const val SHARE_COPY_MAX_CONCURRENT_REQUESTS = 16
 private const val SHARE_COPY_MAX_IN_FLIGHT_BYTES = 64 * 1024 * 1024
 private const val SHARE_COPY_PROGRESS_BYTES = 1024 * 1024
-private const val SHARE_RAW_BYTE_READ_BUFFER_BYTES = 1024 * 1024
 
 
 //基于 HTTP 的共享路由客户端管理器（对应服务端 ShareRoutes）。
@@ -704,15 +703,9 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
                 verifyEncryptedByteStream(response, expectedSize)
                 val channel = response.bodyAsChannel()
-                val chunks = mutableListOf<ByteArray>()
-                var totalSize = 0
-                channel.readRawByteRange(expectedSize) { chunk ->
-                    chunks += chunk
-                    totalSize += chunk.size
-                }
-                val data = ByteArray(totalSize)
+                val data = ByteArray(expectedSize.toInt())
                 var writeOffset = 0
-                chunks.forEach { chunk ->
+                channel.readRawByteRange(expectedSize) { chunk ->
                     chunk.copyInto(data, destinationOffset = writeOffset)
                     writeOffset += chunk.size
                 }
@@ -782,7 +775,7 @@ class HttpShareRouteClientManager : KoinComponent {
     ): Long {
         var remaining = expectedLength
         var totalRead = 0L
-        val buffer = ByteArray(SHARE_RAW_BYTE_READ_BUFFER_BYTES)
+        val buffer = ByteArray(HttpRouteClientManager.RAW_BYTE_READ_BUFFER_BYTES)
         while (remaining > 0L) {
             val toRead = minOf(buffer.size.toLong(), remaining).toInt()
             val read = readAvailable(buffer, 0, toRead)

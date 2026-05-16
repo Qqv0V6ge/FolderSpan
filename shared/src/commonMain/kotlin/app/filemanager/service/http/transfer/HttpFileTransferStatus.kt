@@ -136,18 +136,18 @@ object HttpFileTransferStatusProvider {
     suspend fun snapshot(sampledAtMillis: Long = nowMillis()): HttpFileTransferStatus {
         return mutex.withLock {
             val maxParallel = HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS
-            val pressureStart = ((maxParallel * 3) / 4).coerceAtLeast(MIN_PARALLEL_REQUESTS)
+            val pressureStart = ((maxParallel * 7) / 8).coerceAtLeast(MIN_PARALLEL_REQUESTS)
             val saturationStart = maxParallel.coerceAtLeast(MIN_PARALLEL_REQUESTS)
+            val overloadStart = (maxParallel * 2).coerceAtLeast(saturationStart)
             val isBusy = activeRequests >= saturationStart || recentAverageMillis >= BUSY_AVERAGE_MILLIS
             val recommendedParallel = when {
-                activeRequests >= saturationStart -> max(MIN_PARALLEL_REQUESTS, maxParallel / 2)
-                activeRequests >= pressureStart -> max(MIN_PARALLEL_REQUESTS, (maxParallel * 3) / 4)
+                activeRequests >= overloadStart -> max(MIN_PARALLEL_REQUESTS, maxParallel / 2)
+                activeRequests >= saturationStart -> max(MIN_PARALLEL_REQUESTS, (maxParallel * 3) / 4)
+                activeRequests >= pressureStart -> max(MIN_PARALLEL_REQUESTS, (maxParallel * 7) / 8)
+                recentAverageMillis >= BUSY_AVERAGE_MILLIS -> max(MIN_PARALLEL_REQUESTS, (maxParallel * 3) / 4)
                 else -> maxParallel
             }
-            val recommendedChunk = when {
-                activeRequests >= saturationStart -> max(MIN_CHUNK_BYTES, HttpRouteClientManager.MAX_LENGTH / 2)
-                else -> HttpRouteClientManager.MAX_LENGTH
-            }
+            val recommendedChunk = HttpRouteClientManager.MAX_LENGTH
 
             HttpFileTransferStatus(
                 recommendedChunkBytes = min(recommendedChunk, HttpRouteClientManager.MAX_LENGTH),
@@ -163,6 +163,13 @@ object HttpFileTransferStatusProvider {
     }
 
     private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
+
+    internal suspend fun resetForTests() {
+        mutex.withLock {
+            activeRequests = 0
+            recentAverageMillis = 0L
+        }
+    }
 }
 
 suspend fun delayForHttpTransferBackoff(status: HttpFileTransferStatus) {

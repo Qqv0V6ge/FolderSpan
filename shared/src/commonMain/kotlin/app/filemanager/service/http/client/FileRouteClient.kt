@@ -5,6 +5,7 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.RAW_BYTE_READ_BUFFER_BYTES
 import app.filemanager.service.http.transfer.HttpFileTransferStatus
 import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
 import app.filemanager.utils.CryptoProtoBuf
@@ -22,7 +23,6 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 
 private const val DEVICE_COPY_STREAM_TIMEOUT_MS = 30_000L
 private const val DEVICE_COPY_BLOCK_TIMEOUT_MS = 20_000L
-private const val RAW_BYTE_READ_BUFFER_BYTES = 1024 * 1024
 
 @OptIn(ExperimentalEncodingApi::class)
 class FileRouteClient(
@@ -372,15 +372,9 @@ class FileRouteClient(
                 updateTransferStatus(response)
                 verifyEncryptedByteStream(response, expectedSize)
                 val channel = response.bodyAsChannel()
-                val chunks = mutableListOf<ByteArray>()
-                var totalSize = 0
-                channel.readRawByteRange(expectedSize) { chunk ->
-                    chunks += chunk
-                    totalSize += chunk.size
-                }
-                val data = ByteArray(totalSize)
+                val data = ByteArray(expectedSize.toInt())
                 var writeOffset = 0
-                chunks.forEach { chunk ->
+                channel.readRawByteRange(expectedSize) { chunk ->
                     chunk.copyInto(data, destinationOffset = writeOffset)
                     writeOffset += chunk.size
                 }

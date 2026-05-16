@@ -1,12 +1,8 @@
 package app.filemanager.service.http.transfer
 
 import app.filemanager.service.http.client.HttpRouteClientManager
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlin.test.*
 
 class HttpFileTransferStatusTest {
     @Test
@@ -79,5 +75,68 @@ class HttpFileTransferStatusTest {
         assertFalse(parsed.busy)
         assertEquals(5_000L, parsed.retryAfterMillis)
         assertEquals(0L, parsed.sampledAtMillis)
+    }
+
+    @Test
+    fun snapshotRecommendsMaxConcurrencyWhenPressureIsLow() = runBlocking {
+        HttpFileTransferStatusProvider.resetForTests()
+        try {
+            repeat(8) {
+                HttpFileTransferStatusProvider.requestStarted()
+            }
+
+            val status = HttpFileTransferStatusProvider.snapshot(sampledAtMillis = 42L)
+
+            assertFalse(status.busy)
+            assertEquals(HttpRouteClientManager.MAX_LENGTH, status.recommendedChunkBytes)
+            assertEquals(
+                HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS,
+                status.recommendedParallelRequests,
+            )
+            assertEquals(0L, status.retryAfterMillis)
+            assertEquals(42L, status.sampledAtMillis)
+        } finally {
+            HttpFileTransferStatusProvider.resetForTests()
+        }
+    }
+
+    @Test
+    fun snapshotDegradesNearSaturationWithoutBusyRetry() = runBlocking {
+        HttpFileTransferStatusProvider.resetForTests()
+        try {
+            val nearSaturation = (HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS * 7) / 8
+            repeat(nearSaturation) {
+                HttpFileTransferStatusProvider.requestStarted()
+            }
+
+            val status = HttpFileTransferStatusProvider.snapshot()
+
+            assertFalse(status.busy)
+            assertEquals(nearSaturation, status.recommendedParallelRequests)
+            assertEquals(0L, status.retryAfterMillis)
+        } finally {
+            HttpFileTransferStatusProvider.resetForTests()
+        }
+    }
+
+    @Test
+    fun snapshotKeepsBusyRetryWhenSaturated() = runBlocking {
+        HttpFileTransferStatusProvider.resetForTests()
+        try {
+            repeat(HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS) {
+                HttpFileTransferStatusProvider.requestStarted()
+            }
+
+            val status = HttpFileTransferStatusProvider.snapshot()
+
+            assertTrue(status.busy)
+            assertEquals(
+                (HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS * 3) / 4,
+                status.recommendedParallelRequests,
+            )
+            assertTrue(status.retryAfterMillis > 0L)
+        } finally {
+            HttpFileTransferStatusProvider.resetForTests()
+        }
     }
 }

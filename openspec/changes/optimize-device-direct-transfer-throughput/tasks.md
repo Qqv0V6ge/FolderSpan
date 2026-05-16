@@ -1,0 +1,13 @@
+## 1. OpenSpec
+- [x] 1.1 Create the device direct throughput proposal, design, and `http-file-transfer-status` delta.
+
+## 2. Implementation
+- [x] 2.1 Decouple `DeviceTransportPipeline` read parallelism, write parallelism, and queue depth while preserving existing call sites.
+- [x] 2.2 Raise device direct HTTP in-flight budget to 128MB and allow deeper bounded request concurrency without increasing 8MB chunk size.
+- [x] 2.3 Increase and unify raw byte read buffers for device and Share HTTP clients.
+- [x] 2.4 Adjust `HttpFileTransferStatusProvider` recommendations to stay aggressive under low pressure and retain busy retry under high pressure.
+- [x] 2.5 Stream device downloads to local range writes without unnecessary per-range `ByteArray` merge copies.
+
+## 3. Verification
+- [x] 3.1 Update pipeline and transfer status tests for the new queue/concurrency and recommendation behavior.
+- [x] 3.2 Run OpenSpec validation and shared JVM tests.

@@ -1,0 +1,16 @@
+# Change: Optimize Device Direct Transfer Throughput
+
+## Why
+设备直连复制当前在高速局域网内没有充分填满链路，默认并发、in-flight 内存预算和客户端读缓冲偏保守，导致路由器利用率约停留在 50%。目标是在明确内存上限和忙碌回退下，将 HTTP/Raw TLS 直连路径吞吐提升约 40%。
+
+## What Changes
+- 设备直连本地↔设备、设备↔本地、设备↔设备复制继续使用现有 HTTP/Raw TLS byte routes，但提升默认流水线深度和缓冲效率。
+- 传输管线支持读 worker、写 worker 和队列深度独立配置，让读侧可以预取更多块，写侧按目标能力消费。
+- 设备直连 HTTP 热路径将 in-flight 上限从 64MB 提高到 128MB，单块最大仍保持 8MB。
+- 客户端 raw byte 读取缓冲提升并统一设备与 Share 读取策略，减少每个 range 的读取循环与小块复制成本。
+- `X-FileManager-Transfer-*` 推荐策略在低压力时推荐更高并发，busy 回退仍保留但更晚触发。
+- 设备下载到本地优先走 range streaming 写入，避免每个 8MB range 再合并成额外 `ByteArray`。
+
+## Impact
+- Affected specs: `http-file-transfer-status`
+- Affected code: `DeviceTransportPipeline.kt`, `PathRouteClient.kt`, `FileRouteClient.kt`, `HttpShareRouteClientManager.kt`, `HttpFileTransferStatus.kt`, transfer tests
