@@ -1,6 +1,7 @@
 package app.filemanager.ui.state.device
 
 import app.filemanager.db.FileManagerDatabase
+import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.executeAsListAwait
 import kotlinx.coroutines.Dispatchers
@@ -183,6 +184,12 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
         val expectedFingerprint = state.tokenFingerprints[token] ?: return true
         val matched = expectedFingerprint.matches(fingerprint)
         if (!matched) {
+            LogKit.w(
+                "鉴权指纹不匹配: " +
+                    "expectedDevice=${expectedFingerprint.deviceId}, actualDevice=${fingerprint.deviceId}, " +
+                    "expectedIp=${expectedFingerprint.clientIp}, actualIp=${fingerprint.clientIp}, " +
+                    "expectedUa=${expectedFingerprint.userAgent}, actualUa=${fingerprint.userAgent}"
+            )
             removeToken(token)
         }
         return matched
@@ -327,14 +334,23 @@ data class DeviceTokenFingerprint(
             if (deviceId != other.deviceId) return false
         }
 
-        if (!clientIp.isNullOrBlank() && !other.clientIp.isNullOrBlank() && clientIp != other.clientIp) {
-            return false
-        }
-
-        if (!userAgent.isNullOrBlank() && !other.userAgent.isNullOrBlank() && userAgent != other.userAgent) {
+        val expectedIp = clientIp.normalizedClientIp()
+        val actualIp = other.clientIp.normalizedClientIp()
+        if (!expectedIp.isNullOrBlank() && !actualIp.isNullOrBlank() && expectedIp != actualIp) {
             return false
         }
 
         return true
+    }
+
+    private fun String?.normalizedClientIp(): String? {
+        val value = this
+            ?.trim()
+            ?.removePrefix("[")
+            ?.removeSuffix("]")
+            ?.substringBefore('%')
+            ?.lowercase()
+            ?: return null
+        return value.removePrefix("::ffff:")
     }
 }

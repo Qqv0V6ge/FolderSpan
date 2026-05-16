@@ -602,6 +602,11 @@ class DeviceState : KoinComponent {
                 startHttpHeartbeat(connectDevice.id, httpRouteClientManager, fileState)
             } catch (error: Throwable) {
                 if (error !is CancellationException) {
+                    LogKit.e(
+                        "HTTP 设备连接失败: id=${connectDevice.id}, host=${connectDevice.host}:${connectDevice.httpsPort}, " +
+                            "message=${error.message}",
+                        error
+                    )
                     clearHttpDeviceConnection(
                         deviceId = connectDevice.id,
                         fileState = fileState,
@@ -655,7 +660,8 @@ class DeviceState : KoinComponent {
                     }
                 } catch (error: CancellationException) {
                     throw error
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    LogKit.e("HTTP 设备心跳失败，断开连接: id=$deviceId, message=${error.message}", error)
                     clearHttpDeviceConnection(
                         deviceId = deviceId,
                         fileState = fileState,
