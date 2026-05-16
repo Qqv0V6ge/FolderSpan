@@ -1,23 +1,14 @@
 package app.filemanager.routes
 
 import app.filemanager.exception.AuthorityException
-import app.filemanager.plugins.AuthRequired
-import app.filemanager.plugins.ProtobufRequest
-import app.filemanager.plugins.getAuthToken
-import app.filemanager.plugins.receiveProtobuf
-import app.filemanager.plugins.respondProtobuf
-import app.filemanager.plugins.respondProtobufFailure
+import app.filemanager.plugins.*
 import app.filemanager.service.bookmark.DeviceBookmarkService
-import app.filemanager.service.data.CreateBookmarkRequest
-import app.filemanager.service.data.DeleteBookmarkRequest
-import app.filemanager.service.data.UpdateBookmarkRequest
-import app.filemanager.service.data.toSerializableResult
+import app.filemanager.service.data.*
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.FileBookmarkState
 import app.filemanager.utils.LogKit
 import io.ktor.http.*
-import io.ktor.server.application.ApplicationCall
-import io.ktor.server.response.*
+import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -37,9 +28,10 @@ fun Route.bookmarkRoutes(): KoinComponent {
                 install(AuthRequired)
                 install(ProtobufRequest)
 
-                get {
-                    LogKit.d("GET /api/bookmarks")
+                post("/list") {
+                    LogKit.d("POST /api/bookmarks/list")
                     try {
+                        call.receiveProtobuf<EmptyRequest>()
                         val token = call.getAuthToken().orEmpty()
                         val result = bookmarkService.getBookmarks(token)
                         if (result.isFailure) {
@@ -57,7 +49,7 @@ fun Route.bookmarkRoutes(): KoinComponent {
                                     )
                                 }
                             }
-                            return@get
+                            return@post
                         }
                         val bookmarks = result.getOrDefault(emptyList())
                         LogKit.d("获取书签成功: count=${bookmarks.size}")
@@ -86,18 +78,16 @@ fun Route.bookmarkRoutes(): KoinComponent {
                     }
                 }
 
-                put("/{id}") {
-                    LogKit.d("PUT /api/bookmarks/{id}")
+                post("/update") {
+                    LogKit.d("POST /api/bookmarks/update")
                     try {
-                        val bookmarkId = call.parameters["id"]?.toLong()
-                            ?: throw IllegalArgumentException("缺少书签ID")
                         val token = call.getAuthToken().orEmpty()
-                        val request = call.receiveProtobuf<UpdateBookmarkRequest>().copy(id = bookmarkId)
+                        val request = call.receiveProtobuf<UpdateBookmarkRequest>()
 
                         call.respondBookmarkMutationResult(
                             result = bookmarkService.updateBookmark(token, request),
                             forbiddenMessage = "没有权限更新书签",
-                            successLog = "更新书签成功: id=$bookmarkId",
+                            successLog = "更新书签成功: id=${request.id}",
                             failureLog = "更新书签失败",
                         )
                     } catch (e: Exception) {
@@ -106,16 +96,15 @@ fun Route.bookmarkRoutes(): KoinComponent {
                     }
                 }
 
-                delete("/{id}") {
-                    LogKit.d("DELETE /api/bookmarks/{id}")
+                post("/delete") {
+                    LogKit.d("POST /api/bookmarks/delete")
                     try {
-                        val bookmarkId = call.parameters["id"]?.toLong()
-                            ?: throw IllegalArgumentException("缺少书签ID")
                         val token = call.getAuthToken().orEmpty()
+                        val request = call.receiveProtobuf<DeleteBookmarkRequest>()
                         call.respondBookmarkMutationResult(
-                            result = bookmarkService.deleteBookmark(token, DeleteBookmarkRequest(bookmarkId)),
+                            result = bookmarkService.deleteBookmark(token, request),
                             forbiddenMessage = "没有权限删除书签",
-                            successLog = "删除书签成功: id=$bookmarkId",
+                            successLog = "删除书签成功: id=${request.id}",
                             failureLog = "删除书签失败",
                         )
                     } catch (e: Exception) {

@@ -5,8 +5,8 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.extensions.*
 import app.filemanager.service.data.*
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_CONCURRENT_FILE_CHUNKS
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
 import app.filemanager.ui.state.main.*
@@ -22,9 +22,12 @@ import io.ktor.util.date.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -32,6 +35,12 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private const val PATH_COPY_PREFETCH_QUEUE_CAPACITY = 128
 private const val PATH_COPY_PREFETCH_FILE_WORKERS = 6
+private const val DEVICE_COPY_CHUNK_BYTES = 8 * 1024 * 1024
+private const val DEVICE_COPY_MIN_CHUNK_BYTES = 4 * 1024 * 1024
+private const val DEVICE_COPY_STREAM_BUFFER_BYTES = 1024 * 1024
+private const val DEVICE_COPY_MAX_CONCURRENT_REQUESTS = 16
+private const val DEVICE_COPY_MAX_IN_FLIGHT_BYTES = 64 * 1024 * 1024
+private const val DEVICE_COPY_PROGRESS_BYTES = 1024 * 1024
 
 class PathRouteClient(
     private val httpClient: HttpClient,
@@ -80,7 +89,9 @@ class PathRouteClient(
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
             LogKit.i("获取根路径（客户端）")
-            val response = httpClient.post("/api/paths/rootPaths") { }
+            val response = httpClient.post("/api/paths/rootPaths") {
+                setBody(CryptoProtoBuf.encode(EmptyRequest()))
+            }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
@@ -266,6 +277,7 @@ class PathRouteClient(
         var firstFailedPath: String? = null
         var firstError: String? = null
         val progressMutex = Mutex()
+        val deviceTransferSemaphore = Semaphore(DEVICE_COPY_MAX_CONCURRENT_REQUESTS)
 
         fun recordFailure(path: String, message: String, isDirectory: Boolean) {
             val errorText = message.ifBlank { "复制失败" }
@@ -323,6 +335,7 @@ class PathRouteClient(
                     createdDate = srcFileSimpleInfo.createdDate,
                     updatedDate = srcFileSimpleInfo.updatedDate,
                 ),
+                sharedTransferSemaphore = deviceTransferSemaphore,
             ) { current, total ->
                 taskState.putValue(task, "progressMax", total.toString())
                 taskState.putValue(task, "progressCur", current.toString())
@@ -642,7 +655,8 @@ class PathRouteClient(
                 task,
                 srcFileSimpleInfo,
                 destFileSimpleInfo,
-                file
+                file,
+                sharedTransferSemaphore = deviceTransferSemaphore,
             )
             if (result.getOrNull() == true) {
                 recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
@@ -808,6 +822,46 @@ class PathRouteClient(
         resultMutex.withLock { allOk }
     }
 
+    private fun getSegmentCount(totalBytes: Long, segmentBytes: Int): Int {
+        if (totalBytes <= 0L) return 0
+        val safeSegmentBytes = segmentBytes.coerceAtLeast(1).toLong()
+        val count = ((totalBytes - 1L) / safeSegmentBytes) + 1L
+        return count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    private fun transferChunkBytes(vararg clients: FileRouteClient): Int {
+        return clients
+            .mapNotNull { client ->
+                client.transferStatus()
+                    .takeIf { status -> status.sampledAtMillis > 0L }
+                    ?.recommendedChunkBytes
+            }
+            .minOrNull()
+            ?.coerceIn(DEVICE_COPY_MIN_CHUNK_BYTES, MAX_LENGTH)
+            ?: DEVICE_COPY_CHUNK_BYTES
+    }
+
+    private fun transferWorkerCount(
+        chunkCount: Int,
+        chunkBytes: Int,
+        vararg clients: FileRouteClient,
+    ): Int {
+        val statusBound = clients
+            .mapNotNull { client ->
+                client.transferStatus()
+                    .takeIf { status -> status.sampledAtMillis > 0L }
+                    ?.recommendedParallelRequests
+            }
+            .minOrNull()
+            ?.coerceIn(1, DEVICE_COPY_MAX_CONCURRENT_REQUESTS)
+            ?: DEVICE_COPY_MAX_CONCURRENT_REQUESTS
+        val memoryBound = (DEVICE_COPY_MAX_IN_FLIGHT_BYTES / chunkBytes.coerceAtLeast(1).toLong())
+            .coerceAtLeast(1L)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        return minOf(statusBound, memoryBound, chunkCount).coerceAtLeast(1)
+    }
+
     /**
      * 传输配置数据类
      */
@@ -816,14 +870,6 @@ class PathRouteClient(
         val totalBlocks: Int,
         val parallelism: Int
     )
-
-    /**
-     * 计算传输配置
-     */
-    private fun calculateTransferConfig(fileSize: Long, chunkCount: Int): TransferConfig {
-        val parallelism = minOf(MAX_CONCURRENT_FILE_CHUNKS, chunkCount)
-        return TransferConfig(fileSize, chunkCount, parallelism)
-    }
 
     /**
      * 进度追踪辅助类
@@ -840,15 +886,19 @@ class PathRouteClient(
         private val progressMutex = Mutex()
         private var lastLogMs = startMs
         private var lastLoggedBytes = 0L
-        private var doneBlocks = 0L
         private var doneBytes = 0L
 
         suspend fun updateProgress(bytesProcessed: Long, progressMessage: String) {
             progressMutex.withLock {
-                doneBlocks++
-                doneBytes += bytesProcessed
+                doneBytes = (doneBytes + bytesProcessed).coerceAtMost(totalBytes)
+                val doneUnits = if (doneBytes <= 0L) {
+                    0L
+                } else {
+                    ((doneBytes + DEVICE_COPY_PROGRESS_BYTES - 1L) / DEVICE_COPY_PROGRESS_BYTES)
+                        .coerceAtMost(totalBlocks)
+                }
                 val now = getTimeMillis()
-                if (now - lastLogMs >= 1000 || doneBlocks == totalBlocks) {
+                if (now - lastLogMs >= 1000 || doneBytes >= totalBytes) {
                     val sampleElapsed = maxOf(1L, now - lastLogMs)
                     val sampleBytes = maxOf(0L, doneBytes - lastLoggedBytes)
                     val averageElapsed = maxOf(1L, now - startMs)
@@ -861,10 +911,10 @@ class PathRouteClient(
                     val etaMs =
                         if (speedBps > 0) (((totalBytes - doneBytes) / speedBps) * 1000).toLong() else -1L
                     val resultText =
-                        "$progressMessage ${doneBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                        "$progressMessage ${doneBytes.formatPercent(totalBytes)} (${doneUnits}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
                     LogKit.i(resultText)
                     taskState.putTransientResult(task, destPath, resultText)
-                    onProgress?.invoke(doneBlocks.toInt(), totalBlocks.toInt())
+                    onProgress?.invoke(doneUnits.toInt(), totalBlocks.toInt())
                     lastLogMs = now
                     lastLoggedBytes = doneBytes
                 }
@@ -877,6 +927,7 @@ class PathRouteClient(
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo,
         fileSimpleInfo: FileSimpleInfo,
+        sharedTransferSemaphore: Semaphore = Semaphore(DEVICE_COPY_MAX_CONCURRENT_REQUESTS),
         onProgress: (suspend (current: Int, total: Int) -> Unit)? = null
     ): Result<Boolean> {
         try {
@@ -1016,19 +1067,63 @@ class PathRouteClient(
                     )
             }
 
-            val chunkCount = fileSimpleInfo.getChunkCount()
-            val config = calculateTransferConfig(fileSimpleInfo.size, chunkCount)
+            if (fileSimpleInfo.size <= MAX_LENGTH.toLong()) {
+                val totalBytes = fileSimpleInfo.size
+                LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
+                taskState.putTransientResult(task, destFileSimpleInfoPath, "开始上传")
+                val progressTracker = ProgressTracker(
+                    task,
+                    destFileSimpleInfoPath,
+                    totalBytes,
+                    getSegmentCount(totalBytes, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
+                    taskState,
+                    onProgress,
+                )
+                val readResult = FileUtils.readFileRange(srcFileSimpleInfoPath, 0L, totalBytes)
+                if (readResult.isFailure) {
+                    val msg = readResult.exceptionOrNull().toTaskFailureMessage("读取失败")
+                    taskState.putResult(task, destFileSimpleInfoPath, msg)
+                    return Result.failure(readResult.exceptionOrNull() ?: Exception("读取失败"))
+                }
+                val blockData = readResult.getOrNull() ?: byteArrayOf()
+                ensureActive()
+                delayForHttpTransferBackoff(manager.fileRouteClient.transferStatus())
+                val writeResult = manager.fileRouteClient.writeBytes(
+                    fileSize = totalBytes,
+                    blockIndex = 0L,
+                    blockLength = blockData.size.toLong(),
+                    path = destFileSimpleInfoPath,
+                    byteArray = blockData,
+                    startOffset = 0L,
+                )
+                val writeOk = writeResult.isSuccess && writeResult.getOrDefault(false)
+                if (!writeOk) {
+                    val msg = writeResult.exceptionOrNull().toTaskFailureMessage("写入失败")
+                    taskState.putResult(task, destFileSimpleInfoPath, msg)
+                    return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+                }
+                ensureActive()
+                progressTracker.updateProgress(blockData.size.toLong(), "上传进度")
+                taskState.removeResult(task, destFileSimpleInfoPath)
+                return Result.success(true)
+            }
+
+            val chunkSize = transferChunkBytes(manager.fileRouteClient)
+            val chunkCount = getSegmentCount(fileSimpleInfo.size, chunkSize)
+            val workerCount = transferWorkerCount(chunkCount, chunkSize, manager.fileRouteClient)
+            val progressUnits = getSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
+            val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
             LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
             taskState.putTransientResult(task, destFileSimpleInfoPath, "开始上传")
 
             val progressTracker = ProgressTracker(
-                task, destFileSimpleInfoPath, config.totalBytes, config.totalBlocks.toLong(), taskState, onProgress
+                task, destFileSimpleInfoPath, config.totalBytes, progressUnits.toLong(), taskState, onProgress
             )
 
             val allOk = processConcurrentChunks(config.totalBlocks, config.parallelism, { ensureActive() }) { blockIndex ->
                 ensureActive()
-                val start = blockIndex * MAX_LENGTH.toLong()
-                val end = minOf(start + MAX_LENGTH, config.totalBytes)
+                val start = blockIndex * chunkSize.toLong()
+                val end = minOf(start + chunkSize.toLong(), config.totalBytes)
                 ensureActive()
                 val readResult = FileUtils.readFileRange(srcFileSimpleInfoPath, start, end)
 
@@ -1041,13 +1136,18 @@ class PathRouteClient(
                 val blockData = readResult.getOrNull() ?: byteArrayOf()
                 val blockBytes = blockData.size.toLong()
                 ensureActive()
-                val writeResult = manager.fileRouteClient.writeBytes(
-                    fileSize = fileSimpleInfo.size,
-                    blockIndex = blockIndex.toLong(),
-                    blockLength = blockBytes,
-                    path = destFileSimpleInfoPath,
-                    byteArray = blockData
-                )
+                val writeResult = sharedTransferSemaphore.withPermit {
+                    ensureActive()
+                    delayForHttpTransferBackoff(manager.fileRouteClient.transferStatus())
+                    manager.fileRouteClient.writeBytes(
+                        fileSize = fileSimpleInfo.size,
+                        blockIndex = blockIndex.toLong(),
+                        blockLength = blockBytes,
+                        path = destFileSimpleInfoPath,
+                        byteArray = blockData,
+                        startOffset = start,
+                    )
+                }
 
                 val writeOk = writeResult.isSuccess && writeResult.getOrDefault(false)
                 if (!writeOk) {
@@ -1086,23 +1186,24 @@ class PathRouteClient(
                     )
             }
 
-            val chunkCount = fileSimpleInfo.getChunkCount()
-            val config = calculateTransferConfig(fileSimpleInfo.size, chunkCount)
-            LogKit.i("开始下载: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
-            taskState.putTransientResult(task, destFileSimpleInfoPath, "开始下载")
-
-            val progressTracker = ProgressTracker(
-                task, destFileSimpleInfoPath, config.totalBytes, config.totalBlocks.toLong(), taskState, onProgress
-            )
-
-            val allOk = processConcurrentChunks(config.totalBlocks, config.parallelism, { ensureActive() }) { index ->
-                ensureActive()
-                val (startOffset, endOffset) = fileSimpleInfo.getChunkOffsets(index)
-                ensureActive()
-                val read = manager.fileRouteClient.readBytes(
+            val sourceFileService = manager.fileRouteClient
+            if (fileSimpleInfo.size <= MAX_LENGTH.toLong()) {
+                val totalBytes = fileSimpleInfo.size
+                LogKit.i("开始下载: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
+                taskState.putTransientResult(task, destFileSimpleInfoPath, "开始下载")
+                val progressTracker = ProgressTracker(
+                    task,
+                    destFileSimpleInfoPath,
+                    totalBytes,
+                    getSegmentCount(totalBytes, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
+                    taskState,
+                    onProgress,
+                )
+                delayForHttpTransferBackoff(sourceFileService.transferStatus())
+                val read = sourceFileService.readBytes(
                     srcFileSimpleInfoPath,
-                    startOffset,
-                    endOffset
+                    0L,
+                    totalBytes,
                 )
                 if (read.isFailure) {
                     taskState.putResult(
@@ -1110,16 +1211,16 @@ class PathRouteClient(
                         destFileSimpleInfoPath,
                         read.exceptionOrNull().toTaskFailureMessage("读取失败")
                     )
-                    return@processConcurrentChunks false
+                    return Result.failure(read.exceptionOrNull() ?: Exception("读取失败"))
                 }
 
-                val bytes = read.getOrNull() ?: return@processConcurrentChunks false
+                val bytes = read.getOrNull() ?: byteArrayOf()
                 ensureActive()
                 val write = FileUtils.writeBytes(
                     path = destFileSimpleInfoPath,
-                    fileSize = fileSimpleInfo.size,
+                    fileSize = totalBytes,
                     data = bytes,
-                    offset = startOffset
+                    offset = 0L,
                 )
                 val ok = write.isSuccess && write.getOrDefault(false)
                 if (!ok) {
@@ -1128,12 +1229,88 @@ class PathRouteClient(
                         destFileSimpleInfoPath,
                         write.exceptionOrNull().toTaskFailureMessage("写入失败")
                     )
-                    return@processConcurrentChunks false
+                    return Result.failure(write.exceptionOrNull() ?: Exception("写入失败"))
                 }
 
                 ensureActive()
                 progressTracker.updateProgress(bytes.size.toLong(), "下载进度")
-                true
+                taskState.removeResult(task, destFileSimpleInfoPath)
+                return Result.success(true)
+            }
+
+            val chunkSize = transferChunkBytes(sourceFileService)
+            val chunkCount = getSegmentCount(fileSimpleInfo.size, chunkSize)
+            val workerCount = transferWorkerCount(chunkCount, chunkSize, sourceFileService)
+            val progressUnits = getSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
+            val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
+            LogKit.i("开始下载: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
+            taskState.putTransientResult(task, destFileSimpleInfoPath, "开始下载")
+
+            val progressTracker = ProgressTracker(
+                task, destFileSimpleInfoPath, config.totalBytes, progressUnits.toLong(), taskState, onProgress
+            )
+
+            val rangeFlow = channelFlow {
+                val indexChannel = Channel<Int>(capacity = config.parallelism)
+                val producer = launch {
+                    try {
+                        for (segmentIndex in 0 until config.totalBlocks) {
+                            ensureActive()
+                            indexChannel.send(segmentIndex)
+                        }
+                    } finally {
+                        indexChannel.close()
+                    }
+                }
+                val workers = List(config.parallelism) {
+                    launch(Dispatchers.Default) {
+                        for (segmentIndex in indexChannel) {
+                            ensureActive()
+                            val startOffset = segmentIndex * chunkSize.toLong()
+                            val endOffset = minOf(startOffset + chunkSize.toLong(), config.totalBytes)
+                            sharedTransferSemaphore.withPermit {
+                                ensureActive()
+                                delayForHttpTransferBackoff(sourceFileService.transferStatus())
+                                val readResult = sourceFileService.readBytesRangeChunks(
+                                    srcFileSimpleInfoPath,
+                                    startOffset,
+                                    endOffset,
+                                ) { offset, data ->
+                                    ensureActive()
+                                    send(offset to data)
+                                }
+                                if (readResult.isFailure) {
+                                    val error = readResult.exceptionOrNull() ?: Exception("读取失败")
+                                    taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage("读取失败"))
+                                    throw error
+                                }
+                            }
+                        }
+                    }
+                }
+                try {
+                    producer.join()
+                    workers.joinAll()
+                } finally {
+                    indexChannel.close()
+                }
+            }.buffer(0)
+
+            val write = FileUtils.writeByteRanges(
+                path = destFileSimpleInfoPath,
+                fileSize = fileSimpleInfo.size,
+                ranges = rangeFlow,
+            ) { _, bytesWritten ->
+                ensureActive()
+                progressTracker.updateProgress(bytesWritten.toLong(), "下载进度")
+            }
+            val allOk = write.isSuccess && write.getOrDefault(false)
+            if (!allOk) {
+                taskState.putResult(
+                    task,
+                    destFileSimpleInfoPath,
+                    write.exceptionOrNull().toTaskFailureMessage("写入失败")
+                )
             }
 
             LogKit.i("下载完成: ${fileSimpleInfo.name} 结果=${allOk}")
@@ -1185,22 +1362,24 @@ class PathRouteClient(
                     )
             }
 
-            val chunkCount = fileSimpleInfo.getChunkCount()
-            val config = calculateTransferConfig(fileSimpleInfo.size, chunkCount)
-            LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
-            taskState.putTransientResult(task, destFileSimpleInfoPath, "开始传输")
-
-            val progressTracker = ProgressTracker(
-                task, destFileSimpleInfoPath, config.totalBytes, config.totalBlocks.toLong(), taskState, onProgress
-            )
-
-            val allOk = processConcurrentChunks(config.totalBlocks, config.parallelism, { ensureActive() }) { index ->
-                ensureActive()
-                val (startOffset, endOffset) = fileSimpleInfo.getChunkOffsets(index)
-                val read = manager.fileRouteClient.readBytes(
+            val sourceFileService = manager.fileRouteClient
+            if (fileSimpleInfo.size <= MAX_LENGTH.toLong()) {
+                val totalBytes = fileSimpleInfo.size
+                LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
+                taskState.putTransientResult(task, destFileSimpleInfoPath, "开始传输")
+                val progressTracker = ProgressTracker(
+                    task,
+                    destFileSimpleInfoPath,
+                    totalBytes,
+                    getSegmentCount(totalBytes, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
+                    taskState,
+                    onProgress,
+                )
+                delayForHttpTransferBackoff(sourceFileService.transferStatus())
+                val read = sourceFileService.readBytes(
                     srcFileSimpleInfoPath,
-                    startOffset,
-                    endOffset
+                    0L,
+                    totalBytes,
                 )
                 if (read.isFailure) {
                     taskState.putResult(
@@ -1208,17 +1387,19 @@ class PathRouteClient(
                         destFileSimpleInfoPath,
                         read.exceptionOrNull().toTaskFailureMessage("读取失败")
                     )
-                    return@processConcurrentChunks false
+                    return Result.failure(read.exceptionOrNull() ?: Exception("读取失败"))
                 }
 
-                val bytes = read.getOrNull() ?: return@processConcurrentChunks false
+                val bytes = read.getOrNull() ?: byteArrayOf()
                 ensureActive()
+                delayForHttpTransferBackoff(destFileService.transferStatus())
                 val write = destFileService.writeBytes(
-                    fileSize = fileSimpleInfo.size,
-                    blockIndex = index.toLong(),
+                    fileSize = totalBytes,
+                    blockIndex = 0L,
                     blockLength = bytes.size.toLong(),
                     path = destFileSimpleInfoPath,
-                    byteArray = bytes
+                    byteArray = bytes,
+                    startOffset = 0L,
                 )
                 val ok = write.isSuccess && write.getOrDefault(false)
                 if (!ok) {
@@ -1227,9 +1408,76 @@ class PathRouteClient(
                         destFileSimpleInfoPath,
                         write.exceptionOrNull().toTaskFailureMessage("写入失败")
                     )
-                    return@processConcurrentChunks false
+                    return Result.failure(write.exceptionOrNull() ?: Exception("写入失败"))
                 }
 
+                ensureActive()
+                progressTracker.updateProgress(bytes.size.toLong(), "传输进度")
+                taskState.removeResult(task, destFileSimpleInfoPath)
+                return Result.success(true)
+            }
+
+            val chunkSize = transferChunkBytes(sourceFileService, destFileService)
+            val chunkCount = getSegmentCount(fileSimpleInfo.size, chunkSize)
+            val workerCount = transferWorkerCount(chunkCount, chunkSize, sourceFileService, destFileService)
+            val progressUnits = getSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
+            val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
+            LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
+            taskState.putTransientResult(task, destFileSimpleInfoPath, "开始传输")
+
+            val progressTracker = ProgressTracker(
+                task, destFileSimpleInfoPath, config.totalBytes, progressUnits.toLong(), taskState, onProgress
+            )
+
+            val allOk = processConcurrentChunks(config.totalBlocks, config.parallelism, { ensureActive() }) { index ->
+                ensureActive()
+                val startOffset = index * chunkSize.toLong()
+                val endOffset = minOf(startOffset + chunkSize.toLong(), config.totalBytes)
+                val transferResult = sharedTransferSemaphore.withPermit {
+                    ensureActive()
+                    delayForHttpTransferBackoff(sourceFileService.transferStatus())
+                    val read = sourceFileService.readBytes(
+                        srcFileSimpleInfoPath,
+                        startOffset,
+                        endOffset
+                    )
+                    if (read.isFailure) {
+                        taskState.putResult(
+                            task,
+                            destFileSimpleInfoPath,
+                            read.exceptionOrNull().toTaskFailureMessage("读取失败")
+                        )
+                        return@withPermit Result.failure<ByteArray>(
+                            read.exceptionOrNull() ?: Exception("读取失败")
+                        )
+                    }
+
+                    val bytes = read.getOrNull() ?: return@withPermit Result.failure(Exception("读取失败"))
+                    ensureActive()
+                    delayForHttpTransferBackoff(destFileService.transferStatus())
+                    val write = destFileService.writeBytes(
+                        fileSize = fileSimpleInfo.size,
+                        blockIndex = index.toLong(),
+                        blockLength = bytes.size.toLong(),
+                        path = destFileSimpleInfoPath,
+                        byteArray = bytes,
+                        startOffset = startOffset,
+                    )
+                    if (write.isFailure || !write.getOrDefault(false)) {
+                        taskState.putResult(
+                            task,
+                            destFileSimpleInfoPath,
+                            write.exceptionOrNull().toTaskFailureMessage("写入失败")
+                        )
+                        return@withPermit Result.failure<ByteArray>(
+                            write.exceptionOrNull() ?: Exception("写入失败")
+                        )
+                    }
+                    Result.success(bytes)
+                }
+                val bytes = transferResult.getOrElse {
+                    return@processConcurrentChunks false
+                }
                 ensureActive()
                 progressTracker.updateProgress(bytes.size.toLong(), "传输进度")
                 true

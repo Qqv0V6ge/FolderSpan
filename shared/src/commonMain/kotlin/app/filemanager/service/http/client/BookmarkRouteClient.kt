@@ -1,10 +1,7 @@
 package app.filemanager.service.http.client
 
-import app.filemanager.service.data.CreateBookmarkRequest
-import app.filemanager.service.data.SerializableResult
-import app.filemanager.service.data.UpdateBookmarkRequest
 import app.filemanager.service.bookmark.DeviceBookmarkClient
-import app.filemanager.service.data.toResult
+import app.filemanager.service.data.*
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.utils.CryptoProtoBuf
@@ -12,7 +9,6 @@ import app.filemanager.utils.LogKit
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
-import io.ktor.client.statement.*
 import io.ktor.http.*
 
 class BookmarkRouteClient(
@@ -31,7 +27,9 @@ class BookmarkRouteClient(
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
             LogKit.i("请求获取书签")
-            val response = httpClient.get("/api/bookmarks")
+            val response = httpClient.post("/api/bookmarks/list") {
+                setBody(CryptoProtoBuf.encode(EmptyRequest()))
+            }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
@@ -136,7 +134,7 @@ class BookmarkRouteClient(
             try {
             LogKit.i("请求更新书签: id=$id, name=$name, path=$path")
             val request = UpdateBookmarkRequest(id, name, path, iconType, iconPath)
-            val response = httpClient.put("/api/bookmarks/$id") {
+            val response = httpClient.post("/api/bookmarks/update") {
                 setBody(CryptoProtoBuf.encode(request))
             }
 
@@ -175,7 +173,9 @@ class BookmarkRouteClient(
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
             LogKit.i("请求删除书签: id=$id")
-            val response = httpClient.delete("/api/bookmarks/$id")
+            val response = httpClient.post("/api/bookmarks/delete") {
+                setBody(CryptoProtoBuf.encode(DeleteBookmarkRequest(id)))
+            }
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)

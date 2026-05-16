@@ -71,4 +71,36 @@ class WriteBytesRequestTest {
         assertTrue(resolved.isSuccess)
         assertEquals(256L, resolved.getOrThrow())
     }
+
+    @Test
+    fun streamRequestUsesActualFileSizeTextWhenPresent() {
+        val request = WriteBytesStreamRequest(
+            fileSize = Int.MAX_VALUE.toLong(),
+            blockIndex = 0L,
+            blockLength = 1024L,
+            path = "/large.bin",
+            actualFileSizeText = "2285763977",
+        )
+
+        val resolved = request.resolveFileSize()
+
+        assertTrue(resolved.isSuccess)
+        assertEquals(2285763977L, resolved.getOrThrow())
+    }
+
+    @Test
+    fun streamRequestUsesExplicitBlockStartOffset() {
+        val request = WriteBytesStreamRequest(
+            fileSize = 1024L,
+            blockIndex = 3L,
+            blockLength = 256L,
+            path = "/small.bin",
+            blockStartOffset = 512L,
+        )
+
+        val resolved = request.resolveBlockStartOffset(defaultBlockSize = 1024L)
+
+        assertTrue(resolved.isSuccess)
+        assertEquals(512L, resolved.getOrThrow())
+    }
 }

@@ -7,21 +7,27 @@ import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
+import app.filemanager.service.http.transfer.*
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.CryptoProtoBuf
+import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
-@OptIn(ExperimentalSerializationApi::class)
+private const val FILE_STREAM_RESPONSE_CHUNK_BYTES = 1024 * 1024
+
+@OptIn(ExperimentalSerializationApi::class, ExperimentalEncodingApi::class)
 fun Route.fileRoutes(): KoinComponent {
     return object : KoinComponent {
         private val deviceCertificateState by inject<DeviceCertificateState>()
@@ -139,18 +145,94 @@ fun Route.fileRoutes(): KoinComponent {
                 post("/write-bytes") {
                     HttpFileTransferStatusProvider.trackRequest {
                         try {
-                            val request = call.receiveProtobuf<WriteBytesRequest>()
+                            val metadata = call.request.headers[WRITE_BYTES_STREAM_REQUEST_HEADER]
+                            if (metadata.isNullOrBlank()) {
+                                call.appendHttpFileTransferStatusHeaders()
+                                call.respondFileFailure(
+                                    result = Result.failure<Boolean>(IllegalArgumentException("缺少写入元数据")),
+                                    forbiddenMessage = "没有权限写入该路径",
+                                    badRequestMessage = "写入参数无效",
+                                    genericFailure = "写入文件失败",
+                                )
+                                return@trackRequest
+                            }
+                            val request = runCatching {
+                                CryptoProtoBuf.decode<WriteBytesStreamRequest>(Base64.decode(metadata))
+                            }.getOrElse { error ->
+                                call.appendHttpFileTransferStatusHeaders()
+                                call.respondFileFailure(
+                                    result = Result.failure<Boolean>(
+                                        IllegalArgumentException("写入元数据无效", error)
+                                    ),
+                                    forbiddenMessage = "没有权限写入该路径",
+                                    badRequestMessage = "写入参数无效",
+                                    genericFailure = "写入文件失败",
+                                )
+                                return@trackRequest
+                            }
                             val token = call.getAuthToken().orEmpty()
-                            LogKit.d(
-                                "写入块请求: path=${request.path}, idx=${request.blockIndex}, len=${request.blockLength}, max=$MAX_LENGTH"
-                            )
-                            call.respondBooleanResult(
-                                result = fileService.writeBytes(token, request),
-                                successLog = "写入块成功: idx=${request.blockIndex}",
-                                forbiddenMessage = "没有权限写入该路径",
-                                badRequestMessage = "写入参数无效",
-                                genericFailure = "写入文件失败",
-                            )
+                            val preparedResult = fileService.prepareWriteBytes(token, request)
+                            if (preparedResult.isFailure) {
+                                call.appendHttpFileTransferStatusHeaders()
+                                call.respondFileFailure(
+                                    result = preparedResult,
+                                    forbiddenMessage = "没有权限写入该路径",
+                                    badRequestMessage = "写入参数无效",
+                                    genericFailure = "写入文件失败",
+                                )
+                                return@trackRequest
+                            }
+                            val encryptedStreamVersion = call.request.headers[HTTP_ENCRYPTED_STREAM_HEADER]
+                            if (encryptedStreamVersion != HTTP_ENCRYPTED_STREAM_VERSION) {
+                                call.appendHttpFileTransferStatusHeaders()
+                                call.respondFileFailure(
+                                    result = Result.failure<Boolean>(IllegalArgumentException("写入请求未使用加密字节流")),
+                                    forbiddenMessage = "没有权限写入该路径",
+                                    badRequestMessage = "写入参数无效",
+                                    genericFailure = "写入文件失败",
+                                )
+                                return@trackRequest
+                            }
+                            val declaredPlainLength =
+                                call.request.headers[HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER]?.toLongOrNull()
+                            if (declaredPlainLength != null && declaredPlainLength != request.blockLength) {
+                                call.appendHttpFileTransferStatusHeaders()
+                                call.respondFileFailure(
+                                    result = Result.failure<Boolean>(IllegalArgumentException("数据大小与声明的块长度不匹配")),
+                                    forbiddenMessage = "没有权限写入该路径",
+                                    badRequestMessage = "写入参数无效",
+                                    genericFailure = "写入文件失败",
+                                )
+                                return@trackRequest
+                            }
+
+                            val prepared = preparedResult.getOrThrow()
+                            val channel = call.receiveChannel()
+                            val ranges = flow {
+                                var offset = prepared.blockOffset
+                                channel.readEncryptedByteFrames(prepared.blockLength) { data ->
+                                    emit(offset to data)
+                                    offset += data.size
+                                }
+                            }
+
+                            val writeResult = FileUtils.writeByteRanges(
+                                path = prepared.path,
+                                fileSize = prepared.fileSize,
+                                ranges = ranges,
+                            ) { _, _ -> }
+                            if (writeResult.isSuccess && writeResult.getOrDefault(false)) {
+                                call.appendHttpFileTransferStatusHeaders()
+                                call.respondProtobuf(true)
+                            } else {
+                                call.appendHttpFileTransferStatusHeaders()
+                                call.respondFileFailure(
+                                    result = writeResult,
+                                    forbiddenMessage = "没有权限写入该路径",
+                                    badRequestMessage = "写入参数无效",
+                                    genericFailure = "写入文件失败",
+                                )
+                            }
                         } catch (e: Exception) {
                             LogKit.e("写入块异常: ${e.message}", e)
                             call.appendHttpFileTransferStatusHeaders()
@@ -163,23 +245,57 @@ fun Route.fileRoutes(): KoinComponent {
                     HttpFileTransferStatusProvider.trackRequest {
                         try {
                             val request = call.receiveProtobuf<ReadBytesRequest>()
-                            LogKit.d(
-                                "读取范围请求: path=${request.path}, start=${request.startOffset}, end=${request.endOffset}, " +
-                                    "len=${request.endOffset - request.startOffset}, max=$MAX_LENGTH"
-                            )
                             val token = call.getAuthToken().orEmpty()
-                            val result = fileService.readBytes(token, request)
-                            if (result.isSuccess) {
-                                call.appendHttpFileTransferStatusHeaders()
-                                call.respondProtobuf(result.getOrThrow())
-                            } else {
+                            val preparedResult = fileService.prepareReadBytes(token, request)
+                            if (preparedResult.isFailure) {
                                 call.appendHttpFileTransferStatusHeaders()
                                 call.respondFileFailure(
-                                    result = result,
+                                    result = preparedResult,
                                     forbiddenMessage = "没有权限读取该路径",
                                     badRequestMessage = "读取参数无效",
                                     genericFailure = "读取文件失败",
                                 )
+                                return@trackRequest
+                            }
+
+                            val prepared = preparedResult.getOrThrow()
+                            if (prepared.requestSize == 0L) {
+                                call.response.header(HttpHeaders.CacheControl, "no-cache")
+                                call.response.header(HttpHeaders.ContentLength, "0")
+                                call.response.header(HTTP_ENCRYPTED_STREAM_HEADER, HTTP_ENCRYPTED_STREAM_VERSION)
+                                call.response.header(HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER, "0")
+                                call.appendHttpFileTransferStatusHeaders()
+                                call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
+                                return@trackRequest
+                            }
+
+                            call.response.header(HttpHeaders.CacheControl, "no-cache")
+                            call.response.header(HTTP_ENCRYPTED_STREAM_HEADER, HTTP_ENCRYPTED_STREAM_VERSION)
+                            call.response.header(
+                                HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER,
+                                prepared.requestSize.toString()
+                            )
+                            call.appendHttpFileTransferStatusHeaders()
+                            call.respondBytesWriter(
+                                contentType = ContentType.Application.OctetStream,
+                            ) {
+                                var bytesWritten = 0L
+                                FileUtils.readFileRangeChunks(
+                                    path = prepared.path,
+                                    start = prepared.startOffset,
+                                    end = prepared.endOffset,
+                                    chunkSize = FILE_STREAM_RESPONSE_CHUNK_BYTES.toLong(),
+                                ).collect { chunkResult ->
+                                    val (offset, data) = chunkResult.getOrElse { error -> throw error }
+                                    if (offset != prepared.startOffset + bytesWritten) {
+                                        throw Exception("读取范围偏移不连续")
+                                    }
+                                    writeEncryptedByteFrame(data)
+                                    bytesWritten += data.size
+                                }
+                                if (bytesWritten != prepared.requestSize) {
+                                    throw Exception("读取的数据长度与请求范围不匹配")
+                                }
                             }
                         } catch (e: Exception) {
                             LogKit.e("读取范围异常: ${e.message}", e)

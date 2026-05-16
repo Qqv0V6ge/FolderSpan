@@ -12,9 +12,7 @@ import app.filemanager.notification.NotificationFactoryConfig
 import app.filemanager.notification.RequestNotificationDispatcher
 import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.service.data.*
-import app.filemanager.service.http.transfer.HttpFileTransferStatus
-import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
-import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
+import app.filemanager.service.http.transfer.*
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.*
@@ -28,9 +26,7 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.protobuf.*
 import io.ktor.util.date.*
-import io.ktor.utils.io.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
@@ -78,6 +74,19 @@ class HttpShareRouteClientManager : KoinComponent {
     private fun updateTransferStatus(response: HttpResponse) {
         HttpFileTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
             latestTransferStatus = status
+        }
+    }
+
+    private fun verifyEncryptedByteStream(response: HttpResponse, expectedPlainLength: Long) {
+        val streamVersion = response.headers[HTTP_ENCRYPTED_STREAM_HEADER]
+        if (streamVersion != HTTP_ENCRYPTED_STREAM_VERSION) {
+            throw Exception("共享读取响应未使用加密字节流")
+        }
+        val plainLength = response.headers[HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER]?.toLongOrNull()
+        if (plainLength != null && plainLength != expectedPlainLength) {
+            throw Exception(
+                "共享读取明文长度不匹配: expect=$expectedPlainLength, header=$plainLength"
+            )
         }
     }
 
@@ -448,7 +457,11 @@ class HttpShareRouteClientManager : KoinComponent {
         LogKit.d("断开共享连接")
         if (::httpClient.isInitialized) {
             CoroutineScope(Dispatchers.Default).launch {
-                runCatching { httpClient.post("/api/share/disconnect") }
+                runCatching {
+                    httpClient.post("/api/share/disconnect") {
+                        setBody(CryptoProtoBuf.encode(EmptyRequest()))
+                    }
+                }
                     .onFailure { failure ->
                         LogKit.w("共享断开通知失败: ${failure.message}", failure)
                     }
@@ -673,15 +686,23 @@ class HttpShareRouteClientManager : KoinComponent {
                     throw error
                 }
                 updateTransferStatus(response)
-                val data = response.body<ByteArray>()
                 val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
                 if (expectedSize > HttpRouteClientManager.MAX_LENGTH.toLong()) {
                     throw Exception("共享读取范围超过单块限制: ${HttpRouteClientManager.MAX_LENGTH}")
                 }
-                if (data.size != expectedSize.toInt()) {
-                    throw Exception(
-                        "共享读取范围长度不匹配: expect=$expectedSize, actual=${data.size}, path=$path, range=$startOffset-$endOffset"
-                    )
+                verifyEncryptedByteStream(response, expectedSize)
+                val channel = response.bodyAsChannel()
+                val chunks = mutableListOf<ByteArray>()
+                var totalSize = 0
+                channel.readEncryptedByteFrames(expectedSize) { chunk ->
+                    chunks += chunk
+                    totalSize += chunk.size
+                }
+                val data = ByteArray(totalSize)
+                var writeOffset = 0
+                chunks.forEach { chunk ->
+                    chunk.copyInto(data, destinationOffset = writeOffset)
+                    writeOffset += chunk.size
                 }
                 Result.success(data)
             } catch (e: Exception) {
@@ -720,28 +741,12 @@ class HttpShareRouteClientManager : KoinComponent {
                     throw error
                 }
                 updateTransferStatus(response)
-                val contentLength = response.contentLength()
-                if (contentLength != null && contentLength != expectedSize) {
-                    throw Exception(
-                        "共享读取流长度不匹配: expect=$expectedSize, contentLength=$contentLength, path=$path, range=$startOffset-$endOffset"
-                    )
-                }
+                verifyEncryptedByteStream(response, expectedSize)
                 val channel = response.bodyAsChannel()
-                val buffer = ByteArray(SHARE_COPY_STREAM_BUFFER_BYTES)
                 var offset = startOffset
-                var totalRead = 0L
-                while (totalRead < expectedSize) {
-                    val readLimit = min(buffer.size.toLong(), expectedSize - totalRead).toInt()
-                    val read = channel.readAvailable(buffer, 0, readLimit)
-                    if (read <= 0) break
-                    onChunk(offset, buffer.copyOf(read))
-                    offset += read
-                    totalRead += read
-                }
-                if (totalRead != expectedSize) {
-                    throw Exception(
-                        "共享读取流不完整: expect=$expectedSize, actual=$totalRead, path=$path, range=$startOffset-$endOffset"
-                    )
+                channel.readEncryptedByteFrames(expectedSize) { chunk ->
+                    onChunk(offset, chunk)
+                    offset += chunk.size
                 }
                 Result.success(true)
             } catch (e: CancellationException) {

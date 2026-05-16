@@ -4,29 +4,15 @@ import app.filemanager.createSettings
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.extensions.normalizeWebRtcRemoteProtocolId
 import app.filemanager.service.path.buildDevicePathEntries
 import app.filemanager.service.path.restoreDevicePathEntries
 import app.filemanager.service.webrtc.controller.MultiPeerWebRtcController
-import app.filemanager.service.webrtc.controller.core.buildWebRtcTransferProgressId
-import app.filemanager.service.webrtc.controller.core.chooseTransferTargetPeerId
-import app.filemanager.service.webrtc.controller.core.normalizeWebRtcRemoteProtocolId
-import app.filemanager.service.webrtc.controller.core.shouldDisconnectOnConnectRejected
-import app.filemanager.service.webrtc.controller.core.shouldReconnectAfterConnectApproved
-import app.filemanager.service.webrtc.controller.core.shouldResetApprovalOnInboundConnectRequest
-import app.filemanager.service.webrtc.controller.core.shouldReuseConnectedSessionForConnectRequest
+import app.filemanager.service.webrtc.controller.core.*
 import app.filemanager.utils.SettingsUtils
-import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.Test
-import kotlin.test.assertTrue
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.*
 import kotlinx.coroutines.runBlocking
+import kotlin.test.*
 
 class MultiPeerWebRtcControllerTest {
     @Test

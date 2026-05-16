@@ -14,7 +14,9 @@ import kotlinx.serialization.ExperimentalSerializationApi
 val ProtobufRequest = createRouteScopedPlugin("ProtobufRequest") {
     on(CallSetup) { call ->
         val contentType = call.request.contentType()
-        if (!contentType.match(ContentType.Application.ProtoBuf)) {
+        val isRawFileWrite = call.request.path() == "/api/files/write-bytes" &&
+            contentType.match(ContentType.Application.OctetStream)
+        if (!contentType.match(ContentType.Application.ProtoBuf) && !isRawFileWrite) {
             LogKit.w("不支持的 Content-Type: $contentType")
             call.respondProtobufFailure(
                 HttpStatusCode.UnsupportedMediaType,

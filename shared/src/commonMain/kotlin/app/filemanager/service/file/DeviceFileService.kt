@@ -15,6 +15,20 @@ import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+data class PreparedWriteBytesRequest(
+    val path: String,
+    val fileSize: Long,
+    val blockOffset: Long,
+    val blockLength: Long,
+)
+
+data class PreparedReadBytesRequest(
+    val path: String,
+    val startOffset: Long,
+    val endOffset: Long,
+    val requestSize: Long,
+)
+
 class DeviceFileService(
     private val deviceCertificateState: DeviceCertificateState,
     private val localDeviceIdProvider: () -> String = {
@@ -106,6 +120,24 @@ class DeviceFileService(
     }
 
     suspend fun writeBytes(authToken: String, request: WriteBytesRequest): Result<Boolean> {
+        val prepared = prepareWriteBytes(authToken, request.toStreamRequest()).getOrElse {
+            return Result.failure(it)
+        }
+        if (request.byteArray.size.toLong() != prepared.blockLength) {
+            return Result.failure(IllegalArgumentException("数据大小与声明的块长度不匹配"))
+        }
+        return FileUtils.writeBytes(
+            prepared.path,
+            prepared.fileSize,
+            request.byteArray,
+            prepared.blockOffset
+        )
+    }
+
+    suspend fun prepareWriteBytes(
+        authToken: String,
+        request: WriteBytesStreamRequest,
+    ): Result<PreparedWriteBytesRequest> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
 
@@ -127,18 +159,34 @@ class DeviceFileService(
         if (blockEnd > resolvedFileSize) {
             return Result.failure(IllegalArgumentException("块范围超过文件大小"))
         }
-        if (request.byteArray.size.toLong() != request.blockLength) {
-            return Result.failure(IllegalArgumentException("数据大小与声明的块长度不匹配"))
-        }
-        return FileUtils.writeBytes(
-            request.path,
-            resolvedFileSize,
-            request.byteArray,
-            blockOffset
+        return Result.success(
+            PreparedWriteBytesRequest(
+                path = request.path,
+                fileSize = resolvedFileSize,
+                blockOffset = blockOffset,
+                blockLength = request.blockLength,
+            )
         )
     }
 
     suspend fun readBytes(authToken: String, request: ReadBytesRequest): Result<ByteArray> {
+        val prepared = prepareReadBytes(authToken, request).getOrElse {
+            return Result.failure(it)
+        }
+        return withContext(Dispatchers.Default) {
+            FileUtils.readFileRange(prepared.path, prepared.startOffset, prepared.endOffset)
+        }.mapCatching { data ->
+            if (data.size.toLong() != prepared.requestSize) {
+                throw IllegalStateException("读取的数据长度与请求范围不匹配")
+            }
+            data
+        }
+    }
+
+    suspend fun prepareReadBytes(
+        authToken: String,
+        request: ReadBytesRequest,
+    ): Result<PreparedReadBytesRequest> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
 
@@ -153,14 +201,25 @@ class DeviceFileService(
         if (requestSize > maxBlockSize) {
             return Result.failure(IllegalArgumentException("单次读取数据过大"))
         }
-        return withContext(Dispatchers.Default) {
-            FileUtils.readFileRange(request.path, request.startOffset, request.endOffset)
-        }.mapCatching { data ->
-            if (data.size.toLong() != requestSize) {
-                throw IllegalStateException("读取的数据长度与请求范围不匹配")
-            }
-            data
+        val fileInfo = withContext(Dispatchers.Default) {
+            FileUtils.getFile(request.path)
+        }.getOrElse { error ->
+            return Result.failure(error)
         }
+        if (fileInfo.isDirectory) {
+            return Result.failure(IllegalArgumentException("暂不支持目录读取"))
+        }
+        if (request.endOffset > fileInfo.size) {
+            return Result.failure(IllegalArgumentException("读取范围超过文件大小"))
+        }
+        return Result.success(
+            PreparedReadBytesRequest(
+                path = request.path,
+                startOffset = request.startOffset,
+                endOffset = request.endOffset,
+                requestSize = requestSize,
+            )
+        )
     }
 
     suspend fun getFileByPath(authToken: String, request: GetFileByPathRequest): Result<FileSimpleInfo> {

@@ -5,8 +5,7 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.http.transfer.HttpFileTransferStatus
-import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
+import app.filemanager.service.http.transfer.*
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
 import io.ktor.client.*
@@ -17,10 +16,13 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.*
 import kotlinx.io.EOFException
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
 private const val DEVICE_COPY_STREAM_TIMEOUT_MS = 30_000L
 private const val DEVICE_COPY_BLOCK_TIMEOUT_MS = 20_000L
 
+@OptIn(ExperimentalEncodingApi::class)
 class FileRouteClient(
     private val httpClient: HttpClient,
     private val manager: HttpRouteClientManager
@@ -32,6 +34,19 @@ class FileRouteClient(
     private fun updateTransferStatus(response: HttpResponse) {
         HttpFileTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
             latestTransferStatus = status
+        }
+    }
+
+    private fun verifyEncryptedByteStream(response: HttpResponse, expectedPlainLength: Long) {
+        val streamVersion = response.headers[HTTP_ENCRYPTED_STREAM_HEADER]
+        if (streamVersion != HTTP_ENCRYPTED_STREAM_VERSION) {
+            throw Exception("读取响应未使用加密字节流")
+        }
+        val plainLength = response.headers[HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER]?.toLongOrNull()
+        if (plainLength != null && plainLength != expectedPlainLength) {
+            throw Exception(
+                "读取明文长度不匹配: expect=$expectedPlainLength, header=$plainLength"
+            )
         }
     }
 
@@ -263,50 +278,62 @@ class FileRouteClient(
         requestId: String? = null,
         batchId: String? = null,
     ): Result<Boolean> {
-        return manager.requestRegistry.trackResult(requestId, batchId) {
+        suspend fun execute(): Result<Boolean> =
             try {
-            LogKit.d("写入块: path=$path, idx=$blockIndex, len=$blockLength, size=$fileSize")
-            val encodedFileSize = when {
-                fileSize <= Int.MAX_VALUE.toLong() -> fileSize
-                else -> Int.MAX_VALUE.toLong()
-            }
-            val response = httpClient.post("/api/files/write-bytes") {
-                timeout {
-                    requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                    connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                    socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                if (byteArray.size.toLong() != blockLength) {
+                    throw IllegalArgumentException("写入数据大小与声明块长度不匹配")
                 }
-                setBody(
-                    CryptoProtoBuf.encode(
-                        WriteBytesRequest(
-                            fileSize = encodedFileSize,
-                            blockIndex = blockIndex,
-                            blockLength = blockLength,
-                            path = path,
-                            byteArray = byteArray,
-                            actualFileSizeText = fileSize.toString(),
-                            blockStartOffset = startOffset,
-                        )
-                    )
+                val encodedFileSize = when {
+                    fileSize <= Int.MAX_VALUE.toLong() -> fileSize
+                    else -> Int.MAX_VALUE.toLong()
+                }
+                val metadata = WriteBytesStreamRequest(
+                    fileSize = encodedFileSize,
+                    blockIndex = blockIndex,
+                    blockLength = blockLength,
+                    path = path,
+                    actualFileSizeText = fileSize.toString(),
+                    blockStartOffset = startOffset,
                 )
-            }
+                val response = httpClient.post("/api/files/write-bytes") {
+                    timeout {
+                        requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                    }
+                    contentType(ContentType.Application.OctetStream)
+                    accept(ContentType.Application.ProtoBuf)
+                    header(HTTP_ENCRYPTED_STREAM_HEADER, HTTP_ENCRYPTED_STREAM_VERSION)
+                    header(HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER, blockLength.toString())
+                    header(
+                        WRITE_BYTES_STREAM_REQUEST_HEADER,
+                        Base64.encode(CryptoProtoBuf.encode(metadata))
+                    )
+                    setBody(encodeEncryptedByteFrames(byteArray))
+                }
 
-            if (!response.status.isSuccess()) {
+                if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("写入块失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
                 updateTransferStatus(response)
-                val error = readHttpResponseException(response)
-                LogKit.w("写入块失败: HTTP ${response.status.value} ${error.message}")
-                throw error
+                val bytes = response.body<ByteArray>()
+                val ok: Boolean = CryptoProtoBuf.decode(bytes)
+                if (!ok) LogKit.w("写入块返回失败: path=$path, idx=$blockIndex")
+                Result.success(ok)
+            } catch (e: Exception) {
+                LogKit.e("写入块异常: ${e.message}", e)
+                Result.failure(e)
             }
 
-            updateTransferStatus(response)
-            val bytes = response.body<ByteArray>()
-            val ok: Boolean = CryptoProtoBuf.decode(bytes)
-            if (!ok) LogKit.w("写入块返回失败: path=$path, idx=$blockIndex") else LogKit.d("写入块成功: idx=$blockIndex")
-            Result.success(ok)
-            } catch (e: Exception) {
-            LogKit.e("写入块异常: ${e.message}", e)
-            Result.failure(e)
+        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
+            return execute()
         }
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            execute()
         }
     }
 
@@ -325,43 +352,108 @@ class FileRouteClient(
         requestId: String? = null,
         batchId: String? = null,
     ): Result<ByteArray> {
-        return manager.requestRegistry.trackResult(requestId, batchId) {
+        suspend fun execute(): Result<ByteArray> =
             try {
-            LogKit.d("读取范围: path=$path, start=$startOffset, end=$endOffset")
-            val response = httpClient.post("/api/files/read-bytes") {
-                timeout {
-                    requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                    connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                    socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
+                if (expectedSize > MAX_LENGTH.toLong()) {
+                    throw Exception("读取范围超过单块限制: $MAX_LENGTH")
                 }
-                setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
-            }
+                val response = httpClient.post("/api/files/read-bytes") {
+                    timeout {
+                        requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                    }
+                    accept(ContentType.Application.OctetStream)
+                    setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
+                }
 
-            if (!response.status.isSuccess()) {
+                if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("读取范围失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
                 updateTransferStatus(response)
-                val error = readHttpResponseException(response)
-                LogKit.w("读取范围失败: HTTP ${response.status.value} ${error.message}")
-                throw error
+                verifyEncryptedByteStream(response, expectedSize)
+                val channel = response.bodyAsChannel()
+                val chunks = mutableListOf<ByteArray>()
+                var totalSize = 0
+                channel.readEncryptedByteFrames(expectedSize) { chunk ->
+                    chunks += chunk
+                    totalSize += chunk.size
+                }
+                val data = ByteArray(totalSize)
+                var writeOffset = 0
+                chunks.forEach { chunk ->
+                    chunk.copyInto(data, destinationOffset = writeOffset)
+                    writeOffset += chunk.size
+                }
+                Result.success(data)
+            } catch (e: Exception) {
+                LogKit.e("读取范围异常: ${e.message}", e)
+                Result.failure(e)
             }
 
-            updateTransferStatus(response)
-            val bytes = response.body<ByteArray>()
-            val data: ByteArray = CryptoProtoBuf.decode(bytes)
-            val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
-            if (expectedSize > MAX_LENGTH.toLong()) {
-                throw Exception("读取范围超过单块限制: $MAX_LENGTH")
-            }
-            if (data.size != expectedSize.toInt()) {
-                throw Exception(
-                    "读取分片长度不匹配: expect=$expectedSize, actual=${data.size}, path=$path, range=$startOffset-$endOffset"
-                )
-            }
-            LogKit.d("读取范围成功: bytes=${data.size}")
-            Result.success(data)
-            } catch (e: Exception) {
-            LogKit.e("读取范围异常: ${e.message}", e)
-            Result.failure(e)
+        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
+            return execute()
         }
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            execute()
+        }
+    }
+
+    suspend fun readBytesRangeChunks(
+        path: String,
+        startOffset: Long,
+        endOffset: Long,
+        requestId: String? = null,
+        batchId: String? = null,
+        onChunk: suspend (offset: Long, data: ByteArray) -> Unit,
+    ): Result<Boolean> {
+        suspend fun execute(): Result<Boolean> =
+            try {
+                val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
+                if (expectedSize > MAX_LENGTH.toLong()) {
+                    throw Exception("读取范围超过单块限制: $MAX_LENGTH")
+                }
+                val response = httpClient.post("/api/files/read-bytes") {
+                    timeout {
+                        requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                    }
+                    accept(ContentType.Application.OctetStream)
+                    setBody(CryptoProtoBuf.encode(ReadBytesRequest(path, startOffset, endOffset)))
+                }
+
+                if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("读取范围流失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
+                updateTransferStatus(response)
+                verifyEncryptedByteStream(response, expectedSize)
+                val channel = response.bodyAsChannel()
+                var offset = startOffset
+                channel.readEncryptedByteFrames(expectedSize) { chunk ->
+                    onChunk(offset, chunk)
+                    offset += chunk.size
+                }
+                Result.success(true)
+            } catch (e: Exception) {
+                LogKit.e("读取范围流异常: ${e.message}", e)
+                Result.failure(e)
+            }
+
+        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
+            return execute()
+        }
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            execute()
         }
     }
 

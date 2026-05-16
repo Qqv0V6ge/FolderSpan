@@ -1,19 +1,18 @@
 package app.filemanager.routes
 
 import app.filemanager.exception.AuthorityException
+import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.path.DevicePathService
-import app.filemanager.plugins.*
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.LogKit
 import io.ktor.http.*
-import io.ktor.server.application.ApplicationCall
-import io.ktor.server.response.*
+import io.ktor.server.application.*
 import io.ktor.server.routing.*
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
- 
+
 @OptIn(ExperimentalSerializationApi::class)
 fun Route.pathRoutes(): KoinComponent {
     return object : KoinComponent {
@@ -64,6 +63,7 @@ fun Route.pathRoutes(): KoinComponent {
 
                 post("/rootPaths") {
                     try {
+                        call.receiveProtobuf<EmptyRequest>()
                         LogKit.d("获取根路径请求")
                         val token = call.getAuthToken().orEmpty()
                         val result = pathService.rootPaths(token)

@@ -6,24 +6,12 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
+import kotlinx.cinterop.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.cinterop.BooleanVar
-import kotlinx.cinterop.BetaInteropApi
-import kotlinx.cinterop.ObjCObjectVar
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.value
-import platform.Foundation.NSError
-import platform.Foundation.NSFileManager
-import platform.Foundation.NSFileSystemFreeSize
-import platform.Foundation.NSFileSystemSize
-import platform.Foundation.NSHomeDirectory
-import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.*
 
 actual object PathUtils {
     private val fileManager = NSFileManager.defaultManager
@@ -57,7 +45,6 @@ actual object PathUtils {
                     val contents =
                         fileManager.contentsOfDirectoryAtPath(normalizedPath, error.ptr)
                             ?: throw mapFoundationError(error.value, "读取目录失败")
-                    if (contents.isEmpty()) throw EmptyDataException()
                     contents.mapNotNull { name ->
                         val fileName = name?.toString()?.trim().orEmpty()
                         if (fileName.isEmpty()) return@mapNotNull null

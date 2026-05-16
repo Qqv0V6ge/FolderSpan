@@ -27,10 +27,6 @@ actual object PathUtils {
             Napier.w { "getFileAndFolder listFiles=null: path=$path, isDirectory=${file.isDirectory}, exists=${file.exists()}, canRead=${file.canRead()}" }
             return Result.failure(EmptyDataException())
         }
-        if (listFiles.isEmpty()) {
-            Napier.w { "getFileAndFolder empty directory returns EmptyDataException: path=$path" }
-            return Result.failure(EmptyDataException())
-        }
 
         return Result.success(listFiles.mapNotNull { file ->
             try {

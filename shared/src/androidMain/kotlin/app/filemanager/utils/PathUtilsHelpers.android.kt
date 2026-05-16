@@ -113,10 +113,6 @@ fun localGetFileAndFolder(path: String): Result<List<FileSimpleInfo>> {
         Napier.w { "localGetFileAndFolder listFiles=null: path=$path, isDirectory=${file.isDirectory}, exists=${file.exists()}, canRead=${file.canRead()}" }
         return Result.failure(EmptyDataException())
     }
-    if (listFiles.isEmpty()) {
-        Napier.w { "localGetFileAndFolder empty directory returns EmptyDataException: path=$path" }
-        return Result.failure(EmptyDataException())
-    }
 
     return Result.success(listFiles.mapNotNull { child ->
         runCatching { child.toFileSimpleInfo().getOrNull() }.getOrNull()
