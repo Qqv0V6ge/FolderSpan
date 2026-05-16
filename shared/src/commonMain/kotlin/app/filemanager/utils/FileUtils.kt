@@ -141,6 +141,19 @@ expect object FileUtils {
     ): Result<Boolean>
 
     /**
+     * 将连续字节流直接写入文件的指定范围。读取方复用调用方提供的 buffer，避免为每个网络子块创建中间 ByteArray。
+     */
+    suspend fun writeByteStream(
+        path: String,
+        fileSize: Long,
+        startOffset: Long,
+        expectedBytes: Long,
+        bufferSize: Int,
+        readNext: suspend (buffer: ByteArray, length: Int) -> Int,
+        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+    ): Result<Boolean>
+
+    /**
      * 创建一个指定路径的文件。
      *
      * @param path 文件的路径，表示需要创建文件的位置。

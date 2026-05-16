@@ -188,6 +188,7 @@ class DeviceFileService(
     suspend fun prepareReadBytes(
         authToken: String,
         request: ReadBytesRequest,
+        maxRangeLength: Long = maxByteRangeLength.toLong(),
     ): Result<PreparedReadBytesRequest> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
@@ -198,7 +199,7 @@ class DeviceFileService(
         if (request.startOffset < 0L || request.endOffset < 0L || request.path.isEmpty() || request.startOffset > request.endOffset) {
             return Result.failure(IllegalArgumentException("读取参数无效"))
         }
-        val maxBlockSize = maxByteRangeLength.toLong()
+        val maxBlockSize = maxRangeLength.coerceAtLeast(0L)
         val requestSize = request.endOffset - request.startOffset
         if (requestSize > maxBlockSize) {
             return Result.failure(IllegalArgumentException("单次读取数据过大"))
@@ -223,6 +224,20 @@ class DeviceFileService(
             )
         )
     }
+
+    suspend fun prepareStreamFile(
+        authToken: String,
+        request: DeviceStreamFileRequest,
+        maxRangeLength: Long,
+    ): Result<PreparedReadBytesRequest> = prepareReadBytes(
+        authToken = authToken,
+        request = ReadBytesRequest(
+            path = request.path,
+            startOffset = request.startOffset,
+            endOffset = request.endOffset,
+        ),
+        maxRangeLength = maxRangeLength,
+    )
 
     suspend fun getFileByPath(authToken: String, request: GetFileByPathRequest): Result<FileSimpleInfo> {
         return getFileSimpleInfo(

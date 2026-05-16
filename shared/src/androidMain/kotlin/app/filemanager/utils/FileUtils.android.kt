@@ -404,6 +404,45 @@ actual object FileUtils {
         }
     }
 
+    actual suspend fun writeByteStream(
+        path: String,
+        fileSize: Long,
+        startOffset: Long,
+        expectedBytes: Long,
+        bufferSize: Int,
+        readNext: suspend (buffer: ByteArray, length: Int) -> Int,
+        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        if (path.startsWith("content://")) {
+            contentUriReadOnlyFailure()
+        } else {
+            val primary = localWriteByteStream(
+                path = path,
+                fileSize = fileSize,
+                startOffset = startOffset,
+                expectedBytes = expectedBytes,
+                bufferSize = bufferSize,
+                readNext = readNext,
+                onBytesWritten = onBytesWritten,
+            )
+            if (primary.isSuccess || !primary.exceptionOrNull().isPermissionError()) {
+                return@withContext primary
+            }
+            val client = ShizukuManager.withClient { item -> Result.success(item) }
+                .getOrElse { return@withContext primary }
+            remoteWriteByteStream(
+                client = client,
+                path = path,
+                fileSize = fileSize,
+                startOffset = startOffset,
+                expectedBytes = expectedBytes,
+                bufferSize = bufferSize,
+                readNext = readNext,
+                onBytesWritten = onBytesWritten,
+            )
+        }
+    }
+
     actual fun createFile(path: String): Result<Boolean> {
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
         return withShizukuFallback(

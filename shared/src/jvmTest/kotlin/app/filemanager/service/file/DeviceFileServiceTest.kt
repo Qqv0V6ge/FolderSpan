@@ -9,25 +9,9 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
-import app.filemanager.db.Device
-import app.filemanager.db.DeviceConnect
-import app.filemanager.db.DeviceReceiveShare
-import app.filemanager.db.FileBookmark
-import app.filemanager.db.FileFavorite
-import app.filemanager.db.FileFilter
-import app.filemanager.db.FileManagerDatabase
-import app.filemanager.db.FilePathPreference
-import app.filemanager.db.FileRecent
-import app.filemanager.db.ShareHistory
-import app.filemanager.db.SyncTask
+import app.filemanager.db.*
 import app.filemanager.exception.AuthorityException
-import app.filemanager.service.data.AppendToFileRequest
-import app.filemanager.service.data.CopyPathRequest
-import app.filemanager.service.data.CreateFileRequest
-import app.filemanager.service.data.GetFileByPathRequest
-import app.filemanager.service.data.ReadBytesRequest
-import app.filemanager.service.data.ReadFileLinesRequest
-import app.filemanager.service.data.WriteBytesRequest
+import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.DrawerBookmarkType
@@ -41,11 +25,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import kotlin.io.path.absolutePathString
-import kotlin.test.Test
-import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class DeviceFileServiceTest {
     @Test
@@ -225,6 +205,40 @@ class DeviceFileServiceTest {
             ).toStreamRequest()
         ).getOrThrow()
         assertEquals(HttpRouteClientManager.MAX_LENGTH.toLong(), legacyOffset.blockOffset)
+    }
+
+    @Test
+    fun deviceDirectStreamFileAllowsLongRangesWithoutRelaxingReadBytesLimit() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("device-file-stream-range")
+        val target = directory.resolve("stream.bin").absolutePathString()
+        val streamRangeSize = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH + 1L
+        RandomAccessFile(target, "rw").use { file ->
+            file.setLength(streamRangeSize)
+        }
+
+        val service = DeviceFileService(
+            certificateState,
+            maxByteRangeLength = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+        )
+
+        assertTrue(
+            service.prepareReadBytes(
+                token,
+                ReadBytesRequest(target, 0L, streamRangeSize),
+            ).isFailure
+        )
+
+        val stream = service.prepareStreamFile(
+            authToken = token,
+            request = DeviceStreamFileRequest(target, 0L, streamRangeSize),
+            maxRangeLength = HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong(),
+        ).getOrThrow()
+
+        assertEquals(streamRangeSize, stream.requestSize)
     }
 
     @Test

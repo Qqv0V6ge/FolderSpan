@@ -292,6 +292,22 @@ class HttpRouteClientManager : KoinComponent {
         const val DEVICE_DIRECT_MAX_LENGTH = 16 * 1024 * 1024
 
         /**
+         * 设备直连下载长流 range 的最大长度。
+         *
+         * 该端点不把整个 range 聚合成 ByteArray，本地和远端都用固定缓冲流式读写，
+         * 因此可以用更长的 HTTP 响应降低请求轮次、protobuf 编解码和 TLS 调度开销。
+         */
+        const val DEVICE_DIRECT_STREAM_RANGE_BYTES = 64 * 1024 * 1024
+
+        /**
+         * 设备直连下载长流的客户端目标 range 长度。
+         *
+         * 服务端仍允许 64MB 上限；客户端默认用 32MB 保留长流低请求数优势，
+         * 同时让 12 路连接更快滚动，避免 6 路 64MB 长连接填不满链路。
+         */
+        const val DEVICE_DIRECT_STREAM_TARGET_RANGE_BYTES = 32 * 1024 * 1024
+
+        /**
          * HTTP 分片传输的最大并发块数量。
          */
         const val MAX_CONCURRENT_FILE_CHUNKS = 64
@@ -306,6 +322,17 @@ class HttpRouteClientManager : KoinComponent {
          * 8MB range 拉到 16 路导致 TLS、磁盘或 GC 反压。
          */
         const val DEVICE_DIRECT_MAX_PARALLEL_REQUESTS = 12
+
+        /**
+         * 设备直连长流下载的默认并发上限。长流减少请求轮次，但仍需要保留
+         * byte-route 同级连接宽度，否则高速局域网会因为单连接吞吐不足变慢。
+         */
+        const val DEVICE_DIRECT_STREAM_PARALLEL_REQUESTS = 12
+
+        /**
+         * 设备直连长流下载的服务端响应块和客户端本地写缓冲。
+         */
+        const val DEVICE_DIRECT_STREAM_BUFFER_BYTES = 4 * 1024 * 1024
 
         /**
          * 设备直连读写解耦管线的预取队列深度。

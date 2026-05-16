@@ -470,6 +470,110 @@ suspend fun remoteWriteByteRanges(
     }
 }
 
+suspend fun localWriteByteStream(
+    path: String,
+    fileSize: Long,
+    startOffset: Long,
+    expectedBytes: Long,
+    bufferSize: Int,
+    readNext: suspend (buffer: ByteArray, length: Int) -> Int,
+    onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+): Result<Boolean> {
+    return try {
+        if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
+            return Result.failure(IllegalArgumentException("写入范围无效"))
+        }
+        val file = File(path)
+        file.parentFile?.let { parent ->
+            if (!parent.exists() && !parent.mkdirs()) {
+                return Result.failure(Exception("无法创建父目录"))
+            }
+        }
+        if (!file.exists()) {
+            fileSystem.sink(path.toOkioPath()).buffer().use { }
+        }
+        if (fileSize == 0L) {
+            RandomAccessFile(file, "rw").use { output ->
+                output.setLength(0L)
+            }
+            return Result.success(true)
+        }
+        RandomAccessFile(file, "rw").use { output ->
+            if (output.length() != fileSize) {
+                output.setLength(fileSize)
+            }
+            val channel = output.channel
+            val buffer = ByteArray(bufferSize.coerceAtLeast(1))
+            var remaining = expectedBytes
+            var offset = startOffset
+            while (remaining > 0L) {
+                val read = readNext(buffer, minOf(buffer.size.toLong(), remaining).toInt())
+                if (read < 0) {
+                    throw IllegalStateException("文件字节流提前结束")
+                }
+                if (read == 0) continue
+                channel.writeFully(buffer, 0, read, offset)
+                onBytesWritten(offset, read)
+                offset += read
+                remaining -= read
+            }
+        }
+        Result.success(true)
+    } catch (e: SecurityException) {
+        Result.failure(AuthorityException("没有权限写入文件"))
+    } catch (e: Exception) {
+        Result.failure(Exception(e.messageWithType(), e))
+    }
+}
+
+suspend fun remoteWriteByteStream(
+    client: ShizukuFileServiceClient,
+    path: String,
+    fileSize: Long,
+    startOffset: Long,
+    expectedBytes: Long,
+    bufferSize: Int,
+    readNext: suspend (buffer: ByteArray, length: Int) -> Int,
+    onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+): Result<Boolean> {
+    val mode = ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE
+    val openResult = client.openFile(path, mode)
+    if (openResult.isFailure) {
+        return Result.failure(openResult.exceptionOrNull() ?: AuthorityException("没有权限写入文件"))
+    }
+    return try {
+        if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
+            return Result.failure(IllegalArgumentException("写入范围无效"))
+        }
+        val descriptor = openResult.getOrThrow()
+        descriptor.use { item ->
+            ParcelFileDescriptor.AutoCloseOutputStream(item).use { stream ->
+                val channel = stream.channel
+                if (fileSize > 0L && channel.size() != fileSize) {
+                    channel.truncate(fileSize)
+                }
+                val buffer = ByteArray(bufferSize.coerceAtLeast(1))
+                var remaining = expectedBytes
+                var offset = startOffset
+                while (remaining > 0L) {
+                    val read = readNext(buffer, minOf(buffer.size.toLong(), remaining).toInt())
+                    if (read < 0) {
+                        throw IllegalStateException("文件字节流提前结束")
+                    }
+                    if (read == 0) continue
+                    channel.writeFully(buffer, 0, read, offset)
+                    onBytesWritten(offset, read)
+                    offset += read
+                    remaining -= read
+                }
+            }
+        }
+        Result.success(true)
+    } catch (e: Exception) {
+        Result.failure(Exception(e.messageWithType(), e))
+    }
+}
+
 fun localCreateFile(path: String): Result<Boolean> = try {
     val file = File(path)
     if (!file.exists()) {
@@ -568,7 +672,11 @@ private fun FileChannel.readFully(start: Long, data: ByteArray, expectedSize: In
 }
 
 private fun FileChannel.writeFully(data: ByteArray, offset: Long) {
-    val buffer = ByteBuffer.wrap(data)
+    writeFully(data, 0, data.size, offset)
+}
+
+private fun FileChannel.writeFully(data: ByteArray, dataOffset: Int, length: Int, offset: Long) {
+    val buffer = ByteBuffer.wrap(data, dataOffset, length)
     var position = offset
     while (buffer.hasRemaining()) {
         val written = write(buffer, position)

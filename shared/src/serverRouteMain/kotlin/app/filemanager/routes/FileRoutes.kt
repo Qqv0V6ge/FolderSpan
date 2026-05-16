@@ -287,6 +287,77 @@ fun Route.fileRoutes(): KoinComponent {
                     }
                 }
 
+                post("/stream-file") {
+                    HttpFileTransferStatusProvider.trackRequest {
+                        try {
+                            val request = call.receiveProtobuf<DeviceStreamFileRequest>()
+                            val token = call.getAuthToken().orEmpty()
+                            val preparedResult = fileService.prepareStreamFile(
+                                authToken = token,
+                                request = request,
+                                maxRangeLength = HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong(),
+                            )
+                            if (preparedResult.isFailure) {
+                                call.appendDeviceFileTransferStatusHeaders(
+                                    HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
+                                )
+                                call.respondFileFailure(
+                                    result = preparedResult,
+                                    forbiddenMessage = "没有权限读取该路径",
+                                    badRequestMessage = "读取参数无效",
+                                    genericFailure = "读取文件失败",
+                                )
+                                return@trackRequest
+                            }
+
+                            val prepared = preparedResult.getOrThrow()
+                            if (prepared.requestSize == 0L) {
+                                call.response.header(HttpHeaders.CacheControl, "no-cache")
+                                call.response.header(HttpHeaders.ContentLength, "0")
+                                call.appendDeviceFileTransferStatusHeaders(
+                                    HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
+                                )
+                                call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
+                                return@trackRequest
+                            }
+
+                            call.response.header(HttpHeaders.CacheControl, "no-cache")
+                            call.response.header(HttpHeaders.ContentLength, prepared.requestSize.toString())
+                            call.appendDeviceFileTransferStatusHeaders(
+                                HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
+                            )
+                            call.respondBytesWriter(
+                                contentType = ContentType.Application.OctetStream,
+                                contentLength = prepared.requestSize,
+                            ) {
+                                var bytesWritten = 0L
+                                FileUtils.readFileRangeChunks(
+                                    path = prepared.path,
+                                    start = prepared.startOffset,
+                                    end = prepared.endOffset,
+                                    chunkSize = HttpRouteClientManager.DEVICE_DIRECT_STREAM_BUFFER_BYTES.toLong(),
+                                ).collect { chunkResult ->
+                                    val (offset, data) = chunkResult.getOrElse { error -> throw error }
+                                    if (offset != prepared.startOffset + bytesWritten) {
+                                        throw Exception("读取范围偏移不连续")
+                                    }
+                                    writeFully(data)
+                                    bytesWritten += data.size
+                                }
+                                if (bytesWritten != prepared.requestSize) {
+                                    throw Exception("读取的数据长度与请求范围不匹配")
+                                }
+                            }
+                        } catch (e: Exception) {
+                            LogKit.e("长流读取范围异常: ${e.message}", e)
+                            call.appendDeviceFileTransferStatusHeaders(
+                                HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
+                            )
+                            call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
+                        }
+                    }
+                }
+
                 post("/get-file-by-path") {
                     try {
                         val request = call.receiveProtobuf<GetFileByPathRequest>()
@@ -507,8 +578,10 @@ fun Route.fileRoutes(): KoinComponent {
             }
         }
 
-        private suspend fun ApplicationCall.appendDeviceFileTransferStatusHeaders() {
-            appendHttpFileTransferStatusHeaders(HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH)
+        private suspend fun ApplicationCall.appendDeviceFileTransferStatusHeaders(
+            maxChunkBytes: Int = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+        ) {
+            appendHttpFileTransferStatusHeaders(maxChunkBytes)
         }
     }
 }

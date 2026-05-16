@@ -152,6 +152,14 @@ data class ShareStreamFileRequest(
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
+data class DeviceStreamFileRequest(
+    @ProtoNumber(1) val path: String,
+    @ProtoNumber(2) val startOffset: Long,
+    @ProtoNumber(3) val endOffset: Long,
+)
+
+@OptIn(ExperimentalSerializationApi::class)
+@Serializable
 data class GetFileByPathAndNameRequest(
     @ProtoNumber(1) val path: String,
     @ProtoNumber(2) val name: String

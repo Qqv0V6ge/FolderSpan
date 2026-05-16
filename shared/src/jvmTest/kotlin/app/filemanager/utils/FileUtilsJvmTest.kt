@@ -103,6 +103,43 @@ class FileUtilsJvmTest {
     }
 
     @Test
+    fun writeByteStreamWritesRangeWithReusableBuffer() = runBlocking {
+        withTempDir("fileutils-jvm-stream-") { tempDir ->
+            val target = File(tempDir, "stream.bin")
+            val source = "streamed-range-data".encodeToByteArray()
+            var readOffset = 0
+            var writes = 0
+
+            val result = FileUtils.writeByteStream(
+                path = target.absolutePath,
+                fileSize = 32L,
+                startOffset = 8L,
+                expectedBytes = source.size.toLong(),
+                bufferSize = 5,
+                readNext = { buffer, length ->
+                    val count = minOf(length, source.size - readOffset)
+                    if (count <= 0) {
+                        -1
+                    } else {
+                        source.copyInto(buffer, destinationOffset = 0, startIndex = readOffset, endIndex = readOffset + count)
+                        readOffset += count
+                        count
+                    }
+                },
+                onBytesWritten = { _, _ ->
+                    writes += 1
+                },
+            )
+
+            assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertTrue(result.getOrThrow())
+            assertEquals(32L, target.length())
+            assertContentEquals(source, FileUtils.readFileRange(target.absolutePath, 8L, 8L + source.size).getOrThrow())
+            assertTrue(writes > 1, "bufferSize should force multiple direct writes")
+        }
+    }
+
+    @Test
     fun readFileRejectsLargeFilesInsteadOfLoadingWholeFileIntoMemory() {
         withTempDir("fileutils-jvm-large-read-") { tempDir ->
             val target = File(tempDir, "huge.bin")

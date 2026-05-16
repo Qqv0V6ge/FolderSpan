@@ -22,6 +22,8 @@ import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
 import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
@@ -485,6 +487,7 @@ class RawHttpApiDispatcher : KoinComponent {
 
             "/api/files/write-bytes" -> handleWriteBytes(request, token)
             "/api/files/read-bytes" -> handleReadBytes(request, token)
+            "/api/files/stream-file" -> handleDeviceStreamFile(request, token)
             "/api/files/get-file-by-path" -> fileSimple(fileService.getFileByPath(token, request.decodeProtobuf()), "文件不存在")
             "/api/files/get-file-info-by-path" -> fileInfo(fileService.getFileInfoByPath(token, request.decodeProtobuf()), "文件不存在")
             "/api/files/get-file-by-path-and-name" -> fileSimple(fileService.getFileByPathAndName(token, request.decodeProtobuf()), "文件不存在")
@@ -587,6 +590,44 @@ class RawHttpApiDispatcher : KoinComponent {
                     start = prepared.startOffset,
                     end = prepared.endOffset,
                     chunkSize = RAW_FILE_RESPONSE_CHUNK_BYTES.toLong(),
+                ).collect { chunkResult ->
+                    val (offset, data) = chunkResult.getOrElse { error -> throw error }
+                    if (offset != prepared.startOffset + bytesWritten) throw Exception("读取范围偏移不连续")
+                    write(data)
+                    bytesWritten += data.size
+                }
+                if (bytesWritten != prepared.requestSize) throw Exception("读取的数据长度与请求范围不匹配")
+            }
+        }
+    }
+
+    private suspend fun handleDeviceStreamFile(request: RawHttpRequest, token: String): RawHttpResponse {
+        return withTransferStatus {
+            val body = request.decodeProtobuf<DeviceStreamFileRequest>()
+            val prepared = fileService.prepareStreamFile(
+                authToken = token,
+                request = body,
+                maxRangeLength = DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong(),
+            ).getOrElse { error ->
+                return@withTransferStatus fileFailure(
+                    Result.failure<ByteArray>(error),
+                    extraHeaders = deviceStreamTransferStatusHeaders()
+                )
+            }
+            val headers = commonHeaders() + deviceStreamTransferStatusHeaders() + mapOf(
+                "Content-Type" to OCTET_STREAM_CONTENT_TYPE,
+                "Cache-Control" to "no-cache"
+            )
+            if (prepared.requestSize == 0L) {
+                return@withTransferStatus rawBytes(byteArrayOf(), OCTET_STREAM_CONTENT_TYPE, headers)
+            }
+            RawHttpResponse.stream(200, headers, contentLength = prepared.requestSize) {
+                var bytesWritten = 0L
+                FileUtils.readFileRangeChunks(
+                    path = prepared.path,
+                    start = prepared.startOffset,
+                    end = prepared.endOffset,
+                    chunkSize = DEVICE_DIRECT_STREAM_BUFFER_BYTES.toLong(),
                 ).collect { chunkResult ->
                     val (offset, data) = chunkResult.getOrElse { error -> throw error }
                     if (offset != prepared.startOffset + bytesWritten) throw Exception("读取范围偏移不连续")
@@ -981,6 +1022,10 @@ class RawHttpApiDispatcher : KoinComponent {
 
     private suspend fun deviceTransferStatusHeaders(): Map<String, String> {
         return transferStatusHeaders(DEVICE_DIRECT_MAX_LENGTH)
+    }
+
+    private suspend fun deviceStreamTransferStatusHeaders(): Map<String, String> {
+        return transferStatusHeaders(DEVICE_DIRECT_STREAM_RANGE_BYTES)
     }
 
     private suspend fun transferStatusHeaders(maxChunkBytes: Int = MAX_LENGTH): Map<String, String> {

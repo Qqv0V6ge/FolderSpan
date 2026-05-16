@@ -337,6 +337,55 @@ actual object FileUtils {
         }
     }
 
+    actual suspend fun writeByteStream(
+        path: String,
+        fileSize: Long,
+        startOffset: Long,
+        expectedBytes: Long,
+        bufferSize: Int,
+        readNext: suspend (buffer: ByteArray, length: Int) -> Int,
+        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
+    ): Result<Boolean> = withContext(Dispatchers.Default) {
+        val normalizedPath = path.trim()
+        IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
+            runCatching {
+                if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
+                    throw IllegalArgumentException("写入范围无效")
+                }
+                if (!fileManager.fileExistsAtPath(normalizedPath)) {
+                    fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
+                }
+                if (fileSize == 0L) {
+                    return@withSecurityScopeIfNeeded Result.success(true)
+                }
+                fileSystem.openReadWrite(normalizedPath.toOkioPath()).use { handle ->
+                    if (handle.size() != fileSize) {
+                        handle.resize(fileSize)
+                    }
+                    handle.sink(startOffset).buffer().use { sink ->
+                        val buffer = ByteArray(bufferSize.coerceAtLeast(1))
+                        var remaining = expectedBytes
+                        var offset = startOffset
+                        while (remaining > 0L) {
+                            val read = readNext(buffer, minOf(buffer.size.toLong(), remaining).toInt())
+                            if (read < 0) {
+                                throw IllegalStateException("文件字节流提前结束")
+                            }
+                            if (read == 0) continue
+                            sink.write(buffer, 0, read)
+                            onBytesWritten(offset, read)
+                            offset += read
+                            remaining -= read
+                        }
+                    }
+                }
+                Result.success(true)
+            }.getOrElse { error ->
+                Result.failure(mapFileError(error))
+            }
+        }
+    }
+
     actual fun createFile(path: String): Result<Boolean> {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
