@@ -3,7 +3,9 @@ package app.filemanager
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
+import app.filemanager.service.http.tls.currentDeviceTlsFingerprint
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils
 import com.russhwolf.settings.PreferencesSettings
 import com.russhwolf.settings.Settings
 import org.jasypt.encryption.pbe.StandardPBEStringEncryptor
@@ -48,6 +50,9 @@ actual fun getSocketDevice(): SocketDevice {
         name = settings.getString("deviceName", ""),
         pathSeparator = PathUtils.getPathSeparator(),
         host = InetAddress.getLocalHost().hostAddress,
+        port = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),
+        httpsPort = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),
+        tlsFingerprintSha256 = currentDeviceTlsFingerprint(),
         type = PlatformType,
         connectType = ConnectType.UnConnect
     )

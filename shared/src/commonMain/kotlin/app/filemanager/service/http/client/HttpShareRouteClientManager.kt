@@ -12,7 +12,10 @@ import app.filemanager.notification.NotificationFactoryConfig
 import app.filemanager.notification.RequestNotificationDispatcher
 import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.service.data.*
-import app.filemanager.service.http.transfer.*
+import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
+import app.filemanager.service.http.transfer.HttpFileTransferStatus
+import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
+import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.*
@@ -26,7 +29,9 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.protobuf.*
 import io.ktor.util.date.*
+import io.ktor.utils.io.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
@@ -35,6 +40,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.io.EOFException
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -49,6 +55,7 @@ private const val SHARE_COPY_STREAM_BUFFER_BYTES = 1024 * 1024
 private const val SHARE_COPY_MAX_CONCURRENT_REQUESTS = 16
 private const val SHARE_COPY_MAX_IN_FLIGHT_BYTES = 64 * 1024 * 1024
 private const val SHARE_COPY_PROGRESS_BYTES = 1024 * 1024
+private const val SHARE_RAW_BYTE_READ_BUFFER_BYTES = 1024 * 1024
 
 
 //基于 HTTP 的共享路由客户端管理器（对应服务端 ShareRoutes）。
@@ -78,15 +85,9 @@ class HttpShareRouteClientManager : KoinComponent {
     }
 
     private fun verifyEncryptedByteStream(response: HttpResponse, expectedPlainLength: Long) {
-        val streamVersion = response.headers[HTTP_ENCRYPTED_STREAM_HEADER]
-        if (streamVersion != HTTP_ENCRYPTED_STREAM_VERSION) {
-            throw Exception("共享读取响应未使用加密字节流")
-        }
-        val plainLength = response.headers[HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER]?.toLongOrNull()
-        if (plainLength != null && plainLength != expectedPlainLength) {
-            throw Exception(
-                "共享读取明文长度不匹配: expect=$expectedPlainLength, header=$plainLength"
-            )
+        val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        if (contentLength != null && contentLength != expectedPlainLength) {
+            throw Exception("共享读取长度不匹配: expect=$expectedPlainLength, header=$contentLength")
         }
     }
 
@@ -133,9 +134,10 @@ class HttpShareRouteClientManager : KoinComponent {
     @OptIn(ExperimentalSerializationApi::class)
     private fun createHttpClient(
         baseUrl: String,
+        tlsFingerprintSha256: String,
         token: String = "",
     ): HttpClient {
-        return createNoProxyHttpClient {
+        return createPinnedNoProxyHttpClient(tlsFingerprintSha256) {
             install(ContentNegotiation) { protobuf() }
             install(HttpTimeout)
 
@@ -184,12 +186,21 @@ class HttpShareRouteClientManager : KoinComponent {
         } else {
             ""
         }
-        val baseUrl = "http://${connectDevice.host.replace("[", "").replace("]", "")}:${connectDevice.port}"
+        val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
+        if (tlsFingerprint.isBlank()) {
+            throw IllegalStateException("共享设备缺少 TLS 证书指纹，无法建立 HTTPS 连接")
+        }
+        if (TrustedDeviceCertificateStore.has(connectDevice.id) &&
+            !TrustedDeviceCertificateStore.verify(connectDevice.id, tlsFingerprint)
+        ) {
+            throw IllegalStateException("共享设备 TLS 证书指纹不匹配")
+        }
+        val baseUrl = connectDevice.httpsBaseUrl()
         LogKit.i("发起共享连接: deviceId=${connectDevice.id}, baseUrl=$baseUrl")
 
         try {
             // 第一步：无鉴权临时客户端请求令牌
-            val tempClient = createHttpClient(baseUrl)
+            val tempClient = createHttpClient(baseUrl, tlsFingerprint)
             val connectResponse = requestRegistry.trackResult(requestId, batchId) {
                 runCatching {
                     val response = tempClient.post("/api/share/connect") {
@@ -221,9 +232,10 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
                 throw Exception(reason)
             }
+            TrustedDeviceCertificateStore.save(connectDevice.id, tlsFingerprint)
 
             // 第二步：如果获批，则用 token 创建带鉴权客户端
-            httpClient = createHttpClient(baseUrl, token)
+            httpClient = createHttpClient(baseUrl, tlsFingerprint, token)
             LogKit.i("共享连接建立成功: shareId=${connectDevice.id}")
 
             val share = connectDevice.toShare(this)
@@ -694,7 +706,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 val channel = response.bodyAsChannel()
                 val chunks = mutableListOf<ByteArray>()
                 var totalSize = 0
-                channel.readEncryptedByteFrames(expectedSize) { chunk ->
+                channel.readRawByteRange(expectedSize) { chunk ->
                     chunks += chunk
                     totalSize += chunk.size
                 }
@@ -744,7 +756,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 verifyEncryptedByteStream(response, expectedSize)
                 val channel = response.bodyAsChannel()
                 var offset = startOffset
-                channel.readEncryptedByteFrames(expectedSize) { chunk ->
+                channel.readRawByteRange(expectedSize) { chunk ->
                     onChunk(offset, chunk)
                     offset += chunk.size
                 }
@@ -762,6 +774,27 @@ class HttpShareRouteClientManager : KoinComponent {
         return requestRegistry.trackResult(requestId, batchId) {
             execute()
         }
+    }
+
+    private suspend fun ByteReadChannel.readRawByteRange(
+        expectedLength: Long,
+        onChunk: suspend (ByteArray) -> Unit,
+    ): Long {
+        var remaining = expectedLength
+        var totalRead = 0L
+        val buffer = ByteArray(SHARE_RAW_BYTE_READ_BUFFER_BYTES)
+        while (remaining > 0L) {
+            val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+            val read = readAvailable(buffer, 0, toRead)
+            if (read < 0) {
+                throw EOFException("共享字节流提前结束")
+            }
+            if (read == 0) continue
+            onChunk(buffer.copyOf(read))
+            remaining -= read
+            totalRead += read
+        }
+        return totalRead
     }
 
     /**

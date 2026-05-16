@@ -5,7 +5,9 @@ import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
+import app.filemanager.service.http.tls.currentDeviceTlsFingerprint
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils
 import com.russhwolf.settings.NSUserDefaultsSettings
 import com.russhwolf.settings.Settings
 import platform.Foundation.NSUUID
@@ -33,6 +35,9 @@ actual fun getSocketDevice(): SocketDevice {
         name = settings.getString("deviceName", ""),
         pathSeparator = PathUtils.getPathSeparator(),
         host = host,
+        port = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),
+        httpsPort = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),
+        tlsFingerprintSha256 = currentDeviceTlsFingerprint(),
         type = PlatformType,
         connectType = ConnectType.UnConnect
     )

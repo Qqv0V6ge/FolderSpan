@@ -16,7 +16,7 @@ import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.http.transfer.*
+import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
 import app.filemanager.ui.state.file.*
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.*
@@ -25,6 +25,7 @@ import io.ktor.server.application.*
 import io.ktor.server.plugins.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.utils.io.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -204,19 +205,17 @@ fun Route.shareRoutes(): KoinComponent {
 
                             if (requestSize == 0L) {
                                 call.response.header(HttpHeaders.ContentLength, "0")
-                                call.response.header(HTTP_ENCRYPTED_STREAM_HEADER, HTTP_ENCRYPTED_STREAM_VERSION)
-                                call.response.header(HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER, "0")
                                 call.appendHttpFileTransferStatusHeaders()
                                 call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
                                 return@trackRequest
                             }
 
                             call.response.header(HttpHeaders.CacheControl, "no-cache")
-                            call.response.header(HTTP_ENCRYPTED_STREAM_HEADER, HTTP_ENCRYPTED_STREAM_VERSION)
-                            call.response.header(HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER, requestSize.toString())
+                            call.response.header(HttpHeaders.ContentLength, requestSize.toString())
                             call.appendHttpFileTransferStatusHeaders()
                             call.respondBytesWriter(
                                 contentType = ContentType.Application.OctetStream,
+                                contentLength = requestSize,
                             ) {
                                 var bytesWritten = 0L
                                 FileUtils.readFileRangeChunks(
@@ -231,7 +230,7 @@ fun Route.shareRoutes(): KoinComponent {
                                     if (offset != request.startOffset + bytesWritten) {
                                         throw Exception("读取范围偏移不连续")
                                     }
-                                    writeEncryptedByteFrame(data)
+                                    writeFully(data)
                                     bytesWritten += data.size
                                 }
                                 if (bytesWritten != requestSize) {
@@ -286,8 +285,7 @@ fun Route.shareRoutes(): KoinComponent {
                             }
 
                             call.response.header(HttpHeaders.CacheControl, "no-cache")
-                            call.response.header(HTTP_ENCRYPTED_STREAM_HEADER, HTTP_ENCRYPTED_STREAM_VERSION)
-                            call.response.header(HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER, requestSize.toString())
+                            call.response.header(HttpHeaders.ContentLength, requestSize.toString())
                             call.appendHttpFileTransferStatusHeaders()
                             if (requestSize == 0L) {
                                 call.response.header(HttpHeaders.ContentLength, "0")
@@ -296,6 +294,7 @@ fun Route.shareRoutes(): KoinComponent {
                             }
                             call.respondBytesWriter(
                                 contentType = ContentType.Application.OctetStream,
+                                contentLength = requestSize,
                             ) {
                                 var bytesWritten = 0L
                                 FileUtils.readFileRangeChunks(
@@ -310,7 +309,7 @@ fun Route.shareRoutes(): KoinComponent {
                                     if (offset != request.startOffset + bytesWritten) {
                                         throw Exception("读取范围偏移不连续")
                                     }
-                                    writeEncryptedByteFrame(data)
+                                    writeFully(data)
                                     bytesWritten += data.size
                                 }
                                 if (bytesWritten != requestSize) {

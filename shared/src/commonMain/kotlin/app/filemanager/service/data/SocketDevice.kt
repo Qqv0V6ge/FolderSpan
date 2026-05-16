@@ -9,6 +9,7 @@ import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.client.HttpShareRouteClientManager
+import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.utils.serializer.SocketDeviceSerializer
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -44,6 +45,8 @@ data class SocketDevice(
     @ProtoNumber(6) val type: DeviceType,
     @ProtoNumber(7) var connectType: ConnectType = ConnectType.New,
     @ProtoNumber(8) val transportType: DeviceTransportType = DeviceTransportType.Http,
+    @ProtoNumber(9) var httpsPort: Int = port,
+    @ProtoNumber(10) var tlsFingerprintSha256: String = "",
     @Transient
     var token: String = ""
 ) {
@@ -96,10 +99,24 @@ data class SocketDevice(
         type: DeviceType = this.type,
         connectType: ConnectType = this.connectType,
         transportType: DeviceTransportType = this.transportType,
+        httpsPort: Int = this.httpsPort,
+        tlsFingerprintSha256: String = this.tlsFingerprintSha256,
         token: String = this.token,
         httpClient: HttpRouteClientManager? = this.httpClient
     ): SocketDevice {
-        return SocketDevice(id, name, pathSeparator, host, port, type, connectType, transportType, token).apply {
+        return SocketDevice(
+            id = id,
+            name = name,
+            pathSeparator = pathSeparator,
+            host = host,
+            port = port,
+            type = type,
+            connectType = connectType,
+            transportType = transportType,
+            httpsPort = httpsPort,
+            tlsFingerprintSha256 = normalizeTlsFingerprintSha256(tlsFingerprintSha256),
+            token = token
+        ).apply {
             this.httpClient = httpClient
         }
     }

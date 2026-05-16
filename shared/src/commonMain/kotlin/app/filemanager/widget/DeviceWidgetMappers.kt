@@ -14,6 +14,8 @@ fun SocketDevice.toWidgetSnapshotDevice(): WidgetSnapshotDevice {
         pathSeparator = pathSeparator,
         host = host,
         port = port,
+        httpsPort = httpsPort,
+        tlsFingerprintSha256 = tlsFingerprintSha256,
         type = type.name,
         connectType = connectType.name,
         transportType = transportType.name
@@ -31,6 +33,10 @@ fun WidgetSnapshotDevice.toSocketDevice(): SocketDevice? {
         pathSeparator = pathSeparator,
         host = host,
         port = port.takeIf { item ->  item > 0 } ?: HttpRouteClientManager.PORT,
+        httpsPort = httpsPort.takeIf { item -> item > 0 }
+            ?: port.takeIf { item -> item > 0 }
+            ?: HttpRouteClientManager.PORT,
+        tlsFingerprintSha256 = tlsFingerprintSha256,
         type = deviceType,
         connectType = deviceConnectType,
         transportType = deviceTransportType

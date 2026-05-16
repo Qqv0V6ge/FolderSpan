@@ -11,8 +11,6 @@ import androidx.compose.ui.graphics.toArgb
 import app.filemanager.service.data.SerializableColorScheme
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private val lightScheme = lightColorScheme(
@@ -288,6 +286,10 @@ data class WidgetSnapshotDevice(
     val host: String,
     @SerialName("port")
     val port: Int,
+    @SerialName("httpsPort")
+    val httpsPort: Int = port,
+    @SerialName("tlsFingerprintSha256")
+    val tlsFingerprintSha256: String = "",
     @SerialName("type")
     val type: String,
     @SerialName("connectType")

@@ -7,7 +7,7 @@ import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
-import app.filemanager.service.http.transfer.*
+import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.FileUtils
@@ -18,7 +18,7 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -182,20 +182,9 @@ fun Route.fileRoutes(): KoinComponent {
                                 )
                                 return@trackRequest
                             }
-                            val encryptedStreamVersion = call.request.headers[HTTP_ENCRYPTED_STREAM_HEADER]
-                            if (encryptedStreamVersion != HTTP_ENCRYPTED_STREAM_VERSION) {
-                                call.appendHttpFileTransferStatusHeaders()
-                                call.respondFileFailure(
-                                    result = Result.failure<Boolean>(IllegalArgumentException("写入请求未使用加密字节流")),
-                                    forbiddenMessage = "没有权限写入该路径",
-                                    badRequestMessage = "写入参数无效",
-                                    genericFailure = "写入文件失败",
-                                )
-                                return@trackRequest
-                            }
-                            val declaredPlainLength =
-                                call.request.headers[HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER]?.toLongOrNull()
-                            if (declaredPlainLength != null && declaredPlainLength != request.blockLength) {
+                            val prepared = preparedResult.getOrThrow()
+                            val data = call.receive<ByteArray>()
+                            if (data.size.toLong() != prepared.blockLength) {
                                 call.appendHttpFileTransferStatusHeaders()
                                 call.respondFileFailure(
                                     result = Result.failure<Boolean>(IllegalArgumentException("数据大小与声明的块长度不匹配")),
@@ -206,15 +195,7 @@ fun Route.fileRoutes(): KoinComponent {
                                 return@trackRequest
                             }
 
-                            val prepared = preparedResult.getOrThrow()
-                            val channel = call.receiveChannel()
-                            val ranges = flow {
-                                var offset = prepared.blockOffset
-                                channel.readEncryptedByteFrames(prepared.blockLength) { data ->
-                                    emit(offset to data)
-                                    offset += data.size
-                                }
-                            }
+                            val ranges = flowOf(prepared.blockOffset to data)
 
                             val writeResult = FileUtils.writeByteRanges(
                                 path = prepared.path,
@@ -262,22 +243,17 @@ fun Route.fileRoutes(): KoinComponent {
                             if (prepared.requestSize == 0L) {
                                 call.response.header(HttpHeaders.CacheControl, "no-cache")
                                 call.response.header(HttpHeaders.ContentLength, "0")
-                                call.response.header(HTTP_ENCRYPTED_STREAM_HEADER, HTTP_ENCRYPTED_STREAM_VERSION)
-                                call.response.header(HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER, "0")
                                 call.appendHttpFileTransferStatusHeaders()
                                 call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
                                 return@trackRequest
                             }
 
                             call.response.header(HttpHeaders.CacheControl, "no-cache")
-                            call.response.header(HTTP_ENCRYPTED_STREAM_HEADER, HTTP_ENCRYPTED_STREAM_VERSION)
-                            call.response.header(
-                                HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER,
-                                prepared.requestSize.toString()
-                            )
+                            call.response.header(HttpHeaders.ContentLength, prepared.requestSize.toString())
                             call.appendHttpFileTransferStatusHeaders()
                             call.respondBytesWriter(
                                 contentType = ContentType.Application.OctetStream,
+                                contentLength = prepared.requestSize,
                             ) {
                                 var bytesWritten = 0L
                                 FileUtils.readFileRangeChunks(
@@ -290,7 +266,7 @@ fun Route.fileRoutes(): KoinComponent {
                                     if (offset != prepared.startOffset + bytesWritten) {
                                         throw Exception("读取范围偏移不连续")
                                     }
-                                    writeEncryptedByteFrame(data)
+                                    writeFully(data)
                                     bytesWritten += data.size
                                 }
                                 if (bytesWritten != prepared.requestSize) {

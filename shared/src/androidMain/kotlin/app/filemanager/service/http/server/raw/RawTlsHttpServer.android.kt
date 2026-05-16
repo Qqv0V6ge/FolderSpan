@@ -1,0 +1,232 @@
+package app.filemanager.service.http.server.raw
+
+import app.filemanager.routes.*
+import app.filemanager.service.http.tls.DeviceTlsIdentity
+import app.filemanager.utils.LogKit
+import kotlinx.coroutines.*
+import java.io.EOFException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.Socket
+import java.net.URLDecoder
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
+
+class RawTlsHttpServer {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val dispatcher = RawHttpApiDispatcher()
+    private var serverSocket: SSLServerSocket? = null
+    private var acceptJob: Job? = null
+
+    fun start(port: Int) {
+        if (acceptJob?.isActive == true || serverSocket != null) {
+            LogKit.i("Raw TLS 文件共享服务已在运行，跳过重复启动")
+            return
+        }
+        val socket = DeviceTlsIdentity.createServerSslContext()
+            .serverSocketFactory
+            .createServerSocket(port) as SSLServerSocket
+        socket.enabledProtocols = socket.enabledProtocols.filter { item -> item.startsWith("TLS") }.toTypedArray()
+        serverSocket = socket
+        acceptJob = scope.launch {
+            try {
+                LogKit.i("Raw TLS 文件共享服务开始监听: $port")
+                while (isActive) {
+                    val client = withContext(Dispatchers.IO) { socket.accept() as SSLSocket }
+                    launch { handleClient(client) }
+                }
+            } catch (_: CancellationException) {
+                throw CancellationException("Raw TLS 文件共享服务已停止")
+            } catch (error: Throwable) {
+                if (isActive) {
+                    LogKit.e("Raw TLS 文件共享服务 accept 异常: ${error.message}", error)
+                }
+            } finally {
+                runCatching { socket.close() }
+                if (serverSocket === socket) serverSocket = null
+            }
+        }
+    }
+
+    suspend fun stop() {
+        val socket = serverSocket
+        serverSocket = null
+        runCatching { socket?.close() }
+        acceptJob?.cancelAndJoin()
+        acceptJob = null
+    }
+
+    fun isRunning(): Boolean = serverSocket != null && acceptJob?.isActive == true
+
+    private suspend fun handleClient(socket: SSLSocket) {
+        socket.use { client ->
+            try {
+                client.soTimeout = SOCKET_TIMEOUT_MS
+                client.startHandshake()
+                val request = parseRequest(client)
+                val response = dispatcher.dispatch(request)
+                writeResponse(client.getOutputStream(), response)
+            } catch (_: EOFException) {
+            } catch (error: Throwable) {
+                LogKit.e("Raw TLS HTTP 请求处理异常: ${error.message}", error)
+                runCatching {
+                    writeResponse(
+                        client.getOutputStream(),
+                        RawHttpResponse.bytes(500, body = byteArrayOf())
+                    )
+                }
+            }
+        }
+    }
+
+    private fun parseRequest(socket: Socket): RawHttpRequest {
+        val input = socket.getInputStream()
+        val requestLine = input.readHttpLine().takeIf { item -> item.isNotBlank() }
+            ?: throw EOFException("请求行为空")
+        val requestParts = requestLine.split(" ")
+        if (requestParts.size < 2) throw IllegalArgumentException("HTTP 请求行无效")
+        val method = requestParts[0].trim()
+        val target = requestParts[1].trim()
+        val path = target.substringBefore("?").ifBlank { "/" }
+        val queryParameters = parseQuery(target.substringAfter("?", ""))
+        val headers = linkedMapOf<String, String>()
+        while (true) {
+            val line = input.readHttpLine()
+            if (line.isEmpty()) break
+            val separator = line.indexOf(':')
+            if (separator <= 0) continue
+            val name = line.substring(0, separator).trim().lowercase()
+            val value = line.substring(separator + 1).trim()
+            headers[name] = value
+        }
+        val contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
+        if (contentLength < 0L || contentLength > MAX_REQUEST_BODY_BYTES) {
+            throw IllegalArgumentException("请求体过大")
+        }
+        val body = if (contentLength == 0L) byteArrayOf() else input.readExact(contentLength.toInt())
+        return RawHttpRequest(
+            method = method,
+            path = path,
+            queryParameters = queryParameters,
+            headers = headers,
+            body = body,
+            remoteHost = socket.inetAddress?.hostAddress,
+        )
+    }
+
+    private suspend fun writeResponse(output: OutputStream, response: RawHttpResponse) {
+        val headers = linkedMapOf<String, String>()
+        headers.putAll(response.headers)
+        headers.putIfAbsent("Connection", "close")
+        when (val body = response.body) {
+            is RawHttpBody.Bytes -> {
+                headers["Content-Length"] = body.bytes.size.toString()
+                output.writeStatusAndHeaders(response, headers)
+                output.write(body.bytes)
+                output.flush()
+            }
+
+            is RawHttpBody.Stream -> {
+                val contentLength = body.contentLength
+                val writer = if (contentLength == null) {
+                    headers["Transfer-Encoding"] = "chunked"
+                    output.writeStatusAndHeaders(response, headers)
+                    ChunkedOutputWriter(output)
+                } else {
+                    headers["Content-Length"] = contentLength.toString()
+                    output.writeStatusAndHeaders(response, headers)
+                    FixedOutputWriter(output)
+                }
+                body.writer.invoke(writer)
+                if (writer is ChunkedOutputWriter) writer.finish()
+                output.flush()
+            }
+        }
+    }
+
+    private fun OutputStream.writeStatusAndHeaders(response: RawHttpResponse, headers: Map<String, String>) {
+        writeAscii("HTTP/1.1 ${response.statusCode} ${response.reasonPhrase}\r\n")
+        headers.forEach { (name, value) -> writeAscii("$name: $value\r\n") }
+        writeAscii("\r\n")
+    }
+
+    private class FixedOutputWriter(private val output: OutputStream) : RawHttpResponseBodyWriter {
+        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
+            output.write(bytes, offset, length)
+        }
+
+        override suspend fun flush() {
+            output.flush()
+        }
+    }
+
+    private class ChunkedOutputWriter(private val output: OutputStream) : RawHttpResponseBodyWriter {
+        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
+            if (length <= 0) return
+            output.write(length.toString(16).encodeToByteArray())
+            output.write("\r\n".encodeToByteArray())
+            output.write(bytes, offset, length)
+            output.write("\r\n".encodeToByteArray())
+        }
+
+        override suspend fun flush() {
+            output.flush()
+        }
+
+        fun finish() {
+            output.write("0\r\n\r\n".encodeToByteArray())
+        }
+    }
+
+    private fun InputStream.readHttpLine(): String {
+        val bytes = mutableListOf<Byte>()
+        while (true) {
+            val next = read()
+            if (next < 0) {
+                if (bytes.isEmpty()) throw EOFException("连接已关闭")
+                break
+            }
+            if (next == '\n'.code) break
+            if (next != '\r'.code) bytes.add(next.toByte())
+            if (bytes.size > MAX_HEADER_LINE_BYTES) throw IllegalArgumentException("HTTP header 过长")
+        }
+        return bytes.toByteArray().decodeToString()
+    }
+
+    private fun InputStream.readExact(length: Int): ByteArray {
+        val result = ByteArray(length)
+        var offset = 0
+        while (offset < length) {
+            val read = read(result, offset, length - offset)
+            if (read < 0) throw EOFException("请求体不完整")
+            offset += read
+        }
+        return result
+    }
+
+    private fun OutputStream.writeAscii(value: String) {
+        write(value.encodeToByteArray())
+    }
+
+    private fun parseQuery(query: String): Map<String, String> {
+        if (query.isBlank()) return emptyMap()
+        return query.split("&")
+            .mapNotNull { part ->
+                if (part.isBlank()) return@mapNotNull null
+                val name = part.substringBefore("=")
+                val value = part.substringAfter("=", "")
+                decodeUrl(name) to decodeUrl(value)
+            }
+            .toMap()
+    }
+
+    private fun decodeUrl(value: String): String {
+        return runCatching { URLDecoder.decode(value, Charsets.UTF_8.name()) }.getOrDefault(value)
+    }
+
+    companion object {
+        private const val SOCKET_TIMEOUT_MS = 5 * 60 * 1000
+        private const val MAX_HEADER_LINE_BYTES = 16 * 1024
+        private const val MAX_REQUEST_BODY_BYTES = 128L * 1024L * 1024L
+    }
+}

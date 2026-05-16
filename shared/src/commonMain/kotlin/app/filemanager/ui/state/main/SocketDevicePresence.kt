@@ -3,18 +3,19 @@ package app.filemanager.ui.state.main
 import app.filemanager.extensions.isSame24Subnet
 import app.filemanager.getSocketDevice
 import app.filemanager.service.data.SocketDevice
+import app.filemanager.service.http.client.createDiscoveryNoProxyHttpClient
+import app.filemanager.service.http.client.createPinnedNoProxyHttpClient
+import app.filemanager.service.http.client.httpsPortOrFallback
+import app.filemanager.service.http.client.normalizedTlsFingerprint
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
 import app.filemanager.utils.serializer.SocketDeviceSerializer
-import io.ktor.client.HttpClient
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsBytes
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
-import io.ktor.http.isSuccess
-import io.ktor.http.path
+import io.ktor.client.*
+import io.ktor.client.plugins.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 
@@ -27,7 +28,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
  */
 internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
     val targetHost = host
-    val targetPort = port
+    val targetPort = httpsPortOrFallback()
     if (targetHost.isBlank()) return false
 
     val selfDevice = getSocketDevice()
@@ -44,9 +45,31 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
         }
     }
 
+    val probeClient = normalizedTlsFingerprint()
+        .takeIf { item -> item.isNotBlank() }
+        ?.let { fingerprint ->
+            createPinnedNoProxyHttpClient(fingerprint) {
+                expectSuccess = false
+                install(HttpTimeout) {
+                    requestTimeoutMillis = 1000
+                    connectTimeoutMillis = 1000
+                    socketTimeoutMillis = 1000
+                }
+            }
+        }
+        ?: createDiscoveryNoProxyHttpClient {
+            expectSuccess = false
+            install(HttpTimeout) {
+                requestTimeoutMillis = 1000
+                connectTimeoutMillis = 1000
+                socketTimeoutMillis = 1000
+            }
+        }
+
     return try {
-        val response = client.post {
+        val response = probeClient.post {
             url {
+                protocol = URLProtocol.HTTPS
                 host = targetHost
                 path("/ping")
                 port = targetPort
@@ -61,5 +84,7 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
         runCatching { ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), bytes) }.isSuccess
     } catch (_: Exception) {
         false
+    } finally {
+        runCatching { probeClient.close() }
     }
 }

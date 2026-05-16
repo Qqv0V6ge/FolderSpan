@@ -7,6 +7,7 @@ import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.DeviceConnectRequest
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.plugins.CloseOnUnauthorized
+import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
 import app.filemanager.ui.state.main.DeviceState
 import io.ktor.client.*
 import io.ktor.client.plugins.*
@@ -46,10 +47,11 @@ class HttpRouteClientManager : KoinComponent {
     @OptIn(ExperimentalSerializationApi::class)
     private fun createHttpClient(
         baseUrl: String,
+        tlsFingerprintSha256: String,
         token: String = "",
         onCancelConnect: (suspend () -> Unit)? = null,
     ): HttpClient {
-        return createNoProxyHttpClient {
+        return createPinnedNoProxyHttpClient(tlsFingerprintSha256) {
             install(ContentNegotiation) {
                 protobuf()
             }
@@ -152,10 +154,19 @@ class HttpRouteClientManager : KoinComponent {
      */
     @OptIn(ExperimentalSerializationApi::class)
     suspend fun connect(connectDevice: SocketDevice) {
-        val baseUrl = "http://${connectDevice.host.replace("[", "").replace("]", "")}:${connectDevice.port}"
+        val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
+        if (tlsFingerprint.isBlank()) {
+            throw IllegalStateException("设备缺少 TLS 证书指纹，无法建立 HTTPS 连接")
+        }
+        if (TrustedDeviceCertificateStore.has(connectDevice.id) &&
+            !TrustedDeviceCertificateStore.verify(connectDevice.id, tlsFingerprint)
+        ) {
+            throw IllegalStateException("设备 TLS 证书指纹不匹配")
+        }
+        val baseUrl = connectDevice.httpsBaseUrl()
 
         // 先获取认证令牌
-        val tempClient = createHttpClient(baseUrl)
+        val tempClient = createHttpClient(baseUrl, tlsFingerprint)
         val tempDeviceClient = DeviceRouteClient(tempClient, this)
         val result = tempDeviceClient.connectDevice(DeviceConnectRequest(getSocketDevice()))
         tempClient.close()
@@ -164,8 +175,13 @@ class HttpRouteClientManager : KoinComponent {
             throw result.exceptionOrNull()!!
         }
 
+        val connectResponse = result.getOrThrow()
+        if (connectResponse.connectType == DeviceConnectType.APPROVED) {
+            TrustedDeviceCertificateStore.save(connectDevice.id, tlsFingerprint)
+        }
+
         // 一次性创建带鉴权的 HttpClient
-        sharedHttpClient = createHttpClient(baseUrl, result.getOrThrow().token) {
+        sharedHttpClient = createHttpClient(baseUrl, tlsFingerprint, connectResponse.token) {
             handleCancelConnect()
         }
 
@@ -176,11 +192,11 @@ class HttpRouteClientManager : KoinComponent {
         pathRouteClient = PathRouteClient(sharedHttpClient, this)
 
         val socketDevice = connectDevice.withCopy(
-            connectType = if (result.getOrThrow().connectType == DeviceConnectType.APPROVED)
+            connectType = if (connectResponse.connectType == DeviceConnectType.APPROVED)
                 ConnectType.Connect
             else
                 ConnectType.Fail,
-            token = result.getOrThrow().token,
+            token = connectResponse.token,
             httpClient = this,
         )
         withContext(Dispatchers.Main) {

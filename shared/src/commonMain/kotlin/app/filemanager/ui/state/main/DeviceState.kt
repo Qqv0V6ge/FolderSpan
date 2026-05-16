@@ -21,10 +21,8 @@ import app.filemanager.service.data.*
 import app.filemanager.service.data.ConnectType.Fail
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
-import app.filemanager.service.http.client.HttpRouteClientManager
+import app.filemanager.service.http.client.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
-import app.filemanager.service.http.client.HttpRouteDisconnectReason
-import app.filemanager.service.http.client.HttpShareRouteClientManager
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
@@ -79,7 +77,7 @@ class DeviceState : KoinComponent {
     )
     private val connectionTimeoutJobs = mutableMapOf<String, Job>()
     private val shareTimeoutJobs = mutableMapOf<String, Job>()
-    private val client = HttpClient {
+    private val client = createDiscoveryNoProxyHttpClient {
         expectSuccess = false
         install(HttpTimeout) {
             requestTimeoutMillis = 1000
@@ -461,6 +459,7 @@ class DeviceState : KoinComponent {
                     host = ip
                     path("/ping")
                     this.port = port
+                    protocol = URLProtocol.HTTPS
                 }
 
                 contentType(ContentType.Application.ProtoBuf)
@@ -476,6 +475,7 @@ class DeviceState : KoinComponent {
 
         socketDevice?.let { device ->
             device.host = ip
+            device.httpsPort = device.httpsPortOrFallback()
             presenceMonitor.markSeen(device.id)
 
             val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
@@ -484,7 +484,7 @@ class DeviceState : KoinComponent {
                     id = device.id,
                     name = device.name,
                     host = device.host,
-                    port = device.port.toLong(),
+                    port = device.httpsPort.toLong(),
                     type = device.type
                 ).awaitDatabaseReady()
             } else {
@@ -527,6 +527,8 @@ class DeviceState : KoinComponent {
                         connectType = mergedConnectType,
                         host = if (keepConnection) existing.host else device.host,
                         port = if (keepConnection) existing.port else device.port,
+                        httpsPort = if (keepConnection) existing.httpsPort else device.httpsPort,
+                        tlsFingerprintSha256 = if (keepConnection) existing.tlsFingerprintSha256 else device.tlsFingerprintSha256,
                         httpClient = existing.httpClient,
                     )
                 }
@@ -1077,8 +1079,9 @@ class DeviceState : KoinComponent {
             try {
                 LogKit.i("发起共享短轮询: deviceId=${device.id}, host=${device.host}:${device.port}")
                 val requestDevice = getSocketDevice()
-                val baseUrl = "http://${device.host.replace("[", "").replace("]", "")}:${device.port}"
-                httpClient = HttpClient {
+                val tlsFingerprint = device.normalizedTlsFingerprint()
+                val baseUrl = device.httpsBaseUrl()
+                httpClient = createPinnedNoProxyHttpClient(tlsFingerprint) {
                     expectSuccess = false
                     install(HttpTimeout) {
                         requestTimeoutMillis = 2000

@@ -4,10 +4,7 @@ import app.filemanager.createSettings
 import app.filemanager.utils.SettingsUtils
 import io.ktor.utils.io.*
 import kotlinx.coroutines.runBlocking
-import kotlin.test.Test
-import kotlin.test.assertContentEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
+import kotlin.test.*
 
 class HttpEncryptedByteStreamTest {
     @Test
@@ -24,6 +21,14 @@ class HttpEncryptedByteStreamTest {
             decrypted += chunk
         }
 
+        assertEquals(
+            listOf(
+                HTTP_ENCRYPTED_STREAM_FRAME_BYTES,
+                HTTP_ENCRYPTED_STREAM_FRAME_BYTES,
+                123
+            ),
+            decrypted.map { chunk -> chunk.size }
+        )
         assertFalse(encryptedFrames.contentEquals(plain))
         assertContentEquals(plain, decrypted.concat())
     }

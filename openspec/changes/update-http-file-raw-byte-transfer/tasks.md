@@ -13,6 +13,7 @@
 - [x] 2.8 将普通 HTTP 本地到远程、远程到本地、远程到远程补齐显式小文件单次读写分支。
 - [x] 2.9 为普通 HTTP 与设备间 Share 的文件内容 body 增加加密帧流读写。
 - [x] 2.10 将设备 HTTP 与设备间 Share 的剩余业务参数收敛到加密 request body，移除书签 URL 参数并为空参数请求补加密 body。
+- [x] 2.11 将文件加密帧默认大小调至 4MB，减少大文件传输加解密调用次数。
 
 ## 3. Verification
 - [x] 3.1 运行 `./gradlew :shared:jvmTest`。
@@ -20,3 +21,4 @@
 - [x] 3.3 运行至少 `./gradlew :shared:compileKotlinJvm`，可用时运行 `./gradlew :composeApp:compileKotlinJvm`。
 - [x] 3.4 重新运行 OpenSpec、shared JVM 测试和 JVM 编译验证加密帧流。
 - [x] 3.5 重新运行 OpenSpec、shared JVM 测试和 Kotlin 编译验证业务参数加密 body 变更。
+- [x] 3.6 重新运行 OpenSpec、加密帧测试和相关 Kotlin 编译验证帧大小优化。

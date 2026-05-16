@@ -10,3 +10,10 @@ import io.ktor.client.*
  * @return 已配置的 HttpClient 实例。
  */
 expect fun createNoProxyHttpClient(config: HttpClientConfig<*>.() -> Unit): HttpClient
+
+expect fun createPinnedNoProxyHttpClient(
+    expectedFingerprintSha256: String,
+    config: HttpClientConfig<*>.() -> Unit
+): HttpClient
+
+expect fun createDiscoveryNoProxyHttpClient(config: HttpClientConfig<*>.() -> Unit): HttpClient

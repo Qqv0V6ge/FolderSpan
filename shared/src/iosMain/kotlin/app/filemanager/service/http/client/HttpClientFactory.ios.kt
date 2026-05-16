@@ -1,17 +1,103 @@
 package app.filemanager.service.http.client
 
-import io.ktor.client.HttpClient
-import io.ktor.client.HttpClientConfig
-import io.ktor.client.engine.darwin.Darwin
+import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
+import io.ktor.client.*
+import io.ktor.client.engine.darwin.*
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.UByteVar
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.convert
+import kotlinx.cinterop.memScoped
+import platform.CoreCrypto.CC_SHA256
+import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
+import platform.CoreFoundation.CFDataGetBytePtr
+import platform.CoreFoundation.CFDataGetLength
+import platform.Foundation.NSURLAuthenticationMethodServerTrust
+import platform.Foundation.NSURLSessionAuthChallengeCancelAuthenticationChallenge
+import platform.Foundation.NSURLSessionAuthChallengePerformDefaultHandling
+import platform.Foundation.NSURLSessionAuthChallengeUseCredential
+import platform.Foundation.serverTrust
+import platform.Security.SecCertificateCopyData
+import platform.Security.SecCertificateRef
+import platform.Security.SecTrustGetCertificateAtIndex
+import kotlin.text.get
+import kotlin.text.padStart
+import kotlin.text.toInt
+import kotlin.text.toString
+import kotlin.text.uppercase
 
 actual fun createNoProxyHttpClient(config: HttpClientConfig<*>.() -> Unit): HttpClient {
+    return createDarwinClient(TlsMode.System, config)
+}
+
+actual fun createPinnedNoProxyHttpClient(
+    expectedFingerprintSha256: String,
+    config: HttpClientConfig<*>.() -> Unit
+): HttpClient {
+    return createDarwinClient(TlsMode.Pinned(expectedFingerprintSha256), config)
+}
+
+actual fun createDiscoveryNoProxyHttpClient(config: HttpClientConfig<*>.() -> Unit): HttpClient {
+    return createDarwinClient(TlsMode.TrustAll, config)
+}
+
+private fun createDarwinClient(
+    tlsMode: TlsMode,
+    config: HttpClientConfig<*>.() -> Unit,
+): HttpClient {
     return HttpClient(Darwin) {
         engine {
             configureSession {
                 // 禁用系统代理，避免请求被系统代理改写或劫持
                 connectionProxyDictionary = emptyMap<Any?, Any?>()
             }
+            when (tlsMode) {
+                TlsMode.System -> Unit
+                TlsMode.TrustAll -> handleChallenge { _, _, challenge, completionHandler ->
+                    if (challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust) {
+                        completionHandler(NSURLSessionAuthChallengeUseCredential, challenge.proposedCredential)
+                    } else {
+                        completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, null)
+                    }
+                }
+
+                is TlsMode.Pinned -> {
+                    val expected = normalizeTlsFingerprintSha256(tlsMode.expectedFingerprintSha256)
+                    handleChallenge { _, _, challenge, completionHandler ->
+                        val certificate = challenge.protectionSpace.serverTrust
+                            ?.let { trust -> SecTrustGetCertificateAtIndex(trust, 0u) }
+                        val matched = certificate
+                            ?.let { item -> certificateFingerprintSha256(item) }
+                            ?.let { actual -> actual == expected }
+                            ?: false
+                        if (matched) {
+                            completionHandler(NSURLSessionAuthChallengeUseCredential, challenge.proposedCredential)
+                        } else {
+                            completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, null)
+                        }
+                    }
+                }
+            }
         }
         config()
+    }
+}
+
+private sealed interface TlsMode {
+    data object System : TlsMode
+    data object TrustAll : TlsMode
+    data class Pinned(val expectedFingerprintSha256: String) : TlsMode
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun certificateFingerprintSha256(certificate: SecCertificateRef): String? = memScoped {
+    val data = SecCertificateCopyData(certificate) ?: return@memScoped null
+    val bytes = CFDataGetBytePtr(data) ?: return@memScoped null
+    val length = CFDataGetLength(data)
+    val digest = allocArray<UByteVar>(CC_SHA256_DIGEST_LENGTH)
+    CC_SHA256(bytes, length.convert(), digest)
+    (0 until CC_SHA256_DIGEST_LENGTH).joinToString("") { index ->
+        val value = digest[index].toInt() and 0xFF
+        value.toString(16).uppercase().padStart(2, '0')
     }
 }

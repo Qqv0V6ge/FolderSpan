@@ -4,6 +4,7 @@ import app.filemanager.data.main.device.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.DeviceTransportType
 import app.filemanager.service.data.SocketDevice
+import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 import app.filemanager.utils.SymmetricCrypto
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -34,7 +35,9 @@ class SocketDeviceSerializer : KSerializer<SocketDevice> {
             "port" to value.port.toString(),
             "type" to value.type.toString(),
             "connectType" to value.connectType.toString(),
-            "transportType" to value.transportType.toString()
+            "transportType" to value.transportType.toString(),
+            "httpsPort" to value.httpsPort.toString(),
+            "tlsFingerprintSha256" to normalizeTlsFingerprintSha256(value.tlsFingerprintSha256)
         )
 
         // 使用 Protobuf 序列化为字节数组
@@ -69,7 +72,11 @@ class SocketDeviceSerializer : KSerializer<SocketDevice> {
             type = map["type"]?.let { item ->  enumValueOf<DeviceType>(item) } ?: DeviceType.JVM,
             connectType = map["connectType"]?.let { item ->  enumValueOf<ConnectType>(item) } ?: ConnectType.New,
             transportType = map["transportType"]?.let { item -> enumValueOf<DeviceTransportType>(item) }
-                ?: DeviceTransportType.Http
+                ?: DeviceTransportType.Http,
+            httpsPort = map["httpsPort"]?.toIntOrNull()
+                ?: map["port"]?.toIntOrNull()
+                ?: 0,
+            tlsFingerprintSha256 = normalizeTlsFingerprintSha256(map["tlsFingerprintSha256"].orEmpty())
         )
     }
 }

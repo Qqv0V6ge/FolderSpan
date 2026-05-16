@@ -1,10 +1,11 @@
 ## MODIFIED Requirements
 ### Requirement: HTTP file byte routes SHALL expose transfer status headers
-The system SHALL include transfer tuning status headers on HTTP responses for `/api/files/write-bytes`, `/api/files/read-bytes`, `/api/files/append-content`, and `/api/share/read-bytes`. `/api/files/read-bytes` and `/api/share/read-bytes` SHALL return encrypted framed `application/octet-stream` bodies on successful byte reads; `/api/files/write-bytes` SHALL accept encrypted framed `application/octet-stream` request bodies with encrypted protobuf metadata in `X-FileManager-Write-Bytes-Request`; failure responses SHALL remain protobuf failures.
+The system SHALL include transfer tuning status headers on HTTP responses for `/api/files/write-bytes`, `/api/files/read-bytes`, `/api/files/append-content`, and `/api/share/read-bytes`. `/api/files/read-bytes` and `/api/share/read-bytes` SHALL return encrypted framed `application/octet-stream` bodies on successful byte reads; `/api/files/write-bytes` SHALL accept encrypted framed `application/octet-stream` request bodies with encrypted protobuf metadata in `X-FileManager-Write-Bytes-Request`; encrypted file byte streams SHALL use bounded plaintext frames no larger than 4MB; failure responses SHALL remain protobuf failures.
 
 #### Scenario: Successful byte read response includes status
 - **WHEN** `/api/files/read-bytes` or `/api/share/read-bytes` returns a file range successfully
 - **THEN** the response body is an encrypted frame stream whose decrypted plaintext bytes equal the requested range
+- **AND** each non-empty decrypted plaintext frame is no larger than 4MB
 - **AND** the response includes `X-FileManager-Encrypted-Stream: v1`, `X-FileManager-Plain-Content-Length`, `Cache-Control: no-cache`, and `X-FileManager-Transfer-*` headers with recommended chunk size, recommended parallel requests, maximum limits, active request count, busy flag, retry delay, and sample time.
 
 #### Scenario: Successful byte write request includes metadata header

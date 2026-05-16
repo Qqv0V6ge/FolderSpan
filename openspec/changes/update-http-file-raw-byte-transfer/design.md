@@ -1,5 +1,5 @@
 ## Context
-Share 的 `/api/share/read-bytes` 已经在成功时直接返回 octet-stream，并通过 `respondBytesWriter` 分 1MB 子块写出。普通设备 `/api/files/read-bytes` 和 `/api/files/write-bytes` 仍把字节数组放进 protobuf，导致大块读写有额外编码和内存峰值。普通 HTTP 不提供 TLS 时，文件内容 body 还必须保留应用层加密，避免抓包看到明文。
+Share 的 `/api/share/read-bytes` 已经在成功时直接返回 octet-stream，并通过 `respondBytesWriter` 分块写出。普通设备 `/api/files/read-bytes` 和 `/api/files/write-bytes` 仍把字节数组放进 protobuf，导致大块读写有额外编码和内存峰值。普通 HTTP 不提供 TLS 时，文件内容 body 还必须保留应用层加密，避免抓包看到明文。
 
 ## Goals / Non-Goals
 - Goals: 普通 HTTP 文件读写成功数据面改为 octet-stream 承载的加密帧流；保留失败 protobuf 语义；复用现有鉴权、权限、范围校验与传输状态 header。
@@ -12,7 +12,7 @@ Share 的 `/api/share/read-bytes` 已经在成功时直接返回 octet-stream，
 ## Decisions
 - `/api/files/read-bytes` 请求体仍为 `CryptoProtoBuf.encode(ReadBytesRequest)`，成功响应为 `application/octet-stream` 加密帧流，服务端设置 `Cache-Control: no-cache`、`X-FileManager-Encrypted-Stream: v1`、`X-FileManager-Plain-Content-Length` 和 `X-FileManager-Transfer-*`。
 - `/api/files/write-bytes` 请求体为 `application/octet-stream` 加密帧流，header `X-FileManager-Write-Bytes-Request` 携带 `Base64(CryptoProtoBuf.encode(WriteBytesStreamRequest))`，并要求 `X-FileManager-Encrypted-Stream: v1`。
-- 加密帧格式为 `Int32 encryptedLength + SymmetricCrypto.encrypt(plainFrame)`，每个明文帧最大 1MB；接收端逐帧解密并校验累计明文长度等于声明长度。
+- 加密帧格式为 `Int32 encryptedLength + SymmetricCrypto.encrypt(plainFrame)`，每个明文帧最大 4MB；接收端逐帧解密并校验累计明文长度等于声明长度。4MB 帧在 8MB range 内最多产生两个加密帧，减少高速局域网传输时的 AES 初始化和 IV 生成次数，同时保持内存受控。
 - 业务 API 参数不得放在 URL path/query；`/api/bookmarks/list`、`/api/bookmarks/update`、`/api/bookmarks/delete`、`/api/paths/rootPaths` 和 `/api/share/disconnect` 使用 `CryptoProtoBuf` 请求体承载参数或 `EmptyRequest`。
 - `DeviceFileService` 暴露 prepare helper，只做鉴权、权限和范围校验；HTTP raw route 使用 helper 后再直接流式读写文件。
 - 客户端高频分片读写在没有 `requestId` / `batchId` 时不登记到 `HttpClientRequestRegistry`，避免热路径额外调度。

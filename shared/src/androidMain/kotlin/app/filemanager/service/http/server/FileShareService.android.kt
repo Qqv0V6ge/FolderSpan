@@ -1,63 +1,52 @@
 package app.filemanager.service.http.server
 
 import app.filemanager.createSettings
-import app.filemanager.routes.*
-import app.filemanager.service.http.plugins.installCORS
+import app.filemanager.service.http.server.raw.RawTlsHttpServer
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsUtils
-import io.ktor.server.cio.*
-import io.ktor.server.engine.*
-import io.ktor.server.routing.*
-import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
 import java.util.concurrent.atomic.AtomicBoolean
 
 private val fileShareServiceStartingOrRunning = AtomicBoolean(false)
+private val fileShareRawTlsServer = RawTlsHttpServer()
 
-@OptIn(ExperimentalSerializationApi::class)
 actual suspend fun startFileShareService() {
     if (!fileShareServiceStartingOrRunning.compareAndSet(false, true)) {
-        LogKit.i("文件共享服务已在运行，跳过重复启动 (Android)")
+        LogKit.i("文件共享 HTTPS 服务已在运行，跳过重复启动 (Android)")
         return
     }
 
     try {
-        // 初始化设置
         val settings = createSettings()
         SettingsUtils.init(settings)
-
-        // 检查文件共享是否启用
         if (!SettingsUtils.fileShare.isEnabled()) {
             LogKit.i("文件共享服务已禁用，跳过启动")
             return
         }
 
-        // 从设置读取端口号
         val port = SettingsUtils.fileShare.getPort()
-
         try {
-            LogKit.i("启动文件共享服务 (CIO) 端口 $port")
-            embeddedServer(CIO, port) {
-                installCORS()
-
-                LogKit.d("注册路由: device, bookmark, path, file, share")
-                routing {
-                    deviceRoutes()
-                    bookmarkRoutes()
-                    pathRoutes()
-                    fileRoutes()
-                    shareRoutes()
-                }
-            }.start(wait = true)
-        } catch (e: Throwable) {
-            val message = e.toServerStartFailureMessage(port)
-            LogKit.e("文件共享服务启动失败 (Android): $message", e)
-            if (e.isPortInUseFailure()) {
+            LogKit.i("启动文件共享 Raw TLS 服务端口 $port")
+            fileShareRawTlsServer.start(port)
+            awaitCancellation()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            val message = error.toServerStartFailureMessage(port)
+            LogKit.e("文件共享 Raw TLS 服务启动失败 (Android): $message", error)
+            if (error.isPortInUseFailure()) {
                 notifyServerPortInUse("文件共享服务", port)
             } else {
-                notifyServerStartFailure("文件共享服务", port, e)
+                notifyServerStartFailure("文件共享服务", port, error)
             }
         }
     } finally {
+        try {
+            fileShareRawTlsServer.stop()
+        } catch (error: Throwable) {
+            LogKit.w("停止文件共享 Raw TLS 服务失败: ${error.message}", error)
+        }
         fileShareServiceStartingOrRunning.set(false)
     }
 }

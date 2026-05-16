@@ -5,7 +5,8 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.http.transfer.*
+import app.filemanager.service.http.transfer.HttpFileTransferStatus
+import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
 import io.ktor.client.*
@@ -21,6 +22,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 
 private const val DEVICE_COPY_STREAM_TIMEOUT_MS = 30_000L
 private const val DEVICE_COPY_BLOCK_TIMEOUT_MS = 20_000L
+private const val RAW_BYTE_READ_BUFFER_BYTES = 1024 * 1024
 
 @OptIn(ExperimentalEncodingApi::class)
 class FileRouteClient(
@@ -38,15 +40,9 @@ class FileRouteClient(
     }
 
     private fun verifyEncryptedByteStream(response: HttpResponse, expectedPlainLength: Long) {
-        val streamVersion = response.headers[HTTP_ENCRYPTED_STREAM_HEADER]
-        if (streamVersion != HTTP_ENCRYPTED_STREAM_VERSION) {
-            throw Exception("读取响应未使用加密字节流")
-        }
-        val plainLength = response.headers[HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER]?.toLongOrNull()
-        if (plainLength != null && plainLength != expectedPlainLength) {
-            throw Exception(
-                "读取明文长度不匹配: expect=$expectedPlainLength, header=$plainLength"
-            )
+        val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        if (contentLength != null && contentLength != expectedPlainLength) {
+            throw Exception("读取长度不匹配: expect=$expectedPlainLength, header=$contentLength")
         }
     }
 
@@ -303,13 +299,11 @@ class FileRouteClient(
                     }
                     contentType(ContentType.Application.OctetStream)
                     accept(ContentType.Application.ProtoBuf)
-                    header(HTTP_ENCRYPTED_STREAM_HEADER, HTTP_ENCRYPTED_STREAM_VERSION)
-                    header(HTTP_ENCRYPTED_STREAM_PLAIN_LENGTH_HEADER, blockLength.toString())
                     header(
                         WRITE_BYTES_STREAM_REQUEST_HEADER,
                         Base64.encode(CryptoProtoBuf.encode(metadata))
                     )
-                    setBody(encodeEncryptedByteFrames(byteArray))
+                    setBody(byteArray)
                 }
 
                 if (!response.status.isSuccess()) {
@@ -380,7 +374,7 @@ class FileRouteClient(
                 val channel = response.bodyAsChannel()
                 val chunks = mutableListOf<ByteArray>()
                 var totalSize = 0
-                channel.readEncryptedByteFrames(expectedSize) { chunk ->
+                channel.readRawByteRange(expectedSize) { chunk ->
                     chunks += chunk
                     totalSize += chunk.size
                 }
@@ -439,7 +433,7 @@ class FileRouteClient(
                 verifyEncryptedByteStream(response, expectedSize)
                 val channel = response.bodyAsChannel()
                 var offset = startOffset
-                channel.readEncryptedByteFrames(expectedSize) { chunk ->
+                channel.readRawByteRange(expectedSize) { chunk ->
                     onChunk(offset, chunk)
                     offset += chunk.size
                 }
@@ -459,6 +453,27 @@ class FileRouteClient(
 
     override suspend fun getFileByPath(path: String): Result<FileSimpleInfo> {
         return getFileByPath(path = path, requestId = null, batchId = null)
+    }
+
+    private suspend fun ByteReadChannel.readRawByteRange(
+        expectedLength: Long,
+        onChunk: suspend (ByteArray) -> Unit,
+    ): Long {
+        var remaining = expectedLength
+        var totalRead = 0L
+        val buffer = ByteArray(RAW_BYTE_READ_BUFFER_BYTES)
+        while (remaining > 0L) {
+            val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+            val read = readAvailable(buffer, 0, toRead)
+            if (read < 0) {
+                throw EOFException("文件字节流提前结束")
+            }
+            if (read == 0) continue
+            onChunk(buffer.copyOf(read))
+            remaining -= read
+            totalRead += read
+        }
+        return totalRead
     }
 
     suspend fun getFileByPath(

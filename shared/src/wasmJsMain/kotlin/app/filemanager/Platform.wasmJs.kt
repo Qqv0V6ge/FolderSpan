@@ -39,6 +39,7 @@ actual fun getSocketDevice(): SocketDevice {
         name = settings.getString(KEY_DEVICE_NAME, buildUserAgentDisplayName(userAgent)),
         pathSeparator = PathUtils.getPathSeparator(),
         host = host,
+        httpsPort = location.port.toIntOrNull() ?: 0,
         type = PlatformType,
         connectType = ConnectType.UnConnect
     )
