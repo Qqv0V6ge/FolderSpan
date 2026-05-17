@@ -7,6 +7,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import platform.CoreCrypto.CC_SHA256
 import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
@@ -20,7 +21,7 @@ import platform.Foundation.serverTrust
 import platform.Security.SecCertificateCopyData
 import platform.Security.SecCertificateRef
 import platform.Security.SecTrustGetCertificateAtIndex
-import kotlin.text.get
+import platform.foundationtls.fm_credential_for_trust
 import kotlin.text.padStart
 import kotlin.text.toInt
 import kotlin.text.toString
@@ -41,6 +42,7 @@ actual fun createDiscoveryNoProxyHttpClient(config: HttpClientConfig<*>.() -> Un
     return createDarwinClient(TlsMode.TrustAll, config)
 }
 
+@OptIn(ExperimentalForeignApi::class)
 private fun createDarwinClient(
     tlsMode: TlsMode,
     config: HttpClientConfig<*>.() -> Unit,
@@ -54,8 +56,14 @@ private fun createDarwinClient(
             when (tlsMode) {
                 TlsMode.System -> Unit
                 TlsMode.TrustAll -> handleChallenge { _, _, challenge, completionHandler ->
-                    if (challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust) {
-                        completionHandler(NSURLSessionAuthChallengeUseCredential, challenge.proposedCredential)
+                    val trust = challenge.protectionSpace.serverTrust
+                    if (challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust &&
+                        trust != null
+                    ) {
+                        completionHandler(
+                            NSURLSessionAuthChallengeUseCredential,
+                            fm_credential_for_trust(trust)
+                        )
                     } else {
                         completionHandler(NSURLSessionAuthChallengePerformDefaultHandling, null)
                     }
@@ -64,14 +72,21 @@ private fun createDarwinClient(
                 is TlsMode.Pinned -> {
                     val expected = normalizeTlsFingerprintSha256(tlsMode.expectedFingerprintSha256)
                     handleChallenge { _, _, challenge, completionHandler ->
-                        val certificate = challenge.protectionSpace.serverTrust
-                            ?.let { trust -> SecTrustGetCertificateAtIndex(trust, 0u) }
+                        val trust = challenge.protectionSpace.serverTrust
+                        if (trust == null) {
+                            completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, null)
+                            return@handleChallenge
+                        }
+                        val certificate = SecTrustGetCertificateAtIndex(trust, 0)
                         val matched = certificate
                             ?.let { item -> certificateFingerprintSha256(item) }
                             ?.let { actual -> actual == expected }
                             ?: false
                         if (matched) {
-                            completionHandler(NSURLSessionAuthChallengeUseCredential, challenge.proposedCredential)
+                            completionHandler(
+                                NSURLSessionAuthChallengeUseCredential,
+                                fm_credential_for_trust(trust)
+                            )
                         } else {
                             completionHandler(NSURLSessionAuthChallengeCancelAuthenticationChallenge, null)
                         }

@@ -17,6 +17,7 @@ import kotlinx.coroutines.*
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.buffer
+import okio.use
 import platform.Foundation.NSLock
 
 /**

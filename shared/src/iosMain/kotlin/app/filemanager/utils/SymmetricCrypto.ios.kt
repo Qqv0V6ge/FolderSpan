@@ -55,7 +55,8 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
         val key = deriveKeyBytes()
         val output = ByteArray(data.size + kCCBlockSizeAES128.toInt())
         val outputLength = alloc<size_tVar>()
-        val status = data.usePinned { dataPinned ->
+        val input = if (data.isEmpty()) ByteArray(1) else data
+        val status = input.usePinned { dataPinned ->
             key.usePinned { keyPinned ->
                 iv.usePinned { ivPinned ->
                     output.usePinned { outPinned ->
@@ -93,14 +94,12 @@ actual object SymmetricCrypto : SymmetricCryptoInterface {
     }
 
     actual override fun encrypt(data: ByteArray): ByteArray {
-        if (data.isEmpty()) return data
         val iv = generateIv()
         val cipher = crypt(data, iv, kCCEncrypt)
         return iv + cipher
     }
 
     actual override fun decrypt(data: ByteArray): ByteArray {
-        if (data.isEmpty()) return data
         require(data.size > CryptoParameters.ivSize) { "Encrypted payload too short" }
         val iv = data.copyOfRange(0, CryptoParameters.ivSize)
         val payload = data.copyOfRange(CryptoParameters.ivSize, data.size)

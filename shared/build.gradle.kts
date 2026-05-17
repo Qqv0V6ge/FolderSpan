@@ -29,7 +29,8 @@ data class NativeHeaderRequirement(
 val iosHeaderRequirements = listOf(
     NativeHeaderRequirement("libcurl", listOf("curl/curl.h")),
     NativeHeaderRequirement("libssh2", listOf("libssh2.h", "libssh2_sftp.h")),
-    NativeHeaderRequirement("libsmb2", listOf("smb2/smb2.h", "smb2/libsmb2.h"))
+    NativeHeaderRequirement("libsmb2", listOf("smb2/smb2.h", "smb2/libsmb2.h")),
+    NativeHeaderRequirement("openssl", listOf("openssl/ssl.h", "openssl/x509.h"))
 )
 
 val iosNativeLibsRootDefault = (findProperty("iosNativeLibsRoot") as String?)
@@ -443,6 +444,17 @@ kotlin {
                 if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
                 if (fallbackCompilerOpts.isNotEmpty()) compilerOpts(*fallbackCompilerOpts.toTypedArray())
                 if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
+            }
+            val openssl by creating {
+                defFile(base.resolve("openssl.def"))
+                compilerOpts("-I${base.absolutePath}")
+                if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
+                if (fallbackCompilerOpts.isNotEmpty()) compilerOpts(*fallbackCompilerOpts.toTypedArray())
+                if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
+            }
+            val foundationtls by creating {
+                defFile(base.resolve("foundationtls.def"))
+                compilerOpts("-I${base.absolutePath}")
             }
         }
     }
