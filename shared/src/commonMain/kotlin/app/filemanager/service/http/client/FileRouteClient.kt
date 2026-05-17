@@ -20,7 +20,6 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.*
-import kotlinx.coroutines.CancellationException
 import kotlinx.io.EOFException
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -381,7 +380,11 @@ class FileRouteClient(
                 verifyEncryptedByteStream(response, expectedSize)
                 val channel = response.bodyAsChannel()
                 val data = ByteArray(expectedSize.toInt())
-                channel.readRawByteRangeInto(expectedSize, data)
+                channel.readHttpRawByteRangeInto(
+                    expectedLength = expectedSize,
+                    target = data,
+                    endOfStreamMessage = "文件字节流提前结束",
+                )
                 Result.success(data)
             } catch (e: Exception) {
                 LogKit.e("读取范围异常: ${e.message}", e)
@@ -431,7 +434,11 @@ class FileRouteClient(
                 verifyEncryptedByteStream(response, expectedSize)
                 val channel = response.bodyAsChannel()
                 var offset = startOffset
-                channel.readRawByteRange(expectedSize) { chunk ->
+                channel.readHttpRawByteRange(
+                    expectedLength = expectedSize,
+                    bufferBytes = RAW_BYTE_READ_BUFFER_BYTES,
+                    endOfStreamMessage = "文件字节流提前结束",
+                ) { chunk ->
                     onChunk(offset, chunk)
                     offset += chunk.size
                 }
@@ -487,7 +494,11 @@ class FileRouteClient(
                 verifyEncryptedByteStream(response, expectedSize)
                 val channel = response.bodyAsChannel()
                 val data = ByteArray(expectedSize.toInt())
-                channel.readRawByteRangeInto(expectedSize, data)
+                channel.readHttpRawByteRangeInto(
+                    expectedLength = expectedSize,
+                    target = data,
+                    endOfStreamMessage = "文件字节流提前结束",
+                )
                 val write = FileUtils.writeBytes(
                     path = localPath,
                     fileSize = fileSize,
@@ -524,52 +535,28 @@ class FileRouteClient(
         onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> {
         suspend fun execute(): Result<Boolean> =
-            try {
-                val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
-                if (expectedSize > DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong()) {
-                    throw Exception("流式读取范围超过设备直连长流限制: $DEVICE_DIRECT_STREAM_RANGE_BYTES")
-                }
-                val response = httpClient.post("/api/files/stream-file") {
-                    timeout {
-                        requestTimeoutMillis = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS
-                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        socketTimeoutMillis = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS
-                    }
-                    accept(ContentType.Application.OctetStream)
-                    setBody(CryptoProtoBuf.encode(DeviceStreamFileRequest(remotePath, startOffset, endOffset)))
-                }
-
-                if (!response.status.isSuccess()) {
-                    updateTransferStatus(response)
-                    val error = readHttpResponseException(response)
-                    LogKit.w("长流下载范围失败: HTTP ${response.status.value} ${error.message}")
-                    throw error
-                }
-
-                updateTransferStatus(response)
-                verifyEncryptedByteStream(response, expectedSize)
-                val channel = response.bodyAsChannel()
-                val write = FileUtils.writeByteStream(
-                    path = localPath,
-                    fileSize = fileSize,
-                    startOffset = localOffset,
-                    expectedBytes = expectedSize,
-                    bufferSize = DEVICE_DIRECT_STREAM_BUFFER_BYTES,
-                    readNext = { buffer, length ->
-                        channel.readAvailable(buffer, 0, length)
-                    },
-                    onBytesWritten = onBytesWritten,
-                )
-                if (write.isFailure || !write.getOrDefault(false)) {
-                    throw write.exceptionOrNull() ?: Exception("写入失败")
-                }
-                Result.success(true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                LogKit.e("长流下载范围异常: ${e.message}", e)
-                Result.failure(e)
-            }
+            streamHttpRangeToFile(
+                httpClient = httpClient,
+                endpoint = "/api/files/stream-file",
+                requestBody = CryptoProtoBuf.encode(DeviceStreamFileRequest(remotePath, startOffset, endOffset)),
+                expectedSize = (endOffset - startOffset).coerceAtLeast(0L),
+                maxExpectedSize = DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong(),
+                maxExpectedSizeError = "流式读取范围超过设备直连长流限制: $DEVICE_DIRECT_STREAM_RANGE_BYTES",
+                localPath = localPath,
+                fileSize = fileSize,
+                localOffset = localOffset,
+                bufferSize = DEVICE_DIRECT_STREAM_BUFFER_BYTES,
+                requestTimeoutMs = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS,
+                connectTimeoutMs = DEVICE_COPY_BLOCK_TIMEOUT_MS,
+                socketTimeoutMs = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS,
+                updateTransferStatus = ::updateTransferStatus,
+                verifyByteStream = ::verifyEncryptedByteStream,
+                failureLogMessage = { response, error ->
+                    "长流下载范围失败: HTTP ${response.status.value} ${error.message}"
+                },
+                exceptionLogMessage = { error -> "长流下载范围异常: ${error.message}" },
+                onBytesWritten = onBytesWritten,
+            )
 
         if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
             return execute()
@@ -581,50 +568,6 @@ class FileRouteClient(
 
     override suspend fun getFileByPath(path: String): Result<FileSimpleInfo> {
         return getFileByPath(path = path, requestId = null, batchId = null)
-    }
-
-    private suspend fun ByteReadChannel.readRawByteRangeInto(
-        expectedLength: Long,
-        target: ByteArray,
-    ): Long {
-        if (expectedLength != target.size.toLong()) {
-            throw IllegalArgumentException("目标缓冲区长度不匹配")
-        }
-        var remaining = expectedLength
-        var totalRead = 0L
-        var writeOffset = 0
-        while (remaining > 0L) {
-            val read = readAvailable(target, writeOffset, minOf(Int.MAX_VALUE.toLong(), remaining).toInt())
-            if (read < 0) {
-                throw EOFException("文件字节流提前结束")
-            }
-            if (read == 0) continue
-            writeOffset += read
-            remaining -= read
-            totalRead += read
-        }
-        return totalRead
-    }
-
-    private suspend fun ByteReadChannel.readRawByteRange(
-        expectedLength: Long,
-        onChunk: suspend (ByteArray) -> Unit,
-    ): Long {
-        var remaining = expectedLength
-        var totalRead = 0L
-        val buffer = ByteArray(RAW_BYTE_READ_BUFFER_BYTES)
-        while (remaining > 0L) {
-            val toRead = minOf(buffer.size.toLong(), remaining).toInt()
-            val read = readAvailable(buffer, 0, toRead)
-            if (read < 0) {
-                throw EOFException("文件字节流提前结束")
-            }
-            if (read == 0) continue
-            onChunk(buffer.copyOf(read))
-            remaining -= read
-            totalRead += read
-        }
-        return totalRead
     }
 
     suspend fun getFileByPath(

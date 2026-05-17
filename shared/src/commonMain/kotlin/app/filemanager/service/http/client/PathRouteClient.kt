@@ -837,63 +837,6 @@ class PathRouteClient(
         resultMutex.withLock { allOk }
     }
 
-    private suspend fun processConcurrentChunksUntilFailure(
-        chunkCount: Int,
-        parallelism: Int,
-        ensureActive: suspend () -> Unit,
-        block: suspend (index: Int) -> Boolean
-    ): Boolean = coroutineScope {
-        if (chunkCount <= 0) return@coroutineScope true
-        val stateMutex = Mutex()
-        var allOk = true
-        var shouldStop = false
-        val workerCount = minOf(parallelism.coerceAtLeast(1), chunkCount)
-        val chunkIndexes = Channel<Int>(capacity = workerCount)
-
-        suspend fun stopRequested(): Boolean = stateMutex.withLock { shouldStop }
-
-        suspend fun markFailed() {
-            stateMutex.withLock {
-                allOk = false
-                shouldStop = true
-            }
-        }
-
-        val workers = List(workerCount) {
-            launch(Dispatchers.Default) {
-                for (currentIndex in chunkIndexes) {
-                    if (stopRequested()) continue
-                    ensureActive()
-                    val ok = block(currentIndex)
-                    if (!ok) {
-                        markFailed()
-                    }
-                }
-            }
-        }
-
-        try {
-            for (index in 0 until chunkCount) {
-                ensureActive()
-                if (stopRequested()) break
-                chunkIndexes.send(index)
-            }
-        } finally {
-            chunkIndexes.close()
-        }
-
-        workers.joinAll()
-        ensureActive()
-        stateMutex.withLock { allOk }
-    }
-
-    private fun getSegmentCount(totalBytes: Long, segmentBytes: Int): Int {
-        if (totalBytes <= 0L) return 0
-        val safeSegmentBytes = segmentBytes.coerceAtLeast(1).toLong()
-        val count = ((totalBytes - 1L) / safeSegmentBytes) + 1L
-        return count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    }
-
     private fun transferChunkBytes(vararg clients: FileRouteClient): Int {
         val recommendedChunkBytes = clients
             .mapNotNull { client ->
@@ -931,16 +874,18 @@ class PathRouteClient(
         chunkCount: Int,
         vararg clients: FileRouteClient,
     ): Int {
-        val statusBound = clients
+        val recommendedParallelRequests = clients
             .mapNotNull { client ->
                 client.transferStatus()
                     .takeIf { status -> status.sampledAtMillis > 0L }
                     ?.recommendedParallelRequests
             }
             .minOrNull()
-            ?.coerceIn(1, DEVICE_COPY_MAX_CONCURRENT_REQUESTS)
-            ?: DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS
-        return minOf(statusBound, DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS, chunkCount).coerceAtLeast(1)
+        return httpStreamWorkerCount(
+            chunkCount = chunkCount,
+            recommendedParallelRequests = recommendedParallelRequests,
+            maxParallelRequests = DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS,
+        )
     }
 
     /**
@@ -1157,7 +1102,7 @@ class PathRouteClient(
                     task,
                     destFileSimpleInfoPath,
                     totalBytes,
-                    getSegmentCount(totalBytes, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
+                    httpSegmentCount(totalBytes, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
                     taskState,
                     onProgress,
                 )
@@ -1191,9 +1136,9 @@ class PathRouteClient(
             }
 
             val chunkSize = transferChunkBytes(manager.fileRouteClient)
-            val chunkCount = getSegmentCount(fileSimpleInfo.size, chunkSize)
+            val chunkCount = httpSegmentCount(fileSimpleInfo.size, chunkSize)
             val workerCount = transferWorkerCount(chunkCount, chunkSize, manager.fileRouteClient)
-            val progressUnits = getSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
+            val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
             LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
             taskState.putTransientResult(task, destFileSimpleInfoPath, "开始上传")
@@ -1277,7 +1222,7 @@ class PathRouteClient(
                     task,
                     destFileSimpleInfoPath,
                     totalBytes,
-                    getSegmentCount(totalBytes, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
+                    httpSegmentCount(totalBytes, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
                     taskState,
                     onProgress,
                 )
@@ -1308,9 +1253,9 @@ class PathRouteClient(
             }
 
             val streamChunkSize = DEVICE_COPY_STREAM_CHUNK_BYTES
-            val streamChunkCount = getSegmentCount(fileSimpleInfo.size, streamChunkSize)
+            val streamChunkCount = httpSegmentCount(fileSimpleInfo.size, streamChunkSize)
             val streamWorkerCount = transferStreamWorkerCount(streamChunkCount, sourceFileService)
-            val progressUnits = getSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
+            val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val streamConfig = TransferConfig(fileSimpleInfo.size, streamChunkCount, streamWorkerCount)
             LogKit.i("开始长流下载: ${fileSimpleInfo.name} 大小=${streamConfig.totalBytes.formatBytes()}")
             taskState.putTransientResult(task, destFileSimpleInfoPath, "开始下载")
@@ -1320,7 +1265,7 @@ class PathRouteClient(
             )
             val streamWrittenBytes = LongArray(streamConfig.totalBlocks)
 
-            val streamOk = processConcurrentChunksUntilFailure(
+            val streamOk = processHttpChunksUntilFailure(
                 streamConfig.totalBlocks,
                 streamConfig.parallelism,
                 { ensureActive() }
@@ -1354,7 +1299,7 @@ class PathRouteClient(
                 if (download.isFailure || !download.getOrDefault(false)) {
                     val error = download.exceptionOrNull() ?: Exception("读取失败")
                     LogKit.w("长流下载分段失败，准备回退补齐: ${error.message}")
-                    return@processConcurrentChunksUntilFailure false
+                    return@processHttpChunksUntilFailure false
                 }
                 val missingProgress = expectedBytes - streamWrittenBytes[segmentIndex]
                 if (missingProgress > 0L) {
@@ -1488,7 +1433,7 @@ class PathRouteClient(
                     task,
                     destFileSimpleInfoPath,
                     totalBytes,
-                    getSegmentCount(totalBytes, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
+                    httpSegmentCount(totalBytes, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
                     taskState,
                     onProgress,
                 )
@@ -1535,9 +1480,9 @@ class PathRouteClient(
             }
 
             val chunkSize = transferChunkBytes(sourceFileService, destFileService)
-            val chunkCount = getSegmentCount(fileSimpleInfo.size, chunkSize)
+            val chunkCount = httpSegmentCount(fileSimpleInfo.size, chunkSize)
             val workerCount = transferWorkerCount(chunkCount, chunkSize, sourceFileService, destFileService)
-            val progressUnits = getSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
+            val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
             LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
             taskState.putTransientResult(task, destFileSimpleInfoPath, "开始传输")

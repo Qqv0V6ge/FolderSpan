@@ -29,15 +29,12 @@ import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.protobuf.*
 import io.ktor.util.date.*
-import io.ktor.utils.io.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.io.EOFException
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -663,70 +660,15 @@ class HttpShareRouteClientManager : KoinComponent {
         return if (normalized.length > 1) normalized.trimEnd('/') else normalized
     }
 
-    private fun getSegmentCount(totalBytes: Long, segmentBytes: Int): Int {
-        if (totalBytes <= 0L) return 0
-        val safeSegmentBytes = segmentBytes.coerceAtLeast(1).toLong()
-        val count = ((totalBytes - 1L) / safeSegmentBytes) + 1L
-        return count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    }
-
     private fun transferStreamWorkerCount(chunkCount: Int): Int {
-        val statusBound = latestTransferStatus
+        val recommendedParallelRequests = latestTransferStatus
             .takeIf { status -> status.sampledAtMillis > 0L }
             ?.recommendedParallelRequests
-            ?.coerceIn(1, SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS)
-            ?: SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS
-        return minOf(statusBound, SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS, chunkCount).coerceAtLeast(1)
-    }
-
-    private suspend fun processConcurrentStreamChunksUntilFailure(
-        chunkCount: Int,
-        parallelism: Int,
-        ensureActive: suspend () -> Unit,
-        block: suspend (index: Int) -> Boolean,
-    ): Boolean = coroutineScope {
-        if (chunkCount <= 0) return@coroutineScope true
-        val stateMutex = Mutex()
-        var allOk = true
-        var shouldStop = false
-        val workerCount = minOf(parallelism.coerceAtLeast(1), chunkCount)
-        val chunkIndexes = Channel<Int>(capacity = workerCount)
-
-        suspend fun stopRequested(): Boolean = stateMutex.withLock { shouldStop }
-
-        suspend fun markFailed() {
-            stateMutex.withLock {
-                allOk = false
-                shouldStop = true
-            }
-        }
-
-        val workers = List(workerCount) {
-            launch(Dispatchers.Default) {
-                for (currentIndex in chunkIndexes) {
-                    if (stopRequested()) continue
-                    ensureActive()
-                    val ok = block(currentIndex)
-                    if (!ok) {
-                        markFailed()
-                    }
-                }
-            }
-        }
-
-        try {
-            for (index in 0 until chunkCount) {
-                ensureActive()
-                if (stopRequested()) break
-                chunkIndexes.send(index)
-            }
-        } finally {
-            chunkIndexes.close()
-        }
-
-        workers.joinAll()
-        ensureActive()
-        stateMutex.withLock { allOk }
+        return httpStreamWorkerCount(
+            chunkCount = chunkCount,
+            recommendedParallelRequests = recommendedParallelRequests,
+            maxParallelRequests = SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS,
+        )
     }
 
     // ------------ 复制辅助（共享 -> 本地） ------------
@@ -772,7 +714,11 @@ class HttpShareRouteClientManager : KoinComponent {
                 val channel = response.bodyAsChannel()
                 val data = ByteArray(expectedSize.toInt())
                 var writeOffset = 0
-                channel.readRawByteRange(expectedSize) { chunk ->
+                channel.readHttpRawByteRange(
+                    expectedLength = expectedSize,
+                    bufferBytes = HttpRouteClientManager.RAW_BYTE_READ_BUFFER_BYTES,
+                    endOfStreamMessage = "共享字节流提前结束",
+                ) { chunk ->
                     chunk.copyInto(data, destinationOffset = writeOffset)
                     writeOffset += chunk.size
                 }
@@ -816,7 +762,11 @@ class HttpShareRouteClientManager : KoinComponent {
                 verifyEncryptedByteStream(response, expectedSize)
                 val channel = response.bodyAsChannel()
                 var offset = startOffset
-                channel.readRawByteRange(expectedSize) { chunk ->
+                channel.readHttpRawByteRange(
+                    expectedLength = expectedSize,
+                    bufferBytes = HttpRouteClientManager.RAW_BYTE_READ_BUFFER_BYTES,
+                    endOfStreamMessage = "共享字节流提前结束",
+                ) { chunk ->
                     onChunk(offset, chunk)
                     offset += chunk.size
                 }
@@ -845,74 +795,28 @@ class HttpShareRouteClientManager : KoinComponent {
         localOffset: Long = startOffset,
         onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> {
-        return try {
-            val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
-            if (expectedSize > SHARE_COPY_STREAM_RANGE_BYTES) {
-                throw Exception("共享流式读取范围超过长流限制: $SHARE_COPY_STREAM_RANGE_BYTES")
-            }
-            val statement = httpClient.preparePost("/api/share/stream-file") {
-                timeout {
-                    requestTimeoutMillis = SHARE_COPY_STREAM_TIMEOUT_MS
-                    connectTimeoutMillis = SHARE_COPY_BLOCK_TIMEOUT_MS
-                    socketTimeoutMillis = SHARE_COPY_STREAM_TIMEOUT_MS
-                }
-                accept(ContentType.Application.OctetStream)
-                setBody(CryptoProtoBuf.encode(ShareStreamFileRequest(remotePath, startOffset, endOffset)))
-            }
-            statement.execute { response ->
-                if (!response.status.isSuccess()) {
-                    updateTransferStatus(response)
-                    val error = readHttpResponseException(response)
-                    LogKit.w("共享长流下载失败: HTTP ${response.status.value} ${error.message}")
-                    throw error
-                }
-
-                updateTransferStatus(response)
-                verifyEncryptedByteStream(response, expectedSize)
-                val channel = response.bodyAsChannel()
-                val write = FileUtils.writeByteStream(
-                    path = localPath,
-                    fileSize = fileSize,
-                    startOffset = localOffset,
-                    expectedBytes = expectedSize,
-                    bufferSize = SHARE_COPY_STREAM_BUFFER_BYTES,
-                    readNext = { buffer, length ->
-                        channel.readAvailable(buffer, 0, length)
-                    },
-                    onBytesWritten = onBytesWritten,
-                )
-                if (write.isFailure || !write.getOrDefault(false)) {
-                    throw write.exceptionOrNull() ?: Exception("写入失败")
-                }
-                Result.success(true)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            LogKit.e("共享长流下载异常: ${e.message}", e)
-            Result.failure(e)
-        }
-    }
-
-    private suspend fun ByteReadChannel.readRawByteRange(
-        expectedLength: Long,
-        onChunk: suspend (ByteArray) -> Unit,
-    ): Long {
-        var remaining = expectedLength
-        var totalRead = 0L
-        val buffer = ByteArray(HttpRouteClientManager.RAW_BYTE_READ_BUFFER_BYTES)
-        while (remaining > 0L) {
-            val toRead = minOf(buffer.size.toLong(), remaining).toInt()
-            val read = readAvailable(buffer, 0, toRead)
-            if (read < 0) {
-                throw EOFException("共享字节流提前结束")
-            }
-            if (read == 0) continue
-            onChunk(buffer.copyOf(read))
-            remaining -= read
-            totalRead += read
-        }
-        return totalRead
+        return streamHttpRangeToFile(
+            httpClient = httpClient,
+            endpoint = "/api/share/stream-file",
+            requestBody = CryptoProtoBuf.encode(ShareStreamFileRequest(remotePath, startOffset, endOffset)),
+            expectedSize = (endOffset - startOffset).coerceAtLeast(0L),
+            maxExpectedSize = SHARE_COPY_STREAM_RANGE_BYTES,
+            maxExpectedSizeError = "共享流式读取范围超过长流限制: $SHARE_COPY_STREAM_RANGE_BYTES",
+            localPath = localPath,
+            fileSize = fileSize,
+            localOffset = localOffset,
+            bufferSize = SHARE_COPY_STREAM_BUFFER_BYTES,
+            requestTimeoutMs = SHARE_COPY_STREAM_TIMEOUT_MS,
+            connectTimeoutMs = SHARE_COPY_BLOCK_TIMEOUT_MS,
+            socketTimeoutMs = SHARE_COPY_STREAM_TIMEOUT_MS,
+            updateTransferStatus = ::updateTransferStatus,
+            verifyByteStream = ::verifyEncryptedByteStream,
+            failureLogMessage = { response, error ->
+                "共享长流下载失败: HTTP ${response.status.value} ${error.message}"
+            },
+            exceptionLogMessage = { error -> "共享长流下载异常: ${error.message}" },
+            onBytesWritten = onBytesWritten,
+        )
     }
 
     /**
@@ -1541,7 +1445,7 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             val streamChunkSize = SHARE_COPY_STREAM_TARGET_RANGE_BYTES
-            val streamChunkCount = getSegmentCount(totalBytes, streamChunkSize)
+            val streamChunkCount = httpSegmentCount(totalBytes, streamChunkSize)
             val streamWorkerCount = transferStreamWorkerCount(streamChunkCount)
             val streamWrittenBytes = LongArray(streamChunkCount)
             val failureMutex = Mutex()
@@ -1555,7 +1459,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
             }
 
-            val streamOk = processConcurrentStreamChunksUntilFailure(
+            val streamOk = processHttpChunksUntilFailure(
                 chunkCount = streamChunkCount,
                 parallelism = streamWorkerCount,
                 ensureActive = { ensureActive() },
@@ -1588,7 +1492,7 @@ class HttpShareRouteClientManager : KoinComponent {
                     recordFailure(error)
                     taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage("读取失败"))
                     LogKit.w("共享长流下载分段失败: task=${task.key}, dest=$visibleDestPath, error=${error.message}")
-                    return@processConcurrentStreamChunksUntilFailure false
+                    return@processHttpChunksUntilFailure false
                 }
                 val missingProgress = expectedBytes - streamWrittenBytes[segmentIndex]
                 if (missingProgress > 0L) {

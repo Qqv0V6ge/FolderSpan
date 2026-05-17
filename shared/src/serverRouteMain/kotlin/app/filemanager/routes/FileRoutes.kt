@@ -245,38 +245,14 @@ fun Route.fileRoutes(): KoinComponent {
                                 return@trackRequest
                             }
 
-                            val prepared = preparedResult.getOrThrow()
-                            if (prepared.requestSize == 0L) {
-                                call.response.header(HttpHeaders.CacheControl, "no-cache")
-                                call.response.header(HttpHeaders.ContentLength, "0")
-                                call.appendDeviceFileTransferStatusHeaders()
-                                call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
-                                return@trackRequest
-                            }
-
-                            call.response.header(HttpHeaders.CacheControl, "no-cache")
-                            call.response.header(HttpHeaders.ContentLength, prepared.requestSize.toString())
-                            call.appendDeviceFileTransferStatusHeaders()
-                            call.respondBytesWriter(
-                                contentType = ContentType.Application.OctetStream,
-                                contentLength = prepared.requestSize,
-                            ) {
-                                var bytesWritten = 0L
-                                FileUtils.readFileRangeChunks(
+                            preparedResult.getOrThrow().let { prepared ->
+                                call.respondOctetStreamFileRange(
                                     path = prepared.path,
-                                    start = prepared.startOffset,
-                                    end = prepared.endOffset,
+                                    startOffset = prepared.startOffset,
+                                    endOffset = prepared.endOffset,
                                     chunkSize = FILE_STREAM_RESPONSE_CHUNK_BYTES.toLong(),
-                                ).collect { chunkResult ->
-                                    val (offset, data) = chunkResult.getOrElse { error -> throw error }
-                                    if (offset != prepared.startOffset + bytesWritten) {
-                                        throw Exception("读取范围偏移不连续")
-                                    }
-                                    writeFully(data)
-                                    bytesWritten += data.size
-                                }
-                                if (bytesWritten != prepared.requestSize) {
-                                    throw Exception("读取的数据长度与请求范围不匹配")
+                                ) {
+                                    appendDeviceFileTransferStatusHeaders()
                                 }
                             }
                         } catch (e: Exception) {
@@ -310,42 +286,16 @@ fun Route.fileRoutes(): KoinComponent {
                                 return@trackRequest
                             }
 
-                            val prepared = preparedResult.getOrThrow()
-                            if (prepared.requestSize == 0L) {
-                                call.response.header(HttpHeaders.CacheControl, "no-cache")
-                                call.response.header(HttpHeaders.ContentLength, "0")
-                                call.appendDeviceFileTransferStatusHeaders(
-                                    HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
-                                )
-                                call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
-                                return@trackRequest
-                            }
-
-                            call.response.header(HttpHeaders.CacheControl, "no-cache")
-                            call.response.header(HttpHeaders.ContentLength, prepared.requestSize.toString())
-                            call.appendDeviceFileTransferStatusHeaders(
-                                HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
-                            )
-                            call.respondBytesWriter(
-                                contentType = ContentType.Application.OctetStream,
-                                contentLength = prepared.requestSize,
-                            ) {
-                                var bytesWritten = 0L
-                                FileUtils.readFileRangeChunks(
+                            preparedResult.getOrThrow().let { prepared ->
+                                call.respondOctetStreamFileRange(
                                     path = prepared.path,
-                                    start = prepared.startOffset,
-                                    end = prepared.endOffset,
+                                    startOffset = prepared.startOffset,
+                                    endOffset = prepared.endOffset,
                                     chunkSize = HttpRouteClientManager.DEVICE_DIRECT_STREAM_BUFFER_BYTES.toLong(),
-                                ).collect { chunkResult ->
-                                    val (offset, data) = chunkResult.getOrElse { error -> throw error }
-                                    if (offset != prepared.startOffset + bytesWritten) {
-                                        throw Exception("读取范围偏移不连续")
-                                    }
-                                    writeFully(data)
-                                    bytesWritten += data.size
-                                }
-                                if (bytesWritten != prepared.requestSize) {
-                                    throw Exception("读取的数据长度与请求范围不匹配")
+                                ) {
+                                    appendDeviceFileTransferStatusHeaders(
+                                        HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
+                                    )
                                 }
                             }
                         } catch (e: Exception) {

@@ -1,0 +1,200 @@
+package app.filemanager.service.http.client
+
+import app.filemanager.utils.FileUtils
+import app.filemanager.utils.LogKit
+import io.ktor.client.*
+import io.ktor.client.plugins.*
+import io.ktor.client.request.*
+import io.ktor.client.statement.*
+import io.ktor.http.*
+import io.ktor.utils.io.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.io.EOFException
+
+internal fun httpSegmentCount(totalBytes: Long, segmentBytes: Int): Int {
+    if (totalBytes <= 0L) return 0
+    val safeSegmentBytes = segmentBytes.coerceAtLeast(1).toLong()
+    val count = ((totalBytes - 1L) / safeSegmentBytes) + 1L
+    return count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+}
+
+internal fun httpStreamWorkerCount(
+    chunkCount: Int,
+    recommendedParallelRequests: Int?,
+    maxParallelRequests: Int,
+): Int {
+    val safeMaxParallelRequests = maxParallelRequests.coerceAtLeast(1)
+    val statusBound = recommendedParallelRequests
+        ?.coerceIn(1, safeMaxParallelRequests)
+        ?: safeMaxParallelRequests
+    return minOf(statusBound, safeMaxParallelRequests, chunkCount).coerceAtLeast(1)
+}
+
+internal suspend fun processHttpChunksUntilFailure(
+    chunkCount: Int,
+    parallelism: Int,
+    ensureActive: suspend () -> Unit,
+    block: suspend (index: Int) -> Boolean,
+): Boolean = coroutineScope {
+    if (chunkCount <= 0) return@coroutineScope true
+    val stateMutex = Mutex()
+    var allOk = true
+    var shouldStop = false
+    val workerCount = minOf(parallelism.coerceAtLeast(1), chunkCount)
+    val chunkIndexes = Channel<Int>(capacity = workerCount)
+
+    suspend fun stopRequested(): Boolean = stateMutex.withLock { shouldStop }
+
+    suspend fun markFailed() {
+        stateMutex.withLock {
+            allOk = false
+            shouldStop = true
+        }
+    }
+
+    val workers = List(workerCount) {
+        launch(Dispatchers.Default) {
+            for (currentIndex in chunkIndexes) {
+                if (stopRequested()) continue
+                ensureActive()
+                val ok = block(currentIndex)
+                if (!ok) {
+                    markFailed()
+                }
+            }
+        }
+    }
+
+    try {
+        for (index in 0 until chunkCount) {
+            ensureActive()
+            if (stopRequested()) break
+            chunkIndexes.send(index)
+        }
+    } finally {
+        chunkIndexes.close()
+    }
+
+    workers.joinAll()
+    ensureActive()
+    stateMutex.withLock { allOk }
+}
+
+internal suspend fun streamHttpRangeToFile(
+    httpClient: HttpClient,
+    endpoint: String,
+    requestBody: ByteArray,
+    expectedSize: Long,
+    maxExpectedSize: Long,
+    maxExpectedSizeError: String,
+    localPath: String,
+    fileSize: Long,
+    localOffset: Long,
+    bufferSize: Int,
+    requestTimeoutMs: Long,
+    connectTimeoutMs: Long,
+    socketTimeoutMs: Long,
+    updateTransferStatus: (HttpResponse) -> Unit,
+    verifyByteStream: (HttpResponse, Long) -> Unit,
+    failureLogMessage: (HttpResponse, Exception) -> String,
+    exceptionLogMessage: (Exception) -> String,
+    onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
+): Result<Boolean> {
+    return try {
+        if (expectedSize > maxExpectedSize) {
+            throw Exception(maxExpectedSizeError)
+        }
+        val statement = httpClient.preparePost(endpoint) {
+            timeout {
+                requestTimeoutMillis = requestTimeoutMs
+                connectTimeoutMillis = connectTimeoutMs
+                socketTimeoutMillis = socketTimeoutMs
+            }
+            accept(ContentType.Application.OctetStream)
+            setBody(requestBody)
+        }
+        statement.execute { response ->
+            if (!response.status.isSuccess()) {
+                updateTransferStatus(response)
+                val error = readHttpResponseException(response)
+                LogKit.w(failureLogMessage(response, error))
+                throw error
+            }
+
+            updateTransferStatus(response)
+            verifyByteStream(response, expectedSize)
+            val channel = response.bodyAsChannel()
+            val write = FileUtils.writeByteStream(
+                path = localPath,
+                fileSize = fileSize,
+                startOffset = localOffset,
+                expectedBytes = expectedSize,
+                bufferSize = bufferSize,
+                readNext = { buffer, length ->
+                    channel.readAvailable(buffer, 0, length)
+                },
+                onBytesWritten = onBytesWritten,
+            )
+            if (write.isFailure || !write.getOrDefault(false)) {
+                throw write.exceptionOrNull() ?: Exception("写入失败")
+            }
+            Result.success(true)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        LogKit.e(exceptionLogMessage(e), e)
+        Result.failure(e)
+    }
+}
+
+internal suspend fun ByteReadChannel.readHttpRawByteRangeInto(
+    expectedLength: Long,
+    target: ByteArray,
+    endOfStreamMessage: String,
+): Long {
+    if (expectedLength != target.size.toLong()) {
+        throw IllegalArgumentException("目标缓冲区长度不匹配")
+    }
+    var remaining = expectedLength
+    var totalRead = 0L
+    var writeOffset = 0
+    while (remaining > 0L) {
+        val read = readAvailable(target, writeOffset, minOf(Int.MAX_VALUE.toLong(), remaining).toInt())
+        if (read < 0) {
+            throw EOFException(endOfStreamMessage)
+        }
+        if (read == 0) continue
+        writeOffset += read
+        remaining -= read
+        totalRead += read
+    }
+    return totalRead
+}
+
+internal suspend fun ByteReadChannel.readHttpRawByteRange(
+    expectedLength: Long,
+    bufferBytes: Int,
+    endOfStreamMessage: String,
+    onChunk: suspend (ByteArray) -> Unit,
+): Long {
+    var remaining = expectedLength
+    var totalRead = 0L
+    val buffer = ByteArray(bufferBytes.coerceAtLeast(1))
+    while (remaining > 0L) {
+        val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+        val read = readAvailable(buffer, 0, toRead)
+        if (read < 0) {
+            throw EOFException(endOfStreamMessage)
+        }
+        if (read == 0) continue
+        onChunk(buffer.copyOf(read))
+        remaining -= read
+        totalRead += read
+    }
+    return totalRead
+}

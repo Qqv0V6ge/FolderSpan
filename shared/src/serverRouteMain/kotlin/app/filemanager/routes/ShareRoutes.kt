@@ -17,15 +17,14 @@ import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
+import app.filemanager.service.path.buildProtocolPathEntries
 import app.filemanager.ui.state.file.*
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.*
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.plugins.*
-import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import io.ktor.utils.io.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -92,29 +91,14 @@ fun Route.shareRoutes(): KoinComponent {
 
                         if (request.path == "/") {
                             LogKit.d("共享列表成功: 根路径")
-                            call.respondProtobuf(Result.success(mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
-                                fileSimpleInfoList
-                                    .forEach { fileSimpleInfo ->
-                                        val key = if (
-                                            fileSimpleInfo.protocol == FileProtocol.Local
-                                        )
-                                            Pair(FileProtocol.Share, settings.getString("deviceId", ""))
-                                        else
-                                            Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
-
-                                        val simpleInfo = fileSimpleInfo.withCopy(
-                                            path = fileSimpleInfo.name,
-                                            protocol = FileProtocol.Local,
-                                            protocolId = ""
-                                        )
-
-                                        if (!containsKey(key)) {
-                                            put(key, mutableListOf(simpleInfo))
-                                        } else {
-                                            get(key)?.add(simpleInfo)
-                                        }
-                                    }
-                            }).toSerializableResult())
+                            val entries = buildProtocolPathEntries(
+                                localProtocol = FileProtocol.Share,
+                                localDeviceId = settings.getString("deviceId", ""),
+                                fileSimpleInfos = fileSimpleInfoList,
+                            ) { fileSimpleInfo ->
+                                fileSimpleInfo.name
+                            }
+                            call.respondProtobuf(Result.success(entries).toSerializableResult())
                             return@post
                         }
 
@@ -142,28 +126,14 @@ fun Route.shareRoutes(): KoinComponent {
                             ?.filter { file -> if (validationResult.first) true else !file.isHidden }
                             .orEmpty()
 
-                        return@post call.respondProtobuf(Result.success(mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
-                            children.forEach { fileSimpleInfo ->
-                                val key = if (
-                                    fileSimpleInfo.protocol == FileProtocol.Local
-                                )
-                                    Pair(FileProtocol.Share, settings.getString("deviceId", ""))
-                                else
-                                    Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
-
-
-                                val simpleInfo = fileSimpleInfo.apply {
-                                    this.path = this.path.replace(parentFileSimpleInfo.path, "")
-                                    this.protocol = FileProtocol.Local
-                                    this.protocolId = ""
-                                }
-                                if (!containsKey(key)) {
-                                    put(key, mutableListOf(simpleInfo))
-                                } else {
-                                    get(key)?.add(simpleInfo)
-                                }
-                            }
-                        }).toSerializableResult())
+                        val entries = buildProtocolPathEntries(
+                            localProtocol = FileProtocol.Share,
+                            localDeviceId = settings.getString("deviceId", ""),
+                            fileSimpleInfos = children,
+                        ) { fileSimpleInfo ->
+                            fileSimpleInfo.path.replace(parentFileSimpleInfo.path, "")
+                        }
+                        return@post call.respondProtobuf(Result.success(entries).toSerializableResult())
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -226,43 +196,15 @@ fun Route.shareRoutes(): KoinComponent {
                                 )
                             }
 
-                            if (requestSize == 0L) {
-                                call.response.header(HttpHeaders.ContentLength, "0")
-                                call.appendHttpFileTransferStatusHeaders(
+                            call.respondOctetStreamFileRange(
+                                path = fileSimpleInfo.path,
+                                startOffset = request.startOffset,
+                                endOffset = request.endOffset,
+                                chunkSize = SHARE_READ_RESPONSE_CHUNK_BYTES.toLong(),
+                            ) {
+                                appendHttpFileTransferStatusHeaders(
                                     HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
                                 )
-                                call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
-                                return@trackRequest
-                            }
-
-                            call.response.header(HttpHeaders.CacheControl, "no-cache")
-                            call.response.header(HttpHeaders.ContentLength, requestSize.toString())
-                            call.appendHttpFileTransferStatusHeaders(
-                                HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
-                            )
-                            call.respondBytesWriter(
-                                contentType = ContentType.Application.OctetStream,
-                                contentLength = requestSize,
-                            ) {
-                                var bytesWritten = 0L
-                                FileUtils.readFileRangeChunks(
-                                    path = fileSimpleInfo.path,
-                                    start = request.startOffset,
-                                    end = request.endOffset,
-                                    chunkSize = SHARE_READ_RESPONSE_CHUNK_BYTES.toLong()
-                                ).collect { chunkResult ->
-                                    val (offset, data) = chunkResult.getOrElse { error ->
-                                        throw error
-                                    }
-                                    if (offset != request.startOffset + bytesWritten) {
-                                        throw Exception("读取范围偏移不连续")
-                                    }
-                                    writeFully(data)
-                                    bytesWritten += data.size
-                                }
-                                if (bytesWritten != requestSize) {
-                                    throw Exception("读取的数据长度与请求范围不匹配")
-                                }
                             }
                         } catch (e: Exception) {
                             LogKit.e("共享读取范围异常: ${e.message}", e)
@@ -326,39 +268,15 @@ fun Route.shareRoutes(): KoinComponent {
                                 )
                             }
 
-                            call.response.header(HttpHeaders.CacheControl, "no-cache")
-                            call.response.header(HttpHeaders.ContentLength, requestSize.toString())
-                            call.appendHttpFileTransferStatusHeaders(
-                                HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
-                            )
-                            if (requestSize == 0L) {
-                                call.response.header(HttpHeaders.ContentLength, "0")
-                                call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
-                                return@trackRequest
-                            }
-                            call.respondBytesWriter(
-                                contentType = ContentType.Application.OctetStream,
-                                contentLength = requestSize,
+                            call.respondOctetStreamFileRange(
+                                path = fileSimpleInfo.path,
+                                startOffset = request.startOffset,
+                                endOffset = request.endOffset,
+                                chunkSize = SHARE_STREAM_RESPONSE_CHUNK_BYTES.toLong(),
                             ) {
-                                var bytesWritten = 0L
-                                FileUtils.readFileRangeChunks(
-                                    path = fileSimpleInfo.path,
-                                    start = request.startOffset,
-                                    end = request.endOffset,
-                                    chunkSize = SHARE_STREAM_RESPONSE_CHUNK_BYTES.toLong()
-                                ).collect { chunkResult ->
-                                    val (offset, data) = chunkResult.getOrElse { error ->
-                                        throw error
-                                    }
-                                    if (offset != request.startOffset + bytesWritten) {
-                                        throw Exception("读取范围偏移不连续")
-                                    }
-                                    writeFully(data)
-                                    bytesWritten += data.size
-                                }
-                                if (bytesWritten != requestSize) {
-                                    throw Exception("读取的数据长度与请求范围不匹配")
-                                }
+                                appendHttpFileTransferStatusHeaders(
+                                    HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
+                                )
                             }
                         } catch (e: CancellationException) {
                             throw e

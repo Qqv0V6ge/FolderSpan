@@ -151,16 +151,31 @@ fun buildDevicePathEntries(
     localDeviceId: String,
     fileSimpleInfos: List<FileSimpleInfo>,
 ): DevicePathEntries {
+    return buildProtocolPathEntries(
+        localProtocol = FileProtocol.Device,
+        localDeviceId = localDeviceId,
+        fileSimpleInfos = fileSimpleInfos,
+    ) { fileSimpleInfo ->
+        fileSimpleInfo.path.replace(requestPath, "")
+    }
+}
+
+fun buildProtocolPathEntries(
+    localProtocol: FileProtocol,
+    localDeviceId: String,
+    fileSimpleInfos: List<FileSimpleInfo>,
+    relativePath: (FileSimpleInfo) -> String,
+): DevicePathEntries {
     return mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
         fileSimpleInfos.forEach { fileSimpleInfo ->
             val key = if (fileSimpleInfo.protocol == FileProtocol.Local) {
-                Pair(FileProtocol.Device, localDeviceId)
+                Pair(localProtocol, localDeviceId)
             } else {
                 Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
             }
 
             val normalizedInfo = fileSimpleInfo.withCopy(
-                path = fileSimpleInfo.path.replace(requestPath, ""),
+                path = relativePath(fileSimpleInfo),
                 protocol = FileProtocol.Local,
                 protocolId = ""
             )

@@ -29,6 +29,7 @@ import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
 import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
 import app.filemanager.service.path.DevicePathEntries
 import app.filemanager.service.path.DevicePathService
+import app.filemanager.service.path.buildProtocolPathEntries
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
 import app.filemanager.ui.state.file.*
@@ -797,20 +798,12 @@ class RawHttpApiDispatcher : KoinComponent {
     }
 
     private fun buildRootShareEntries(files: List<FileSimpleInfo>): DevicePathEntries {
-        return mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
-            files.forEach { fileSimpleInfo ->
-                val key = if (fileSimpleInfo.protocol == FileProtocol.Local) {
-                    Pair(FileProtocol.Share, settings.getString("deviceId", ""))
-                } else {
-                    Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
-                }
-                val simpleInfo = fileSimpleInfo.withCopy(
-                    path = fileSimpleInfo.name,
-                    protocol = FileProtocol.Local,
-                    protocolId = ""
-                )
-                getOrPut(key) { mutableListOf() }.add(simpleInfo)
-            }
+        return buildProtocolPathEntries(
+            localProtocol = FileProtocol.Share,
+            localDeviceId = settings.getString("deviceId", ""),
+            fileSimpleInfos = files,
+        ) { fileSimpleInfo ->
+            fileSimpleInfo.name
         }
     }
 
@@ -818,20 +811,12 @@ class RawHttpApiDispatcher : KoinComponent {
         parent: FileSimpleInfo,
         children: List<FileSimpleInfo>,
     ): DevicePathEntries {
-        return mutableMapOf<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>().apply {
-            children.forEach { fileSimpleInfo ->
-                val key = if (fileSimpleInfo.protocol == FileProtocol.Local) {
-                    Pair(FileProtocol.Share, settings.getString("deviceId", ""))
-                } else {
-                    Pair(fileSimpleInfo.protocol, fileSimpleInfo.protocolId)
-                }
-                val simpleInfo = fileSimpleInfo.withCopy(
-                    path = fileSimpleInfo.path.replace(parent.path, ""),
-                    protocol = FileProtocol.Local,
-                    protocolId = ""
-                )
-                getOrPut(key) { mutableListOf() }.add(simpleInfo)
-            }
+        return buildProtocolPathEntries(
+            localProtocol = FileProtocol.Share,
+            localDeviceId = settings.getString("deviceId", ""),
+            fileSimpleInfos = children,
+        ) { fileSimpleInfo ->
+            fileSimpleInfo.path.replace(parent.path, "")
         }
     }
 
