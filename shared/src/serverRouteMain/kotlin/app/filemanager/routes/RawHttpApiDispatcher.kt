@@ -420,7 +420,11 @@ class RawHttpApiDispatcher : KoinComponent {
             "/api/paths/rootPaths" -> {
                 request.decodeProtobuf<EmptyRequest>()
                 val result = pathService.rootPaths(token)
-                if (result.isSuccess) protobuf(result.getOrDefault(emptyList())) else protobufFailure(401, result.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+                if (result.isSuccess) {
+                    protobuf(result.toSerializableResult())
+                } else {
+                    protobufFailure(401, result.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
+                }
             }
 
             "/api/paths/exists" -> booleanPath(pathService.exists(token, request.decodeProtobuf<PathExistsRequest>()))
@@ -432,7 +436,7 @@ class RawHttpApiDispatcher : KoinComponent {
 
     private fun booleanPath(result: Result<Boolean>): RawHttpResponse {
         return if (result.isSuccess) {
-            protobuf(result.getOrDefault(false))
+            protobuf(result.toSerializableResult())
         } else {
             pathFailure(result)
         }
@@ -500,7 +504,7 @@ class RawHttpApiDispatcher : KoinComponent {
             "/api/files/copy" -> handleCopyPath(request, token)
             "/api/files/copy-control" -> {
                 val result = fileCopyService.controlCopy(token, request.decodeProtobuf<CopyPathControlRequest>())
-                if (result.isSuccess) protobuf(result.getOrDefault(false)) else fileFailure(result)
+                if (result.isSuccess) protobuf(result.toSerializableResult()) else fileFailure(result)
             }
 
             "/api/files/write-bytes" -> handleWriteBytes(request, token)
@@ -512,13 +516,13 @@ class RawHttpApiDispatcher : KoinComponent {
             "/api/files/get-file-info-by-path-and-name" -> fileInfo(fileService.getFileInfoByPathAndName(token, request.decodeProtobuf()), "文件不存在")
             "/api/files/read-lines" -> {
                 val result = fileService.readFileLines(token, request.decodeProtobuf<ReadFileLinesRequest>())
-                if (result.isSuccess) protobuf(result.getOrDefault(emptyList())) else fileFailure(result)
+                if (result.isSuccess) protobuf(result.toSerializableResult()) else fileFailure(result)
             }
 
             "/api/files/append-content" -> withTransferStatus {
                 val result = fileService.appendToFile(token, request.decodeProtobuf<AppendToFileRequest>())
                 if (result.isSuccess) {
-                    protobuf(result.getOrDefault(false), extraHeaders = deviceTransferStatusHeaders())
+                    protobuf(result.toSerializableResult(), extraHeaders = deviceTransferStatusHeaders())
                 } else {
                     fileFailure(result, extraHeaders = deviceTransferStatusHeaders())
                 }
@@ -601,7 +605,7 @@ class RawHttpApiDispatcher : KoinComponent {
                     offset = prepared.blockOffset
                 )
             }
-            if (result.isSuccess) protobuf(result.getOrDefault(false), extraHeaders = deviceTransferStatusHeaders())
+            if (result.isSuccess) protobuf(result.toSerializableResult(), extraHeaders = deviceTransferStatusHeaders())
             else fileFailure(result, extraHeaders = deviceTransferStatusHeaders())
         }
     }
@@ -680,14 +684,18 @@ class RawHttpApiDispatcher : KoinComponent {
 
     private fun fileBatch(result: Result<List<Result<Boolean>>>): RawHttpResponse {
         return if (result.isSuccess) {
-            protobuf(result.getOrDefault(emptyList()).map { item -> item.toSerializableResult() })
+            protobuf(
+                Result.success(
+                    result.getOrDefault(emptyList()).map { item -> item.toSerializableResult() }
+                ).toSerializableResult()
+            )
         } else {
             fileFailure(result)
         }
     }
 
     private fun fileSimple(result: Result<FileSimpleInfo>, notFoundMessage: String): RawHttpResponse {
-        return if (result.isSuccess) protobuf(result.getOrThrow()) else when (val error = result.exceptionOrNull()) {
+        return if (result.isSuccess) protobuf(result.toSerializableResult()) else when (val error = result.exceptionOrNull()) {
             is AuthorityException -> protobufFailure(403, error)
             is IllegalArgumentException -> protobufFailure(400, error)
             else -> protobufFailure(404, error ?: Exception(notFoundMessage))
@@ -695,7 +703,7 @@ class RawHttpApiDispatcher : KoinComponent {
     }
 
     private fun fileInfo(result: Result<FileInfo>, notFoundMessage: String): RawHttpResponse {
-        return if (result.isSuccess) protobuf(result.getOrThrow()) else when (val error = result.exceptionOrNull()) {
+        return if (result.isSuccess) protobuf(result.toSerializableResult()) else when (val error = result.exceptionOrNull()) {
             is AuthorityException -> protobufFailure(403, error)
             is IllegalArgumentException -> protobufFailure(400, error)
             else -> protobufFailure(404, error ?: Exception(notFoundMessage))

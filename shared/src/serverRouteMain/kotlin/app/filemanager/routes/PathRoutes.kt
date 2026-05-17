@@ -78,7 +78,7 @@ fun Route.pathRoutes(): KoinComponent {
                         }
 
                         LogKit.d("获取根路径成功: count=${result.getOrDefault(emptyList()).size}")
-                        call.respondProtobuf(result.getOrDefault(emptyList()))
+                        call.respondProtobuf(result.toSerializableResult())
                     } catch (e: Exception) {
                         LogKit.e("获取根路径失败: ${e.message}", e)
                         call.respondProtobufFailure(HttpStatusCode.InternalServerError, e)
@@ -150,7 +150,7 @@ fun Route.pathRoutes(): KoinComponent {
         ) {
             if (result.isSuccess) {
                 LogKit.d("$successLogPrefix: path=$path")
-                respondProtobuf(result.getOrDefault(false))
+                respondProtobuf(result.toSerializableResult())
                 return
             }
 

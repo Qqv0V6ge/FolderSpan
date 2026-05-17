@@ -42,7 +42,7 @@ class DeviceRouteClient(
             }
 
             // 如果服务器没有设置正确的 Content-Type，手动解析
-            val responseBody: DeviceConnectResponse = CryptoProtoBuf.decode(response.body())
+            val responseBody = decodeHttpSuccessBody<DeviceConnectResponse>(response.body())
             LogKit.d("设备连接结果: ${responseBody.connectType}, tokenLen=${responseBody.token.length}")
             Result.success(responseBody)
             } catch (e: Exception) {
@@ -72,7 +72,7 @@ class DeviceRouteClient(
                 throw error
             }
 
-            val responseBody: DeviceThemeResponse = CryptoProtoBuf.decode(response.body())
+            val responseBody = decodeHttpSuccessBody<DeviceThemeResponse>(response.body())
             Result.success(responseBody)
             } catch (e: Exception) {
             LogKit.e("获取设备主题异常: ${e.message}", e)
@@ -114,7 +114,7 @@ class DeviceRouteClient(
                     throw error
                 }
 
-                CryptoProtoBuf.decode<DeviceHeartbeatResponse>(response.body())
+                decodeHttpSuccessBody<DeviceHeartbeatResponse>(response.body())
                 connectedOnce = true
                 consecutiveFailures = 0  // 心跳成功，重置连续失败计数
                 backoffMs = 1_000L

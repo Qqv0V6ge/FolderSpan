@@ -122,7 +122,7 @@ class PathRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val list = CryptoProtoBuf.decode<List<PathInfo>>(bytes)
+            val list = decodeHttpSuccessBody<List<PathInfo>>(bytes)
             LogKit.d("获取根路径成功: count=${list.size}")
             Result.success(list)
             } catch (e: Exception) {
@@ -159,10 +159,9 @@ class PathRouteClient(
                     throw error
                 }
 
-                val responseBody =
-                    CryptoProtoBuf.decode<SerializableResult<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>>(
-                        response.body()
-                    ).toResult()
+                val responseBody = decodeHttpResultBody<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(
+                    response.body()
+                )
                 if (responseBody.isFailure) {
                     throw responseBody.exceptionOrNull()!!
                 }
@@ -561,7 +560,7 @@ class PathRouteClient(
         }
 
         var plannedEntries = 0
-        taskState.putTransientResult(task, "", "正在获取需要复制的数据")
+        taskState.putResult(task, "", "正在获取需要复制的数据")
         taskState.putValue(task, "progressMax", "0")
 
         try {
@@ -948,7 +947,7 @@ class PathRouteClient(
                     val resultText =
                         "$progressMessage ${doneBytes.formatPercent(totalBytes)} (${doneUnits}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
                     LogKit.i(resultText)
-                    taskState.putTransientResult(task, destPath, resultText)
+                    taskState.putResult(task, destPath, resultText)
                     onProgress?.invoke(doneUnits.toInt(), totalBlocks.toInt())
                     lastLogMs = now
                     lastLoggedBytes = doneBytes
@@ -1000,28 +999,28 @@ class PathRouteClient(
                     val paused = taskState.isTaskPaused(task.key)
                     if (lastPaused != paused) {
                         if (paused) {
-                            taskState.putTransientResult(task, destFileSimpleInfo.path, "正在请求远端暂停")
+                            taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端暂停")
                             val result = runCatching {
                                 manager.fileRouteClient.controlCopy(copyRequestId, CopyPathControlAction.Pause)
                             }.getOrNull()
                             if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                taskState.putTransientResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
+                                taskState.putResult(task, destFileSimpleInfo.path, "暂停请求已发送，等待远端就绪")
                             } else {
-                                taskState.putTransientResult(
+                                taskState.putResult(
                                     task,
                                     destFileSimpleInfo.path,
                                     result?.exceptionOrNull()?.message ?: "远端暂停请求失败"
                                 )
                             }
                         } else if (lastPaused != null) {
-                            taskState.putTransientResult(task, destFileSimpleInfo.path, "正在请求远端继续")
+                            taskState.putResult(task, destFileSimpleInfo.path, "正在请求远端继续")
                             val result = runCatching {
                                 manager.fileRouteClient.controlCopy(copyRequestId, CopyPathControlAction.Resume)
                             }.getOrNull()
                             if (result?.isSuccess == true && result.getOrDefault(false)) {
-                                taskState.putTransientResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
+                                taskState.putResult(task, destFileSimpleInfo.path, "已恢复，等待继续复制")
                             } else {
-                                taskState.putTransientResult(
+                                taskState.putResult(
                                     task,
                                     destFileSimpleInfo.path,
                                     result?.exceptionOrNull()?.message ?: "远端继续请求失败"
@@ -1035,7 +1034,7 @@ class PathRouteClient(
             }
             taskState.putValue(task, "progressCur", "0")
             taskState.putValue(task, "progressMax", "0")
-            taskState.putTransientResult(task, destFileSimpleInfo.path, "正在设备内复制")
+            taskState.putResult(task, destFileSimpleInfo.path, "正在设备内复制")
             val copyResult = try {
                 manager.fileRouteClient.copyPath(
                     srcPath = srcFileSimpleInfo.path,
@@ -1047,7 +1046,7 @@ class PathRouteClient(
                         taskState.putValue(task, "progressCur", progress.progressCur.toString())
                         taskState.putValue(task, "progressMax", progress.progressMax.toString())
                         if (progress.message.isNotBlank()) {
-                            taskState.putTransientResult(task, destFileSimpleInfo.path, progress.message)
+                            taskState.putResult(task, destFileSimpleInfo.path, progress.message)
                         }
                     },
                     requestId = copyRequestId,
@@ -1107,7 +1106,7 @@ class PathRouteClient(
             if (fileSimpleInfo.size <= chunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
                 LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
-                taskState.putTransientResult(task, destFileSimpleInfoPath, "开始上传")
+                taskState.putResult(task, destFileSimpleInfoPath, "开始上传")
                 val progressTracker = ProgressTracker(
                     task,
                     destFileSimpleInfoPath,
@@ -1150,7 +1149,7 @@ class PathRouteClient(
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
             LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
-            taskState.putTransientResult(task, destFileSimpleInfoPath, "开始上传")
+            taskState.putResult(task, destFileSimpleInfoPath, "开始上传")
 
             val progressTracker = ProgressTracker(
                 task, destFileSimpleInfoPath, config.totalBytes, progressUnits.toLong(), taskState, onProgress
@@ -1227,7 +1226,7 @@ class PathRouteClient(
             if (fileSimpleInfo.size <= fallbackChunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
                 LogKit.i("开始下载: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
-                taskState.putTransientResult(task, destFileSimpleInfoPath, "开始下载")
+                taskState.putResult(task, destFileSimpleInfoPath, "开始下载")
                 val progressTracker = ProgressTracker(
                     task,
                     destFileSimpleInfoPath,
@@ -1268,7 +1267,7 @@ class PathRouteClient(
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val streamConfig = TransferConfig(fileSimpleInfo.size, streamChunkCount, streamWorkerCount)
             LogKit.i("开始长流下载: ${fileSimpleInfo.name} 大小=${streamConfig.totalBytes.formatBytes()}")
-            taskState.putTransientResult(task, destFileSimpleInfoPath, "开始下载")
+            taskState.putResult(task, destFileSimpleInfoPath, "开始下载")
 
             val progressTracker = ProgressTracker(
                 task, destFileSimpleInfoPath, streamConfig.totalBytes, progressUnits.toLong(), taskState, onProgress
@@ -1344,7 +1343,7 @@ class PathRouteClient(
             }
 
             LogKit.w("长流下载未完成，回退分片补齐: ${fileSimpleInfo.name}, remainingRanges=${fallbackRanges.size}")
-            taskState.putTransientResult(task, destFileSimpleInfoPath, "长流下载降级，补齐剩余数据")
+            taskState.putResult(task, destFileSimpleInfoPath, "长流下载降级，补齐剩余数据")
             val fallbackWorkerCount = transferWorkerCount(fallbackRanges.size, fallbackChunkSize, sourceFileService)
             val allOk = processConcurrentChunks(fallbackRanges.size, fallbackWorkerCount, { ensureActive() }) { rangeIndex ->
                 ensureActive()
@@ -1438,7 +1437,7 @@ class PathRouteClient(
             if (fileSimpleInfo.size <= chunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
                 LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
-                taskState.putTransientResult(task, destFileSimpleInfoPath, "开始传输")
+                taskState.putResult(task, destFileSimpleInfoPath, "开始传输")
                 val progressTracker = ProgressTracker(
                     task,
                     destFileSimpleInfoPath,
@@ -1494,7 +1493,7 @@ class PathRouteClient(
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
             LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
-            taskState.putTransientResult(task, destFileSimpleInfoPath, "开始传输")
+            taskState.putResult(task, destFileSimpleInfoPath, "开始传输")
 
             val progressTracker = ProgressTracker(
                 task, destFileSimpleInfoPath, config.totalBytes, progressUnits.toLong(), taskState, onProgress
@@ -1612,7 +1611,7 @@ class PathRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val exists = CryptoProtoBuf.decode<Boolean>(bytes)
+            val exists = decodeHttpSuccessBody<Boolean>(bytes)
             LogKit.d("检查路径存在成功: path=$path, exists=$exists")
             Result.success(exists)
             } catch (e: Exception) {
@@ -1646,7 +1645,7 @@ class PathRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val success = CryptoProtoBuf.decode<Boolean>(bytes)
+            val success = decodeHttpSuccessBody<Boolean>(bytes)
             LogKit.d("创建目录成功: path=$path")
             Result.success(success)
             } catch (e: Exception) {
@@ -1680,7 +1679,7 @@ class PathRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val success = CryptoProtoBuf.decode<Boolean>(bytes)
+            val success = decodeHttpSuccessBody<Boolean>(bytes)
             LogKit.d("删除目录成功: path=$path")
             Result.success(success)
             } catch (e: Exception) {

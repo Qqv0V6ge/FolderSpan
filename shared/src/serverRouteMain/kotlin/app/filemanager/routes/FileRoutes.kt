@@ -119,7 +119,7 @@ fun Route.fileRoutes(): KoinComponent {
                         val token = call.getAuthToken().orEmpty()
                         val result = fileCopyService.controlCopy(token, request)
                         if (result.isSuccess) {
-                            call.respondProtobuf(result.getOrDefault(false))
+                            call.respondProtobuf(result.toSerializableResult())
                         } else {
                             call.respondFileFailure(
                                 result = result,
@@ -213,9 +213,9 @@ fun Route.fileRoutes(): KoinComponent {
                                 },
                                 onBytesWritten = { _, _ -> },
                             )
-                            if (writeResult.isSuccess && writeResult.getOrDefault(false)) {
+                            if (writeResult.isSuccess) {
                                 call.appendDeviceFileTransferStatusHeaders()
-                                call.respondProtobuf(true)
+                                call.respondProtobuf(writeResult.toSerializableResult())
                             } else {
                                 call.appendDeviceFileTransferStatusHeaders()
                                 call.respondFileFailure(
@@ -405,7 +405,7 @@ fun Route.fileRoutes(): KoinComponent {
                         if (result.isSuccess) {
                             val lines = result.getOrDefault(emptyList())
                             LogKit.d("读取文件行成功: path=${request.path}, lines=${lines.size}")
-                            call.respondProtobuf(lines)
+                            call.respondProtobuf(result.toSerializableResult())
                         } else {
                             call.respondFileFailure(
                                 result = result,
@@ -452,7 +452,7 @@ fun Route.fileRoutes(): KoinComponent {
             if (result.isSuccess) {
                 val items = result.getOrDefault(emptyList()).map { item -> item.toSerializableResult() }
                 LogKit.d("$successLog: count=${items.size}")
-                respondProtobuf(items)
+                respondProtobuf(Result.success(items).toSerializableResult())
                 return
             }
             respondFileFailure(result, forbiddenMessage, badRequestMessage, successLog)
@@ -468,7 +468,7 @@ fun Route.fileRoutes(): KoinComponent {
             if (result.isSuccess) {
                 LogKit.d(successLog)
                 appendDeviceFileTransferStatusHeaders()
-                respondProtobuf(result.getOrDefault(false))
+                respondProtobuf(result.toSerializableResult())
                 return
             }
             appendDeviceFileTransferStatusHeaders()
@@ -482,7 +482,7 @@ fun Route.fileRoutes(): KoinComponent {
         ) {
             if (result.isSuccess) {
                 LogKit.d(successLog)
-                respondProtobuf(result.getOrThrow())
+                respondProtobuf(result.toSerializableResult())
                 return
             }
 
@@ -503,7 +503,7 @@ fun Route.fileRoutes(): KoinComponent {
         ) {
             if (result.isSuccess) {
                 LogKit.d(successLog)
-                respondProtobuf(result.getOrThrow())
+                respondProtobuf(result.toSerializableResult())
                 return
             }
 

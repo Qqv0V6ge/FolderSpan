@@ -186,7 +186,7 @@ class HttpShareRouteClientManager : KoinComponent {
                         throw error
                     }
                     val bytes = response.body<ByteArray>()
-                    CryptoProtoBuf.decode<Pair<DeviceConnectType, String>>(bytes)
+                    decodeHttpSuccessBody<Pair<DeviceConnectType, String>>(bytes)
                 }
             }
             tempClient.close()
@@ -547,11 +547,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
 
                 val body = response.body<ByteArray>()
-                val result =
-                    CryptoProtoBuf.decode<SerializableResult<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>>(
-                        body
-                    )
-                        .toResult()
+                val result = decodeHttpResultBody<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(body)
 
                 if (result.isFailure) {
                     LogKit.w(
@@ -952,7 +948,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
             suspend fun commitStagedCopy(): Result<Boolean> {
                 ensureActive()
-                taskState.putTransientResult(task, destFileSimpleInfo.path, "正在提交复制结果")
+                taskState.putResult(task, destFileSimpleInfo.path, "正在提交复制结果")
                 return try {
                     if (destExists) {
                         requirePathOperation(

@@ -1306,7 +1306,7 @@ class FileState : KoinComponent {
         taskState.loadRuntimeMeta(task.key)
             ?.takeIf { taskState.hasPendingRuntimeEntries(task.key) }
             ?.let { meta -> return meta }
-        taskState.putTransientResult(task, "", TASK_COPY_SCAN_MESSAGE)
+        taskState.putResult(task, "", TASK_COPY_SCAN_MESSAGE)
         taskState.putRuntimeStatus(
             task = task,
             phase = TaskRuntimePhase.SCANNING,
@@ -1330,7 +1330,7 @@ class FileState : KoinComponent {
         taskState.loadRuntimeMeta(task.key)
             ?.takeIf { taskState.hasPendingRuntimeEntries(task.key) }
             ?.let { meta -> return meta }
-        taskState.putTransientResult(task, "", TASK_COPY_SCAN_MESSAGE)
+        taskState.putResult(task, "", TASK_COPY_SCAN_MESSAGE)
         taskState.putRuntimeStatus(
             task = task,
             phase = TaskRuntimePhase.SCANNING,
@@ -1357,7 +1357,7 @@ class FileState : KoinComponent {
         taskState.loadRuntimeMeta(task.key)
             ?.takeIf { taskState.hasPendingRuntimeEntries(task.key) }
             ?.let { meta -> return meta }
-        taskState.putTransientResult(task, "", TASK_DELETE_SCAN_MESSAGE)
+        taskState.putResult(task, "", TASK_DELETE_SCAN_MESSAGE)
         taskState.putRuntimeStatus(
             task = task,
             phase = TaskRuntimePhase.SCANNING,
@@ -1828,7 +1828,7 @@ class FileState : KoinComponent {
                     val speedBps = (progress.transferredBytes * 1000.0) / elapsed
                     val remainingBytes = (entry.size - progress.transferredBytes).coerceAtLeast(0L)
                     val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
-                    taskState.putTransientResult(
+                    taskState.putResult(
                         task,
                         entry.destPath,
                         "传输进度 ${progress.transferredBytes.formatPercent(entry.size)} " +
@@ -3111,7 +3111,7 @@ class FileState : KoinComponent {
             return Result.failure(CancellationException("任务已取消"))
         }
 
-        taskState.putTransientResult(task, target.path, "正在替换已有项目")
+        taskState.putResult(task, target.path, "正在替换已有项目")
         return deleteReplaceTarget(target).onSuccess {
             taskState.removeResult(task, target.path)
         }.onFailure { failure ->

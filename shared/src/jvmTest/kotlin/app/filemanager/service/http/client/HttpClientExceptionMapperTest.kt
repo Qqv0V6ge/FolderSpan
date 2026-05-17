@@ -1,16 +1,23 @@
 package app.filemanager.service.http.client
 
+import app.filemanager.createSettings
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.ParameterErrorException
 import app.filemanager.service.data.SerializableResult
+import app.filemanager.service.data.toResult
+import app.filemanager.service.data.toSerializableResult
 import app.filemanager.utils.CryptoProtoBuf
-import io.ktor.http.HttpStatusCode
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
+import app.filemanager.utils.SettingsUtils
+import io.ktor.http.*
+import kotlin.test.*
 
 class HttpClientExceptionMapperTest {
+    @BeforeTest
+    fun setUp() {
+        SettingsUtils.init(createSettings())
+    }
+
     @Test
     fun forbiddenMapsToAuthorityException() {
         val exception = httpStatusException(HttpStatusCode.Forbidden, "没有权限")
@@ -88,5 +95,35 @@ class HttpClientExceptionMapperTest {
 
         assertIs<IllegalArgumentException>(exception)
         assertEquals("路径不能为空", exception.message)
+    }
+
+    @Test
+    fun decodeHttpResultBodyReadsWrappedSuccess() {
+        val body = CryptoProtoBuf.encode(Result.success(true).toSerializableResult())
+
+        val result = decodeHttpResultBody<Boolean>(body)
+
+        assertTrue(result.isSuccess)
+        assertEquals(true, result.getOrThrow())
+    }
+
+    @Test
+    fun decodeHttpResultBodyKeepsLegacyDirectBodyCompatibility() {
+        val body = CryptoProtoBuf.encode(true)
+
+        val result = decodeHttpResultBody<Boolean>(body)
+
+        assertTrue(result.isSuccess)
+        assertEquals(true, result.getOrThrow())
+    }
+
+    @Test
+    fun decodeHttpResultBodyKeepsLegacyDirectListCompatibility() {
+        val body = CryptoProtoBuf.encode(listOf(SerializableResult.success(true)))
+
+        val result = decodeHttpResultBody<List<SerializableResult<Boolean>>>(body)
+
+        assertTrue(result.isSuccess)
+        assertEquals(true, result.getOrThrow().single().toResult().getOrThrow())
     }
 }

@@ -103,11 +103,18 @@ internal fun String.isTransientTaskResultMessage(): Boolean {
         "上传进度",
         "下载进度",
         "传输进度",
+        "长流下载降级",
         "暂停请求",
         "已暂停",
         "正在请求远端",
         "正在设备内复制",
         "已恢复",
+        "远端暂停请求失败",
+        "远端继续请求失败",
+        "正在替换",
+        "重试中",
+        "复制完成",
+        "同步完成",
     )
     return transientPrefixes.any { prefix -> message.startsWith(prefix) }
 }

@@ -131,6 +131,31 @@ class TaskFailureSupportTest {
     }
 
     @Test
+    fun putResultKeepsFileTaskLifecycleMessagesOutOfFinalResult() {
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        val path = "/target/file.txt"
+        listOf(
+            "长流下载降级，补齐剩余数据",
+            "远端暂停请求失败",
+            "远端继续请求失败",
+            "正在替换已有项目",
+            "复制完成",
+        ).forEach { message ->
+            taskState.putResult(task, path, message)
+            val latestTask = assertNotNull(taskState.getTask(task.key))
+            assertTrue(latestTask.result.isEmpty())
+            assertEquals(message, latestTask.activeResults[path])
+            assertNull(taskState.getMeaningfulResult(latestTask, path))
+        }
+    }
+
+    @Test
     fun removeResultClearsTransientEntry() {
         val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
         val task = Task(

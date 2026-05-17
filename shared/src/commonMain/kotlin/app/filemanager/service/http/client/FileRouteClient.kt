@@ -83,7 +83,8 @@ class FileRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val list = CryptoProtoBuf.decode<List<SerializableResult<Boolean>>>(bytes).map { result -> result.toResult() }
+            val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
+                .map { result -> result.toResult() }
             LogKit.d("重命名响应: count=${list.size}")
             Result.success(list)
             } catch (e: Exception) {
@@ -116,7 +117,8 @@ class FileRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val list = CryptoProtoBuf.decode<List<SerializableResult<Boolean>>>(bytes).map { result -> result.toResult() }
+            val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
+                .map { result -> result.toResult() }
             LogKit.d("创建文件夹响应: count=${list.size}")
             Result.success(list)
             } catch (e: Exception) {
@@ -207,7 +209,7 @@ class FileRouteClient(
                 }
 
                 val bytes = response.body<ByteArray>()
-                val success: Boolean = CryptoProtoBuf.decode(bytes)
+                val success = decodeHttpSuccessBody<Boolean>(bytes)
                 Result.success(success)
             } catch (e: Exception) {
                 LogKit.e("设备复制控制异常: ${e.message}", e)
@@ -239,7 +241,8 @@ class FileRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val list = CryptoProtoBuf.decode<List<SerializableResult<Boolean>>>(bytes).map { result -> result.toResult() }
+            val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
+                .map { result -> result.toResult() }
             LogKit.d("删除响应: count=${list.size}")
             Result.success(list)
             } catch (e: Exception) {
@@ -323,7 +326,7 @@ class FileRouteClient(
 
                 updateTransferStatus(response)
                 val bytes = response.body<ByteArray>()
-                val ok: Boolean = CryptoProtoBuf.decode(bytes)
+                val ok = decodeHttpSuccessBody<Boolean>(bytes)
                 if (!ok) LogKit.w("写入块返回失败: path=$path, idx=$blockIndex")
                 Result.success(ok)
             } catch (e: Exception) {
@@ -590,7 +593,7 @@ class FileRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val info: FileSimpleInfo = CryptoProtoBuf.decode(bytes)
+            val info = decodeHttpSuccessBody<FileSimpleInfo>(bytes)
             LogKit.d("按路径获取文件成功: ${info.name}")
             Result.success(info)
             } catch (e: Exception) {
@@ -624,7 +627,7 @@ class FileRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val info: FileSimpleInfo = CryptoProtoBuf.decode(bytes)
+            val info = decodeHttpSuccessBody<FileSimpleInfo>(bytes)
             LogKit.d("按路径+名称获取文件成功: ${info.name}")
             Result.success(info)
             } catch (e: Exception) {
@@ -657,7 +660,7 @@ class FileRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val info: FileInfo = CryptoProtoBuf.decode(bytes)
+            val info = decodeHttpSuccessBody<FileInfo>(bytes)
             LogKit.d("按路径获取文件信息成功: ${info.name}")
             Result.success(info)
             } catch (e: Exception) {
@@ -691,7 +694,7 @@ class FileRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val info: FileInfo = CryptoProtoBuf.decode(bytes)
+            val info = decodeHttpSuccessBody<FileInfo>(bytes)
             LogKit.d("按路径+名称获取文件信息成功: ${info.name}")
             Result.success(info)
             } catch (e: Exception) {
@@ -724,7 +727,8 @@ class FileRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val list = CryptoProtoBuf.decode<List<SerializableResult<Boolean>>>(bytes).map { result -> result.toResult() }
+            val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
+                .map { result -> result.toResult() }
             LogKit.d("创建文件响应: count=${list.size}")
             Result.success(list)
             } catch (e: Exception) {
@@ -758,7 +762,7 @@ class FileRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val lines = CryptoProtoBuf.decode<List<String>>(bytes)
+            val lines = decodeHttpSuccessBody<List<String>>(bytes)
             LogKit.d("读取文件行成功: path=$path, lines=${lines.size}")
             Result.success(lines)
             } catch (e: Exception) {
@@ -795,7 +799,7 @@ class FileRouteClient(
 
             updateTransferStatus(response)
             val bytes = response.body<ByteArray>()
-            val success = CryptoProtoBuf.decode<Boolean>(bytes)
+            val success = decodeHttpSuccessBody<Boolean>(bytes)
             LogKit.d("追加文件内容成功: path=$path")
             Result.success(success)
             } catch (e: Exception) {
