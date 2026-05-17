@@ -15,7 +15,7 @@ import app.filemanager.extensions.replaceLast
 import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.plugins.*
 import app.filemanager.service.data.*
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
 import app.filemanager.ui.state.file.*
 import app.filemanager.ui.state.main.DeviceState
@@ -37,8 +37,9 @@ import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-private const val SHARE_STREAM_RESPONSE_CHUNK_BYTES = 1024 * 1024
-private const val SHARE_STREAM_MAX_RANGE_BYTES = 64L * 1024L * 1024L
+private const val SHARE_READ_RESPONSE_CHUNK_BYTES = 1024 * 1024
+private val SHARE_STREAM_RESPONSE_CHUNK_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_BUFFER_BYTES
+private val SHARE_STREAM_MAX_RANGE_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
 private const val SHARE_RESOLVED_FILE_CACHE_TTL_MS = 15_000L
 private const val SHARE_RESOLVED_FILE_CACHE_MAX_ENTRIES = 2048
 
@@ -176,20 +177,26 @@ fun Route.shareRoutes(): KoinComponent {
                         try {
                             val request = call.receiveProtobuf<ReadBytesRequest>()
                             val token = call.getAuthToken()
-                                ?: return@trackRequest call.respondShareFailure(AuthorityException("没有权限访问该路径"))
+                                ?: return@trackRequest call.respondShareFailure(
+                                    AuthorityException("没有权限访问该路径"),
+                                    HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+                                )
 
                             if (request.startOffset < 0L || request.endOffset < 0L || request.path.isEmpty() || request.startOffset > request.endOffset) {
                                 LogKit.w("共享读取范围失败：参数无效")
-                                return@trackRequest call.respondShareFailure(ParameterErrorException("读取参数无效"))
+                                return@trackRequest call.respondShareFailure(
+                                    ParameterErrorException("读取参数无效"),
+                                    HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+                                )
                             }
 
-                            // 限制单次读取的数据大小，防止内存溢出
-                            val maxBlockSize = MAX_LENGTH.toLong()
+                            val maxBlockSize = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH.toLong()
                             val requestSize = request.endOffset - request.startOffset
                             if (requestSize > maxBlockSize) {
                                 LogKit.w("共享读取范围失败：单次读取过大")
                                 return@trackRequest call.respondShareFailure(
-                                    ParameterErrorException("单次读取数据过大，最大支持 ${maxBlockSize / 1024}KB")
+                                    ParameterErrorException("单次读取数据过大，最大支持 ${maxBlockSize / 1024}KB"),
+                                    HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
                                 )
                             }
 
@@ -200,26 +207,39 @@ fun Route.shareRoutes(): KoinComponent {
                                     fingerprint = call.buildShareTokenFingerprint()
                                 )
                             } catch (e: Exception) {
-                                return@trackRequest call.respondShareFailure(e)
+                                return@trackRequest call.respondShareFailure(
+                                    e,
+                                    HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+                                )
                             }
 
                             if (fileSimpleInfo.isDirectory) {
-                                return@trackRequest call.respondShareFailure(ParameterErrorException("暂不支持目录读取"))
+                                return@trackRequest call.respondShareFailure(
+                                    ParameterErrorException("暂不支持目录读取"),
+                                    HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+                                )
                             }
                             if (request.endOffset > fileSimpleInfo.size) {
-                                return@trackRequest call.respondShareFailure(ParameterErrorException("读取范围超过文件大小"))
+                                return@trackRequest call.respondShareFailure(
+                                    ParameterErrorException("读取范围超过文件大小"),
+                                    HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+                                )
                             }
 
                             if (requestSize == 0L) {
                                 call.response.header(HttpHeaders.ContentLength, "0")
-                                call.appendHttpFileTransferStatusHeaders()
+                                call.appendHttpFileTransferStatusHeaders(
+                                    HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
+                                )
                                 call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
                                 return@trackRequest
                             }
 
                             call.response.header(HttpHeaders.CacheControl, "no-cache")
                             call.response.header(HttpHeaders.ContentLength, requestSize.toString())
-                            call.appendHttpFileTransferStatusHeaders()
+                            call.appendHttpFileTransferStatusHeaders(
+                                HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
+                            )
                             call.respondBytesWriter(
                                 contentType = ContentType.Application.OctetStream,
                                 contentLength = requestSize,
@@ -229,7 +249,7 @@ fun Route.shareRoutes(): KoinComponent {
                                     path = fileSimpleInfo.path,
                                     start = request.startOffset,
                                     end = request.endOffset,
-                                    chunkSize = SHARE_STREAM_RESPONSE_CHUNK_BYTES.toLong()
+                                    chunkSize = SHARE_READ_RESPONSE_CHUNK_BYTES.toLong()
                                 ).collect { chunkResult ->
                                     val (offset, data) = chunkResult.getOrElse { error ->
                                         throw error
@@ -244,10 +264,9 @@ fun Route.shareRoutes(): KoinComponent {
                                     throw Exception("读取的数据长度与请求范围不匹配")
                                 }
                             }
-
                         } catch (e: Exception) {
                             LogKit.e("共享读取范围异常: ${e.message}", e)
-                            call.respondShareFailure(e)
+                            call.respondShareFailure(e, HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH)
                         }
                     }
                 }
@@ -257,20 +276,27 @@ fun Route.shareRoutes(): KoinComponent {
                         try {
                             val request = call.receiveProtobuf<ShareStreamFileRequest>()
                             val token = call.getAuthToken()
-                                ?: return@trackRequest call.respondShareFailure(AuthorityException("没有权限访问该路径"))
+                                ?: return@trackRequest call.respondShareFailure(
+                                    AuthorityException("没有权限访问该路径"),
+                                    HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES,
+                                )
                             if (
                                 request.path.isBlank() ||
                                 request.startOffset < 0L ||
                                 request.endOffset < 0L ||
                                 request.startOffset > request.endOffset
                             ) {
-                                return@trackRequest call.respondShareFailure(ParameterErrorException("读取参数无效"))
+                                return@trackRequest call.respondShareFailure(
+                                    ParameterErrorException("读取参数无效"),
+                                    HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES,
+                                )
                             }
 
                             val requestSize = request.endOffset - request.startOffset
-                            if (requestSize > SHARE_STREAM_MAX_RANGE_BYTES) {
+                            if (requestSize > SHARE_STREAM_MAX_RANGE_BYTES.toLong()) {
                                 return@trackRequest call.respondShareFailure(
-                                    ParameterErrorException("单次流式读取过大，最大支持 ${SHARE_STREAM_MAX_RANGE_BYTES / 1024 / 1024}MB")
+                                    ParameterErrorException("单次流式读取过大，最大支持 ${SHARE_STREAM_MAX_RANGE_BYTES / 1024 / 1024}MB"),
+                                    HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES,
                                 )
                             }
 
@@ -281,19 +307,30 @@ fun Route.shareRoutes(): KoinComponent {
                                     fingerprint = call.buildShareTokenFingerprint()
                                 )
                             } catch (e: Exception) {
-                                return@trackRequest call.respondShareFailure(e)
+                                return@trackRequest call.respondShareFailure(
+                                    e,
+                                    HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES,
+                                )
                             }
 
                             if (fileSimpleInfo.isDirectory) {
-                                return@trackRequest call.respondShareFailure(ParameterErrorException("不支持读取目录"))
+                                return@trackRequest call.respondShareFailure(
+                                    ParameterErrorException("不支持读取目录"),
+                                    HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES,
+                                )
                             }
                             if (request.endOffset > fileSimpleInfo.size) {
-                                return@trackRequest call.respondShareFailure(ParameterErrorException("读取范围超过文件大小"))
+                                return@trackRequest call.respondShareFailure(
+                                    ParameterErrorException("读取范围超过文件大小"),
+                                    HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES,
+                                )
                             }
 
                             call.response.header(HttpHeaders.CacheControl, "no-cache")
                             call.response.header(HttpHeaders.ContentLength, requestSize.toString())
-                            call.appendHttpFileTransferStatusHeaders()
+                            call.appendHttpFileTransferStatusHeaders(
+                                HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES
+                            )
                             if (requestSize == 0L) {
                                 call.response.header(HttpHeaders.ContentLength, "0")
                                 call.respondBytes(byteArrayOf(), ContentType.Application.OctetStream)
@@ -327,7 +364,7 @@ fun Route.shareRoutes(): KoinComponent {
                             throw e
                         } catch (e: Exception) {
                             LogKit.e("共享流式读取异常: ${e.message}", e)
-                            call.respondShareFailure(e)
+                            call.respondShareFailure(e, HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES)
                         }
                     }
                 }
@@ -642,14 +679,17 @@ fun Route.shareRoutes(): KoinComponent {
             }
         }
 
-        private suspend fun ApplicationCall.respondShareFailure(error: Exception) {
+        private suspend fun ApplicationCall.respondShareFailure(
+            error: Exception,
+            maxChunkBytes: Int = HttpRouteClientManager.MAX_LENGTH,
+        ) {
             val status = when (error) {
                 is AuthorityException -> HttpStatusCode.Forbidden
                 is EmptyDataException -> HttpStatusCode.NotFound
                 is ParameterErrorException -> HttpStatusCode.BadRequest
                 else -> HttpStatusCode.InternalServerError
             }
-            appendHttpFileTransferStatusHeaders()
+            appendHttpFileTransferStatusHeaders(maxChunkBytes)
             respondProtobufFailure(status, error)
         }
 
