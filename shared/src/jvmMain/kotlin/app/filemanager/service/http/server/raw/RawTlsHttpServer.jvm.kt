@@ -8,7 +8,9 @@ import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.Socket
+import java.net.SocketException
 import java.net.URLDecoder
+import javax.net.ssl.SSLException
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 
@@ -78,6 +80,9 @@ class RawTlsHttpServer {
             } catch (_: EOFException) {
                 // 客户端提前断开，忽略。
             } catch (error: Throwable) {
+                if (error.isExpectedClientDisconnect()) {
+                    return
+                }
                 LogKit.e("Raw TLS HTTP 请求处理异常: ${error.message}", error)
                 runCatching {
                     writeResponse(
@@ -244,6 +249,27 @@ class RawTlsHttpServer {
 
     private fun decodeUrl(value: String): String {
         return runCatching { URLDecoder.decode(value, Charsets.UTF_8.name()) }.getOrDefault(value)
+    }
+
+    private fun Throwable.isExpectedClientDisconnect(): Boolean {
+        var current: Throwable? = this
+        while (current != null) {
+            if (current is EOFException) return true
+            if (current is SocketException || current is SSLException) {
+                val message = current.message.orEmpty().lowercase()
+                if (
+                    message.contains("connection reset") ||
+                    message.contains("broken pipe") ||
+                    message.contains("socket closed") ||
+                    message.contains("closed inbound") ||
+                    message.contains("close_notify")
+                ) {
+                    return true
+                }
+            }
+            current = current.cause
+        }
+        return false
     }
 
     companion object {

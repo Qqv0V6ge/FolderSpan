@@ -203,6 +203,13 @@ fun Route.shareRoutes(): KoinComponent {
                                 return@trackRequest call.respondShareFailure(e)
                             }
 
+                            if (fileSimpleInfo.isDirectory) {
+                                return@trackRequest call.respondShareFailure(ParameterErrorException("暂不支持目录读取"))
+                            }
+                            if (request.endOffset > fileSimpleInfo.size) {
+                                return@trackRequest call.respondShareFailure(ParameterErrorException("读取范围超过文件大小"))
+                            }
+
                             if (requestSize == 0L) {
                                 call.response.header(HttpHeaders.ContentLength, "0")
                                 call.appendHttpFileTransferStatusHeaders()

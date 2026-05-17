@@ -1,5 +1,6 @@
 package app.filemanager.service.http.server
 
+import app.filemanager.extensions.classNames
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
@@ -11,7 +12,7 @@ import io.ktor.server.engine.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.utils.io.*
-import io.ktor.utils.io.core.use
+import io.ktor.utils.io.core.*
 import kotlinx.coroutines.*
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -27,6 +28,9 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     private var runningPort: Int? = null
     private val serverScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error ->
+            if (error.isExpectedClientDisconnect()) {
+                return@CoroutineExceptionHandler
+            }
             val port = serverStateLock.withLock {
                 server = null
                 val currentPort = runningPort
@@ -226,6 +230,9 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                 }
             }
         }.onFailure { error ->
+            if (error.isExpectedClientDisconnect()) {
+                return@onFailure
+            }
             LogKit.w("读取分享文件失败: ${error.message}", error)
         }
     }
@@ -251,4 +258,41 @@ private inline fun <T> NSLock.withLock(block: () -> T): T {
     } finally {
         unlock()
     }
+}
+
+private fun Throwable.isExpectedClientDisconnect(): Boolean {
+    var current: Throwable? = this
+    while (current != null) {
+        val error = current
+        val names = error.classNames().map { item -> item.lowercase() }
+        if (names.any { name ->
+                name.endsWith("eofexception") ||
+                    name.endsWith("closedwritechannelexception") ||
+                    name.endsWith("closedreceivechannelexception") ||
+                    name.endsWith("closedchannelexception")
+            }
+        ) {
+            return true
+        }
+
+        val message = buildString {
+            append(error.message.orEmpty())
+            append(' ')
+            append(error.toString())
+        }.lowercase()
+        if (
+            message.contains("connection reset") ||
+            message.contains("broken pipe") ||
+            message.contains("socket closed") ||
+            message.contains("closed inbound") ||
+            message.contains("close_notify") ||
+            message.contains("client disconnected") ||
+            message.contains("channel was closed") ||
+            message.contains("closed write channel")
+        ) {
+            return true
+        }
+        current = error.cause
+    }
+    return false
 }
