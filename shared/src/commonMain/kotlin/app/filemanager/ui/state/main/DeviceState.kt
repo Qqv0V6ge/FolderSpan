@@ -1102,7 +1102,7 @@ class DeviceState : KoinComponent {
                     val response = httpClient.post("$baseUrl/api/share/heartbeat") {
                         contentType(ContentType.Application.ProtoBuf)
                         setBody(
-                            CryptoProtoBuf.encode(
+                            ProtoBufCodec.encode(
                                 ShareRequestPollRequest(requestDevice, checkOnly = completedOnce)
                             )
                         )
@@ -1122,7 +1122,7 @@ class DeviceState : KoinComponent {
 
                     val pollResponse = try {
                         val bytes = response.bodyAsBytes()
-                        CryptoProtoBuf.decode<ShareRequestPollResponse>(bytes)
+                        ProtoBufCodec.decode<ShareRequestPollResponse>(bytes)
                     } catch (e: Exception) {
                         LogKit.e("共享短轮询解析失败: ${e.message}", e)
                         if (completedOnce) {

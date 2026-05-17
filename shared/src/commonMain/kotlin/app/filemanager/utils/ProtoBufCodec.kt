@@ -5,17 +5,14 @@ import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 
-object CryptoProtoBuf {
+object ProtoBufCodec {
     @OptIn(ExperimentalSerializationApi::class)
     inline fun <reified T> encode(value: T): ByteArray {
-        val bytes = ProtoBuf.encodeToByteArray(value)
-        return SymmetricCrypto.encrypt(bytes)
+        return ProtoBuf.encodeToByteArray(value)
     }
 
     @OptIn(ExperimentalSerializationApi::class)
     inline fun <reified T> decode(data: ByteArray): T {
-        val decrypted = SymmetricCrypto.decrypt(data)
-        return ProtoBuf.decodeFromByteArray(decrypted)
+        return ProtoBuf.decodeFromByteArray(data)
     }
 }
-

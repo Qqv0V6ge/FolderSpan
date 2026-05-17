@@ -38,3 +38,10 @@ The system SHALL reuse the existing device-connect notification flow for WebRTC 
 - **WHEN** a pending WebRTC connect request is not approved before timeout
 - **THEN** the request is rejected
 - **AND** both sides clear the pending approval state
+
+### Requirement: Plain ProtoBuf RPC Envelopes
+WebRTC device RPC envelopes SHALL be encoded as plain ProtoBuf bytes on the WebRTC data channel and SHALL NOT be wrapped in application-level symmetric encryption.
+
+#### Scenario: RPC envelope exchange
+- **WHEN** a peer sends a WebRTC device RPC envelope over an established data channel
+- **THEN** the receiving peer decodes the envelope directly as ProtoBuf bytes

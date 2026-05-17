@@ -36,3 +36,13 @@ Successful file byte transfer bodies SHALL be plain `application/octet-stream` b
 - **WHEN** `/api/files/write-bytes` succeeds
 - **THEN** the request body is written as raw bytes protected by TLS and the response remains a protobuf boolean
 
+### Requirement: TLS-Protected Protobuf API Bodies
+Device HTTP API request and response bodies with `application/x-protobuf` SHALL be plain ProtoBuf bytes inside TLS and SHALL NOT be wrapped in application-level symmetric encryption.
+
+#### Scenario: Request protobuf body
+- **WHEN** a client sends a device HTTP API request with `application/x-protobuf`
+- **THEN** the server decodes the request body directly as ProtoBuf after TLS has protected the transport
+
+#### Scenario: Response protobuf body
+- **WHEN** the server returns a device HTTP API response with `application/x-protobuf`
+- **THEN** the client decodes the response body directly as ProtoBuf after TLS has protected the transport

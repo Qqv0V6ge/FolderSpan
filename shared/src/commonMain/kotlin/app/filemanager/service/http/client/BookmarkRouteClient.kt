@@ -4,8 +4,8 @@ import app.filemanager.service.bookmark.DeviceBookmarkClient
 import app.filemanager.service.data.*
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
-import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.ProtoBufCodec
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
@@ -28,7 +28,7 @@ class BookmarkRouteClient(
             try {
             LogKit.i("请求获取书签")
             val response = httpClient.post("/api/bookmarks/list") {
-                setBody(CryptoProtoBuf.encode(EmptyRequest()))
+                setBody(ProtoBufCodec.encode(EmptyRequest()))
             }
 
             if (!response.status.isSuccess()) {
@@ -38,7 +38,7 @@ class BookmarkRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val list = CryptoProtoBuf.decode<List<DrawerBookmark>>(bytes)
+            val list = ProtoBufCodec.decode<List<DrawerBookmark>>(bytes)
             LogKit.d("获取书签成功: count=${list.size}")
             Result.success(list)
             } catch (e: Exception) {
@@ -77,7 +77,7 @@ class BookmarkRouteClient(
             LogKit.i("请求创建书签: name=$name, path=$path")
             val request = CreateBookmarkRequest(name, path, iconType, iconPath)
             val response = httpClient.post("/api/bookmarks") {
-                setBody(CryptoProtoBuf.encode(request))
+                setBody(ProtoBufCodec.encode(request))
             }
 
             if (!response.status.isSuccess()) {
@@ -87,7 +87,7 @@ class BookmarkRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val result = CryptoProtoBuf.decode<SerializableResult<Boolean>>(bytes).toResult()
+            val result = ProtoBufCodec.decode<SerializableResult<Boolean>>(bytes).toResult()
 
             if (result.isSuccess) {
                 LogKit.d("创建书签成功")
@@ -135,7 +135,7 @@ class BookmarkRouteClient(
             LogKit.i("请求更新书签: id=$id, name=$name, path=$path")
             val request = UpdateBookmarkRequest(id, name, path, iconType, iconPath)
             val response = httpClient.post("/api/bookmarks/update") {
-                setBody(CryptoProtoBuf.encode(request))
+                setBody(ProtoBufCodec.encode(request))
             }
 
             if (!response.status.isSuccess()) {
@@ -145,7 +145,7 @@ class BookmarkRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val result = CryptoProtoBuf.decode<SerializableResult<Boolean>>(bytes).toResult()
+            val result = ProtoBufCodec.decode<SerializableResult<Boolean>>(bytes).toResult()
 
             if (result.isSuccess) {
                 LogKit.d("更新书签成功: id=$id")
@@ -174,7 +174,7 @@ class BookmarkRouteClient(
             try {
             LogKit.i("请求删除书签: id=$id")
             val response = httpClient.post("/api/bookmarks/delete") {
-                setBody(CryptoProtoBuf.encode(DeleteBookmarkRequest(id)))
+                setBody(ProtoBufCodec.encode(DeleteBookmarkRequest(id)))
             }
 
             if (!response.status.isSuccess()) {
@@ -184,7 +184,7 @@ class BookmarkRouteClient(
             }
 
             val bytes = response.body<ByteArray>()
-            val result = CryptoProtoBuf.decode<SerializableResult<Boolean>>(bytes).toResult()
+            val result = ProtoBufCodec.decode<SerializableResult<Boolean>>(bytes).toResult()
 
             if (result.isSuccess) {
                 LogKit.d("删除书签成功: id=$id")

@@ -7,7 +7,7 @@ import app.filemanager.exception.ParameterErrorException
 import app.filemanager.service.data.SerializableResult
 import app.filemanager.service.data.toResult
 import app.filemanager.service.data.toSerializableResult
-import app.filemanager.utils.CryptoProtoBuf
+import app.filemanager.utils.ProtoBufCodec
 import app.filemanager.utils.SettingsUtils
 import io.ktor.http.*
 import kotlin.test.*
@@ -52,7 +52,7 @@ class HttpClientExceptionMapperTest {
 
     @Test
     fun protobufFailureBodyRestoresAuthorityException() {
-        val body = CryptoProtoBuf.encode(
+        val body = ProtoBufCodec.encode(
             SerializableResult.failure<Unit>(AuthorityException("没有权限访问该路径"))
         )
 
@@ -64,7 +64,7 @@ class HttpClientExceptionMapperTest {
 
     @Test
     fun protobufFailureBodyRestoresEmptyDataException() {
-        val body = CryptoProtoBuf.encode(
+        val body = ProtoBufCodec.encode(
             SerializableResult.failure<Unit>(EmptyDataException("文件不存在"))
         )
 
@@ -76,7 +76,7 @@ class HttpClientExceptionMapperTest {
 
     @Test
     fun protobufFailureBodyRestoresParameterErrorException() {
-        val body = CryptoProtoBuf.encode(
+        val body = ProtoBufCodec.encode(
             SerializableResult.failure<Unit>(ParameterErrorException("读取参数无效"))
         )
 
@@ -99,7 +99,7 @@ class HttpClientExceptionMapperTest {
 
     @Test
     fun decodeHttpResultBodyReadsWrappedSuccess() {
-        val body = CryptoProtoBuf.encode(Result.success(true).toSerializableResult())
+        val body = ProtoBufCodec.encode(Result.success(true).toSerializableResult())
 
         val result = decodeHttpResultBody<Boolean>(body)
 
@@ -109,7 +109,7 @@ class HttpClientExceptionMapperTest {
 
     @Test
     fun decodeHttpResultBodyKeepsLegacyDirectBodyCompatibility() {
-        val body = CryptoProtoBuf.encode(true)
+        val body = ProtoBufCodec.encode(true)
 
         val result = decodeHttpResultBody<Boolean>(body)
 
@@ -119,7 +119,7 @@ class HttpClientExceptionMapperTest {
 
     @Test
     fun decodeHttpResultBodyKeepsLegacyDirectListCompatibility() {
-        val body = CryptoProtoBuf.encode(listOf(SerializableResult.success(true)))
+        val body = ProtoBufCodec.encode(listOf(SerializableResult.success(true)))
 
         val result = decodeHttpResultBody<List<SerializableResult<Boolean>>>(body)
 

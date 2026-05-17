@@ -1,6 +1,6 @@
 package app.filemanager.service.webrtc
 
-import app.filemanager.utils.CryptoProtoBuf
+import app.filemanager.utils.ProtoBufCodec
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -47,11 +47,11 @@ internal data class WebRtcFileStreamControlEnvelope(
 internal fun encodeWebRtcFileStreamControlEnvelope(
     envelope: WebRtcFileStreamControlEnvelope,
 ): ByteArray {
-    return CryptoProtoBuf.encode(envelope)
+    return ProtoBufCodec.encode(envelope)
 }
 
 internal fun decodeWebRtcFileStreamControlEnvelope(bytes: ByteArray): WebRtcFileStreamControlEnvelope {
-    return CryptoProtoBuf.decode(bytes)
+    return ProtoBufCodec.decode(bytes)
 }
 
 internal fun WebRtcFileStreamTransferControlAction.toControlType(): WebRtcFileStreamControlType {

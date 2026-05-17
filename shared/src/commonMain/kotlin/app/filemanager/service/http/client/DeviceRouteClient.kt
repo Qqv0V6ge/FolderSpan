@@ -1,8 +1,8 @@
 package app.filemanager.service.http.client
 
 import app.filemanager.service.data.*
-import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.ProtoBufCodec
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.plugins.*
@@ -32,7 +32,7 @@ class DeviceRouteClient(
             try {
             LogKit.i("发起设备连接: id=${request.device.id}, name=${request.device.name}")
             val response = httpClient.post("/api/devices/connect") {
-                setBody(CryptoProtoBuf.encode(request))
+                setBody(ProtoBufCodec.encode(request))
             }
 
             if (!response.status.isSuccess()) {
@@ -63,7 +63,7 @@ class DeviceRouteClient(
             LogKit.i("获取设备主题 (isDark=$isDark)")
             val request = DeviceThemeRequest(isDark = isDark)
             val response = httpClient.post("/api/devices/theme") {
-                setBody(CryptoProtoBuf.encode(request))
+                setBody(ProtoBufCodec.encode(request))
             }
 
             if (!response.status.isSuccess()) {
@@ -105,7 +105,7 @@ class DeviceRouteClient(
                         connectTimeoutMillis = heartbeatTimeoutMs
                         socketTimeoutMillis = heartbeatTimeoutMs
                     }
-                    setBody(CryptoProtoBuf.encode(request))
+                    setBody(ProtoBufCodec.encode(request))
                 }
 
                 if (!response.status.isSuccess()) {

@@ -11,9 +11,9 @@ import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
 import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.ui.state.device.DeviceCertificateState
-import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.ProtoBufCodec
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.request.*
@@ -92,7 +92,7 @@ fun Route.fileRoutes(): KoinComponent {
 
                         call.respondBytesWriter(contentType = ContentType.Application.OctetStream) {
                             suspend fun emitProgress(progress: CopyPathProgress) {
-                                val bytes = CryptoProtoBuf.encode(progress)
+                                val bytes = ProtoBufCodec.encode(progress)
                                 writeInt(bytes.size)
                                 writeFully(bytes)
                                 flush()
@@ -164,7 +164,7 @@ fun Route.fileRoutes(): KoinComponent {
                                 return@trackRequest
                             }
                             val request = runCatching {
-                                CryptoProtoBuf.decode<WriteBytesStreamRequest>(Base64.decode(metadata))
+                                ProtoBufCodec.decode<WriteBytesStreamRequest>(Base64.decode(metadata))
                             }.getOrElse { error ->
                                 call.appendDeviceFileTransferStatusHeaders()
                                 call.respondFileFailure(

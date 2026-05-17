@@ -2,8 +2,8 @@ package app.filemanager.plugins
 
 import app.filemanager.exception.ParameterErrorException
 import app.filemanager.service.data.SerializableResult
-import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.ProtoBufCodec
 import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.application.hooks.*
@@ -30,13 +30,13 @@ val ProtobufRequest = createRouteScopedPlugin("ProtobufRequest") {
 @OptIn(ExperimentalSerializationApi::class)
 suspend inline fun <reified T> ApplicationCall.receiveProtobuf(): T {
     val requestBody = receive<ByteArray>()
-    val decoded: T = CryptoProtoBuf.decode(requestBody)
+    val decoded: T = ProtoBufCodec.decode(requestBody)
     return decoded
 }
 
 @OptIn(ExperimentalSerializationApi::class)
 suspend inline fun <reified T> ApplicationCall.respondProtobuf(value: T) {
-    val responseBytes = CryptoProtoBuf.encode(value)
+    val responseBytes = ProtoBufCodec.encode(value)
     respondBytes(responseBytes, ContentType.Application.ProtoBuf)
 }
 
@@ -44,6 +44,6 @@ suspend fun ApplicationCall.respondProtobufFailure(
     status: HttpStatusCode,
     exception: Throwable,
 ) {
-    val responseBytes = CryptoProtoBuf.encode(SerializableResult.failure<Unit>(exception))
+    val responseBytes = ProtoBufCodec.encode(SerializableResult.failure<Unit>(exception))
     respondBytes(responseBytes, ContentType.Application.ProtoBuf, status)
 }

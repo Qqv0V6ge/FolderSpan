@@ -539,7 +539,7 @@ class RawHttpApiDispatcher : KoinComponent {
             headers = commonHeaders() + ("Content-Type" to OCTET_STREAM_CONTENT_TYPE),
         ) {
             suspend fun emit(progress: CopyPathProgress) {
-                val bytes = CryptoProtoBuf.encode(progress)
+                val bytes = ProtoBufCodec.encode(progress)
                 write(bytes.size.toIntBytes())
                 write(bytes)
                 flush()
@@ -559,7 +559,7 @@ class RawHttpApiDispatcher : KoinComponent {
                     extraHeaders = deviceTransferStatusHeaders()
                 )
             val streamRequest = runCatching {
-                CryptoProtoBuf.decode<WriteBytesStreamRequest>(Base64.decode(metadata))
+                ProtoBufCodec.decode<WriteBytesStreamRequest>(Base64.decode(metadata))
             }.getOrElse { error ->
                 return@withTransferStatus fileFailure(
                     Result.failure<Boolean>(IllegalArgumentException("写入元数据无效", error)),
@@ -1078,7 +1078,7 @@ class RawHttpApiDispatcher : KoinComponent {
         ).coerceAtLeast(1L).toInt()
     }
 
-    private inline fun <reified T> RawHttpRequest.decodeProtobuf(): T = CryptoProtoBuf.decode(body)
+    private inline fun <reified T> RawHttpRequest.decodeProtobuf(): T = ProtoBufCodec.decode(body)
 
     private fun RawHttpRequest.authToken(): String? {
         return header("authorization")?.removePrefix("Bearer ")
@@ -1103,7 +1103,7 @@ class RawHttpApiDispatcher : KoinComponent {
         extraHeaders: Map<String, String> = emptyMap(),
     ): RawHttpResponse {
         return rawBytes(
-            CryptoProtoBuf.encode(value),
+            ProtoBufCodec.encode(value),
             contentType = PROTOBUF_CONTENT_TYPE,
             headers = commonHeaders() + extraHeaders
         ).copy(statusCode = statusCode, reasonPhrase = reasonPhrase(statusCode))
@@ -1115,7 +1115,7 @@ class RawHttpApiDispatcher : KoinComponent {
         extraHeaders: Map<String, String> = emptyMap(),
     ): RawHttpResponse {
         return rawBytes(
-            CryptoProtoBuf.encode(SerializableResult.failure<Unit>(error)),
+            ProtoBufCodec.encode(SerializableResult.failure<Unit>(error)),
             contentType = PROTOBUF_CONTENT_TYPE,
             headers = commonHeaders() + extraHeaders
         ).copy(statusCode = statusCode, reasonPhrase = reasonPhrase(statusCode))

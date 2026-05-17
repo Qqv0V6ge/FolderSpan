@@ -20,7 +20,7 @@
 - 公共模型/协议优先放在 `commonMain`，平台差异通过 expect/actual 或后缀文件隔离。
 
 ## 协议与序列化
-- Content-Type 固定为 `ContentType.Application.ProtoBuf`，加解密统一用 `CryptoProtoBuf`。
+- Content-Type 固定为 `ContentType.Application.ProtoBuf`，HTTP 业务请求/响应使用 `ProtoBufCodec` 直接编解码；传输安全由 TLS 提供，不再叠加应用层对称加密。
 - 客户端请求必须携带 `Content-Type: application/x-protobuf`。
 - 服务端使用 `ProtobufRequest` 插件校验 Content-Type。
 - 需鉴权的路由使用 `AuthRequired` 插件；响应 401，文案与现有实现一致。

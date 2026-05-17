@@ -12,10 +12,10 @@ import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
 import app.filemanager.ui.state.main.*
-import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.ProtoBufCodec
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
@@ -112,7 +112,7 @@ class PathRouteClient(
             try {
             LogKit.i("获取根路径（客户端）")
             val response = httpClient.post("/api/paths/rootPaths") {
-                setBody(CryptoProtoBuf.encode(EmptyRequest()))
+                setBody(ProtoBufCodec.encode(EmptyRequest()))
             }
 
             if (!response.status.isSuccess()) {
@@ -150,7 +150,7 @@ class PathRouteClient(
                 val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
 
                 val response = httpClient.post("/api/paths/list") {
-                    setBody(CryptoProtoBuf.encode(request))
+                    setBody(ProtoBufCodec.encode(request))
                 }
 
                 if (!response.status.isSuccess()) {
@@ -1601,7 +1601,7 @@ class PathRouteClient(
             LogKit.i("检查路径存在（客户端）: path=$path")
             val request = PathExistsRequest(path)
             val response = httpClient.post("/api/paths/exists") {
-                setBody(CryptoProtoBuf.encode(request))
+                setBody(ProtoBufCodec.encode(request))
             }
 
             if (!response.status.isSuccess()) {
@@ -1635,7 +1635,7 @@ class PathRouteClient(
             LogKit.i("创建目录（客户端）: path=$path")
             val request = CreateDirectoryRequest(path)
             val response = httpClient.post("/api/paths/create-directory") {
-                setBody(CryptoProtoBuf.encode(request))
+                setBody(ProtoBufCodec.encode(request))
             }
 
             if (!response.status.isSuccess()) {
@@ -1669,7 +1669,7 @@ class PathRouteClient(
             LogKit.i("删除目录（客户端）: path=$path")
             val request = DeleteDirectoryRequest(path)
             val response = httpClient.post("/api/paths/delete-directory") {
-                setBody(CryptoProtoBuf.encode(request))
+                setBody(ProtoBufCodec.encode(request))
             }
 
             if (!response.status.isSuccess()) {

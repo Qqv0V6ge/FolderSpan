@@ -61,3 +61,10 @@ The WebRTC test page SHALL display real-time transfer speed for active send and 
 #### Scenario: Show transfer speed
 - **WHEN** a transfer is in progress
 - **THEN** the UI shows the current transfer speed alongside progress and its peer attribution
+
+### Requirement: Plain ProtoBuf File-Stream Control Envelopes
+WebRTC file-stream control envelopes SHALL be encoded as plain ProtoBuf bytes on the WebRTC data channel and SHALL NOT be wrapped in application-level symmetric encryption.
+
+#### Scenario: Control envelope exchange
+- **WHEN** a peer sends a file-stream control envelope over an established data channel
+- **THEN** the receiving peer decodes the envelope directly as ProtoBuf bytes

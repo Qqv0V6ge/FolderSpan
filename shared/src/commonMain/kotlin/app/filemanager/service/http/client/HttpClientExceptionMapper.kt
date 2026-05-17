@@ -4,7 +4,7 @@ import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.service.data.SerializableResult
 import app.filemanager.service.data.toResult
-import app.filemanager.utils.CryptoProtoBuf
+import app.filemanager.utils.ProtoBufCodec
 import io.ktor.client.call.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
@@ -31,7 +31,7 @@ internal fun httpExceptionFromBody(
     bodyBytes: ByteArray,
 ): Exception {
     val decoded = runCatching {
-        CryptoProtoBuf.decode<SerializableResult<Boolean>>(bodyBytes)
+        ProtoBufCodec.decode<SerializableResult<Boolean>>(bodyBytes)
     }.getOrNull()
     if (decoded != null && decoded.looksLikeHttpResult() && !decoded.isSuccess) {
         val exception = decoded.toResult<Boolean>().exceptionOrNull()
@@ -46,12 +46,12 @@ internal fun httpExceptionFromBody(
 
 internal inline fun <reified T> decodeHttpResultBody(bodyBytes: ByteArray): Result<T> {
     val wrapped = runCatching {
-        CryptoProtoBuf.decode<SerializableResult<T>>(bodyBytes)
+        ProtoBufCodec.decode<SerializableResult<T>>(bodyBytes)
     }.getOrNull()
     if (wrapped != null && wrapped.looksLikeHttpResult()) {
         return wrapped.toResult()
     }
-    return runCatching { CryptoProtoBuf.decode<T>(bodyBytes) }
+    return runCatching { ProtoBufCodec.decode<T>(bodyBytes) }
 }
 
 internal inline fun <reified T> decodeHttpSuccessBody(bodyBytes: ByteArray): T =

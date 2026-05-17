@@ -1,7 +1,7 @@
 package app.filemanager.service.webrtc
 
-import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.service.data.CopyPathProgress
+import app.filemanager.utils.ProtoBufCodec
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -47,11 +47,11 @@ data class WebRtcDeviceRpcEnvelope(
 )
 
 fun encodeWebRtcDeviceRpcEnvelope(envelope: WebRtcDeviceRpcEnvelope): ByteArray {
-    return CryptoProtoBuf.encode(envelope)
+    return ProtoBufCodec.encode(envelope)
 }
 
 fun decodeWebRtcDeviceRpcEnvelope(bytes: ByteArray): WebRtcDeviceRpcEnvelope {
-    return CryptoProtoBuf.decode(bytes)
+    return ProtoBufCodec.decode(bytes)
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -62,9 +62,9 @@ data class WebRtcCopyProgressEnvelope(
 )
 
 fun encodeWebRtcCopyProgressEnvelope(envelope: WebRtcCopyProgressEnvelope): ByteArray {
-    return CryptoProtoBuf.encode(envelope)
+    return ProtoBufCodec.encode(envelope)
 }
 
 fun decodeWebRtcCopyProgressEnvelope(bytes: ByteArray): WebRtcCopyProgressEnvelope {
-    return CryptoProtoBuf.decode(bytes)
+    return ProtoBufCodec.decode(bytes)
 }
