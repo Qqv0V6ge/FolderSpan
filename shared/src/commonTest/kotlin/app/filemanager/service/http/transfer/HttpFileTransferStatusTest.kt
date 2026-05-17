@@ -132,6 +132,33 @@ class HttpFileTransferStatusTest {
     }
 
     @Test
+    fun snapshotShrinksDeviceDirectRecommendationsWhenHeapIsAlmostFull() = runBlocking {
+        HttpFileTransferStatusProvider.resetForTests()
+        try {
+            HttpTransferRuntimeTuning.setMemoryStatusOverrideForTests(
+                HttpTransferRuntimeMemoryStatus(
+                    availableHeapBytes = 2L * 1024L * 1024L,
+                    maxHeapBytes = 256L * 1024L * 1024L,
+                )
+            )
+
+            val status = HttpFileTransferStatusProvider.snapshot(
+                sampledAtMillis = 42L,
+                maxChunkBytes = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+            )
+
+            assertEquals(64 * 1024, status.recommendedChunkBytes)
+            assertEquals(64 * 1024, status.maxChunkBytes)
+            assertEquals(1, status.recommendedParallelRequests)
+            assertEquals(1, status.maxParallelRequests)
+            assertTrue(status.busy)
+            assertTrue(status.retryAfterMillis > 0L)
+        } finally {
+            HttpFileTransferStatusProvider.resetForTests()
+        }
+    }
+
+    @Test
     fun snapshotDegradesNearSaturationWithoutBusyRetry() = runBlocking {
         HttpFileTransferStatusProvider.resetForTests()
         try {
@@ -148,6 +175,60 @@ class HttpFileTransferStatusTest {
         } finally {
             HttpFileTransferStatusProvider.resetForTests()
         }
+    }
+
+    @Test
+    fun snapshotDoesNotThrottleNextFileBecausePreviousRequestWasLong() = runBlocking {
+        HttpFileTransferStatusProvider.resetForTests()
+        try {
+            HttpTransferRuntimeTuning.setMemoryStatusOverrideForTests(
+                HttpTransferRuntimeMemoryStatus(
+                    availableHeapBytes = 512L * 1024L * 1024L,
+                    maxHeapBytes = 1024L * 1024L * 1024L,
+                )
+            )
+            HttpFileTransferStatusProvider.requestStarted()
+            HttpFileTransferStatusProvider.requestFinished(120_000L)
+
+            val status = HttpFileTransferStatusProvider.snapshot(
+                sampledAtMillis = 42L,
+                maxChunkBytes = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+            )
+
+            assertFalse(status.busy)
+            assertEquals(HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH, status.recommendedChunkBytes)
+            assertEquals(HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS, status.recommendedParallelRequests)
+            assertEquals(0L, status.retryAfterMillis)
+        } finally {
+            HttpFileTransferStatusProvider.resetForTests()
+        }
+    }
+
+    @Test
+    fun statusCacheExpiresStaleRemoteLowMemoryRecommendation() {
+        var now = 1_000L
+        val cache = HttpFileTransferStatusCache(nowMillis = { now })
+        cache.update(
+            HttpFileTransferStatus(
+                recommendedChunkBytes = 256 * 1024,
+                recommendedParallelRequests = 1,
+                maxChunkBytes = 256 * 1024,
+                maxParallelRequests = 1,
+                busy = true,
+                retryAfterMillis = 50L,
+                sampledAtMillis = 42L,
+            )
+        )
+
+        assertEquals(256 * 1024, cache.current().recommendedChunkBytes)
+        assertEquals(1, cache.current().recommendedParallelRequests)
+
+        now += HTTP_TRANSFER_STATUS_FRESH_MILLIS + 1L
+
+        val expired = cache.current()
+        assertEquals(HttpRouteClientManager.MAX_LENGTH, expired.recommendedChunkBytes)
+        assertEquals(HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS, expired.recommendedParallelRequests)
+        assertFalse(expired.busy)
     }
 
     @Test

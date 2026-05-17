@@ -9,6 +9,7 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVI
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.RAW_BYTE_READ_BUFFER_BYTES
 import app.filemanager.service.http.transfer.HttpFileTransferStatus
+import app.filemanager.service.http.transfer.HttpFileTransferStatusCache
 import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.FileUtils
@@ -33,13 +34,13 @@ class FileRouteClient(
     private val httpClient: HttpClient,
     private val manager: HttpRouteClientManager
 ) : DeviceFileClient {
-    private var latestTransferStatus: HttpFileTransferStatus = HttpFileTransferStatus.default()
+    private val transferStatusCache = HttpFileTransferStatusCache()
 
-    override fun transferStatus(): HttpFileTransferStatus = latestTransferStatus
+    override fun transferStatus(): HttpFileTransferStatus = transferStatusCache.current()
 
     private fun updateTransferStatus(response: HttpResponse) {
         HttpFileTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
-            latestTransferStatus = status
+            transferStatusCache.update(status)
         }
     }
 

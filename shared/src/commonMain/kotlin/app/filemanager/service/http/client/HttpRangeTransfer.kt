@@ -1,5 +1,6 @@
 package app.filemanager.service.http.client
 
+import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import io.ktor.client.*
@@ -31,7 +32,11 @@ internal fun httpStreamWorkerCount(
     val statusBound = recommendedParallelRequests
         ?.coerceIn(1, safeMaxParallelRequests)
         ?: safeMaxParallelRequests
-    return minOf(statusBound, safeMaxParallelRequests, chunkCount).coerceAtLeast(1)
+    val runtimeBound = HttpTransferRuntimeTuning.plan(
+        maxChunkBytes = HttpRouteClientManager.MAX_LENGTH,
+        maxParallelRequests = safeMaxParallelRequests,
+    ).recommendedParallelRequests.coerceIn(1, safeMaxParallelRequests)
+    return minOf(statusBound, runtimeBound, safeMaxParallelRequests, chunkCount).coerceAtLeast(1)
 }
 
 internal suspend fun processHttpChunksUntilFailure(
@@ -128,12 +133,16 @@ internal suspend fun streamHttpRangeToFile(
             updateTransferStatus(response)
             verifyByteStream(response, expectedSize)
             val channel = response.bodyAsChannel()
+            val safeBufferSize = HttpTransferRuntimeTuning.plan(
+                maxChunkBytes = bufferSize,
+                maxParallelRequests = 1,
+            ).recommendedChunkBytes.coerceIn(1, bufferSize.coerceAtLeast(1))
             val write = FileUtils.writeByteStream(
                 path = localPath,
                 fileSize = fileSize,
                 startOffset = localOffset,
                 expectedBytes = expectedSize,
-                bufferSize = bufferSize,
+                bufferSize = safeBufferSize,
                 readNext = { buffer, length ->
                     channel.readAvailable(buffer, 0, length)
                 },
@@ -184,7 +193,11 @@ internal suspend fun ByteReadChannel.readHttpRawByteRange(
 ): Long {
     var remaining = expectedLength
     var totalRead = 0L
-    val buffer = ByteArray(bufferBytes.coerceAtLeast(1))
+    val safeBufferBytes = HttpTransferRuntimeTuning.plan(
+        maxChunkBytes = bufferBytes,
+        maxParallelRequests = 1,
+    ).recommendedChunkBytes.coerceIn(1, bufferBytes.coerceAtLeast(1))
+    val buffer = ByteArray(safeBufferBytes)
     while (remaining > 0L) {
         val toRead = minOf(buffer.size.toLong(), remaining).toInt()
         val read = readAvailable(buffer, 0, toRead)

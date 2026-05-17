@@ -25,6 +25,7 @@ import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.FileOperationType.*
@@ -98,8 +99,15 @@ private fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPip
             ?.transferStatus()
             ?.clamped()
             ?.takeIf { status -> status.sampledAtMillis > 0L }
-        val chunkSize = transferStatus?.recommendedChunkBytes?.coerceIn(1, DEVICE_DIRECT_MAX_LENGTH)
-            ?: DEVICE_DIRECT_MAX_LENGTH
+        val runtimePlan = HttpTransferRuntimeTuning.plan(
+            maxChunkBytes = DEVICE_DIRECT_MAX_LENGTH,
+            maxParallelRequests = HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
+        )
+        val chunkSize = minOf(
+            transferStatus?.recommendedChunkBytes?.coerceIn(1, DEVICE_DIRECT_MAX_LENGTH)
+                ?: DEVICE_DIRECT_MAX_LENGTH,
+            runtimePlan.recommendedChunkBytes.coerceIn(1, DEVICE_DIRECT_MAX_LENGTH),
+        )
         val memoryBound = (HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES / chunkSize.toLong())
             .coerceAtLeast(1L)
             .coerceAtMost(HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS.toLong())
@@ -108,12 +116,17 @@ private fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPip
             transferStatus?.recommendedParallelRequests?.coerceAtLeast(1)
                 ?: HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
             memoryBound,
+            runtimePlan.recommendedParallelRequests,
         )
         DeviceTransportPipelineConfig(
             chunkSize = chunkSize,
             readParallelism = parallelism,
             writeParallelism = parallelism,
-            queueDepth = minOf(HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH, memoryBound).coerceAtLeast(1),
+            queueDepth = minOf(
+                HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH,
+                memoryBound,
+                runtimePlan.recommendedParallelRequests,
+            ).coerceAtLeast(1),
         )
     }
 }
@@ -2163,7 +2176,24 @@ class FileState : KoinComponent {
         return if (usesWebRtc) {
             resolveWebRtcRpcCopyChunkSize()
         } else {
-            DEVICE_DIRECT_MAX_LENGTH
+            val runtimePlan = HttpTransferRuntimeTuning.plan(
+                maxChunkBytes = DEVICE_DIRECT_MAX_LENGTH,
+                maxParallelRequests = HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
+            )
+            val statusChunkSize = listOf(sourceDesk, targetDesk)
+                .filterIsInstance<Device>()
+                .mapNotNull { device ->
+                    (device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient)
+                        ?.transferStatus()
+                        ?.clamped()
+                        ?.takeIf { status -> status.sampledAtMillis > 0L }
+                        ?.recommendedChunkBytes
+                }
+                .minOrNull()
+            minOf(
+                statusChunkSize ?: DEVICE_DIRECT_MAX_LENGTH,
+                runtimePlan.recommendedChunkBytes,
+            ).coerceIn(1, DEVICE_DIRECT_MAX_LENGTH)
         }
     }
 

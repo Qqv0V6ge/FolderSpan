@@ -13,7 +13,7 @@ import app.filemanager.notification.RequestNotificationDispatcher
 import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.service.data.*
 import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
-import app.filemanager.service.http.transfer.HttpFileTransferStatus
+import app.filemanager.service.http.transfer.HttpFileTransferStatusCache
 import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
 import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.ui.state.file.FileShareStatus
@@ -69,13 +69,15 @@ class HttpShareRouteClientManager : KoinComponent {
     private val notificationConfig = NotificationFactoryConfig()
 
     internal val requestRegistry = HttpClientRequestRegistry()
-    private var latestTransferStatus: HttpFileTransferStatus = HttpFileTransferStatus.default()
+    private val transferStatusCache = HttpFileTransferStatusCache()
 
     private fun updateTransferStatus(response: HttpResponse) {
         HttpFileTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
-            latestTransferStatus = status
+            transferStatusCache.update(status)
         }
     }
+
+    private fun transferStatus() = transferStatusCache.current()
 
     private fun verifyEncryptedByteStream(response: HttpResponse, expectedPlainLength: Long) {
         val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
@@ -661,7 +663,7 @@ class HttpShareRouteClientManager : KoinComponent {
     }
 
     private fun transferStreamWorkerCount(chunkCount: Int): Int {
-        val recommendedParallelRequests = latestTransferStatus
+        val recommendedParallelRequests = transferStatus()
             .takeIf { status -> status.sampledAtMillis > 0L }
             ?.recommendedParallelRequests
         return httpStreamWorkerCount(
@@ -1468,7 +1470,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 val startOffset = segmentIndex * streamChunkSize.toLong()
                 val endOffset = (startOffset + streamChunkSize.toLong()).coerceAtMost(totalBytes)
                 val expectedBytes = endOffset - startOffset
-                delayForHttpTransferBackoff(latestTransferStatus)
+                delayForHttpTransferBackoff(transferStatus())
                 val streamResult = streamShareFileRangeToFile(
                     remotePath = srcPath,
                     startOffset = startOffset,

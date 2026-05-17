@@ -2,6 +2,7 @@ package app.filemanager.service.http.server.raw
 
 import app.filemanager.routes.*
 import app.filemanager.service.http.tls.DeviceTlsIdentity
+import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.*
 import java.io.EOFException
@@ -72,8 +73,11 @@ class RawTlsHttpServer {
                     } catch (_: EOFException) {
                         break
                     }
-                    val keepAlive = request.shouldKeepAliveConnection()
+                    var keepAlive = request.shouldKeepAliveConnection()
                     val response = dispatcher.dispatch(request)
+                    if (keepAlive) {
+                        keepAlive = request.discardUnreadBody()
+                    }
                     writeResponse(output, response, keepAlive)
                     if (!keepAlive) break
                 }
@@ -117,10 +121,20 @@ class RawTlsHttpServer {
             headers[name] = value
         }
         val contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
-        if (contentLength < 0L || contentLength > MAX_REQUEST_BODY_BYTES) {
+        val maxRequestBodyBytes = if (path == RAW_WRITE_BYTES_PATH) {
+            MAX_REQUEST_BODY_BYTES
+        } else {
+            bufferedRequestBodyLimitBytes()
+        }
+        if (contentLength < 0L || contentLength > maxRequestBodyBytes) {
             throw IllegalArgumentException("请求体过大")
         }
-        val body = if (contentLength == 0L) {
+        val bodyReader = if (path == RAW_WRITE_BYTES_PATH && contentLength > 0L) {
+            InputStreamRawHttpRequestBodyReader(input, contentLength)
+        } else {
+            null
+        }
+        val body = if (contentLength == 0L || bodyReader != null) {
             byteArrayOf()
         } else {
             input.readExact(contentLength.toInt())
@@ -132,6 +146,7 @@ class RawTlsHttpServer {
             queryParameters = queryParameters,
             headers = headers,
             body = body,
+            bodyReader = bodyReader,
             remoteHost = socket.inetAddress?.hostAddress,
         )
     }
@@ -187,6 +202,36 @@ class RawTlsHttpServer {
         }
     }
 
+    private class InputStreamRawHttpRequestBodyReader(
+        private val input: InputStream,
+        override val contentLength: Long,
+    ) : RawHttpRequestBodyReader {
+        override var remainingBytes: Long = contentLength
+            private set
+
+        override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (length <= 0) return 0
+            if (remainingBytes <= 0L) return -1
+            val readLength = minOf(length.toLong(), remainingBytes).toInt()
+            val read = input.read(buffer, offset, readLength)
+            if (read > 0) remainingBytes -= read.toLong()
+            return read
+        }
+
+        override suspend fun discard() {
+            if (remainingBytes <= 0L) return
+            val buffer = ByteArray(
+                minOf(REQUEST_BODY_DISCARD_BUFFER_BYTES.toLong(), remainingBytes)
+                    .coerceAtLeast(1L)
+                    .toInt()
+            )
+            while (remainingBytes > 0L) {
+                val read = read(buffer, 0, minOf(buffer.size.toLong(), remainingBytes).toInt())
+                if (read < 0) throw EOFException("请求体不完整")
+            }
+        }
+    }
+
     private class ChunkedOutputWriter(private val output: OutputStream) : RawHttpResponseBodyWriter {
         override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
             if (length <= 0) return
@@ -235,6 +280,13 @@ class RawTlsHttpServer {
         write(value.encodeToByteArray())
     }
 
+    private fun bufferedRequestBodyLimitBytes(): Long {
+        return HttpTransferRuntimeTuning.plan(
+            maxChunkBytes = MAX_BUFFERED_REQUEST_BODY_BYTES,
+            maxParallelRequests = 1,
+        ).recommendedChunkBytes.toLong()
+    }
+
     private fun parseQuery(query: String): Map<String, String> {
         if (query.isBlank()) return emptyMap()
         return query.split("&")
@@ -276,5 +328,8 @@ class RawTlsHttpServer {
         private const val SOCKET_TIMEOUT_MS = 5 * 60 * 1000
         private const val MAX_HEADER_LINE_BYTES = 16 * 1024
         private const val MAX_REQUEST_BODY_BYTES = 128L * 1024L * 1024L
+        private const val MAX_BUFFERED_REQUEST_BODY_BYTES = 8 * 1024 * 1024
+        private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024
+        private const val RAW_WRITE_BYTES_PATH = "/api/files/write-bytes"
     }
 }

@@ -17,6 +17,7 @@ import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
@@ -320,8 +321,14 @@ data class Device(
                     ?.transferStatus()
                     ?.clamped()
                 val statuses = listOfNotNull(sourceStatus, targetStatus)
-                val chunkSize = statuses.minOfOrNull { status -> status.recommendedChunkBytes }
-                    ?: DEVICE_DIRECT_MAX_LENGTH
+                val runtimePlan = HttpTransferRuntimeTuning.plan(
+                    maxChunkBytes = DEVICE_DIRECT_MAX_LENGTH,
+                    maxParallelRequests = HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
+                )
+                val chunkSize = (
+                    statuses.map { status -> status.recommendedChunkBytes } +
+                        runtimePlan.recommendedChunkBytes
+                    ).minOrNull() ?: runtimePlan.recommendedChunkBytes
                 val safeChunkSize = chunkSize.coerceIn(1, DEVICE_DIRECT_MAX_LENGTH)
                 val memoryBound = (HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES / safeChunkSize.toLong())
                     .coerceAtLeast(1L)
@@ -329,11 +336,16 @@ data class Device(
                     .toInt()
                 fun boundedParallelism(requested: Int?): Int {
                     val candidate = requested ?: HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS
-                    return minOf(candidate.coerceAtLeast(1), memoryBound)
+                    return minOf(
+                        candidate.coerceAtLeast(1),
+                        memoryBound,
+                        runtimePlan.recommendedParallelRequests,
+                    )
                 }
                 val queueDepth = minOf(
                     HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH,
                     memoryBound,
+                    runtimePlan.recommendedParallelRequests,
                 ).coerceAtLeast(1)
                 DeviceTransportPipelineConfig(
                     chunkSize = safeChunkSize,

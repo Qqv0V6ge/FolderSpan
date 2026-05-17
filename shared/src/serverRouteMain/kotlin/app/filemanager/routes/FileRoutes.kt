@@ -9,6 +9,7 @@ import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
+import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.CryptoProtoBuf
 import app.filemanager.utils.FileUtils
@@ -19,7 +20,6 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.*
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.ExperimentalSerializationApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -27,6 +27,7 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 private const val FILE_STREAM_RESPONSE_CHUNK_BYTES = 1024 * 1024
+private const val FILE_REQUEST_BODY_STREAM_BUFFER_BYTES = 64 * 1024
 
 @OptIn(ExperimentalSerializationApi::class, ExperimentalEncodingApi::class)
 fun Route.fileRoutes(): KoinComponent {
@@ -189,8 +190,8 @@ fun Route.fileRoutes(): KoinComponent {
                                 return@trackRequest
                             }
                             val prepared = preparedResult.getOrThrow()
-                            val data = call.receive<ByteArray>()
-                            if (data.size.toLong() != prepared.blockLength) {
+                            val contentLength = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+                            if (contentLength != null && contentLength != prepared.blockLength) {
                                 call.appendDeviceFileTransferStatusHeaders()
                                 call.respondFileFailure(
                                     result = Result.failure<Boolean>(IllegalArgumentException("数据大小与声明的块长度不匹配")),
@@ -200,14 +201,18 @@ fun Route.fileRoutes(): KoinComponent {
                                 )
                                 return@trackRequest
                             }
-
-                            val ranges = flowOf(prepared.blockOffset to data)
-
-                            val writeResult = FileUtils.writeByteRanges(
+                            val bodyChannel = call.receiveChannel()
+                            val writeResult = FileUtils.writeByteStream(
                                 path = prepared.path,
                                 fileSize = prepared.fileSize,
-                                ranges = ranges,
-                            ) { _, _ -> }
+                                startOffset = prepared.blockOffset,
+                                expectedBytes = prepared.blockLength,
+                                bufferSize = fileRequestBodyBufferBytes(prepared.blockLength),
+                                readNext = { buffer, length ->
+                                    bodyChannel.readAvailable(buffer, 0, length)
+                                },
+                                onBytesWritten = { _, _ -> },
+                            )
                             if (writeResult.isSuccess && writeResult.getOrDefault(false)) {
                                 call.appendDeviceFileTransferStatusHeaders()
                                 call.respondProtobuf(true)
@@ -534,4 +539,17 @@ fun Route.fileRoutes(): KoinComponent {
             appendHttpFileTransferStatusHeaders(maxChunkBytes)
         }
     }
+}
+
+private fun fileRequestBodyBufferBytes(expectedBytes: Long): Int {
+    if (expectedBytes <= 0L) return 1
+    val runtimePlan = HttpTransferRuntimeTuning.plan(
+        maxChunkBytes = FILE_REQUEST_BODY_STREAM_BUFFER_BYTES,
+        maxParallelRequests = 1,
+    )
+    return minOf(
+        expectedBytes,
+        FILE_REQUEST_BODY_STREAM_BUFFER_BYTES.toLong(),
+        runtimePlan.recommendedChunkBytes.toLong(),
+    ).coerceAtLeast(1L).toInt()
 }

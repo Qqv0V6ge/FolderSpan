@@ -13,7 +13,118 @@ private const val STATUS_VERSION = 1
 private const val MIN_CHUNK_BYTES = 64 * 1024
 private const val MIN_PARALLEL_REQUESTS = 1
 private const val BUSY_RETRY_AFTER_MILLIS = 50L
-private const val BUSY_AVERAGE_MILLIS = 8_000L
+internal const val HTTP_TRANSFER_STATUS_FRESH_MILLIS = 5_000L
+private const val LOW_MEMORY_CRITICAL_BYTES = 8L * 1024L * 1024L
+private const val LOW_MEMORY_SEVERE_BYTES = 16L * 1024L * 1024L
+private const val LOW_MEMORY_MODERATE_BYTES = 32L * 1024L * 1024L
+private const val LOW_MEMORY_RECOVERY_BYTES = 64L * 1024L * 1024L
+private const val LOW_MEMORY_CRITICAL_CHUNK_BYTES = 64 * 1024
+private const val LOW_MEMORY_SEVERE_CHUNK_BYTES = 512 * 1024
+private const val LOW_MEMORY_MODERATE_CHUNK_BYTES = 1024 * 1024
+private const val LOW_MEMORY_RECOVERY_CHUNK_BYTES = 4 * 1024 * 1024
+
+internal data class HttpTransferRuntimeMemoryStatus(
+    val availableHeapBytes: Long,
+    val maxHeapBytes: Long,
+    val lowMemory: Boolean = false,
+) {
+    val isKnown: Boolean
+        get() = availableHeapBytes >= 0L && maxHeapBytes > 0L && maxHeapBytes < Long.MAX_VALUE
+
+    companion object {
+        fun unknown(): HttpTransferRuntimeMemoryStatus =
+            HttpTransferRuntimeMemoryStatus(
+                availableHeapBytes = Long.MAX_VALUE,
+                maxHeapBytes = Long.MAX_VALUE,
+                lowMemory = false,
+            )
+    }
+}
+
+internal expect object HttpTransferRuntimeMemoryStatusProvider {
+    fun sample(): HttpTransferRuntimeMemoryStatus
+}
+
+internal data class HttpTransferRuntimePlan(
+    val recommendedChunkBytes: Int,
+    val recommendedParallelRequests: Int,
+    val busy: Boolean,
+)
+
+internal object HttpTransferRuntimeTuning {
+    private var memoryStatusOverrideForTests: HttpTransferRuntimeMemoryStatus? = null
+
+    fun plan(
+        maxChunkBytes: Int,
+        maxParallelRequests: Int,
+        memoryStatus: HttpTransferRuntimeMemoryStatus = memoryStatusOverrideForTests
+            ?: HttpTransferRuntimeMemoryStatusProvider.sample(),
+    ): HttpTransferRuntimePlan {
+        val safeMaxChunkBytes = maxChunkBytes.coerceIn(
+            MIN_CHUNK_BYTES,
+            HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
+        )
+        val safeMaxParallelRequests = maxParallelRequests.coerceAtLeast(MIN_PARALLEL_REQUESTS)
+        if (!memoryStatus.lowMemory && !memoryStatus.isKnown) {
+            return HttpTransferRuntimePlan(
+                recommendedChunkBytes = safeMaxChunkBytes,
+                recommendedParallelRequests = safeMaxParallelRequests,
+                busy = false,
+            )
+        }
+
+        val availableBytes = memoryStatus.availableHeapBytes.coerceAtLeast(0L)
+        val memoryLimitedChunkBytes = when {
+            memoryStatus.lowMemory || availableBytes < LOW_MEMORY_CRITICAL_BYTES -> LOW_MEMORY_CRITICAL_CHUNK_BYTES
+            availableBytes < LOW_MEMORY_SEVERE_BYTES -> LOW_MEMORY_SEVERE_CHUNK_BYTES
+            availableBytes < LOW_MEMORY_MODERATE_BYTES -> LOW_MEMORY_MODERATE_CHUNK_BYTES
+            availableBytes < LOW_MEMORY_RECOVERY_BYTES -> LOW_MEMORY_RECOVERY_CHUNK_BYTES
+            else -> safeMaxChunkBytes
+        }.coerceIn(MIN_CHUNK_BYTES, safeMaxChunkBytes)
+
+        val memoryLimitedParallelRequests = when {
+            memoryStatus.lowMemory || availableBytes < LOW_MEMORY_SEVERE_BYTES -> 1
+            availableBytes < LOW_MEMORY_MODERATE_BYTES -> 2
+            availableBytes < LOW_MEMORY_RECOVERY_BYTES -> 4
+            else -> safeMaxParallelRequests
+        }.coerceIn(MIN_PARALLEL_REQUESTS, safeMaxParallelRequests)
+
+        return HttpTransferRuntimePlan(
+            recommendedChunkBytes = memoryLimitedChunkBytes,
+            recommendedParallelRequests = memoryLimitedParallelRequests,
+            busy = memoryStatus.lowMemory || availableBytes < LOW_MEMORY_SEVERE_BYTES,
+        )
+    }
+
+    internal fun setMemoryStatusOverrideForTests(status: HttpTransferRuntimeMemoryStatus?) {
+        memoryStatusOverrideForTests = status
+    }
+}
+
+internal class HttpFileTransferStatusCache(
+    private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val freshMillis: Long = HTTP_TRANSFER_STATUS_FRESH_MILLIS,
+) {
+    private var latestStatus: HttpFileTransferStatus = HttpFileTransferStatus.default()
+    private var receivedAtMillis: Long = 0L
+
+    fun current(): HttpFileTransferStatus {
+        val status = latestStatus
+        if (status.sampledAtMillis <= 0L || receivedAtMillis <= 0L) {
+            return status
+        }
+        return if (nowMillis() - receivedAtMillis <= freshMillis) {
+            status
+        } else {
+            HttpFileTransferStatus.default()
+        }
+    }
+
+    fun update(status: HttpFileTransferStatus) {
+        latestStatus = status
+        receivedAtMillis = nowMillis()
+    }
+}
 
 data class HttpFileTransferStatus(
     val version: Int = STATUS_VERSION,
@@ -104,7 +215,6 @@ object HttpFileTransferStatusHeaders {
 object HttpFileTransferStatusProvider {
     private val mutex = Mutex()
     private var activeRequests = 0
-    private var recentAverageMillis = 0L
 
     suspend fun requestStarted() {
         mutex.withLock {
@@ -115,13 +225,6 @@ object HttpFileTransferStatusProvider {
     suspend fun requestFinished(durationMillis: Long) {
         mutex.withLock {
             activeRequests = (activeRequests - 1).coerceAtLeast(0)
-            if (durationMillis > 0L) {
-                recentAverageMillis = if (recentAverageMillis <= 0L) {
-                    durationMillis
-                } else {
-                    ((recentAverageMillis * 3L) + durationMillis) / 4L
-                }
-            }
         }
     }
 
@@ -148,20 +251,27 @@ object HttpFileTransferStatusProvider {
             val pressureStart = ((maxParallel * 7) / 8).coerceAtLeast(MIN_PARALLEL_REQUESTS)
             val saturationStart = maxParallel.coerceAtLeast(MIN_PARALLEL_REQUESTS)
             val overloadStart = (maxParallel * 2).coerceAtLeast(saturationStart)
-            val isBusy = activeRequests >= saturationStart || recentAverageMillis >= BUSY_AVERAGE_MILLIS
+            val runtimePlan = HttpTransferRuntimeTuning.plan(
+                maxChunkBytes = safeMaxChunkBytes,
+                maxParallelRequests = maxParallel,
+            )
+            val isBusy = activeRequests >= saturationStart ||
+                runtimePlan.busy
             val recommendedParallel = when {
                 activeRequests >= overloadStart -> max(MIN_PARALLEL_REQUESTS, maxParallel / 2)
                 activeRequests >= saturationStart -> max(MIN_PARALLEL_REQUESTS, (maxParallel * 3) / 4)
                 activeRequests >= pressureStart -> max(MIN_PARALLEL_REQUESTS, (maxParallel * 7) / 8)
-                recentAverageMillis >= BUSY_AVERAGE_MILLIS -> max(MIN_PARALLEL_REQUESTS, (maxParallel * 3) / 4)
                 else -> maxParallel
             }
 
             HttpFileTransferStatus(
-                recommendedChunkBytes = safeMaxChunkBytes,
-                recommendedParallelRequests = recommendedParallel.coerceIn(MIN_PARALLEL_REQUESTS, maxParallel),
-                maxChunkBytes = safeMaxChunkBytes,
-                maxParallelRequests = maxParallel,
+                recommendedChunkBytes = runtimePlan.recommendedChunkBytes,
+                recommendedParallelRequests = minOf(
+                    recommendedParallel.coerceIn(MIN_PARALLEL_REQUESTS, maxParallel),
+                    runtimePlan.recommendedParallelRequests,
+                ),
+                maxChunkBytes = runtimePlan.recommendedChunkBytes,
+                maxParallelRequests = runtimePlan.recommendedParallelRequests,
                 activeRequests = activeRequests,
                 busy = isBusy,
                 retryAfterMillis = if (isBusy) BUSY_RETRY_AFTER_MILLIS else 0L,
@@ -175,8 +285,8 @@ object HttpFileTransferStatusProvider {
     internal suspend fun resetForTests() {
         mutex.withLock {
             activeRequests = 0
-            recentAverageMillis = 0L
         }
+        HttpTransferRuntimeTuning.setMemoryStatusOverrideForTests(null)
     }
 }
 

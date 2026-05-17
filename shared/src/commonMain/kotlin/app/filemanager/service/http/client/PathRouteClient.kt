@@ -7,6 +7,7 @@ import app.filemanager.extensions.*
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceTransportPipelineConfig
 import app.filemanager.service.file.runDeviceTransportPipeline
+import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
@@ -36,7 +37,7 @@ import kotlin.time.Duration.Companion.milliseconds
 private const val PATH_COPY_PREFETCH_QUEUE_CAPACITY = 128
 private const val PATH_COPY_PREFETCH_FILE_WORKERS = 6
 private val DEVICE_COPY_CHUNK_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
-private const val DEVICE_COPY_MIN_CHUNK_BYTES = 4 * 1024 * 1024
+private const val DEVICE_COPY_MIN_CHUNK_BYTES = 64 * 1024
 private const val DEVICE_COPY_CHUNK_ALIGNMENT_BYTES = 1024 * 1024
 private val DEVICE_COPY_MAX_CHUNK_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
 private val DEVICE_COPY_STREAM_CHUNK_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_TARGET_RANGE_BYTES
@@ -55,8 +56,12 @@ internal fun deviceDirectPathCopyChunkBytes(recommendedChunkBytes: Int? = null):
         .coerceAtLeast(DEVICE_COPY_MIN_CHUNK_BYTES.toLong())
         .coerceAtMost(DEVICE_COPY_MAX_CHUNK_BYTES.toLong())
         .toInt()
-    return minOf(advertisedChunkBytes, targetChunkBytes)
+    val boundedChunkBytes = minOf(advertisedChunkBytes, targetChunkBytes)
         .coerceIn(DEVICE_COPY_MIN_CHUNK_BYTES, DEVICE_COPY_MAX_CHUNK_BYTES)
+    return HttpTransferRuntimeTuning.plan(
+        maxChunkBytes = boundedChunkBytes,
+        maxParallelRequests = DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+    ).recommendedChunkBytes.coerceIn(DEVICE_COPY_MIN_CHUNK_BYTES, boundedChunkBytes)
 }
 
 class PathRouteClient(
@@ -867,7 +872,11 @@ class PathRouteClient(
             .coerceAtLeast(1L)
             .coerceAtMost(Int.MAX_VALUE.toLong())
             .toInt()
-        return minOf(statusBound, memoryBound, chunkCount).coerceAtLeast(1)
+        val runtimeBound = HttpTransferRuntimeTuning.plan(
+            maxChunkBytes = chunkBytes,
+            maxParallelRequests = DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+        ).recommendedParallelRequests.coerceIn(1, DEVICE_COPY_MAX_CONCURRENT_REQUESTS)
+        return minOf(statusBound, runtimeBound, memoryBound, chunkCount).coerceAtLeast(1)
     }
 
     private fun transferStreamWorkerCount(
@@ -1094,7 +1103,8 @@ class PathRouteClient(
                     )
             }
 
-            if (fileSimpleInfo.size <= DEVICE_COPY_MAX_CHUNK_BYTES.toLong()) {
+            val chunkSize = transferChunkBytes(manager.fileRouteClient)
+            if (fileSimpleInfo.size <= chunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
                 LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
                 taskState.putTransientResult(task, destFileSimpleInfoPath, "开始上传")
@@ -1135,7 +1145,6 @@ class PathRouteClient(
                 return Result.success(true)
             }
 
-            val chunkSize = transferChunkBytes(manager.fileRouteClient)
             val chunkCount = httpSegmentCount(fileSimpleInfo.size, chunkSize)
             val workerCount = transferWorkerCount(chunkCount, chunkSize, manager.fileRouteClient)
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
@@ -1214,7 +1223,8 @@ class PathRouteClient(
             }
 
             val sourceFileService = manager.fileRouteClient
-            if (fileSimpleInfo.size <= DEVICE_COPY_MAX_CHUNK_BYTES.toLong()) {
+            val fallbackChunkSize = transferChunkBytes(sourceFileService)
+            if (fileSimpleInfo.size <= fallbackChunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
                 LogKit.i("开始下载: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
                 taskState.putTransientResult(task, destFileSimpleInfoPath, "开始下载")
@@ -1315,7 +1325,6 @@ class PathRouteClient(
                 return Result.success(true)
             }
 
-            val fallbackChunkSize = transferChunkBytes(sourceFileService)
             val fallbackRanges = mutableListOf<Pair<Long, Long>>()
             repeat(streamConfig.totalBlocks) { segmentIndex ->
                 val segmentStart = segmentIndex * streamChunkSize.toLong()
@@ -1425,7 +1434,8 @@ class PathRouteClient(
             }
 
             val sourceFileService = manager.fileRouteClient
-            if (fileSimpleInfo.size <= DEVICE_COPY_MAX_CHUNK_BYTES.toLong()) {
+            val chunkSize = transferChunkBytes(sourceFileService, destFileService)
+            if (fileSimpleInfo.size <= chunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
                 LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
                 taskState.putTransientResult(task, destFileSimpleInfoPath, "开始传输")
@@ -1479,7 +1489,6 @@ class PathRouteClient(
                 return Result.success(true)
             }
 
-            val chunkSize = transferChunkBytes(sourceFileService, destFileService)
             val chunkCount = httpSegmentCount(fileSimpleInfo.size, chunkSize)
             val workerCount = transferWorkerCount(chunkCount, chunkSize, sourceFileService, destFileService)
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)

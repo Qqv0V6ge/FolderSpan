@@ -27,6 +27,7 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVI
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
 import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
+import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.service.path.DevicePathEntries
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.path.buildProtocolPathEntries
@@ -57,9 +58,25 @@ data class RawHttpRequest(
     val queryParameters: Map<String, String> = emptyMap(),
     val headers: Map<String, String> = emptyMap(),
     val body: ByteArray = byteArrayOf(),
+    val bodyReader: RawHttpRequestBodyReader? = null,
     val remoteHost: String? = null,
 ) {
     fun header(name: String): String? = headers[name.lowercase()]
+
+    suspend fun discardUnreadBody(): Boolean {
+        val reader = bodyReader ?: return true
+        return runCatching {
+            reader.discard()
+            true
+        }.getOrDefault(false)
+    }
+}
+
+interface RawHttpRequestBodyReader {
+    val contentLength: Long
+    val remainingBytes: Long
+    suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int
+    suspend fun discard()
 }
 
 internal fun RawHttpRequest.shouldKeepAliveConnection(): Boolean {
@@ -551,18 +568,39 @@ class RawHttpApiDispatcher : KoinComponent {
                     extraHeaders = deviceTransferStatusHeaders()
                 )
             }
-            if (request.body.size.toLong() != prepared.blockLength) {
-                return@withTransferStatus fileFailure(
-                    Result.failure<Boolean>(IllegalArgumentException("数据大小与声明的块长度不匹配")),
-                    extraHeaders = deviceTransferStatusHeaders()
+            val bodyReader = request.bodyReader
+            val result = if (bodyReader != null) {
+                if (bodyReader.contentLength != prepared.blockLength) {
+                    return@withTransferStatus fileFailure(
+                        Result.failure<Boolean>(IllegalArgumentException("数据大小与声明的块长度不匹配")),
+                        extraHeaders = deviceTransferStatusHeaders()
+                    )
+                }
+                FileUtils.writeByteStream(
+                    path = prepared.path,
+                    fileSize = prepared.fileSize,
+                    startOffset = prepared.blockOffset,
+                    expectedBytes = prepared.blockLength,
+                    bufferSize = rawRequestBodyBufferBytes(prepared.blockLength),
+                    readNext = { buffer, length ->
+                        bodyReader.read(buffer, 0, length)
+                    },
+                    onBytesWritten = { _, _ -> },
+                )
+            } else {
+                if (request.body.size.toLong() != prepared.blockLength) {
+                    return@withTransferStatus fileFailure(
+                        Result.failure<Boolean>(IllegalArgumentException("数据大小与声明的块长度不匹配")),
+                        extraHeaders = deviceTransferStatusHeaders()
+                    )
+                }
+                FileUtils.writeBytes(
+                    path = prepared.path,
+                    fileSize = prepared.fileSize,
+                    data = request.body,
+                    offset = prepared.blockOffset
                 )
             }
-            val result = FileUtils.writeBytes(
-                path = prepared.path,
-                fileSize = prepared.fileSize,
-                data = request.body,
-                offset = prepared.blockOffset
-            )
             if (result.isSuccess) protobuf(result.getOrDefault(false), extraHeaders = deviceTransferStatusHeaders())
             else fileFailure(result, extraHeaders = deviceTransferStatusHeaders())
         }
@@ -1019,6 +1057,19 @@ class RawHttpApiDispatcher : KoinComponent {
         )
     }
 
+    private fun rawRequestBodyBufferBytes(expectedBytes: Long): Int {
+        if (expectedBytes <= 0L) return 1
+        val runtimePlan = HttpTransferRuntimeTuning.plan(
+            maxChunkBytes = RAW_REQUEST_BODY_STREAM_BUFFER_BYTES,
+            maxParallelRequests = 1,
+        )
+        return minOf(
+            expectedBytes,
+            RAW_REQUEST_BODY_STREAM_BUFFER_BYTES.toLong(),
+            runtimePlan.recommendedChunkBytes.toLong(),
+        ).coerceAtLeast(1L).toInt()
+    }
+
     private inline fun <reified T> RawHttpRequest.decodeProtobuf(): T = CryptoProtoBuf.decode(body)
 
     private fun RawHttpRequest.authToken(): String? {
@@ -1109,6 +1160,7 @@ class RawHttpApiDispatcher : KoinComponent {
         private val PROTOBUF_CONTENT_TYPES = setOf(PROTOBUF_CONTENT_TYPE, "application/protobuf")
         private const val OCTET_STREAM_CONTENT_TYPE = "application/octet-stream"
         private const val RAW_FILE_RESPONSE_CHUNK_BYTES = 1024 * 1024
+        private const val RAW_REQUEST_BODY_STREAM_BUFFER_BYTES = 64 * 1024
         private const val SHARE_STREAM_MAX_RANGE_BYTES = 64L * 1024L * 1024L
     }
 }
