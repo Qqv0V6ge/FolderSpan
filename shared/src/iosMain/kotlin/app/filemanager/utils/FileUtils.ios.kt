@@ -17,7 +17,20 @@ import okio.Path.Companion.toPath
 import okio.buffer
 import okio.use
 import platform.Foundation.*
+import platform.posix.O_CREAT
+import platform.posix.O_RDONLY
+import platform.posix.O_RDWR
+import platform.posix.S_IRGRP
+import platform.posix.S_IROTH
+import platform.posix.S_IRUSR
+import platform.posix.S_IWUSR
+import platform.posix.close
+import platform.posix.ftruncate
+import platform.posix.open
+import platform.posix.pread
+import platform.posix.pwrite
 import platform.posix.stat
+import platform.posix.strerror
 import platform.posix.timespec
 
 actual object FileUtils {
@@ -172,12 +185,7 @@ actual object FileUtils {
                 if (length > Int.MAX_VALUE) return@withSecurityScopeIfNeeded Result.failure(Exception("Range too large"))
 
                 runCatching {
-                    // 范围读取保持真随机访问，避免每个分片都线性跳过前缀数据。
-                    fileSystem.openReadOnly(normalizedPath.toOkioPath()).use { handle ->
-                        handle.source(start).buffer().use { source ->
-                            source.readByteArray(length)
-                        }
-                    }
+                    readBytesAt(normalizedPath, start, length.toInt())
                 }.fold(
                     onSuccess = { Result.success(it) },
                     onFailure = { Result.failure(mapFileError(it)) }
@@ -253,20 +261,21 @@ actual object FileUtils {
             if (start == end) return@withSecurityScopeIfNeeded
 
             runCatching {
-                fileSystem.openReadOnly(normalizedPath.toOkioPath()).use { handle ->
-                    handle.source(start).buffer().use { source ->
-                        var offset = start
-                        while (offset < end) {
-                            val expectedSize = minOf(chunkSize, end - offset).toInt()
-                            val chunk = source.readChunkOrNull(expectedSize)
-                            if (chunk == null || chunk.size != expectedSize) {
-                                emit(Result.failure(Exception("Range read length mismatch")))
-                                return@withSecurityScopeIfNeeded
-                            }
-                            emit(Result.success(offset to chunk))
-                            offset += chunk.size
+                val fd = openFileDescriptor(normalizedPath, O_RDONLY)
+                try {
+                    var offset = start
+                    while (offset < end) {
+                        val expectedSize = minOf(chunkSize, end - offset).toInt()
+                        val chunk = readBytesAt(fd, offset, expectedSize)
+                        if (chunk.size != expectedSize) {
+                            emit(Result.failure(Exception("Range read length mismatch")))
+                            return@withSecurityScopeIfNeeded
                         }
+                        emit(Result.success(offset to chunk))
+                        offset += chunk.size
                     }
+                } finally {
+                    close(fd)
                 }
             }.onFailure { error ->
                 emit(Result.failure(mapFileError(error)))
@@ -285,14 +294,15 @@ actual object FileUtils {
                     if (fileSize == 0L) {
                         return@withSecurityScopeIfNeeded Result.success(true)
                     }
-                    val currentSize = existingFileSize(normalizedPath) ?: 0L
-                    fileSystem.openReadWrite(normalizedPath.toOkioPath()).use { handle ->
-                        if (currentSize > fileSize) {
-                            handle.resize(fileSize)
+                    val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
+                    try {
+                        val currentSize = existingFileSize(normalizedPath) ?: 0L
+                        if (currentSize != fileSize) {
+                            truncateFile(fd, fileSize)
                         }
-                        handle.sink(offset).buffer().use { sink ->
-                            sink.write(data)
-                        }
+                        writeBytesAt(fd, data, offset)
+                    } finally {
+                        close(fd)
                     }
                     Result.success(true)
                 }.getOrElse { error ->
@@ -316,19 +326,21 @@ actual object FileUtils {
                 if (fileSize == 0L) {
                     return@withSecurityScopeIfNeeded Result.success(true)
                 }
-                fileSystem.openReadWrite(normalizedPath.toOkioPath()).use { handle ->
-                    if (handle.size() != fileSize) {
-                        handle.resize(fileSize)
+                val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
+                try {
+                    val currentSize = existingFileSize(normalizedPath) ?: 0L
+                    if (currentSize != fileSize) {
+                        truncateFile(fd, fileSize)
                     }
                     ranges.collect { (offset, data) ->
                         if (offset < 0L || offset + data.size > fileSize) {
                             throw IllegalArgumentException("写入范围无效")
                         }
-                        handle.sink(offset).buffer().use { sink ->
-                            sink.write(data)
-                        }
+                        writeBytesAt(fd, data, offset)
                         onRangeWritten(offset, data.size)
                     }
+                } finally {
+                    close(fd)
                 }
                 Result.success(true)
             }.getOrElse { error ->
@@ -358,26 +370,28 @@ actual object FileUtils {
                 if (fileSize == 0L) {
                     return@withSecurityScopeIfNeeded Result.success(true)
                 }
-                fileSystem.openReadWrite(normalizedPath.toOkioPath()).use { handle ->
-                    if (handle.size() != fileSize) {
-                        handle.resize(fileSize)
+                val fd = openFileDescriptor(normalizedPath, O_RDWR or O_CREAT)
+                try {
+                    val currentSize = existingFileSize(normalizedPath) ?: 0L
+                    if (currentSize != fileSize) {
+                        truncateFile(fd, fileSize)
                     }
-                    handle.sink(startOffset).buffer().use { sink ->
-                        val buffer = ByteArray(bufferSize.coerceAtLeast(1))
-                        var remaining = expectedBytes
-                        var offset = startOffset
-                        while (remaining > 0L) {
-                            val read = readNext(buffer, minOf(buffer.size.toLong(), remaining).toInt())
-                            if (read < 0) {
-                                throw IllegalStateException("文件字节流提前结束")
-                            }
-                            if (read == 0) continue
-                            sink.write(buffer, 0, read)
-                            onBytesWritten(offset, read)
-                            offset += read
-                            remaining -= read
+                    val buffer = ByteArray(bufferSize.coerceAtLeast(1))
+                    var remaining = expectedBytes
+                    var offset = startOffset
+                    while (remaining > 0L) {
+                        val read = readNext(buffer, minOf(buffer.size.toLong(), remaining).toInt())
+                        if (read < 0) {
+                            throw IllegalStateException("文件字节流提前结束")
                         }
+                        if (read == 0) continue
+                        writeBytesAt(fd, buffer, 0, read, offset)
+                        onBytesWritten(offset, read)
+                        offset += read
+                        remaining -= read
                     }
+                } finally {
+                    close(fd)
                 }
                 Result.success(true)
             }.getOrElse { error ->
@@ -390,7 +404,7 @@ actual object FileUtils {
         val normalizedPath = path.trim()
         return IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
             if (fileManager.fileExistsAtPath(normalizedPath)) {
-                return@withSecurityScopeIfNeeded Result.failure(Exception("Create file failed"))
+                return@withSecurityScopeIfNeeded Result.success(true)
             }
             runCatching {
                 fileSystem.sink(normalizedPath.toOkioPath()).buffer().use { }
@@ -496,6 +510,65 @@ actual object FileUtils {
 
     private fun String.toOkioPath() = toPath()
 
+    private fun openFileDescriptor(path: String, flags: Int): Int {
+        val fd = open(path, flags, FILE_MODE)
+        if (fd < 0) throw posixFileException("Open failed")
+        return fd
+    }
+
+    private fun truncateFile(fd: Int, size: Long) {
+        if (ftruncate(fd, size) != 0) throw posixFileException("Resize failed")
+    }
+
+    private fun readBytesAt(path: String, offset: Long, length: Int): ByteArray {
+        val fd = openFileDescriptor(path, O_RDONLY)
+        return try {
+            readBytesAt(fd, offset, length)
+        } finally {
+            close(fd)
+        }
+    }
+
+    private fun readBytesAt(fd: Int, offset: Long, length: Int): ByteArray {
+        val bytes = ByteArray(length)
+        var totalRead = 0
+        bytes.usePinned { pinned ->
+            while (totalRead < length) {
+                val read = pread(fd, pinned.addressOf(totalRead), (length - totalRead).toULong(), offset + totalRead)
+                if (read < 0) throw posixFileException("Read failed")
+                if (read == 0L) break
+                totalRead += read.toInt()
+            }
+        }
+        return if (totalRead == length) bytes else bytes.copyOf(totalRead)
+    }
+
+    private fun writeBytesAt(fd: Int, data: ByteArray, offset: Long) {
+        writeBytesAt(fd, data, 0, data.size, offset)
+    }
+
+    private fun writeBytesAt(fd: Int, data: ByteArray, dataOffset: Int, length: Int, fileOffset: Long) {
+        var totalWritten = 0
+        data.usePinned { pinned ->
+            while (totalWritten < length) {
+                val written = pwrite(
+                    fd,
+                    pinned.addressOf(dataOffset + totalWritten),
+                    (length - totalWritten).toULong(),
+                    fileOffset + totalWritten
+                )
+                if (written < 0) throw posixFileException("Write failed")
+                if (written == 0L) throw Exception("Write failed: wrote 0 bytes")
+                totalWritten += written.toInt()
+            }
+        }
+    }
+
+    private fun posixFileException(message: String): Exception {
+        val detail = strerror(platform.posix.errno)?.toKString() ?: "unknown"
+        return Exception("$message: $detail")
+    }
+
     private fun existingFileSize(path: String): Long? {
         return memScoped {
             val statBuf = alloc<stat>()
@@ -570,4 +643,6 @@ actual object FileUtils {
     private fun timespecToMillis(spec: timespec): Long {
         return spec.tv_sec * 1_000L + spec.tv_nsec / 1_000_000L
     }
+
+    private const val FILE_MODE = S_IRUSR or S_IWUSR or S_IRGRP or S_IROTH
 }

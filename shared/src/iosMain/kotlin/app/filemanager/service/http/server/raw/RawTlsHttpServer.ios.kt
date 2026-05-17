@@ -4,14 +4,17 @@ import app.filemanager.routes.*
 import app.filemanager.service.http.tls.DeviceTlsIdentity
 import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.utils.LogKit
+import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
@@ -35,20 +38,30 @@ import platform.openssl.SSL_read
 import platform.openssl.SSL_set_fd
 import platform.openssl.SSL_write
 import platform.posix.AF_INET
+import platform.posix.AF_INET6
 import platform.posix.EOF
 import platform.posix.IPPROTO_TCP
+import platform.posix.NI_MAXHOST
+import platform.posix.NI_NUMERICHOST
 import platform.posix.SOCK_STREAM
 import platform.posix.SOL_SOCKET
+import platform.posix.SO_RCVBUF
 import platform.posix.SO_REUSEADDR
+import platform.posix.SO_SNDBUF
+import platform.posix.TCP_NODELAY
 import platform.posix.accept
 import platform.posix.bind
 import platform.posix.close
 import platform.posix.errno
+import platform.posix.getnameinfo
 import platform.posix.listen
 import platform.posix.memset
 import platform.posix.setsockopt
 import platform.posix.sockaddr
 import platform.posix.sockaddr_in
+import platform.posix.sockaddr_in6
+import platform.posix.socklen_t
+import platform.posix.socklen_tVar
 import platform.posix.socket
 import platform.posix.strerror
 import kotlin.coroutines.coroutineContext
@@ -79,12 +92,12 @@ class RawTlsHttpServer {
             try {
                 LogKit.i("iOS Raw TLS 文件共享服务开始监听: $port")
                 while (isActive) {
-                    val clientFd = withContext(Dispatchers.Default) { accept(fd, null, null) }
-                    if (clientFd < 0) {
+                    val client = withContext(Dispatchers.Default) { acceptClient(fd) }
+                    if (client.fd < 0) {
                         if (isActive) throw posixException("接受客户端连接失败")
                         break
                     }
-                    launch { handleClient(context.pointer, clientFd) }
+                    launch { handleClient(context.pointer, client.fd, client.remoteHost) }
                 }
             } catch (_: CancellationException) {
                 throw CancellationException("iOS Raw TLS 文件共享服务已停止")
@@ -110,7 +123,7 @@ class RawTlsHttpServer {
 
     fun isRunning(): Boolean = serverFd >= 0 && acceptJob?.isActive == true
 
-    private suspend fun handleClient(ctx: CPointer<SSL_CTX>, clientFd: Int) {
+    private suspend fun handleClient(ctx: CPointer<SSL_CTX>, clientFd: Int, remoteHost: String?) {
         val ssl = SSL_new(ctx)
         if (ssl == null) {
             close(clientFd)
@@ -122,7 +135,7 @@ class RawTlsHttpServer {
             }
             while (coroutineContext.isActive) {
                 val request = try {
-                    parseRequest(ssl)
+                    parseRequest(ssl, remoteHost)
                 } catch (_: RawTlsEofException) {
                     break
                 }
@@ -151,7 +164,7 @@ class RawTlsHttpServer {
         }
     }
 
-    private fun parseRequest(ssl: CPointer<SSL>): RawHttpRequest {
+    private fun parseRequest(ssl: CPointer<SSL>, remoteHost: String?): RawHttpRequest {
         val requestLine = readHttpLine(ssl).takeIf { item -> item.isNotBlank() }
             ?: throw RawTlsEofException("请求行为空")
         val requestParts = requestLine.split(" ")
@@ -203,7 +216,55 @@ class RawTlsHttpServer {
             headers = headers,
             body = body,
             bodyReader = bodyReader,
+            remoteHost = remoteHost,
         )
+    }
+
+    private fun acceptClient(serverFd: Int): AcceptedClient = memScoped {
+        val address = alloc<sockaddr_in6>()
+        val addressLength = alloc<socklen_tVar>()
+        addressLength.value = sizeOf<sockaddr_in6>().convert()
+        memset(address.ptr, 0, sizeOf<sockaddr_in6>().convert())
+        val fd = accept(serverFd, address.ptr.reinterpret<sockaddr>(), addressLength.ptr)
+        if (fd < 0) {
+            return@memScoped AcceptedClient(fd, null)
+        }
+        configureClientSocket(fd)
+        AcceptedClient(
+            fd = fd,
+            remoteHost = numericHost(address.ptr.reinterpret(), addressLength.value)
+        )
+    }
+
+    private fun configureClientSocket(fd: Int) = memScoped {
+        val one = alloc<IntVar>()
+        one.value = 1
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, one.ptr, sizeOf<IntVar>().convert())
+
+        val bufferSize = alloc<IntVar>()
+        bufferSize.value = SOCKET_BUFFER_BYTES
+        setsockopt(fd, SOL_SOCKET, SO_SNDBUF, bufferSize.ptr, sizeOf<IntVar>().convert())
+        setsockopt(fd, SOL_SOCKET, SO_RCVBUF, bufferSize.ptr, sizeOf<IntVar>().convert())
+    }
+
+    private fun numericHost(address: CPointer<sockaddr>, addressLength: socklen_t): String? = memScoped {
+        val family = address.pointed.sa_family.toInt()
+        if (family != AF_INET && family != AF_INET6) return@memScoped null
+        val host = allocArray<ByteVar>(NI_MAXHOST)
+        val result = getnameinfo(
+            address,
+            addressLength,
+            host,
+            NI_MAXHOST.convert(),
+            null,
+            0u,
+            NI_NUMERICHOST
+        )
+        if (result == 0) {
+            host.toKString().substringBefore("%").takeIf { item -> item.isNotBlank() }
+        } else {
+            null
+        }
     }
 
     private suspend fun writeResponse(ssl: CPointer<SSL>, response: RawHttpResponse, keepAlive: Boolean) {
@@ -462,6 +523,11 @@ class RawTlsHttpServer {
 
     private class RawTlsEofException(message: String) : Exception(message)
 
+    private data class AcceptedClient(
+        val fd: Int,
+        val remoteHost: String?,
+    )
+
     companion object {
         private const val INVALID_FD = -1
         private const val BACKLOG = 64
@@ -470,6 +536,7 @@ class RawTlsHttpServer {
         private const val MAX_BUFFERED_REQUEST_BODY_BYTES = 8 * 1024 * 1024
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024
         private const val RAW_WRITE_BYTES_PATH = "/api/files/write-bytes"
+        private const val SOCKET_BUFFER_BYTES = 4 * 1024 * 1024
     }
 }
 

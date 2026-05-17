@@ -14,6 +14,7 @@ import platform.CoreCrypto.CC_SHA256_DIGEST_LENGTH
 import platform.CoreFoundation.CFDataGetBytePtr
 import platform.CoreFoundation.CFDataGetLength
 import platform.Foundation.NSURLAuthenticationMethodServerTrust
+import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
 import platform.Foundation.NSURLSessionAuthChallengeCancelAuthenticationChallenge
 import platform.Foundation.NSURLSessionAuthChallengePerformDefaultHandling
 import platform.Foundation.NSURLSessionAuthChallengeUseCredential
@@ -52,6 +53,10 @@ private fun createDarwinClient(
             configureSession {
                 // 禁用系统代理，避免请求被系统代理改写或劫持
                 connectionProxyDictionary = emptyMap<Any?, Any?>()
+                HTTPMaximumConnectionsPerHost = 64
+                requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
+                timeoutIntervalForRequest = 30.0
+                timeoutIntervalForResource = 300.0
             }
             when (tlsMode) {
                 TlsMode.System -> Unit
