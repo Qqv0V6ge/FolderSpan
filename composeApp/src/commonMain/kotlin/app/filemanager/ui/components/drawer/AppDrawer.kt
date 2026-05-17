@@ -16,7 +16,7 @@ import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.dialog.TextFieldDialog
 import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.file.filter.FileFilterScreen
-import app.filemanager.ui.screen.file.share.FileShareSettingsScreen
+import app.filemanager.ui.screen.file.share.FileShareManageScreen
 import app.filemanager.ui.screen.main.NotificationScreen
 import app.filemanager.ui.screen.main.ToolboxScreen
 import app.filemanager.ui.screen.settings.SettingsScreen
@@ -241,7 +241,7 @@ private fun MoreOptionsDropdown(
                 leadingIcon = { Icon(Icons.Default.Share, null) },
                 text = { Text("分享") },
                 onClick = {
-                    mainState.pushScreen(FileShareSettingsScreen())
+                    mainState.pushScreen(FileShareManageScreen())
                     showDropdownMenu = false
                 }
             )

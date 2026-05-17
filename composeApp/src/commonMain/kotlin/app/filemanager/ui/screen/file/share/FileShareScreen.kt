@@ -503,7 +503,7 @@ object FileShareScreen : Screen {
                                         Icons.Default.Settings,
                                         null,
                                         Modifier.clickable {
-                                            navigator.push(FileShareSettingsScreen())
+                                            navigator.push(FileShareManageScreen())
                                         }
                                     )
                                     Spacer(Modifier.width(8.dp))
