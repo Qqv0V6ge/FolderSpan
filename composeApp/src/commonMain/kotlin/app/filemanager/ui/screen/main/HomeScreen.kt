@@ -127,21 +127,38 @@ object HomeScreen : Screen {
         }
 
         if (editPath) {
-            TextFieldDialog("修改目录", label = "目录", initText = path) { item ->
-                mainState.updateEditPath(false)
-                if (item.isEmpty()) return@TextFieldDialog
-                if (item.parsePath().isNotEmpty()) {
-                    scope.launch(Dispatchers.Default) {
-                        val target = fileState.getFile(item).getOrNull() ?: return@launch
-                        if (target.isDirectory) {
-                            homeState.clearAutoHighlightIfNeeded()
-                            fileState.updatePath(target.path)
-                        } else {
-                            homeState.openPathWithHighlight(target.path)
+            val childDirectoryPaths = fileState.fileAndFolder
+                .filter { item -> item.isDirectory }
+                .map { item -> item.path }
+
+            PathDropdownDialog(
+                initText = path,
+                directoryPaths = childDirectoryPaths,
+                pathSeparator = deskType.pathSeparator.ifBlank { "/" },
+                loadDirectoryPaths = { directoryPath ->
+                    fileState.getFileAndFolder(directoryPath).map { files ->
+                        files.filter { item -> item.isDirectory }.map { item -> item.path }
+                    }
+                },
+                onConfirm = { item ->
+                    mainState.updateEditPath(false)
+                    if (item.isEmpty()) return@PathDropdownDialog
+                    if (item.parsePath().isNotEmpty()) {
+                        scope.launch(Dispatchers.Default) {
+                            val target = fileState.getFile(item).getOrNull() ?: return@launch
+                            if (target.isDirectory) {
+                                homeState.clearAutoHighlightIfNeeded()
+                                fileState.updatePath(target.path)
+                            } else {
+                                homeState.openPathWithHighlight(target.path)
+                            }
                         }
                     }
+                },
+                onCancel = {
+                    mainState.updateEditPath(false)
                 }
-            }
+            )
         }
 
         if (isWarningOperationDialog) {
