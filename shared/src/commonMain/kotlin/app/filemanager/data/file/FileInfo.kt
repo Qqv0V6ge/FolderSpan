@@ -444,6 +444,26 @@ data class FileSimpleInfo(
             }
         }
 
+        fun beginRuntimeByteMetrics(totalBytes: Long) {
+            taskState.beginRuntimeByteMetrics(task, totalBytes.coerceAtLeast(0L))
+        }
+
+        fun startRuntimeByteItem(path: String, totalBytes: Long) {
+            taskState.startRuntimeByteItem(task, path, totalBytes.coerceAtLeast(0L))
+        }
+
+        fun updateRuntimeByteItem(path: String, doneBytes: Long) {
+            taskState.putRuntimeByteProgress(task, path, doneBytes.coerceAtLeast(0L))
+        }
+
+        fun finishRuntimeByteItem(path: String, totalBytes: Long) {
+            taskState.finishRuntimeByteItem(task, path, totalBytes.coerceAtLeast(0L))
+        }
+
+        fun clearRuntimeByteItem(path: String) {
+            taskState.clearRuntimeByteItem(task, path)
+        }
+
         var successCount = 0
         var failureCount = 0
 
@@ -518,6 +538,8 @@ data class FileSimpleInfo(
             val targetFilePath = path.replaceFirst(path, destPath)
             val totalBlocks = getChunkCount()
             val progressTracker = UploadProgressTracker(size, totalBlocks)
+            beginRuntimeByteMetrics(size)
+            startRuntimeByteItem(targetFilePath, size)
             taskState.putResult(task, targetFilePath, "开始传输")
             return try {
                 ensureRunning()
@@ -528,6 +550,7 @@ data class FileSimpleInfo(
                         val actualTotalBlocks = maxOf(totalBlocks, total)
                         taskState.putValue(task, "progressMax", actualTotalBlocks.toString())
                         taskState.putValue(task, "progressCur", current.toString())
+                        updateRuntimeByteItem(targetFilePath, doneBytes)
                         taskState.putResult(
                             task,
                             targetFilePath,
@@ -545,13 +568,16 @@ data class FileSimpleInfo(
                 ).onSuccess { success ->
                     if (success) {
                         successCount++
+                        finishRuntimeByteItem(targetFilePath, size)
                         markSuccess(this, targetFilePath)
                     } else {
                         failureCount++
+                        clearRuntimeByteItem(targetFilePath)
                         markFailure(this, targetFilePath, "写入失败", "写入失败")
                     }
                 }
                     .onFailure { item ->
+                        clearRuntimeByteItem(targetFilePath)
                         if (item is CancellationException) throw item
                         markFailure(this, targetFilePath, item.message ?: "", "写入失败")
                         failureCount++
@@ -564,6 +590,7 @@ data class FileSimpleInfo(
 
         // 复制文件夹
         var plannedEntries = 0
+        var plannedBytes = 0L
         var firstFailedPath: String? = null
         var firstError: String? = null
         val progressMutex = Mutex()
@@ -630,11 +657,13 @@ data class FileSimpleInfo(
             val targetPath = entry.path.replaceFirst(path, destPath)
             val totalBlocks = entry.getChunkCount()
             val progressTracker = UploadProgressTracker(entry.size, totalBlocks)
+            startRuntimeByteItem(targetPath, entry.size)
             taskState.putResult(task, targetPath, "开始传输")
             val write = entry.writeToFile(
                 targetPath,
                 onProgress = { current, total, doneBytes ->
                     ensureRunning()
+                    updateRuntimeByteItem(targetPath, doneBytes)
                     taskState.putResult(
                         task,
                         targetPath,
@@ -654,12 +683,14 @@ data class FileSimpleInfo(
             if (write.isSuccess && write.getOrDefault(false)) {
                 progressMutex.withLock {
                     successCount++
+                    finishRuntimeByteItem(targetPath, entry.size)
                     markSuccess(normalizedEntry, targetPath)
                     taskState.putValue(task, "progressCur", (successCount + failureCount).toString())
                 }
             } else {
                 val failure = write.exceptionOrNull()
                 if (failure is CancellationException) throw failure
+                clearRuntimeByteItem(targetPath)
                 recordEntryFailure(
                     src = normalizedEntry,
                     targetPath = targetPath,
@@ -695,7 +726,12 @@ data class FileSimpleInfo(
             PathUtils.traverse(path).collect { fileAndFolder ->
                 ensureRunning()
                 if (fileAndFolder.isSuccess) {
-                    plannedEntries += fileAndFolder.getOrDefault(emptyList()).size
+                    val entries = fileAndFolder.getOrDefault(emptyList())
+                    plannedEntries += entries.size
+                    plannedBytes += entries
+                        .asSequence()
+                        .filterNot { item -> item.isDirectory }
+                        .sumOf { item -> item.size.coerceAtLeast(0L) }
                 } else {
                     throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
                 }
@@ -709,6 +745,7 @@ data class FileSimpleInfo(
         }
 
         val resolvedProgressMax = plannedEntries.coerceAtLeast(1)
+        beginRuntimeByteMetrics(plannedBytes)
         taskState.putValue(task, "progressMax", resolvedProgressMax.toString())
         taskState.putValue(task, "progressCur", "0")
 

@@ -65,6 +65,7 @@ class TaskProgressSupportTest {
             taskState.putTransientResult(task, "/target/a.txt", "开始传输")
             delay(250.milliseconds)
             taskState.putRuntimeByteProgress(task, "/target/a.txt", 500L)
+            taskState.updateRuntimeByteMetrics(task, 2_000L)
 
             val storedTask = taskState.tasks.first { it.key == task.key }
             assertNotNull(storedTask.runtimeMetricSpeedText())

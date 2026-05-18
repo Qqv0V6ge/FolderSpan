@@ -998,6 +998,7 @@ class HttpShareRouteClientManager : KoinComponent {
             // 单文件场景
             if (!srcFileSimpleInfo.isDirectory) {
                 val totalProgressUnits = max(1, srcFileSimpleInfo.getChunkCount(SHARE_COPY_PROGRESS_BYTES))
+                taskState.beginRuntimeByteMetrics(task, srcFileSimpleInfo.size.coerceAtLeast(0L))
                 taskState.putValue(task, "progressMax", totalProgressUnits.toString())
                 ensureActive()
                 val result = copyFileToLocalFast(
@@ -1064,11 +1065,13 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             taskState.putResult(task, "", "正在获取需要复制的数据")
+            taskState.beginRuntimeByteMetrics(task, 0L)
             taskState.putValue(task, "progressMax", "1")
             taskState.putValue(task, "progressCur", "0")
             val progressMutex = Mutex()
             var processed = 0
             var plannedEntries = 0
+            var plannedBytes = 0L
             var successCount = 0
             var failureCount = 0
             var firstFailedPath: String? = null
@@ -1244,6 +1247,8 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
                 normalizedEntries.filterNot { it.isDirectory }.forEach { entry ->
                     ensureActive()
+                    plannedBytes += entry.size.coerceAtLeast(0L)
+                    taskState.updateRuntimeByteMetrics(task, plannedBytes)
                     fileQueue.send(entry)
                 }
                 taskState.removeResult(task, "")
@@ -1382,23 +1387,27 @@ class HttpShareRouteClientManager : KoinComponent {
                 ensureShareSessionActive(srcFileSimpleInfo.protocolId)
             }
 
+            val totalBytes = fileSimpleInfo.size.coerceAtLeast(0L)
+            taskState.startRuntimeByteItem(task, visibleDestPath, totalBytes)
+
             if (fileSimpleInfo.size == 0L) {
                 ensureActive()
                 val result = withBlockingFileIo { FileUtils.createFile(destPath) }
                 result.onSuccess { created ->
                     if (created) {
+                        taskState.finishRuntimeByteItem(task, visibleDestPath, totalBytes)
                         taskState.removeResult(task, visibleDestPath)
                     } else {
+                        taskState.clearRuntimeByteItem(task, visibleDestPath)
                         taskState.putResult(task, visibleDestPath, "创建失败")
                     }
                     onProgress?.invoke(1, 1)
                 }.onFailure { failure ->
+                    taskState.clearRuntimeByteItem(task, visibleDestPath)
                     taskState.putResult(task, visibleDestPath, failure.toTaskFailureMessage("创建失败"))
                 }
                 return result
             }
-
-            val totalBytes = fileSimpleInfo.size.coerceAtLeast(0L)
             val totalUnits = max(1, fileSimpleInfo.getChunkCount(SHARE_COPY_PROGRESS_BYTES))
 
             val progressMutex = Mutex()
@@ -1427,6 +1436,7 @@ class HttpShareRouteClientManager : KoinComponent {
                             "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBytes.formatBytes()}/${totalBytes.formatBytes()}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
                         LogKit.i(resultText)
                         taskState.putResult(task, visibleDestPath, resultText)
+                        taskState.putRuntimeByteProgress(task, visibleDestPath, doneBytes)
                         onProgress?.invoke(if (force || isComplete) totalUnits else currentUnits, totalUnits)
                         lastLogMs = now
                     }
@@ -1502,16 +1512,20 @@ class HttpShareRouteClientManager : KoinComponent {
 
             if (!streamOk) {
                 val error = firstFailure ?: Exception("读取失败")
+                taskState.clearRuntimeByteItem(task, visibleDestPath)
                 taskState.putResult(task, visibleDestPath, error.toTaskFailureMessage("读取失败"))
                 return Result.failure(error)
             }
 
             emitProgress(force = true)
+            taskState.finishRuntimeByteItem(task, visibleDestPath, totalBytes)
             taskState.removeResult(task, visibleDestPath)
             return Result.success(true)
         } catch (e: CancellationException) {
+            taskState.clearRuntimeByteItem(task, visibleDestPath)
             return Result.failure(e)
         } catch (e: Exception) {
+            taskState.clearRuntimeByteItem(task, visibleDestPath)
             taskState.putResult(task, visibleDestPath, e.toTaskFailureMessage("下载失败"))
             LogKit.e("共享文件下载异常: task=${task.key}, dest=$visibleDestPath, error=${e.message}", e)
             return Result.failure(e)

@@ -188,6 +188,7 @@ class ShareNetworkRouteClient(
         }
 
         taskState.putValue(task, "path", destFileSimpleInfo.path)
+        taskState.beginRuntimeByteMetrics(task, 0L)
 
         if (srcFileSimpleInfo.isDirectory) {
             return try {
@@ -211,6 +212,7 @@ class ShareNetworkRouteClient(
                     var firstError: String? = null
                     var emittedMax = 0
                     var lastMaxUpdateMs = 0L
+                    var plannedBytes = 0L
 
                     suspend fun updateProgressMax(force: Boolean = false) {
                         progressMutex.withLock {
@@ -292,6 +294,7 @@ class ShareNetworkRouteClient(
                                 val startMs = getTimeMillis()
                                 var lastLogMs = startMs
                                 var doneBytes = 0L
+                                taskState.startRuntimeByteItem(task, destPath, totalBytes)
                                 if (totalBytes > 0L) {
                                     taskState.putResult(task, destPath, "开始下载")
                                 }
@@ -328,6 +331,7 @@ class ShareNetworkRouteClient(
                                                 val resultText =
                                                     "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
                                                 taskState.putResult(task, destPath, resultText)
+                                                taskState.putRuntimeByteProgress(task, destPath, doneBytes)
                                                 lastLogMs = now
                                             }
                                             Result.success(Unit)
@@ -337,6 +341,7 @@ class ShareNetworkRouteClient(
                                 val success = result.isSuccess && result.getOrDefault(false)
                                 val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
                                 if (success) {
+                                    taskState.finishRuntimeByteItem(task, destPath, totalBytes)
                                     markCopySuccess(
                                         src = entry.info.copy(
                                             protocol = srcFileSimpleInfo.protocol,
@@ -364,6 +369,7 @@ class ShareNetworkRouteClient(
                                         message = message,
                                         fallback = "复制失败",
                                     )
+                                    taskState.clearRuntimeByteItem(task, destPath)
                                 }
                                 updateProgress(success, destPath, message)
                             }
@@ -399,6 +405,8 @@ class ShareNetworkRouteClient(
                                 }
                             } else {
                                 discovered++
+                                plannedBytes += entry.size.coerceAtLeast(0L)
+                                taskState.updateRuntimeByteMetrics(task, plannedBytes)
                                 updateProgressMax()
                                 fileChannel.send(model)
                             }

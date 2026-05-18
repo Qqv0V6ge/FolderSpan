@@ -918,6 +918,22 @@ class TaskState(
         )
     }
 
+    fun updateRuntimeByteMetrics(task: Task, totalBytes: Long): Boolean {
+        val currentTracker = byteMetricTrackers[task.key] ?: return beginRuntimeByteMetrics(task, totalBytes)
+        val now = Clock.System.now().toEpochMilliseconds()
+        val normalizedTotal = totalBytes.coerceAtLeast(0L)
+        val updatedTracker = currentTracker.copy(totalBytes = normalizedTotal)
+        byteMetricTrackers[task.key] = updatedTracker
+        return putRuntimeMetricProgress(
+            task = task,
+            kind = TASK_RUNTIME_METRIC_KIND_BYTES,
+            completed = updatedTracker.displayCompleted(),
+            total = normalizedTotal,
+            now = now,
+            startedAtOverride = updatedTracker.startedAt,
+        )
+    }
+
     fun beginRuntimeItemMetrics(task: Task, completed: Int = 0, total: Int): Boolean {
         val now = Clock.System.now().toEpochMilliseconds()
         val normalizedTotal = total.coerceAtLeast(0).toLong()
