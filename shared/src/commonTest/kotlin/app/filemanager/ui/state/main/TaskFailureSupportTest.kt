@@ -57,7 +57,7 @@ class TaskFailureSupportTest {
     }
 
     @Test
-    fun taskDisplayResultsShowPendingRuntimeQueueWhileRunning() {
+    fun runningTaskDisplayResultsIgnorePendingRuntimeQueue() {
         val runtimeStore = TestTaskRuntimePersistenceStore()
         val taskState = TaskState(TestTaskFailureResultStore(), runtimeStore)
         val task = Task(
@@ -99,18 +99,18 @@ class TaskFailureSupportTest {
                 currentEntryPath = "/target/a.txt",
             )
         )
+        taskState.putTransientResult(task, "/target/a.txt", "下载进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒")
 
         assertEquals(
             listOf(
-                "/target/a.txt" to "执行中 · 复制文件",
-                "/target/b.txt" to "队列中 · 复制文件",
+                "/target/a.txt" to "下载进度 50% (1/2), 速度 1 MB/s, 剩余 1 秒",
             ),
             taskState.loadTaskDisplayResults(task),
         )
     }
 
     @Test
-    fun runningTaskDisplayResultsShowAllActiveTransientMessages() {
+    fun runningTaskDisplayResultsShowLatestActiveTransientMessage() {
         val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
         val task = Task(
             taskType = TaskType.Copy,
@@ -124,7 +124,6 @@ class TaskFailureSupportTest {
         assertEquals(
             listOf(
                 "/target/a.txt" to "下载进度 75% (3/4), 速度 1 MB/s, 剩余 1 秒",
-                "/target/b.txt" to "下载进度 25% (1/4), 速度 1 MB/s, 剩余 3 秒",
             ),
             taskState.loadTaskDisplayResults(task),
         )

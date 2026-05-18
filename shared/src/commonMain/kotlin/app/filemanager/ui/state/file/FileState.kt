@@ -150,6 +150,9 @@ private data class TaskRuntimeQueueEntriesByCategory(
     )
 
     val totalSize: Int = directories.size + files.size
+    val totalFileBytes: Long = files
+        .filter { entry -> entry.kind == TaskRuntimeEntryKind.FILE_COPY }
+        .sumOf { entry -> entry.size.coerceAtLeast(0L) }
 }
 
 private data class PendingFileOperation(
@@ -1149,6 +1152,11 @@ class FileState : KoinComponent {
             runState.currentEntryPath
                 .takeIf { item -> item.isNotBlank() }
                 ?.let { path -> taskState.putValue(task, "path", path) }
+            if (runState.currentStage == TaskRuntimeStage.DELETE_SOURCE ||
+                runState.currentStage == TaskRuntimeStage.DELETE
+            ) {
+                taskState.putRuntimeItemProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
+            }
             lastFlushedStage = runState.currentStage
             lastFlushedCategory = runState.currentQueueCategory
             lastFlushedQueueFile = runState.currentQueueFile
@@ -1279,6 +1287,9 @@ class FileState : KoinComponent {
                     currentEntryPath = entryPath,
                     lastAckedAt = ackAt,
                 )
+                if (currentStage == TaskRuntimeStage.DELETE_SOURCE || currentStage == TaskRuntimeStage.DELETE) {
+                    taskState.putRuntimeItemProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
+                }
                 ackedSinceLastStateFlush++
                 flushRuntimeState()
             }
@@ -1382,6 +1393,7 @@ class FileState : KoinComponent {
         taskState.clearRuntime(task.key)
         val now = Clock.System.now().toEpochMilliseconds()
         val totalEntries = entriesByStage.values.sumOf { entries -> entries.totalSize }
+        val copyByteTotal = entriesByStage[TaskRuntimeStage.COPY]?.totalFileBytes ?: 0L
         entriesByStage.forEach { (stage, entries) ->
             entries.byCategory.forEach { (category, categoryEntries) ->
                 taskState.appendRuntimeQueueEntries(
@@ -1424,6 +1436,11 @@ class FileState : KoinComponent {
             ?: source.path
         if (initialPath.isNotBlank()) {
             taskState.putValue(task, "path", initialPath)
+        }
+        if (copyByteTotal > 0L) {
+            taskState.beginRuntimeByteMetrics(task, copyByteTotal)
+        } else {
+            taskState.beginRuntimeItemMetrics(task, completed = 0, total = totalEntries.coerceAtLeast(1))
         }
         return meta
     }
@@ -1699,6 +1716,7 @@ class FileState : KoinComponent {
             return Result.failure(failure)
         }
         taskState.clearRetryFailureForRetry(task, trackedEntry)
+        taskState.startRuntimeByteItem(task, entry.destPath, entry.size)
         val recoverableResult = copyRecoverableLargeFileQueueEntry(
             task = task,
             entry = entry,
@@ -1707,14 +1725,18 @@ class FileState : KoinComponent {
         )
         val result = recoverableResult ?: runCopyAcrossEndpoints(task, src, dest, sourceDesk, targetDesk)
         if (result.isSuccess && result.getOrDefault(false)) {
+            taskState.finishRuntimeByteItem(task, entry.destPath, entry.size)
             resolveSuccessfulMainQueueEntry(task, trackedEntry)
         } else if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
+            taskState.clearRuntimeByteItem(task, entry.destPath)
             taskState.recordRetryFailure(
                 task = task,
                 entry = trackedEntry,
                 message = result.exceptionOrNull()?.message.orEmpty(),
                 fallback = "复制失败",
             )
+        } else {
+            taskState.clearRuntimeByteItem(task, entry.destPath)
         }
         return result
     }

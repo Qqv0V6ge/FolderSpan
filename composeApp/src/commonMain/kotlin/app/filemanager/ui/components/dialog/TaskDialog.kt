@@ -163,14 +163,14 @@ private fun FileOperation(task: Task) {
         value = withContext(Dispatchers.Default) {
             when (currentTask.status) {
                 StatusEnum.LOADING,
-                StatusEnum.PAUSE -> taskState.loadTaskDisplayResults(currentTask).take(5)
+                StatusEnum.PAUSE -> taskState.loadTaskDisplayResults(currentTask)
 
                 else -> emptyList()
             }
         }
     }
     val summaryResults = remember(currentTask.result) {
-        currentTask.result.entries.take(5).map { entry ->
+        currentTask.result.entries.take(1).map { entry ->
             normalizeTaskResultDisplay(entry.key, entry.value)
         }
     }
@@ -211,6 +211,19 @@ private fun FileOperation(task: Task) {
                 Text("${(total - currentIndex).coerceAtLeast(0)} 剩余")
             }
         }
+        if (currentTask.status == StatusEnum.LOADING || currentTask.status == StatusEnum.PAUSE) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("速度 ${currentTask.runtimeMetricSpeedText() ?: "--"}")
+                Spacer(Modifier.width(8.dp))
+                Text("预计剩余 ${currentTask.runtimeMetricRemainingText() ?: "--"}")
+                Spacer(Modifier.width(8.dp))
+                Text("并行 ${currentTask.activeParallelCount()}")
+            }
+        }
         Spacer(Modifier.height(16.dp))
         if (queueResults.isNotEmpty()) {
             SelectionContainer {
@@ -229,7 +242,11 @@ private fun FileOperation(task: Task) {
                     )
                 }
             }
-        } else if (!transientMessage.isNullOrBlank()) {
+        } else if (
+            currentTask.status != StatusEnum.LOADING &&
+            currentTask.status != StatusEnum.PAUSE &&
+            !transientMessage.isNullOrBlank()
+        ) {
             SelectionContainer {
                 Box(
                     Modifier

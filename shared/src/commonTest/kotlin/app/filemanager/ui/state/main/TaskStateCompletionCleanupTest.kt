@@ -41,6 +41,8 @@ class TaskStateCompletionCleanupTest {
             )
 
             taskState.registerTaskHandler(task) {
+                taskState.beginRuntimeByteMetrics(task, 1024L)
+                taskState.startRuntimeByteItem(task, "/target/file.txt", 1024L)
                 taskState.putValues(
                     task,
                     listOf(
@@ -94,6 +96,8 @@ class TaskStateCompletionCleanupTest {
             assertNull(storedTask.values["endpoint"])
             assertNull(storedTask.values["sourcePath"])
             assertNull(storedTask.values["targetPath"])
+            assertNull(storedTask.runtimeMetricSpeedText())
+            assertNull(storedTask.runtimeMetricRemainingText())
             assertNull(storedTask.transientResultPath())
             assertNull(storedTask.transientResultMessage())
             assertTrue(storedTask.result.isEmpty())

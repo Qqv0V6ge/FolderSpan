@@ -18,6 +18,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
+import app.filemanager.extensions.formatDuration
+import app.filemanager.extensions.formatSpeed
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.math.round
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -53,6 +56,16 @@ private const val TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY = "__runtime_queue_categ
 private const val TASK_RUNTIME_QUEUE_FILE_VALUE_KEY = "__runtime_queue_file"
 private const val TASK_RUNTIME_REMAINING_VALUE_KEY = "__runtime_remaining"
 private const val TASK_RUNTIME_RESUMED_VALUE_KEY = "__runtime_resumed"
+private const val TASK_RUNTIME_METRIC_KIND_VALUE_KEY = "__runtime_metric_kind"
+private const val TASK_RUNTIME_METRIC_COMPLETED_VALUE_KEY = "__runtime_metric_completed"
+private const val TASK_RUNTIME_METRIC_TOTAL_VALUE_KEY = "__runtime_metric_total"
+private const val TASK_RUNTIME_METRIC_SPEED_VALUE_KEY = "__runtime_metric_speed"
+private const val TASK_RUNTIME_METRIC_ETA_MS_VALUE_KEY = "__runtime_metric_eta_ms"
+private const val TASK_RUNTIME_METRIC_STARTED_AT_VALUE_KEY = "__runtime_metric_started_at"
+private const val TASK_RUNTIME_METRIC_UPDATED_AT_VALUE_KEY = "__runtime_metric_updated_at"
+private const val TASK_RUNTIME_METRIC_KIND_BYTES = "bytes"
+private const val TASK_RUNTIME_METRIC_KIND_ITEMS = "items"
+private val TASK_PROGRESS_PERCENT_REGEX = Regex("""(?:复制|上传|下载|传输)进度\s+([0-9]+(?:\.[0-9]+)?)%""")
 private val COMPLETED_RUNTIME_VALUE_KEYS = setOf(
     TASK_PROGRESS_CUR_VALUE_KEY,
     TASK_PROGRESS_MAX_VALUE_KEY,
@@ -73,6 +86,13 @@ private val COMPLETED_RUNTIME_VALUE_KEYS = setOf(
     TASK_RUNTIME_QUEUE_FILE_VALUE_KEY,
     TASK_RUNTIME_REMAINING_VALUE_KEY,
     TASK_RUNTIME_RESUMED_VALUE_KEY,
+    TASK_RUNTIME_METRIC_KIND_VALUE_KEY,
+    TASK_RUNTIME_METRIC_COMPLETED_VALUE_KEY,
+    TASK_RUNTIME_METRIC_TOTAL_VALUE_KEY,
+    TASK_RUNTIME_METRIC_SPEED_VALUE_KEY,
+    TASK_RUNTIME_METRIC_ETA_MS_VALUE_KEY,
+    TASK_RUNTIME_METRIC_STARTED_AT_VALUE_KEY,
+    TASK_RUNTIME_METRIC_UPDATED_AT_VALUE_KEY,
 )
 
 private val orderedRuntimeStages = listOf(
@@ -141,6 +161,30 @@ data class Task(
 
     fun resumedFromRecovery(): Boolean {
         return values[TASK_RUNTIME_RESUMED_VALUE_KEY] == "true"
+    }
+
+    fun runtimeMetricSpeedText(): String? {
+        val speed = values[TASK_RUNTIME_METRIC_SPEED_VALUE_KEY]?.toDoubleOrNull()
+            ?.takeIf { item -> item >= 0.0 }
+            ?: return null
+        return when (values[TASK_RUNTIME_METRIC_KIND_VALUE_KEY]) {
+            TASK_RUNTIME_METRIC_KIND_BYTES -> speed.formatSpeed()
+            TASK_RUNTIME_METRIC_KIND_ITEMS -> speed.formatItemsPerSecond()
+            else -> null
+        }
+    }
+
+    fun runtimeMetricRemainingText(): String? {
+        return values[TASK_RUNTIME_METRIC_ETA_MS_VALUE_KEY]
+            ?.toLongOrNull()
+            ?.takeIf { item -> item >= 0L }
+            ?.formatDuration()
+    }
+
+    fun activeParallelCount(): Int {
+        return activeResults.count { (_, value) ->
+            value.isNotBlank() && !value.isTaskLevelRuntimeStatusMessage()
+        }
     }
 
     @Composable
@@ -427,7 +471,7 @@ data class Task(
         }
         val current = activeResults[key]
         if (current == value) return this
-        val newResult = LinkedHashMap(activeResults)
+        val newResult = LinkedHashMap(activeResults).apply { remove(key) }
         if (!newResult.containsKey(key) && newResult.size >= MAX_TASK_RESULT_ENTRIES) {
             val iterator = newResult.entries.iterator()
             if (iterator.hasNext()) {
@@ -504,6 +548,67 @@ class TaskState(
     private val pauseKeys = MutableStateFlow<Set<Long>>(emptySet())
     var revision by mutableIntStateOf(0)
         private set
+
+    private val byteMetricTrackers = mutableMapOf<Long, RuntimeByteMetricTracker>()
+
+    private data class RuntimeByteMetricTracker(
+        val totalBytes: Long,
+        val startedAt: Long,
+        val completedBytes: Long = 0L,
+        val activeBytes: Map<String, Long> = emptyMap(),
+        val activeSizes: Map<String, Long> = emptyMap(),
+    ) {
+        fun started(path: String, totalBytes: Long): RuntimeByteMetricTracker {
+            val normalizedPath = path.ifBlank { "__active" }
+            val size = totalBytes.coerceAtLeast(0L)
+            return copy(
+                activeBytes = activeBytes + (normalizedPath to 0L),
+                activeSizes = activeSizes + (normalizedPath to size),
+            )
+        }
+
+        fun progress(path: String, transferredBytes: Long): RuntimeByteMetricTracker {
+            val normalizedPath = resolvePath(path)
+            val total = activeSizes[normalizedPath] ?: transferredBytes
+            val normalizedTransferred = transferredBytes.coerceIn(0L, total.coerceAtLeast(transferredBytes))
+            return copy(activeBytes = activeBytes + (normalizedPath to normalizedTransferred))
+        }
+
+        fun progressPercent(path: String, percent: Double): RuntimeByteMetricTracker {
+            val normalizedPath = resolvePath(path)
+            val total = activeSizes[normalizedPath] ?: return this
+            val transferred = ((total * percent.coerceIn(0.0, 100.0)) / 100.0).toLong()
+            return progress(normalizedPath, transferred)
+        }
+
+        fun finished(path: String, fallbackSize: Long): RuntimeByteMetricTracker {
+            val normalizedPath = resolvePath(path)
+            val size = (activeSizes[normalizedPath] ?: fallbackSize).coerceAtLeast(0L)
+            return copy(
+                completedBytes = (completedBytes + size).coerceAtMost(totalBytes.coerceAtLeast(0L)),
+                activeBytes = activeBytes - normalizedPath,
+                activeSizes = activeSizes - normalizedPath,
+            )
+        }
+
+        fun cleared(path: String): RuntimeByteMetricTracker {
+            val normalizedPath = resolvePath(path)
+            return copy(
+                activeBytes = activeBytes - normalizedPath,
+                activeSizes = activeSizes - normalizedPath,
+            )
+        }
+
+        fun displayCompleted(): Long {
+            return (completedBytes + activeBytes.values.sum()).coerceIn(0L, totalBytes.coerceAtLeast(0L))
+        }
+
+        private fun resolvePath(path: String): String {
+            val normalizedPath = path.ifBlank { "__active" }
+            if (normalizedPath in activeSizes) return normalizedPath
+            return if (activeSizes.size == 1) activeSizes.keys.first() else normalizedPath
+        }
+    }
 
     init {
         restorePersistedTasks()
@@ -790,7 +895,217 @@ class TaskState(
     }
 
     fun clearRuntime(taskKey: Long) {
+        byteMetricTrackers.remove(taskKey)
         runtimeStore.clearTaskRuntime(taskKey)
+    }
+
+    fun beginRuntimeByteMetrics(task: Task, totalBytes: Long): Boolean {
+        val now = Clock.System.now().toEpochMilliseconds()
+        val normalizedTotal = totalBytes.coerceAtLeast(0L)
+        byteMetricTrackers[task.key] = RuntimeByteMetricTracker(
+            totalBytes = normalizedTotal,
+            startedAt = now,
+        )
+        return putRuntimeMetricValues(
+            task = task,
+            kind = TASK_RUNTIME_METRIC_KIND_BYTES,
+            completed = 0L,
+            total = normalizedTotal,
+            speed = 0.0,
+            etaMs = if (normalizedTotal > 0L) -1L else 0L,
+            startedAt = now,
+            updatedAt = now,
+        )
+    }
+
+    fun beginRuntimeItemMetrics(task: Task, completed: Int = 0, total: Int): Boolean {
+        val now = Clock.System.now().toEpochMilliseconds()
+        val normalizedTotal = total.coerceAtLeast(0).toLong()
+        val normalizedCompleted = completed.coerceAtLeast(0).toLong().coerceAtMost(normalizedTotal)
+        return putRuntimeMetricProgress(
+            task = task,
+            kind = TASK_RUNTIME_METRIC_KIND_ITEMS,
+            completed = normalizedCompleted,
+            total = normalizedTotal,
+            now = now,
+            forceResetStart = true,
+        )
+    }
+
+    fun putRuntimeItemProgress(task: Task, completed: Int, total: Int): Boolean {
+        return putRuntimeMetricProgress(
+            task = task,
+            kind = TASK_RUNTIME_METRIC_KIND_ITEMS,
+            completed = completed.coerceAtLeast(0).toLong(),
+            total = total.coerceAtLeast(0).toLong(),
+            now = Clock.System.now().toEpochMilliseconds(),
+        )
+    }
+
+    fun startRuntimeByteItem(task: Task, path: String, totalBytes: Long): Boolean {
+        val currentTracker = byteMetricTrackers[task.key]
+            ?: RuntimeByteMetricTracker(
+                totalBytes = currentRuntimeMetricTotal(task),
+                startedAt = currentRuntimeMetricStartedAt(task) ?: Clock.System.now().toEpochMilliseconds(),
+                completedBytes = currentRuntimeMetricCompleted(task),
+            )
+        val tracker = currentTracker.started(path, totalBytes)
+        byteMetricTrackers[task.key] = tracker
+        return putRuntimeByteProgress(task, path, 0L)
+    }
+
+    fun putRuntimeByteProgress(task: Task, path: String, transferredBytes: Long): Boolean {
+        val tracker = byteMetricTrackers[task.key] ?: return false
+        val updated = tracker.progress(path, transferredBytes)
+        byteMetricTrackers[task.key] = updated
+        return putRuntimeMetricProgress(
+            task = task,
+            kind = TASK_RUNTIME_METRIC_KIND_BYTES,
+            completed = updated.displayCompleted(),
+            total = updated.totalBytes,
+            now = Clock.System.now().toEpochMilliseconds(),
+            startedAtOverride = updated.startedAt,
+        )
+    }
+
+    fun finishRuntimeByteItem(task: Task, path: String, totalBytes: Long): Boolean {
+        val tracker = byteMetricTrackers[task.key] ?: return false
+        val updated = tracker.finished(path, totalBytes)
+        byteMetricTrackers[task.key] = updated
+        return putRuntimeMetricProgress(
+            task = task,
+            kind = TASK_RUNTIME_METRIC_KIND_BYTES,
+            completed = updated.displayCompleted(),
+            total = updated.totalBytes,
+            now = Clock.System.now().toEpochMilliseconds(),
+            startedAtOverride = updated.startedAt,
+        )
+    }
+
+    fun clearRuntimeByteItem(task: Task, path: String): Boolean {
+        val tracker = byteMetricTrackers[task.key] ?: return false
+        val updated = tracker.cleared(path)
+        byteMetricTrackers[task.key] = updated
+        return putRuntimeMetricProgress(
+            task = task,
+            kind = TASK_RUNTIME_METRIC_KIND_BYTES,
+            completed = updated.displayCompleted(),
+            total = updated.totalBytes,
+            now = Clock.System.now().toEpochMilliseconds(),
+            startedAtOverride = updated.startedAt,
+        )
+    }
+
+    private fun updateRuntimeByteMetricFromMessage(task: Task, path: String, message: String) {
+        val percent = TASK_PROGRESS_PERCENT_REGEX.find(message)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.toDoubleOrNull()
+            ?: return
+        val tracker = byteMetricTrackers[task.key] ?: return
+        val updated = tracker.progressPercent(path, percent)
+        if (updated == tracker) return
+        byteMetricTrackers[task.key] = updated
+        putRuntimeMetricProgress(
+            task = task,
+            kind = TASK_RUNTIME_METRIC_KIND_BYTES,
+            completed = updated.displayCompleted(),
+            total = updated.totalBytes,
+            now = Clock.System.now().toEpochMilliseconds(),
+            startedAtOverride = updated.startedAt,
+        )
+    }
+
+    private fun currentRuntimeMetricTotal(task: Task): Long {
+        return (getTask(task.key) ?: task).values[TASK_RUNTIME_METRIC_TOTAL_VALUE_KEY]
+            ?.toLongOrNull()
+            ?.coerceAtLeast(0L)
+            ?: 0L
+    }
+
+    private fun currentRuntimeMetricCompleted(task: Task): Long {
+        return (getTask(task.key) ?: task).values[TASK_RUNTIME_METRIC_COMPLETED_VALUE_KEY]
+            ?.toLongOrNull()
+            ?.coerceAtLeast(0L)
+            ?: 0L
+    }
+
+    private fun currentRuntimeMetricStartedAt(task: Task): Long? {
+        return (getTask(task.key) ?: task).values[TASK_RUNTIME_METRIC_STARTED_AT_VALUE_KEY]
+            ?.toLongOrNull()
+            ?.takeIf { item -> item > 0L }
+    }
+
+    private fun putRuntimeMetricProgress(
+        task: Task,
+        kind: String,
+        completed: Long,
+        total: Long,
+        now: Long,
+        startedAtOverride: Long? = null,
+        forceResetStart: Boolean = false,
+    ): Boolean {
+        val currentTask = getTask(task.key) ?: task
+        val normalizedTotal = total.coerceAtLeast(0L)
+        val normalizedCompleted = completed.coerceIn(0L, normalizedTotal)
+        val currentKind = currentTask.values[TASK_RUNTIME_METRIC_KIND_VALUE_KEY]
+        val currentTotal = currentTask.values[TASK_RUNTIME_METRIC_TOTAL_VALUE_KEY]?.toLongOrNull()
+        val startedAt = when {
+            startedAtOverride != null -> startedAtOverride
+            forceResetStart || currentKind != kind || currentTotal != normalizedTotal ->
+                now
+
+            else -> currentTask.values[TASK_RUNTIME_METRIC_STARTED_AT_VALUE_KEY]
+                ?.toLongOrNull()
+                ?.takeIf { item -> item > 0L }
+                ?: now
+        }
+        val elapsed = (now - startedAt).coerceAtLeast(1L)
+        val speed = if (normalizedCompleted > 0L && elapsed >= 200L) {
+            (normalizedCompleted * 1000.0) / elapsed
+        } else {
+            0.0
+        }
+        val remaining = (normalizedTotal - normalizedCompleted).coerceAtLeast(0L)
+        val etaMs = when {
+            remaining == 0L -> 0L
+            speed > 0.0 -> ((remaining / speed) * 1000).toLong()
+            else -> -1L
+        }
+        return putRuntimeMetricValues(
+            task = task,
+            kind = kind,
+            completed = normalizedCompleted,
+            total = normalizedTotal,
+            speed = speed,
+            etaMs = etaMs,
+            startedAt = startedAt,
+            updatedAt = now,
+        )
+    }
+
+    private fun putRuntimeMetricValues(
+        task: Task,
+        kind: String,
+        completed: Long,
+        total: Long,
+        speed: Double,
+        etaMs: Long,
+        startedAt: Long,
+        updatedAt: Long,
+    ): Boolean {
+        return putValues(
+            task,
+            listOf(
+                TASK_RUNTIME_METRIC_KIND_VALUE_KEY to kind,
+                TASK_RUNTIME_METRIC_COMPLETED_VALUE_KEY to completed.toString(),
+                TASK_RUNTIME_METRIC_TOTAL_VALUE_KEY to total.toString(),
+                TASK_RUNTIME_METRIC_SPEED_VALUE_KEY to speed.toString(),
+                TASK_RUNTIME_METRIC_ETA_MS_VALUE_KEY to etaMs.toString(),
+                TASK_RUNTIME_METRIC_STARTED_AT_VALUE_KEY to startedAt.toString(),
+                TASK_RUNTIME_METRIC_UPDATED_AT_VALUE_KEY to updatedAt.toString(),
+            )
+        )
     }
 
     fun putRuntimeStatus(
@@ -1020,7 +1335,11 @@ class TaskState(
                     .withoutActiveResult(key)
                     .withResult(key, value)
             }
-            replaceTask(index, updated)
+            val replaced = replaceTask(index, updated)
+            if (value.isTransientTaskResultMessage()) {
+                updateRuntimeByteMetricFromMessage(task, key, value)
+            }
+            replaced
         } else {
             false
         }
@@ -1049,9 +1368,11 @@ class TaskState(
                 clearedTransient
             }.withoutActiveResult(key)
             if (updated == target) {
-                false
+                clearRuntimeByteItem(task, key)
             } else {
-                replaceTask(index, updated)
+                val replaced = replaceTask(index, updated)
+                clearRuntimeByteItem(task, key)
+                replaced
             }
         } else {
             false
@@ -1222,7 +1543,7 @@ class TaskState(
     fun loadActiveDisplayResults(task: Task): List<Pair<String, String>> {
         val currentTask = getTask(task.key) ?: task
         return currentTask.activeResults.entries
-            .filter { (_, value) -> value.isNotBlank() }
+            .filter { (_, value) -> value.isNotBlank() && !value.isTaskLevelRuntimeStatusMessage() }
             .map { entry -> normalizeTaskResultDisplay(entry.key, entry.value) }
     }
 
@@ -1231,10 +1552,7 @@ class TaskState(
         return when (currentTask.status) {
             StatusEnum.LOADING,
             StatusEnum.PAUSE -> {
-                val activeResults = loadActiveDisplayResults(currentTask)
-                val activePaths = activeResults.map { item -> item.first }.toSet()
-                activeResults + loadTaskQueueDisplayResults(currentTask)
-                    .filterNot { item -> item.first in activePaths }
+                loadActiveDisplayResults(currentTask).takeLast(1)
             }
 
             else -> loadFailureDisplayResults(currentTask)
@@ -1456,6 +1774,7 @@ class TaskState(
             scheduledTasks.remove(taskKey)
             val currentTask = getTask(taskKey)
             if (currentTask?.status == StatusEnum.SUCCESS) {
+                byteMetricTrackers.remove(taskKey)
                 runtimeStore.clearTaskRuntime(taskKey)
                 update(currentTask.clearCompletedRuntimeState())
             }
@@ -1542,6 +1861,21 @@ private fun String.isMeaningfulTaskResult(): Boolean {
     val message = trim()
     if (message.isEmpty()) return false
     return !message.isTransientTaskResultMessage()
+}
+
+private fun String.isTaskLevelRuntimeStatusMessage(): Boolean {
+    return this == TASK_COPY_SCAN_MESSAGE || this == TASK_DELETE_SCAN_MESSAGE
+}
+
+private fun Double.formatItemsPerSecond(): String {
+    val rounded = round(this * 10.0) / 10.0
+    val longPart = rounded.toLong()
+    val text = if (rounded == longPart.toDouble()) {
+        "$longPart.0"
+    } else {
+        rounded.toString()
+    }
+    return "$text 项/s"
 }
 
 private fun TaskRuntimePhase.toTaskRuntimePhaseValue(): String? {
