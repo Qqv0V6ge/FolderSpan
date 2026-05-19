@@ -8,8 +8,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -68,7 +66,7 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
     val updateKey by fileFilterState.updateKey.collectAsState()
     val isHideFile by fileFilterState.isHideFile.collectAsState()
     LaunchedEffect(deskType, path) {
-        fileFilterState.bindSortScope(deskType, path)
+        fileFilterState.bindPathPreferenceScope(deskType, path)
     }
 
     val fileFavoriteState = koinInject<FileFavoriteState>()
@@ -335,6 +333,7 @@ fun FileFilterButtons(
 ) {
     val fileFilterState = koinInject<FileFilterState>()
     val fileFilterSortType by fileFilterState.sortType.collectAsState()
+    val isHideFile by fileFilterState.isHideFile.collectAsState()
     val searchText by fileFilterState.searchText.collectAsState()
     val isSearchActive by fileFilterState.isSearchText.collectAsState()
 
@@ -346,13 +345,13 @@ fun FileFilterButtons(
         fileAndFolder,
         fileFilterState.filterFileTypes,
         fileFilterState.filterFileExtensions,
-        fileFilterState.isHideFile.value,
+        isHideFile,
     ) {
         buildFileFilterButtonGroupUiState(
             fileAndFolder = fileAndFolder,
             filterFileTypes = fileFilterState.filterFileTypes,
             filterFileExtensions = fileFilterState.filterFileExtensions,
-            isHide = fileFilterState.isHideFile.value,
+            isHide = isHideFile,
         )
     }
 
@@ -371,36 +370,7 @@ fun FileFilterButtons(
         )
 
         Row(Modifier.padding(end = 6.dp)) {
-            val isHideFile by fileFilterState.isHideFile.collectAsState()
             val isSearchChecked = isSearchActive && searchText.isNotEmpty()
-
-            if (isHideFile) {
-                FilledIconButton(
-                    onClick = {
-                        val newValue = !isHideFile
-                        fileFilterState.updateHideFile(newValue)
-                        onHideFileToggle(newValue)
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Visibility,
-                        contentDescription = "显示隐藏文件"
-                    )
-                }
-            } else {
-                IconButton(
-                    onClick = {
-                        val newValue = !isHideFile
-                        fileFilterState.updateHideFile(newValue)
-                        onHideFileToggle(newValue)
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.VisibilityOff,
-                        contentDescription = "隐藏文件"
-                    )
-                }
-            }
 
             if (isSearchChecked) {
                 FilledIconButton(onClick = {
@@ -432,7 +402,12 @@ fun FileFilterButtons(
                     }
                     fileFilterState.updateSortType(nextSort)
                 },
-                isFilled = isSortModified
+                isFilled = isSortModified,
+                isHideFile = isHideFile,
+                onHideFileChange = { newValue ->
+                    fileFilterState.updateHideFile(newValue)
+                    onHideFileToggle(newValue)
+                }
             )
         }
     }

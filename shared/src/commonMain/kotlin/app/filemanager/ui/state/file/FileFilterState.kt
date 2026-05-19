@@ -9,11 +9,7 @@ import app.filemanager.data.main.DiskBase
 import app.filemanager.db.FileFilter
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.filter
-import app.filemanager.utils.SettingsUtils
-import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.executeAsListAwait
-import app.filemanager.utils.executeAsOneAwait
-import app.filemanager.utils.executeAsOneOrNullAwait
+import app.filemanager.utils.*
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -25,18 +21,23 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
 
-private const val PATH_SORT_KEEP_LIMIT = 500L
+private const val PATH_PREFERENCE_KEEP_LIMIT = 500L
 
-private data class FilePathSortScope(
+private data class FilePathPreferenceScope(
     val protocol: FileProtocol,
     val protocolId: String,
     val path: String,
 )
 
+private data class FilePathPreferenceValues(
+    val sort: FileFilterSort,
+    val isHideFile: Boolean,
+)
+
 class FileFilterState(private val settings: Settings) : KoinComponent {
     private val database by inject<FileManagerDatabase>()
     private val scope = MainScope()
-    private var currentSortScope: FilePathSortScope? = null
+    private var currentPreferenceScope: FilePathPreferenceScope? = null
 
     val filterFileTypes = mutableStateListOf<FileFilter>()
 
@@ -70,54 +71,38 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
     fun updateSortType(value: FileFilterSort, persist: Boolean = true) {
         _sortType.value = value
         if (persist) {
-            val scopeSnapshot = currentSortScope
-            if (scopeSnapshot != null) {
-                this.scope.launch(Dispatchers.Default) {
-                    val timestamp = Clock.System.now().toEpochMilliseconds()
-                    val createdAt = database.filePathPreferenceQueries.queryByPath(
-                        protocol = scopeSnapshot.protocol,
-                        protocolId = scopeSnapshot.protocolId,
-                        path = scopeSnapshot.path
-                    ).executeAsOneOrNullAwait()?.createdAt ?: timestamp
-
-                    database.filePathPreferenceQueries.upsert(
-                        protocol = scopeSnapshot.protocol,
-                        protocolId = scopeSnapshot.protocolId,
-                        path = scopeSnapshot.path,
-                        sort = value,
-                        createdAt = createdAt,
-                        updatedAt = timestamp,
-                        lastAccessed = timestamp
-                    ).awaitDatabaseReady()
-
-                    database.filePathPreferenceQueries.deleteExtras(PATH_SORT_KEEP_LIMIT)
-                        .awaitDatabaseReady()
-                }
-            }
+            persistPathPreference(value, _isHideFile.value)
         }
         _updateKey.value++
     }
 
-    suspend fun bindSortScope(desk: DiskBase, path: String) {
+    suspend fun bindPathPreferenceScope(desk: DiskBase, path: String) {
         val (protocol, protocolId) = resolveFavoriteContext(desk)
         val normalizedPath = path.trim().ifBlank { desk.pathSeparator.ifBlank { "/" } }
-        val nextScope = FilePathSortScope(
+        val nextScope = FilePathPreferenceScope(
             protocol = protocol,
             protocolId = protocolId,
             path = normalizedPath
         )
-        if (nextScope == currentSortScope) return
-        currentSortScope = nextScope
-        val persistedSort = withContext(Dispatchers.Default) {
+        if (nextScope == currentPreferenceScope) return
+        currentPreferenceScope = nextScope
+        val preference = withContext(Dispatchers.Default) {
             database.filePathPreferenceQueries.queryByPath(
                 protocol = nextScope.protocol,
                 protocolId = nextScope.protocolId,
                 path = nextScope.path
-            ).executeAsOneOrNullAwait()?.sort
+            ).executeAsOneOrNullAwait()
         }
-        val resolvedSort = persistedSort ?: defaultSortType()
-        if (_sortType.value != resolvedSort) {
-            _sortType.value = resolvedSort
+        val resolvedPreference = FilePathPreferenceValues(
+            sort = preference?.sort ?: defaultSortType(),
+            isHideFile = preference?.isHideFile ?: defaultHideFile()
+        )
+        if (_sortType.value != resolvedPreference.sort) {
+            _sortType.value = resolvedPreference.sort
+            _updateKey.value++
+        }
+        if (_isHideFile.value != resolvedPreference.isHideFile) {
+            _isHideFile.value = resolvedPreference.isHideFile
             _updateKey.value++
         }
     }
@@ -132,7 +117,7 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
     fun updateHideFile(value: Boolean, persist: Boolean = true) {
         _isHideFile.value = value
         if (persist) {
-            settings.putBoolean(SettingsUtils.KEY_FILE_FILTER_SHOW_HIDDEN, value)
+            persistPathPreference(_sortType.value, value)
         }
         _updateKey.value++
     }
@@ -188,5 +173,35 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
 
     private fun defaultSortType(): FileFilterSort {
         return FileFilterSort.NameAsc
+    }
+
+    private fun defaultHideFile(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_FILE_FILTER_SHOW_HIDDEN, false)
+    }
+
+    private fun persistPathPreference(sort: FileFilterSort, isHideFile: Boolean) {
+        val scopeSnapshot = currentPreferenceScope ?: return
+        scope.launch(Dispatchers.Default) {
+            val timestamp = Clock.System.now().toEpochMilliseconds()
+            val createdAt = database.filePathPreferenceQueries.queryByPath(
+                protocol = scopeSnapshot.protocol,
+                protocolId = scopeSnapshot.protocolId,
+                path = scopeSnapshot.path
+            ).executeAsOneOrNullAwait()?.createdAt ?: timestamp
+
+            database.filePathPreferenceQueries.upsert(
+                protocol = scopeSnapshot.protocol,
+                protocolId = scopeSnapshot.protocolId,
+                path = scopeSnapshot.path,
+                sort = sort,
+                isHideFile = isHideFile,
+                createdAt = createdAt,
+                updatedAt = timestamp,
+                lastAccessed = timestamp
+            ).awaitDatabaseReady()
+
+            database.filePathPreferenceQueries.deleteExtras(PATH_PREFERENCE_KEEP_LIMIT)
+                .awaitDatabaseReady()
+        }
     }
 }

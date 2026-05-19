@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.SwitchLeft
@@ -35,7 +36,9 @@ import org.koin.compose.koinInject
 fun SortButton(
     sortType: FileFilterSort,
     onUpdateSort: (FileFilterSort) -> Unit,
-    isFilled: Boolean = false
+    isFilled: Boolean = false,
+    isHideFile: Boolean = false,
+    onHideFileChange: ((Boolean) -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -173,6 +176,23 @@ fun SortButton(
                     }
                 }
             )
+            if (onHideFileChange != null) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("显示隐藏文件") },
+                    onClick = { onHideFileChange(!isHideFile) },
+                    trailingIcon = if (isHideFile) {
+                        {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null
+                            )
+                        }
+                    } else {
+                        null
+                    }
+                )
+            }
         }
     }
 }
