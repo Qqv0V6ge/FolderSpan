@@ -12,6 +12,7 @@ import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
 import app.filemanager.extensions.replaceLast
+import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.plugins.*
 import app.filemanager.service.data.*
@@ -62,6 +63,7 @@ fun Route.shareRoutes(): KoinComponent {
         private val fileState: FileState by inject()
         private val deviceState: DeviceState by inject()
         private val fileShareState: FileShareState by inject()
+        private val ignoreFileFilter by lazy { LocalIgnoreFileFilter(database) }
         private val resolvedFileCacheMutex = Mutex()
         private val resolvedFileCache = mutableMapOf<ResolvedShareFileCacheKey, ResolvedShareFileCacheEntry>()
 
@@ -88,6 +90,7 @@ fun Route.shareRoutes(): KoinComponent {
 
                         val fileSimpleInfoList = validationResult.second
                             .filter { file -> if (validationResult.first) true else !file.isHidden }
+                            .let { files -> filterIgnoredFiles(files) }
 
                         if (request.path == "/") {
                             LogKit.d("共享列表成功: 根路径")
@@ -125,11 +128,12 @@ fun Route.shareRoutes(): KoinComponent {
                         val children = fileAndFolder.getOrNull()
                             ?.filter { file -> if (validationResult.first) true else !file.isHidden }
                             .orEmpty()
+                        val visibleChildren = ignoreFileFilter.filterChildren(parentFileSimpleInfo.path, children)
 
                         val entries = buildProtocolPathEntries(
                             localProtocol = FileProtocol.Share,
                             localDeviceId = settings.getString("deviceId", ""),
-                            fileSimpleInfos = children,
+                            fileSimpleInfos = visibleChildren,
                         ) { fileSimpleInfo ->
                             fileSimpleInfo.path.replace(parentFileSimpleInfo.path, "")
                         }
@@ -479,6 +483,16 @@ fun Route.shareRoutes(): KoinComponent {
             return deviceToken
         }
 
+        private suspend fun filterIgnoredFiles(files: List<FileSimpleInfo>): List<FileSimpleInfo> {
+            val visibleFiles = ArrayList<FileSimpleInfo>(files.size)
+            for (file in files) {
+                if (!ignoreFileFilter.isIgnored(file.path, file.isDirectory)) {
+                    visibleFiles.add(file)
+                }
+            }
+            return visibleFiles
+        }
+
         /**
          * 验证文件路径并检查隐藏文件访问权限
          * 1. 检查文件是否存在
@@ -507,6 +521,9 @@ fun Route.shareRoutes(): KoinComponent {
                 if (!accessPermission.first && fileInfo.isHidden) {
                     throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
                 }
+                ignoreFileFilter.ensureNotIgnored(fileInfo.path, fileInfo.isDirectory).getOrElse { error ->
+                    throw error
+                }
                 return@withContext fileInfo
             }
 
@@ -515,18 +532,27 @@ fun Route.shareRoutes(): KoinComponent {
             val fileInfo =
                 FileUtils.getFile(absolutePath).getOrNull() ?: throw EmptyDataException()
             if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+            ignoreFileFilter.ensureNotIgnored(fileInfo.path, fileInfo.isDirectory).getOrElse { error ->
+                throw error
+            }
 
             val pathSegments = normalizedRelativePath.parsePath()
 
-            if (pathSegments.indices.any { index ->
-                    val intermediatePathToCheck = parentFile.path.replaceLast(
-                        "/${parentFile.name}",
-                        "/" + pathSegments.subList(0, index + 1).joinToString(PathUtils.getPathSeparator())
-                    )
-                    val intermediateFileInfo = FileUtils.getFile(intermediatePathToCheck).getOrNull()
-                    intermediateFileInfo != null && !accessPermission.first && intermediateFileInfo.isHidden
-                }) {
-                throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+            for (index in pathSegments.indices) {
+                val intermediatePathToCheck = parentFile.path.replaceLast(
+                    "/${parentFile.name}",
+                    "/" + pathSegments.subList(0, index + 1).joinToString(PathUtils.getPathSeparator())
+                )
+                val intermediateFileInfo = FileUtils.getFile(intermediatePathToCheck).getOrNull()
+                if (
+                    intermediateFileInfo != null &&
+                    (
+                        (!accessPermission.first && intermediateFileInfo.isHidden) ||
+                            ignoreFileFilter.isIgnored(intermediateFileInfo.path, intermediateFileInfo.isDirectory)
+                        )
+                ) {
+                    throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+                }
             }
 
             fileInfo
@@ -571,7 +597,12 @@ fun Route.shareRoutes(): KoinComponent {
                     null
                 }
             }
-            if (cached != null) return cached
+            if (cached != null) {
+                ignoreFileFilter.ensureNotIgnored(cached.path, cached.isDirectory).getOrElse { error ->
+                    throw error
+                }
+                return cached
+            }
 
             val resolved = resolveSharedFileInfo(token, requestPath, fingerprint)
             resolvedFileCacheMutex.withLock {

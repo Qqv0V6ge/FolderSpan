@@ -11,8 +11,8 @@ import app.filemanager.data.main.device.DeviceType
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.main.SyncConflictPolicy
-import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.ui.state.main.SyncRunStatus
+import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.utils.DatabaseReady
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
@@ -250,6 +250,7 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,
             sortAdapter = fileFilterSortAdapter,
+            ignoreFilesAdapter = listOfStringsAdapter,
         ),
     )
 }

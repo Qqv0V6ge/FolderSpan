@@ -175,6 +175,7 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,
             sortAdapter = fileFilterSortAdapter,
+            ignoreFilesAdapter = listOfStringsAdapter,
         ),
     )
 }

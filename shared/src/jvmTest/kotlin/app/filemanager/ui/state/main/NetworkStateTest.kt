@@ -9,17 +9,10 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
-import app.filemanager.data.main.network.FtpDriveExtras
-import app.filemanager.data.main.network.Network
-import app.filemanager.data.main.network.NetworkDriveExtras
-import app.filemanager.data.main.network.S3DriveExtras
-import app.filemanager.data.main.network.SftpDriveExtras
+import app.filemanager.data.main.network.*
 import app.filemanager.db.*
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
-import app.filemanager.ui.state.main.SyncConflictPolicy
-import app.filemanager.ui.state.main.SyncScheduleType
-import app.filemanager.ui.state.main.SyncRunStatus
 import app.filemanager.utils.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -304,6 +297,7 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,
             sortAdapter = fileFilterSortAdapter,
+            ignoreFilesAdapter = listOfStringsAdapter,
         )
     )
 }

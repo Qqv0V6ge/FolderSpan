@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 private const val HIDDEN_FILE_ALPHA = 0.6f
+private const val IGNORED_FILE_ALPHA = 0.38f
 
 enum class FileItemOperationStatus(val label: String) {
     Copy("复制中"),
@@ -85,7 +86,11 @@ fun FileCard(
     }
     val supportingColor =
         if (operationStatus != null || isSelected) headlineColor.copy(alpha = 0.8f) else colorScheme.outline
-    val itemAlpha = if (file.isHidden) HIDDEN_FILE_ALPHA else 1f
+    val itemAlpha = when {
+        file.isIgnored -> IGNORED_FILE_ALPHA
+        file.isHidden -> HIDDEN_FILE_ALPHA
+        else -> 1f
+    }
 
     ListItem(
         colors = ListItemDefaults.colors(
@@ -215,7 +220,11 @@ fun FileGridCard(
         isSelected -> colorScheme.onSecondaryContainer
         else -> colorScheme.onSurface
     }
-    val itemAlpha = if (file.isHidden) HIDDEN_FILE_ALPHA else 1f
+    val itemAlpha = when {
+        file.isIgnored -> IGNORED_FILE_ALPHA
+        file.isHidden -> HIDDEN_FILE_ALPHA
+        else -> 1f
+    }
     var isMenuExpanded by remember(file.path) { mutableStateOf(false) }
 
     Card(

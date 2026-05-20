@@ -1,8 +1,8 @@
 package app.filemanager.service
 
 import app.cash.sqldelight.ColumnAdapter
-import app.filemanager.data.file.FileFilterSort
 import app.cash.sqldelight.db.SqlDriver
+import app.filemanager.data.file.FileFilterSort
 import app.filemanager.data.file.FileFilterType
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.device.DeviceCategory
@@ -12,8 +12,8 @@ import app.filemanager.db.*
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.main.SyncConflictPolicy
-import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.ui.state.main.SyncRunStatus
+import app.filemanager.ui.state.main.SyncScheduleType
 
 val driverAdapter = object : ColumnAdapter<DeviceType, String> {
     override fun decode(databaseValue: String): DeviceType = DeviceType.valueOf(databaseValue)
@@ -102,7 +102,8 @@ fun createDatabase(driverFactory: DriverFactory): FileManagerDatabase {
         ),
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,
-            sortAdapter = fileFilterSortAdapter
+            sortAdapter = fileFilterSortAdapter,
+            ignoreFilesAdapter = listOfStringsAdapter
         ),
         DeviceReceiveShareAdapter = DeviceReceiveShare.Adapter(
             connectionTypeAdapter = driverConnectTypeAdapter,

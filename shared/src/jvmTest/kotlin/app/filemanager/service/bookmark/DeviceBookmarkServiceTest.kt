@@ -9,17 +9,7 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
-import app.filemanager.db.Device
-import app.filemanager.db.DeviceConnect
-import app.filemanager.db.DeviceReceiveShare
-import app.filemanager.db.FileBookmark
-import app.filemanager.db.FileFavorite
-import app.filemanager.db.FileFilter
-import app.filemanager.db.FileManagerDatabase
-import app.filemanager.db.FilePathPreference
-import app.filemanager.db.FileRecent
-import app.filemanager.db.ShareHistory
-import app.filemanager.db.SyncTask
+import app.filemanager.db.*
 import app.filemanager.exception.AuthorityException
 import app.filemanager.service.data.CreateBookmarkRequest
 import app.filemanager.service.data.DeleteBookmarkRequest
@@ -34,13 +24,13 @@ import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.utils.DatabaseReady
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.runBlocking
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.koin.dsl.module
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import org.koin.core.context.startKoin
-import org.koin.core.context.stopKoin
-import org.koin.dsl.module
 
 class DeviceBookmarkServiceTest {
     @Test
@@ -211,6 +201,7 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,
             sortAdapter = fileFilterSortAdapter,
+            ignoreFilesAdapter = listOfStringsAdapter,
         )
     )
 }

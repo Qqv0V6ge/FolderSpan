@@ -7,6 +7,7 @@ import app.filemanager.data.file.PathInfo
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.getFileAndFolder
+import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.service.data.CreateDirectoryRequest
 import app.filemanager.service.data.DeleteDirectoryRequest
 import app.filemanager.service.data.ListRequest
@@ -21,6 +22,7 @@ typealias DevicePathEntries = Map<Pair<FileProtocol, String>, MutableList<FileSi
 
 class DevicePathService(
     private val deviceCertificateState: DeviceCertificateState,
+    private val ignoreFileFilter: LocalIgnoreFileFilter? = null,
     private val localDeviceIdProvider: () -> String = {
         createSettings().getString("deviceId", "")
     }
@@ -37,6 +39,9 @@ class DevicePathService(
         if (request.path.isEmpty()) {
             return Result.failure(IllegalArgumentException("路径不能为空"))
         }
+        if (ignoreFileFilter?.isIgnored(request.path, isDirectory = true) == true) {
+            return Result.failure(AuthorityException("没有权限访问该路径"))
+        }
 
         val fileAndFolder = withContext(Dispatchers.Default) {
             request.path.getFileAndFolder()
@@ -49,12 +54,15 @@ class DevicePathService(
             return Result.failure(error)
         }
 
+        val visibleFiles = ignoreFileFilter
+            ?.filterChildren(request.path, fileAndFolder.getOrDefault(emptyList()))
+            ?: fileAndFolder.getOrDefault(emptyList())
         val localDeviceId = localDeviceIdProvider()
         return Result.success(
             buildDevicePathEntries(
                 requestPath = request.path,
                 localDeviceId = localDeviceId,
-                fileSimpleInfos = fileAndFolder.getOrDefault(emptyList())
+                fileSimpleInfos = visibleFiles
             )
         )
     }

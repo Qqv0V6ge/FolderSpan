@@ -82,6 +82,9 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
         }
     }
     val displayEntries = if (isLoading && cachedEntries.isNotEmpty()) cachedEntries else currentEntries
+    LaunchedEffect(displayEntries) {
+        fileFilterState.updateCurrentDirectoryFiles(displayEntries)
+    }
     val files = fileFilterState.filter(displayEntries, updateKey)
     val selectedFiles = homeState.checkedFileSimpleInfo.toList()
     val selectedOperationKeys = remember(selectedFiles) {
@@ -336,6 +339,7 @@ fun FileFilterButtons(
     val isHideFile by fileFilterState.isHideFile.collectAsState()
     val searchText by fileFilterState.searchText.collectAsState()
     val isSearchActive by fileFilterState.isSearchText.collectAsState()
+    val ignoreFileMenuItems by fileFilterState.ignoreFileMenuItems.collectAsState()
 
     var showSearchDialog by remember { mutableStateOf(false) }
     var searchDraft by remember { mutableStateOf("") }
@@ -371,6 +375,7 @@ fun FileFilterButtons(
 
         Row(Modifier.padding(end = 6.dp)) {
             val isSearchChecked = isSearchActive && searchText.isNotEmpty()
+            val isSortButtonActive = isSortModified || isHideFile || ignoreFileMenuItems.any { item -> item.enabled }
 
             if (isSearchChecked) {
                 FilledIconButton(onClick = {
@@ -402,12 +407,16 @@ fun FileFilterButtons(
                     }
                     fileFilterState.updateSortType(nextSort)
                 },
-                isFilled = isSortModified,
+                isFilled = isSortButtonActive,
                 isHideFile = isHideFile,
                 onHideFileChange = { newValue ->
                     fileFilterState.updateHideFile(newValue)
                     onHideFileToggle(newValue)
-                }
+                },
+                ignoreFileMenuItems = ignoreFileMenuItems,
+                onIgnoreFileToggle = { fileName ->
+                    fileFilterState.toggleIgnoreFile(fileName)
+                },
             )
         }
     }

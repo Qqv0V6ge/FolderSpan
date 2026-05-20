@@ -9,36 +9,17 @@ import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.webrtc.WebRtcRoomInput
-import app.filemanager.db.Device
-import app.filemanager.db.DeviceConnect
-import app.filemanager.db.DeviceReceiveShare
-import app.filemanager.db.FileBookmark
-import app.filemanager.db.FileFavorite
-import app.filemanager.db.FileFilter
-import app.filemanager.db.FileManagerDatabase
-import app.filemanager.db.FilePathPreference
-import app.filemanager.db.FileRecent
-import app.filemanager.db.ShareHistory
+import app.filemanager.db.*
 import app.filemanager.db.SyncTask
 import app.filemanager.service.webrtc.generateRoomId
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
-import app.filemanager.utils.DatabaseReady
-import app.filemanager.utils.SettingsUtils
-import app.filemanager.utils.SymmetricCrypto
-import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.executeAsListAwait
-import app.filemanager.utils.executeAsOneAwait
+import app.filemanager.utils.*
 import com.russhwolf.settings.PreferencesSettings
 import kotlinx.coroutines.runBlocking
-import java.util.UUID
+import java.util.*
 import java.util.prefs.Preferences
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class WebRtcRoomStateTest {
     @Test
@@ -289,6 +270,7 @@ private fun createInMemoryDatabase(settings: PreferencesSettings): FileManagerDa
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,
             sortAdapter = fileFilterSortAdapter,
+            ignoreFilesAdapter = listOfStringsAdapter,
         )
     )
 }

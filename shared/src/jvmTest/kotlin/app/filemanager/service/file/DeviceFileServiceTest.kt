@@ -11,6 +11,7 @@ import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.db.*
 import app.filemanager.exception.AuthorityException
+import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.ui.state.device.DeviceCertificateState
@@ -83,6 +84,30 @@ class DeviceFileServiceTest {
         )
         assertTrue(readResult.isSuccess)
         assertContentEquals(data, readResult.getOrThrow())
+    }
+
+    @Test
+    fun ignoredFileLookupAndReadAreRejected() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState, ignoreFileFilter = LocalIgnoreFileFilter(database))
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val directory = Files.createTempDirectory("device-file-ignore")
+        val target = directory.resolve("secret.txt")
+        Files.writeString(directory.resolve(".gitignore"), "secret.txt\n")
+        Files.writeString(target, "secret")
+        upsertPathPreference(database, directory.absolutePathString(), listOf(".gitignore"), timestamp = 1L)
+
+        val lookup = service.getFileByPath(token, GetFileByPathRequest(target.absolutePathString()))
+        val read = service.readBytes(token, ReadBytesRequest(target.absolutePathString(), 0L, 6L))
+
+        assertTrue(lookup.isFailure)
+        assertIs<AuthorityException>(lookup.exceptionOrNull())
+        assertTrue(read.isFailure)
+        assertIs<AuthorityException>(read.exceptionOrNull())
+        Unit
     }
 
     @Test
@@ -386,6 +411,25 @@ private fun listFileNames(directory: Path): List<String> {
     }
 }
 
+private fun upsertPathPreference(
+    database: FileManagerDatabase,
+    path: String,
+    ignoreFiles: List<String>,
+    timestamp: Long,
+) {
+    database.filePathPreferenceQueries.upsert(
+        protocol = FileProtocol.Local,
+        protocolId = "",
+        path = path,
+        sort = FileFilterSort.NameAsc,
+        isHideFile = false,
+        ignoreFiles = ignoreFiles,
+        createdAt = timestamp,
+        updatedAt = timestamp,
+        lastAccessed = timestamp,
+    )
+}
+
 private fun createInMemoryDatabase(): FileManagerDatabase {
     SettingsUtils.init(createSettings())
     val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
@@ -430,6 +474,7 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,
             sortAdapter = fileFilterSortAdapter,
+            ignoreFilesAdapter = listOfStringsAdapter,
         )
     )
 }

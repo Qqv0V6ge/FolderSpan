@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Dns
@@ -18,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileFilterSort
+import app.filemanager.ignore.IgnoreFileMenuItem
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.state.main.DeviceState
@@ -38,9 +40,12 @@ fun SortButton(
     onUpdateSort: (FileFilterSort) -> Unit,
     isFilled: Boolean = false,
     isHideFile: Boolean = false,
-    onHideFileChange: ((Boolean) -> Unit)? = null
+    onHideFileChange: ((Boolean) -> Unit)? = null,
+    ignoreFileMenuItems: List<IgnoreFileMenuItem> = emptyList(),
+    onIgnoreFileToggle: ((String) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var ignoreExpanded by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.wrapContentSize(Alignment.TopStart)) {
         if (isFilled) {
@@ -54,7 +59,10 @@ fun SortButton(
         }
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = {
+                expanded = false
+                ignoreExpanded = false
+            }
         ) {
             DropdownMenuItem(
                 text = { Text("文件名称") },
@@ -192,6 +200,42 @@ fun SortButton(
                         null
                     }
                 )
+            }
+            if (onIgnoreFileToggle != null && ignoreFileMenuItems.isNotEmpty()) {
+                HorizontalDivider()
+                Box {
+                    DropdownMenuItem(
+                        text = { Text("ignore 文件") },
+                        onClick = { ignoreExpanded = true },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Default.KeyboardArrowRight,
+                                contentDescription = null
+                            )
+                        }
+                    )
+                    DropdownMenu(
+                        expanded = ignoreExpanded,
+                        onDismissRequest = { ignoreExpanded = false }
+                    ) {
+                        ignoreFileMenuItems.forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item.fileName) },
+                                onClick = { onIgnoreFileToggle(item.fileName) },
+                                trailingIcon = if (item.enabled) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null
+                                        )
+                                    }
+                                } else {
+                                    null
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
     }

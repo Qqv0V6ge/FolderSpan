@@ -1,6 +1,8 @@
 package app.filemanager.routes
 
+import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.AuthorityException
+import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.path.DevicePathService
@@ -17,7 +19,9 @@ import org.koin.core.component.inject
 fun Route.pathRoutes(): KoinComponent {
     return object : KoinComponent {
         private val deviceCertificateState by inject<DeviceCertificateState>()
-        private val pathService by lazy { DevicePathService(deviceCertificateState) }
+        private val database by inject<FileManagerDatabase>()
+        private val ignoreFileFilter by lazy { LocalIgnoreFileFilter(database) }
+        private val pathService by lazy { DevicePathService(deviceCertificateState, ignoreFileFilter) }
 
         init {
             route("/api/paths") {

@@ -9,18 +9,9 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
-import app.filemanager.db.Device
-import app.filemanager.db.DeviceConnect
-import app.filemanager.db.DeviceReceiveShare
-import app.filemanager.db.FileBookmark
-import app.filemanager.db.FileFavorite
-import app.filemanager.db.FileFilter
-import app.filemanager.db.FileManagerDatabase
-import app.filemanager.db.FilePathPreference
-import app.filemanager.db.FileRecent
-import app.filemanager.db.ShareHistory
-import app.filemanager.db.SyncTask
+import app.filemanager.db.*
 import app.filemanager.exception.AuthorityException
+import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.service.data.CreateDirectoryRequest
 import app.filemanager.service.data.ListRequest
 import app.filemanager.ui.state.device.DeviceCertificateState
@@ -34,10 +25,7 @@ import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import kotlin.io.path.absolutePathString
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertIs
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class DevicePathServiceTest {
     @Test
@@ -95,6 +83,103 @@ class DevicePathServiceTest {
         assertIs<AuthorityException>(result.exceptionOrNull())
         assertTrue(Files.notExists(directory.resolve("new-folder")))
     }
+
+    @Test
+    fun listUsesNearestIgnorePreferenceOnly() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DevicePathService(certificateState, LocalIgnoreFileFilter(database)) { "local-device" }
+        val token = "token-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val parent = Files.createTempDirectory("device-path-ignore-parent")
+        val child = parent.resolve("child")
+        Files.createDirectories(child)
+        Files.writeString(parent.resolve(".gitignore"), "parent-only\n")
+        Files.writeString(child.resolve(".gitignore"), "child-only\n")
+        Files.writeString(child.resolve("parent-only"), "parent")
+        Files.writeString(child.resolve("child-only"), "child")
+        Files.writeString(child.resolve("visible.txt"), "visible")
+
+        upsertPathPreference(database, parent.absolutePathString(), listOf(".gitignore"), timestamp = 1L)
+        upsertPathPreference(database, child.absolutePathString(), listOf(".gitignore"), timestamp = 2L)
+
+        val result = service.list(token, ListRequest(child.absolutePathString()))
+
+        assertTrue(result.isSuccess)
+        val restored = restoreDevicePathEntries(child.absolutePathString(), result.getOrThrow())
+        val names = restored.map { item -> item.name }.toSet()
+        assertFalse("child-only" in names)
+        assertTrue("parent-only" in names)
+        assertTrue("visible.txt" in names)
+    }
+
+    @Test
+    fun listRejectsIgnoredDirectoryDirectAccess() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DevicePathService(certificateState, LocalIgnoreFileFilter(database)) { "local-device" }
+        val token = "token-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val directory = Files.createTempDirectory("device-path-ignore-deny")
+        val ignoredDirectory = directory.resolve("ignored-dir")
+        Files.createDirectories(ignoredDirectory)
+        Files.writeString(directory.resolve(".gitignore"), "ignored-dir/\n")
+        upsertPathPreference(database, directory.absolutePathString(), listOf(".gitignore"), timestamp = 1L)
+
+        val result = service.list(token, ListRequest(ignoredDirectory.absolutePathString()))
+
+        assertTrue(result.isFailure)
+        assertIs<AuthorityException>(result.exceptionOrNull())
+        Unit
+    }
+
+    @Test
+    fun pathPreferencePersistsIgnoreFilesWithSortAndHiddenValues() {
+        val database = createInMemoryDatabase()
+        val path = "/tmp/preference"
+        database.filePathPreferenceQueries.upsert(
+            protocol = FileProtocol.Local,
+            protocolId = "",
+            path = path,
+            sort = FileFilterSort.SizeDesc,
+            isHideFile = true,
+            ignoreFiles = listOf(".gitignore", ".dockerignore"),
+            createdAt = 1L,
+            updatedAt = 2L,
+            lastAccessed = 3L,
+        )
+
+        val preference = database.filePathPreferenceQueries.queryByPath(
+            protocol = FileProtocol.Local,
+            protocolId = "",
+            path = path,
+        ).executeAsOne()
+
+        assertEquals(FileFilterSort.SizeDesc, preference.sort)
+        assertTrue(preference.isHideFile)
+        assertEquals(listOf(".gitignore", ".dockerignore"), preference.ignoreFiles)
+    }
+}
+
+private fun upsertPathPreference(
+    database: FileManagerDatabase,
+    path: String,
+    ignoreFiles: List<String>,
+    timestamp: Long,
+) {
+    database.filePathPreferenceQueries.upsert(
+        protocol = FileProtocol.Local,
+        protocolId = "",
+        path = path,
+        sort = FileFilterSort.NameAsc,
+        isHideFile = false,
+        ignoreFiles = ignoreFiles,
+        createdAt = timestamp,
+        updatedAt = timestamp,
+        lastAccessed = timestamp,
+    )
 }
 
 private fun createInMemoryDatabase(): FileManagerDatabase {
@@ -141,6 +226,7 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,
             sortAdapter = fileFilterSortAdapter,
+            ignoreFilesAdapter = listOfStringsAdapter,
         )
     )
 }

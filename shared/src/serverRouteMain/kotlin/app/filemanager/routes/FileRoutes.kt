@@ -2,7 +2,9 @@ package app.filemanager.routes
 
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.AuthorityException
+import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileCopyService
@@ -33,10 +35,13 @@ private const val FILE_REQUEST_BODY_STREAM_BUFFER_BYTES = 64 * 1024
 fun Route.fileRoutes(): KoinComponent {
     return object : KoinComponent {
         private val deviceCertificateState by inject<DeviceCertificateState>()
+        private val database by inject<FileManagerDatabase>()
+        private val ignoreFileFilter by lazy { LocalIgnoreFileFilter(database) }
         private val fileService by lazy {
             DeviceFileService(
                 deviceCertificateState,
                 maxByteRangeLength = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+                ignoreFileFilter = ignoreFileFilter,
             )
         }
         private val fileCopyService by lazy { DeviceFileCopyService(deviceCertificateState) }

@@ -15,6 +15,7 @@ import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
 import app.filemanager.extensions.replaceLast
 import app.filemanager.getSocketDevice
+import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.service.bookmark.DeviceBookmarkService
 import app.filemanager.service.data.*
@@ -147,15 +148,17 @@ class RawHttpApiDispatcher : KoinComponent {
     private val fileState by inject<FileState>()
     private val fileShareState by inject<FileShareState>()
     private val fileBookmarkState by inject<app.filemanager.ui.state.file.FileBookmarkState>()
+    private val ignoreFileFilter by lazy { LocalIgnoreFileFilter(database) }
 
     private val fileService by lazy {
         DeviceFileService(
             deviceCertificateState,
             maxByteRangeLength = DEVICE_DIRECT_MAX_LENGTH,
+            ignoreFileFilter = ignoreFileFilter,
         )
     }
     private val fileCopyService by lazy { DeviceFileCopyService(deviceCertificateState) }
-    private val pathService by lazy { DevicePathService(deviceCertificateState) }
+    private val pathService by lazy { DevicePathService(deviceCertificateState, ignoreFileFilter) }
     private val bookmarkService by lazy {
         DeviceBookmarkService(deviceCertificateState) {
             fileBookmarkState.load()
@@ -740,7 +743,9 @@ class RawHttpApiDispatcher : KoinComponent {
         val validation = runCatching {
             validateShareAndGetFiles(token, body.path, request.buildShareTokenFingerprint())
         }.getOrElse { return shareFailure(it.asException()) }
-        val fileSimpleInfoList = validation.second.filter { file -> if (validation.first) true else !file.isHidden }
+        val fileSimpleInfoList = validation.second
+            .filter { file -> if (validation.first) true else !file.isHidden }
+            .let { files -> filterIgnoredFiles(files) }
         if (body.path == "/") {
             val entries = buildRootShareEntries(fileSimpleInfoList)
             return protobuf(Result.success(entries).toSerializableResult())
@@ -755,7 +760,8 @@ class RawHttpApiDispatcher : KoinComponent {
         val children = parent.path.getFileAndFolder().getOrElse { error ->
             return shareFailure((error as? Exception) ?: EmptyDataException())
         }.filter { file -> if (validation.first) true else !file.isHidden }
-        return protobuf(Result.success(buildChildShareEntries(parent, children)).toSerializableResult())
+        val visibleChildren = ignoreFileFilter.filterChildren(parent.path, children)
+        return protobuf(Result.success(buildChildShareEntries(parent, visibleChildren)).toSerializableResult())
     }
 
     private suspend fun handleShareReadBytes(request: RawHttpRequest): RawHttpResponse {
@@ -895,6 +901,16 @@ class RawHttpApiDispatcher : KoinComponent {
         return deviceToken
     }
 
+    private suspend fun filterIgnoredFiles(files: List<FileSimpleInfo>): List<FileSimpleInfo> {
+        val visibleFiles = ArrayList<FileSimpleInfo>(files.size)
+        for (file in files) {
+            if (!ignoreFileFilter.isIgnored(file.path, file.isDirectory)) {
+                visibleFiles.add(file)
+            }
+        }
+        return visibleFiles
+    }
+
     private suspend fun validatePathAndCheckHiddenFileAccess(
         relativePath: String,
         parentFile: FileSimpleInfo,
@@ -905,21 +921,29 @@ class RawHttpApiDispatcher : KoinComponent {
             if (normalizedRelativePath != "/${parentFile.name}") throw EmptyDataException()
             val fileInfo = FileUtils.getFile(parentFile.path).getOrNull() ?: throw EmptyDataException()
             if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+            ignoreFileFilter.ensureNotIgnored(fileInfo.path, fileInfo.isDirectory).getOrElse { error -> throw error }
             return@withContext fileInfo
         }
         val absolutePath = "${parentFile.path.replaceLast("/${parentFile.name}", "")}$normalizedRelativePath"
         val fileInfo = FileUtils.getFile(absolutePath).getOrNull() ?: throw EmptyDataException()
         if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+        ignoreFileFilter.ensureNotIgnored(fileInfo.path, fileInfo.isDirectory).getOrElse { error -> throw error }
         val pathSegments = normalizedRelativePath.parsePath()
-        if (pathSegments.indices.any { index ->
-                val intermediatePathToCheck = parentFile.path.replaceLast(
-                    "/${parentFile.name}",
-                    "/" + pathSegments.subList(0, index + 1).joinToString(PathUtils.getPathSeparator())
-                )
-                val intermediateFileInfo = FileUtils.getFile(intermediatePathToCheck).getOrNull()
-                intermediateFileInfo != null && !accessPermission.first && intermediateFileInfo.isHidden
-            }) {
-            throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+        for (index in pathSegments.indices) {
+            val intermediatePathToCheck = parentFile.path.replaceLast(
+                "/${parentFile.name}",
+                "/" + pathSegments.subList(0, index + 1).joinToString(PathUtils.getPathSeparator())
+            )
+            val intermediateFileInfo = FileUtils.getFile(intermediatePathToCheck).getOrNull()
+            if (
+                intermediateFileInfo != null &&
+                (
+                    (!accessPermission.first && intermediateFileInfo.isHidden) ||
+                        ignoreFileFilter.isIgnored(intermediateFileInfo.path, intermediateFileInfo.isDirectory)
+                    )
+            ) {
+                throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+            }
         }
         fileInfo
     }

@@ -33,6 +33,7 @@ data class FileSimpleInfo(
     @ProtoNumber(9) val updatedDate: Long,
     @ProtoNumber(10) var protocol: FileProtocol = FileProtocol.Local,
     @ProtoNumber(11) var protocolId: String = "",
+    @ProtoNumber(12) val isIgnored: Boolean = false,
 ) {
     companion object {
         fun nullFileSimpleInfo() = FileSimpleInfo(
@@ -72,6 +73,7 @@ data class FileSimpleInfo(
         updatedDate: Long? = null,
         protocol: FileProtocol? = null,
         protocolId: String? = null,
+        isIgnored: Boolean? = null,
     ): FileSimpleInfo {
         return FileSimpleInfo(
             name = name ?: this.name,
@@ -85,6 +87,7 @@ data class FileSimpleInfo(
             updatedDate = updatedDate ?: this.updatedDate,
             protocol = protocol ?: this.protocol,
             protocolId = protocolId ?: this.protocolId,
+            isIgnored = isIgnored ?: this.isIgnored,
         )
     }
 

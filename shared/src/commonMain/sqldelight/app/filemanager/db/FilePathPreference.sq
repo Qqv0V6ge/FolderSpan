@@ -1,6 +1,8 @@
 import app.filemanager.data.file.FileFilterSort;
 import app.filemanager.data.file.FileProtocol;
 import kotlin.Boolean;
+import kotlin.String;
+import kotlin.collections.List;
 
 CREATE TABLE FilePathPreference
 (
@@ -10,6 +12,7 @@ CREATE TABLE FilePathPreference
     path          TEXT                        NOT NULL,
     sort          TEXT    AS FileFilterSort   NOT NULL,
     isHideFile    INTEGER AS Boolean          NOT NULL DEFAULT 0,
+    ignoreFiles   TEXT    AS List<String>     NOT NULL DEFAULT '',
     createdAt     INTEGER                     NOT NULL,
     updatedAt     INTEGER                     NOT NULL,
     lastAccessed  INTEGER                     NOT NULL
@@ -23,11 +26,11 @@ CREATE INDEX FilePathPreference_lastAccessed_idx
 
 upsert:
 INSERT OR REPLACE INTO FilePathPreference (
-    protocol, protocolId, path, sort, isHideFile,
+    protocol, protocolId, path, sort, isHideFile, ignoreFiles,
     createdAt, updatedAt, lastAccessed
 )
 VALUES (
-    :protocol, :protocolId, :path, :sort, :isHideFile,
+    :protocol, :protocolId, :path, :sort, :isHideFile, :ignoreFiles,
     :createdAt, :updatedAt, :lastAccessed
 );
 

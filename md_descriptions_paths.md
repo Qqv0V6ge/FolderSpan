@@ -9,6 +9,10 @@
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
 - docs / Local/Device/Share/Network 任务传输与状态提示文本说明（含目录创建路径提示）：docs/transfer-task-status-texts.md
 - docs / 文件任务两阶段队列执行模型说明（含 Copy/Move/Delete/继续任务时序）：docs/file-task-queued-runtime-flow.md
+- openspec/changes/add-ignore-file-filtering / ignore 文件过滤提案：openspec/changes/add-ignore-file-filtering/proposal.md
+- openspec/changes/add-ignore-file-filtering / ignore 文件过滤设计：openspec/changes/add-ignore-file-filtering/design.md
+- openspec/changes/add-ignore-file-filtering / ignore 文件过滤任务清单：openspec/changes/add-ignore-file-filtering/tasks.md
+- openspec/changes/add-ignore-file-filtering/specs/filter-directory-list / 目录列表 ignore 过滤规格变更：openspec/changes/add-ignore-file-filtering/specs/filter-directory-list/spec.md
 - openspec/changes/optimize-device-direct-transfer-throughput / 设备直连传输吞吐优化提案：openspec/changes/optimize-device-direct-transfer-throughput/proposal.md
 - openspec/changes/optimize-device-direct-transfer-throughput / 设备直连传输吞吐优化设计：openspec/changes/optimize-device-direct-transfer-throughput/design.md
 - openspec/changes/optimize-device-direct-transfer-throughput / 设备直连传输吞吐优化任务清单：openspec/changes/optimize-device-direct-transfer-throughput/tasks.md
