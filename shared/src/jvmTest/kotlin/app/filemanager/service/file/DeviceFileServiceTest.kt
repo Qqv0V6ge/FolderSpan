@@ -24,6 +24,7 @@ import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.runBlocking
 import java.io.RandomAccessFile
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.io.path.absolutePathString
 import kotlin.test.*
 
@@ -306,6 +307,82 @@ class DeviceFileServiceTest {
         assertTrue(progressEvents.isNotEmpty())
         assertTrue(progressEvents.last().done)
         assertTrue(progressEvents.last().success)
+        assertFalse(listFileNames(directory).any { it.startsWith(".dest.txt.copying-") })
+    }
+
+    @Test
+    fun copyPathOverwritesExistingFileWithoutBackupPath() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileCopyService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val directory = Files.createTempDirectory("device-file-copy-overwrite")
+        val source = directory.resolve("src.txt")
+        val dest = directory.resolve("dest.txt")
+        Files.writeString(source, "new")
+        Files.writeString(dest, "old-content")
+
+        val result = service.copyPath(
+            authToken = token,
+            request = CopyPathRequest(
+                srcPath = source.absolutePathString(),
+                destPath = dest.absolutePathString(),
+                requestId = "copy-overwrite-test"
+            ),
+            onProgress = {}
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("new", Files.readString(dest))
+        val names = listFileNames(directory)
+        assertFalse(names.any { it.startsWith(".dest.txt.copying-") })
+        assertFalse(names.any { it.startsWith(".dest.txt.backup-") })
+    }
+
+    @Test
+    fun copyPathCopiesDirectoryDirectlyToDestinationPath() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileCopyService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+
+        val directory = Files.createTempDirectory("device-file-copy-dir")
+        val source = directory.resolve("src-dir")
+        val nested = source.resolve("nested")
+        val dest = directory.resolve("dest-dir")
+        Files.createDirectories(nested)
+        Files.writeString(nested.resolve("file.txt"), "copy-dir")
+        val progressEvents = mutableListOf<app.filemanager.service.data.CopyPathProgress>()
+
+        val result = service.copyPath(
+            authToken = token,
+            request = CopyPathRequest(
+                srcPath = source.absolutePathString(),
+                destPath = dest.absolutePathString(),
+                requestId = "copy-dir-test"
+            ),
+            onProgress = { progressEvents += it }
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("copy-dir", Files.readString(dest.resolve("nested").resolve("file.txt")))
+        assertTrue(progressEvents.last().done)
+        assertTrue(progressEvents.last().success)
+        val names = listFileNames(directory)
+        assertFalse(names.any { it.startsWith(".dest-dir.copying-") })
+        assertFalse(names.any { it.startsWith(".dest-dir.backup-") })
+    }
+}
+
+private fun listFileNames(directory: Path): List<String> {
+    val stream = Files.list(directory)
+    return try {
+        stream.map { it.fileName.toString() }.toList()
+    } finally {
+        stream.close()
     }
 }
 

@@ -837,58 +837,6 @@ class HttpShareRouteClientManager : KoinComponent {
         srcFileSimpleInfo: FileSimpleInfo,
         destFileSimpleInfo: FileSimpleInfo
     ): Result<Boolean> {
-        val separator = PathUtils.getPathSeparator()
-
-        fun pathName(path: String): String {
-            val normalized = if (path.endsWith(separator) && path.length > separator.length) {
-                path.dropLast(separator.length)
-            } else {
-                path
-            }
-            return normalized.parsePath().lastOrNull() ?: throw Exception("目标路径无效")
-        }
-
-        fun joinPath(parent: String, child: String): String {
-            return when {
-                parent.isEmpty() -> child
-                parent.endsWith(separator) -> parent + child
-                parent == separator -> parent + child
-                else -> parent + separator + child
-            }
-        }
-
-        fun cleanupPath(path: String) {
-            if (path.isBlank() || !PathUtils.exists(path)) return
-            val file = FileUtils.getFile(path).getOrNull() ?: return
-            if (file.isDirectory) {
-                PathUtils.deleteDirectory(path)
-            } else {
-                val deleted = FileUtils.deleteFile(path)
-                if (deleted.isFailure || !deleted.getOrDefault(false)) {
-                    throw deleted.exceptionOrNull() ?: Exception("删除临时文件失败")
-                }
-            }
-        }
-
-        fun renamePath(oldPath: String, newPath: String): Result<Boolean> {
-            val oldParent = oldPath.parentPath(separator)
-            val newParent = newPath.parentPath(separator)
-            if (oldParent != newParent) {
-                return Result.failure(Exception("仅支持同目录重命名"))
-            }
-            return FileUtils.rename(oldParent, pathName(oldPath), pathName(newPath))
-        }
-
-        fun requirePathOperation(result: Result<Boolean>, fallback: String) {
-            if (result.isFailure || !result.getOrDefault(false)) {
-                throw result.exceptionOrNull() ?: Exception(fallback)
-            }
-        }
-
-        var stagePath = ""
-        var backupPath = ""
-        var backupCreated = false
-
         try {
             LogKit.d("共享复制: $srcFileSimpleInfo -> $destFileSimpleInfo")
             taskState.putValue(task, "path", destFileSimpleInfo.path)
@@ -933,62 +881,17 @@ class HttpShareRouteClientManager : KoinComponent {
                 ).awaitDatabaseReady()
             }
 
-            val destName = pathName(destFileSimpleInfo.path)
-            val parentDir = destFileSimpleInfo.path.parentPath(separator)
-            stagePath = joinPath(parentDir, ".${destName}.copying-${16.randomString(includeSpecial = false)}")
-            backupPath = joinPath(parentDir, ".${destName}.backup-${16.randomString(includeSpecial = false)}")
-            val stagedDestFileSimpleInfo = destFileSimpleInfo.withCopy(
-                name = pathName(stagePath),
-                path = stagePath,
-            )
-            val destExists = PathUtils.exists(destFileSimpleInfo.path)
-
-            runCatching { cleanupPath(stagePath) }
-            runCatching { cleanupPath(backupPath) }
-
-            suspend fun commitStagedCopy(): Result<Boolean> {
+            suspend fun completeDirectCopy(): Result<Boolean> {
                 ensureActive()
-                taskState.putResult(task, destFileSimpleInfo.path, "正在提交复制结果")
+                taskState.putResult(task, destFileSimpleInfo.path, "正在完成复制结果")
                 return try {
-                    if (destExists) {
-                        requirePathOperation(
-                            renamePath(destFileSimpleInfo.path, backupPath),
-                            "备份目标失败",
-                        )
-                        backupCreated = true
-                    }
-
-                    val commitResult = renamePath(stagePath, destFileSimpleInfo.path)
-                    if (commitResult.isFailure || !commitResult.getOrDefault(false)) {
-                        LogKit.w(
-                            "共享复制提交失败: task=${task.key}, stage=$stagePath, " +
-                                "dest=${destFileSimpleInfo.path}, error=${commitResult.exceptionOrNull()?.message.orEmpty()}"
-                        )
-                        runCatching { cleanupPath(stagePath) }
-                        if (backupCreated) {
-                            runCatching {
-                                requirePathOperation(
-                                    renamePath(backupPath, destFileSimpleInfo.path),
-                                    "恢复目标失败",
-                                )
-                            }.onSuccess {
-                                backupCreated = false
-                            }
-                        }
-                        return Result.failure(commitResult.exceptionOrNull() ?: Exception("提交复制结果失败"))
-                    }
-
-                    if (backupCreated) {
-                        runCatching { cleanupPath(backupPath) }
-                        backupCreated = false
-                    }
                     taskState.removeResult(task, destFileSimpleInfo.path)
                     Result.success(true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     LogKit.w(
-                        "共享复制提交异常: task=${task.key}, dest=${destFileSimpleInfo.path}, " +
+                        "共享复制收尾异常: task=${task.key}, dest=${destFileSimpleInfo.path}, " +
                             "error=${e.message.orEmpty()}"
                     )
                     Result.failure(e)
@@ -1004,7 +907,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 val result = copyFileToLocalFast(
                     task,
                     srcFileSimpleInfo,
-                    stagedDestFileSimpleInfo,
+                    destFileSimpleInfo,
                     FileSimpleInfo.nullFileSimpleInfo().copy(
                         name = srcFileSimpleInfo.name,
                         description = srcFileSimpleInfo.description,
@@ -1015,13 +918,12 @@ class HttpShareRouteClientManager : KoinComponent {
                         createdDate = srcFileSimpleInfo.createdDate,
                         updatedDate = srcFileSimpleInfo.updatedDate,
                     ),
-                    visibleDestFileSimpleInfo = destFileSimpleInfo,
                 ) { current, _ ->
                     taskState.putValue(task, "progressCur", current.toString())
                 }
 
                 val finalResult = if (result.isSuccess && result.getOrDefault(false)) {
-                    commitStagedCopy()
+                    completeDirectCopy()
                 } else {
                     result
                 }
@@ -1041,9 +943,9 @@ class HttpShareRouteClientManager : KoinComponent {
                 taskState.putValue(task, "progressMax", "1")
                 ensureActive()
                 taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-                val result = withBlockingFileIo { FileUtils.createFolder(stagePath) }
+                val result = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
                 val finalResult = if (result.isSuccess && result.getOrDefault(false)) {
-                    commitStagedCopy()
+                    completeDirectCopy()
                 } else {
                     result
                 }
@@ -1111,7 +1013,7 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
-            val rootResult = withBlockingFileIo { FileUtils.createFolder(stagePath) }
+            val rootResult = withBlockingFileIo { FileUtils.createFolder(destFileSimpleInfo.path) }
             if (rootResult.isFailure || !rootResult.getOrDefault(false)) {
                 val message = rootResult.exceptionOrNull().toTaskFailureMessage("文件夹创建失败")
                 markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message.ifEmpty { "文件夹创建失败" }, "文件夹创建失败")
@@ -1122,7 +1024,7 @@ class HttpShareRouteClientManager : KoinComponent {
             suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
                 ensureActive()
                 val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
-                val destPath = stagedDestFileSimpleInfo.path + normalizedEntry.path
+                val destPath = destFileSimpleInfo.path + normalizedEntry.path
                 val visibleDestPath = destFileSimpleInfo.path + normalizedEntry.path
                 taskState.putCreatingFolderProgress(task, visibleDestPath)
                 val result = withBlockingFileIo { FileUtils.createFolder(destPath) }
@@ -1192,9 +1094,8 @@ class HttpShareRouteClientManager : KoinComponent {
                 val result = copyFileToLocalFast(
                     task = task,
                     srcFileSimpleInfo = srcFileSimpleInfo,
-                    destFileSimpleInfo = stagedDestFileSimpleInfo,
+                    destFileSimpleInfo = destFileSimpleInfo,
                     fileSimpleInfo = normalizedEntry,
-                    visibleDestFileSimpleInfo = destFileSimpleInfo,
                 )
                 val success = result.isSuccess && result.getOrDefault(false)
                 val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
@@ -1295,16 +1196,16 @@ class HttpShareRouteClientManager : KoinComponent {
             if (plannedEntries == 0) {
                 taskState.putValue(task, "progressMax", "1")
                 taskState.putValue(task, "progressCur", "1")
-                val commitResult = commitStagedCopy()
-                val success = commitResult.isSuccess && commitResult.getOrDefault(false)
-                val message = if (success) "" else commitResult.exceptionOrNull().toTaskFailureMessage("提交复制结果失败")
+                val completeResult = completeDirectCopy()
+                val success = completeResult.isSuccess && completeResult.getOrDefault(false)
+                val message = if (success) "" else completeResult.exceptionOrNull().toTaskFailureMessage("完成复制结果失败")
                 if (success) {
                     markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
                 } else {
-                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "提交复制结果失败")
+                    markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "完成复制结果失败")
                 }
                 recordHistory(success, message)
-                return commitResult
+                return completeResult
             }
             val historySuccess = failureCount == 0 && successCount == plannedEntries
             if (!historySuccess) {
@@ -1318,34 +1219,18 @@ class HttpShareRouteClientManager : KoinComponent {
                 recordHistory(false, summary)
                 return Result.failure(Exception(summary))
             }
-            val commitResult = commitStagedCopy()
-            if (commitResult.isFailure || !commitResult.getOrDefault(false)) {
-                val message = commitResult.exceptionOrNull().toTaskFailureMessage("提交复制结果失败")
-                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "提交复制结果失败")
+            val completeResult = completeDirectCopy()
+            if (completeResult.isFailure || !completeResult.getOrDefault(false)) {
+                val message = completeResult.exceptionOrNull().toTaskFailureMessage("完成复制结果失败")
+                markCopyFailure(srcFileSimpleInfo, destFileSimpleInfo, message, "完成复制结果失败")
                 recordHistory(false, message)
-                return commitResult
+                return completeResult
             }
             markCopySuccess(srcFileSimpleInfo, destFileSimpleInfo)
             recordHistory(true, "")
-            return commitResult
+            return completeResult
         } catch (e: CancellationException) {
             return Result.failure(e)
-        } finally {
-            if (backupCreated && !PathUtils.exists(destFileSimpleInfo.path)) {
-                runCatching {
-                    requirePathOperation(
-                        renamePath(backupPath, destFileSimpleInfo.path),
-                        "恢复目标失败",
-                    )
-                }.onSuccess {
-                    backupCreated = false
-                }
-            }
-            if (stagePath.isNotBlank() && PathUtils.exists(stagePath)) {
-                runCatching {
-                    cleanupPath(stagePath)
-                }
-            }
         }
     }
 
