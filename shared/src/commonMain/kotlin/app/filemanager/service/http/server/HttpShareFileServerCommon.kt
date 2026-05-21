@@ -314,11 +314,14 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }
                         .addPath(urlPath)
 
-                    val authorizedFiles =
-                        fileShareState.authorizedLinkShareDevices[clientRequest] ?: return@get call.respond(
-                            HttpStatusCode.Forbidden,
-                            "未授权访问"
-                        )
+                    val authorizedFiles = fileShareState.authorizedLinkShareDevices[clientRequest]
+                    if (authorizedFiles == null) {
+                        LogKit.w("具体路径未授权访问，重定向到根目录: $urlPath")
+                        if (call.isApiRequest()) {
+                            return@get call.respond(HttpStatusCode.Forbidden, "未授权访问")
+                        }
+                        return@get call.respondRedirect("/")
+                    }
 
                     val rawParentFileSimpleInfo = authorizedFiles.second.find { item -> urlPath.matchesSharedRoot(item) }
                     if (rawParentFileSimpleInfo != null && !fileShareState.isLinkShareFileAllowed(rawParentFileSimpleInfo)) {
@@ -329,11 +332,11 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     val files = fileShareState.filterShareableFiles(authorizedFiles.second)
                     val parentFileSimpleInfo = files.find { item -> urlPath.matchesSharedRoot(item) }
                     if (parentFileSimpleInfo == null) {
+                        LogKit.w("共享路径不存在，重定向到根目录: $urlPath")
                         if (call.isApiRequest()) {
                             return@get call.respond(HttpStatusCode.NotFound, "路径不存在")
-                        } else {
-                            return@get call.respond(HttpStatusCode.NotFound, "路径不存在")
                         }
+                        return@get call.respondRedirect("/")
                     }
                     val shareDisk = fileShareState.resolveLinkShareDisk(parentFileSimpleInfo)
                     if (!fileShareState.isLinkShareFileAllowed(parentFileSimpleInfo) || shareDisk == null) {
@@ -361,10 +364,9 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         if (call.isApiRequest()) {
                             LogKit.w("API 请求文件不存在: $path")
                             return@get call.respond(HttpStatusCode.NotFound, "文件不存在")
-                        } else {
-                            LogKit.w("HTML 请求文件不存在: $path")
-                            return@get call.respond(HttpStatusCode.NotFound, "文件不存在")
                         }
+                        LogKit.w("HTML 请求文件不存在，重定向到根目录: $path")
+                        return@get call.respondRedirect("/")
                     }
 
                     // 检查路径中的每个段落，判断是否包含隐藏文件
