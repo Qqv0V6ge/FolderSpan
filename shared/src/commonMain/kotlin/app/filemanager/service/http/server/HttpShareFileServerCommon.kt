@@ -149,7 +149,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                             return@onCall
                         }
 
-                        if (fileShareState.rejectedLinkShareDevices.contains(device)) {
+                        if (fileShareState.isRejectedLinkShareDevice(device)) {
                             LogKit.w("链接分享设备请求被拒绝：$device")
                             if (call.isApiRequest()) {
                                 call.respond(HttpStatusCode.Forbidden, "访问请求已被拒绝")
@@ -170,30 +170,16 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     onCall { call ->
                         val clientRequest = call.attributes.getOrNull(LINK_SHARE_DEVICE_KEY) ?: return@onCall
 
-                        // 已授权设备直接跳过后续逻辑，避免重复授权或覆盖状态
-                        if (fileShareState.authorizedLinkShareDevices.containsKey(clientRequest)) {
+                        val authorizedByIp = fileShareState.getAuthorizedLinkShareDevice(clientRequest.id)
+                        if (authorizedByIp != null) {
+                            fileShareState.authorizeLinkShareDevice(
+                                clientRequest,
+                                authorizedByIp.first,
+                                authorizedByIp.second
+                            )
+                            fileShareState.removePendingLinkShareDevices { item -> item.id == clientRequest.id }
+                            LogKit.i("同 IP 已授权，自动允许: ${clientRequest.id}")
                             return@onCall
-                        }
-
-                        if (fileShareState.autoAuthorizeSameDevice.value) {
-                            // 若相同 host(id) 已授权，则为当前请求设备自动授权并跳过
-                            val sameHostAuthorized = fileShareState.authorizedLinkShareDevices.entries
-                                .firstOrNull { item ->  item.key.hasSameHost(clientRequest) }
-                            if (sameHostAuthorized != null) {
-                                // 不替换原有授权，仅为当前设备复制授权，避免重复认证
-                                fileShareState.authorizeLinkShareDevice(
-                                    clientRequest,
-                                    sameHostAuthorized.value.first,
-                                    sameHostAuthorized.value.second
-                                )
-                                LogKit.i("同 host 自动授权: ${clientRequest.id}")
-                                // 清理等待列表中可能存在的相同 host 设备
-                                val toRemove = fileShareState.pendingLinkShareDevices.filter { item ->  item.hasSameHost(clientRequest) }
-                                if (toRemove.isNotEmpty()) {
-                                    fileShareState.removePendingLinkShareDevices(toRemove)
-                                }
-                                return@onCall
-                            }
                         }
 
                         // 自动批准
@@ -841,11 +827,6 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
             .replace("#ROOT_PATH#", if (request.path() == "/") "" else request.path())
             .replace("#TARGET_DIR#", if (paths.isEmpty()) "" else paths.last().decodeURLQueryComponent())
     }
-
-    private fun Device.hasSameHost(other: Device): Boolean {
-        return id == other.id
-    }
-
 
     /**
      * 实现类似FreeMarker的url_path函数功能

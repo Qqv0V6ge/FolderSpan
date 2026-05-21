@@ -73,7 +73,34 @@ class FileShareState : KoinComponent {
         allowHidden: Boolean,
         files: List<FileSimpleInfo>,
     ) {
+        removeAuthorizedLinkShareDevice(device.id)
         authorizedLinkShareDevices[device] = Pair(allowHidden, filterShareableFiles(files))
+    }
+
+    fun getAuthorizedLinkShareDevice(deviceId: String): Pair<Boolean, List<FileSimpleInfo>>? {
+        return authorizedLinkShareDevices.entries
+            .firstOrNull { item -> item.key.id == deviceId }
+            ?.value
+    }
+
+    fun isRejectedLinkShareDevice(device: Device): Boolean {
+        return rejectedLinkShareDevices.any { item -> item.id == device.id }
+    }
+
+    fun removeAuthorizedLinkShareDevice(deviceId: String): Boolean {
+        val devices = authorizedLinkShareDevices.keys.filter { item -> item.id == deviceId }
+        devices.forEach { item -> authorizedLinkShareDevices.remove(item) }
+        return devices.isNotEmpty()
+    }
+
+    fun addRejectedLinkShareDevice(device: Device) {
+        if (rejectedLinkShareDevices.none { item -> item.id == device.id }) {
+            rejectedLinkShareDevices.add(device)
+        }
+    }
+
+    fun removeRejectedLinkShareDevice(deviceId: String) {
+        rejectedLinkShareDevices.removeAll { item -> item.id == deviceId }
     }
 
     fun filterShareableFiles(files: Iterable<FileSimpleInfo>): List<FileSimpleInfo> {
@@ -133,12 +160,10 @@ class FileShareState : KoinComponent {
 
     fun rejectLinkShareDevice(deviceId: String) {
         val device = pendingLinkShareDevices.firstOrNull { item -> item.id == deviceId }
-        if (device != null) {
-            authorizedLinkShareDevices.remove(device)
-        }
+        removeAuthorizedLinkShareDevice(deviceId)
         pendingLinkShareDevices.removeAll { item -> item.id == deviceId }
-        if (device != null && rejectedLinkShareDevices.none { item -> item.id == device.id }) {
-            rejectedLinkShareDevices.add(device)
+        if (device != null) {
+            addRejectedLinkShareDevice(device)
         }
         clearLinkShareRequestNotification(deviceId)
     }
@@ -196,12 +221,6 @@ class FileShareState : KoinComponent {
         _autoApprove.value = value
     }
 
-    private val _autoAuthorizeSameDevice: MutableStateFlow<Boolean> = MutableStateFlow(false)
-    val autoAuthorizeSameDevice: StateFlow<Boolean> = _autoAuthorizeSameDevice
-    fun updateAutoAuthorizeSameDevice(value: Boolean) {
-        _autoAuthorizeSameDevice.value = value
-    }
-
     private val _allowUpload: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val allowUpload: StateFlow<Boolean> = _allowUpload
     fun updateAllowUpload(value: Boolean) {
@@ -239,7 +258,6 @@ class FileShareState : KoinComponent {
         }
 
         updateAutoApprove(SettingsUtils.easyFileShare.getAutoApprove())
-        updateAutoAuthorizeSameDevice(SettingsUtils.easyFileShare.getAutoAuthorizeSameDevice())
         updateAllowUpload(SettingsUtils.easyFileShare.getAllowUpload())
 
         if (SettingsUtils.easyFileShare.getPasswordAccess()) {

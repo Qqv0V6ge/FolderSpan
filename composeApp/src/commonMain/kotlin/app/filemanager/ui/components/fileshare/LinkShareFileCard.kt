@@ -46,7 +46,6 @@ fun FileShareLinkCard(
     var autoApprove by remember { mutableStateOf(false) }
     val password by fileShareState.connectPassword.collectAsState()
     val passwordAccessEnabled = password.isNotEmpty()
-    val autoAuthorizeSameDevice by fileShareState.autoAuthorizeSameDevice.collectAsState()
     val allowUpload by fileShareState.allowUpload.collectAsState()
 
     val url = remember(address, password, passwordAccessEnabled) {
@@ -75,8 +74,6 @@ fun FileShareLinkCard(
         // 应用保存的设置
         autoApprove = SettingsUtils.easyFileShare.getAutoApprove()
         fileShareState.updateAutoApprove(autoApprove)
-
-        fileShareState.updateAutoAuthorizeSameDevice(SettingsUtils.easyFileShare.getAutoAuthorizeSameDevice())
 
         if (password.isEmpty()) {
             if (SettingsUtils.easyFileShare.getPasswordAccess()) {
@@ -194,9 +191,6 @@ fun FileShareLinkCard(
                                 // 如果要启用自动允许，先关闭密码访问
                                 fileShareState.updateConnectPassword("")
                             }
-                            if (newValue && autoAuthorizeSameDevice) {
-                                fileShareState.updateAutoAuthorizeSameDevice(false)
-                            }
                             autoApprove = newValue
                             fileShareState.updateAutoApprove(autoApprove)
                         },
@@ -206,28 +200,6 @@ fun FileShareLinkCard(
                         label = { Text("自动允许") },
                         leadingIcon = {
                             if (!autoApprove) return@FilterChip
-                            Icon(
-                                Icons.Default.Done,
-                                contentDescription = null
-                            )
-                        }
-                    )
-                    FilterChip(
-                        selected = autoAuthorizeSameDevice,
-                        onClick = {
-                            val newValue = !autoAuthorizeSameDevice
-                            if (newValue && autoApprove) {
-                                autoApprove = false
-                                fileShareState.updateAutoApprove(autoApprove)
-                            }
-                            fileShareState.updateAutoAuthorizeSameDevice(newValue)
-                        },
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .align(Alignment.CenterVertically),
-                        label = { Text("同设备自动授权") },
-                        leadingIcon = {
-                            if (!autoAuthorizeSameDevice) return@FilterChip
                             Icon(
                                 Icons.Default.Done,
                                 contentDescription = null

@@ -22,7 +22,6 @@ object SettingsUtils {
     const val KEY_EASY_FILE_SHARE_PASSWORD_ACCESS = "easyFileShare.passwordAccess"
     const val KEY_EASY_FILE_SHARE_ENCRYPTION = "easyFileShare.encryption"
     const val KEY_EASY_FILE_SHARE_HIDE_FILE = "easyFileShare.hideFile"
-    const val KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SAME_DEVICE = "easyFileShare.autoAuthorizeSameDevice"
     const val KEY_EASY_FILE_SHARE_TAP_TO_SEND = "easyFileShare.tapToSendOnDevice"
     const val KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE = "easyFileShare.deviceHideFile"
     const val KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE = "easyFileShare.allowDeviceShare"
@@ -304,13 +303,6 @@ object EasyFileShareSettings {
      */
     fun getHideFile(): Boolean {
         return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_HIDE_FILE, false)
-    }
-
-    /**
-     * 获取同设备自动授权设置
-     */
-    fun getAutoAuthorizeSameDevice(): Boolean {
-        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SAME_DEVICE, false)
     }
 
     /**

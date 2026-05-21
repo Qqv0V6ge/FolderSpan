@@ -51,7 +51,6 @@ class EasyFileShareSettingsScreen : Screen {
         val easyFileSharePasswordAccess by settingsState.easyFileSharePasswordAccess.collectAsState()
         val easyFileShareEncryption by settingsState.easyFileShareEncryption.collectAsState()
         val easyFileShareHideFile by settingsState.easyFileShareHideFile.collectAsState()
-        val easyFileShareAutoAuthorizeSameDevice by settingsState.easyFileShareAutoAuthorizeSameDevice.collectAsState()
         val easyFileShareAutoStopOnExit by settingsState.easyFileShareAutoStopOnExit.collectAsState()
         val easyFileShareTapToSend by settingsState.easyFileShareTapToSend.collectAsState()
         val easyFileShareDeviceHideFile by settingsState.easyFileShareDeviceHideFile.collectAsState()
@@ -269,34 +268,8 @@ class EasyFileShareSettingsScreen : Screen {
                                             // 如果要启用自动允许，先关闭密码访问
                                             settingsState.setEasyFileSharePasswordAccess(false)
                                         }
-                                        if (easyFileShareAutoAuthorizeSameDevice) {
-                                            // 自动允许与同设备自动授权互斥
-                                            settingsState.setEasyFileShareAutoAuthorizeSameDevice(false)
-                                        }
                                     }
                                     settingsState.setEasyFileShareAutoApprove(enabled)
-                                }
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 默认同设备自动授权开关
-                item {
-                    ListItem(
-                        headlineContent = { Text("默认同设备自动允许") },
-                        supportingContent = { Text("开启后，同一设备的新连接将直接自动允许（与自动允许互斥）") },
-                        trailingContent = {
-                            Switch(
-                                checked = easyFileShareAutoAuthorizeSameDevice,
-                                onCheckedChange = { enabled ->
-                                    if (enabled && easyFileShareAutoApprove) {
-                                        settingsState.setEasyFileShareAutoApprove(false)
-                                    }
-                                    settingsState.setEasyFileShareAutoAuthorizeSameDevice(enabled)
                                 }
                             )
                         },

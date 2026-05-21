@@ -370,9 +370,9 @@ object FileShareScreen : Screen {
                                     shape = SegmentedButtonDefaults.itemShape(index = index, count = 3),
                                 ) {
                                     val deviceCount = when (cat) {
-                                        WAITING -> fileShareState.pendingLinkShareDevices.size
-                                        RUNNING -> fileShareState.authorizedLinkShareDevices.size
-                                        REJECTED -> fileShareState.rejectedLinkShareDevices.size
+                                        WAITING -> fileShareState.pendingLinkShareDevices.distinctBy { device -> device.id }.size
+                                        RUNNING -> fileShareState.authorizedLinkShareDevices.keys.distinctBy { device -> device.id }.size
+                                        REJECTED -> fileShareState.rejectedLinkShareDevices.distinctBy { device -> device.id }.size
                                     }
                                     Text("$label($deviceCount)")
                                 }
@@ -384,7 +384,7 @@ object FileShareScreen : Screen {
                         WAITING -> fileShareState.pendingLinkShareDevices
                         RUNNING -> fileShareState.authorizedLinkShareDevices.keys
                         REJECTED -> fileShareState.rejectedLinkShareDevices
-                    }.toList()
+                    }.toList().distinctBy { device -> device.id }
                     items(
                         items = deviceStatusList,
                         key = { device -> device.id }
@@ -422,16 +422,16 @@ object FileShareScreen : Screen {
 
                                             RUNNING -> {
                                                 val removedAuthorized =
-                                                    fileShareState.authorizedLinkShareDevices.remove(device)
+                                                    fileShareState.removeAuthorizedLinkShareDevice(device.id)
                                                 if (password.isNotEmpty()) {
-                                                    fileShareState.rejectedLinkShareDevices.add(device)
+                                                    fileShareState.addRejectedLinkShareDevice(device)
                                                 }
-                                                if (removedAuthorized != null) {
+                                                if (removedAuthorized) {
                                                     clearDeviceAccessLog(device)
                                                 }
                                             }
 
-                                            REJECTED -> fileShareState.rejectedLinkShareDevices.remove(device)
+                                            REJECTED -> fileShareState.removeRejectedLinkShareDevice(device.id)
                                         }
                                     }) {
                                         Icon(Icons.Default.Close, null)

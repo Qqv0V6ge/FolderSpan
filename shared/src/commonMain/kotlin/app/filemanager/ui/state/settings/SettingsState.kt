@@ -19,7 +19,6 @@ import app.filemanager.utils.SettingsUtils.KEY_DEVICE_NAME
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_UPLOAD
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE
-import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SAME_DEVICE
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT
@@ -137,10 +136,6 @@ class SettingsState(private val settings: Settings) {
 
     private val _easyFileShareHideFile = MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_HIDE_FILE, false))
     val easyFileShareHideFile = _easyFileShareHideFile.asStateFlow()
-
-    private val _easyFileShareAutoAuthorizeSameDevice =
-        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SAME_DEVICE, false))
-    val easyFileShareAutoAuthorizeSameDevice = _easyFileShareAutoAuthorizeSameDevice.asStateFlow()
 
     private val _easyFileShareTapToSend =
         MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_TAP_TO_SEND, true))
@@ -329,12 +324,6 @@ class SettingsState(private val settings: Settings) {
     fun setEasyFileShareHideFile(hideFile: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_HIDE_FILE, hideFile)
         _easyFileShareHideFile.value = hideFile
-    }
-
-    // 保存同设备自动授权开关
-    fun setEasyFileShareAutoAuthorizeSameDevice(autoAuthorize: Boolean) {
-        settings.putBoolean(KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SAME_DEVICE, autoAuthorize)
-        _easyFileShareAutoAuthorizeSameDevice.value = autoAuthorize
     }
 
     // 保存点按发送开关

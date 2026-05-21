@@ -48,7 +48,6 @@ fun ApplicationScope.FileManagerTray(
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isServerRunning by fileShareState.isHttpServerRunning.collectAsState()
     val autoApprove by fileShareState.autoApprove.collectAsState()
-    val autoAuthorizeSameDevice by fileShareState.autoAuthorizeSameDevice.collectAsState()
     val connectPassword by fileShareState.connectPassword.collectAsState()
     var isStoppingService by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -239,23 +238,10 @@ fun ApplicationScope.FileManagerTray(
                         label = "自动允许",
                         checked = autoApprove,
                         onCheckedChange = { newValue ->
-                            if (newValue && autoAuthorizeSameDevice) {
-                                fileShareState.updateAutoAuthorizeSameDevice(false)
-                            }
                             if (newValue && connectPassword.isNotEmpty()) {
                                 fileShareState.updateConnectPassword("")
                             }
                             fileShareState.updateAutoApprove(newValue)
-                        }
-                    )
-                    CheckableItem(
-                        label = "同设备自动授权",
-                        checked = autoAuthorizeSameDevice,
-                        onCheckedChange = { newValue ->
-                            if (newValue && autoApprove) {
-                                fileShareState.updateAutoApprove(false)
-                            }
-                            fileShareState.updateAutoAuthorizeSameDevice(newValue)
                         }
                     )
                     CheckableItem(
