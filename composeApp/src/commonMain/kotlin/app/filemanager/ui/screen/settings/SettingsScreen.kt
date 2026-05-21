@@ -40,6 +40,11 @@ class SettingsScreen : Screen {
                 onClick = { navigator.push(PageSettingsScreen()) }
             ),
             SettingItem(
+                title = "安全",
+                subtitle = "配置本地敏感数据加密参数",
+                onClick = { navigator.push(SecuritySettingsScreen()) }
+            ),
+            SettingItem(
                 title = "文件共享",
                 subtitle = "配置文件共享服务设置",
                 onClick = { navigator.push(FileShareSettingsScreen()) }

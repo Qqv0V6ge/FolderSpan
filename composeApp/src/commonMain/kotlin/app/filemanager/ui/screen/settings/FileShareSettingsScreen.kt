@@ -15,7 +15,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.crash.exitApp
 import app.filemanager.data.main.Local
-import app.filemanager.ui.components.dialog.CryptoKeyDialog
 import app.filemanager.ui.components.dialog.DeviceRoleSelectionDialog
 import app.filemanager.ui.components.dialog.PathSelectorDialog
 import app.filemanager.ui.components.dialog.TextFieldDialog
@@ -56,21 +55,8 @@ class FileShareSettingsScreen : Screen {
             ?.name
             ?: "游客"
 
-        // 加密设置状态
-        val cryptoKey by settingsState.cryptoKey.collectAsState()
-        val cryptoAlgorithm by settingsState.cryptoAlgorithm.collectAsState()
-        val cryptoKeyAlgorithm by settingsState.cryptoKeyAlgorithm.collectAsState()
-        val cryptoKeyDigestAlgorithm by settingsState.cryptoKeyDigestAlgorithm.collectAsState()
-        val cryptoIvSize by settingsState.cryptoIvSize.collectAsState()
-
         val showEditPortDialog = remember { mutableStateOf(false) }
 
-        // 加密参数编辑对话框状态
-        val showEditKeyDialog = remember { mutableStateOf(false) }
-        val showEditAlgorithmDialog = remember { mutableStateOf(false) }
-        val showEditKeyAlgorithmDialog = remember { mutableStateOf(false) }
-        val showEditKeyDigestAlgorithmDialog = remember { mutableStateOf(false) }
-        val showEditIvSizeDialog = remember { mutableStateOf(false) }
         var showAutoAuthorizeRoleDialog by remember { mutableStateOf(false) }
         var showRemoteOpenDirectorySelector by remember { mutableStateOf(false) }
 
@@ -225,95 +211,6 @@ class FileShareSettingsScreen : Screen {
                     )
                 }
 
-                // 加密设置 - 子标题头部
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        text = "加密设置",
-                        style = MaterialTheme.typography.titleSmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                // 加密密钥
-                item {
-                    ListItem(
-                        headlineContent = { Text("加密密钥") },
-                        supportingContent = { Text("当前密钥: $cryptoKey") },
-                        trailingContent = {
-                            IconButton(onClick = { showEditKeyDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "编辑密钥")
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 加密算法
-                item {
-                    ListItem(
-                        headlineContent = { Text("加密算法") },
-                        supportingContent = { Text("当前算法: $cryptoAlgorithm") },
-                        trailingContent = {
-                            IconButton(onClick = { showEditAlgorithmDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "编辑算法")
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 密钥算法
-                item {
-                    ListItem(
-                        headlineContent = { Text("密钥算法") },
-                        supportingContent = { Text("当前算法: $cryptoKeyAlgorithm") },
-                        trailingContent = {
-                            IconButton(onClick = { showEditKeyAlgorithmDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "编辑密钥算法")
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 摘要算法
-                item {
-                    ListItem(
-                        headlineContent = { Text("摘要算法") },
-                        supportingContent = { Text("当前算法: $cryptoKeyDigestAlgorithm") },
-                        trailingContent = {
-                            IconButton(onClick = { showEditKeyDigestAlgorithmDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "编辑摘要算法")
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
-
-                // 初始化向量大小
-                item {
-                    ListItem(
-                        headlineContent = { Text("初始化向量大小") },
-                        supportingContent = { Text("当前大小: $cryptoIvSize 字节") },
-                        trailingContent = {
-                            IconButton(onClick = { showEditIvSizeDialog.value = true }) {
-                                Icon(Icons.Filled.Edit, contentDescription = "编辑IV大小")
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                    )
-                }
             }
         }
 
@@ -352,30 +249,6 @@ class FileShareSettingsScreen : Screen {
             }
         }
 
-        // 加密密钥编辑对话框
-        if (showEditKeyDialog.value) {
-            CryptoKeyDialog(
-                initText = cryptoKey,
-                onDismiss = {
-                    showEditKeyDialog.value = false
-                },
-                onConfirm = { text ->
-                    showEditKeyDialog.value = false
-                    scope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = "密钥修改需要重启应用才能生效",
-                            actionLabel = "确定",
-                            withDismissAction = true,
-                            duration = SnackbarDuration.Long
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            settingsState.setCryptoKey(text)
-                        }
-                    }
-                }
-            )
-        }
-
         if (showAutoAuthorizeRoleDialog) {
             val initialRoleId = roleState.roles.firstOrNull { item -> item.id == fileShareAutoAuthorizeRoleId }?.id
             val roleOptions = buildDeviceRoleOptionsUiState(roleState.roles)
@@ -396,130 +269,6 @@ class FileShareSettingsScreen : Screen {
                 onDismissRequest = {},
                 emptyHint = "暂无可用角色，请先到设备角色页面添加角色"
             )
-        }
-
-        // 加密算法编辑对话框
-        if (showEditAlgorithmDialog.value) {
-            TextFieldDialog(
-                title = "修改加密算法",
-                label = "算法",
-                initText = cryptoAlgorithm,
-                verifyFun = { text ->
-                    when {
-                        text.isBlank() -> Pair(true, "算法不能为空")
-                        else -> Pair(false, "")
-                    }
-                }
-            ) { text ->
-                showEditAlgorithmDialog.value = false
-                if (text.isNotBlank()) {
-                    scope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = "算法修改需要重启应用才能生效",
-                            actionLabel = "确定",
-                            withDismissAction = true,
-                            duration = SnackbarDuration.Long
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            settingsState.setCryptoAlgorithm(text)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 密钥算法编辑对话框
-        if (showEditKeyAlgorithmDialog.value) {
-            TextFieldDialog(
-                title = "修改密钥算法",
-                label = "密钥算法",
-                initText = cryptoKeyAlgorithm,
-                verifyFun = { text ->
-                    when {
-                        text.isBlank() -> Pair(true, "密钥算法不能为空")
-                        else -> Pair(false, "")
-                    }
-                }
-            ) { text ->
-                showEditKeyAlgorithmDialog.value = false
-                if (text.isNotBlank()) {
-                    scope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = "密钥算法修改需要重启应用才能生效",
-                            actionLabel = "确定",
-                            withDismissAction = true,
-                            duration = SnackbarDuration.Long
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            settingsState.setCryptoKeyAlgorithm(text)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 摘要算法编辑对话框
-        if (showEditKeyDigestAlgorithmDialog.value) {
-            TextFieldDialog(
-                title = "修改摘要算法",
-                label = "摘要算法",
-                initText = cryptoKeyDigestAlgorithm,
-                verifyFun = { text ->
-                    when {
-                        text.isBlank() -> Pair(true, "摘要算法不能为空")
-                        else -> Pair(false, "")
-                    }
-                }
-            ) { text ->
-                showEditKeyDigestAlgorithmDialog.value = false
-                if (text.isNotBlank()) {
-                    scope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = "摘要算法修改需要重启应用才能生效",
-                            actionLabel = "确定",
-                            withDismissAction = true,
-                            duration = SnackbarDuration.Long
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            settingsState.setCryptoKeyDigestAlgorithm(text)
-                        }
-                    }
-                }
-            }
-        }
-
-        // 初始化向量大小编辑对话框
-        if (showEditIvSizeDialog.value) {
-            TextFieldDialog(
-                title = "修改初始化向量大小",
-                label = "IV大小（字节）",
-                initText = cryptoIvSize.toString(),
-                verifyFun = { text ->
-                    val size = text.toIntOrNull()
-                    when {
-                        text.isBlank() -> Pair(true, "IV大小不能为空")
-                        size == null -> Pair(true, "请输入有效的数字")
-                        size !in 8..32 -> Pair(true, "IV大小范围: 8-32字节")
-                        else -> Pair(false, "")
-                    }
-                }
-            ) { text ->
-                showEditIvSizeDialog.value = false
-                val size = text.toIntOrNull()
-                if (size != null && size in 8..32) {
-                    scope.launch {
-                        val result = snackbarHostState.showSnackbar(
-                            message = "IV大小修改需要重启应用才能生效",
-                            actionLabel = "确定",
-                            withDismissAction = true,
-                            duration = SnackbarDuration.Long
-                        )
-                        if (result == SnackbarResult.ActionPerformed) {
-                            settingsState.setCryptoIvSize(size)
-                        }
-                    }
-                }
-            }
         }
 
         if (showRemoteOpenDirectorySelector) {

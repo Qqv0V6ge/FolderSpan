@@ -40,79 +40,114 @@ class IndexTemplate : BaseTemplate() {
 
             main {
                 id = "mainContent"
-                classes = setOf("page-container", "page-container--stacked")
+                classes = setOf("page-container", "page-container--share")
                 attributes["tabindex"] = "-1"
 
-                div {
-                    classes = setOf("surface-card")
+                section {
+                    classes = setOf("share-layout")
+                    attributes["aria-labelledby"] = "sharePageTitle"
 
-                    div {
-                        classes = setOf("page-header")
-                        h1 {
-                            classes = setOf("page-header__title")
-                            +title
+                    header {
+                        classes = setOf("share-top-app-bar")
+
+                        div {
+                            classes = setOf("share-top-app-bar__identity")
+                            div {
+                                classes = setOf("share-top-app-bar__avatar")
+                                attributes["aria-hidden"] = "true"
+                                svgIcon(SvgIcon.Folder)
+                            }
+                            div {
+                                classes = setOf("share-top-app-bar__titles")
+                                h1 {
+                                    id = "sharePageTitle"
+                                    classes = setOf("page-header__title")
+                                    +title
+                                }
+                                p {
+                                    classes = setOf("page-header__subtitle")
+                                    +buildFileSummary(files)
+                                }
+                            }
                         }
-                        p {
-                            classes = setOf("page-header__subtitle")
-                            +"浏览文件夹，下载文件"
-                        }
+
+                        renderShareActions(allowUpload)
                     }
 
-                    renderBreadcrumbs(breadcrumbs)
+                    section {
+                        classes = setOf("content-surface")
 
-                    if (allowUpload) {
-                        renderUploadSection()
-                    }
+                        renderBreadcrumbs(breadcrumbs)
 
-                    div {
-                        classes = setOf("search-section")
-                        form {
-                            action = ""
-                            method = FormMethod.get
-                            classes = setOf("search-form")
-                            attributes["role"] = "search"
+                        if (allowUpload) {
+                            renderUploadSection()
+                        }
+
+                        div {
+                            classes = setOf("search-section")
+                            form {
+                                action = ""
+                                method = FormMethod.get
+                                classes = setOf("search-form")
+                                attributes["role"] = "search"
+
+                                div {
+                                    classes = setOf("text-field", "text-field--search")
+
+                                    label {
+                                        htmlFor = "searchInput"
+                                        classes = setOf("sr-only")
+                                        +"搜索文件"
+                                    }
+
+                                    span {
+                                        classes = setOf("text-field__icon")
+                                        svgIcon(SvgIcon.Search)
+                                    }
+
+                                    input {
+                                        type = InputType.search
+                                        name = "search"
+                                        id = "searchInput"
+                                        placeholder = "搜索文件"
+                                        value = search ?: ""
+                                        classes = setOf("search-input")
+                                        attributes["aria-label"] = "搜索文件"
+                                        attributes["aria-describedby"] = "searchInputHelp"
+                                        attributes["enterkeyhint"] = "search"
+                                        attributes["inputmode"] = "search"
+                                    }
+                                }
+                                p {
+                                    id = "searchInputHelp"
+                                    classes = setOf("sr-only")
+                                    +"输入关键词后按回车即可过滤文件列表"
+                                }
+                            }
+                        }
+
+                        section {
+                            classes = setOf("files-section")
+                            attributes["aria-labelledby"] = "filesSectionTitle"
 
                             div {
-                                classes = setOf("text-field")
-
-                                label {
-                                    htmlFor = "searchInput"
-                                    classes = setOf("sr-only")
-                                    +"搜索文件"
+                                classes = setOf("files-section__header")
+                                h2 {
+                                    id = "filesSectionTitle"
+                                    classes = setOf("section-title")
+                                    +"共享内容"
                                 }
-
                                 span {
-                                    classes = setOf("text-field__icon")
-                                    svgIcon(SvgIcon.Search)
+                                    classes = setOf("section-counter")
+                                    +"${files.size} 项"
                                 }
+                            }
 
-                                input {
-                                    type = InputType.search
-                                    name = "search"
-                                    id = "searchInput"
-                                    placeholder = "搜索文件名称"
-                                    value = search ?: ""
-                                    classes = setOf("search-input")
-                                    attributes["aria-label"] = "搜索文件"
-                                    attributes["aria-describedby"] = "searchInputHelp"
-                                    attributes["enterkeyhint"] = "search"
-                                    attributes["inputmode"] = "search"
-                                }
-                            }
-                            p {
-                                id = "searchInputHelp"
-                                classes = setOf("sr-only")
-                                +"输入关键词后按回车即可过滤文件列表"
-                            }
+                            renderFileGrid(files)
                         }
                     }
-
-                    renderFileGrid(files)
                 }
             }
-
-            // 浮动操作按钮
-            renderFloatingButton(allowUpload)
 
             // 批量下载弹窗
             renderBatchDownloadModal(scripts)
@@ -126,7 +161,18 @@ class IndexTemplate : BaseTemplate() {
         }
     }
 
-    private fun DIV.renderUploadSection() {
+    private fun buildFileSummary(files: List<FileSimpleInfo>): String {
+        val directoryCount = files.count { item -> item.isDirectory }
+        val fileCount = files.size - directoryCount
+        return when {
+            directoryCount > 0 && fileCount > 0 -> "${directoryCount} 个文件夹 · ${fileCount} 个文件"
+            directoryCount > 0 -> "${directoryCount} 个文件夹"
+            fileCount > 0 -> "${fileCount} 个文件"
+            else -> "没有可显示的项目"
+        }
+    }
+
+    private fun FlowContent.renderUploadSection() {
         section {
             id = "uploadSection"
             classes = setOf("upload-section")
@@ -200,7 +246,7 @@ class IndexTemplate : BaseTemplate() {
         }
     }
 
-    private fun DIV.renderFileGrid(files: List<FileSimpleInfo>) {
+    private fun FlowContent.renderFileGrid(files: List<FileSimpleInfo>) {
         div {
             id = "fileGrid"
             classes = setOf("file-grid")
@@ -292,14 +338,14 @@ class IndexTemplate : BaseTemplate() {
         }
     }
 
-    private fun BODY.renderFloatingButton(allowUpload: Boolean) {
+    private fun FlowContent.renderShareActions(allowUpload: Boolean) {
         div {
-            classes = setOf("fab-container")
+            classes = setOf("share-actions")
             if (allowUpload) {
                 button {
                     id = "selectUploadFiles"
                     type = ButtonType.button
-                    classes = setOf("fab", "fab--secondary", "ripple")
+                    classes = setOf("btn", "btn--tonal", "ripple")
                     attributes["aria-controls"] = "uploadFileInput"
                     svgIcon(SvgIcon.File)
                     span { +"选择文件" }
@@ -308,7 +354,7 @@ class IndexTemplate : BaseTemplate() {
                 button {
                     id = "selectUploadDirectory"
                     type = ButtonType.button
-                    classes = setOf("fab", "fab--secondary", "ripple")
+                    classes = setOf("btn", "btn--tonal", "ripple")
                     attributes["aria-controls"] = "uploadDirectoryInput"
                     svgIcon(SvgIcon.Folder)
                     span { +"选择文件夹" }
@@ -318,7 +364,7 @@ class IndexTemplate : BaseTemplate() {
             button {
                 id = "floatingBatchDownloadBtn"
                 type = ButtonType.button
-                classes = setOf("fab", "ripple")
+                classes = setOf("btn", "btn--primary", "ripple")
                 attributes["aria-controls"] = "batchDownloadModal"
                 attributes["aria-haspopup"] = "dialog"
                 attributes["aria-expanded"] = "false"
