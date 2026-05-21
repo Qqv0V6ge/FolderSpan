@@ -1,16 +1,6 @@
 package app.filemanager.service.http.tls
 
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.CPointer
-import kotlinx.cinterop.UByteVar
-import kotlinx.cinterop.UIntVar
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.get
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.toKString
-import kotlinx.cinterop.value
+import kotlinx.cinterop.*
 import platform.openssl.EVP_PKEY_free
 import platform.openssl.SSL_CTX
 import platform.openssl.SSL_CTX_free
@@ -48,10 +38,22 @@ actual object DeviceTlsIdentity {
     }
 
     private fun loadOrCreateIdentity(): CachedIdentity {
-        DeviceTlsIdentityFileStore.readIdentityPayload()?.let { stored ->
-            runCatching { decodePemPayload(stored) }.getOrNull()?.let { identity -> return identity }
+        readFileIdentityPayloadOrNull()?.let { stored ->
+            runCatching { decodePemPayload(stored) }
+                .getOrNull()
+                ?.let { identity -> return identity }
         }
 
+        return generateAndPersistIdentity()
+    }
+
+    private fun readFileIdentityPayloadOrNull(): ByteArray? {
+        return runCatching {
+            DeviceTlsIdentityFileStore.readIdentityPayload()
+        }.getOrNull()
+    }
+
+    private fun generateAndPersistIdentity(): CachedIdentity {
         fm_openssl_init()
         val key = fm_generate_rsa_key() ?: error("无法生成 iOS TLS 私钥")
         try {
@@ -72,14 +74,17 @@ actual object DeviceTlsIdentity {
                     }
                 } ?: error("无法编码 iOS TLS 私钥")
                 val fingerprint = certificateFingerprint(generatedCertPem)
-                DeviceTlsIdentityFileStore.writeIdentityPayload(
-                    encodePemPayload(generatedCertPem, generatedPrivateKeyPem)
-                )
-                return CachedIdentity(
+                val identity = CachedIdentity(
                     generatedCertPem,
                     generatedPrivateKeyPem,
                     DeviceTlsIdentityInfo(fingerprint)
                 )
+                runCatching {
+                    DeviceTlsIdentityFileStore.writeIdentityPayload(
+                        encodePemPayload(generatedCertPem, generatedPrivateKeyPem)
+                    )
+                }
+                return identity
             } finally {
                 X509_free(cert)
             }

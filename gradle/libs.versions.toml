@@ -177,6 +177,7 @@ sqldelight-driver-adapters = { module = "app.cash.sqldelight:primitive-adapters"
 jasypt = { module = "org.jasypt:jasypt", version.ref = "jasypt" }
 tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 bouncycastle-bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bcprov" }
+bouncycastle-bcpkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bcprov" }
 
 # 远程协议
 commons-net = { module = "commons-net:commons-net", version.ref = "commons-net" }
