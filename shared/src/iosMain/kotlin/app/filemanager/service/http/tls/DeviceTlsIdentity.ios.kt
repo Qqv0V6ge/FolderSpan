@@ -1,6 +1,5 @@
 package app.filemanager.service.http.tls
 
-import app.filemanager.createSettings
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.UByteVar
@@ -28,9 +27,6 @@ import platform.posix.free
 
 @OptIn(ExperimentalForeignApi::class)
 actual object DeviceTlsIdentity {
-    private const val CERT_PEM_KEY = "deviceTlsIdentity.certPem.v1"
-    private const val PRIVATE_KEY_PEM_KEY = "deviceTlsIdentity.privateKeyPem.v1"
-
     private var cached: CachedIdentity? = null
 
     actual fun loadOrCreate(): DeviceTlsIdentityInfo {
@@ -52,14 +48,8 @@ actual object DeviceTlsIdentity {
     }
 
     private fun loadOrCreateIdentity(): CachedIdentity {
-        val settings = createSettings()
-        val certPem = settings.getString(CERT_PEM_KEY, "")
-        val privateKeyPem = settings.getString(PRIVATE_KEY_PEM_KEY, "")
-        if (certPem.isNotBlank() && privateKeyPem.isNotBlank()) {
-            runCatching {
-                val fingerprint = certificateFingerprint(certPem)
-                return CachedIdentity(certPem, privateKeyPem, DeviceTlsIdentityInfo(fingerprint))
-            }
+        DeviceTlsIdentityFileStore.readIdentityPayload()?.let { stored ->
+            runCatching { decodePemPayload(stored) }.getOrNull()?.let { identity -> return identity }
         }
 
         fm_openssl_init()
@@ -82,8 +72,9 @@ actual object DeviceTlsIdentity {
                     }
                 } ?: error("无法编码 iOS TLS 私钥")
                 val fingerprint = certificateFingerprint(generatedCertPem)
-                settings.putString(CERT_PEM_KEY, generatedCertPem)
-                settings.putString(PRIVATE_KEY_PEM_KEY, generatedPrivateKeyPem)
+                DeviceTlsIdentityFileStore.writeIdentityPayload(
+                    encodePemPayload(generatedCertPem, generatedPrivateKeyPem)
+                )
                 return CachedIdentity(
                     generatedCertPem,
                     generatedPrivateKeyPem,
@@ -95,6 +86,28 @@ actual object DeviceTlsIdentity {
         } finally {
             EVP_PKEY_free(key)
         }
+    }
+
+    private fun encodePemPayload(certPem: String, privateKeyPem: String): ByteArray {
+        val certBytes = certPem.encodeToByteArray()
+        val keyBytes = privateKeyPem.encodeToByteArray()
+        return PemPayloadWriter().apply {
+            writeBytes(PEM_PAYLOAD_MAGIC)
+            writeInt(certBytes.size)
+            writeBytes(certBytes)
+            writeInt(keyBytes.size)
+            writeBytes(keyBytes)
+        }.toByteArray()
+    }
+
+    private fun decodePemPayload(payload: ByteArray): CachedIdentity {
+        val reader = PemPayloadReader(payload)
+        require(reader.readBytes(PEM_PAYLOAD_MAGIC.size).contentEquals(PEM_PAYLOAD_MAGIC))
+        val certPem = reader.readBytes(reader.readInt()).decodeToString()
+        val privateKeyPem = reader.readBytes(reader.readInt()).decodeToString()
+        require(reader.isAtEnd())
+        val fingerprint = certificateFingerprint(certPem)
+        return CachedIdentity(certPem, privateKeyPem, DeviceTlsIdentityInfo(fingerprint))
     }
 
     private fun certificateFingerprint(certPem: String): String {
@@ -134,3 +147,53 @@ actual object DeviceTlsIdentity {
 }
 
 private const val SHA256_DIGEST_BYTES = 32
+private val PEM_PAYLOAD_MAGIC = byteArrayOf(0x46, 0x4D, 0x49, 0x4F, 0x53, 0x54, 0x4C, 0x53, 0x31)
+
+private class PemPayloadWriter {
+    private val bytes = mutableListOf<Byte>()
+
+    fun writeInt(value: Int) {
+        require(value >= 0) { "Value must be non-negative" }
+        writeByte(value ushr 24)
+        writeByte(value ushr 16)
+        writeByte(value ushr 8)
+        writeByte(value)
+    }
+
+    fun writeBytes(value: ByteArray) {
+        value.forEach { bytes += it }
+    }
+
+    fun toByteArray(): ByteArray = bytes.toByteArray()
+
+    private fun writeByte(value: Int) {
+        bytes += (value and 0xFF).toByte()
+    }
+}
+
+private class PemPayloadReader(private val bytes: ByteArray) {
+    private var offset = 0
+
+    fun readInt(): Int {
+        val b1 = readByteAsInt()
+        val b2 = readByteAsInt()
+        val b3 = readByteAsInt()
+        val b4 = readByteAsInt()
+        return (b1 shl 24) or (b2 shl 16) or (b3 shl 8) or b4
+    }
+
+    fun readBytes(size: Int): ByteArray {
+        require(size >= 0) { "Size must be non-negative" }
+        require(offset + size <= bytes.size) { "Unexpected end of PEM payload" }
+        return bytes.copyOfRange(offset, offset + size).also {
+            offset += size
+        }
+    }
+
+    fun isAtEnd(): Boolean = offset == bytes.size
+
+    private fun readByteAsInt(): Int {
+        require(offset < bytes.size) { "Unexpected end of PEM payload" }
+        return bytes[offset++].toInt() and 0xFF
+    }
+}

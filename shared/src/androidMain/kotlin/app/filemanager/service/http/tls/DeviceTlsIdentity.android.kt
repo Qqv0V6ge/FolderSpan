@@ -1,6 +1,5 @@
 package app.filemanager.service.http.tls
 
-import app.filemanager.createSettings
 import app.filemanager.utils.LogKit
 import org.bouncycastle.jce.X509Principal
 import org.bouncycastle.jce.provider.BouncyCastleProvider
@@ -13,12 +12,8 @@ import java.security.cert.X509Certificate
 import java.util.*
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 
-@OptIn(ExperimentalEncodingApi::class)
 actual object DeviceTlsIdentity {
-    private const val STORE_KEY = "deviceTlsIdentity.pkcs12.v1"
     private const val STORE_TYPE = "PKCS12"
     private const val ALIAS = "filemanager-device"
     private const val PASSWORD = "filemanager-device-tls"
@@ -47,24 +42,27 @@ actual object DeviceTlsIdentity {
     }
 
     private fun loadOrCreateKeyStore(): CachedIdentity {
-        val settings = createSettings()
-        val encoded = settings.getString(STORE_KEY, "")
-        if (encoded.isNotBlank()) {
-            runCatching {
-                val keyStore = KeyStore.getInstance(STORE_TYPE)
-                keyStore.load(ByteArrayInputStream(Base64.decode(encoded)), PASSWORD.toCharArray())
-                val cert = keyStore.getCertificate(ALIAS) as X509Certificate
-                val fingerprint = cert.encoded.sha256Hex()
-                return CachedIdentity(keyStore, DeviceTlsIdentityInfo(fingerprint))
-            }
+        DeviceTlsIdentityFileStore.readIdentityPayload()?.let { stored ->
+            runCatching { decodeKeyStore(stored) }.getOrNull()?.let { return it }
         }
 
         val keyStore = generateKeyStore()
-        val out = ByteArrayOutputStream()
-        keyStore.store(out, PASSWORD.toCharArray())
-        settings.putString(STORE_KEY, Base64.encode(out.toByteArray()))
+        DeviceTlsIdentityFileStore.writeIdentityPayload(encodeKeyStore(keyStore))
         val cert = keyStore.getCertificate(ALIAS) as X509Certificate
         return CachedIdentity(keyStore, DeviceTlsIdentityInfo(cert.encoded.sha256Hex()))
+    }
+
+    private fun decodeKeyStore(bytes: ByteArray): CachedIdentity {
+        val keyStore = KeyStore.getInstance(STORE_TYPE)
+        keyStore.load(ByteArrayInputStream(bytes), PASSWORD.toCharArray())
+        val cert = keyStore.getCertificate(ALIAS) as X509Certificate
+        return CachedIdentity(keyStore, DeviceTlsIdentityInfo(cert.encoded.sha256Hex()))
+    }
+
+    private fun encodeKeyStore(keyStore: KeyStore): ByteArray {
+        val out = ByteArrayOutputStream()
+        keyStore.store(out, PASSWORD.toCharArray())
+        return out.toByteArray()
     }
 
     private fun generateKeyStore(): KeyStore {
