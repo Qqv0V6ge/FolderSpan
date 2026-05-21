@@ -1,4 +1,8 @@
 document.addEventListener("DOMContentLoaded", function() {
+  initBatchDownloadModal();
+});
+
+function initBatchDownloadModal() {
   const floatingBtn = document.getElementById("floatingBatchDownloadBtn");
   const modalOverlay = document.getElementById("batchDownloadModal");
   const modalDialog = modalOverlay ? modalOverlay.querySelector(".modal") : null;
@@ -120,9 +124,7 @@ document.addEventListener("DOMContentLoaded", function() {
         case "ArrowRight":
         case "ArrowDown": {
           event.preventDefault();
-          if (tabs.length === 0) {
-            return;
-          }
+          if (tabs.length === 0) return;
           const nextIndex = (index + 1) % tabs.length;
           setActiveTab(tabs[nextIndex]);
           tabs[nextIndex].focus();
@@ -131,9 +133,7 @@ document.addEventListener("DOMContentLoaded", function() {
         case "ArrowLeft":
         case "ArrowUp": {
           event.preventDefault();
-          if (tabs.length === 0) {
-            return;
-          }
+          if (tabs.length === 0) return;
           const prevIndex = (index - 1 + tabs.length) % tabs.length;
           setActiveTab(tabs[prevIndex]);
           tabs[prevIndex].focus();
@@ -141,18 +141,14 @@ document.addEventListener("DOMContentLoaded", function() {
         }
         case "Home": {
           event.preventDefault();
-          if (tabs.length === 0) {
-            return;
-          }
+          if (tabs.length === 0) return;
           setActiveTab(tabs[0]);
           tabs[0].focus();
           break;
         }
         case "End": {
           event.preventDefault();
-          if (tabs.length === 0) {
-            return;
-          }
+          if (tabs.length === 0) return;
           const lastIndex = tabs.length - 1;
           setActiveTab(tabs[lastIndex]);
           tabs[lastIndex].focus();
@@ -200,4 +196,4 @@ document.addEventListener("DOMContentLoaded", function() {
       document.body.removeChild(a);
     });
   }
-});
+}

@@ -1,6 +1,10 @@
 package app.filemanager.ui.state.settings
 
 import app.filemanager.PlatformType
+import app.filemanager.service.webrtc.DEFAULT_WEBRTC_STUN_URL
+import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_PASSWORD
+import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_URL
+import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_USERNAME
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_COLOR_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_PRIMARY
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR
@@ -12,12 +16,13 @@ import app.filemanager.utils.SettingsUtils.KEY_CRYPTO_KEY_ALGORITHM
 import app.filemanager.utils.SettingsUtils.KEY_CRYPTO_KEY_DIGEST_ALGORITHM
 import app.filemanager.utils.SettingsUtils.KEY_DEVICE_ID
 import app.filemanager.utils.SettingsUtils.KEY_DEVICE_NAME
+import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE
+import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_UPLOAD
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_APPROVE
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_AUTHORIZE_SAME_DEVICE
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT
-import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_ENCRYPTION
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_HIDE_FILE
@@ -25,9 +30,9 @@ import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_PASSWORD_ACCESS
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_PORT
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS
 import app.filemanager.utils.SettingsUtils.KEY_EASY_FILE_SHARE_TAP_TO_SEND
-import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID
+import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_PORT
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
@@ -37,10 +42,6 @@ import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_PASSWORD
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_URL
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_USERNAME
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_WSS_URL
-import app.filemanager.service.webrtc.DEFAULT_WEBRTC_STUN_URL
-import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_PASSWORD
-import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_URL
-import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_USERNAME
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -152,6 +153,10 @@ class SettingsState(private val settings: Settings) {
     private val _easyFileShareAllowDeviceShare =
         MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true))
     val easyFileShareAllowDeviceShare = _easyFileShareAllowDeviceShare.asStateFlow()
+
+    private val _easyFileShareAllowUpload =
+        MutableStateFlow(settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, false))
+    val easyFileShareAllowUpload = _easyFileShareAllowUpload.asStateFlow()
 
     // 外观设置状态
     private val _themeMode = MutableStateFlow(
@@ -348,6 +353,12 @@ class SettingsState(private val settings: Settings) {
     fun setEasyFileShareAllowDeviceShare(enabled: Boolean) {
         settings.putBoolean(KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, enabled)
         _easyFileShareAllowDeviceShare.value = enabled
+    }
+
+    // 保存链接分享上传开关
+    fun setEasyFileShareAllowUpload(enabled: Boolean) {
+        settings.putBoolean(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, enabled)
+        _easyFileShareAllowUpload.value = enabled
     }
 
     // 保存主题模式

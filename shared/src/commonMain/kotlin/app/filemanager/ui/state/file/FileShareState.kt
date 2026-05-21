@@ -202,6 +202,12 @@ class FileShareState : KoinComponent {
         _autoAuthorizeSameDevice.value = value
     }
 
+    private val _allowUpload: MutableStateFlow<Boolean> = MutableStateFlow(false)
+    val allowUpload: StateFlow<Boolean> = _allowUpload
+    fun updateAllowUpload(value: Boolean) {
+        _allowUpload.value = value
+    }
+
     // HTTP服务运行状态
     private val _isHttpServerRunning: MutableStateFlow<Boolean> = MutableStateFlow(false)
     val isHttpServerRunning: StateFlow<Boolean> = _isHttpServerRunning
@@ -234,6 +240,7 @@ class FileShareState : KoinComponent {
 
         updateAutoApprove(SettingsUtils.easyFileShare.getAutoApprove())
         updateAutoAuthorizeSameDevice(SettingsUtils.easyFileShare.getAutoAuthorizeSameDevice())
+        updateAllowUpload(SettingsUtils.easyFileShare.getAllowUpload())
 
         if (SettingsUtils.easyFileShare.getPasswordAccess()) {
             updateConnectPassword(6.randomString(includeSpecial = false))

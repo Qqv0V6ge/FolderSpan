@@ -12,6 +12,7 @@ enum class SvgIcon {
     Folder,
     File,
     Download,
+    Upload,
     Info,
     Lock,
     Clock,
@@ -63,6 +64,12 @@ private val ICON_DEFINITIONS = mapOf(
         viewBox = "0 -960 960 960",
         paths = listOf(
             "M160-80v-80h640v80H160Zm320-160L200-600h160v-280h240v280h160L480-240Z"
+        )
+    ),
+    SvgIcon.Upload to IconDefinition(
+        viewBox = "0 -960 960 960",
+        paths = listOf(
+            "M160-80v-80h640v80H160Zm200-200v-280H200l280-360 280 360H600v280H360Z"
         )
     ),
     SvgIcon.Info to IconDefinition(

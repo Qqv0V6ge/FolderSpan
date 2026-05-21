@@ -189,6 +189,7 @@ object FileShareScreen : Screen {
 
         LaunchedEffect(Unit) {
             isHideFile = SettingsUtils.easyFileShare.getHideFile()
+            fileShareState.updateAllowUpload(SettingsUtils.easyFileShare.getAllowUpload())
             // 清除所有设备的请求日志
             DeviceRequestLogUtils.clearAllLogs()
             fileShareState.deviceRequestLog.clear()

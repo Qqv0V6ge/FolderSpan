@@ -47,6 +47,7 @@ fun FileShareLinkCard(
     val password by fileShareState.connectPassword.collectAsState()
     val passwordAccessEnabled = password.isNotEmpty()
     val autoAuthorizeSameDevice by fileShareState.autoAuthorizeSameDevice.collectAsState()
+    val allowUpload by fileShareState.allowUpload.collectAsState()
 
     val url = remember(address, password, passwordAccessEnabled) {
         "http://${address}:${SettingsUtils.easyFileShare.getPort()}/${if (passwordAccessEnabled) "?pwd=${password}" else ""}"
@@ -254,6 +255,23 @@ fun FileShareLinkCard(
                         label = { Text("密码访问") },
                         leadingIcon = {
                             if (!passwordAccessEnabled) return@FilterChip
+                            Icon(
+                                Icons.Default.Done,
+                                contentDescription = null
+                            )
+                        }
+                    )
+                    FilterChip(
+                        selected = allowUpload,
+                        onClick = {
+                            fileShareState.updateAllowUpload(!allowUpload)
+                        },
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .align(Alignment.CenterVertically),
+                        label = { Text("允许上传") },
+                        leadingIcon = {
+                            if (!allowUpload) return@FilterChip
                             Icon(
                                 Icons.Default.Done,
                                 contentDescription = null

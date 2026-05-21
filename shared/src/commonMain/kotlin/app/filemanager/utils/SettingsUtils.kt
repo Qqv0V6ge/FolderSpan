@@ -26,6 +26,7 @@ object SettingsUtils {
     const val KEY_EASY_FILE_SHARE_TAP_TO_SEND = "easyFileShare.tapToSendOnDevice"
     const val KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE = "easyFileShare.deviceHideFile"
     const val KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE = "easyFileShare.allowDeviceShare"
+    const val KEY_EASY_FILE_SHARE_ALLOW_UPLOAD = "easyFileShare.allowUpload"
     const val KEY_REMOTE_OPEN_CONFIRM = "file.remoteOpenConfirm"
     const val KEY_REMOTE_OPEN_DOWNLOAD_DIR = "file.remoteOpenDownloadDir"
     const val KEY_FILE_FILTER_SHOW_HIDDEN = "file.filter.showHidden"
@@ -331,6 +332,13 @@ object EasyFileShareSettings {
      */
     fun getAllowDeviceShare(): Boolean {
         return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true)
+    }
+
+    /**
+     * 获取链接分享页面是否允许上传
+     */
+    fun getAllowUpload(): Boolean {
+        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, false)
     }
 }
 

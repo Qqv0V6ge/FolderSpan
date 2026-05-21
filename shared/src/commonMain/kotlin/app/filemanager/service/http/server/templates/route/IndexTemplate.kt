@@ -26,6 +26,7 @@ class IndexTemplate : BaseTemplate() {
         files: List<FileSimpleInfo> = emptyList(),
         scripts: Map<String, Pair<String, String>> = emptyMap(),
         breadcrumbs: List<BreadcrumbItem> = emptyList(),
+        allowUpload: Boolean = false,
         assets: PageAssets = PageAssets()
     ): HTML.() -> Unit = {
         val title = "来自${getSocketDevice().name}的分享"
@@ -58,6 +59,10 @@ class IndexTemplate : BaseTemplate() {
                     }
 
                     renderBreadcrumbs(breadcrumbs)
+
+                    if (allowUpload) {
+                        renderUploadSection()
+                    }
 
                     div {
                         classes = setOf("search-section")
@@ -106,14 +111,48 @@ class IndexTemplate : BaseTemplate() {
                 }
             }
 
-            // 浮动批量下载按钮
-            renderFloatingButton()
+            // 浮动操作按钮
+            renderFloatingButton(allowUpload)
 
             // 批量下载弹窗
             renderBatchDownloadModal(scripts)
 
+            if (allowUpload) {
+                renderUploadDropOverlay()
+            }
+
             // JavaScript
-            renderJavaScript()
+            renderJavaScript(allowUpload)
+        }
+    }
+
+    private fun DIV.renderUploadSection() {
+        section {
+            id = "uploadSection"
+            classes = setOf("upload-section")
+            attributes["aria-label"] = "上传文件和文件夹"
+
+            input {
+                id = "uploadFileInput"
+                type = InputType.file
+                classes = setOf("hidden")
+                attributes["aria-hidden"] = "true"
+            }
+
+            input {
+                id = "uploadDirectoryInput"
+                type = InputType.file
+                classes = setOf("hidden")
+                attributes["webkitdirectory"] = ""
+                attributes["directory"] = ""
+                attributes["aria-hidden"] = "true"
+            }
+
+            div {
+                id = "uploadQueue"
+                classes = setOf("upload-queue", "hidden")
+                attributes["aria-live"] = "polite"
+            }
         }
     }
 
@@ -253,9 +292,29 @@ class IndexTemplate : BaseTemplate() {
         }
     }
 
-    private fun BODY.renderFloatingButton() {
+    private fun BODY.renderFloatingButton(allowUpload: Boolean) {
         div {
             classes = setOf("fab-container")
+            if (allowUpload) {
+                button {
+                    id = "selectUploadFiles"
+                    type = ButtonType.button
+                    classes = setOf("fab", "fab--secondary", "ripple")
+                    attributes["aria-controls"] = "uploadFileInput"
+                    svgIcon(SvgIcon.File)
+                    span { +"选择文件" }
+                }
+
+                button {
+                    id = "selectUploadDirectory"
+                    type = ButtonType.button
+                    classes = setOf("fab", "fab--secondary", "ripple")
+                    attributes["aria-controls"] = "uploadDirectoryInput"
+                    svgIcon(SvgIcon.Folder)
+                    span { +"选择文件夹" }
+                }
+            }
+
             button {
                 id = "floatingBatchDownloadBtn"
                 type = ButtonType.button
@@ -265,6 +324,26 @@ class IndexTemplate : BaseTemplate() {
                 attributes["aria-expanded"] = "false"
                 svgIcon(SvgIcon.Download)
                 span { +"批量下载" }
+            }
+        }
+    }
+
+    private fun BODY.renderUploadDropOverlay() {
+        div {
+            id = "uploadPageDropOverlay"
+            classes = setOf("upload-page-drop-overlay", "hidden")
+            attributes["aria-hidden"] = "true"
+
+            div {
+                classes = setOf("upload-page-drop-overlay__panel")
+                div {
+                    classes = setOf("upload-page-drop-overlay__icon")
+                    svgIcon(SvgIcon.Upload)
+                }
+                span {
+                    classes = setOf("upload-page-drop-overlay__title")
+                    +"松开上传到当前目录"
+                }
             }
         }
     }
@@ -366,9 +445,14 @@ class IndexTemplate : BaseTemplate() {
         }
     }
 
-    private fun BODY.renderJavaScript() {
+    private fun BODY.renderJavaScript(allowUpload: Boolean) {
         script {
             src = "/static/share/share-index.js"
+        }
+        if (allowUpload) {
+            script {
+                src = "/static/share/share-upload.js"
+            }
         }
     }
 }

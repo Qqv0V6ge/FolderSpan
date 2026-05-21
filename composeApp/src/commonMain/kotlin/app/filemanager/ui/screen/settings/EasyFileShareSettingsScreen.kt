@@ -56,6 +56,7 @@ class EasyFileShareSettingsScreen : Screen {
         val easyFileShareTapToSend by settingsState.easyFileShareTapToSend.collectAsState()
         val easyFileShareDeviceHideFile by settingsState.easyFileShareDeviceHideFile.collectAsState()
         val easyFileShareAllowDeviceShare by settingsState.easyFileShareAllowDeviceShare.collectAsState()
+        val easyFileShareAllowUpload by settingsState.easyFileShareAllowUpload.collectAsState()
 
         var showEditPortDialog = remember { mutableStateOf(false) }
         var showSharePathSelector by remember { mutableStateOf(false) }
@@ -357,6 +358,26 @@ class EasyFileShareSettingsScreen : Screen {
                                 checked = easyFileShareHideFile,
                                 onCheckedChange = { enabled ->
                                     settingsState.setEasyFileShareHideFile(enabled)
+                                }
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    )
+                }
+
+                // 允许上传开关
+                item {
+                    ListItem(
+                        headlineContent = { Text("允许上传") },
+                        supportingContent = { Text("允许已授权的链接访问者在当前浏览目录上传文件或文件夹") },
+                        trailingContent = {
+                            Switch(
+                                checked = easyFileShareAllowUpload,
+                                onCheckedChange = { enabled ->
+                                    settingsState.setEasyFileShareAllowUpload(enabled)
+                                    fileShareState.updateAllowUpload(enabled)
                                 }
                             )
                         },

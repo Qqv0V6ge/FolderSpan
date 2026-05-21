@@ -12,6 +12,7 @@ import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.extensions.getClientDeviceInfo
 import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.withSharedProtocol
+import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.plugins.installCORS
 import app.filemanager.service.http.plugins.installHttpSecurityHeaders
@@ -32,13 +33,9 @@ import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.util.*
 import io.ktor.utils.io.*
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.koin.core.component.KoinComponent
@@ -248,6 +245,14 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     }
                 })
 
+                get("/api/share/upload-check") {
+                    call.handleShareUploadCheck()
+                }
+
+                post("/api/share/upload") {
+                    call.handleShareUpload()
+                }
+
                 get("/") {
                     val clientRequest = call.attributes.getOrNull(LINK_SHARE_DEVICE_KEY) ?: call.getClientDeviceInfo()!!
                     LogKit.i("链接分享请求 GET / 来自设备: id=${clientRequest.id}, name=${clientRequest.name}, type=${clientRequest.type}")
@@ -295,9 +300,9 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         .addPath(urlPath)
 
                     val authorizedFiles =
-                        fileShareState.authorizedLinkShareDevices[clientRequest] ?: return@get call.respondRedirect(
-                            "/",
-                            permanent = false
+                        fileShareState.authorizedLinkShareDevices[clientRequest] ?: return@get call.respond(
+                            HttpStatusCode.Forbidden,
+                            "未授权访问"
                         )
 
                     val rawParentFileSimpleInfo = authorizedFiles.second.find { item -> urlPath.matchesSharedRoot(item) }
@@ -312,7 +317,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         if (call.isApiRequest()) {
                             return@get call.respond(HttpStatusCode.NotFound, "路径不存在")
                         } else {
-                            return@get call.respondRedirect("/", permanent = false)
+                            return@get call.respond(HttpStatusCode.NotFound, "路径不存在")
                         }
                     }
                     val shareDisk = fileShareState.resolveLinkShareDisk(parentFileSimpleInfo)
@@ -342,13 +347,13 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                             LogKit.w("API 请求文件不存在: $path")
                             return@get call.respond(HttpStatusCode.NotFound, "文件不存在")
                         } else {
-                            LogKit.w("HTML 请求文件不存在，重定向根目录: $path")
-                            return@get call.respondRedirect("/", permanent = false)
+                            LogKit.w("HTML 请求文件不存在: $path")
+                            return@get call.respond(HttpStatusCode.NotFound, "文件不存在")
                         }
                     }
 
                     // 检查路径中的每个段落，判断是否包含隐藏文件
-                    if (authorizedFiles.first == false && containsHiddenSharedPath(
+                    if (!authorizedFiles.first && containsHiddenSharedPath(
                             root = parentFileSimpleInfo,
                             disk = shareDisk,
                             relativeSegments = relativeSegments
@@ -358,7 +363,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                             LogKit.w("无权访问隐藏文件: $urlPath")
                             return@get call.respond(HttpStatusCode.Forbidden, "无权访问隐藏文件")
                         } else {
-                            return@get call.respondRedirect("/", permanent = false)
+                            return@get call.respond(HttpStatusCode.Forbidden, "无权访问隐藏文件")
                         }
                     }
 
@@ -373,7 +378,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         .getOrDefault(listOf())
                         .filter { file ->
                             val searchMatch = file.name.contains(call.request.queryParameters["search"] ?: "")
-                            val visibilityMatch = if (authorizedFiles.first == true) true else !file.isHidden
+                            val visibilityMatch = if (authorizedFiles.first) true else !file.isHidden
                             searchMatch && visibilityMatch
                         }
                         .map { file -> file.withCopy(path = "$urlPath/${file.name}".urlPath()) }
@@ -390,6 +395,356 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                 }
             }
         }
+    }
+
+    private suspend fun ApplicationCall.handleShareUploadCheck() {
+        val request = resolveShareUploadRequestOrRespond() ?: return
+        val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
+        respondText(
+            text = """{"exists":${existing != null},"isDirectory":${existing?.isDirectory == true}}""",
+            contentType = ContentType.Application.Json
+        )
+    }
+
+    private suspend fun ApplicationCall.handleShareUpload() {
+        val request = resolveShareUploadRequestOrRespond() ?: return
+        val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
+        if (existing != null) {
+            if (!request.overwrite) {
+                respond(HttpStatusCode.Conflict, "目标已存在")
+                return
+            }
+            val deleteResult = deleteUploadDestination(
+                disk = request.target.disk,
+                path = request.destinationPath,
+                isDirectory = existing.isDirectory
+            )
+            if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
+                respond(
+                    HttpStatusCode.InternalServerError,
+                    deleteResult.exceptionOrNull()?.message ?: "覆盖旧文件失败"
+                )
+                return
+            }
+        }
+
+        val writeResult = when (request.item.type) {
+            ShareUploadItemType.Directory -> createUploadDirectory(request.target.disk, request.destinationPath)
+            ShareUploadItemType.File -> writeUploadFile(request)
+        }
+
+        if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+            respond(
+                HttpStatusCode.InternalServerError,
+                writeResult.exceptionOrNull()?.message ?: "上传失败"
+            )
+            return
+        }
+
+        respondText("""{"success":true}""", ContentType.Application.Json)
+    }
+
+    private suspend fun ApplicationCall.resolveShareUploadRequestOrRespond(): ShareUploadRequest? {
+        if (!fileShareState.allowUpload.value) {
+            respond(HttpStatusCode.Forbidden, "未允许上传")
+            return null
+        }
+
+        val clientRequest = attributes.getOrNull(LINK_SHARE_DEVICE_KEY) ?: getClientDeviceInfo()
+        if (clientRequest == null) {
+            respond(HttpStatusCode.Forbidden, "设备信息无效")
+            return null
+        }
+
+        val target = resolveShareUploadTarget(clientRequest)
+        if (target == null) {
+            return null
+        }
+
+        val item = resolveShareUploadItem()
+        if (item == null) {
+            respond(HttpStatusCode.BadRequest, "上传路径无效")
+            return null
+        }
+
+        val destinationPath = buildSharedPath(
+            rootPath = target.path,
+            relativeSegments = item.segments,
+            separator = target.disk.pathSeparator
+        )
+        val overwrite = request.queryParameters["overwrite"] == "true"
+        val declaredSize = when (item.type) {
+            ShareUploadItemType.Directory -> 0L
+            ShareUploadItemType.File -> request.queryParameters["size"]?.toLongOrNull()
+                ?: request.header(HttpHeaders.ContentLength)?.toLongOrNull()
+        }
+        if (item.type == ShareUploadItemType.File && (declaredSize == null || declaredSize < 0L)) {
+            respond(HttpStatusCode.LengthRequired, "缺少文件大小")
+            return null
+        }
+
+        return ShareUploadRequest(
+            target = target,
+            item = item,
+            destinationPath = destinationPath,
+            overwrite = overwrite,
+            declaredSize = declaredSize ?: 0L
+        )
+    }
+
+    private suspend fun ApplicationCall.resolveShareUploadTarget(clientRequest: Device): ShareUploadTarget? {
+        val targetUrlPath = normalizeUploadTargetPath(request.queryParameters["target"])
+        if (targetUrlPath == "/") {
+            respond(HttpStatusCode.BadRequest, "请进入具体共享目录后上传")
+            return null
+        }
+
+        val authorizedFiles = fileShareState.authorizedLinkShareDevices[clientRequest]
+        if (authorizedFiles == null) {
+            respond(HttpStatusCode.Forbidden, "未授权访问")
+            return null
+        }
+
+        val rawParentFileSimpleInfo = authorizedFiles.second.find { item -> targetUrlPath.matchesSharedRoot(item) }
+        if (rawParentFileSimpleInfo != null && !fileShareState.isLinkShareFileAllowed(rawParentFileSimpleInfo)) {
+            respond(HttpStatusCode.Forbidden, "无权分享该路径")
+            return null
+        }
+
+        val files = fileShareState.filterShareableFiles(authorizedFiles.second)
+        val parentFileSimpleInfo = files.find { item -> targetUrlPath.matchesSharedRoot(item) }
+        if (parentFileSimpleInfo == null) {
+            respond(HttpStatusCode.NotFound, "路径不存在")
+            return null
+        }
+
+        val shareDisk = fileShareState.resolveLinkShareDisk(parentFileSimpleInfo)
+        if (!fileShareState.isLinkShareFileAllowed(parentFileSimpleInfo) || shareDisk == null) {
+            respond(HttpStatusCode.Forbidden, "无权分享该路径")
+            return null
+        }
+        if (!shareDisk.supportsHttpShareUpload()) {
+            respond(HttpStatusCode.Forbidden, "当前共享目录不支持网页上传")
+            return null
+        }
+
+        val pathSegments = targetUrlPath.parsePath()
+        val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
+        val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
+
+        if (!authorizedFiles.first && containsHiddenSharedPath(
+                root = parentFileSimpleInfo,
+                disk = shareDisk,
+                relativeSegments = relativeSegments
+            )
+        ) {
+            respond(HttpStatusCode.Forbidden, "无权访问隐藏文件")
+            return null
+        }
+
+        val targetInfo = getSharedFileInfo(
+            root = parentFileSimpleInfo,
+            disk = shareDisk,
+            path = path,
+            relativeSegments = relativeSegments
+        ).getOrNull()
+        if (targetInfo == null || !targetInfo.isDirectory) {
+            respond(HttpStatusCode.BadRequest, "上传目标不是目录")
+            return null
+        }
+
+        return ShareUploadTarget(
+            root = parentFileSimpleInfo,
+            disk = shareDisk,
+            path = path
+        )
+    }
+
+    private fun ApplicationCall.resolveShareUploadItem(): ShareUploadItem? {
+        val rawRelativePath = request.queryParameters["relativePath"] ?: return null
+        val segments = rawRelativePath
+            .replace('\\', '/')
+            .trim('/')
+            .split('/')
+            .filter { item -> item.isNotEmpty() }
+        if (segments.isEmpty()) return null
+        if (segments.any { item -> item == "." || item == ".." || item.contains('\u0000') }) {
+            return null
+        }
+
+        val type = when (request.queryParameters["type"]) {
+            "directory" -> ShareUploadItemType.Directory
+            "file" -> ShareUploadItemType.File
+            else -> return null
+        }
+
+        return ShareUploadItem(
+            type = type,
+            relativePath = segments.joinToString("/"),
+            segments = segments
+        )
+    }
+
+    private fun normalizeUploadTargetPath(rawTarget: String?): String {
+        val decoded = runCatching {
+            (rawTarget ?: "/").decodeURLPart()
+        }.getOrDefault(rawTarget ?: "/")
+        val prefixed = if (decoded.startsWith("/")) decoded else "/$decoded"
+        val trimmed = prefixed.trimEnd('/')
+        return trimmed.ifBlank { "/" }
+    }
+
+    private fun DiskBase.supportsHttpShareUpload(): Boolean {
+        return menuPermission?.write == true && (this is Local || this is Device)
+    }
+
+    private suspend fun getUploadExistingInfo(disk: DiskBase, path: String): FileSimpleInfo? {
+        return when (disk) {
+            is Local -> withContext(Dispatchers.Default) { FileUtils.getFile(path).getOrNull() }
+            is Device -> disk.files.get(path).getOrNull()
+            else -> null
+        }
+    }
+
+    private suspend fun createUploadDirectory(disk: DiskBase, path: String): Result<Boolean> {
+        return when (disk) {
+            is Local -> withContext(Dispatchers.Default) {
+                runCatching {
+                    PathUtils.createDirectoryIfNotExists(path)
+                    true
+                }
+            }
+            is Device -> disk.files.createFolders(listOf(path)).fold(
+                onSuccess = { results -> results.firstOrNull() ?: Result.success(false) },
+                onFailure = { error -> Result.failure(error) }
+            )
+            else -> Result.failure(Exception("当前共享目录不支持网页上传"))
+        }
+    }
+
+    private suspend fun deleteUploadDestination(
+        disk: DiskBase,
+        path: String,
+        isDirectory: Boolean
+    ): Result<Boolean> {
+        return when (disk) {
+            is Local -> withContext(Dispatchers.Default) {
+                runCatching {
+                    if (isDirectory) {
+                        PathUtils.deleteDirectory(path)
+                        true
+                    } else {
+                        FileUtils.deleteFile(path).getOrElse { error -> throw error }
+                    }
+                }
+            }
+            is Device -> {
+                if (isDirectory) {
+                    disk.paths.deleteDirectory(path)
+                } else {
+                    disk.files.delete(listOf(path)).fold(
+                        onSuccess = { results -> results.firstOrNull() ?: Result.success(false) },
+                        onFailure = { error -> Result.failure(error) }
+                    )
+                }
+            }
+            else -> Result.failure(Exception("当前共享目录不支持网页上传"))
+        }
+    }
+
+    private suspend fun ApplicationCall.writeUploadFile(request: ShareUploadRequest): Result<Boolean> {
+        val parentPath = request.destinationPath.parentUploadPath(request.target.disk.pathSeparator)
+        if (parentPath != null) {
+            val parentResult = createUploadDirectory(request.target.disk, parentPath)
+            if (parentResult.isFailure || !parentResult.getOrDefault(false)) {
+                return Result.failure(parentResult.exceptionOrNull() ?: Exception("创建父目录失败"))
+            }
+        }
+
+        if (request.declaredSize == 0L) {
+            return createUploadFile(request.target.disk, request.destinationPath)
+        }
+
+        val channel = receiveChannel()
+        val buffer = ByteArray(HTTP_SHARE_UPLOAD_CHUNK_SIZE)
+        var offset = 0L
+        var blockIndex = 0L
+        while (true) {
+            val read = channel.readAvailable(buffer, 0, buffer.size)
+            if (read < 0) break
+            if (read == 0) continue
+            val bytes = buffer.copyOf(read)
+            val writeResult = writeUploadFileChunk(
+                disk = request.target.disk,
+                path = request.destinationPath,
+                fileSize = request.declaredSize,
+                bytes = bytes,
+                offset = offset,
+                blockIndex = blockIndex
+            )
+            if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+                return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+            }
+            offset += read.toLong()
+            blockIndex++
+        }
+
+        if (offset != request.declaredSize) {
+            return Result.failure(Exception("上传数据长度不匹配"))
+        }
+        return Result.success(true)
+    }
+
+    private suspend fun createUploadFile(disk: DiskBase, path: String): Result<Boolean> {
+        return when (disk) {
+            is Local -> withContext(Dispatchers.Default) { FileUtils.createFile(path) }
+            is Device -> disk.files.createFiles(listOf(path)).fold(
+                onSuccess = { results -> results.firstOrNull() ?: Result.success(false) },
+                onFailure = { error -> Result.failure(error) }
+            )
+            else -> Result.failure(Exception("当前共享目录不支持网页上传"))
+        }
+    }
+
+    private suspend fun writeUploadFileChunk(
+        disk: DiskBase,
+        path: String,
+        fileSize: Long,
+        bytes: ByteArray,
+        offset: Long,
+        blockIndex: Long,
+    ): Result<Boolean> {
+        return when (disk) {
+            is Local -> withContext(Dispatchers.Default) {
+                FileUtils.writeBytes(path, fileSize, bytes, offset)
+            }
+            is Device -> {
+                val client = disk.resolveUploadFileClient()
+                    ?: return Result.failure(Exception("目标设备不可写入"))
+                client.writeBytes(
+                    fileSize = fileSize,
+                    blockIndex = blockIndex,
+                    blockLength = bytes.size.toLong(),
+                    path = path,
+                    byteArray = bytes,
+                    startOffset = offset
+                )
+            }
+            else -> Result.failure(Exception("当前共享目录不支持网页上传"))
+        }
+    }
+
+    private fun Device.resolveUploadFileClient(): DeviceFileClient? {
+        return fileClient ?: host.values.firstOrNull()?.fileRouteClient
+    }
+
+    private fun String.parentUploadPath(separator: String): String? {
+        val pathSeparator = separator.ifBlank { "/" }
+        val normalized = trimEnd('/', '\\')
+        val index = normalized.lastIndexOf(pathSeparator)
+        if (index < 0) return null
+        if (index == 0 && pathSeparator == "/") return "/"
+        return normalized.substring(0, index).ifBlank { pathSeparator }
     }
 
     /**
@@ -423,12 +778,15 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
 
             LogKit.d("HTML 列表响应: count=${files.size}")
             val breadcrumbs = buildBreadcrumbs(request.path())
+            val allowUpload = fileShareState.allowUpload.value &&
+                    normalizeUploadTargetPath(request.path()) != "/"
             respondHtml {
                 HtmlTemplates.indexPage(
                     search = search,
                     files = files,
                     scripts = scripts,
                     breadcrumbs = breadcrumbs,
+                    allowUpload = allowUpload,
                     assets = pageAssets
                 )(this)
             }
@@ -663,7 +1021,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
         if (isApiRequest()) {
             respond(HttpStatusCode.Forbidden, message)
         } else {
-            respondRedirect("/", permanent = false)
+            respond(HttpStatusCode.Forbidden, message)
         }
     }
 
@@ -967,3 +1325,29 @@ data class StaticResource(
 
 private val LINK_SHARE_DEVICE_KEY = AttributeKey<Device>("LinkShareDevice")
 private const val SHARED_DOWNLOAD_PREFETCH_CHUNKS = 4
+private const val HTTP_SHARE_UPLOAD_CHUNK_SIZE = MAX_LENGTH
+
+private enum class ShareUploadItemType {
+    File,
+    Directory
+}
+
+private data class ShareUploadItem(
+    val type: ShareUploadItemType,
+    val relativePath: String,
+    val segments: List<String>,
+)
+
+private data class ShareUploadTarget(
+    val root: FileSimpleInfo,
+    val disk: DiskBase,
+    val path: String,
+)
+
+private data class ShareUploadRequest(
+    val target: ShareUploadTarget,
+    val item: ShareUploadItem,
+    val destinationPath: String,
+    val overwrite: Boolean,
+    val declaredSize: Long,
+)

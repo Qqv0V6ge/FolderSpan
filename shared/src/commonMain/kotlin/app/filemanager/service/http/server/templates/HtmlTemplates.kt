@@ -18,8 +18,9 @@ object HtmlTemplates {
         files: List<FileSimpleInfo> = emptyList(),
         scripts: Map<String, Pair<String, String>> = emptyMap(),
         breadcrumbs: List<BreadcrumbItem> = emptyList(),
+        allowUpload: Boolean = false,
         assets: PageAssets = PageAssets()
-    ): HTML.() -> Unit = TemplateFactory.indexTemplate.render(search, files, scripts, breadcrumbs, assets)
+    ): HTML.() -> Unit = TemplateFactory.indexTemplate.render(search, files, scripts, breadcrumbs, allowUpload, assets)
 
     /**
      * 生成密码验证页面
