@@ -273,17 +273,32 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         }
                     }
 
-                    LogKit.d("根目录列表: count=${files.size}")
+                    val visibleFiles = files.filter { file ->
+                        val searchMatch =
+                            file.name.contains(call.request.queryParameters["search"] ?: "")
+                        val visibilityMatch =
+                            if (sharedFileInfo?.first == true) true else !file.isHidden
+                        searchMatch && visibilityMatch
+                    }
+                    if (!call.isApiRequest() && call.request.queryParameters["search"].isNullOrEmpty() && visibleFiles.size == 1) {
+                        val sharedRoot = visibleFiles.first()
+                        if (sharedRoot.isDirectory) {
+                            LogKit.d("单目录分享，打开目录: ${sharedRoot.path}")
+                            return@get call.respondRedirect("/${sharedRoot.name}".urlPath())
+                        }
+
+                        val shareDisk = fileShareState.resolveLinkShareDisk(sharedRoot)
+                        if (shareDisk != null && fileShareState.isLinkShareFileAllowed(sharedRoot)) {
+                            LogKit.i("单文件分享，直接下载: ${sharedRoot.path}")
+                            call.downloadSharedFile(sharedRoot, shareDisk, sharedRoot, sharedRoot.path)
+                            return@get
+                        }
+                    }
+
+                    LogKit.d("根目录列表: count=${visibleFiles.size}")
                     call.respondByRequestType(
                         call.request.queryParameters["search"],
-                        files
-                            .filter { file ->
-                                val searchMatch =
-                                    file.name.contains(call.request.queryParameters["search"] ?: "")
-                                val visibilityMatch =
-                                    if (sharedFileInfo?.first == true) true else !file.isHidden
-                                searchMatch && visibilityMatch
-                            }
+                        visibleFiles
                             .map { file -> file.withCopy(path = "/${file.name}".urlPath()) }
                             .sortedWith(
                                 compareByDescending<FileSimpleInfo> { item ->  item.isDirectory }
