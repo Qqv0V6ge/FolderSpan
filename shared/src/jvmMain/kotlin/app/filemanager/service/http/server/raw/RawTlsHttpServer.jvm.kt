@@ -5,6 +5,7 @@ import app.filemanager.service.http.tls.DeviceTlsIdentity
 import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
 import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
@@ -18,6 +19,7 @@ import javax.net.ssl.SSLSocket
 class RawTlsHttpServer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dispatcher = RawHttpApiDispatcher()
+    private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
     private var serverSocket: SSLServerSocket? = null
     private var acceptJob: Job? = null
 
@@ -36,7 +38,18 @@ class RawTlsHttpServer {
                 LogKit.i("Raw TLS 文件共享服务开始监听: $port")
                 while (isActive) {
                     val client = withContext(Dispatchers.IO) { socket.accept() as SSLSocket }
-                    launch { handleClient(client) }
+                    if (!clientSemaphore.tryAcquire()) {
+                        LogKit.w("Raw TLS HTTP 连接数已达上限，拒绝新连接")
+                        runCatching { client.close() }
+                        continue
+                    }
+                    launch {
+                        try {
+                            handleClient(client)
+                        } finally {
+                            clientSemaphore.release()
+                        }
+                    }
                 }
             } catch (_: CancellationException) {
                 throw CancellationException("Raw TLS 文件共享服务已停止")
@@ -111,9 +124,16 @@ class RawTlsHttpServer {
         val path = target.substringBefore("?").ifBlank { "/" }
         val queryParameters = parseQuery(target.substringAfter("?", ""))
         val headers = linkedMapOf<String, String>()
+        var headerCount = 0
+        var headerBytes = 0
         while (true) {
             val line = input.readHttpLine()
             if (line.isEmpty()) break
+            headerCount++
+            headerBytes += line.encodeToByteArray().size
+            if (headerCount > MAX_HEADER_COUNT || headerBytes > MAX_HEADER_BYTES) {
+                throw IllegalArgumentException("HTTP header 过多")
+            }
             val separator = line.indexOf(':')
             if (separator <= 0) continue
             val name = line.substring(0, separator).trim().lowercase()
@@ -326,7 +346,10 @@ class RawTlsHttpServer {
 
     companion object {
         private const val SOCKET_TIMEOUT_MS = 5 * 60 * 1000
+        private const val MAX_CONCURRENT_CLIENTS = 64
         private const val MAX_HEADER_LINE_BYTES = 16 * 1024
+        private const val MAX_HEADER_COUNT = 96
+        private const val MAX_HEADER_BYTES = 64 * 1024
         private const val MAX_REQUEST_BODY_BYTES = 128L * 1024L * 1024L
         private const val MAX_BUFFERED_REQUEST_BODY_BYTES = 8 * 1024 * 1024
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024

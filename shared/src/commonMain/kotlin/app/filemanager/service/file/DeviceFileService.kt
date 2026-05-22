@@ -49,6 +49,9 @@ class DeviceFileService(
             if (renameInfo.hasEmptyField()) {
                 return@map Result.failure(IllegalArgumentException("重命名参数无效"))
             }
+            if (!renameInfo.oldName.isSafeRenameFileName() || !renameInfo.newName.isSafeRenameFileName()) {
+                return@map Result.failure(IllegalArgumentException("重命名文件名无效"))
+            }
             if (deviceCertificateState.checkPermission(
                     authToken,
                     "${renameInfo.path}${PathUtils.getPathSeparator()}${renameInfo.oldName}",
@@ -423,5 +426,14 @@ class DeviceFileService(
             return Result.failure(AuthorityException("无效的认证令牌"))
         }
         return Result.success(Unit)
+    }
+
+    private fun String.isSafeRenameFileName(): Boolean {
+        return isNotBlank() &&
+            this != "." &&
+            this != ".." &&
+            !contains('\u0000') &&
+            !contains('/') &&
+            !contains('\\')
     }
 }

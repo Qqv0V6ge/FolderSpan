@@ -72,6 +72,10 @@ class DevicePathService(
         if (authResult.isFailure) {
             return Result.failure(authResult.exceptionOrNull() ?: AuthorityException("无效的认证令牌"))
         }
+        val denied = deviceCertificateState.checkPermission(authToken, "rootPaths", "read")
+        if (denied) {
+            return Result.failure(AuthorityException("没有权限访问根目录"))
+        }
         val rootPaths = withContext(Dispatchers.Default) {
             PathUtils.getRootPaths()
         }

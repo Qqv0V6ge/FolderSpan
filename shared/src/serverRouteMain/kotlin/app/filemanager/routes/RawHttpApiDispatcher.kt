@@ -18,6 +18,8 @@ import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.service.bookmark.DeviceBookmarkService
 import app.filemanager.service.data.*
+import app.filemanager.service.http.client.normalizedTlsFingerprint
+import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
@@ -263,16 +265,12 @@ class RawHttpApiDispatcher : KoinComponent {
         if (queriedDevice != null) {
             val response = when (queriedDevice.connectionType) {
                 PERMANENTLY_BANNED -> DeviceConnectResponse(REJECTED, "")
-                AUTO_CONNECT -> {
-                    deviceCertificateState.setDeviceTokenAndPermission(
-                        device.id,
-                        token,
-                        queriedDevice.roleId,
-                        requestFingerprint
-                    )
-                    deviceState.remoteDeviceConnections[device.id] = Clock.System.now().toEpochMilliseconds()
-                    DeviceConnectResponse(APPROVED, token)
-                }
+                AUTO_CONNECT -> approveAutoConnectedDevice(
+                    device = device,
+                    token = token,
+                    roleId = queriedDevice.roleId,
+                    fingerprint = requestFingerprint
+                )
 
                 APPROVED, REJECTED -> waitForDeviceApproval(device, token, queriedDevice.roleId, requestFingerprint)
                 else -> DeviceConnectResponse(REJECTED, "")
@@ -294,14 +292,54 @@ class RawHttpApiDispatcher : KoinComponent {
                     DeviceCategory.SERVER,
                     resolvedRoleId
                 ).awaitDatabaseReady()
-                deviceCertificateState.setDeviceTokenAndPermission(device.id, token, resolvedRoleId, requestFingerprint)
-                deviceState.remoteDeviceConnections[device.id] = Clock.System.now().toEpochMilliseconds()
+                issueDeviceToken(device, token, resolvedRoleId, requestFingerprint)
                 return protobuf(DeviceConnectResponse(APPROVED, token))
             }
         }
 
         insertUnknownDeviceIfNeeded(device, app.filemanager.service.data.ConnectType.New)
         return protobuf(waitForFirstDeviceApproval(device, token, requestFingerprint))
+    }
+
+    private suspend fun approveAutoConnectedDevice(
+        device: SocketDevice,
+        token: String,
+        roleId: Long,
+        fingerprint: DeviceTokenFingerprint,
+    ): DeviceConnectResponse {
+        val tlsFingerprint = device.normalizedTlsFingerprint()
+        if (tlsFingerprint.isBlank()) {
+            LogKit.w("自动连接设备缺少 TLS 指纹，转人工确认: id=${device.id}")
+            return waitForDeviceApproval(device, token, roleId, fingerprint)
+        }
+        if (!TrustedDeviceCertificateStore.has(device.id)) {
+            LogKit.w("自动连接设备缺少已保存 TLS 指纹，转人工确认: id=${device.id}")
+            return waitForDeviceApproval(device, token, roleId, fingerprint)
+        }
+        if (!TrustedDeviceCertificateStore.verify(device.id, tlsFingerprint)) {
+            LogKit.w("自动连接设备 TLS 指纹不匹配，拒绝连接: id=${device.id}")
+            return DeviceConnectResponse(REJECTED, "")
+        }
+
+        issueDeviceToken(device, token, roleId, fingerprint)
+        return DeviceConnectResponse(APPROVED, token)
+    }
+
+    private fun issueDeviceToken(
+        device: SocketDevice,
+        token: String,
+        roleId: Long,
+        fingerprint: DeviceTokenFingerprint,
+    ) {
+        deviceCertificateState.setDeviceTokenAndPermission(device.id, token, roleId, fingerprint)
+        trustDeviceTlsFingerprint(device)
+        deviceState.remoteDeviceConnections[device.id] = Clock.System.now().toEpochMilliseconds()
+    }
+
+    private fun trustDeviceTlsFingerprint(device: SocketDevice) {
+        val tlsFingerprint = device.normalizedTlsFingerprint()
+        if (tlsFingerprint.isBlank()) return
+        TrustedDeviceCertificateStore.save(device.id, tlsFingerprint)
     }
 
     private suspend fun waitForDeviceApproval(
@@ -328,8 +366,7 @@ class RawHttpApiDispatcher : KoinComponent {
                 }
                 when (deviceState.connectionRequest[device.id]!!.first) {
                     AUTO_CONNECT, APPROVED -> {
-                        deviceCertificateState.setDeviceTokenAndPermission(device.id, token, roleId, fingerprint)
-                        deviceState.remoteDeviceConnections[device.id] = Clock.System.now().toEpochMilliseconds()
+                        issueDeviceToken(device, token, roleId, fingerprint)
                         DeviceConnectResponse(APPROVED, token)
                     }
 
@@ -368,8 +405,7 @@ class RawHttpApiDispatcher : KoinComponent {
 
                     else -> throw Exception("Connection rejected")
                 }
-                deviceCertificateState.setDeviceTokenAndPermission(device.id, token, roleId, fingerprint)
-                deviceState.remoteDeviceConnections[device.id] = Clock.System.now().toEpochMilliseconds()
+                issueDeviceToken(device, token, roleId, fingerprint)
                 DeviceConnectResponse(APPROVED, token)
             }
         }.getOrElse {

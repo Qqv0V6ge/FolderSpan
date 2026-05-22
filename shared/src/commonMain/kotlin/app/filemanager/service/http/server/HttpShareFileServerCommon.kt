@@ -449,6 +449,9 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
     }
 
     private suspend fun ApplicationCall.resolveShareUploadRequestOrRespond(): ShareUploadRequest? {
+        if (!ensureShareUploadApiRequest()) {
+            return null
+        }
         if (!fileShareState.allowUpload.value) {
             respond(HttpStatusCode.Forbidden, "未允许上传")
             return null
@@ -566,6 +569,25 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
             disk = shareDisk,
             path = path
         )
+    }
+
+    private suspend fun ApplicationCall.ensureShareUploadApiRequest(): Boolean {
+        if (request.headers["X-API-Request"] != "true") {
+            respond(HttpStatusCode.Forbidden, "上传请求缺少 API 标识")
+            return false
+        }
+        val origin = request.headers[HttpHeaders.Origin]
+        if (!origin.isNullOrBlank() && !isSameOrigin(origin)) {
+            respond(HttpStatusCode.Forbidden, "上传请求来源无效")
+            return false
+        }
+        return true
+    }
+
+    private fun ApplicationCall.isSameOrigin(origin: String): Boolean {
+        val originUrl = runCatching { Url(origin) }.getOrNull() ?: return false
+        val originPort = originUrl.specifiedPort.takeIf { item -> item > 0 } ?: originUrl.protocol.defaultPort
+        return originUrl.host.equals(request.host(), ignoreCase = true) && originPort == request.port()
     }
 
     private fun ApplicationCall.resolveShareUploadItem(): ShareUploadItem? {

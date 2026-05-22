@@ -9,6 +9,8 @@ import app.filemanager.getSocketDevice
 import app.filemanager.plugins.*
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
+import app.filemanager.service.http.client.normalizedTlsFingerprint
+import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
 import app.filemanager.ui.state.main.DeviceState
@@ -176,66 +178,33 @@ fun Route.deviceRoutes(): KoinComponent {
                                 }
 
                                 AUTO_CONNECT -> {
+                                    if (!isTrustedAutoConnectDevice(device)) {
+                                        LogKit.w("设备 ${device.id} 自动连接 TLS 指纹未受信任，转人工确认")
+                                        call.respondProtobuf(
+                                            call.waitForKnownDeviceApproval(
+                                                device = device,
+                                                token = randomString,
+                                                roleId = queriedDevice.roleId,
+                                                fingerprint = requestFingerprint
+                                            )
+                                        )
+                                        return@post
+                                    }
                                     LogKit.i("设备 ${device.id} 自动通过，签发令牌")
-                                    deviceCertificateState.setDeviceTokenAndPermission(
-                                        device.id,
-                                        randomString,
-                                        queriedDevice.roleId,
-                                        requestFingerprint
-                                    )
-                                    deviceState.remoteDeviceConnections[device.id] =
-                                        Clock.System.now().toEpochMilliseconds()
+                                    issueDeviceToken(device, randomString, queriedDevice.roleId, requestFingerprint)
                                     call.respondProtobuf(DeviceConnectResponse(APPROVED, randomString))
                                     return@post
                                 }
 
                                 APPROVED, REJECTED -> {
-                                    LogKit.d("设备 ${device.id} 待人工确认，进入等待队列")
-                                    deviceState.updateConnectionRequest(
-                                        deviceId = device.id,
-                                        connectionType = WAITING,
-                                        requestedAt = Clock.System.now().toEpochMilliseconds(),
-                                        deviceName = device.name
-                                    )
-                                    // 通过ID去重复
-                                    if (deviceState.socketDevices.none { item -> item.id == device.id }) {
-                                        deviceState.socketDevices.add(
-                                            device.withCopy(
-                                                connectType = ConnectType.UnConnect,
-                                            )
+                                    call.respondProtobuf(
+                                        call.waitForKnownDeviceApproval(
+                                            device = device,
+                                            token = randomString,
+                                            roleId = queriedDevice.roleId,
+                                            fingerprint = requestFingerprint
                                         )
-                                    }
-
-                                    try {
-                                        val result = withTimeout((CONNECT_TIMEOUT * 1000).milliseconds) {
-                                            while (deviceState.connectionRequest[device.id]!!.first == WAITING) {
-                                                delay(1000.milliseconds)
-                                            }
-
-                                            when (deviceState.connectionRequest[device.id]!!.first) {
-                                                AUTO_CONNECT, APPROVED -> {
-                                                    LogKit.i("设备 ${device.id} 已批准，签发令牌")
-                                                    deviceCertificateState.setDeviceTokenAndPermission(
-                                                        device.id,
-                                                        randomString,
-                                                        queriedDevice.roleId,
-                                                        requestFingerprint
-                                                    )
-                                                    deviceState.remoteDeviceConnections[device.id] =
-                                                        Clock.System.now().toEpochMilliseconds()
-                                                    DeviceConnectResponse(APPROVED, randomString)
-                                                }
-
-                                                else -> throw Exception("Connection rejected")
-                                            }
-                                        }
-                                        LogKit.d("设备 ${device.id} 连接结果: ${result.connectType}")
-                                        call.respondProtobuf(result)
-                                    } catch (e: Exception) {
-                                        LogKit.w("设备 ${device.id} 连接被拒绝或超时: ${e.message}")
-                                        deviceState.removeConnectionRequest(device.id)
-                                        call.respondProtobuf(DeviceConnectResponse(REJECTED, ""))
-                                    }
+                                    )
                                 }
 
                                 else -> {}
@@ -272,14 +241,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                         DeviceCategory.SERVER,
                                         resolvedRoleId
                                     ).await()
-                                    deviceCertificateState.setDeviceTokenAndPermission(
-                                        device.id,
-                                        randomString,
-                                        resolvedRoleId,
-                                        requestFingerprint
-                                    )
-                                    deviceState.remoteDeviceConnections[device.id] =
-                                        Clock.System.now().toEpochMilliseconds()
+                                    issueDeviceToken(device, randomString, resolvedRoleId, requestFingerprint)
                                     LogKit.i(
                                         "设备 ${device.id} 已按设置自动授权，角色ID=$resolvedRoleId"
                                     )
@@ -333,14 +295,7 @@ fun Route.deviceRoutes(): KoinComponent {
                                     }
 
                                     LogKit.i("首次连接的设备 ${device.id} 已批准，签发令牌")
-                                    deviceCertificateState.setDeviceTokenAndPermission(
-                                        device.id,
-                                        randomString,
-                                        roleId,
-                                        requestFingerprint
-                                    )
-                                    deviceState.remoteDeviceConnections[device.id] =
-                                        Clock.System.now().toEpochMilliseconds()
+                                    issueDeviceToken(device, randomString, roleId, requestFingerprint)
                                     DeviceConnectResponse(APPROVED, randomString)
                                 }
                                 LogKit.d("设备 ${device.id} 连接结果: ${result.connectType}")
@@ -357,6 +312,74 @@ fun Route.deviceRoutes(): KoinComponent {
                     }
                 }
             }
+        }
+
+        private fun isTrustedAutoConnectDevice(device: SocketDevice): Boolean {
+            val tlsFingerprint = device.normalizedTlsFingerprint()
+            if (tlsFingerprint.isBlank()) return false
+            return TrustedDeviceCertificateStore.has(device.id) &&
+                TrustedDeviceCertificateStore.verify(device.id, tlsFingerprint)
+        }
+
+        private suspend fun ApplicationCall.waitForKnownDeviceApproval(
+            device: SocketDevice,
+            token: String,
+            roleId: Long,
+            fingerprint: DeviceTokenFingerprint,
+        ): DeviceConnectResponse {
+            LogKit.d("设备 ${device.id} 待人工确认，进入等待队列")
+            deviceState.updateConnectionRequest(
+                deviceId = device.id,
+                connectionType = WAITING,
+                requestedAt = Clock.System.now().toEpochMilliseconds(),
+                deviceName = device.name
+            )
+            // 通过ID去重复
+            if (deviceState.socketDevices.none { item -> item.id == device.id }) {
+                deviceState.socketDevices.add(
+                    device.withCopy(
+                        connectType = ConnectType.UnConnect,
+                    )
+                )
+            }
+
+            return try {
+                val result = withTimeout((CONNECT_TIMEOUT * 1000).milliseconds) {
+                    while (deviceState.connectionRequest[device.id]!!.first == WAITING) {
+                        delay(1000.milliseconds)
+                    }
+
+                    when (deviceState.connectionRequest[device.id]!!.first) {
+                        AUTO_CONNECT, APPROVED -> {
+                            LogKit.i("设备 ${device.id} 已批准，签发令牌")
+                            issueDeviceToken(device, token, roleId, fingerprint)
+                            DeviceConnectResponse(APPROVED, token)
+                        }
+
+                        else -> throw Exception("Connection rejected")
+                    }
+                }
+                LogKit.d("设备 ${device.id} 连接结果: ${result.connectType}")
+                result
+            } catch (e: Exception) {
+                LogKit.w("设备 ${device.id} 连接被拒绝或超时: ${e.message}")
+                deviceState.removeConnectionRequest(device.id)
+                DeviceConnectResponse(REJECTED, "")
+            }
+        }
+
+        private fun issueDeviceToken(
+            device: SocketDevice,
+            token: String,
+            roleId: Long,
+            fingerprint: DeviceTokenFingerprint,
+        ) {
+            deviceCertificateState.setDeviceTokenAndPermission(device.id, token, roleId, fingerprint)
+            val tlsFingerprint = device.normalizedTlsFingerprint()
+            if (tlsFingerprint.isNotBlank()) {
+                TrustedDeviceCertificateStore.save(device.id, tlsFingerprint)
+            }
+            deviceState.remoteDeviceConnections[device.id] = Clock.System.now().toEpochMilliseconds()
         }
 
         private fun ApplicationCall.buildDeviceFingerprint(deviceId: String): DeviceTokenFingerprint {
