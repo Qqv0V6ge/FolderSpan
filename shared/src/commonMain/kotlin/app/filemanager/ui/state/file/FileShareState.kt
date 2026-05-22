@@ -290,13 +290,28 @@ data class ShareTokenFingerprint(
 ) {
     fun matches(other: ShareTokenFingerprint?): Boolean {
         if (other == null) return false
-        if (!clientIp.isNullOrBlank() && !other.clientIp.isNullOrBlank() && clientIp != other.clientIp) {
+        val expectedIp = clientIp.normalizedClientIp()
+        val actualIp = other.clientIp.normalizedClientIp()
+        if (expectedIp.isNullOrBlank() || actualIp.isNullOrBlank() || expectedIp != actualIp) {
             return false
         }
-        if (!userAgent.isNullOrBlank() && !other.userAgent.isNullOrBlank() && userAgent != other.userAgent) {
+        val expectedUserAgent = userAgent?.trim()
+        val actualUserAgent = other.userAgent?.trim()
+        if (expectedUserAgent.isNullOrBlank() || actualUserAgent.isNullOrBlank() || expectedUserAgent != actualUserAgent) {
             return false
         }
         return true
+    }
+
+    private fun String?.normalizedClientIp(): String? {
+        val value = this
+            ?.trim()
+            ?.removePrefix("[")
+            ?.removeSuffix("]")
+            ?.substringBefore('%')
+            ?.lowercase()
+            ?: return null
+        return value.removePrefix("::ffff:")
     }
 }
 

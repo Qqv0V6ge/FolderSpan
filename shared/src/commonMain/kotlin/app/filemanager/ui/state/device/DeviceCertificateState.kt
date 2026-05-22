@@ -236,7 +236,7 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
             }
 
             normalizedPath == permissionPath ||
-                (item.useAll == true && normalizedPath.contains(permissionPath))
+                (item.useAll == true && isChildPermissionPath(normalizedPath, permissionPath))
         }
 
         return firstOrNull == null
@@ -266,19 +266,30 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
      * @return 规范化后的路径
      */
     private fun normalizeWindowsPath(path: String): String {
-        var normalized = path.replace('/', '\\').trim()
+        val normalized = path.replace('/', '\\').trim()
         val driveRootRegex = Regex("^[A-Za-z]:\\\\?$")
         if (driveRootRegex.matches(normalized)) {
             val drive = normalized.substring(0, 2).lowercase()
             return "$drive\\"
         }
-        if (normalized.length > 1 && normalized.endsWith("\\")) {
-            normalized = normalized.trimEnd('\\')
-            if (normalized.isEmpty()) {
-                normalized = "\\"
-            }
+        val drive = if (normalized.length >= 2 && normalized[1] == ':' && normalized[0].isLetter()) {
+            normalized.substring(0, 2).lowercase()
+        } else {
+            ""
         }
-        return normalized.lowercase()
+        val absolute = drive.isNotEmpty() || normalized.startsWith("\\")
+        val pathWithoutDrive = if (drive.isNotEmpty()) normalized.substring(2) else normalized
+        val parts = normalizePathSegments(pathWithoutDrive.split('\\'), absolute)
+        val prefix = when {
+            drive.isNotEmpty() -> "$drive\\"
+            normalized.startsWith("\\") -> "\\"
+            else -> ""
+        }
+        return when {
+            parts.isEmpty() -> prefix.ifEmpty { "" }
+            prefix.isNotEmpty() -> prefix + parts.joinToString("\\")
+            else -> parts.joinToString("\\")
+        }.lowercase()
     }
 
     /**
@@ -288,11 +299,48 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
      * @return 规范化后的路径
      */
     private fun normalizeUnixPath(path: String): String {
-        var normalized = path.replace('\\', '/')
-        if (normalized.length > 1 && normalized.endsWith("/")) {
-            normalized = normalized.dropLast(1)
+        val normalized = path.replace('\\', '/')
+        val absolute = normalized.startsWith("/")
+        val parts = normalizePathSegments(normalized.split('/'), absolute)
+        return when {
+            absolute && parts.isEmpty() -> "/"
+            absolute -> "/" + parts.joinToString("/")
+            else -> parts.joinToString("/")
         }
-        return normalized
+    }
+
+    private fun isChildPermissionPath(path: String, permissionPath: String): Boolean {
+        if (permissionPath == "/" || permissionPath == "\\") {
+            return path.startsWith(permissionPath)
+        }
+        val separator = if (permissionPath.contains('\\')) "\\" else "/"
+        val root = permissionPath.trimEnd('/', '\\')
+        return path.startsWith(root + separator)
+    }
+
+    private fun normalizePathSegments(
+        rawSegments: List<String>,
+        absolute: Boolean,
+    ): List<String> {
+        val segments = mutableListOf<String>()
+        rawSegments
+            .map { item -> item.trim() }
+            .filter { item -> item.isNotEmpty() }
+            .forEach { segment ->
+                when (segment) {
+                    "." -> Unit
+                    ".." -> {
+                        if (segments.isNotEmpty() && segments.last() != "..") {
+                            segments.removeAt(segments.lastIndex)
+                        } else if (!absolute) {
+                            segments.add(segment)
+                        }
+                    }
+
+                    else -> segments.add(segment)
+                }
+            }
+        return segments
     }
 
     private fun removeTokenFromState(
@@ -336,7 +384,13 @@ data class DeviceTokenFingerprint(
 
         val expectedIp = clientIp.normalizedClientIp()
         val actualIp = other.clientIp.normalizedClientIp()
-        if (!expectedIp.isNullOrBlank() && !actualIp.isNullOrBlank() && expectedIp != actualIp) {
+        if (expectedIp.isNullOrBlank() || actualIp.isNullOrBlank() || expectedIp != actualIp) {
+            return false
+        }
+
+        val expectedUserAgent = userAgent?.trim()
+        val actualUserAgent = other.userAgent?.trim()
+        if (expectedUserAgent.isNullOrBlank() || actualUserAgent.isNullOrBlank() || expectedUserAgent != actualUserAgent) {
             return false
         }
 

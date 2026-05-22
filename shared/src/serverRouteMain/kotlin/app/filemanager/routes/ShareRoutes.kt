@@ -11,7 +11,6 @@ import app.filemanager.exception.ParameterErrorException
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
-import app.filemanager.extensions.replaceLast
 import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.plugins.*
@@ -110,7 +109,7 @@ fun Route.shareRoutes(): KoinComponent {
                         try {
                             parentFileSimpleInfo = validatePathAndCheckHiddenFileAccess(
                                 request.path,
-                                fileSimpleInfoList.find { item -> request.path.indexOf("/${item.name}") == 0 }
+                                fileSimpleInfoList.find { item -> request.path.matchesShareRoot(item.name) }
                                     ?: return@post call.respondShareFailure(EmptyDataException()),
                                 validationResult,
                             )
@@ -528,7 +527,8 @@ fun Route.shareRoutes(): KoinComponent {
             }
 
             // 检查文件是否隐藏
-            val absolutePath = "${parentFile.path.replaceLast("/${parentFile.name}", "")}$normalizedRelativePath"
+            val pathSegments = resolveSafeShareRelativeSegments(normalizedRelativePath, parentFile.name)
+            val absolutePath = buildSafeSharePath(parentFile.path, pathSegments)
             val fileInfo =
                 FileUtils.getFile(absolutePath).getOrNull() ?: throw EmptyDataException()
             if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
@@ -536,13 +536,8 @@ fun Route.shareRoutes(): KoinComponent {
                 throw error
             }
 
-            val pathSegments = normalizedRelativePath.parsePath()
-
             for (index in pathSegments.indices) {
-                val intermediatePathToCheck = parentFile.path.replaceLast(
-                    "/${parentFile.name}",
-                    "/" + pathSegments.subList(0, index + 1).joinToString(PathUtils.getPathSeparator())
-                )
+                val intermediatePathToCheck = buildSafeSharePath(parentFile.path, pathSegments.subList(0, index + 1))
                 val intermediateFileInfo = FileUtils.getFile(intermediatePathToCheck).getOrNull()
                 if (
                     intermediateFileInfo != null &&
@@ -566,7 +561,7 @@ fun Route.shareRoutes(): KoinComponent {
             val validationResult = validateShareAndGetFiles(token, requestPath, fingerprint)
             val fileSimpleInfoList = validationResult.second
                 .filter { file -> if (validationResult.first) true else !file.isHidden }
-            val rootFileSimpleInfo = fileSimpleInfoList.find { item -> requestPath.indexOf("/${item.name}") == 0 }
+            val rootFileSimpleInfo = fileSimpleInfoList.find { item -> requestPath.matchesShareRoot(item.name) }
                 ?: throw EmptyDataException()
             return validatePathAndCheckHiddenFileAccess(requestPath, rootFileSimpleInfo, validationResult)
         }
@@ -643,13 +638,55 @@ fun Route.shareRoutes(): KoinComponent {
         }
 
         private fun ApplicationCall.buildShareTokenFingerprint(): ShareTokenFingerprint {
-            val clientIp = request.headers["X-Forwarded-For"]?.split(",")?.firstOrNull()?.trim()
-                ?: request.origin.remoteHost
+            val clientIp = request.origin.remoteHost
             val userAgent = request.headers["User-Agent"]
             return ShareTokenFingerprint(
                 clientIp = clientIp,
                 userAgent = userAgent
             )
+        }
+
+        private fun String.matchesShareRoot(rootName: String): Boolean {
+            val normalized = if (startsWith("/")) this else "/$this"
+            val rootPath = "/$rootName"
+            return normalized == rootPath || normalized.startsWith("$rootPath/")
+        }
+
+        private fun resolveSafeShareRelativeSegments(
+            requestPath: String,
+            rootName: String,
+        ): List<String> {
+            val segments = requestPath.parsePath()
+            if (segments.firstOrNull() != rootName) {
+                throw EmptyDataException()
+            }
+            val relativeSegments = segments.drop(1)
+            if (!relativeSegments.isSafeShareRelativeSegments()) {
+                throw ParameterErrorException("共享路径无效")
+            }
+            return relativeSegments
+        }
+
+        private fun buildSafeSharePath(
+            rootPath: String,
+            relativeSegments: List<String>,
+        ): String {
+            if (!relativeSegments.isSafeShareRelativeSegments()) {
+                throw ParameterErrorException("共享路径无效")
+            }
+            if (relativeSegments.isEmpty()) return rootPath
+            val separator = PathUtils.getPathSeparator()
+            return rootPath.trimEnd('/', '\\') + separator + relativeSegments.joinToString(separator)
+        }
+
+        private fun List<String>.isSafeShareRelativeSegments(): Boolean {
+            return none { segment ->
+                segment == "." ||
+                    segment == ".." ||
+                    segment.contains('\u0000') ||
+                    segment.contains('/') ||
+                    segment.contains('\\')
+            }
         }
     }
 }

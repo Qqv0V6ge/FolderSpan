@@ -13,9 +13,7 @@ import io.ktor.server.plugins.*
  */
 fun ApplicationCall.getClientDeviceInfo(): Device? {
     // 获取客户端 IP
-    val xForwardedFor = request.headers["X-Forwarded-For"]
-    val remoteHost = request.origin.remoteHost
-    val clientIp = xForwardedFor?.split(",")?.firstOrNull()?.trim() ?: remoteHost
+    val clientIp = request.origin.remoteHost
 
     // 获取User-Agent
     val userAgent = request.headers["User-Agent"] ?: return null

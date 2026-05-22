@@ -58,7 +58,7 @@ val AuthRequired = createRouteScopedPlugin(name = "AuthRequired") {
             throw CancellationException("无效的认证令牌，已终止请求")
         }
 
-        val clientIp = call.request.headers["X-Forwarded-For"]?.split(",")?.firstOrNull()?.trim()
+        val clientIp = call.request.origin.remoteHost
         val userAgent = call.request.headers["User-Agent"]
 
         val fingerprint = DeviceTokenFingerprint(
@@ -80,7 +80,7 @@ val AuthRequired = createRouteScopedPlugin(name = "AuthRequired") {
 
 // 辅助函数：从 Authorization 头获取 token
 fun ApplicationCall.getAuthToken(): String? {
-    // 优先从 Authorization 头获取 Bearer token；其次尝试从 query 参数中获取
-    return request.headers["Authorization"]?.removePrefix("Bearer ")
-        ?: request.queryParameters["token"]
+    val authorization = request.headers[HttpHeaders.Authorization]?.trim() ?: return null
+    if (!authorization.startsWith("Bearer ", ignoreCase = true)) return null
+    return authorization.substringAfter(' ').trim().takeIf { item -> item.isNotEmpty() }
 }

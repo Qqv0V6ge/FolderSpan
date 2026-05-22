@@ -9,6 +9,7 @@ import io.ktor.server.application.*
 import io.ktor.server.application.hooks.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.ExperimentalSerializationApi
 
 val ProtobufRequest = createRouteScopedPlugin("ProtobufRequest") {
@@ -22,7 +23,7 @@ val ProtobufRequest = createRouteScopedPlugin("ProtobufRequest") {
                 HttpStatusCode.UnsupportedMediaType,
                 ParameterErrorException("Content-Type must be application/x-protobuf")
             )
-            return@on
+            throw CancellationException("不支持的 Content-Type，已终止请求")
         }
     }
 }

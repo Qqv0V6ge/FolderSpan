@@ -13,7 +13,6 @@ import app.filemanager.exception.ParameterErrorException
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
-import app.filemanager.extensions.replaceLast
 import app.filemanager.getSocketDevice
 import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.notification.DeviceShareRequestAction
@@ -753,7 +752,7 @@ class RawHttpApiDispatcher : KoinComponent {
         val parent = runCatching {
             validatePathAndCheckHiddenFileAccess(
                 body.path,
-                fileSimpleInfoList.find { item -> body.path.indexOf("/${item.name}") == 0 } ?: throw EmptyDataException(),
+                fileSimpleInfoList.find { item -> body.path.matchesShareRoot(item.name) } ?: throw EmptyDataException(),
                 validation,
             )
         }.getOrElse { return shareFailure(it.asException()) }
@@ -924,16 +923,13 @@ class RawHttpApiDispatcher : KoinComponent {
             ignoreFileFilter.ensureNotIgnored(fileInfo.path, fileInfo.isDirectory).getOrElse { error -> throw error }
             return@withContext fileInfo
         }
-        val absolutePath = "${parentFile.path.replaceLast("/${parentFile.name}", "")}$normalizedRelativePath"
+        val pathSegments = resolveSafeShareRelativeSegments(normalizedRelativePath, parentFile.name)
+        val absolutePath = buildSafeSharePath(parentFile.path, pathSegments)
         val fileInfo = FileUtils.getFile(absolutePath).getOrNull() ?: throw EmptyDataException()
         if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
         ignoreFileFilter.ensureNotIgnored(fileInfo.path, fileInfo.isDirectory).getOrElse { error -> throw error }
-        val pathSegments = normalizedRelativePath.parsePath()
         for (index in pathSegments.indices) {
-            val intermediatePathToCheck = parentFile.path.replaceLast(
-                "/${parentFile.name}",
-                "/" + pathSegments.subList(0, index + 1).joinToString(PathUtils.getPathSeparator())
-            )
+            val intermediatePathToCheck = buildSafeSharePath(parentFile.path, pathSegments.subList(0, index + 1))
             val intermediateFileInfo = FileUtils.getFile(intermediatePathToCheck).getOrNull()
             if (
                 intermediateFileInfo != null &&
@@ -955,9 +951,52 @@ class RawHttpApiDispatcher : KoinComponent {
     ): FileSimpleInfo {
         val validationResult = validateShareAndGetFiles(token, requestPath, fingerprint)
         val fileSimpleInfoList = validationResult.second.filter { file -> if (validationResult.first) true else !file.isHidden }
-        val rootFileSimpleInfo = fileSimpleInfoList.find { item -> requestPath.indexOf("/${item.name}") == 0 }
+        val rootFileSimpleInfo = fileSimpleInfoList.find { item -> requestPath.matchesShareRoot(item.name) }
             ?: throw EmptyDataException()
         return validatePathAndCheckHiddenFileAccess(requestPath, rootFileSimpleInfo, validationResult)
+    }
+
+    private fun String.matchesShareRoot(rootName: String): Boolean {
+        val normalized = if (startsWith("/")) this else "/$this"
+        val rootPath = "/$rootName"
+        return normalized == rootPath || normalized.startsWith("$rootPath/")
+    }
+
+    private fun resolveSafeShareRelativeSegments(
+        requestPath: String,
+        rootName: String,
+    ): List<String> {
+        val segments = requestPath.parsePath()
+        if (segments.firstOrNull() != rootName) {
+            throw EmptyDataException()
+        }
+        val relativeSegments = segments.drop(1)
+        if (!relativeSegments.isSafeShareRelativeSegments()) {
+            throw ParameterErrorException("共享路径无效")
+        }
+        return relativeSegments
+    }
+
+    private fun buildSafeSharePath(
+        rootPath: String,
+        relativeSegments: List<String>,
+    ): String {
+        if (!relativeSegments.isSafeShareRelativeSegments()) {
+            throw ParameterErrorException("共享路径无效")
+        }
+        if (relativeSegments.isEmpty()) return rootPath
+        val separator = PathUtils.getPathSeparator()
+        return rootPath.trimEnd('/', '\\') + separator + relativeSegments.joinToString(separator)
+    }
+
+    private fun List<String>.isSafeShareRelativeSegments(): Boolean {
+        return none { segment ->
+            segment == "." ||
+                segment == ".." ||
+                segment.contains('\u0000') ||
+                segment.contains('/') ||
+                segment.contains('\\')
+        }
     }
 
     private suspend fun handleShareDisconnect(request: RawHttpRequest): RawHttpResponse {
@@ -1105,18 +1144,19 @@ class RawHttpApiDispatcher : KoinComponent {
     private inline fun <reified T> RawHttpRequest.decodeProtobuf(): T = ProtoBufCodec.decode(body)
 
     private fun RawHttpRequest.authToken(): String? {
-        return header("authorization")?.removePrefix("Bearer ")
-            ?: queryParameters["token"]
+        val authorization = header("authorization")?.trim() ?: return null
+        if (!authorization.startsWith("Bearer ", ignoreCase = true)) return null
+        return authorization.substringAfter(' ').trim().takeIf { item -> item.isNotEmpty() }
     }
 
     private fun RawHttpRequest.buildDeviceFingerprint(deviceId: String): DeviceTokenFingerprint {
-        val clientIp = header("x-forwarded-for")?.split(",")?.firstOrNull()?.trim() ?: remoteHost
+        val clientIp = remoteHost
         val userAgent = header("user-agent")
         return DeviceTokenFingerprint(deviceId, clientIp, userAgent)
     }
 
     private fun RawHttpRequest.buildShareTokenFingerprint(): ShareTokenFingerprint {
-        val clientIp = header("x-forwarded-for")?.split(",")?.firstOrNull()?.trim() ?: remoteHost
+        val clientIp = remoteHost
         val userAgent = header("user-agent")
         return ShareTokenFingerprint(clientIp, userAgent)
     }
@@ -1160,7 +1200,6 @@ class RawHttpApiDispatcher : KoinComponent {
     private fun commonHeaders(): Map<String, String> {
         return mapOf(
             "Server" to "FileManager-RawTLS",
-            "Access-Control-Allow-Origin" to "*",
             "Access-Control-Allow-Headers" to "Authorization, Content-Type, $WRITE_BYTES_STREAM_REQUEST_HEADER",
             "Access-Control-Allow-Methods" to "POST, OPTIONS"
         )

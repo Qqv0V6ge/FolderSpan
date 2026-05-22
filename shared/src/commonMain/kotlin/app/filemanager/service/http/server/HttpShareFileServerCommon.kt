@@ -332,6 +332,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
 
                     val pathSegments = urlPath.parsePath()
                     val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
+                        ?: return@get call.respond(HttpStatusCode.BadRequest, "路径无效")
                     val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
                     val fileSimpleInfoResult = getSharedFileInfo(
                         root = parentFileSimpleInfo,
@@ -533,6 +534,10 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
 
         val pathSegments = targetUrlPath.parsePath()
         val relativeSegments = resolveSharedRelativeSegments(parentFileSimpleInfo, pathSegments)
+            ?: run {
+                respond(HttpStatusCode.BadRequest, "上传目标路径无效")
+                return null
+            }
         val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
 
         if (!authorizedFiles.first && containsHiddenSharedPath(
@@ -893,15 +898,16 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
     private fun resolveSharedRelativeSegments(
         root: FileSimpleInfo,
         pathSegments: List<String>
-    ): List<String> {
+    ): List<String>? {
         if (pathSegments.isEmpty()) {
             return emptyList()
         }
-        return if (pathSegments.first() == root.name) {
+        val relativeSegments = if (pathSegments.first() == root.name) {
             pathSegments.drop(1)
         } else {
             pathSegments
         }
+        return relativeSegments.takeIf { segments -> segments.isSafeSharedRelativeSegments() }
     }
 
     private fun String.matchesSharedRoot(root: FileSimpleInfo): Boolean {
@@ -914,12 +920,23 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
         relativeSegments: List<String>,
         separator: String,
     ): String {
+        require(relativeSegments.isSafeSharedRelativeSegments()) { "Unsafe shared path segments" }
         if (relativeSegments.isEmpty()) {
             return rootPath
         }
         val pathSeparator = separator.ifBlank { "/" }
         val normalizedRootPath = rootPath.trimEnd('/', '\\')
         return normalizedRootPath + pathSeparator + relativeSegments.joinToString(pathSeparator)
+    }
+
+    private fun List<String>.isSafeSharedRelativeSegments(): Boolean {
+        return none { segment ->
+            segment == "." ||
+                segment == ".." ||
+                segment.contains('\u0000') ||
+                segment.contains('/') ||
+                segment.contains('\\')
+        }
     }
 
     private suspend fun getSharedFileInfo(

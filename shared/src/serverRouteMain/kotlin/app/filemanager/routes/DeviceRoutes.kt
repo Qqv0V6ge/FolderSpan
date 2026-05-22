@@ -22,6 +22,7 @@ import app.filemanager.utils.executeAsOneOrNullAwait
 import app.filemanager.utils.serializer.SocketDeviceSerializer
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.plugins.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -359,7 +360,7 @@ fun Route.deviceRoutes(): KoinComponent {
         }
 
         private fun ApplicationCall.buildDeviceFingerprint(deviceId: String): DeviceTokenFingerprint {
-            val clientIp = request.headers["X-Forwarded-For"]?.split(",")?.firstOrNull()?.trim()
+            val clientIp = request.origin.remoteHost
             val userAgent = request.headers["User-Agent"]
             return DeviceTokenFingerprint(
                 deviceId = deviceId,

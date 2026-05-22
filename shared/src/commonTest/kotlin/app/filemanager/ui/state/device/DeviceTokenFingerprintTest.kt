@@ -6,7 +6,7 @@ import kotlin.test.assertTrue
 
 class DeviceTokenFingerprintTest {
     @Test
-    fun matchesIgnoresUserAgentDifferences() {
+    fun rejectsUserAgentDifferences() {
         val expected = DeviceTokenFingerprint(
             deviceId = "device-1",
             clientIp = "10.0.0.12",
@@ -18,7 +18,7 @@ class DeviceTokenFingerprintTest {
             userAgent = "okhttp/5"
         )
 
-        assertTrue(expected.matches(actual))
+        assertFalse(expected.matches(actual))
     }
 
     @Test
@@ -26,12 +26,12 @@ class DeviceTokenFingerprintTest {
         val expected = DeviceTokenFingerprint(
             deviceId = "device-1",
             clientIp = "::ffff:10.0.0.12",
-            userAgent = null
+            userAgent = "ktor"
         )
         val actual = DeviceTokenFingerprint(
             deviceId = "device-1",
             clientIp = "10.0.0.12",
-            userAgent = null
+            userAgent = "ktor"
         )
 
         assertTrue(expected.matches(actual))
@@ -42,10 +42,11 @@ class DeviceTokenFingerprintTest {
         val expected = DeviceTokenFingerprint(
             deviceId = "device-1",
             clientIp = "10.0.0.12",
-            userAgent = null
+            userAgent = "ktor"
         )
 
-        assertFalse(expected.matches(DeviceTokenFingerprint("device-2", "10.0.0.12", null)))
-        assertFalse(expected.matches(DeviceTokenFingerprint("device-1", "10.0.0.13", null)))
+        assertFalse(expected.matches(DeviceTokenFingerprint("device-2", "10.0.0.12", "ktor")))
+        assertFalse(expected.matches(DeviceTokenFingerprint("device-1", "10.0.0.13", "ktor")))
+        assertFalse(expected.matches(DeviceTokenFingerprint("device-1", "10.0.0.12", null)))
     }
 }

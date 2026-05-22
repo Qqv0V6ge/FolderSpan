@@ -2,7 +2,9 @@ package app.filemanager.service.http.plugins
 
 import io.ktor.http.*
 import io.ktor.server.application.*
+import io.ktor.server.request.host
 import io.ktor.server.request.httpMethod
+import io.ktor.server.request.port
 import io.ktor.server.response.appendIfAbsent
 import io.ktor.server.response.respond
 import io.ktor.util.AttributeKey
@@ -19,6 +21,13 @@ fun Application.installCORS() {
 
     intercept(ApplicationCallPipeline.Setup) {
         val origin = call.request.headers[HttpHeaders.Origin] ?: return@intercept
+        if (!call.isAllowedCorsOrigin(origin)) {
+            if (call.request.httpMethod == HttpMethod.Options) {
+                call.respond(HttpStatusCode.Forbidden)
+                finish()
+            }
+            return@intercept
+        }
 
         call.response.headers.appendIfAbsent(HttpHeaders.AccessControlAllowOrigin, origin)
         call.response.headers.appendIfAbsent(HttpHeaders.Vary, HttpHeaders.Origin)
@@ -33,7 +42,7 @@ fun Application.installCORS() {
         } else {
             call.response.headers.appendIfAbsent(
                 HttpHeaders.AccessControlAllowHeaders,
-                "Authorization, Content-Type, Range, X-API-Request, X-Requested-With, Access-Control-Request-Private-Network"
+                "Authorization, Content-Type, Range, X-API-Request, X-Requested-With"
             )
         }
 
@@ -44,13 +53,15 @@ fun Application.installCORS() {
         call.response.headers.appendIfAbsent(HttpHeaders.AccessControlAllowCredentials, "true")
         call.response.headers.appendIfAbsent(HttpHeaders.AccessControlMaxAge, "86400")
 
-        if (call.request.headers["Access-Control-Request-Private-Network"]?.equals("true", true) == true) {
-            call.response.headers.appendIfAbsent("Access-Control-Allow-Private-Network", "true")
-        }
-
         if (call.request.httpMethod == HttpMethod.Options) {
             call.respond(HttpStatusCode.OK)
             finish()
         }
     }
+}
+
+private fun ApplicationCall.isAllowedCorsOrigin(origin: String): Boolean {
+    val originUrl = runCatching { Url(origin) }.getOrNull() ?: return false
+    val originPort = originUrl.specifiedPort.takeIf { item -> item > 0 } ?: originUrl.protocol.defaultPort
+    return originUrl.host.equals(request.host(), ignoreCase = true) && originPort == request.port()
 }
