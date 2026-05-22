@@ -1,30 +1,13 @@
 package app.filemanager.ui.screen.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.permission.PermissionAction
 import app.filemanager.permission.PermissionStatus
 import app.filemanager.permission.PlatformPermission
@@ -48,6 +31,7 @@ class PermissionSettingsScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val permissions = remember { PlatformPermissionProvider.permissions() }
         val statusMap = remember { mutableStateMapOf<String, PermissionStatus>() }
+        val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
 
         suspend fun refreshStatuses() {
@@ -65,6 +49,7 @@ class PermissionSettingsScreen : Screen {
         }
 
         AppScaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
                     title = { Text("权限") },
@@ -94,6 +79,11 @@ class PermissionSettingsScreen : Screen {
                         onRequest = {
                             PlatformPermissionProvider.request(permission) { result ->
                                 statusMap[permission.id] = result
+                                permissionRequestMessage(permission, result)?.let { message ->
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(message)
+                                    }
+                                }
                             }
                         },
                         onOpenSettings = { PlatformPermissionProvider.openSettings(permission) }
@@ -161,6 +151,11 @@ private fun permissionActionConfig(
         return null
     }
     return when {
+        status == PermissionStatus.Unsupported -> PermissionActionConfig(
+            label = "不可用",
+            enabled = false,
+            onClick = {}
+        )
         status == PermissionStatus.Granted -> PermissionActionConfig(
             label = "关闭",
             enabled = true,
@@ -176,6 +171,16 @@ private fun permissionActionConfig(
             enabled = true,
             onClick = onRequest
         )
+    }
+}
+
+private fun permissionRequestMessage(permission: PlatformPermission, status: PermissionStatus): String? {
+    val title = permission.title.ifBlank { permission.id }
+    return when (status) {
+        PermissionStatus.Granted -> "已授权$title"
+        PermissionStatus.Denied -> "${title}授权被拒绝"
+        PermissionStatus.Unsupported -> "${title}在当前平台或运行方式下不可用"
+        PermissionStatus.NotDetermined -> "${title}仍未授权"
     }
 }
 

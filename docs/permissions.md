@@ -17,6 +17,7 @@
 | `notifications` | 通知权限 | Android (T+), iOS, JS/WASM | `Request` | Web 仅在 `Notification` 可用时展示 |
 | `battery_optimization` | 电池优化 | Android (M+) | `Request` | 通过系统设置申请忽略优化 |
 | `shizuku` | Shizuku 权限 | Android (M+) | `Request` | 服务缺失时标记为 `Unsupported` |
+| `login_startup` | 开机启动 | JVM (Windows/macOS/Linux) | `Request` | 注册当前用户登录后自动启动 File Manager；开发态 JVM 启动器标记为 `Unsupported` |
 
 ## 新增权限流程（Checklist）
 1. **定义 ID**
