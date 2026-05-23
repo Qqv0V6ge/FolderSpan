@@ -13,7 +13,11 @@ class PasswordTemplate : BaseTemplate() {
     /**
      * 生成密码验证页面
      */
-    fun render(error: String? = null, assets: PageAssets = PageAssets()): HTML.() -> Unit = {
+    fun render(
+        error: String? = null,
+        redirectPath: String = "/",
+        assets: PageAssets = PageAssets()
+    ): HTML.() -> Unit = {
         lang = "zh"
         head {
             applyCommonHead("访问验证", assets)
@@ -31,11 +35,17 @@ class PasswordTemplate : BaseTemplate() {
                     classes = setOf("surface-card", "surface-card--narrow")
 
                     form {
-                        action = ""
-                        method = FormMethod.get
+                        action = "/auth"
+                        method = FormMethod.post
                         classes = setOf("form-fields")
                         attributes["aria-labelledby"] = "passwordFormTitle"
                         attributes["aria-describedby"] = "passwordFormDescription"
+
+                        input {
+                            type = InputType.hidden
+                            name = "redirect"
+                            value = redirectPath
+                        }
 
                         div {
                             classes = setOf("text-center")

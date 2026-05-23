@@ -254,9 +254,7 @@ object FileShareScreen : Screen {
                                         }
                                         snackbarHostState.currentSnackbarData?.dismiss()
                                         closingSnackbar.cancelAndJoin()
-                                        fileShareState.authorizedLinkShareDevices.clear()
-                                        fileShareState.clearPendingLinkShareDevices()
-                                        fileShareState.rejectedLinkShareDevices.clear()
+                                        fileShareState.clearLinkShareRuntimeAuthorizations()
                                         navigator.pop()
                                     }
                                 } else {

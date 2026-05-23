@@ -48,7 +48,9 @@ data class SocketDevice(
     @ProtoNumber(9) var httpsPort: Int = port,
     @ProtoNumber(10) var tlsFingerprintSha256: String = "",
     @Transient
-    var token: String = ""
+    var token: String = "",
+    @Transient
+    var shareConnectNonce: String = "",
 ) {
     @Transient
     var httpClient: HttpRouteClientManager? = null
@@ -102,6 +104,7 @@ data class SocketDevice(
         httpsPort: Int = this.httpsPort,
         tlsFingerprintSha256: String = this.tlsFingerprintSha256,
         token: String = this.token,
+        shareConnectNonce: String = this.shareConnectNonce,
         httpClient: HttpRouteClientManager? = this.httpClient
     ): SocketDevice {
         return SocketDevice(
@@ -115,7 +118,8 @@ data class SocketDevice(
             transportType = transportType,
             httpsPort = httpsPort,
             tlsFingerprintSha256 = normalizeTlsFingerprintSha256(tlsFingerprintSha256),
-            token = token
+            token = token,
+            shareConnectNonce = shareConnectNonce,
         ).apply {
             this.httpClient = httpClient
         }

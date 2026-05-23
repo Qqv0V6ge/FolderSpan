@@ -48,9 +48,10 @@ fun FileShareLinkCard(
     val passwordAccessEnabled = password.isNotEmpty()
     val allowUpload by fileShareState.allowUpload.collectAsState()
 
-    val url = remember(address, password, passwordAccessEnabled) {
-        "http://${address}:${SettingsUtils.easyFileShare.getPort()}/${if (passwordAccessEnabled) "?pwd=${password}" else ""}"
+    val url = remember(address) {
+        "http://${address}:${SettingsUtils.easyFileShare.getPort()}/"
     }
+    var qrUrl by remember { mutableStateOf(url) }
 
     var isRunning by remember { mutableStateOf(httpShareFileServer.isRunning()) }
 
@@ -113,13 +114,26 @@ fun FileShareLinkCard(
 
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(url) {
+    LaunchedEffect(url, password, passwordAccessEnabled, fileShareState.files.toList()) {
+        qrUrl = if (passwordAccessEnabled) {
+            val defaults = fileShareState.resolveLinkShareDefaults()
+            val ticket = fileShareState.issueLinkShareTicket(
+                allowHidden = defaults.allowHidden,
+                files = defaults.files
+            )
+            "$url?ticket=${ticket.token}"
+        } else {
+            url
+        }
+    }
+
+    LaunchedEffect(qrUrl) {
         imageRequest = ImageRequest(
             data = QRCode.ofSquares()
                 .withColor(qrCodeColor)
                 .withBackgroundColor(qrCodeBackground)
                 .withSize(10)
-                .build(url).renderToBytes()
+                .build(qrUrl).renderToBytes()
         ) {
             components {
                 add(ByteArrayFetcher.Factory())
@@ -134,7 +148,7 @@ fun FileShareLinkCard(
                     Modifier
                         .size(128.dp)
                         .clickable {
-                            onClickOpenQRCode(Pair(url, imageRequest!!))
+                            onClickOpenQRCode(Pair(qrUrl, imageRequest!!))
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -267,9 +281,7 @@ fun FileShareLinkCard(
                                 isClosing = true // 设置关闭中状态
                                 httpShareFileServer.stop()
                                 isClosing = false // 关闭完成
-                                fileShareState.authorizedLinkShareDevices.clear()
-                                fileShareState.clearPendingLinkShareDevices()
-                                fileShareState.rejectedLinkShareDevices.clear()
+                                fileShareState.clearLinkShareRuntimeAuthorizations()
                             } else {
                                 startServerWithFeedback()
                             }

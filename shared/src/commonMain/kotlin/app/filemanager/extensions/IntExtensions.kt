@@ -1,9 +1,9 @@
 package app.filemanager.extensions
 
-import kotlin.random.Random
+import app.filemanager.utils.secureRandomBytes
 
 /**
- * 将整型 [Int] 作为扩展，用于生成指定长度的随机密码（不依赖 SecureRandom）。
+ * 将整型 [Int] 作为扩展，用于生成指定长度的随机密码。
  * @param includeUpperCase 是否包含大写字母
  * @param includeLowerCase 是否包含小写字母
  * @param includeDigits 是否包含数字
@@ -35,11 +35,27 @@ fun Int.randomString(
         "没有选择任何可用的字符类型！请至少启用一种字符组。"
     }
 
-    // Kotlin 标准库的 Random 生成随机数
     return buildString(this) {
         repeat(this@randomString) {
-            val index = Random.nextInt(characterPool.length)
+            val index = secureRandomInt(characterPool.length)
             append(characterPool[index])
+        }
+    }
+}
+
+private fun secureRandomInt(bound: Int): Int {
+    require(bound > 0) { "bound must be positive" }
+    val maxUnbiased = Int.MAX_VALUE - (Int.MAX_VALUE % bound)
+    while (true) {
+        val bytes = secureRandomBytes(Int.SIZE_BYTES)
+        val value = (
+            ((bytes[0].toInt() and 0x7F) shl 24) or
+                ((bytes[1].toInt() and 0xFF) shl 16) or
+                ((bytes[2].toInt() and 0xFF) shl 8) or
+                (bytes[3].toInt() and 0xFF)
+            )
+        if (value < maxUnbiased) {
+            return value % bound
         }
     }
 }

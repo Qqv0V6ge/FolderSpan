@@ -66,8 +66,7 @@ fun ApplicationScope.FileManagerTray(
     }
 
     fun buildLinkShareUrl(address: String): String {
-        val passwordQuery = if (connectPassword.isNotEmpty()) "?pwd=$connectPassword" else ""
-        return "http://$address:${SettingsUtils.easyFileShare.getPort()}/$passwordQuery"
+        return "http://$address:${SettingsUtils.easyFileShare.getPort()}/"
     }
 
     fun approvePendingLinkDevice(device: Device) {
@@ -306,9 +305,7 @@ fun ApplicationScope.FileManagerTray(
                         scope.launch(Dispatchers.Default) {
                             isStoppingService = true
                             httpShareFileServer.stop()
-                            fileShareState.authorizedLinkShareDevices.clear()
-                            fileShareState.clearPendingLinkShareDevices()
-                            fileShareState.rejectedLinkShareDevices.clear()
+                            fileShareState.clearLinkShareRuntimeAuthorizations()
                             isStoppingService = false
                         }
                     }

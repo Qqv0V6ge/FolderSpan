@@ -23,6 +23,7 @@ import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
+import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
@@ -463,6 +464,7 @@ class DeviceState : KoinComponent {
                 }
 
                 contentType(ContentType.Application.ProtoBuf)
+                header(DISCOVERY_PING_HEADER, "true")
                 setBody(ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice))
             }
         } catch (e: Exception) {
@@ -965,12 +967,15 @@ class DeviceState : KoinComponent {
 
     fun removeShareRequest(deviceId: String) {
         shareRequest.remove(deviceId)
+        shareRequestDevices.remove(deviceId)
         clearShareTimeout(deviceId)
         clearShareRequestNotification(deviceId)
     }
 
     // 允许远程设备连接分享服务
-    val allowDeviceShareConnection = mutableSetOf<String>()
+    val allowDeviceShareConnection = mutableStateMapOf<String, DeviceShareConnectionGrant>()
+
+    private val shareRequestDevices = mutableStateMapOf<String, SocketDevice>()
 
     // 设置连接状态 Map<设备Id， 设备连接类型>
     val shareConnectionStates = mutableStateMapOf<String, FileShareStatus>()
@@ -982,6 +987,41 @@ class DeviceState : KoinComponent {
         return deviceName
             ?: socketDevices.firstOrNull { item -> item.id == deviceId }?.name
             ?: deviceId
+    }
+
+    fun rememberShareRequestDevice(device: SocketDevice, connectNonce: String) {
+        shareRequestDevices[device.id] = device.withCopy(shareConnectNonce = connectNonce)
+    }
+
+    fun resolveShareRequestDevice(deviceId: String): SocketDevice? {
+        return shareRequestDevices[deviceId]
+            ?: socketDevices.firstOrNull { item -> item.id == deviceId }
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private fun allowDeviceShareConnection(device: SocketDevice, nonce: String) {
+        if (device.id.isBlank() || nonce.isBlank()) return
+        allowDeviceShareConnection[device.id] = DeviceShareConnectionGrant(
+            deviceId = device.id,
+            tlsFingerprintSha256 = device.normalizedTlsFingerprint(),
+            nonce = nonce,
+            expiresAtMillis = Clock.System.now().toEpochMilliseconds() + CONNECT_TIMEOUT * 1000L,
+        )
+    }
+
+    @OptIn(ExperimentalTime::class)
+    fun consumeAllowedDeviceShareConnection(device: SocketDevice, nonce: String): Boolean {
+        val grant = allowDeviceShareConnection[device.id] ?: return false
+        val now = Clock.System.now().toEpochMilliseconds()
+        if (now > grant.expiresAtMillis) {
+            allowDeviceShareConnection.remove(device.id)
+            return false
+        }
+        if (!grant.matches(device, nonce, now)) {
+            return false
+        }
+        allowDeviceShareConnection.remove(device.id)
+        return true
     }
 
     @OptIn(ExperimentalTime::class)
@@ -1084,6 +1124,7 @@ class DeviceState : KoinComponent {
             var httpClient: HttpClient? = null
             try {
                 LogKit.i("发起共享短轮询: deviceId=${device.id}, host=${device.host}:${device.port}")
+                val shareConnectNonce = 32.randomString(includeSpecial = false)
                 val requestDevice = getSocketDevice()
                 val tlsFingerprint = device.normalizedTlsFingerprint()
                 val baseUrl = device.httpsBaseUrl()
@@ -1103,7 +1144,11 @@ class DeviceState : KoinComponent {
                         contentType(ContentType.Application.ProtoBuf)
                         setBody(
                             ProtoBufCodec.encode(
-                                ShareRequestPollRequest(requestDevice, checkOnly = completedOnce)
+                                ShareRequestPollRequest(
+                                    device = requestDevice,
+                                    checkOnly = completedOnce,
+                                    connectNonce = shareConnectNonce
+                                )
                             )
                         )
                     }
@@ -1161,14 +1206,14 @@ class DeviceState : KoinComponent {
                         FileShareStatus.COMPLETED -> {
                             if (!completedOnce) {
                                 LogKit.i("共享短轮询完成，允许对方连接: deviceId=${device.id}")
-                                allowDeviceShareConnection.add(device.id)
+                                allowDeviceShareConnection(device, shareConnectNonce)
                                 completedOnce = true
                             }
                         }
 
                         FileShareStatus.WAITING -> {
                             LogKit.d("共享短轮询等待对方确认: deviceId=${device.id}")
-                            allowDeviceShareConnection.add(device.id)
+                            allowDeviceShareConnection(device, shareConnectNonce)
                             if (!recordedWaiting) {
                                 recordedWaiting = true
                                 fileShareState.value.shareToDevices[device.id]?.second?.forEach { fileSimpleInfo ->
@@ -1217,6 +1262,7 @@ class DeviceState : KoinComponent {
         shareJobs.remove(deviceId)?.cancel()
         // 撤销允许连接标记，避免对方继续访问
         allowDeviceShareConnection.remove(deviceId)
+        shareRequestDevices.remove(deviceId)
         // 清理状态与数据，恢复为未开始
         val shareState = fileShareState.value
         shareState.sendFileMessage.remove(deviceId)
@@ -1262,4 +1308,34 @@ class DeviceState : KoinComponent {
             }
         }
     }
+}
+
+data class DeviceShareConnectionGrant(
+    val deviceId: String,
+    val tlsFingerprintSha256: String,
+    val nonce: String,
+    val expiresAtMillis: Long,
+) {
+    fun matches(device: SocketDevice, requestNonce: String, nowMillis: Long): Boolean {
+        if (device.id != deviceId || nowMillis > expiresAtMillis) return false
+        val expectedFingerprint = normalizeTlsFingerprintSha256(tlsFingerprintSha256)
+        val actualFingerprint = device.normalizedTlsFingerprint()
+        if (expectedFingerprint.isBlank() || actualFingerprint.isBlank() || expectedFingerprint != actualFingerprint) {
+            return false
+        }
+        return nonce.constantTimeEquals(requestNonce)
+    }
+}
+
+private fun String.constantTimeEquals(other: String): Boolean {
+    val expected = encodeToByteArray()
+    val actual = other.encodeToByteArray()
+    var diff = expected.size xor actual.size
+    val maxSize = maxOf(expected.size, actual.size)
+    for (index in 0 until maxSize) {
+        val expectedByte = expected.getOrNull(index)?.toInt() ?: 0
+        val actualByte = actual.getOrNull(index)?.toInt() ?: 0
+        diff = diff or (expectedByte xor actualByte)
+    }
+    return diff == 0
 }

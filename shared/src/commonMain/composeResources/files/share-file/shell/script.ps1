@@ -1,6 +1,8 @@
 # 声明全局变量
 $API_SERVER = "#API_SERVER#"
 $USER_AGENT = "#USER_AGENT#"
+$LINK_SHARE_SESSION_HEADER = "#LINK_SHARE_SESSION_HEADER#"
+$LINK_SHARE_SESSION_TOKEN = "#LINK_SHARE_SESSION_TOKEN#"
 $TARGET_DIR = ".\#TARGET_DIR#"
 $ROOT_PATH = "#ROOT_PATH#"
 
@@ -44,7 +46,7 @@ function Process-FilesAndDirectories {
     # 使用Invoke-WebRequest发送请求
     try {
         $response = Invoke-WebRequest -Uri "${API_SERVER}$RemotePath" `
-                                      -Headers @{"X-API-Request"="true"; "User-Agent"="$USER_AGENT"} `
+                                      -Headers @{"X-API-Request"="true"; "User-Agent"="$USER_AGENT"; "$LINK_SHARE_SESSION_HEADER"="$LINK_SHARE_SESSION_TOKEN"} `
                                       -UseBasicParsing | Select-Object -ExpandProperty Content | ConvertFrom-Json
     }
     catch {
@@ -83,7 +85,7 @@ function Process-FilesAndDirectories {
 
             try {
                 Invoke-WebRequest -Uri "${API_SERVER}$item_path" `
-                                  -Headers @{"X-API-Request"="true"; "User-Agent"="$USER_AGENT"} `
+                                  -Headers @{"X-API-Request"="true"; "User-Agent"="$USER_AGENT"; "$LINK_SHARE_SESSION_HEADER"="$LINK_SHARE_SESSION_TOKEN"} `
                                   -OutFile $local_item_path -ErrorAction Stop -UseBasicParsing
                 $Global:SUCCESS_FILES++
             }

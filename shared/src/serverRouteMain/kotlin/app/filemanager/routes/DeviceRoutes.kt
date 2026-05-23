@@ -67,6 +67,10 @@ fun Route.deviceRoutes(): KoinComponent {
             install(ProtobufRequest)
 
             post("/ping") {
+                if (call.request.headers[DISCOVERY_PING_HEADER] != "true") {
+                    call.respond(HttpStatusCode.Forbidden)
+                    return@post
+                }
                 val device = ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), call.receive<ByteArray>())
                 val selfDevice = getSocketDevice()
                 if (device.id == selfDevice.id) {
@@ -75,21 +79,6 @@ fun Route.deviceRoutes(): KoinComponent {
                     return@post
                 }
                 LogKit.d("收到设备 Ping: id=${device.id}, name=${device.name}, host=${device.host}:${device.port}")
-                // 通过ID去重复
-                if (deviceState.socketDevices.none { item -> item.id == device.id }) {
-                    val localConnect = database.deviceConnectQueries
-                        .queryByIdAndCategory(device.id, DeviceCategory.CLIENT)
-                        .executeAsOneOrNullAwait()
-                    val initialConnectType = when (localConnect?.connectionType) {
-                        null -> ConnectType.New
-                        else -> ConnectType.UnConnect
-                    }
-                    deviceState.socketDevices.add(
-                        device.withCopy(
-                            connectType = initialConnectType,
-                        )
-                    )
-                }
                 call.respondBytes {
                     ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), selfDevice)
                 }

@@ -2,6 +2,7 @@ package app.filemanager.ui.state.main
 
 import app.filemanager.extensions.isSame24Subnet
 import app.filemanager.getSocketDevice
+import app.filemanager.service.data.DISCOVERY_PING_HEADER
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.client.createDiscoveryNoProxyHttpClient
 import app.filemanager.service.http.client.createPinnedNoProxyHttpClient
@@ -75,6 +76,7 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
                 port = targetPort
             }
             contentType(ContentType.Application.ProtoBuf)
+            header(DISCOVERY_PING_HEADER, "true")
             setBody(ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice))
         }
 

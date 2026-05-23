@@ -192,31 +192,19 @@ class RawHttpApiDispatcher : KoinComponent {
     }
 
     private suspend fun handlePing(request: RawHttpRequest): RawHttpResponse {
+        requireProtobuf(request)?.let { return it }
+        if (request.header(DISCOVERY_PING_HEADER) != "true") {
+            return protobufFailure(403, AuthorityException("无效的发现请求"))
+        }
         val device = ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), request.body)
         val selfDevice = getSocketDevice()
         if (device.id != selfDevice.id) {
             LogKit.d("收到设备 HTTPS Ping: id=${device.id}, name=${device.name}, host=${device.host}:${device.httpsPort}")
-            upsertDiscoveredDevice(device)
         }
         return rawBytes(
             ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), selfDevice),
             contentType = PROTOBUF_CONTENT_TYPE
         )
-    }
-
-    private suspend fun upsertDiscoveredDevice(device: SocketDevice) {
-        val localConnect = database.deviceConnectQueries
-            .queryByIdAndCategory(device.id, DeviceCategory.CLIENT)
-            .executeAsOneOrNullAwait()
-        val initialConnectType = when (localConnect?.connectionType) {
-            null -> app.filemanager.service.data.ConnectType.New
-            else -> app.filemanager.service.data.ConnectType.UnConnect
-        }
-        withContext(Dispatchers.Main) {
-            if (deviceState.socketDevices.none { item -> item.id == device.id }) {
-                deviceState.socketDevices.add(device.withCopy(connectType = initialConnectType))
-            }
-        }
     }
 
     private suspend fun handleDevice(request: RawHttpRequest): RawHttpResponse {
@@ -1051,7 +1039,8 @@ class RawHttpApiDispatcher : KoinComponent {
 
     private suspend fun handleShareHeartbeat(request: RawHttpRequest): RawHttpResponse {
         val body = request.decodeProtobuf<ShareRequestPollRequest>()
-        val socketDevice = body.device
+        val socketDevice = body.device.withCopy(shareConnectNonce = body.connectNonce)
+        deviceState.rememberShareRequestDevice(socketDevice, body.connectNonce)
         if (body.checkOnly) {
             val isConnected = deviceState.shares.any { item -> item.id == socketDevice.id }
             return protobuf(
@@ -1095,7 +1084,7 @@ class RawHttpApiDispatcher : KoinComponent {
     private fun handleShareConnect(request: RawHttpRequest): RawHttpResponse {
         val body = request.decodeProtobuf<DeviceConnectRequest>()
         val device = body.device
-        return if (deviceState.allowDeviceShareConnection.contains(device.id)) {
+        return if (deviceState.consumeAllowedDeviceShareConnection(device, body.shareNonce)) {
             val token = 32.randomString()
             fileShareState.deviceToken[token] = ShareDeviceToken(
                 deviceId = device.id,

@@ -11,6 +11,7 @@ import app.filemanager.data.main.share.Share
 import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.extensions.getClientDeviceInfo
 import app.filemanager.extensions.parsePath
+import app.filemanager.extensions.randomString
 import app.filemanager.extensions.withSharedProtocol
 import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
@@ -18,7 +19,7 @@ import app.filemanager.service.http.plugins.installCORS
 import app.filemanager.service.http.plugins.installHttpSecurityHeaders
 import app.filemanager.service.http.server.templates.*
 import app.filemanager.service.http.server.templates.route.BreadcrumbItem
-import app.filemanager.ui.state.file.FileShareState
+import app.filemanager.ui.state.file.*
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.theme.getDefaultColorScheme
 import app.filemanager.utils.*
@@ -142,12 +143,19 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
             route("/") {
                 install(createRouteScopedPlugin("DeviceCheck") {
                     onCall { call ->
-                        val device = call.getClientDeviceInfo()
-                        if (device == null) {
+                        val rawDevice = call.getClientDeviceInfo()
+                        if (rawDevice == null) {
                             LogKit.w("链接分享设备信息无效，缺少 User-Agent")
                             call.respond(HttpStatusCode.Forbidden)
                             return@onCall
                         }
+                        val clientId = call.resolveLinkShareClientId()
+                        call.appendLinkShareCookie(
+                            name = LINK_SHARE_CLIENT_COOKIE,
+                            value = clientId,
+                            maxAge = LINK_SHARE_CLIENT_COOKIE_MAX_AGE_SECONDS
+                        )
+                        val device = rawDevice.copy(id = clientId)
 
                         if (fileShareState.isRejectedLinkShareDevice(device)) {
                             LogKit.w("链接分享设备请求被拒绝：$device")
@@ -169,67 +177,88 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                 install(createRouteScopedPlugin("LinkShareAuth") {
                     onCall { call ->
                         val clientRequest = call.attributes.getOrNull(LINK_SHARE_DEVICE_KEY) ?: return@onCall
+                        if (call.request.path() == LINK_SHARE_AUTH_PATH) {
+                            return@onCall
+                        }
+                        val fingerprint = call.buildLinkShareTokenFingerprint()
 
-                        val authorizedByIp = fileShareState.getAuthorizedLinkShareDevice(clientRequest.id)
-                        if (authorizedByIp != null) {
-                            fileShareState.authorizeLinkShareDevice(
-                                clientRequest,
-                                authorizedByIp.first,
-                                authorizedByIp.second
+                        val redeemedTicket = fileShareState.consumeLinkShareTicket(
+                            call.request.queryParameters[LINK_SHARE_TICKET_QUERY]
+                        )
+                        if (redeemedTicket != null) {
+                            val session = fileShareState.issueLinkShareSession(
+                                clientId = clientRequest.id,
+                                fingerprint = fingerprint,
+                                allowHidden = redeemedTicket.allowHidden,
+                                files = redeemedTicket.files
                             )
-                            fileShareState.removePendingLinkShareDevices { item -> item.id == clientRequest.id }
-                            LogKit.i("同 IP 已授权，自动允许: ${clientRequest.id}")
+                            call.appendLinkShareSessionCookie(session.token)
+                            fileShareState.removePendingLinkShareDevice(clientRequest.id)
+                            LogKit.i("链接分享 ticket 已兑换: clientId=${clientRequest.id}")
+                            call.respondRedirect(call.cleanLinkShareTicketRedirect())
                             return@onCall
                         }
 
-                        // 自动批准
-                        if (fileShareState.autoApprove.value) {
-                            fileShareState.authorizeLinkShareDevice(
-                                clientRequest,
-                                SettingsUtils.easyFileShare.getHideFile(),
-                                fileShareState.files.toList()
-                            )
-                            LogKit.i("自动批准链接分享: $clientRequest")
+                        val session = call.resolveLinkShareSession(clientRequest.id, fingerprint)
+                        if (session != null) {
+                            call.attributes.put(LINK_SHARE_AUTHORIZATION_KEY, session.authorization())
+                            call.attributes.put(LINK_SHARE_SESSION_TOKEN_KEY, session.token)
+                            fileShareState.removePendingLinkShareDevice(clientRequest.id)
+                            return@onCall
                         }
 
-                        // 添加到待授权列表
-                        if (
-                            !fileShareState.pendingLinkShareDevices.contains(clientRequest) &&
-                            !fileShareState.authorizedLinkShareDevices.containsKey(clientRequest)
-                        ) {
+                        val approvedFiles = fileShareState.authorizedLinkShareDevices[clientRequest]
+                        if (approvedFiles != null) {
+                            val approvedSession = fileShareState.issueLinkShareSession(
+                                clientId = clientRequest.id,
+                                fingerprint = fingerprint,
+                                allowHidden = approvedFiles.first,
+                                files = approvedFiles.second
+                            )
+                            call.appendLinkShareSessionCookie(approvedSession.token)
+                            call.attributes.put(LINK_SHARE_AUTHORIZATION_KEY, approvedSession.authorization())
+                            call.attributes.put(LINK_SHARE_SESSION_TOKEN_KEY, approvedSession.token)
+                            fileShareState.removePendingLinkShareDevice(clientRequest.id)
+                            LogKit.i("链接分享已批准并签发会话: clientId=${clientRequest.id}")
+                            return@onCall
+                        }
+
+                        if (fileShareState.autoApprove.value) {
+                            val defaults = fileShareState.resolveLinkShareDefaults()
+                            val autoSession = fileShareState.issueLinkShareSession(
+                                clientId = clientRequest.id,
+                                fingerprint = fingerprint,
+                                allowHidden = defaults.allowHidden,
+                                files = defaults.files
+                            )
+                            call.appendLinkShareSessionCookie(autoSession.token)
+                            call.attributes.put(LINK_SHARE_AUTHORIZATION_KEY, autoSession.authorization())
+                            call.attributes.put(LINK_SHARE_SESSION_TOKEN_KEY, autoSession.token)
+                            LogKit.i("自动批准链接分享并签发会话: clientId=${clientRequest.id}")
+                            return@onCall
+                        }
+
+                        if (fileShareState.connectPassword.value.isNotEmpty()) {
+                            if (call.isApiRequest()) {
+                                LogKit.w("链接分享未认证(API)")
+                                call.respond(HttpStatusCode.Unauthorized, "请输入正确密码！")
+                            } else {
+                                LogKit.w("链接分享未认证(HTML)")
+                                call.respondPasswordPage("请输入正确密码！")
+                            }
+                            return@onCall
+                        }
+
+                        if (!fileShareState.pendingLinkShareDevices.contains(clientRequest)) {
                             fileShareState.addPendingLinkShareDevice(clientRequest)
                             LogKit.d("加入待授权列表: $clientRequest")
                         }
-
-                        // 密码验证
-                        if (
-                            fileShareState.connectPassword.value.isNotEmpty() &&
-                            !fileShareState.authorizedLinkShareDevices.containsKey(clientRequest)
-                        ) {
-                            if (call.request.queryParameters["pwd"] != fileShareState.connectPassword.value) {
-                                if (call.isApiRequest()) {
-                                    LogKit.w("链接分享密码错误(API)")
-                                    call.respond(HttpStatusCode.Unauthorized, "请输入正确密码！")
-                                } else {
-                                    LogKit.w("链接分享密码错误(HTML)")
-                                    val pageAssets = getPageAssets()
-                                    call.respondHtml {
-                                        HtmlTemplates.passwordPage("请输入正确密码！", assets = pageAssets)(this)
-                                    }
-                                }
-                                return@onCall
-                            } else {
-                                LogKit.d("链接分享密码验证通过")
-                                fileShareState.removePendingLinkShareDevice(clientRequest.id)
-                                fileShareState.authorizeLinkShareDevice(
-                                    clientRequest,
-                                    SettingsUtils.easyFileShare.getHideFile(),
-                                    fileShareState.files.toList()
-                                )
-                            }
-                        }
                     }
                 })
+
+                post(LINK_SHARE_AUTH_PATH) {
+                    call.handleLinkSharePasswordAuth()
+                }
 
                 get("/api/share/upload-check") {
                     call.handleShareUploadCheck()
@@ -245,8 +274,8 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }
                         .addPath("/")
 
-                    val sharedFileInfo = fileShareState.authorizedLinkShareDevices[clientRequest]
-                    val files = sharedFileInfo?.second?.let { fileShareState.filterShareableFiles(it) } ?: listOf()
+                    val sharedFileInfo = call.attributes.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
+                    val files = sharedFileInfo?.files?.let { fileShareState.filterShareableFiles(it) } ?: listOf()
                     if (files.isEmpty() && fileShareState.connectPassword.value.isEmpty()) {
                         if (call.isApiRequest()) {
                             LogKit.d("文件准备中(API)")
@@ -263,7 +292,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         val searchMatch =
                             file.name.contains(call.request.queryParameters["search"] ?: "")
                         val visibilityMatch =
-                            if (sharedFileInfo?.first == true) true else !file.isHidden
+                            if (sharedFileInfo?.allowHidden == true) true else !file.isHidden
                         searchMatch && visibilityMatch
                     }
                     if (!call.isApiRequest() && call.request.queryParameters["search"].isNullOrEmpty() && visibleFiles.size == 1) {
@@ -300,7 +329,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     fileShareState.deviceRequestLog.getOrPut(clientRequest) { DeviceRequestLogUtils(clientRequest) }
                         .addPath(urlPath)
 
-                    val authorizedFiles = fileShareState.authorizedLinkShareDevices[clientRequest]
+                    val authorizedFiles = call.attributes.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
                     if (authorizedFiles == null) {
                         LogKit.w("具体路径未授权访问，重定向到根目录: $urlPath")
                         if (call.isApiRequest()) {
@@ -309,13 +338,13 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         return@get call.respondRedirect("/")
                     }
 
-                    val rawParentFileSimpleInfo = authorizedFiles.second.find { item -> urlPath.matchesSharedRoot(item) }
+                    val rawParentFileSimpleInfo = authorizedFiles.files.find { item -> urlPath.matchesSharedRoot(item) }
                     if (rawParentFileSimpleInfo != null && !fileShareState.isLinkShareFileAllowed(rawParentFileSimpleInfo)) {
                         LogKit.w("无权分享该磁盘文件: $urlPath")
                         return@get call.respondShareForbidden("无权分享该路径")
                     }
 
-                    val files = fileShareState.filterShareableFiles(authorizedFiles.second)
+                    val files = fileShareState.filterShareableFiles(authorizedFiles.files)
                     val parentFileSimpleInfo = files.find { item -> urlPath.matchesSharedRoot(item) }
                     if (parentFileSimpleInfo == null) {
                         LogKit.w("共享路径不存在，重定向到根目录: $urlPath")
@@ -357,7 +386,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     }
 
                     // 检查路径中的每个段落，判断是否包含隐藏文件
-                    if (!authorizedFiles.first && containsHiddenSharedPath(
+                    if (!authorizedFiles.allowHidden && containsHiddenSharedPath(
                             root = parentFileSimpleInfo,
                             disk = shareDisk,
                             relativeSegments = relativeSegments
@@ -382,7 +411,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                         .getOrDefault(listOf())
                         .filter { file ->
                             val searchMatch = file.name.contains(call.request.queryParameters["search"] ?: "")
-                            val visibilityMatch = if (authorizedFiles.first) true else !file.isHidden
+                            val visibilityMatch = if (authorizedFiles.allowHidden) true else !file.isHidden
                             searchMatch && visibilityMatch
                         }
                         .map { file -> file.withCopy(path = "$urlPath/${file.name}".urlPath()) }
@@ -398,6 +427,109 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     )
                 }
             }
+        }
+    }
+
+    private suspend fun ApplicationCall.handleLinkSharePasswordAuth() {
+        val clientRequest = attributes.getOrNull(LINK_SHARE_DEVICE_KEY)
+        if (clientRequest == null) {
+            respond(HttpStatusCode.Forbidden, "设备信息无效")
+            return
+        }
+
+        val form = receiveParameters()
+        val redirectTo = sanitizeLinkShareRedirect(form["redirect"])
+        val password = form["pwd"].orEmpty()
+        if (fileShareState.connectPassword.value.isEmpty() || password != fileShareState.connectPassword.value) {
+            LogKit.w("链接分享密码错误")
+            respondPasswordPage("请输入正确密码！", redirectTo)
+            return
+        }
+
+        val defaults = fileShareState.resolveLinkShareDefaults()
+        val session = fileShareState.issueLinkShareSession(
+            clientId = clientRequest.id,
+            fingerprint = buildLinkShareTokenFingerprint(),
+            allowHidden = defaults.allowHidden,
+            files = defaults.files
+        )
+        appendLinkShareSessionCookie(session.token)
+        fileShareState.removePendingLinkShareDevice(clientRequest.id)
+        LogKit.d("链接分享密码验证通过并签发会话: clientId=${clientRequest.id}")
+        respondRedirect(redirectTo)
+    }
+
+    private suspend fun ApplicationCall.respondPasswordPage(error: String?, redirectPath: String = request.path()) {
+        response.headers.append(HttpHeaders.CacheControl, "no-store")
+        val pageAssets = getPageAssets()
+        respondHtml(status = HttpStatusCode.Unauthorized) {
+            HtmlTemplates.passwordPage(error, redirectPath, assets = pageAssets)(this)
+        }
+    }
+
+    private fun ApplicationCall.resolveLinkShareClientId(): String {
+        val existing = request.cookies[LINK_SHARE_CLIENT_COOKIE]
+            ?.takeIf { item -> item.isSafeLinkShareToken() }
+        return existing ?: 32.randomString(includeSpecial = false)
+    }
+
+    private fun ApplicationCall.resolveLinkShareSession(
+        clientId: String,
+        fingerprint: ShareTokenFingerprint,
+    ): LinkShareSession? {
+        val headerToken = request.headers[LINK_SHARE_SESSION_HEADER]?.takeIf { item -> item.isSafeLinkShareToken() }
+        val cookieToken = request.cookies[LINK_SHARE_SESSION_COOKIE]?.takeIf { item -> item.isSafeLinkShareToken() }
+        return fileShareState.resolveLinkShareSession(
+            token = headerToken ?: cookieToken,
+            clientId = if (headerToken == null) clientId else null,
+            fingerprint = fingerprint
+        )
+    }
+
+    private fun ApplicationCall.appendLinkShareSessionCookie(token: String) {
+        appendLinkShareCookie(
+            name = LINK_SHARE_SESSION_COOKIE,
+            value = token,
+            maxAge = LINK_SHARE_SESSION_COOKIE_MAX_AGE_SECONDS
+        )
+    }
+
+    private fun ApplicationCall.appendLinkShareCookie(name: String, value: String, maxAge: Int) {
+        response.cookies.append(
+            Cookie(
+                name = name,
+                value = value,
+                path = "/",
+                maxAge = maxAge,
+                secure = request.origin.scheme.equals("https", ignoreCase = true),
+                httpOnly = true,
+                extensions = mapOf("SameSite" to "Lax")
+            )
+        )
+    }
+
+    private fun ApplicationCall.buildLinkShareTokenFingerprint(): ShareTokenFingerprint {
+        return ShareTokenFingerprint(
+            clientIp = request.origin.remoteHost,
+            userAgent = request.headers[HttpHeaders.UserAgent]
+        )
+    }
+
+    private fun ApplicationCall.cleanLinkShareTicketRedirect(): String {
+        return sanitizeLinkShareRedirect(request.path())
+    }
+
+    private fun sanitizeLinkShareRedirect(raw: String?): String {
+        val value = raw?.trim().orEmpty()
+        if (value.isBlank() || value.length > 2048) return "/"
+        if (!value.startsWith("/") || value.startsWith("//") || value.contains('\\')) return "/"
+        if (value.any { item -> item.code < 0x20 }) return "/"
+        return value
+    }
+
+    private fun String.isSafeLinkShareToken(): Boolean {
+        return length in 16..128 && all { item ->
+            item in 'a'..'z' || item in 'A'..'Z' || item in '0'..'9' || item == '-' || item == '_'
         }
     }
 
@@ -506,19 +638,19 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
             return null
         }
 
-        val authorizedFiles = fileShareState.authorizedLinkShareDevices[clientRequest]
+        val authorizedFiles = attributes.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
         if (authorizedFiles == null) {
             respond(HttpStatusCode.Forbidden, "未授权访问")
             return null
         }
 
-        val rawParentFileSimpleInfo = authorizedFiles.second.find { item -> targetUrlPath.matchesSharedRoot(item) }
+        val rawParentFileSimpleInfo = authorizedFiles.files.find { item -> targetUrlPath.matchesSharedRoot(item) }
         if (rawParentFileSimpleInfo != null && !fileShareState.isLinkShareFileAllowed(rawParentFileSimpleInfo)) {
             respond(HttpStatusCode.Forbidden, "无权分享该路径")
             return null
         }
 
-        val files = fileShareState.filterShareableFiles(authorizedFiles.second)
+        val files = fileShareState.filterShareableFiles(authorizedFiles.files)
         val parentFileSimpleInfo = files.find { item -> targetUrlPath.matchesSharedRoot(item) }
         if (parentFileSimpleInfo == null) {
             respond(HttpStatusCode.NotFound, "路径不存在")
@@ -543,7 +675,7 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
             }
         val path = buildSharedPath(parentFileSimpleInfo.path, relativeSegments, shareDisk.pathSeparator)
 
-        if (!authorizedFiles.first && containsHiddenSharedPath(
+        if (!authorizedFiles.allowHidden && containsHiddenSharedPath(
                 root = parentFileSimpleInfo,
                 disk = shareDisk,
                 relativeSegments = relativeSegments
@@ -851,6 +983,11 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
         return template
             .replace("#API_SERVER#", fullUrl)
             .replace("#USER_AGENT#", request.userAgent() ?: "")
+            .replace("#LINK_SHARE_SESSION_HEADER#", LINK_SHARE_SESSION_HEADER)
+            .replace(
+                "#LINK_SHARE_SESSION_TOKEN#",
+                attributes.getOrNull(LINK_SHARE_SESSION_TOKEN_KEY) ?: request.cookies[LINK_SHARE_SESSION_COOKIE].orEmpty()
+            )
             .replace("#ROOT_PATH#", if (request.path() == "/") "" else request.path())
             .replace("#TARGET_DIR#", if (paths.isEmpty()) "" else paths.last().decodeURLQueryComponent())
     }
@@ -1361,6 +1498,15 @@ data class StaticResource(
 )
 
 private val LINK_SHARE_DEVICE_KEY = AttributeKey<Device>("LinkShareDevice")
+private val LINK_SHARE_AUTHORIZATION_KEY = AttributeKey<LinkShareAuthorization>("LinkShareAuthorization")
+private val LINK_SHARE_SESSION_TOKEN_KEY = AttributeKey<String>("LinkShareSessionToken")
+private const val LINK_SHARE_AUTH_PATH = "/auth"
+private const val LINK_SHARE_CLIENT_COOKIE = "FileManagerLinkShareClient"
+private const val LINK_SHARE_SESSION_COOKIE = "FileManagerLinkShareSession"
+private const val LINK_SHARE_SESSION_HEADER = "X-FileManager-Link-Session"
+private const val LINK_SHARE_TICKET_QUERY = "ticket"
+private const val LINK_SHARE_CLIENT_COOKIE_MAX_AGE_SECONDS = 12 * 60 * 60
+private const val LINK_SHARE_SESSION_COOKIE_MAX_AGE_SECONDS = 12 * 60 * 60
 private const val SHARED_DOWNLOAD_PREFETCH_CHUNKS = 4
 private const val HTTP_SHARE_UPLOAD_CHUNK_SIZE = MAX_LENGTH
 

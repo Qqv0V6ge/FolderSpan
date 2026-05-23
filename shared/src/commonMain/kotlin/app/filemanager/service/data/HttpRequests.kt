@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 
 const val WRITE_BYTES_STREAM_REQUEST_HEADER = "X-FileManager-Write-Bytes-Request"
+const val DISCOVERY_PING_HEADER = "X-FileManager-Discovery"
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -174,7 +175,8 @@ data class CreateFileRequest(
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class DeviceConnectRequest(
-    @ProtoNumber(1) val device: SocketDevice
+    @ProtoNumber(1) val device: SocketDevice,
+    @ProtoNumber(2) val shareNonce: String = "",
 )
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -188,7 +190,8 @@ data class DeviceConnectResponse(
 @Serializable
 data class ShareRequestPollRequest(
     @ProtoNumber(1) val device: SocketDevice,
-    @ProtoNumber(2) val checkOnly: Boolean = false
+    @ProtoNumber(2) val checkOnly: Boolean = false,
+    @ProtoNumber(3) val connectNonce: String = "",
 )
 
 @OptIn(ExperimentalSerializationApi::class)

@@ -315,7 +315,8 @@ fun Route.shareRoutes(): KoinComponent {
                 post("/heartbeat") {
                     try {
                         val request = call.receiveProtobuf<ShareRequestPollRequest>()
-                        val socketDevice = request.device
+                        val socketDevice = request.device.withCopy(shareConnectNonce = request.connectNonce)
+                        deviceState.rememberShareRequestDevice(socketDevice, request.connectNonce)
 
                         LogKit.i("共享请求心跳: deviceId=${socketDevice.id}, name=${socketDevice.name}")
                         if (request.checkOnly) {
@@ -424,7 +425,7 @@ fun Route.shareRoutes(): KoinComponent {
                     val device = request.device
 
                     LogKit.i("共享连接请求: deviceId=${device.id}, name=${device.name}")
-                    if (deviceState.allowDeviceShareConnection.contains(device.id)) {
+                    if (deviceState.consumeAllowedDeviceShareConnection(device, request.shareNonce)) {
                         val token = 32.randomString()
                         fileShareState.deviceToken[token] = ShareDeviceToken(
                             deviceId = device.id,

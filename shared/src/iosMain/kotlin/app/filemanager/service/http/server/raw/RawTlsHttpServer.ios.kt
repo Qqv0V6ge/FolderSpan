@@ -28,6 +28,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import platform.openssl.SSL
 import platform.openssl.SSL_CTX
@@ -70,6 +71,7 @@ import kotlin.coroutines.coroutineContext
 class RawTlsHttpServer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val dispatcher = RawHttpApiDispatcher()
+    private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
     private var serverFd: Int = INVALID_FD
     private var acceptJob: kotlinx.coroutines.Job? = null
     private var serverContext: DeviceTlsIdentity.ServerContext? = null
@@ -97,7 +99,18 @@ class RawTlsHttpServer {
                         if (isActive) throw posixException("接受客户端连接失败")
                         break
                     }
-                    launch { handleClient(context.pointer, client.fd, client.remoteHost) }
+                    if (!clientSemaphore.tryAcquire()) {
+                        LogKit.w("iOS Raw TLS HTTP 连接数已达上限，拒绝新连接")
+                        close(client.fd)
+                        continue
+                    }
+                    launch {
+                        try {
+                            handleClient(context.pointer, client.fd, client.remoteHost)
+                        } finally {
+                            clientSemaphore.release()
+                        }
+                    }
                 }
             } catch (_: CancellationException) {
                 throw CancellationException("iOS Raw TLS 文件共享服务已停止")
@@ -175,9 +188,16 @@ class RawTlsHttpServer {
         val path = target.substringBefore("?").ifBlank { "/" }
         val queryParameters = parseQuery(target.substringAfter("?", ""))
         val headers = linkedMapOf<String, String>()
+        var headerCount = 0
+        var headerBytes = 0
         while (true) {
             val line = readHttpLine(ssl)
             if (line.isEmpty()) break
+            headerCount++
+            headerBytes += line.encodeToByteArray().size
+            if (headerCount > MAX_HEADER_COUNT || headerBytes > MAX_HEADER_BYTES) {
+                throw IllegalArgumentException("HTTP header 过多")
+            }
             val separator = line.indexOf(':')
             if (separator <= 0) continue
             val name = line.substring(0, separator).trim().lowercase()
@@ -531,7 +551,10 @@ class RawTlsHttpServer {
     companion object {
         private const val INVALID_FD = -1
         private const val BACKLOG = 64
+        private const val MAX_CONCURRENT_CLIENTS = 64
         private const val MAX_HEADER_LINE_BYTES = 16 * 1024
+        private const val MAX_HEADER_COUNT = 96
+        private const val MAX_HEADER_BYTES = 64 * 1024
         private const val MAX_REQUEST_BODY_BYTES = 128L * 1024L * 1024L
         private const val MAX_BUFFERED_REQUEST_BODY_BYTES = 8 * 1024 * 1024
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024

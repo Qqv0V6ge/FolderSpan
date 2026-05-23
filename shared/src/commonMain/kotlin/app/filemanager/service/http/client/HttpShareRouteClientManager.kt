@@ -178,7 +178,14 @@ class HttpShareRouteClientManager : KoinComponent {
             val connectResponse = requestRegistry.trackResult(requestId, batchId) {
                 runCatching {
                     val response = tempClient.post("/api/share/connect") {
-                        setBody(ProtoBufCodec.encode(DeviceConnectRequest(getSocketDevice())))
+                        setBody(
+                            ProtoBufCodec.encode(
+                                DeviceConnectRequest(
+                                    device = getSocketDevice(),
+                                    shareNonce = connectDevice.shareConnectNonce
+                                )
+                            )
+                        )
                     }
                     if (!response.status.isSuccess()) {
                         val error = readHttpResponseException(response)

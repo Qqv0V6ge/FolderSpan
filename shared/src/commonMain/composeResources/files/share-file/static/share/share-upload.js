@@ -203,12 +203,6 @@ function initUploadQueue() {
       params.set("size", String(task.size || 0));
     }
 
-    const currentParams = new URLSearchParams(window.location.search);
-    const password = currentParams.get("pwd");
-    if (password) {
-      params.set("pwd", password);
-    }
-
     return url.toString();
   };
 

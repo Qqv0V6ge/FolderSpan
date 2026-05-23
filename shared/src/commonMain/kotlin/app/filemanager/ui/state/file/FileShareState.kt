@@ -61,12 +61,17 @@ class FileShareState : KoinComponent {
 
     // 更新是否展开抽屉的方法
     fun updateConnectPassword(value: String) {
+        if (_connectPassword.value != value) {
+            clearLinkShareRuntimeAuthorizations()
+        }
         _connectPassword.value = value
     }
 
     // 已授权通过链接访问文件的设备
     // Map<设备id, Pair<是否允许访问隐藏文件, 分享文件列表>>
     val authorizedLinkShareDevices = mutableStateMapOf<Device, Pair<Boolean, List<FileSimpleInfo>>>()
+    val linkShareSessions = mutableStateMapOf<String, LinkShareSession>()
+    val linkShareTickets = mutableStateMapOf<String, LinkShareTicket>()
 
     fun authorizeLinkShareDevice(
         device: Device,
@@ -83,6 +88,72 @@ class FileShareState : KoinComponent {
             ?.value
     }
 
+    @OptIn(ExperimentalTime::class)
+    fun issueLinkShareSession(
+        clientId: String,
+        fingerprint: ShareTokenFingerprint,
+        allowHidden: Boolean,
+        files: List<FileSimpleInfo>,
+        nowMillis: Long = Clock.System.now().toEpochMilliseconds(),
+    ): LinkShareSession {
+        pruneExpiredLinkShareAccess(nowMillis)
+        trimOldestLinkShareSessions()
+        val session = LinkShareSession(
+            token = 32.randomString(includeSpecial = false),
+            clientId = clientId,
+            fingerprint = fingerprint,
+            allowHidden = allowHidden,
+            files = filterShareableFiles(files),
+            expiresAtMillis = nowMillis + LINK_SHARE_SESSION_TTL_MILLIS
+        )
+        linkShareSessions[session.token] = session
+        return session
+    }
+
+    @OptIn(ExperimentalTime::class)
+    fun resolveLinkShareSession(
+        token: String?,
+        clientId: String?,
+        fingerprint: ShareTokenFingerprint,
+        nowMillis: Long = Clock.System.now().toEpochMilliseconds(),
+    ): LinkShareSession? {
+        if (token.isNullOrBlank()) return null
+        val session = linkShareSessions[token] ?: return null
+        if (!session.matches(clientId, fingerprint, nowMillis)) {
+            linkShareSessions.remove(token)
+            return null
+        }
+        return session
+    }
+
+    @OptIn(ExperimentalTime::class)
+    fun issueLinkShareTicket(
+        allowHidden: Boolean,
+        files: List<FileSimpleInfo>,
+        nowMillis: Long = Clock.System.now().toEpochMilliseconds(),
+    ): LinkShareTicket {
+        pruneExpiredLinkShareAccess(nowMillis)
+        trimOldestLinkShareTickets()
+        val ticket = LinkShareTicket(
+            token = 32.randomString(includeSpecial = false),
+            allowHidden = allowHidden,
+            files = filterShareableFiles(files),
+            expiresAtMillis = nowMillis + LINK_SHARE_TICKET_TTL_MILLIS
+        )
+        linkShareTickets[ticket.token] = ticket
+        return ticket
+    }
+
+    @OptIn(ExperimentalTime::class)
+    fun consumeLinkShareTicket(
+        token: String?,
+        nowMillis: Long = Clock.System.now().toEpochMilliseconds(),
+    ): LinkShareTicket? {
+        if (token.isNullOrBlank()) return null
+        val ticket = linkShareTickets.remove(token) ?: return null
+        return ticket.takeIf { item -> nowMillis <= item.expiresAtMillis }
+    }
+
     fun isRejectedLinkShareDevice(device: Device): Boolean {
         return rejectedLinkShareDevices.any { item -> item.id == device.id }
     }
@@ -90,6 +161,7 @@ class FileShareState : KoinComponent {
     fun removeAuthorizedLinkShareDevice(deviceId: String): Boolean {
         val devices = authorizedLinkShareDevices.keys.filter { item -> item.id == deviceId }
         devices.forEach { item -> authorizedLinkShareDevices.remove(item) }
+        removeLinkShareSessionsForClient(deviceId)
         return devices.isNotEmpty()
     }
 
@@ -162,6 +234,7 @@ class FileShareState : KoinComponent {
         val device = pendingLinkShareDevices.firstOrNull { item -> item.id == deviceId }
         removeAuthorizedLinkShareDevice(deviceId)
         pendingLinkShareDevices.removeAll { item -> item.id == deviceId }
+        removeLinkShareSessionsForClient(deviceId)
         if (device != null) {
             addRejectedLinkShareDevice(device)
         }
@@ -186,6 +259,41 @@ class FileShareState : KoinComponent {
         val ids = pendingLinkShareDevices.map { item -> item.id }
         pendingLinkShareDevices.clear()
         ids.forEach { item -> clearLinkShareRequestNotification(item) }
+    }
+
+    fun removeLinkShareSessionsForClient(clientId: String) {
+        linkShareSessions.entries.removeAll { item -> item.value.clientId == clientId }
+    }
+
+    fun clearLinkShareRuntimeAuthorizations() {
+        authorizedLinkShareDevices.clear()
+        clearPendingLinkShareDevices()
+        rejectedLinkShareDevices.clear()
+        linkShareSessions.clear()
+        linkShareTickets.clear()
+    }
+
+    private fun pruneExpiredLinkShareAccess(nowMillis: Long) {
+        linkShareSessions.entries.removeAll { item -> nowMillis > item.value.expiresAtMillis }
+        linkShareTickets.entries.removeAll { item -> nowMillis > item.value.expiresAtMillis }
+    }
+
+    private fun trimOldestLinkShareSessions() {
+        if (linkShareSessions.size < MAX_LINK_SHARE_SESSIONS) return
+        val removeCount = linkShareSessions.size - MAX_LINK_SHARE_SESSIONS + 1
+        linkShareSessions.entries
+            .sortedBy { item -> item.value.expiresAtMillis }
+            .take(removeCount)
+            .forEach { item -> linkShareSessions.remove(item.key) }
+    }
+
+    private fun trimOldestLinkShareTickets() {
+        if (linkShareTickets.size < MAX_LINK_SHARE_TICKETS) return
+        val removeCount = linkShareTickets.size - MAX_LINK_SHARE_TICKETS + 1
+        linkShareTickets.entries
+            .sortedBy { item -> item.value.expiresAtMillis }
+            .take(removeCount)
+            .forEach { item -> linkShareTickets.remove(item.key) }
     }
 
     // 已授权通过设备访问文件的设备
@@ -284,6 +392,41 @@ data class ShareDeviceToken(
     val fingerprint: ShareTokenFingerprint
 )
 
+data class LinkShareAuthorization(
+    val allowHidden: Boolean,
+    val files: List<FileSimpleInfo>
+)
+
+data class LinkShareSession(
+    val token: String,
+    val clientId: String,
+    val fingerprint: ShareTokenFingerprint,
+    val allowHidden: Boolean,
+    val files: List<FileSimpleInfo>,
+    val expiresAtMillis: Long,
+) {
+    fun authorization(): LinkShareAuthorization {
+        return LinkShareAuthorization(allowHidden, files)
+    }
+
+    fun matches(clientId: String?, fingerprint: ShareTokenFingerprint, nowMillis: Long): Boolean {
+        if (nowMillis > expiresAtMillis) return false
+        if (clientId != null && clientId != this.clientId) return false
+        return this.fingerprint.matches(fingerprint)
+    }
+}
+
+data class LinkShareTicket(
+    val token: String,
+    val allowHidden: Boolean,
+    val files: List<FileSimpleInfo>,
+    val expiresAtMillis: Long,
+) {
+    fun authorization(): LinkShareAuthorization {
+        return LinkShareAuthorization(allowHidden, files)
+    }
+}
+
 data class ShareTokenFingerprint(
     val clientIp: String?,
     val userAgent: String?
@@ -319,6 +462,11 @@ data class LinkShareDefaults(
     val allowHidden: Boolean,
     val files: List<FileSimpleInfo>
 )
+
+private const val LINK_SHARE_SESSION_TTL_MILLIS = 12L * 60L * 60L * 1000L
+private const val LINK_SHARE_TICKET_TTL_MILLIS = 10L * 60L * 1000L
+private const val MAX_LINK_SHARE_SESSIONS = 64
+private const val MAX_LINK_SHARE_TICKETS = 64
 
 internal fun filterLinkShareableFiles(
     files: Iterable<FileSimpleInfo>,

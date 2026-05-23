@@ -97,9 +97,7 @@ fun AppDrawerFileShare() {
                                 withContext(Dispatchers.Default) {
                                     httpShareFileServer.stop()
                                 }
-                                fileShareState.authorizedLinkShareDevices.clear()
-                                fileShareState.clearPendingLinkShareDevices()
-                                fileShareState.rejectedLinkShareDevices.clear()
+                                fileShareState.clearLinkShareRuntimeAuthorizations()
                                 showStopServiceDialog = false
                             } finally {
                                 isStoppingService = false

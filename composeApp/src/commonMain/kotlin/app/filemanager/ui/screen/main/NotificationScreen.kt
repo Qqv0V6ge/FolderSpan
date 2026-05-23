@@ -135,7 +135,7 @@ class NotificationScreen : Screen {
                 }
 
                 RequestNotificationKind.DeviceShare -> {
-                    val socketDevice = resolveSocketDevice(info.deviceId) ?: return
+                    val socketDevice = deviceState.resolveShareRequestDevice(info.deviceId) ?: return
                     if (action == RequestAction.AutoApprove) {
                         pendingShareAutoApprove = PendingShareAutoApprove(socketDevice)
                         return

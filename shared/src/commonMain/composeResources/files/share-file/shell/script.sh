@@ -6,6 +6,10 @@ API_SERVER="#API_SERVER#"
 # User-Agent常量
 USER_AGENT="#USER_AGENT#"
 
+# 链接分享会话
+LINK_SHARE_SESSION_HEADER="#LINK_SHARE_SESSION_HEADER#"
+LINK_SHARE_SESSION_TOKEN="#LINK_SHARE_SESSION_TOKEN#"
+
 # 设置本地目标目录为当前目录
 TARGET_DIR="./#TARGET_DIR#"
 
@@ -52,7 +56,7 @@ process_files_and_directories() {
     echo "处理路径: $decoded_remote_path -> $local_path"
 
     # 发送 HTTP 请求获取当前路径的内容 (curl 参数不做 URL 解码)
-    response=$(curl -s -H "X-API-Request: true" -H "User-Agent: ${USER_AGENT}" "${API_SERVER}${remote_path}")
+    response=$(curl -s -H "X-API-Request: true" -H "User-Agent: ${USER_AGENT}" -H "${LINK_SHARE_SESSION_HEADER}: ${LINK_SHARE_SESSION_TOKEN}" "${API_SERVER}${remote_path}")
 
     # 检查响应是否有效
     if ! echo "$response" | jq -e . >/dev/null 2>&1; then
@@ -96,7 +100,7 @@ process_files_and_directories() {
             ((TOTAL_FILES++))
 
             # curl 命令使用原始路径（不解码）
-            if curl -s -f -H "X-API-Request: true" -H "User-Agent: ${USER_AGENT}" "${API_SERVER}${item_path}" -o "$local_item_path"; then
+            if curl -s -f -H "X-API-Request: true" -H "User-Agent: ${USER_AGENT}" -H "${LINK_SHARE_SESSION_HEADER}: ${LINK_SHARE_SESSION_TOKEN}" "${API_SERVER}${item_path}" -o "$local_item_path"; then
                 ((SUCCESS_FILES++))
             else
                 echo "错误: 无法下载文件 $decoded_item_path"

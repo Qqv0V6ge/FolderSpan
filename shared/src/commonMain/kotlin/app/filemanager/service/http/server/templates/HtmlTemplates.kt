@@ -25,8 +25,11 @@ object HtmlTemplates {
     /**
      * 生成密码验证页面
      */
-    fun passwordPage(error: String? = null, assets: PageAssets = PageAssets()): HTML.() -> Unit =
-        TemplateFactory.passwordTemplate.render(error, assets)
+    fun passwordPage(
+        error: String? = null,
+        redirectPath: String = "/",
+        assets: PageAssets = PageAssets()
+    ): HTML.() -> Unit = TemplateFactory.passwordTemplate.render(error, redirectPath, assets)
 
     /**
      * 生成等待页面

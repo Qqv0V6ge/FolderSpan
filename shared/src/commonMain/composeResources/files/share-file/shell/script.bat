@@ -4,6 +4,8 @@ setlocal EnableExtensions EnableDelayedExpansion
 rem 声明全局变量
 set "API_SERVER=#API_SERVER#"
 set "USER_AGENT=#USER_AGENT#"
+set "LINK_SHARE_SESSION_HEADER=#LINK_SHARE_SESSION_HEADER#"
+set "LINK_SHARE_SESSION_TOKEN=#LINK_SHARE_SESSION_TOKEN#"
 set "TARGET_DIR=.\#TARGET_DIR#"
 set "ROOT_PATH=#ROOT_PATH#"
 
@@ -79,7 +81,7 @@ set "LIST_FILE=%TEMP%\share-list-%RANDOM%%RANDOM%.json"
 
 echo Processing path: %REMOTE_PATH% ^> %LOCAL_PATH%
 
-curl -s -f -H "X-API-Request: true" -H "User-Agent: %USER_AGENT%" "%API_SERVER%%REMOTE_PATH%" -o "%LIST_FILE%"
+curl -s -f -H "X-API-Request: true" -H "User-Agent: %USER_AGENT%" -H "%LINK_SHARE_SESSION_HEADER%: %LINK_SHARE_SESSION_TOKEN%" "%API_SERVER%%REMOTE_PATH%" -o "%LIST_FILE%"
 if errorlevel 1 (
     echo Error: failed to fetch list for path %REMOTE_PATH%
     if exist "%LIST_FILE%" del "%LIST_FILE%" >nul 2>&1
@@ -153,7 +155,7 @@ if /i "!CURRENT_IS_DIR!"=="true" (
 echo Downloading file: !CURRENT_PATH! ^> !LOCAL_ITEM_PATH!
 set /a TOTAL_FILES+=1
 
-curl -s -f -H "X-API-Request: true" -H "User-Agent: %USER_AGENT%" "%API_SERVER%!CURRENT_PATH!" -o "!LOCAL_ITEM_PATH!"
+curl -s -f -H "X-API-Request: true" -H "User-Agent: %USER_AGENT%" -H "%LINK_SHARE_SESSION_HEADER%: %LINK_SHARE_SESSION_TOKEN%" "%API_SERVER%!CURRENT_PATH!" -o "!LOCAL_ITEM_PATH!"
 if errorlevel 1 (
     echo Error: failed to download file !CURRENT_PATH!
     set /a FAILED_FILES+=1
