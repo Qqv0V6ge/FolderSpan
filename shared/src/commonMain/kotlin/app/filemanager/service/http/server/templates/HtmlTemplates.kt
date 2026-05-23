@@ -1,6 +1,7 @@
 package app.filemanager.service.http.server.templates
 
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.service.http.server.LinkSharePageConfig
 import app.filemanager.service.http.server.templates.route.BreadcrumbItem
 import kotlinx.html.HTML
 
@@ -19,8 +20,10 @@ object HtmlTemplates {
         scripts: Map<String, Pair<String, String>> = emptyMap(),
         breadcrumbs: List<BreadcrumbItem> = emptyList(),
         allowUpload: Boolean = false,
+        linkSharePageConfig: LinkSharePageConfig? = null,
         assets: PageAssets = PageAssets()
-    ): HTML.() -> Unit = TemplateFactory.indexTemplate.render(search, files, scripts, breadcrumbs, allowUpload, assets)
+    ): HTML.() -> Unit =
+        TemplateFactory.indexTemplate.render(search, files, scripts, breadcrumbs, allowUpload, linkSharePageConfig, assets)
 
     /**
      * 生成密码验证页面

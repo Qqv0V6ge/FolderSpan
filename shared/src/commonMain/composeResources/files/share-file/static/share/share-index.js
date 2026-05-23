@@ -2,24 +2,79 @@ document.addEventListener("DOMContentLoaded", function() {
   initBatchDownloadModal();
 });
 
+const ZIP_DOWNLOAD_SCRIPT_URL = "/static/share/share-zip-download.js";
+const HTTPS_CONSENT_STORAGE_KEY = "FileManager.LinkShare.HttpsConsentKey";
+
 function initBatchDownloadModal() {
   const floatingBtn = document.getElementById("floatingBatchDownloadBtn");
   const modalOverlay = document.getElementById("batchDownloadModal");
   const modalDialog = modalOverlay ? modalOverlay.querySelector(".modal") : null;
   const closeBtn = document.getElementById("closeModal");
   const downloadBtn = document.getElementById("downloadScript");
+  const openZipBtn = document.getElementById("openZipDownloadModal");
+  const zipOverlay = document.getElementById("zipDownloadModal");
+  const zipDialog = zipOverlay ? zipOverlay.querySelector(".modal") : null;
+  const closeZipBtn = document.getElementById("closeZipDownloadModal");
+  const startStreamBtn = document.getElementById("startStreamBatchDownload");
+  const cancelStreamBtn = document.getElementById("cancelStreamBatchDownload");
+  const statusEl = document.getElementById("zipDownloadStatus");
+  const progressEl = document.getElementById("zipDownloadProgress");
+  const progressBar = document.getElementById("zipDownloadProgressBar");
+  const httpsOverlay = document.getElementById("httpsConsentModal");
+  const httpsDialog = httpsOverlay ? httpsOverlay.querySelector(".modal") : null;
+  const continueHttpsBtn = document.getElementById("continueHttpsDownload");
+  const declineHttpsBtn = document.getElementById("declineHttpsDownload");
 
   if (!floatingBtn || !modalOverlay || !modalDialog || !closeBtn) {
     return;
   }
 
+  const i18n = window.I18N || {};
+  const messages = i18n.download || {};
+  const config = readLinkSharePageConfig();
   const tabs = Array.from(modalOverlay.querySelectorAll(".tab"));
   const panels = Array.from(modalOverlay.querySelectorAll(".script-panel"));
   const focusableSelectors = 'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
 
   let previouslyFocusedElement = null;
+  let zipPreviouslyFocusedElement = null;
+  let httpsPreviouslyFocusedElement = null;
   let currentTab = "";
   let currentExt = "";
+  let zipDownloadModulePromise = null;
+  let activeDownload = null;
+
+  const setStatus = (message) => {
+    if (statusEl) {
+      statusEl.textContent = message || "";
+    }
+  };
+
+  const setProgressVisible = (visible) => {
+    if (!progressEl) return;
+    progressEl.classList.toggle("hidden", !visible);
+    progressEl.setAttribute("aria-hidden", visible ? "false" : "true");
+  };
+
+  const setProgress = (value) => {
+    if (!progressBar) return;
+    const safeValue = Math.max(0, Math.min(100, value));
+    progressBar.style.width = safeValue + "%";
+  };
+
+  const setDownloading = (isDownloading) => {
+    if (startStreamBtn) {
+      startStreamBtn.disabled = isDownloading;
+    }
+    if (cancelStreamBtn) {
+      cancelStreamBtn.classList.toggle("hidden", !isDownloading);
+      cancelStreamBtn.disabled = !isDownloading;
+    }
+    setProgressVisible(isDownloading);
+    if (!isDownloading) {
+      setProgress(0);
+    }
+  };
 
   const setActiveTab = (tab) => {
     if (!tab) {
@@ -49,12 +104,12 @@ function initBatchDownloadModal() {
     });
   };
 
-  const trapFocus = (event) => {
+  const trapFocus = (dialog, event) => {
     if (event.key !== "Tab") {
       return;
     }
 
-    const focusableElements = modalDialog.querySelectorAll(focusableSelectors);
+    const focusableElements = dialog.querySelectorAll(focusableSelectors);
     if (focusableElements.length === 0) {
       return;
     }
@@ -71,36 +126,132 @@ function initBatchDownloadModal() {
     }
   };
 
+  const trapBatchFocus = (event) => trapFocus(modalDialog, event);
+  const trapZipFocus = (event) => {
+    if (zipDialog) {
+      trapFocus(zipDialog, event);
+    }
+  };
+  const trapHttpsFocus = (event) => {
+    if (httpsDialog) {
+      trapFocus(httpsDialog, event);
+    }
+  };
+
+  const needsHttpsForZip = () => {
+    return config.httpsAvailable && (location.protocol !== "https:" || !window.isSecureContext);
+  };
+
   const openModal = () => {
     previouslyFocusedElement = document.activeElement;
     modalOverlay.classList.remove("hidden");
     modalOverlay.setAttribute("aria-hidden", "false");
     floatingBtn.setAttribute("aria-expanded", "true");
     modalDialog.focus();
-    modalDialog.addEventListener("keydown", trapFocus);
+    modalDialog.addEventListener("keydown", trapBatchFocus);
 
     if (tabs.length > 0) {
       const activeTab = tabs.find((tab) => tab.classList.contains("tab--active")) || tabs[0];
       setActiveTab(activeTab);
-      (activeTab || closeBtn).focus();
-    } else {
-      closeBtn.focus();
     }
+    (tabs[0] || downloadBtn || openZipBtn || closeBtn).focus();
   };
 
-  const closeModal = () => {
+  const closeModal = (restoreFocus = true) => {
     modalOverlay.classList.add("hidden");
     modalOverlay.setAttribute("aria-hidden", "true");
     floatingBtn.setAttribute("aria-expanded", "false");
-    modalDialog.removeEventListener("keydown", trapFocus);
+    modalDialog.removeEventListener("keydown", trapBatchFocus);
 
-    if (previouslyFocusedElement instanceof HTMLElement) {
+    if (restoreFocus && previouslyFocusedElement instanceof HTMLElement) {
       previouslyFocusedElement.focus();
     }
   };
 
+  const closeZipModal = (restoreFocus = true) => {
+    if (!zipOverlay || !zipDialog) return;
+    zipOverlay.classList.add("hidden");
+    zipOverlay.setAttribute("aria-hidden", "true");
+    zipDialog.removeEventListener("keydown", trapZipFocus);
+
+    if (restoreFocus && zipPreviouslyFocusedElement instanceof HTMLElement) {
+      zipPreviouslyFocusedElement.focus();
+    }
+  };
+
+  const showHttpsConsent = () => {
+    if (!httpsOverlay || !httpsDialog) {
+      setStatus(messages.streamZipNeedHttps || "需要切换到 HTTPS");
+      return;
+    }
+    httpsPreviouslyFocusedElement =
+      zipPreviouslyFocusedElement instanceof HTMLElement ? zipPreviouslyFocusedElement : document.activeElement;
+    if (!modalOverlay.classList.contains("hidden")) {
+      closeModal(false);
+    }
+    if (zipOverlay && !zipOverlay.classList.contains("hidden")) {
+      closeZipModal(false);
+    }
+    httpsOverlay.classList.remove("hidden");
+    httpsOverlay.setAttribute("aria-hidden", "false");
+    httpsDialog.focus();
+    httpsDialog.addEventListener("keydown", trapHttpsFocus);
+    if (continueHttpsBtn) {
+      continueHttpsBtn.focus();
+    }
+  };
+
+  const hideHttpsConsent = (restoreFocus = true) => {
+    if (!httpsOverlay || !httpsDialog) return;
+    httpsOverlay.classList.add("hidden");
+    httpsOverlay.setAttribute("aria-hidden", "true");
+    httpsDialog.removeEventListener("keydown", trapHttpsFocus);
+
+    if (restoreFocus && httpsPreviouslyFocusedElement instanceof HTMLElement) {
+      httpsPreviouslyFocusedElement.focus();
+    }
+  };
+
+  const openZipModal = () => {
+    zipPreviouslyFocusedElement = modalOverlay.classList.contains("hidden") ? document.activeElement : floatingBtn;
+    if (!modalOverlay.classList.contains("hidden")) {
+      closeModal(false);
+    }
+    if (needsHttpsForZip()) {
+      showHttpsConsent();
+      return;
+    }
+    if (!zipOverlay || !zipDialog) return;
+    zipOverlay.classList.remove("hidden");
+    zipOverlay.setAttribute("aria-hidden", "false");
+    zipDialog.focus();
+    zipDialog.addEventListener("keydown", trapZipFocus);
+
+    if (!activeDownload) {
+      hideHttpsConsent();
+      setStatus(config.httpsAvailable ? messages.streamZipReady : messages.streamZipHttpsUnavailable);
+      (startStreamBtn || closeZipBtn || zipDialog).focus();
+    } else {
+      (cancelStreamBtn || closeZipBtn || zipDialog).focus();
+    }
+  };
+
   floatingBtn.addEventListener("click", openModal);
-  closeBtn.addEventListener("click", closeModal);
+  closeBtn.addEventListener("click", function() {
+    closeModal();
+  });
+  if (openZipBtn) {
+    openZipBtn.addEventListener("click", function(event) {
+      event.preventDefault();
+      event.stopPropagation();
+      openZipModal();
+    });
+  }
+  if (closeZipBtn) {
+    closeZipBtn.addEventListener("click", function() {
+      closeZipModal();
+    });
+  }
 
   modalOverlay.addEventListener("click", function(event) {
     if (event.target === modalOverlay) {
@@ -108,8 +259,30 @@ function initBatchDownloadModal() {
     }
   });
 
+  if (zipOverlay) {
+    zipOverlay.addEventListener("click", function(event) {
+      if (event.target === zipOverlay) {
+        closeZipModal();
+      }
+    });
+  }
+  if (httpsOverlay) {
+    httpsOverlay.addEventListener("click", function(event) {
+      if (event.target === httpsOverlay) {
+        hideHttpsConsent();
+      }
+    });
+  }
+
   document.addEventListener("keydown", function(event) {
-    if (event.key === "Escape" && !modalOverlay.classList.contains("hidden")) {
+    if (event.key !== "Escape") {
+      return;
+    }
+    if (httpsOverlay && !httpsOverlay.classList.contains("hidden")) {
+      hideHttpsConsent();
+    } else if (zipOverlay && !zipOverlay.classList.contains("hidden")) {
+      closeZipModal();
+    } else if (!modalOverlay.classList.contains("hidden")) {
       closeModal();
     }
   });
@@ -196,4 +369,163 @@ function initBatchDownloadModal() {
       document.body.removeChild(a);
     });
   }
+
+  if (continueHttpsBtn) {
+    continueHttpsBtn.addEventListener("click", function() {
+      rememberHttpsConsent(config);
+      navigateToHttps(config);
+    });
+  }
+
+  if (declineHttpsBtn) {
+    declineHttpsBtn.addEventListener("click", function() {
+      hideHttpsConsent();
+      setStatus(messages.streamZipHttpsDeclined || "已留在 HTTP");
+    });
+  }
+
+  if (startStreamBtn) {
+    startStreamBtn.addEventListener("click", async function() {
+      hideHttpsConsent();
+      if (!config.httpsAvailable) {
+        setStatus(messages.streamZipHttpsUnavailable || "当前平台暂不支持下载 ZIP");
+        return;
+      }
+      if (location.protocol !== "https:" || !window.isSecureContext) {
+        if (hasRememberedHttpsConsent(config)) {
+          rememberHttpsConsent(config);
+          navigateToHttps(config);
+        } else {
+          showHttpsConsent(messages.streamZipNeedHttps);
+        }
+        return;
+      }
+      try {
+        zipDownloadModulePromise = loadZipDownloadModule(zipDownloadModulePromise);
+        const zipDownload = await zipDownloadModulePromise;
+        await zipDownload.startStreamedZipDownload({
+          config,
+          messages,
+          setStatus,
+          setProgress,
+          setDownloading,
+          setActiveDownload: (download) => {
+            activeDownload = download;
+          }
+        });
+      } catch (error) {
+        zipDownloadModulePromise = null;
+        const message = error && error.message ? error.message : "";
+        const text = messages.streamZipFailed ? messages.streamZipFailed(message) : "打包下载失败";
+        setStatus(text + "，可使用脚本下载。");
+        setDownloading(false);
+        activeDownload = null;
+      }
+    });
+  }
+
+  if (cancelStreamBtn) {
+    cancelStreamBtn.addEventListener("click", function() {
+      if (activeDownload && typeof activeDownload.cancel === "function") {
+        activeDownload.cancel();
+      }
+    });
+  }
+
+  if (config.directHttpsOpen && location.protocol === "http:") {
+    openZipModal();
+  } else {
+    setStatus(config.httpsAvailable ? messages.streamZipReady : messages.streamZipHttpsUnavailable);
+  }
+}
+
+function readLinkSharePageConfig() {
+  const dataset = document.body ? document.body.dataset : {};
+  return {
+    httpBaseUrl: dataset.linkShareHttpBaseUrl || location.origin,
+    httpsBaseUrl: dataset.linkShareHttpsBaseUrl || "",
+    httpsAvailable: dataset.linkShareHttpsAvailable === "true",
+    tlsFingerprint: dataset.linkShareTlsFingerprint || "",
+    consentKey: dataset.linkShareHttpsConsentKey || "",
+    consentCookie: dataset.linkShareHttpsConsentCookie || "FileManagerLinkShareHttpsConsent",
+    directHttpsOpen: dataset.linkShareDirectHttpsOpen === "true"
+  };
+}
+
+function hasRememberedHttpsConsent(config) {
+  if (!config.consentKey) return false;
+  try {
+    if (window.localStorage.getItem(HTTPS_CONSENT_STORAGE_KEY) === config.consentKey) {
+      return true;
+    }
+  } catch (_) {
+    // Ignore storage failures; the cookie path still handles server visibility.
+  }
+  return readCookie(config.consentCookie) === config.consentKey;
+}
+
+function rememberHttpsConsent(config) {
+  if (!config.consentKey) return;
+  try {
+    window.localStorage.setItem(HTTPS_CONSENT_STORAGE_KEY, config.consentKey);
+  } catch (_) {
+    // Some browsers disable storage in private modes; cookie fallback is enough.
+  }
+  const encoded = encodeURIComponent(config.consentKey);
+  document.cookie = config.consentCookie + "=" + encoded + "; Max-Age=2592000; Path=/; SameSite=Lax";
+}
+
+function readCookie(name) {
+  const prefix = name + "=";
+  const parts = document.cookie ? document.cookie.split(";") : [];
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i].trim();
+    if (part.startsWith(prefix)) {
+      return decodeURIComponent(part.slice(prefix.length));
+    }
+  }
+  return "";
+}
+
+function navigateToHttps(config) {
+  if (!config.httpsBaseUrl) return;
+  const nextUrl = new URL(location.pathname + location.search + location.hash, config.httpsBaseUrl);
+  nextUrl.searchParams.delete("fm_https_direct");
+  location.href = nextUrl.toString();
+}
+
+function loadZipDownloadModule(existingPromise) {
+  if (existingPromise) return existingPromise;
+  return loadScript(ZIP_DOWNLOAD_SCRIPT_URL).then(() => {
+    const zipDownload = window.FileManagerZipDownload;
+    if (!zipDownload || typeof zipDownload.startStreamedZipDownload !== "function") {
+      throw new Error("下载 ZIP 组件不可用");
+    }
+    return zipDownload;
+  });
+}
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-dynamic-src="' + src + '"]');
+    if (existing && existing.getAttribute("data-loaded") === "true") {
+      resolve();
+      return;
+    }
+    if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error(src)), { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = src;
+    script.async = true;
+    script.setAttribute("data-dynamic-src", src);
+    script.addEventListener("load", () => {
+      script.setAttribute("data-loaded", "true");
+      resolve();
+    }, { once: true });
+    script.addEventListener("error", () => reject(new Error(src)), { once: true });
+    document.head.appendChild(script);
+  });
 }

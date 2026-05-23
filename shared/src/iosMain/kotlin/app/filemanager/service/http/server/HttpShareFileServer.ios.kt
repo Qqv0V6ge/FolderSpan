@@ -86,6 +86,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                 }
 
                 LogKit.i("启动 HttpShareFileServer(iOS)，端口: $port")
+                configureLinkSharePorts(port, null)
                 val engine = serverScope.embeddedServer(CIO, port) {
                     configureFileSharing()
                 }

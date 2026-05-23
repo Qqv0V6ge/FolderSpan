@@ -124,7 +124,32 @@
       snapshotProcessFailed: "处理目录快照失败",
       listRequestCanceled: "请求已取消",
       listRequestNotifyFailed: "通知目录请求失败",
-      cancelFolderCompressFailed: "取消文件夹压缩失败"
+      cancelFolderCompressFailed: "取消文件夹压缩失败",
+      streamZipReady: "可以将当前共享内容打包保存为 ZIP。",
+      streamZipHttpsUnavailable: "当前平台暂不支持下载 ZIP，可使用脚本下载。",
+      streamZipNeedHttps: "下载 ZIP 需要切换到 HTTPS。",
+      streamZipDirectHttps: "你直接打开了 HTTPS。请先确认自签名证书提示是预期现象，再继续。",
+      streamZipHttpsDeclined: "已留在 HTTP，可使用脚本下载。",
+      streamZipPreparing: "正在准备打包下载...",
+      streamZipLoadingRuntime: "正在加载下载组件...",
+      streamZipWalking: function(count) {
+        return "正在遍历目录，已发现 " + count + " 项";
+      },
+      streamZipReading: function(name, count) {
+        return "正在打包第 " + count + " 个文件：" + name;
+      },
+      streamZipWriting: function(files, bytes) {
+        return "正在写入 ZIP：" + files + " 个文件，" + bytes + " 字节";
+      },
+      streamZipDone: function(files, bytes) {
+        return "ZIP 打包完成：" + files + " 个文件，" + bytes + " 字节";
+      },
+      streamZipCanceled: "已取消打包下载",
+      streamZipFailed: function(message) {
+        return message ? ("打包下载失败：" + message) : "打包下载失败";
+      },
+      streamZipNoReadableStream: "当前浏览器不支持流式读取文件",
+      streamZipEmpty: "当前目录没有可打包的内容"
     },
     upload: {
       deviceMissing: "未能识别当前设备，无法上传",

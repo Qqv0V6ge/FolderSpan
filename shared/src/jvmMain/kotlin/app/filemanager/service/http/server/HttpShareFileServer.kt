@@ -2,27 +2,31 @@ package app.filemanager.service.http.server
 
 //import io.ktor.server.plugins.compression.*
 import app.filemanager.ui.state.file.FileShareState
+import app.filemanager.service.http.tls.DeviceTlsIdentity
 import app.filemanager.utils.LogKit
 import io.ktor.http.*
 import io.ktor.server.application.*
-import io.ktor.server.cio.*
 import io.ktor.server.engine.*
+import io.ktor.server.netty.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.slf4j.LoggerFactory
 import java.io.File
+import java.net.ServerSocket
 
 /**
  * HttpShareFileServer的JVM平台实现类
  *
  * 用于在桌面设备上创建HTTP文件共享服务器，允许其他设备通过HTTP协议访问共享文件
- * 此实现使用Ktor的CIO引擎作为HTTP服务器，适合桌面平台
+ * 此实现使用Ktor的Netty引擎作为HTTP服务器，以同时支持HTTP和HTTPS连接器
  */
 actual class HttpShareFileServer private actual constructor(fileShareState: FileShareState) :
     HttpShareFileServerCommon(fileShareState) {
     private val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val schemeSwitchingHttpProxy = HttpPortSchemeSwitchingProxy()
+    private val schemeRedirectingTlsProxy = HttpSchemeRedirectingTlsProxy()
     private var serverStartJob: Job? = null
 
     /**
@@ -62,13 +66,38 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         }
 
         try {
-            LogKit.i("启动 HttpShareFileServer，端口: $port")
+            val httpsPort = defaultLinkShareHttpsPort(port)
+            val internalHttpPort = if (httpsPort != null) {
+                allocateInternalServerPort(port, httpsPort)
+            } else {
+                port
+            }
+            val internalHttpsPort = httpsPort?.let { publicHttpsPort ->
+                allocateInternalServerPort(port, publicHttpsPort, internalHttpPort)
+            }
+            if (httpsPort != null && internalHttpsPort != null) {
+                schemeSwitchingHttpProxy.start(
+                    publicHttpPort = port,
+                    internalHttpPort = internalHttpPort,
+                    internalTlsPort = internalHttpsPort
+                )
+                schemeRedirectingTlsProxy.start(
+                    publicHttpsPort = httpsPort,
+                    internalTlsPort = internalHttpsPort,
+                    httpPort = port
+                )
+            }
+            configureLinkSharePorts(port, httpsPort)
+            LogKit.i(
+                "启动 HttpShareFileServer，HTTP端口: $port, HTTPS端口: ${httpsPort ?: "不可用"}, " +
+                    "内部HTTP端口: $internalHttpPort, 内部TLS端口: ${internalHttpsPort ?: "不可用"}"
+            )
             val engine = embeddedServer(
-                CIO, // 使用CIO引擎，适合JVM平台
+                Netty,
                 applicationEnvironment {
                     log = LoggerFactory.getLogger("ktor.application")
                 },
-                { envConfig(port) },
+                { envConfig(internalHttpPort, internalHttpsPort, bindHttpLocalhost = httpsPort != null) },
                 module = { configureFileSharing() },
             )
             server = engine
@@ -84,6 +113,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
                     if (server === engine) {
                         server = null
                     }
+                    stopTransportProxies()
                     fileShareState.updateHttpServerRunning(false)
                     if (error.isPortInUseFailure()) {
                         notifyServerPortInUse("简易分享服务", port)
@@ -98,6 +128,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
             LogKit.e("启动 HttpShareFileServer 失败: $message", e)
             server = null
             serverStartJob = null
+            runBlocking { stopTransportProxies() }
             fileShareState.updateHttpServerRunning(false)
             notifyServerStartFailure("简易分享服务", port, e)
         }
@@ -110,6 +141,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
      */
     actual override suspend fun stop() {
         withContext(Dispatchers.IO) {
+            stopTransportProxies()
             try {
                 server?.stop(500, 1000) // 优雅关闭，等待500ms，最长1000ms
             } catch (e: Exception) {
@@ -248,10 +280,43 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
      *
      * @param port 要监听的端口
      */
-    private fun ApplicationEngine.Configuration.envConfig(port: Int) {
+    private fun ApplicationEngine.Configuration.envConfig(
+        port: Int,
+        httpsPort: Int?,
+        bindHttpLocalhost: Boolean,
+    ) {
         connector {
             this.port = port
+            if (bindHttpLocalhost) {
+                this.host = "127.0.0.1"
+            }
         }
+        if (httpsPort != null) {
+            val tlsConfig = DeviceTlsIdentity.createServerKeyStoreConfig()
+            sslConnector(
+                keyStore = tlsConfig.keyStore,
+                keyAlias = tlsConfig.keyAlias,
+                keyStorePassword = { tlsConfig.passwordChars() },
+                privateKeyPassword = { tlsConfig.passwordChars() }
+            ) {
+                this.port = httpsPort
+                this.host = "127.0.0.1"
+                enabledProtocols = listOf("TLSv1.3", "TLSv1.2")
+            }
+        }
+    }
+
+    private suspend fun stopTransportProxies() {
+        runCatching { schemeSwitchingHttpProxy.stop() }
+        runCatching { schemeRedirectingTlsProxy.stop() }
+    }
+
+    private fun allocateInternalServerPort(vararg reservedPorts: Int): Int {
+        var candidate: Int
+        do {
+            candidate = ServerSocket(0).use { socket -> socket.localPort }
+        } while (reservedPorts.contains(candidate))
+        return candidate
     }
 
     /**

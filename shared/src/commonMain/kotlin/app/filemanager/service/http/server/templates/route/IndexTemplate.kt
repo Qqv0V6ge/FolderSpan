@@ -3,6 +3,7 @@ package app.filemanager.service.http.server.templates.route
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.getSocketDevice
+import app.filemanager.service.http.server.LinkSharePageConfig
 import app.filemanager.service.http.server.templates.BaseTemplate
 import app.filemanager.service.http.server.templates.PageAssets
 import app.filemanager.service.http.server.templates.SvgIcon
@@ -27,6 +28,7 @@ class IndexTemplate : BaseTemplate() {
         scripts: Map<String, Pair<String, String>> = emptyMap(),
         breadcrumbs: List<BreadcrumbItem> = emptyList(),
         allowUpload: Boolean = false,
+        linkSharePageConfig: LinkSharePageConfig? = null,
         assets: PageAssets = PageAssets()
     ): HTML.() -> Unit = {
         val title = "来自${getSocketDevice().name}的分享"
@@ -36,6 +38,7 @@ class IndexTemplate : BaseTemplate() {
         }
         body {
             applyBodyClasses()
+            applyLinkSharePageConfig(linkSharePageConfig)
             renderSkipLink()
 
             main {
@@ -151,6 +154,8 @@ class IndexTemplate : BaseTemplate() {
 
             // 批量下载弹窗
             renderBatchDownloadModal(scripts)
+            renderZipDownloadModal(linkSharePageConfig)
+            renderHttpsConsentModal()
 
             if (allowUpload) {
                 renderUploadDropOverlay()
@@ -159,6 +164,17 @@ class IndexTemplate : BaseTemplate() {
             // JavaScript
             renderJavaScript(allowUpload)
         }
+    }
+
+    private fun BODY.applyLinkSharePageConfig(config: LinkSharePageConfig?) {
+        if (config == null) return
+        attributes["data-link-share-http-base-url"] = config.httpBaseUrl
+        attributes["data-link-share-https-base-url"] = config.httpsBaseUrl.orEmpty()
+        attributes["data-link-share-https-available"] = config.httpsAvailable.toString()
+        attributes["data-link-share-tls-fingerprint"] = config.tlsFingerprintSha256
+        attributes["data-link-share-https-consent-key"] = config.httpsConsentKey
+        attributes["data-link-share-https-consent-cookie"] = config.httpsConsentCookie
+        attributes["data-link-share-direct-https-open"] = config.directHttpsOpen.toString()
     }
 
     private fun buildFileSummary(files: List<FileSimpleInfo>): String {
@@ -415,39 +431,40 @@ class IndexTemplate : BaseTemplate() {
 
                 if (scripts.isNotEmpty()) {
                     div {
-                        classes = setOf("tabs")
-                        attributes["role"] = "tablist"
-                        var firstScript = true
-                        scripts.forEach { (scriptType, scriptInfo) ->
-                            val tabId = "${scriptType.lowercase()}-tab"
-                            val panelId = "${scriptType.lowercase()}-script"
-                            button {
-                                type = ButtonType.button
-                                classes = setOf("tab") + if (firstScript) setOf("tab--active") else emptySet()
-                                attributes["id"] = tabId
-                                attributes["role"] = "tab"
-                                attributes["aria-controls"] = panelId
-                                attributes["aria-selected"] = if (firstScript) "true" else "false"
-                                attributes["tabindex"] = if (firstScript) "0" else "-1"
-                                attributes["data-tab"] = scriptType.lowercase()
-                                attributes["data-ext"] = scriptInfo.first
-                                +scriptType
+                        classes = setOf("script-tabbar")
+                        div {
+                            classes = setOf("tabs")
+                            attributes["role"] = "tablist"
+                            var firstScript = true
+                            scripts.forEach { (scriptType, scriptInfo) ->
+                                val tabId = "${scriptType.lowercase()}-tab"
+                                val panelId = "${scriptType.lowercase()}-script"
+                                button {
+                                    type = ButtonType.button
+                                    classes = setOf("tab") + if (firstScript) setOf("tab--active") else emptySet()
+                                    attributes["id"] = tabId
+                                    attributes["role"] = "tab"
+                                    attributes["aria-controls"] = panelId
+                                    attributes["aria-selected"] = if (firstScript) "true" else "false"
+                                    attributes["tabindex"] = if (firstScript) "0" else "-1"
+                                    attributes["data-tab"] = scriptType.lowercase()
+                                    attributes["data-ext"] = scriptInfo.first
+                                    +scriptType
+                                }
+                                firstScript = false
                             }
-                            firstScript = false
+                        }
+                        button {
+                            id = "downloadScript"
+                            type = ButtonType.button
+                            classes = setOf("btn", "btn--primary", "ripple", "script-tabbar__action")
+                            +"下载脚本"
                         }
                     }
-                }
 
-                div {
-                    classes = setOf("script-content")
+                    div {
+                        classes = setOf("script-content")
 
-                    if (scripts.isEmpty()) {
-                        p {
-                            classes = setOf("text-muted")
-                            attributes["role"] = "status"
-                            +"暂无可用脚本"
-                        }
-                    } else {
                         var firstScript = true
                         scripts.forEach { (scriptType, scriptInfo) ->
                             val panelId = "${scriptType.lowercase()}-script"
@@ -469,6 +486,12 @@ class IndexTemplate : BaseTemplate() {
                             firstScript = false
                         }
                     }
+                } else {
+                    p {
+                        classes = setOf("text-muted")
+                        attributes["role"] = "status"
+                        +"暂无可用脚本"
+                    }
                 }
 
                 div {
@@ -481,10 +504,132 @@ class IndexTemplate : BaseTemplate() {
                         +"取消"
                     }
                     button {
-                        id = "downloadScript"
+                        id = "openZipDownloadModal"
                         type = ButtonType.button
                         classes = setOf("btn", "btn--primary", "ripple")
-                        +"下载脚本"
+                        svgIcon(SvgIcon.Download)
+                        span { +"下载 ZIP" }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun BODY.renderZipDownloadModal(config: LinkSharePageConfig?) {
+        div {
+            id = "zipDownloadModal"
+            classes = setOf("modal-overlay", "hidden")
+            attributes["aria-hidden"] = "true"
+
+            div {
+                classes = setOf("modal")
+                attributes["role"] = "dialog"
+                attributes["aria-modal"] = "true"
+                attributes["tabindex"] = "-1"
+                attributes["aria-labelledby"] = "zipDownloadModalTitle"
+
+                h3 {
+                    id = "zipDownloadModalTitle"
+                    classes = setOf("modal__title")
+                    +"下载 ZIP"
+                }
+
+                section {
+                    classes = setOf("batch-download-panel")
+                    attributes["aria-label"] = "浏览器 ZIP 下载"
+
+                    p {
+                        id = "zipDownloadStatus"
+                        classes = setOf("batch-download-status", "text-muted")
+                        attributes["role"] = "status"
+                        attributes["aria-live"] = "polite"
+                        if (config?.httpsAvailable == true) {
+                            +"可以将当前共享内容打包保存为 ZIP。"
+                        } else {
+                            +"当前平台暂不支持下载 ZIP，可使用脚本下载。"
+                        }
+                    }
+
+                    div {
+                        id = "zipDownloadProgress"
+                        classes = setOf("batch-download-progress", "hidden")
+                        attributes["aria-hidden"] = "true"
+
+                        div {
+                            classes = setOf("upload-task__progress")
+                            div {
+                                id = "zipDownloadProgressBar"
+                                classes = setOf("upload-task__progress-bar")
+                                attributes["style"] = "width: 0%"
+                            }
+                        }
+                    }
+                }
+
+                div {
+                    classes = setOf("modal-actions")
+                    button {
+                        id = "closeZipDownloadModal"
+                        type = ButtonType.button
+                        classes = setOf("btn", "btn--outlined", "ripple")
+                        attributes["aria-label"] = "关闭 ZIP 下载弹窗"
+                        +"取消"
+                    }
+                    button {
+                        id = "startStreamBatchDownload"
+                        type = ButtonType.button
+                        classes = setOf("btn", "btn--primary", "ripple")
+                        svgIcon(SvgIcon.Download)
+                        span { +"打包保存 ZIP" }
+                    }
+                    button {
+                        id = "cancelStreamBatchDownload"
+                        type = ButtonType.button
+                        classes = setOf("btn", "btn--outlined", "ripple", "hidden")
+                        +"取消打包"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun BODY.renderHttpsConsentModal() {
+        div {
+            id = "httpsConsentModal"
+            classes = setOf("modal-overlay", "hidden")
+            attributes["aria-hidden"] = "true"
+
+            div {
+                classes = setOf("modal")
+                attributes["role"] = "dialog"
+                attributes["aria-modal"] = "true"
+                attributes["tabindex"] = "-1"
+                attributes["aria-labelledby"] = "httpsConsentModalTitle"
+
+                h3 {
+                    id = "httpsConsentModalTitle"
+                    classes = setOf("modal__title")
+                    +"需要切换到 HTTPS"
+                }
+
+                p {
+                    classes = setOf("text-muted")
+                    +"下载 ZIP 需要安全上下文。FileManager 使用本机自签名证书，浏览器提示证书风险是预期现象，当前局域网分享不涉及第三方服务。"
+                }
+
+                div {
+                    classes = setOf("modal-actions")
+                    button {
+                        id = "declineHttpsDownload"
+                        type = ButtonType.button
+                        classes = setOf("btn", "btn--outlined", "ripple")
+                        +"留在 HTTP"
+                    }
+                    button {
+                        id = "continueHttpsDownload"
+                        type = ButtonType.button
+                        classes = setOf("btn", "btn--primary", "ripple")
+                        +"继续使用 HTTPS"
                     }
                 }
             }

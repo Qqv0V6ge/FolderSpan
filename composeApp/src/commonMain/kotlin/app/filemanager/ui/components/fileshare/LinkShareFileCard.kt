@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
+import app.filemanager.clipboard.writeClipboardText
 import app.filemanager.extensions.randomString
 import app.filemanager.service.http.server.*
 import app.filemanager.ui.state.file.FileShareState
@@ -165,7 +166,16 @@ fun FileShareLinkCard(
                     )
                     Spacer(Modifier.height(8.dp))
                     SelectionContainer {
-                        Text(url)
+                        Column {
+                            Text(url)
+                            if (passwordAccessEnabled) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "访问密码：$password",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -304,7 +314,18 @@ fun FileShareLinkCard(
                 }
 
                 Spacer(Modifier.width(8.dp))
-                Button({}) {
+                Button({
+                    scope.launch {
+                        val copied = writeClipboardText(
+                            if (passwordAccessEnabled) {
+                                "链接：$url\n访问密码：$password"
+                            } else {
+                                url
+                            }
+                        )
+                        onShowMessage(if (copied) "已复制" else "复制失败")
+                    }
+                }) {
                     Text("复制")
                 }
                 Spacer(Modifier.weight(1f))

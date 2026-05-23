@@ -17,6 +17,7 @@ import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.plugins.installCORS
 import app.filemanager.service.http.plugins.installHttpSecurityHeaders
+import app.filemanager.service.http.tls.currentDeviceTlsFingerprint
 import app.filemanager.service.http.server.templates.*
 import app.filemanager.service.http.server.templates.route.BreadcrumbItem
 import app.filemanager.ui.state.file.*
@@ -53,6 +54,8 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
 
     private val themeCssMutex = Mutex()
     private var cachedThemeCss: CachedThemeConfigCss? = null
+    private var configuredHttpPort: Int? = null
+    private var configuredHttpsPort: Int? = null
 
     override suspend fun stop() {
         try {
@@ -74,6 +77,11 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
         return this.request.headers["X-API-Request"] != null
     }
 
+    protected fun configureLinkSharePorts(httpPort: Int, httpsPort: Int?) {
+        configuredHttpPort = httpPort.takeIf { item -> item in 1..65535 }
+        configuredHttpsPort = httpsPort?.takeIf { item -> item in 1..65535 && item != configuredHttpPort }
+    }
+
     @OptIn(ExperimentalResourceApi::class)
     fun Application.configureRoutes() {
         installCORS()
@@ -84,6 +92,27 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
     @OptIn(ExperimentalResourceApi::class)
     private fun Application.configureHttpRoutes() {
         routing {
+            install(createRouteScopedPlugin("LinkShareHttpsHttpPortRedirect") {
+                onCall { call ->
+                    val pageConfig = call.buildLinkSharePageConfig()
+                    if (shouldRedirectHttpsRequestOnHttpPort(
+                            scheme = call.request.origin.scheme,
+                            requestPort = call.request.port(),
+                            httpPort = configuredHttpPort,
+                            httpsAvailable = pageConfig.httpsAvailable
+                        )
+                    ) {
+                        val redirectUrl = buildHttpsPortRedirectLocation(
+                            httpsBaseUrl = pageConfig.httpsBaseUrl.orEmpty(),
+                            uri = call.request.uri
+                        )
+                        call.response.headers.append(HttpHeaders.Location, redirectUrl)
+                        call.respond(HttpStatusCode.PermanentRedirect)
+                        return@onCall
+                    }
+                }
+            })
+
             get("/favicon.ico") {
                 val favicon = buildFaviconResource()
                 val incomingEtag = call.request.headers[HttpHeaders.IfNoneMatch]
@@ -141,6 +170,26 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
             }
 
             route("/") {
+                install(createRouteScopedPlugin("LinkShareHttpsBrowserGuard") {
+                    onCall { call ->
+                        val pageConfig = call.buildLinkSharePageConfig()
+                        val hasConsent = call.hasLinkShareHttpsConsent(pageConfig)
+                        if (call.request.httpMethod == HttpMethod.Get &&
+                            shouldRedirectDirectHttpsBrowserRequest(
+                                scheme = call.request.origin.scheme,
+                                path = call.request.path(),
+                                isApiRequest = call.isApiRequest(),
+                                hasConsent = hasConsent
+                            ) &&
+                            pageConfig.httpsAvailable
+                        ) {
+                            val redirectUrl = pageConfig.httpBaseUrl + appendDirectHttpsMarker(call.request.uri)
+                            call.respondRedirect(redirectUrl)
+                            return@onCall
+                        }
+                    }
+                })
+
                 install(createRouteScopedPlugin("DeviceCheck") {
                     onCall { call ->
                         val rawDevice = call.getClientDeviceInfo()
@@ -949,10 +998,41 @@ abstract class HttpShareFileServerCommon(protected val fileShareState: FileShare
                     scripts = scripts,
                     breadcrumbs = breadcrumbs,
                     allowUpload = allowUpload,
+                    linkSharePageConfig = buildLinkSharePageConfig(),
                     assets = pageAssets
                 )(this)
             }
         }
+    }
+
+    private fun ApplicationCall.buildLinkSharePageConfig(): LinkSharePageConfig {
+        val host = request.host()
+        val httpPort = configuredHttpPort ?: request.port()
+        val httpsPort = configuredHttpsPort
+        val fingerprint = if (httpsPort != null) currentDeviceTlsFingerprint() else ""
+        val consentKey = if (httpsPort != null) {
+            buildLinkShareHttpsConsentKey(
+                host = host,
+                httpPort = httpPort,
+                httpsPort = httpsPort,
+                tlsFingerprintSha256 = fingerprint
+            )
+        } else {
+            ""
+        }
+        return LinkSharePageConfig(
+            httpBaseUrl = buildLinkShareBaseUrl("http", host, httpPort),
+            httpsBaseUrl = httpsPort?.takeIf { consentKey.isNotBlank() }
+                ?.let { port -> buildLinkShareBaseUrl("https", host, port) },
+            tlsFingerprintSha256 = fingerprint,
+            httpsConsentKey = consentKey,
+            directHttpsOpen = request.queryParameters[LINK_SHARE_HTTPS_DIRECT_QUERY] == "1"
+        )
+    }
+
+    private fun ApplicationCall.hasLinkShareHttpsConsent(pageConfig: LinkSharePageConfig): Boolean {
+        val consentKey = pageConfig.httpsConsentKey.takeIf { item -> item.isNotBlank() } ?: return false
+        return request.cookies[LINK_SHARE_HTTPS_CONSENT_COOKIE] == consentKey
     }
 
     private suspend fun getPageAssets(): PageAssets {

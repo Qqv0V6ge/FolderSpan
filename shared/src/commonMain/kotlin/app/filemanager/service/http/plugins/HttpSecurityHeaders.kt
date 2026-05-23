@@ -13,12 +13,13 @@ private val INLINE_SCRIPT_CSP = buildCsp(allowInlineScript = true)
 val HttpSecurityHeadersPlugin = createApplicationPlugin("HttpSecurityHeaders") {
     onCall { call ->
         val path = call.request.path()
-        val csp = if (path.endsWith("/static/streamsaver/mitm.html")) {
+        val isStreamSaverMitm = path.endsWith("/static/streamsaver/mitm.html")
+        val csp = if (isStreamSaverMitm) {
             INLINE_SCRIPT_CSP
         } else {
             DEFAULT_CSP
         }
-        call.applySecurityHeaders(csp)
+        call.applySecurityHeaders(csp, allowSameOriginFrame = isStreamSaverMitm)
     }
 }
 
@@ -28,11 +29,11 @@ fun Application.installHttpSecurityHeaders() {
     }
 }
 
-private fun ApplicationCall.applySecurityHeaders(csp: String) {
+private fun ApplicationCall.applySecurityHeaders(csp: String, allowSameOriginFrame: Boolean) {
     val headers = response.headers
     headers.append("Content-Security-Policy", csp)
     headers.append("X-Content-Type-Options", "nosniff")
-    headers.append("X-Frame-Options", "DENY")
+    headers.append("X-Frame-Options", if (allowSameOriginFrame) "SAMEORIGIN" else "DENY")
     headers.append("Referrer-Policy", "no-referrer")
     headers.append(
         "Permissions-Policy",
