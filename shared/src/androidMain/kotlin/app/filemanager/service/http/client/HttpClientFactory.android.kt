@@ -5,11 +5,15 @@ import io.ktor.client.*
 import io.ktor.client.engine.okhttp.*
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.Socket
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 
@@ -40,6 +44,7 @@ private fun createOkHttpClient(
             // 在 Android 上禁用系统或环境代理
             config {
                 proxy(Proxy.NO_PROXY)
+                socketFactory(DirectSocketFactory)
                 // 提升并发连接与队列能力
                 dispatcher(Dispatcher().apply {
                     maxRequests = 64
@@ -64,6 +69,28 @@ private fun createOkHttpClient(
         @Suppress("UNCHECKED_CAST")
         this.config()
     }
+
+private object DirectSocketFactory : SocketFactory() {
+    override fun createSocket(): Socket = Socket(Proxy.NO_PROXY)
+
+    override fun createSocket(host: String, port: Int): Socket =
+        createSocket().apply { connect(InetSocketAddress(host, port)) }
+
+    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
+        createSocket().apply {
+            bind(InetSocketAddress(localHost, localPort))
+            connect(InetSocketAddress(host, port))
+        }
+
+    override fun createSocket(host: InetAddress, port: Int): Socket =
+        createSocket().apply { connect(InetSocketAddress(host, port)) }
+
+    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
+        createSocket().apply {
+            bind(InetSocketAddress(localAddress, localPort))
+            connect(InetSocketAddress(address, port))
+        }
+}
 
 private sealed interface ClientTlsMode {
     data object System : ClientTlsMode
