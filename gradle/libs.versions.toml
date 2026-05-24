@@ -4,7 +4,7 @@ agp = "9.0.1"
 android-compileSdk = "36"
 android-minSdk = "26"
 android-targetSdk = "36"
-android-material3 = "1.13.0"
+android-material3 = "1.14.0"
 androidx-activity = "1.13.0"
 androidx-appcompat = "1.7.1"
 androidx-core = "1.18.0"
@@ -18,15 +18,15 @@ shizuku = "13.1.5"
 
 # Kotlin 基础
 kotlin = "2.3.21"
-kotlinx-coroutines = "1.10.2"
+kotlinx-coroutines = "1.11.0"
 kotlinx-datetime = "0.7.1"
 kotlinx-serialization = "1.11.0"
 
 # Compose 界面
-composeMultiplatform = "1.10.3"
-composeHotReload = "1.1.0"
+composeMultiplatform = "1.11.0"
+composeHotReload = "1.1.1"
 compose-material-icons-extended = "1.7.3"
-compose-ui-tooling = "1.10.5"
+compose-ui-tooling = "1.11.2"
 compose-image-loader = "1.10.0"
 compose-settings = "3.1.0"
 compose-native-tray = "1.3.0"
@@ -39,7 +39,7 @@ libres = "1.2.4"
 voyager = "1.1.0-beta03"
 
 # 网络 (Ktor)
-ktor = "3.4.3"
+ktor = "3.5.0"
 
 # 依赖注入 (Koin)
 koin = "4.2.1"
@@ -133,8 +133,6 @@ voyager-navigator = { module = "cafe.adriel.voyager:voyager-navigator", version.
 
 # 网络 (Ktor 服务端)
 ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
-ktor-server-cio = { module = "io.ktor:ktor-server-cio", version.ref = "ktor" }
-ktor-server-netty = { module = "io.ktor:ktor-server-netty", version.ref = "ktor" }
 ktor-server-cors = { module = "io.ktor:ktor-server-cors", version.ref = "ktor" }
 ktor-server-sse = { module = "io.ktor:ktor-server-sse", version.ref = "ktor" }
 ktor-server-host-common = { module = "io.ktor:ktor-server-host-common", version.ref = "ktor" }

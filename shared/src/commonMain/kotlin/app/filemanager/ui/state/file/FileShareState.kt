@@ -55,13 +55,14 @@ class FileShareState : KoinComponent {
     val sendFile = mutableStateMapOf<String, FileShareStatus>()
     val sendFileMessage = mutableStateMapOf<String, String>()
 
-    // 是否展开抽屉的状态流
     private val _connectPassword: MutableStateFlow<String> = MutableStateFlow("")
     val connectPassword: StateFlow<String> = _connectPassword
 
-    // 更新是否展开抽屉的方法
-    fun updateConnectPassword(value: String) {
-        if (_connectPassword.value != value) {
+    fun updateConnectPassword(
+        value: String,
+        clearRuntimeAuthorizations: Boolean = value.isNotEmpty(),
+    ) {
+        if (_connectPassword.value != value && clearRuntimeAuthorizations) {
             clearLinkShareRuntimeAuthorizations()
         }
         _connectPassword.value = value
@@ -271,6 +272,14 @@ class FileShareState : KoinComponent {
         rejectedLinkShareDevices.clear()
         linkShareSessions.clear()
         linkShareTickets.clear()
+    }
+
+    fun hasLinkShareRuntimeAuthorizations(): Boolean {
+        return authorizedLinkShareDevices.isNotEmpty() ||
+            pendingLinkShareDevices.isNotEmpty() ||
+            rejectedLinkShareDevices.isNotEmpty() ||
+            linkShareSessions.isNotEmpty() ||
+            linkShareTickets.isNotEmpty()
     }
 
     private fun pruneExpiredLinkShareAccess(nowMillis: Long) {

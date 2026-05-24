@@ -174,7 +174,6 @@ class IndexTemplate : BaseTemplate() {
         attributes["data-link-share-tls-fingerprint"] = config.tlsFingerprintSha256
         attributes["data-link-share-https-consent-key"] = config.httpsConsentKey
         attributes["data-link-share-https-consent-cookie"] = config.httpsConsentCookie
-        attributes["data-link-share-direct-https-open"] = config.directHttpsOpen.toString()
     }
 
     private fun buildFileSummary(files: List<FileSimpleInfo>): String {

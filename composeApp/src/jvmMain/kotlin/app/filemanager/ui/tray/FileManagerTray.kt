@@ -69,6 +69,16 @@ fun ApplicationScope.FileManagerTray(
         return "http://$address:${SettingsUtils.easyFileShare.getPort()}/"
     }
 
+    fun enableLinkSharePasswordAccess(clearRuntimeAuthorizations: Boolean) {
+        if (autoApprove) {
+            fileShareState.updateAutoApprove(false)
+        }
+        fileShareState.updateConnectPassword(
+            value = 6.randomString(includeSpecial = false),
+            clearRuntimeAuthorizations = clearRuntimeAuthorizations
+        )
+    }
+
     fun approvePendingLinkDevice(device: Device) {
         fileShareState.approveLinkShareDevice(device.id)
     }
@@ -243,20 +253,26 @@ fun ApplicationScope.FileManagerTray(
                             fileShareState.updateAutoApprove(newValue)
                         }
                     )
-                    CheckableItem(
-                        label = "密码访问",
-                        checked = connectPassword.isNotEmpty(),
-                        onCheckedChange = { newValue ->
-                            if (newValue && autoApprove) {
-                                fileShareState.updateAutoApprove(false)
+                    if (connectPassword.isNotEmpty()) {
+                        CheckableItem(
+                            label = "密码访问",
+                            checked = true,
+                            onCheckedChange = { newValue ->
+                                if (!newValue) {
+                                    fileShareState.updateConnectPassword("")
+                                }
                             }
-                            if (newValue) {
-                                fileShareState.updateConnectPassword(6.randomString(includeSpecial = false))
-                            } else {
-                                fileShareState.updateConnectPassword("")
+                        )
+                    } else {
+                        SubMenu(label = "密码访问") {
+                            Item(label = "启用并清理旧授权") {
+                                enableLinkSharePasswordAccess(clearRuntimeAuthorizations = true)
+                            }
+                            Item(label = "启用但保留旧授权") {
+                                enableLinkSharePasswordAccess(clearRuntimeAuthorizations = false)
                             }
                         }
-                    )
+                    }
                 }
                 SubMenu(label = "授权设备") {
                     val pendingDevices = fileShareState.pendingLinkShareDevices.toList()

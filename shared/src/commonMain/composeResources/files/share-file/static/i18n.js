@@ -128,15 +128,14 @@
       streamZipReady: "可以将当前共享内容打包保存为 ZIP。",
       streamZipHttpsUnavailable: "当前平台暂不支持下载 ZIP，可使用脚本下载。",
       streamZipNeedHttps: "下载 ZIP 需要切换到 HTTPS。",
-      streamZipDirectHttps: "你直接打开了 HTTPS。请先确认自签名证书提示是预期现象，再继续。",
       streamZipHttpsDeclined: "已留在 HTTP，可使用脚本下载。",
       streamZipPreparing: "正在准备打包下载...",
       streamZipLoadingRuntime: "正在加载下载组件...",
-      streamZipWalking: function(count) {
-        return "正在遍历目录，已发现 " + count + " 项";
+      streamZipWalking: function(directory) {
+        return directory;
       },
-      streamZipReading: function(name, count) {
-        return "正在打包第 " + count + " 个文件：" + name;
+      streamZipReading: function(directory) {
+        return directory;
       },
       streamZipWriting: function(files, bytes) {
         return "正在写入 ZIP：" + files + " 个文件，" + bytes + " 字节";

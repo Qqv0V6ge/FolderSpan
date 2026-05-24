@@ -16,6 +16,7 @@ internal class HttpSchemeRedirectingTlsProxy {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var serverSocket: ServerSocket? = null
     private var acceptJob: Job? = null
+    private val activeSockets = mutableSetOf<Socket>()
 
     fun start(publicHttpsPort: Int, internalTlsPort: Int, httpPort: Int) {
         if (acceptJob?.isActive == true || serverSocket != null) return
@@ -44,24 +45,31 @@ internal class HttpSchemeRedirectingTlsProxy {
         val socket = serverSocket
         serverSocket = null
         runCatching { socket?.close() }
+        closeActiveSockets()
         acceptJob?.cancelAndJoin()
         acceptJob = null
+        closeActiveSockets()
     }
 
     private suspend fun handleClient(client: Socket, internalTlsPort: Int, httpPort: Int) {
-        withContext(Dispatchers.IO) {
-            client.use { clientSocket ->
-                clientSocket.soTimeout = SOCKET_TIMEOUT_MS
-                val input = clientSocket.getInputStream()
-                val firstBytes = readInitialBytes(input)
-                if (firstBytes.isEmpty()) return@use
-                val combinedInput = SequenceInputStream(ByteArrayInputStream(firstBytes), input)
-                if (isHttpRequest(firstBytes)) {
-                    redirectPlainHttp(clientSocket, combinedInput, httpPort)
-                } else {
-                    proxyTls(clientSocket, combinedInput, internalTlsPort)
+        trackSocket(client)
+        try {
+            withContext(Dispatchers.IO) {
+                client.use { clientSocket ->
+                    clientSocket.soTimeout = SOCKET_TIMEOUT_MS
+                    val input = clientSocket.getInputStream()
+                    val firstBytes = readInitialBytes(input)
+                    if (firstBytes.isEmpty()) return@use
+                    val combinedInput = SequenceInputStream(ByteArrayInputStream(firstBytes), input)
+                    if (isHttpRequest(firstBytes)) {
+                        redirectPlainHttp(clientSocket, combinedInput, httpPort)
+                    } else {
+                        proxyTls(clientSocket, combinedInput, internalTlsPort)
+                    }
                 }
             }
+        } finally {
+            untrackSocket(client)
         }
     }
 
@@ -118,32 +126,54 @@ internal class HttpSchemeRedirectingTlsProxy {
 
     private fun proxyTls(client: Socket, clientInput: InputStream, internalTlsPort: Int) {
         Socket("127.0.0.1", internalTlsPort).use { upstream ->
-            client.soTimeout = 0
-            upstream.soTimeout = 0
-            val closeBoth = {
-                runCatching { upstream.close() }
-                runCatching { client.close() }
-            }
-            val clientToUpstream = scope.async(Dispatchers.IO) {
-                try {
-                    runCatching { clientInput.copyTo(upstream.getOutputStream()) }
-                    runCatching { upstream.shutdownOutput() }
-                } finally {
-                    closeBoth()
+            trackSocket(upstream)
+            try {
+                client.soTimeout = 0
+                upstream.soTimeout = 0
+                val closeBoth = {
+                    runCatching { upstream.close() }
+                    runCatching { client.close() }
                 }
-            }
-            val upstreamToClient = scope.async(Dispatchers.IO) {
-                try {
-                    runCatching { upstream.getInputStream().copyTo(client.getOutputStream()) }
-                    runCatching { client.shutdownOutput() }
-                } finally {
-                    closeBoth()
+                val clientToUpstream = scope.async(Dispatchers.IO) {
+                    try {
+                        runCatching { clientInput.copyTo(upstream.getOutputStream()) }
+                        runCatching { upstream.shutdownOutput() }
+                    } finally {
+                        closeBoth()
+                    }
                 }
-            }
-            runBlocking {
-                awaitAll(clientToUpstream, upstreamToClient)
+                val upstreamToClient = scope.async(Dispatchers.IO) {
+                    try {
+                        runCatching { upstream.getInputStream().copyTo(client.getOutputStream()) }
+                        runCatching { client.shutdownOutput() }
+                    } finally {
+                        closeBoth()
+                    }
+                }
+                runBlocking {
+                    awaitAll(clientToUpstream, upstreamToClient)
+                }
+            } finally {
+                untrackSocket(upstream)
             }
         }
+    }
+
+    private fun trackSocket(socket: Socket) {
+        synchronized(activeSockets) {
+            activeSockets += socket
+        }
+    }
+
+    private fun untrackSocket(socket: Socket) {
+        synchronized(activeSockets) {
+            activeSockets -= socket
+        }
+    }
+
+    private fun closeActiveSockets() {
+        val sockets = synchronized(activeSockets) { activeSockets.toList() }
+        sockets.forEach { socket -> runCatching { socket.close() } }
     }
 
     private fun InputStream.readHttpLine(): String {

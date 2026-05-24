@@ -248,14 +248,17 @@ object FileShareScreen : Screen {
                                                 duration = SnackbarDuration.Indefinite
                                             )
                                         }
-                                        yield()
-                                        withContext(Dispatchers.Default) {
-                                            httpShareFileServer.stop()
+                                        try {
+                                            yield()
+                                            withContext(Dispatchers.Default) {
+                                                httpShareFileServer.stop()
+                                            }
+                                            fileShareState.clearLinkShareRuntimeAuthorizations()
+                                            navigator.pop()
+                                        } finally {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            closingSnackbar.cancelAndJoin()
                                         }
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        closingSnackbar.cancelAndJoin()
-                                        fileShareState.clearLinkShareRuntimeAuthorizations()
-                                        navigator.pop()
                                     }
                                 } else {
                                     scope.launch {

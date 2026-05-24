@@ -1,6 +1,5 @@
 package app.filemanager.service.http.server.templates
 
-import io.ktor.server.html.*
 import kotlinx.html.*
 
 /**

@@ -1,18 +1,13 @@
 package app.filemanager.service.http.server
 
-import app.filemanager.service.http.tls.DeviceTlsIdentity
-import io.ktor.http.*
-import io.ktor.server.application.*
-import io.ktor.server.engine.*
-import io.ktor.server.netty.*
-import io.ktor.server.plugins.*
-import io.ktor.server.request.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
+import app.filemanager.service.http.server.linkshare.LinkShareHttpResponse
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import org.slf4j.LoggerFactory
+import kotlinx.coroutines.withTimeout
 import java.net.HttpURLConnection
 import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
@@ -21,47 +16,59 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class HttpShareFileServerEngineJvmTest {
     @Test
-    fun nettyServerStartsWithHttpAndHttpsConnectors() {
+    fun rawServerStartsWithHttpAndHttpsListeners() {
         val httpPort = allocateLocalPort()
         val httpsPort = allocateLocalPort(httpPort)
-        val tlsConfig = DeviceTlsIdentity.createServerKeyStoreConfig()
-        val engine = embeddedServer(
-            Netty,
-            applicationEnvironment {
-                log = LoggerFactory.getLogger("ktor.test.link-share")
-            },
-            {
-                connector {
-                    port = httpPort
-                }
-                sslConnector(
-                    keyStore = tlsConfig.keyStore,
-                    keyAlias = tlsConfig.keyAlias,
-                    keyStorePassword = { tlsConfig.passwordChars() },
-                    privateKeyPassword = { tlsConfig.passwordChars() }
-                ) {
-                    port = httpsPort
-                    enabledProtocols = listOf("TLSv1.3", "TLSv1.2")
-                }
-            },
-            module = {
-                routing {
-                    get("/health") {
-                        call.respondText("ok")
-                    }
-                }
-            }
-        )
+        val http = healthServer("http")
+        val https = healthServer("https")
 
         try {
-            engine.start(wait = false)
-            assertEquals("ok", java.net.URI("http://127.0.0.1:$httpPort/health").toURL().readText())
+            http.start(httpPort)
+            https.start(httpsPort, tls = true)
+
+            assertEquals("ok:http", URI("http://127.0.0.1:$httpPort/health").toURL().readText())
+            val connection = URI("https://127.0.0.1:$httpsPort/health")
+                .toURL()
+                .openConnection() as HttpsURLConnection
+            connection.sslSocketFactory = trustAllSslContext.socketFactory
+            connection.hostnameVerifier = { _, _ -> true }
+
+            assertEquals("ok:https", connection.inputStream.bufferedReader().use { reader -> reader.readText() })
         } finally {
-            engine.stop(100, 500)
+            runBlocking {
+                http.stop()
+                https.stop()
+            }
         }
+    }
+
+    @Test
+    fun rawServerStopClosesIdleClientWithoutWaitingForSocketTimeout() = runBlocking {
+        val port = allocateLocalPort()
+        val server = healthServer("http")
+        val client = Socket()
+
+        try {
+            server.start(port)
+            client.connect(java.net.InetSocketAddress("127.0.0.1", port))
+            delay(100)
+
+            withTimeout(1_000) {
+                server.stop()
+            }
+        } finally {
+            runCatching { client.close() }
+            server.stop()
+        }
+    }
+
+    @Test
+    fun rawServerTreatsSocketReadTimeoutAsExpectedIdleDisconnect() {
+        assertTrue(SocketTimeoutException("Read timed out").isExpectedLinkShareClientDisconnect())
     }
 
     @Test
@@ -93,40 +100,41 @@ class HttpShareFileServerEngineJvmTest {
     }
 
     @Test
+    fun redirectingTlsProxyStopClosesIdleClient() = runBlocking {
+        val httpPort = allocateLocalPort()
+        val publicHttpsPort = allocateLocalPort(httpPort)
+        val internalHttpsPort = allocateLocalPort(httpPort, publicHttpsPort)
+        val proxy = HttpSchemeRedirectingTlsProxy()
+        val client = Socket()
+
+        try {
+            proxy.start(
+                publicHttpsPort = publicHttpsPort,
+                internalTlsPort = internalHttpsPort,
+                httpPort = httpPort
+            )
+            client.connect(java.net.InetSocketAddress("127.0.0.1", publicHttpsPort))
+            delay(100)
+
+            withTimeout(1_000) {
+                proxy.stop()
+            }
+        } finally {
+            runCatching { client.close() }
+            proxy.stop()
+        }
+    }
+
+    @Test
     fun redirectingTlsProxyForwardsTlsToInternalHttpsPort() {
         val httpPort = allocateLocalPort()
         val publicHttpsPort = allocateLocalPort(httpPort)
         val internalHttpsPort = allocateLocalPort(httpPort, publicHttpsPort)
         val proxy = HttpSchemeRedirectingTlsProxy()
-        val tlsConfig = DeviceTlsIdentity.createServerKeyStoreConfig()
-        val engine = embeddedServer(
-            Netty,
-            applicationEnvironment {
-                log = LoggerFactory.getLogger("ktor.test.link-share.proxy")
-            },
-            {
-                sslConnector(
-                    keyStore = tlsConfig.keyStore,
-                    keyAlias = tlsConfig.keyAlias,
-                    keyStorePassword = { tlsConfig.passwordChars() },
-                    privateKeyPassword = { tlsConfig.passwordChars() }
-                ) {
-                    host = "127.0.0.1"
-                    port = internalHttpsPort
-                    enabledProtocols = listOf("TLSv1.3", "TLSv1.2")
-                }
-            },
-            module = {
-                routing {
-                    get("/health") {
-                        call.respondText("ok")
-                    }
-                }
-            }
-        )
+        val internal = healthServer("https")
 
         try {
-            engine.start(wait = false)
+            internal.start(internalHttpsPort, host = "127.0.0.1", tls = true)
             proxy.start(
                 publicHttpsPort = publicHttpsPort,
                 internalTlsPort = internalHttpsPort,
@@ -139,10 +147,38 @@ class HttpShareFileServerEngineJvmTest {
             connection.hostnameVerifier = { _, _ -> true }
             connection.setRequestProperty("Connection", "close")
 
-            assertEquals("ok", connection.inputStream.bufferedReader().use { reader -> reader.readText() })
+            assertEquals("ok:https", connection.inputStream.bufferedReader().use { reader -> reader.readText() })
         } finally {
-            runBlocking { proxy.stop() }
-            engine.stop(100, 500)
+            runBlocking {
+                proxy.stop()
+                internal.stop()
+            }
+        }
+    }
+
+    @Test
+    fun httpPortSchemeSwitchingProxyStopClosesIdleClient() = runBlocking {
+        val publicHttpPort = allocateLocalPort()
+        val internalHttpPort = allocateLocalPort(publicHttpPort)
+        val internalHttpsPort = allocateLocalPort(publicHttpPort, internalHttpPort)
+        val proxy = HttpPortSchemeSwitchingProxy()
+        val client = Socket()
+
+        try {
+            proxy.start(
+                publicHttpPort = publicHttpPort,
+                internalHttpPort = internalHttpPort,
+                internalTlsPort = internalHttpsPort
+            )
+            client.connect(java.net.InetSocketAddress("127.0.0.1", publicHttpPort))
+            delay(100)
+
+            withTimeout(1_000) {
+                proxy.stop()
+            }
+        } finally {
+            runCatching { client.close() }
+            proxy.stop()
         }
     }
 
@@ -152,38 +188,22 @@ class HttpShareFileServerEngineJvmTest {
         val internalHttpPort = allocateLocalPort(publicHttpPort)
         val internalHttpsPort = allocateLocalPort(publicHttpPort, internalHttpPort)
         val proxy = HttpPortSchemeSwitchingProxy()
-        val engine = embeddedServer(
-            Netty,
-            applicationEnvironment {
-                log = LoggerFactory.getLogger("ktor.test.link-share.http-proxy")
-            },
-            {
-                connector {
-                    host = "127.0.0.1"
-                    port = internalHttpPort
-                }
-            },
-            module = {
-                routing {
-                    get("/health") {
-                        call.respondText("ok")
-                    }
-                }
-            }
-        )
+        val internal = healthServer("http")
 
         try {
-            engine.start(wait = false)
+            internal.start(internalHttpPort, host = "127.0.0.1")
             proxy.start(
                 publicHttpPort = publicHttpPort,
                 internalHttpPort = internalHttpPort,
                 internalTlsPort = internalHttpsPort
             )
 
-            assertEquals("ok", URI("http://127.0.0.1:$publicHttpPort/health").toURL().readText())
+            assertEquals("ok:http", URI("http://127.0.0.1:$publicHttpPort/health").toURL().readText())
         } finally {
-            runBlocking { proxy.stop() }
-            engine.stop(100, 500)
+            runBlocking {
+                proxy.stop()
+                internal.stop()
+            }
         }
     }
 
@@ -194,52 +214,29 @@ class HttpShareFileServerEngineJvmTest {
         val internalHttpPort = allocateLocalPort(publicHttpPort, publicHttpsPort)
         val internalHttpsPort = allocateLocalPort(publicHttpPort, publicHttpsPort, internalHttpPort)
         val proxy = HttpPortSchemeSwitchingProxy()
-        val tlsConfig = DeviceTlsIdentity.createServerKeyStoreConfig()
-        val engine = embeddedServer(
-            Netty,
-            applicationEnvironment {
-                log = LoggerFactory.getLogger("ktor.test.link-share.https-on-http-proxy")
-            },
-            {
-                sslConnector(
-                    keyStore = tlsConfig.keyStore,
-                    keyAlias = tlsConfig.keyAlias,
-                    keyStorePassword = { tlsConfig.passwordChars() },
-                    privateKeyPassword = { tlsConfig.passwordChars() }
-                ) {
-                    host = "127.0.0.1"
-                    port = internalHttpsPort
-                    enabledProtocols = listOf("TLSv1.3", "TLSv1.2")
-                }
-            },
-            module = {
-                routing {
-                    get("/docs") {
-                        if (shouldRedirectHttpsRequestOnHttpPort(
-                                scheme = call.request.origin.scheme,
-                                requestPort = call.request.port(),
-                                httpPort = publicHttpPort,
-                                httpsAvailable = true
-                            )
-                        ) {
-                            call.response.headers.append(
-                                HttpHeaders.Location,
-                                buildHttpsPortRedirectLocation(
-                                    httpsBaseUrl = "https://127.0.0.1:$publicHttpsPort",
-                                    uri = call.request.uri
-                                )
-                            )
-                            call.respond(HttpStatusCode.PermanentRedirect)
-                        } else {
-                            call.respondText("miss:${call.request.origin.scheme}:${call.request.port()}")
-                        }
-                    }
-                }
+        val internal = LinkShareRawHttpServer("https") { request ->
+            if (request.path == "/docs" &&
+                shouldRedirectHttpsRequestOnHttpPort(
+                    scheme = request.scheme,
+                    requestPort = request.port,
+                    httpPort = publicHttpPort,
+                    httpsAvailable = true
+                )
+            ) {
+                LinkShareHttpResponse.redirect(
+                    location = buildHttpsPortRedirectLocation(
+                        httpsBaseUrl = "https://127.0.0.1:$publicHttpsPort",
+                        uri = request.rawUri
+                    ),
+                    statusCode = 308
+                )
+            } else {
+                LinkShareHttpResponse.text(text = "miss:${request.scheme}:${request.port}")
             }
-        )
+        }
 
         try {
-            engine.start(wait = false)
+            internal.start(internalHttpsPort, host = "127.0.0.1", tls = true)
             proxy.start(
                 publicHttpPort = publicHttpPort,
                 internalHttpPort = internalHttpPort,
@@ -259,8 +256,20 @@ class HttpShareFileServerEngineJvmTest {
                 connection.getHeaderField("Location")
             )
         } finally {
-            runBlocking { proxy.stop() }
-            engine.stop(100, 500)
+            runBlocking {
+                proxy.stop()
+                internal.stop()
+            }
+        }
+    }
+
+    private fun healthServer(scheme: String): LinkShareRawHttpServer {
+        return LinkShareRawHttpServer(scheme) { request ->
+            if (request.path == "/health") {
+                LinkShareHttpResponse.text(text = "ok:$scheme")
+            } else {
+                LinkShareHttpResponse.bytes(statusCode = 404)
+            }
         }
     }
 

@@ -196,12 +196,13 @@
 
   async function walkDirectory(path, relativeRoot, options) {
     throwIfAborted(options.abortSignal);
+    const currentDirectory = currentDirectoryLabel(relativeRoot);
     const entries = await fetchDirectory(path, options.abortSignal);
     options.stats.discovered += entries.length;
     options.setStatus(
       options.messages.streamZipWalking
-        ? options.messages.streamZipWalking(options.stats.discovered)
-        : "正在遍历目录"
+        ? options.messages.streamZipWalking(currentDirectory)
+        : currentDirectory
     );
 
     for (let i = 0; i < entries.length; i += 1) {
@@ -219,7 +220,7 @@
         });
         await walkDirectory(item.path, relativePath, options);
       } else {
-        await streamFileIntoZip(item, relativePath, options);
+        await streamFileIntoZip(item, relativePath, currentDirectory, options);
       }
     }
   }
@@ -241,15 +242,15 @@
     return Array.isArray(data) ? data : [];
   }
 
-  async function streamFileIntoZip(item, relativePath, options) {
+  async function streamFileIntoZip(item, relativePath, currentDirectory, options) {
     const filePath = item.path || "";
     if (!filePath) return;
     options.stats.files += 1;
     options.setProgress(Math.min(88, 12 + options.stats.files * 4));
     options.setStatus(
       options.messages.streamZipReading
-        ? options.messages.streamZipReading(item.name || relativePath, options.stats.files)
-        : "正在打包文件"
+        ? options.messages.streamZipReading(currentDirectory)
+        : currentDirectory
     );
     options.worker.postMessage({
       type: "BEGIN_FILE_ENTRY",
@@ -330,6 +331,10 @@
 
   function buildArchiveFileName() {
     return archiveRootName() + ".zip";
+  }
+
+  function currentDirectoryLabel(relativeRoot) {
+    return relativeRoot ? archiveRootName() + "/" + relativeRoot : archiveRootName();
   }
 
   function taskKey() {

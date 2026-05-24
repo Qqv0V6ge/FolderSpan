@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
 const ZIP_DOWNLOAD_SCRIPT_URL = "/static/share/share-zip-download.js";
 const HTTPS_CONSENT_STORAGE_KEY = "FileManager.LinkShare.HttpsConsentKey";
+const ZIP_DOWNLOAD_AUTO_START_QUERY = "fm_zip_download";
 
 function initBatchDownloadModal() {
   const floatingBtn = document.getElementById("floatingBatchDownloadBtn");
@@ -67,8 +68,11 @@ function initBatchDownloadModal() {
       startStreamBtn.disabled = isDownloading;
     }
     if (cancelStreamBtn) {
-      cancelStreamBtn.classList.toggle("hidden", !isDownloading);
-      cancelStreamBtn.disabled = !isDownloading;
+      cancelStreamBtn.classList.add("hidden");
+      cancelStreamBtn.disabled = true;
+    }
+    if (closeZipBtn) {
+      closeZipBtn.disabled = isDownloading;
     }
     setProgressVisible(isDownloading);
     if (!isDownloading) {
@@ -170,6 +174,7 @@ function initBatchDownloadModal() {
 
   const closeZipModal = (restoreFocus = true) => {
     if (!zipOverlay || !zipDialog) return;
+    if (activeDownload) return;
     zipOverlay.classList.add("hidden");
     zipOverlay.setAttribute("aria-hidden", "true");
     zipDialog.removeEventListener("keydown", trapZipFocus);
@@ -232,7 +237,45 @@ function initBatchDownloadModal() {
       setStatus(config.httpsAvailable ? messages.streamZipReady : messages.streamZipHttpsUnavailable);
       (startStreamBtn || closeZipBtn || zipDialog).focus();
     } else {
-      (cancelStreamBtn || closeZipBtn || zipDialog).focus();
+      zipDialog.focus();
+    }
+  };
+
+  const startStreamDownload = async () => {
+    hideHttpsConsent();
+    if (!config.httpsAvailable) {
+      setStatus(messages.streamZipHttpsUnavailable || "当前平台暂不支持下载 ZIP");
+      return;
+    }
+    if (location.protocol !== "https:" || !window.isSecureContext) {
+      if (hasRememberedHttpsConsent(config)) {
+        rememberHttpsConsent(config);
+        navigateToHttps(config, { autoStartZip: true });
+      } else {
+        showHttpsConsent(messages.streamZipNeedHttps);
+      }
+      return;
+    }
+    try {
+      zipDownloadModulePromise = loadZipDownloadModule(zipDownloadModulePromise);
+      const zipDownload = await zipDownloadModulePromise;
+      await zipDownload.startStreamedZipDownload({
+        config,
+        messages,
+        setStatus,
+        setProgress,
+        setDownloading,
+        setActiveDownload: (download) => {
+          activeDownload = download;
+        }
+      });
+    } catch (error) {
+      zipDownloadModulePromise = null;
+      const message = error && error.message ? error.message : "";
+      const text = messages.streamZipFailed ? messages.streamZipFailed(message) : "打包下载失败";
+      setStatus(text + "，可使用脚本下载。");
+      setDownloading(false);
+      activeDownload = null;
     }
   };
 
@@ -261,7 +304,7 @@ function initBatchDownloadModal() {
 
   if (zipOverlay) {
     zipOverlay.addEventListener("click", function(event) {
-      if (event.target === zipOverlay) {
+      if (event.target === zipOverlay && !activeDownload) {
         closeZipModal();
       }
     });
@@ -281,7 +324,9 @@ function initBatchDownloadModal() {
     if (httpsOverlay && !httpsOverlay.classList.contains("hidden")) {
       hideHttpsConsent();
     } else if (zipOverlay && !zipOverlay.classList.contains("hidden")) {
-      closeZipModal();
+      if (!activeDownload) {
+        closeZipModal();
+      }
     } else if (!modalOverlay.classList.contains("hidden")) {
       closeModal();
     }
@@ -373,7 +418,7 @@ function initBatchDownloadModal() {
   if (continueHttpsBtn) {
     continueHttpsBtn.addEventListener("click", function() {
       rememberHttpsConsent(config);
-      navigateToHttps(config);
+      navigateToHttps(config, { autoStartZip: true });
     });
   }
 
@@ -385,55 +430,22 @@ function initBatchDownloadModal() {
   }
 
   if (startStreamBtn) {
-    startStreamBtn.addEventListener("click", async function() {
-      hideHttpsConsent();
-      if (!config.httpsAvailable) {
-        setStatus(messages.streamZipHttpsUnavailable || "当前平台暂不支持下载 ZIP");
-        return;
-      }
-      if (location.protocol !== "https:" || !window.isSecureContext) {
-        if (hasRememberedHttpsConsent(config)) {
-          rememberHttpsConsent(config);
-          navigateToHttps(config);
-        } else {
-          showHttpsConsent(messages.streamZipNeedHttps);
-        }
-        return;
-      }
-      try {
-        zipDownloadModulePromise = loadZipDownloadModule(zipDownloadModulePromise);
-        const zipDownload = await zipDownloadModulePromise;
-        await zipDownload.startStreamedZipDownload({
-          config,
-          messages,
-          setStatus,
-          setProgress,
-          setDownloading,
-          setActiveDownload: (download) => {
-            activeDownload = download;
-          }
-        });
-      } catch (error) {
-        zipDownloadModulePromise = null;
-        const message = error && error.message ? error.message : "";
-        const text = messages.streamZipFailed ? messages.streamZipFailed(message) : "打包下载失败";
-        setStatus(text + "，可使用脚本下载。");
-        setDownloading(false);
-        activeDownload = null;
-      }
+    startStreamBtn.addEventListener("click", function() {
+      startStreamDownload();
     });
   }
 
   if (cancelStreamBtn) {
     cancelStreamBtn.addEventListener("click", function() {
-      if (activeDownload && typeof activeDownload.cancel === "function") {
-        activeDownload.cancel();
-      }
+      return;
     });
   }
 
-  if (config.directHttpsOpen && location.protocol === "http:") {
+  if (consumeZipDownloadAutoStartRequest()) {
     openZipModal();
+    if (!needsHttpsForZip()) {
+      startStreamDownload();
+    }
   } else {
     setStatus(config.httpsAvailable ? messages.streamZipReady : messages.streamZipHttpsUnavailable);
   }
@@ -447,8 +459,7 @@ function readLinkSharePageConfig() {
     httpsAvailable: dataset.linkShareHttpsAvailable === "true",
     tlsFingerprint: dataset.linkShareTlsFingerprint || "",
     consentKey: dataset.linkShareHttpsConsentKey || "",
-    consentCookie: dataset.linkShareHttpsConsentCookie || "FileManagerLinkShareHttpsConsent",
-    directHttpsOpen: dataset.linkShareDirectHttpsOpen === "true"
+    consentCookie: dataset.linkShareHttpsConsentCookie || "FileManagerLinkShareHttpsConsent"
   };
 }
 
@@ -487,11 +498,31 @@ function readCookie(name) {
   return "";
 }
 
-function navigateToHttps(config) {
+function navigateToHttps(config, options) {
   if (!config.httpsBaseUrl) return;
   const nextUrl = new URL(location.pathname + location.search + location.hash, config.httpsBaseUrl);
-  nextUrl.searchParams.delete("fm_https_direct");
+  if (options && options.autoStartZip === true) {
+    nextUrl.searchParams.set(ZIP_DOWNLOAD_AUTO_START_QUERY, "1");
+  }
   location.href = nextUrl.toString();
+}
+
+function consumeZipDownloadAutoStartRequest() {
+  let currentUrl;
+  try {
+    currentUrl = new URL(location.href);
+  } catch (_) {
+    return false;
+  }
+  if (currentUrl.searchParams.get(ZIP_DOWNLOAD_AUTO_START_QUERY) !== "1") {
+    return false;
+  }
+  currentUrl.searchParams.delete(ZIP_DOWNLOAD_AUTO_START_QUERY);
+  if (window.history && typeof window.history.replaceState === "function") {
+    const nextPath = currentUrl.pathname + currentUrl.search + currentUrl.hash;
+    window.history.replaceState(null, "", nextPath);
+  }
+  return true;
 }
 
 function loadZipDownloadModule(existingPromise) {

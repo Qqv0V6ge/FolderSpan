@@ -3,7 +3,6 @@ package app.filemanager.service.http.server
 import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 import app.filemanager.utils.NetworkHostUtils
 
-const val LINK_SHARE_HTTPS_DIRECT_QUERY = "fm_https_direct"
 const val LINK_SHARE_HTTPS_CONSENT_COOKIE = "FileManagerLinkShareHttpsConsent"
 
 data class LinkSharePageConfig(
@@ -12,7 +11,6 @@ data class LinkSharePageConfig(
     val tlsFingerprintSha256: String,
     val httpsConsentKey: String,
     val httpsConsentCookie: String = LINK_SHARE_HTTPS_CONSENT_COOKIE,
-    val directHttpsOpen: Boolean = false,
 ) {
     val httpsAvailable: Boolean
         get() = !httpsBaseUrl.isNullOrBlank() && httpsConsentKey.isNotBlank()
@@ -49,24 +47,6 @@ fun buildLinkShareHttpsConsentKey(
     ).joinToString(":")
 }
 
-fun shouldRedirectDirectHttpsBrowserRequest(
-    scheme: String,
-    path: String,
-    isApiRequest: Boolean,
-    hasConsent: Boolean,
-): Boolean {
-    if (!scheme.equals("https", ignoreCase = true) || isApiRequest || hasConsent) return false
-    return isLinkShareBrowserPagePath(path)
-}
-
-fun isLinkShareBrowserPagePath(path: String): Boolean {
-    val normalized = if (path.startsWith("/")) path else "/$path"
-    return normalized != "/favicon.ico" &&
-        normalized != "/auth" &&
-        !normalized.startsWith("/api/") &&
-        !normalized.startsWith("/static/")
-}
-
 fun shouldRedirectHttpsRequestOnHttpPort(
     scheme: String,
     requestPort: Int,
@@ -86,13 +66,4 @@ fun buildHttpsPortRedirectLocation(httpsBaseUrl: String, uri: String): String {
         else -> "/"
     }
     return httpsBaseUrl.trimEnd('/') + target
-}
-
-fun appendDirectHttpsMarker(uri: String): String {
-    if (uri.contains("$LINK_SHARE_HTTPS_DIRECT_QUERY=1")) return uri
-    val fragmentIndex = uri.indexOf('#')
-    val beforeFragment = if (fragmentIndex >= 0) uri.substring(0, fragmentIndex) else uri
-    val fragment = if (fragmentIndex >= 0) uri.substring(fragmentIndex) else ""
-    val separator = if (beforeFragment.contains('?')) "&" else "?"
-    return beforeFragment + separator + LINK_SHARE_HTTPS_DIRECT_QUERY + "=1" + fragment
 }

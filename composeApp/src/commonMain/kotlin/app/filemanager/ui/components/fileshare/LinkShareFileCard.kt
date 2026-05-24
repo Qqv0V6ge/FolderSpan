@@ -28,6 +28,7 @@ import com.seiko.imageloader.model.ImageRequest
 import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import qrcode.QRCode
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -45,6 +46,7 @@ fun FileShareLinkCard(
 
     var showSettings by remember { mutableStateOf(false) }
     var autoApprove by remember { mutableStateOf(false) }
+    var showPasswordAccessClearDialog by remember { mutableStateOf(false) }
     val password by fileShareState.connectPassword.collectAsState()
     val passwordAccessEnabled = password.isNotEmpty()
     val allowUpload by fileShareState.allowUpload.collectAsState()
@@ -103,9 +105,7 @@ fun FileShareLinkCard(
 
     // 同步本地状态与共享状态
     LaunchedEffect(sharedServerRunning) {
-        if (!isClosing) {
-            isRunning = sharedServerRunning
-        }
+        isRunning = sharedServerRunning
     }
 
     val qrCodeColor = colorScheme.primary.toArgb()
@@ -114,6 +114,17 @@ fun FileShareLinkCard(
     var imageRequest by remember { mutableStateOf<ImageRequest?>(null) }
 
     val scope = rememberCoroutineScope()
+
+    fun enablePasswordAccess(clearRuntimeAuthorizations: Boolean) {
+        if (autoApprove) {
+            autoApprove = false
+            fileShareState.updateAutoApprove(false)
+        }
+        fileShareState.updateConnectPassword(
+            value = 6.randomString(includeSpecial = false),
+            clearRuntimeAuthorizations = clearRuntimeAuthorizations
+        )
+    }
 
     LaunchedEffect(url, password, passwordAccessEnabled, fileShareState.files.toList()) {
         qrUrl = if (passwordAccessEnabled) {
@@ -234,13 +245,12 @@ fun FileShareLinkCard(
                         selected = passwordAccessEnabled,
                         onClick = {
                             val newValue = !passwordAccessEnabled
-                            if (newValue && autoApprove) {
-                                // 如果要启用密码访问，先关闭自动允许
-                                autoApprove = false
-                                fileShareState.updateAutoApprove(autoApprove)
-                            }
                             if (newValue) {
-                                fileShareState.updateConnectPassword(6.randomString(includeSpecial = false))
+                                if (fileShareState.hasLinkShareRuntimeAuthorizations()) {
+                                    showPasswordAccessClearDialog = true
+                                } else {
+                                    enablePasswordAccess(clearRuntimeAuthorizations = true)
+                                }
                             } else {
                                 fileShareState.updateConnectPassword("")
                             }
@@ -286,17 +296,24 @@ fun FileShareLinkCard(
                             onShowMessage("请先添加要分享的文件")
                             return@OutlinedButton
                         }
-                        scope.launch(Dispatchers.Default) {
+                        scope.launch {
                             if (isRunning) {
-                                isClosing = true // 设置关闭中状态
-                                httpShareFileServer.stop()
-                                isClosing = false // 关闭完成
-                                fileShareState.clearLinkShareRuntimeAuthorizations()
+                                isClosing = true
+                                try {
+                                    withContext(Dispatchers.Default) {
+                                        httpShareFileServer.stop()
+                                    }
+                                    fileShareState.clearLinkShareRuntimeAuthorizations()
+                                } finally {
+                                    isRunning = httpShareFileServer.isRunning()
+                                    isClosing = false
+                                }
                             } else {
-                                startServerWithFeedback()
+                                withContext(Dispatchers.Default) {
+                                    startServerWithFeedback()
+                                }
+                                isRunning = httpShareFileServer.isRunning()
                             }
-                            // 更新共享状态
-                            isRunning = httpShareFileServer.isRunning()
                         }
                     },
                     // 当正在关闭时禁用按钮
@@ -341,5 +358,35 @@ fun FileShareLinkCard(
                 }
             }
         }
+    }
+
+    if (showPasswordAccessClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showPasswordAccessClearDialog = false },
+            title = { Text("启用密码访问") },
+            text = {
+                Text("启用密码后，可以清理旧授权并要求设备重新验证；也可以保留旧授权，已授权设备将继续无需输入新密码。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        enablePasswordAccess(clearRuntimeAuthorizations = true)
+                        showPasswordAccessClearDialog = false
+                    }
+                ) {
+                    Text("清理并启用")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        enablePasswordAccess(clearRuntimeAuthorizations = false)
+                        showPasswordAccessClearDialog = false
+                    }
+                ) {
+                    Text("保留并启用")
+                }
+            }
+        )
     }
 }

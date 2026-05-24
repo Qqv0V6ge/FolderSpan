@@ -27,42 +27,6 @@ class LinkShareHttpsTest {
     }
 
     @Test
-    fun directHttpsRedirectOnlyAppliesToBrowserPages() {
-        assertTrue(
-            shouldRedirectDirectHttpsBrowserRequest(
-                scheme = "https",
-                path = "/folder",
-                isApiRequest = false,
-                hasConsent = false
-            )
-        )
-        assertFalse(
-            shouldRedirectDirectHttpsBrowserRequest(
-                scheme = "https",
-                path = "/api/share/upload",
-                isApiRequest = false,
-                hasConsent = false
-            )
-        )
-        assertFalse(
-            shouldRedirectDirectHttpsBrowserRequest(
-                scheme = "https",
-                path = "/folder",
-                isApiRequest = true,
-                hasConsent = false
-            )
-        )
-        assertFalse(
-            shouldRedirectDirectHttpsBrowserRequest(
-                scheme = "https",
-                path = "/folder",
-                isApiRequest = false,
-                hasConsent = true
-            )
-        )
-    }
-
-    @Test
     fun httpsRequestOnHttpPortRedirectsToHttpsPort() {
         assertTrue(
             shouldRedirectHttpsRequestOnHttpPort(
@@ -92,12 +56,5 @@ class LinkShareHttpsTest {
             "https://127.0.0.1:1205/docs?download=1",
             buildHttpsPortRedirectLocation("https://127.0.0.1:1205", "/docs?download=1")
         )
-    }
-
-    @Test
-    fun directHttpsMarkerPreservesExistingQuery() {
-        assertEquals("/docs?fm_https_direct=1", appendDirectHttpsMarker("/docs"))
-        assertEquals("/docs?search=a&fm_https_direct=1", appendDirectHttpsMarker("/docs?search=a"))
-        assertEquals("/docs?fm_https_direct=1#top", appendDirectHttpsMarker("/docs#top"))
     }
 }
