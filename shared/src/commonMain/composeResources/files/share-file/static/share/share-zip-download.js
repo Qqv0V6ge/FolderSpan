@@ -113,14 +113,7 @@
             outputStarted = true;
             const chunk = new Uint8Array(data.chunk);
             writeChain = writeChain
-              .then(() => writer.write(chunk))
-              .then(() => {
-                options.setStatus(
-                  messages.streamZipWriting
-                    ? messages.streamZipWriting(stats.files, stats.bytes)
-                    : "正在写入 ZIP"
-                );
-              });
+              .then(() => writer.write(chunk));
             if (data.isLast === true) {
               writeChain.then(resolve).catch(reject);
             }

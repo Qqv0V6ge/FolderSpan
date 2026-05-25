@@ -137,9 +137,6 @@
       streamZipReading: function(directory) {
         return directory;
       },
-      streamZipWriting: function(files, bytes) {
-        return "正在写入 ZIP：" + files + " 个文件，" + bytes + " 字节";
-      },
       streamZipDone: function(files, bytes) {
         return "ZIP 打包完成：" + files + " 个文件，" + bytes + " 字节";
       },

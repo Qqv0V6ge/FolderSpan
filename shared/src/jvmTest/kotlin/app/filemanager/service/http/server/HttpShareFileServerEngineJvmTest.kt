@@ -4,7 +4,6 @@ import app.filemanager.service.http.server.linkshare.LinkShareHttpResponse
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import java.net.HttpURLConnection
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -72,91 +71,6 @@ class HttpShareFileServerEngineJvmTest {
     }
 
     @Test
-    fun redirectingTlsProxyRedirectsPlainHttpOnHttpsPortToHttpPort() {
-        val httpPort = allocateLocalPort()
-        val publicHttpsPort = allocateLocalPort(httpPort)
-        val internalHttpsPort = allocateLocalPort(httpPort, publicHttpsPort)
-        val proxy = HttpSchemeRedirectingTlsProxy()
-
-        try {
-            proxy.start(
-                publicHttpsPort = publicHttpsPort,
-                internalTlsPort = internalHttpsPort,
-                httpPort = httpPort
-            )
-            val connection = URI("http://127.0.0.1:$publicHttpsPort/docs/file.txt?download=1")
-                .toURL()
-                .openConnection() as HttpURLConnection
-            connection.instanceFollowRedirects = false
-
-            assertEquals(308, connection.responseCode)
-            assertEquals(
-                "http://127.0.0.1:$httpPort/docs/file.txt?download=1",
-                connection.getHeaderField("Location")
-            )
-        } finally {
-            runBlocking { proxy.stop() }
-        }
-    }
-
-    @Test
-    fun redirectingTlsProxyStopClosesIdleClient() = runBlocking {
-        val httpPort = allocateLocalPort()
-        val publicHttpsPort = allocateLocalPort(httpPort)
-        val internalHttpsPort = allocateLocalPort(httpPort, publicHttpsPort)
-        val proxy = HttpSchemeRedirectingTlsProxy()
-        val client = Socket()
-
-        try {
-            proxy.start(
-                publicHttpsPort = publicHttpsPort,
-                internalTlsPort = internalHttpsPort,
-                httpPort = httpPort
-            )
-            client.connect(java.net.InetSocketAddress("127.0.0.1", publicHttpsPort))
-            delay(100)
-
-            withTimeout(1_000) {
-                proxy.stop()
-            }
-        } finally {
-            runCatching { client.close() }
-            proxy.stop()
-        }
-    }
-
-    @Test
-    fun redirectingTlsProxyForwardsTlsToInternalHttpsPort() {
-        val httpPort = allocateLocalPort()
-        val publicHttpsPort = allocateLocalPort(httpPort)
-        val internalHttpsPort = allocateLocalPort(httpPort, publicHttpsPort)
-        val proxy = HttpSchemeRedirectingTlsProxy()
-        val internal = healthServer("https")
-
-        try {
-            internal.start(internalHttpsPort, host = "127.0.0.1", tls = true)
-            proxy.start(
-                publicHttpsPort = publicHttpsPort,
-                internalTlsPort = internalHttpsPort,
-                httpPort = httpPort
-            )
-            val connection = URI("https://127.0.0.1:$publicHttpsPort/health")
-                .toURL()
-                .openConnection() as HttpsURLConnection
-            connection.sslSocketFactory = trustAllSslContext.socketFactory
-            connection.hostnameVerifier = { _, _ -> true }
-            connection.setRequestProperty("Connection", "close")
-
-            assertEquals("ok:https", connection.inputStream.bufferedReader().use { reader -> reader.readText() })
-        } finally {
-            runBlocking {
-                proxy.stop()
-                internal.stop()
-            }
-        }
-    }
-
-    @Test
     fun httpPortSchemeSwitchingProxyStopClosesIdleClient() = runBlocking {
         val publicHttpPort = allocateLocalPort()
         val internalHttpPort = allocateLocalPort(publicHttpPort)
@@ -208,30 +122,16 @@ class HttpShareFileServerEngineJvmTest {
     }
 
     @Test
-    fun httpPortSchemeSwitchingProxyForwardsTlsToInternalHttpsPortForRedirect() {
+    fun httpPortSchemeSwitchingProxyForwardsTlsToInternalHttpsPortOnSamePublicPort() {
         val publicHttpPort = allocateLocalPort()
-        val publicHttpsPort = allocateLocalPort(publicHttpPort)
-        val internalHttpPort = allocateLocalPort(publicHttpPort, publicHttpsPort)
-        val internalHttpsPort = allocateLocalPort(publicHttpPort, publicHttpsPort, internalHttpPort)
+        val internalHttpPort = allocateLocalPort(publicHttpPort)
+        val internalHttpsPort = allocateLocalPort(publicHttpPort, internalHttpPort)
         val proxy = HttpPortSchemeSwitchingProxy()
         val internal = LinkShareRawHttpServer("https") { request ->
-            if (request.path == "/docs" &&
-                shouldRedirectHttpsRequestOnHttpPort(
-                    scheme = request.scheme,
-                    requestPort = request.port,
-                    httpPort = publicHttpPort,
-                    httpsAvailable = true
-                )
-            ) {
-                LinkShareHttpResponse.redirect(
-                    location = buildHttpsPortRedirectLocation(
-                        httpsBaseUrl = "https://127.0.0.1:$publicHttpsPort",
-                        uri = request.rawUri
-                    ),
-                    statusCode = 308
-                )
+            if (request.path == "/health") {
+                LinkShareHttpResponse.text(text = "ok:${request.scheme}:${request.port}")
             } else {
-                LinkShareHttpResponse.text(text = "miss:${request.scheme}:${request.port}")
+                LinkShareHttpResponse.bytes(statusCode = 404)
             }
         }
 
@@ -242,18 +142,16 @@ class HttpShareFileServerEngineJvmTest {
                 internalHttpPort = internalHttpPort,
                 internalTlsPort = internalHttpsPort
             )
-            val connection = URI("https://127.0.0.1:$publicHttpPort/docs?download=1")
+            val connection = URI("https://127.0.0.1:$publicHttpPort/health")
                 .toURL()
                 .openConnection() as HttpsURLConnection
             connection.sslSocketFactory = trustAllSslContext.socketFactory
             connection.hostnameVerifier = { _, _ -> true }
-            connection.instanceFollowRedirects = false
             connection.setRequestProperty("Connection", "close")
 
-            assertEquals(308, connection.responseCode)
             assertEquals(
-                "https://127.0.0.1:$publicHttpsPort/docs?download=1",
-                connection.getHeaderField("Location")
+                "ok:https:$publicHttpPort",
+                connection.inputStream.bufferedReader().use { reader -> reader.readText() }
             )
         } finally {
             runBlocking {

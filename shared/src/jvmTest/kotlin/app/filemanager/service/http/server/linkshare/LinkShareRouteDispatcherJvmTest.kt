@@ -43,7 +43,7 @@ class LinkShareRouteDispatcherJvmTest {
     fun directHttpsCounterpartDoesNotRedirectBackToHttp() = runBlocking {
         withTestKoin {
             val state = FileShareState()
-            val dispatcher = dispatcher(state).apply { configurePorts(httpPort = 1204, httpsPort = 1205) }
+            val dispatcher = dispatcher(state).apply { configurePorts(httpPort = 1204, httpsPort = 1204) }
             val response = dispatcher.dispatch(
                 LinkShareHttpRequest.from(
                     method = "GET",
@@ -52,7 +52,7 @@ class LinkShareRouteDispatcherJvmTest {
                     remoteHost = CLIENT_IP,
                     scheme = "https",
                     host = "127.0.0.1",
-                    port = 1205,
+                    port = 1204,
                 )
             )
 

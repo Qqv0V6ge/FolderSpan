@@ -18,7 +18,6 @@ import java.net.ServerSocket
 actual class HttpShareFileServer private actual constructor(fileShareState: FileShareState) :
     HttpShareFileServerCommon(fileShareState) {
     private val schemeSwitchingHttpProxy = HttpPortSchemeSwitchingProxy()
-    private val schemeRedirectingTlsProxy = HttpSchemeRedirectingTlsProxy()
     private var httpServer: LinkShareRawHttpServer? = null
     private var httpsServer: LinkShareRawHttpServer? = null
 
@@ -42,25 +41,18 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
 
         try {
             val httpsPort = defaultLinkShareHttpsPort(port)
-            val internalHttpPort = if (httpsPort != null) allocateInternalServerPort(port, httpsPort) else port
-            val internalHttpsPort = httpsPort?.let { publicHttpsPort ->
-                allocateInternalServerPort(port, publicHttpsPort, internalHttpPort)
-            }
+            val internalHttpPort = if (httpsPort != null) allocateInternalServerPort(port) else port
+            val internalHttpsPort = httpsPort?.let { allocateInternalServerPort(port, internalHttpPort) }
             if (httpsPort != null && internalHttpsPort != null) {
                 schemeSwitchingHttpProxy.start(
                     publicHttpPort = port,
                     internalHttpPort = internalHttpPort,
                     internalTlsPort = internalHttpsPort
                 )
-                schemeRedirectingTlsProxy.start(
-                    publicHttpsPort = httpsPort,
-                    internalTlsPort = internalHttpsPort,
-                    httpPort = port
-                )
             }
             configureLinkSharePorts(port, httpsPort)
             LogKit.i(
-                "启动 HttpShareFileServer(raw)，HTTP端口: $port, HTTPS端口: ${httpsPort ?: "不可用"}, " +
+                "启动 HttpShareFileServer(raw)，HTTP/HTTPS端口: $port, " +
                     "内部HTTP端口: $internalHttpPort, 内部TLS端口: ${internalHttpsPort ?: "不可用"}"
             )
 
@@ -221,7 +213,6 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
 
     private suspend fun stopTransportProxies() {
         runCatching { schemeSwitchingHttpProxy.stop() }
-        runCatching { schemeRedirectingTlsProxy.stop() }
     }
 
     private fun allocateInternalServerPort(vararg reservedPorts: Int): Int {

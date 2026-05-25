@@ -21,7 +21,7 @@ class LinkShareHttpRuntimeTest {
             remoteHost = "192.168.1.20",
             scheme = "https",
             host = "example.local",
-            port = 1205,
+            port = 1204,
         )
 
         assertEquals("GET", request.method)
@@ -54,11 +54,11 @@ class LinkShareHttpRuntimeTest {
     @Test
     fun cookieParserDecodesBrowserEncodedConsentValues() {
         val cookies = parseLinkShareCookieHeader(
-            "FileManagerLinkShareHttpsConsent=v1%3A192.168.1.2%3A1204%3A1205%3AABCDEF; theme=dark"
+            "FileManagerLinkShareHttpsConsent=v1%3A192.168.1.2%3A1204%3AABCDEF; theme=dark"
         )
 
         assertEquals(
-            "v1:192.168.1.2:1204:1205:ABCDEF",
+            "v1:192.168.1.2:1204:ABCDEF",
             cookies["FileManagerLinkShareHttpsConsent"],
         )
         assertEquals("dark", cookies["theme"])
@@ -86,16 +86,16 @@ class LinkShareHttpRuntimeTest {
             method = "OPTIONS",
             rawUri = "/api/share/upload",
             headers = linkShareHeadersOf(
-                "Origin" to "https://Example.local:1205",
+                "Origin" to "https://Example.local:1204",
                 "Access-Control-Request-Headers" to "X-API-Request, Content-Type",
             ),
             scheme = "https",
             host = "example.local",
-            port = 1205,
+            port = 1204,
         )
         val differentOrigin = sameOrigin.copy(
             headers = normalizeRequestHeaders(
-                linkShareHeadersOf("Origin" to "https://elsewhere.local:1205"),
+                linkShareHeadersOf("Origin" to "https://elsewhere.local:1204"),
             ),
         )
 
@@ -103,7 +103,7 @@ class LinkShareHttpRuntimeTest {
         val rejected = LinkShareHttpHeaderPolicies.corsPreflightResponse(differentOrigin)
 
         assertEquals(200, preflight?.statusCode)
-        assertEquals("https://Example.local:1205", preflight?.header("Access-Control-Allow-Origin"))
+        assertEquals("https://Example.local:1204", preflight?.header("Access-Control-Allow-Origin"))
         assertEquals("X-API-Request, Content-Type", preflight?.header("Access-Control-Allow-Headers"))
         assertEquals("true", preflight?.header("Access-Control-Allow-Credentials"))
         assertEquals(403, rejected?.statusCode)

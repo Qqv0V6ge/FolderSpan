@@ -21,7 +21,6 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     HttpShareFileServerCommon(fileShareState) {
     private val serverStateLock = NSLock()
     private var httpServer: LinkShareRawHttpServer? = null
-    private var httpsServer: LinkShareRawHttpServer? = null
 
     actual companion object {
         private val instanceLock = NSLock()
@@ -40,7 +39,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     actual override fun start(port: Int) {
         val httpsPort = defaultLinkShareHttpsPort(port)
         val conflictingFileSharePort = SettingsUtils.fileShare.isEnabled() &&
-            SettingsUtils.fileShare.getPort().let { fileSharePort -> fileSharePort == port || fileSharePort == httpsPort }
+            SettingsUtils.fileShare.getPort() == port
         if (conflictingFileSharePort) {
             val error = IllegalStateException("文件共享服务与简易分享服务不能使用相同端口 $port")
             val message = error.toServerStartFailureMessage(port)
@@ -53,22 +52,17 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
         try {
             serverStateLock.lock()
             try {
-                if (httpServer != null || httpsServer != null) {
+                if (httpServer != null) {
                     LogKit.d("HttpShareFileServer(iOS raw) 已在运行，跳过重复启动")
                     fileShareState.updateHttpServerRunning(true)
                     return
                 }
 
-                LogKit.i("启动 HttpShareFileServer(iOS raw)，HTTP端口: $port, HTTPS端口: ${httpsPort ?: "不可用"}")
+                LogKit.i("启动 HttpShareFileServer(iOS raw)，HTTP/HTTPS端口: $port")
                 configureLinkSharePorts(port, httpsPort)
-                val http = LinkShareRawHttpServer("http") { request -> dispatchLinkShareRequest(request) }
+                val http = LinkShareRawHttpServer("auto") { request -> dispatchLinkShareRequest(request) }
                 http.start(port)
                 httpServer = http
-                if (httpsPort != null) {
-                    val https = LinkShareRawHttpServer("https") { request -> dispatchLinkShareRequest(request) }
-                    https.start(httpsPort)
-                    httpsServer = https
-                }
                 fileShareState.updateHttpServerRunning(true)
                 LogKit.i("HttpShareFileServer(iOS raw) 启动完成，端口: $port")
             } finally {
@@ -88,19 +82,15 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
 
     actual override suspend fun stop() {
         val httpToStop: LinkShareRawHttpServer?
-        val httpsToStop: LinkShareRawHttpServer?
         serverStateLock.lock()
         try {
             httpToStop = httpServer
-            httpsToStop = httpsServer
             httpServer = null
-            httpsServer = null
             fileShareState.updateHttpServerRunning(false)
         } finally {
             serverStateLock.unlock()
         }
         withContext(Dispatchers.Default) {
-            runCatching { httpsToStop?.stop() }
             runCatching { httpToStop?.stop() }
         }
     }
@@ -108,7 +98,7 @@ actual class HttpShareFileServer private actual constructor(fileShareState: File
     actual override fun isRunning(): Boolean {
         serverStateLock.lock()
         return try {
-            httpServer?.isRunning() == true || httpsServer?.isRunning() == true
+            httpServer?.isRunning() == true
         } finally {
             serverStateLock.unlock()
         }

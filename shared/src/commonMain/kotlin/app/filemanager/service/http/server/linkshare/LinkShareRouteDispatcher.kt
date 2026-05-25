@@ -16,10 +16,8 @@ import app.filemanager.extensions.withSharedProtocol
 import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.server.LinkSharePageConfig
-import app.filemanager.service.http.server.buildHttpsPortRedirectLocation
 import app.filemanager.service.http.server.buildLinkShareBaseUrl
 import app.filemanager.service.http.server.buildLinkShareHttpsConsentKey
-import app.filemanager.service.http.server.shouldRedirectHttpsRequestOnHttpPort
 import app.filemanager.service.http.server.templates.HtmlTemplates
 import app.filemanager.service.http.server.templates.PageAssets
 import app.filemanager.service.http.server.templates.ThemeConfigScriptBuilder
@@ -86,7 +84,7 @@ class LinkShareRouteDispatcher(
 
     fun configurePorts(httpPort: Int, httpsPort: Int?) {
         configuredHttpPort = httpPort.takeIf { item -> item in 1..65535 }
-        configuredHttpsPort = httpsPort?.takeIf { item -> item in 1..65535 && item != configuredHttpPort }
+        configuredHttpsPort = httpsPort?.takeIf { item -> item in 1..65535 }
     }
 
     suspend fun dispatch(request: LinkShareHttpRequest): LinkShareHttpResponse {
@@ -97,22 +95,6 @@ class LinkShareRouteDispatcher(
 
         return try {
             val pageConfig = request.buildLinkSharePageConfig()
-            if (shouldRedirectHttpsRequestOnHttpPort(
-                    scheme = request.scheme,
-                    requestPort = request.port,
-                    httpPort = configuredHttpPort,
-                    httpsAvailable = pageConfig.httpsAvailable
-                )
-            ) {
-                return LinkShareHttpResponse.redirect(
-                    location = buildHttpsPortRedirectLocation(
-                        httpsBaseUrl = pageConfig.httpsBaseUrl.orEmpty(),
-                        uri = request.rawUri
-                    ),
-                    statusCode = 308
-                ).withCommonHeaders(request)
-            }
-
             val exchange = LinkShareHttpExchange(request)
             if (requiresLinkShareDeviceGuard(request)) {
                 val guardResponse = prepareLinkShareAccess(exchange, pageConfig)
@@ -1116,7 +1098,7 @@ class LinkShareRouteDispatcher(
         val httpsPort = configuredHttpsPort
         val fingerprint = if (httpsPort != null) currentDeviceTlsFingerprint() else ""
         val consentKey = if (httpsPort != null) {
-            buildLinkShareHttpsConsentKey(host, httpPort, httpsPort, fingerprint)
+            buildLinkShareHttpsConsentKey(host, httpPort, fingerprint)
         } else {
             ""
         }

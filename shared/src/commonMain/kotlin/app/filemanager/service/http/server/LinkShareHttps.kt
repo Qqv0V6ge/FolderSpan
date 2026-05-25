@@ -17,11 +17,7 @@ data class LinkSharePageConfig(
 }
 
 fun defaultLinkShareHttpsPort(httpPort: Int): Int? {
-    return when (httpPort) {
-        in 1..65534 -> httpPort + 1
-        65535 -> 65534
-        else -> null
-    }
+    return httpPort.takeIf { item -> item in 1..65535 }
 }
 
 fun buildLinkShareBaseUrl(scheme: String, host: String, port: Int): String {
@@ -30,40 +26,17 @@ fun buildLinkShareBaseUrl(scheme: String, host: String, port: Int): String {
 
 fun buildLinkShareHttpsConsentKey(
     host: String,
-    httpPort: Int,
-    httpsPort: Int,
+    port: Int,
     tlsFingerprintSha256: String,
 ): String {
     val fingerprint = normalizeTlsFingerprintSha256(tlsFingerprintSha256)
-    if (host.isBlank() || httpPort !in 1..65535 || httpsPort !in 1..65535 || fingerprint.isBlank()) {
+    if (host.isBlank() || port !in 1..65535 || fingerprint.isBlank()) {
         return ""
     }
     return listOf(
         "v1",
         host.trim().lowercase(),
-        httpPort.toString(),
-        httpsPort.toString(),
+        port.toString(),
         fingerprint
     ).joinToString(":")
-}
-
-fun shouldRedirectHttpsRequestOnHttpPort(
-    scheme: String,
-    requestPort: Int,
-    httpPort: Int?,
-    httpsAvailable: Boolean,
-): Boolean {
-    return httpsAvailable &&
-        httpPort != null &&
-        requestPort == httpPort &&
-        scheme.equals("https", ignoreCase = true)
-}
-
-fun buildHttpsPortRedirectLocation(httpsBaseUrl: String, uri: String): String {
-    val target = when {
-        uri.isBlank() -> "/"
-        uri.startsWith("/") -> uri
-        else -> "/"
-    }
-    return httpsBaseUrl.trimEnd('/') + target
 }

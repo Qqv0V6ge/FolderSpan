@@ -50,6 +50,7 @@ import platform.posix.EOF
 import platform.posix.IPPROTO_TCP
 import platform.posix.NI_MAXHOST
 import platform.posix.NI_NUMERICHOST
+import platform.posix.MSG_PEEK
 import platform.posix.SOCK_STREAM
 import platform.posix.SOL_SOCKET
 import platform.posix.SO_RCVBUF
@@ -64,6 +65,7 @@ import platform.posix.getnameinfo
 import platform.posix.listen
 import platform.posix.memset
 import platform.posix.read
+import platform.posix.recv
 import platform.posix.setsockopt
 import platform.posix.sockaddr
 import platform.posix.sockaddr_in
@@ -93,7 +95,7 @@ internal class LinkShareRawHttpServer(
             LogKit.i("iOS LinkShareRawHttpServer($scheme) 已在运行，跳过重复启动")
             return
         }
-        val context = if (scheme.equals("https", ignoreCase = true)) {
+        val context = if (usesTlsContext()) {
             DeviceTlsIdentity.createServerContext()
         } else {
             null
@@ -178,8 +180,13 @@ internal class LinkShareRawHttpServer(
     }
 
     private suspend fun handleClient(ctx: CPointer<SSL_CTX>?, clientFd: Int, remoteHost: String?) {
-        val ssl = ctx?.let { context -> SSL_new(context) }
-        if (ctx != null && ssl == null) {
+        val requestScheme = resolveConnectionScheme(clientFd)
+        if (requestScheme == null) {
+            close(clientFd)
+            return
+        }
+        val ssl = if (requestScheme.equals("https", ignoreCase = true)) ctx?.let { context -> SSL_new(context) } else null
+        if (requestScheme.equals("https", ignoreCase = true) && ssl == null) {
             close(clientFd)
             return
         }
@@ -192,7 +199,7 @@ internal class LinkShareRawHttpServer(
             connection = activeConnection
             while (coroutineContext.isActive) {
                 val request = try {
-                    parseRequest(activeConnection, remoteHost)
+                    parseRequest(activeConnection, remoteHost, requestScheme)
                 } catch (_: LinkShareRawEofException) {
                     break
                 }
@@ -209,7 +216,7 @@ internal class LinkShareRawHttpServer(
             }
         } catch (error: Throwable) {
             if (!error.isExpectedClientDisconnect()) {
-                LogKit.e("iOS LinkShareRawHttpServer($scheme) 请求处理异常: ${error.message}", error)
+                LogKit.e("iOS LinkShareRawHttpServer($scheme/$requestScheme) 请求处理异常: ${error.message}", error)
                 runCatching { connection?.let { writeResponse(it, LinkShareHttpResponse.bytes(500), keepAlive = false) } }
             }
         } finally {
@@ -218,7 +225,11 @@ internal class LinkShareRawHttpServer(
         }
     }
 
-    private fun parseRequest(connection: LinkShareConnection, remoteHost: String?): LinkShareHttpRequest {
+    private fun parseRequest(
+        connection: LinkShareConnection,
+        remoteHost: String?,
+        requestScheme: String,
+    ): LinkShareHttpRequest {
         val requestLine = readHttpLine(connection).takeIf { item -> item.isNotBlank() }
             ?: throw LinkShareRawEofException("请求行为空")
         val requestParts = requestLine.split(" ")
@@ -256,18 +267,43 @@ internal class LinkShareRawHttpServer(
             target.substringBefore("?") == "/api/share/upload" -> ConnectionLinkShareRequestBody(connection, contentLength)
             else -> LinkShareHttpRequestBody.Bytes(readExact(connection, contentLength.toInt()))
         }
-        val defaultPort = if (scheme.equals("https", ignoreCase = true)) DEFAULT_HTTPS_PORT else DEFAULT_HTTP_PORT
+        val defaultPort = if (requestScheme.equals("https", ignoreCase = true)) DEFAULT_HTTPS_PORT else DEFAULT_HTTP_PORT
         val endpoint = headerMap.hostAndPort(defaultPort)
         return LinkShareHttpRequest.from(
             method = method,
             rawUri = target,
             headers = headerMap,
             remoteHost = remoteHost,
-            scheme = scheme,
+            scheme = requestScheme,
             host = endpoint.first,
             port = endpoint.second,
             body = body,
         )
+    }
+
+    private fun usesTlsContext(): Boolean {
+        return scheme.equals("https", ignoreCase = true) || scheme.equals(AUTO_SCHEME, ignoreCase = true)
+    }
+
+    private fun resolveConnectionScheme(clientFd: Int): String? {
+        if (!scheme.equals(AUTO_SCHEME, ignoreCase = true)) return scheme
+        val firstBytes = peekInitialBytes(clientFd)
+        if (firstBytes.isEmpty()) return null
+        return if (isHttpRequest(firstBytes)) "http" else "https"
+    }
+
+    private fun peekInitialBytes(fd: Int): ByteArray {
+        val buffer = ByteArray(INITIAL_BYTES)
+        buffer.usePinned { pinned ->
+            val count = recv(fd, pinned.addressOf(0), buffer.size.convert(), MSG_PEEK)
+            if (count <= 0) return byteArrayOf()
+            return buffer.copyOf(count.toInt())
+        }
+    }
+
+    private fun isHttpRequest(bytes: ByteArray): Boolean {
+        val prefix = bytes.decodeToString().uppercase()
+        return HTTP_METHOD_PREFIXES.any { method -> method.startsWith(prefix) || prefix.startsWith(method) }
     }
 
     private suspend fun writeResponse(connection: LinkShareConnection, response: LinkShareHttpResponse, keepAlive: Boolean) {
@@ -540,6 +576,9 @@ internal class LinkShareRawHttpServer(
         private const val SOCKET_BUFFER_BYTES = 4 * 1024 * 1024
         private const val DEFAULT_HTTP_PORT = 80
         private const val DEFAULT_HTTPS_PORT = 443
+        private const val AUTO_SCHEME = "auto"
+        private const val INITIAL_BYTES = 8
+        private val HTTP_METHOD_PREFIXES = listOf("GET ", "POST ", "HEAD ", "PUT ", "DELETE ", "OPTIONS ", "PATCH ")
     }
 }
 
