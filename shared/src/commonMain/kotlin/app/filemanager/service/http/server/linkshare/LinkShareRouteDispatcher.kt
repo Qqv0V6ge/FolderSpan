@@ -69,6 +69,8 @@ class LinkShareRouteDispatcher(
     private val mainState: MainState by inject()
     private val themeCssMutex = Mutex()
     private var cachedThemeCss: CachedThemeConfigCss? = null
+    private val uploadCleanupMutex = Mutex()
+    private val cancellableUploadPaths = mutableSetOf<String>()
     private var configuredHttpPort: Int? = null
     private var configuredHttpsPort: Int? = null
 
@@ -78,6 +80,7 @@ class LinkShareRouteDispatcher(
         exact("POST", LINK_SHARE_AUTH_PATH) { exchange -> handlePasswordAuth(exchange) }
         exact("GET", "/api/share/upload-check") { exchange -> handleShareUploadCheck(exchange) }
         exact("POST", "/api/share/upload") { exchange -> handleShareUpload(exchange) }
+        exact("POST", "/api/share/upload-cancel") { exchange -> handleShareUploadCancel(exchange) }
         root("GET") { exchange -> handleRoot(exchange) }
         fallback("GET") { exchange -> handleSharedPath(exchange) }
     }
@@ -491,17 +494,27 @@ class LinkShareRouteDispatcher(
     private suspend fun handleShareUpload(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
         val request = resolveShareUploadRequestOrRespond(exchange) ?: return exchange.responseOrForbidden()
         val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
+        val hadExistingDestination = existing != null
+        val isChunkContinuation = request.isChunkContinuation()
+        if (isChunkContinuation && existing == null) {
+            return LinkShareHttpResponse.text(409, "上传分片缺少起始文件")
+        }
         if (existing != null) {
-            if (!request.overwrite) {
+            if (isChunkContinuation && existing.isDirectory) {
                 return LinkShareHttpResponse.text(409, "目标已存在")
             }
-            val deleteResult = deleteUploadDestination(
-                disk = request.target.disk,
-                path = request.destinationPath,
-                isDirectory = existing.isDirectory
-            )
-            if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
-                return LinkShareHttpResponse.text(500, deleteResult.exceptionOrNull()?.message ?: "覆盖旧文件失败")
+            if (!request.overwrite && !isChunkContinuation) {
+                return LinkShareHttpResponse.text(409, "目标已存在")
+            }
+            if (!isChunkContinuation) {
+                val deleteResult = deleteUploadDestination(
+                    disk = request.target.disk,
+                    path = request.destinationPath,
+                    isDirectory = existing.isDirectory
+                )
+                if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
+                    return LinkShareHttpResponse.text(500, deleteResult.exceptionOrNull()?.message ?: "覆盖旧文件失败")
+                }
             }
         }
 
@@ -514,11 +527,71 @@ class LinkShareRouteDispatcher(
             return LinkShareHttpResponse.text(500, writeResult.exceptionOrNull()?.message ?: "上传失败")
         }
 
+        updateUploadCleanupState(request, hadExistingDestination)
         return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
+    }
+
+    private suspend fun handleShareUploadCancel(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
+        val request = resolveShareUploadRequestOrRespond(exchange) ?: return exchange.responseOrForbidden()
+        if (request.item.type != ShareUploadItemType.File) {
+            return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
+        }
+        if (!consumeUploadCleanupCandidate(request)) {
+            return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
+        }
+
+        val existing = getUploadExistingInfo(request.target.disk, request.destinationPath)
+            ?: return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
+        if (existing.isDirectory) {
+            return LinkShareHttpResponse.text(409, "目标已存在")
+        }
+
+        val deleteResult = deleteUploadDestination(
+            disk = request.target.disk,
+            path = request.destinationPath,
+            isDirectory = false
+        )
+        if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
+            return LinkShareHttpResponse.text(500, deleteResult.exceptionOrNull()?.message ?: "清理未完成上传失败")
+        }
+        return LinkShareHttpResponse.text(text = """{"success":true}""", contentType = "application/json")
+    }
+
+    private suspend fun updateUploadCleanupState(request: ShareUploadRequest, hadExistingDestination: Boolean) {
+        val range = request.contentRange ?: return
+        if (request.item.type != ShareUploadItemType.File) return
+        if (range.isLast) {
+            clearUploadCleanupCandidate(request)
+        } else if (!hadExistingDestination) {
+            markUploadCleanupCandidate(request)
+        }
+    }
+
+    private suspend fun markUploadCleanupCandidate(request: ShareUploadRequest) {
+        uploadCleanupMutex.withLock {
+            cancellableUploadPaths += request.uploadCleanupKey()
+        }
+    }
+
+    private suspend fun clearUploadCleanupCandidate(request: ShareUploadRequest) {
+        uploadCleanupMutex.withLock {
+            cancellableUploadPaths -= request.uploadCleanupKey()
+        }
+    }
+
+    private suspend fun consumeUploadCleanupCandidate(request: ShareUploadRequest): Boolean {
+        return uploadCleanupMutex.withLock {
+            cancellableUploadPaths.remove(request.uploadCleanupKey())
+        }
     }
 
     private suspend fun resolveShareUploadRequestOrRespond(exchange: LinkShareHttpExchange): ShareUploadRequest? {
         val request = exchange.request
+        fun reject(statusCode: Int, message: String): ShareUploadRequest? {
+            exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(statusCode, message))
+            return null
+        }
+
         ensureShareUploadApiRequest(request)?.let { response ->
             exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, response)
             return null
@@ -549,10 +622,35 @@ class LinkShareRouteDispatcher(
             separator = target.disk.pathSeparator
         )
         val overwrite = request.query("overwrite") == "true"
+        val contentLength = request.header("Content-Length")?.toLongOrNull()
+            ?: request.body.contentLength
+        val contentRange = if (item.type == ShareUploadItemType.File) {
+            val rangeHeader = request.header("Content-Range")
+            if (rangeHeader.isNullOrBlank()) {
+                null
+            } else {
+                val range = parseUploadContentRange(rangeHeader)
+                    ?: return reject(400, "上传分片范围无效")
+                if (contentLength == null || contentLength < 0L) {
+                    return reject(411, "缺少分片大小")
+                }
+                if (contentLength != range.length) {
+                    return reject(400, "上传分片长度不匹配")
+                }
+                val querySize = request.query("size")?.toLongOrNull()
+                if (querySize != null && querySize != range.totalSize) {
+                    return reject(400, "上传文件大小不匹配")
+                }
+                range
+            }
+        } else {
+            null
+        }
         val declaredSize = when (item.type) {
             ShareUploadItemType.Directory -> 0L
-            ShareUploadItemType.File -> request.query("size")?.toLongOrNull()
-                ?: request.header("Content-Length")?.toLongOrNull()
+            ShareUploadItemType.File -> contentRange?.totalSize
+                ?: request.query("size")?.toLongOrNull()
+                ?: contentLength
         }
         if (item.type == ShareUploadItemType.File && (declaredSize == null || declaredSize < 0L)) {
             exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(411, "缺少文件大小"))
@@ -564,7 +662,8 @@ class LinkShareRouteDispatcher(
             item = item,
             destinationPath = destinationPath,
             overwrite = overwrite,
-            declaredSize = declaredSize ?: 0L
+            declaredSize = declaredSize ?: 0L,
+            contentRange = contentRange,
         )
     }
 
@@ -730,9 +829,12 @@ class LinkShareRouteDispatcher(
             return createUploadFile(uploadRequest.target.disk, uploadRequest.destinationPath)
         }
 
+        uploadRequest.contentRange?.let { range ->
+            return writeUploadFileRange(uploadRequest, httpRequest, range)
+        }
+
         val buffer = ByteArray(HTTP_SHARE_UPLOAD_CHUNK_SIZE)
         var offset = 0L
-        var blockIndex = 0L
         while (true) {
             val read = httpRequest.body.read(buffer, 0, buffer.size)
             if (read < 0) break
@@ -744,17 +846,49 @@ class LinkShareRouteDispatcher(
                 fileSize = uploadRequest.declaredSize,
                 bytes = bytes,
                 offset = offset,
-                blockIndex = blockIndex
+                blockIndex = offset / HTTP_SHARE_UPLOAD_CHUNK_SIZE.toLong()
             )
             if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                 return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
             }
             offset += read.toLong()
-            blockIndex++
         }
 
         if (offset != uploadRequest.declaredSize) {
             return Result.failure(Exception("上传数据长度不匹配"))
+        }
+        return Result.success(true)
+    }
+
+    private suspend fun writeUploadFileRange(
+        uploadRequest: ShareUploadRequest,
+        httpRequest: LinkShareHttpRequest,
+        range: ShareUploadContentRange,
+    ): Result<Boolean> {
+        val buffer = ByteArray(minOf(HTTP_SHARE_UPLOAD_CHUNK_SIZE.toLong(), range.length).toInt())
+        var offset = range.start
+        var remaining = range.length
+        while (remaining > 0) {
+            val readLength = minOf(buffer.size.toLong(), remaining).toInt()
+            val read = httpRequest.body.read(buffer, 0, readLength)
+            if (read < 0) {
+                return Result.failure(Exception("上传分片数据长度不匹配"))
+            }
+            if (read == 0) continue
+            val bytes = buffer.copyOf(read)
+            val writeResult = writeUploadFileChunk(
+                disk = uploadRequest.target.disk,
+                path = uploadRequest.destinationPath,
+                fileSize = uploadRequest.declaredSize,
+                bytes = bytes,
+                offset = offset,
+                blockIndex = offset / HTTP_SHARE_UPLOAD_CHUNK_SIZE.toLong()
+            )
+            if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
+                return Result.failure(writeResult.exceptionOrNull() ?: Exception("写入失败"))
+            }
+            offset += read.toLong()
+            remaining -= read.toLong()
         }
         return Result.success(true)
     }
@@ -928,6 +1062,20 @@ class LinkShareRouteDispatcher(
         val end = if (rangeParts[1].isNotEmpty()) rangeParts[1].toLongOrNull() ?: return null else fileSize - 1
         if (start < 0 || end >= fileSize || start > end) return null
         return start..end
+    }
+
+    private fun parseUploadContentRange(rangeHeader: String): ShareUploadContentRange? {
+        val value = rangeHeader.trim()
+        if (!value.startsWith("bytes ")) return null
+        val rangeAndTotal = value.substringAfter("bytes ").split("/", limit = 2)
+        if (rangeAndTotal.size != 2) return null
+        val byteRange = rangeAndTotal[0].split("-", limit = 2)
+        if (byteRange.size != 2) return null
+        val start = byteRange[0].toLongOrNull() ?: return null
+        val endInclusive = byteRange[1].toLongOrNull() ?: return null
+        val totalSize = rangeAndTotal[1].toLongOrNull() ?: return null
+        if (start < 0L || endInclusive < start || totalSize <= 0L || endInclusive >= totalSize) return null
+        return ShareUploadContentRange(start, endInclusive, totalSize)
     }
 
     private suspend fun getSharedFileInfo(
@@ -1500,4 +1648,28 @@ private data class ShareUploadRequest(
     val destinationPath: String,
     val overwrite: Boolean,
     val declaredSize: Long,
-)
+    val contentRange: ShareUploadContentRange?,
+) {
+    fun isChunkContinuation(): Boolean {
+        return item.type == ShareUploadItemType.File && contentRange?.isFirst == false
+    }
+
+    fun uploadCleanupKey(): String {
+        return "${target.path}\u0000$destinationPath"
+    }
+}
+
+private data class ShareUploadContentRange(
+    val start: Long,
+    val endInclusive: Long,
+    val totalSize: Long,
+) {
+    val length: Long
+        get() = endInclusive - start + 1
+
+    val isFirst: Boolean
+        get() = start == 0L
+
+    val isLast: Boolean
+        get() = endInclusive + 1 == totalSize
+}

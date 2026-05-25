@@ -440,7 +440,11 @@ internal fun Throwable.isExpectedLinkShareClientDisconnect(): Boolean {
                 message.contains("broken pipe") ||
                 message.contains("socket closed") ||
                 message.contains("closed inbound") ||
-                message.contains("close_notify")
+                message.contains("close_notify") ||
+                message.contains("certificate_unknown") ||
+                message.contains("unknown certificate") ||
+                message.contains("bad_certificate") ||
+                message.contains("certificate verify failed")
             ) {
                 return true
             }

@@ -158,6 +158,7 @@ class IndexTemplate : BaseTemplate() {
             renderHttpsConsentModal()
 
             if (allowUpload) {
+                renderUploadProgressModal()
                 renderUploadDropOverlay()
             }
 
@@ -209,11 +210,6 @@ class IndexTemplate : BaseTemplate() {
                 attributes["aria-hidden"] = "true"
             }
 
-            div {
-                id = "uploadQueue"
-                classes = setOf("upload-queue", "hidden")
-                attributes["aria-live"] = "polite"
-            }
         }
     }
 
@@ -549,6 +545,8 @@ class IndexTemplate : BaseTemplate() {
                         }
                     }
 
+                    renderWakeLockToggle("zipKeepAwakeActiveToggle")
+
                     div {
                         id = "zipDownloadProgress"
                         classes = setOf("batch-download-progress", "hidden")
@@ -588,6 +586,110 @@ class IndexTemplate : BaseTemplate() {
                         +"取消打包"
                     }
                 }
+            }
+        }
+    }
+
+    private fun BODY.renderUploadProgressModal() {
+        div {
+            id = "uploadProgressModal"
+            classes = setOf("modal-overlay", "hidden")
+            attributes["aria-hidden"] = "true"
+
+            div {
+                classes = setOf("modal")
+                attributes["role"] = "dialog"
+                attributes["aria-modal"] = "true"
+                attributes["tabindex"] = "-1"
+                attributes["aria-labelledby"] = "uploadProgressModalTitle"
+
+                h3 {
+                    id = "uploadProgressModalTitle"
+                    classes = setOf("modal__title")
+                    +"上传进度"
+                }
+
+                section {
+                    classes = setOf("upload-progress-panel")
+                    attributes["aria-label"] = "上传进度"
+
+                    renderWakeLockToggle("uploadKeepAwakeToggle")
+
+                    div {
+                        id = "uploadQueue"
+                        classes = setOf("upload-queue", "hidden")
+                        attributes["aria-live"] = "polite"
+                    }
+
+                    div {
+                        id = "uploadCompletionPanel"
+                        classes = setOf("upload-completion-panel", "hidden")
+                        attributes["aria-hidden"] = "true"
+                        attributes["role"] = "status"
+                        h4 {
+                            classes = setOf("upload-completion-panel__title")
+                            +"上传完成"
+                        }
+                        p {
+                            classes = setOf("upload-completion-panel__text")
+                            +"刷新页面即可查看最新文件。"
+                        }
+                    }
+                }
+
+                div {
+                    classes = setOf("modal-actions")
+                    button {
+                        id = "cancelUploadProgress"
+                        type = ButtonType.button
+                        classes = setOf("btn", "btn--outlined", "ripple", "hidden")
+                        attributes["aria-label"] = "取消上传"
+                        svgIcon(SvgIcon.Cancel)
+                        span {
+                            id = "cancelUploadProgressLabel"
+                            +"取消上传"
+                        }
+                    }
+                    button {
+                        id = "refreshAfterUpload"
+                        type = ButtonType.button
+                        classes = setOf("btn", "btn--primary", "ripple", "hidden")
+                        attributes["aria-label"] = "刷新页面查看最新文件"
+                        svgIcon(SvgIcon.Refresh)
+                        span { +"刷新页面" }
+                    }
+                    button {
+                        id = "closeUploadProgressModal"
+                        type = ButtonType.button
+                        classes = setOf("btn", "btn--outlined", "ripple")
+                        attributes["aria-label"] = "关闭上传进度弹窗"
+                        +"关闭"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun FlowContent.renderWakeLockToggle(idValue: String) {
+        label {
+            classes = setOf("wake-lock-toggle")
+            input {
+                id = idValue
+                type = InputType.checkBox
+                classes = setOf("wake-lock-switch__input")
+                attributes["role"] = "switch"
+                attributes["aria-checked"] = "false"
+            }
+            span {
+                classes = setOf("wake-lock-switch__track")
+                attributes["aria-hidden"] = "true"
+                span {
+                    classes = setOf("wake-lock-switch__thumb")
+                }
+            }
+            span {
+                classes = setOf("wake-lock-switch__label")
+                +"屏幕常亮"
             }
         }
     }
@@ -636,6 +738,12 @@ class IndexTemplate : BaseTemplate() {
     }
 
     private fun BODY.renderJavaScript(allowUpload: Boolean) {
+        script {
+            src = "/static/share/share-wake-lock.js"
+        }
+        script {
+            src = "/static/share/share-zip-download.js"
+        }
         script {
             src = "/static/share/share-index.js"
         }

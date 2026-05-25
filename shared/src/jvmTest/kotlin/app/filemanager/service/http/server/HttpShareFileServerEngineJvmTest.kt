@@ -12,6 +12,7 @@ import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLHandshakeException
 import javax.net.ssl.X509TrustManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,6 +69,14 @@ class HttpShareFileServerEngineJvmTest {
     @Test
     fun rawServerTreatsSocketReadTimeoutAsExpectedIdleDisconnect() {
         assertTrue(SocketTimeoutException("Read timed out").isExpectedLinkShareClientDisconnect())
+    }
+
+    @Test
+    fun rawServerTreatsCertificateUnknownAsExpectedIdleDisconnect() {
+        assertTrue(
+            SSLHandshakeException("(certificate_unknown) Received fatal alert: certificate_unknown")
+                .isExpectedLinkShareClientDisconnect()
+        )
     }
 
     @Test

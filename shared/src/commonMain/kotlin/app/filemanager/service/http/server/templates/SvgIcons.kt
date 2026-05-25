@@ -13,6 +13,8 @@ enum class SvgIcon {
     File,
     Download,
     Upload,
+    Refresh,
+    Cancel,
     Info,
     Lock,
     Clock,
@@ -70,6 +72,18 @@ private val ICON_DEFINITIONS = mapOf(
         viewBox = "0 -960 960 960",
         paths = listOf(
             "M160-80v-80h640v80H160Zm200-200v-280H200l280-360 280 360H600v280H360Z"
+        )
+    ),
+    SvgIcon.Refresh to IconDefinition(
+        viewBox = "0 -960 960 960",
+        paths = listOf(
+            "M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z"
+        )
+    ),
+    SvgIcon.Cancel to IconDefinition(
+        viewBox = "0 -960 960 960",
+        paths = listOf(
+            "M256-200 200-256l224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z"
         )
     ),
     SvgIcon.Info to IconDefinition(

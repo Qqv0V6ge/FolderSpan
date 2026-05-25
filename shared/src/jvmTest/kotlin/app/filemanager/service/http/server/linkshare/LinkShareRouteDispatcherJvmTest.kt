@@ -8,9 +8,13 @@ import kotlinx.coroutines.runBlocking
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
+import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class LinkShareRouteDispatcherJvmTest {
     @Test
@@ -61,6 +65,93 @@ class LinkShareRouteDispatcherJvmTest {
         }
     }
 
+    @Test
+    fun chunkedUploadWritesFileRanges() = runBlocking {
+        withTestKoin {
+            withUploadSharedDirectory { root, state, sessionToken ->
+                val dispatcher = dispatcher(state)
+                val firstChunk = byteArrayOf(1, 2, 3)
+                val secondChunk = byteArrayOf(4, 5)
+                val totalSize = firstChunk.size + secondChunk.size
+
+                val firstResponse = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = UPLOAD_FILE_NAME,
+                        totalSize = totalSize,
+                        start = 0,
+                        chunk = firstChunk,
+                    )
+                )
+                val secondResponse = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = UPLOAD_FILE_NAME,
+                        totalSize = totalSize,
+                        start = firstChunk.size.toLong(),
+                        chunk = secondChunk,
+                    )
+                )
+
+                assertEquals(200, firstResponse.statusCode, firstResponse.bodyText())
+                assertEquals(200, secondResponse.statusCode, secondResponse.bodyText())
+                assertContentEquals(
+                    firstChunk + secondChunk,
+                    File(root.path, UPLOAD_FILE_NAME).readBytes()
+                )
+            }
+        }
+    }
+
+    @Test
+    fun uploadCancelOnlyRemovesTrackedPartialUpload() = runBlocking {
+        withTestKoin {
+            withUploadSharedDirectory { root, state, sessionToken ->
+                val dispatcher = dispatcher(state)
+                val existingFile = File(root.path, "existing.bin").apply { writeBytes(byteArrayOf(9)) }
+
+                val unrelatedCancelResponse = dispatcher.dispatch(
+                    uploadCancelRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = existingFile.name,
+                        totalSize = 10,
+                    )
+                )
+
+                assertEquals(200, unrelatedCancelResponse.statusCode, unrelatedCancelResponse.bodyText())
+                assertTrue(existingFile.exists(), "未登记的取消请求不应删除已有文件")
+
+                val partialFileName = "partial.bin"
+                val firstChunk = byteArrayOf(1, 2, 3)
+                val uploadResponse = dispatcher.dispatch(
+                    uploadChunkRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = partialFileName,
+                        totalSize = 5,
+                        start = 0,
+                        chunk = firstChunk,
+                    )
+                )
+                val cancelResponse = dispatcher.dispatch(
+                    uploadCancelRequest(
+                        root = root,
+                        sessionToken = sessionToken,
+                        fileName = partialFileName,
+                        totalSize = 5,
+                    )
+                )
+
+                assertEquals(200, uploadResponse.statusCode, uploadResponse.bodyText())
+                assertEquals(200, cancelResponse.statusCode, cancelResponse.bodyText())
+                assertFalse(File(root.path, partialFileName).exists(), "已登记的未完成分片上传应被清理")
+            }
+        }
+    }
+
     private suspend fun withTestKoin(block: suspend () -> Unit) {
         stopKoin()
         startKoin {
@@ -106,6 +197,35 @@ class LinkShareRouteDispatcherJvmTest {
         }
     }
 
+    private suspend fun withUploadSharedDirectory(
+        block: suspend (root: FileSimpleInfo, state: FileShareState, sessionToken: String) -> Unit,
+    ) {
+        val tempRoot = Files.createTempDirectory("link-share-upload-root").toFile()
+        try {
+            val root = FileSimpleInfo(
+                name = tempRoot.name,
+                isDirectory = true,
+                isHidden = false,
+                path = tempRoot.absolutePath,
+                mineType = "",
+                size = 0L,
+                createdDate = 0L,
+                updatedDate = 0L,
+            )
+            val state = FileShareState()
+            state.updateAllowUpload(true)
+            val session = state.issueLinkShareSession(
+                clientId = CLIENT_ID,
+                fingerprint = ShareTokenFingerprint(clientIp = CLIENT_IP, userAgent = USER_AGENT),
+                allowHidden = false,
+                files = listOf(root),
+            )
+            block(root, state, session.token)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
     private fun dispatcher(state: FileShareState): LinkShareRouteDispatcher {
         return LinkShareRouteDispatcher(
             fileShareState = state,
@@ -139,6 +259,50 @@ class LinkShareRouteDispatcherJvmTest {
         )
     }
 
+    private fun uploadChunkRequest(
+        root: FileSimpleInfo,
+        sessionToken: String,
+        fileName: String,
+        totalSize: Int,
+        start: Long,
+        chunk: ByteArray,
+    ): LinkShareHttpRequest {
+        val endInclusive = start + chunk.size - 1
+        return LinkShareHttpRequest.from(
+            method = "POST",
+            rawUri = "/api/share/upload?target=/${root.name}&relativePath=$fileName&type=file&size=$totalSize",
+            headers = linkShareHeadersOf(
+                "User-Agent" to USER_AGENT,
+                "X-FileManager-Link-Session" to sessionToken,
+                "Cookie" to "FileManagerLinkShareClient=$CLIENT_ID; FileManagerLinkShareSession=$sessionToken",
+                "X-API-Request" to "true",
+                "Content-Length" to chunk.size.toString(),
+                "Content-Range" to "bytes $start-$endInclusive/$totalSize",
+            ),
+            remoteHost = CLIENT_IP,
+            body = LinkShareHttpRequestBody.Bytes(chunk),
+        )
+    }
+
+    private fun uploadCancelRequest(
+        root: FileSimpleInfo,
+        sessionToken: String,
+        fileName: String,
+        totalSize: Int,
+    ): LinkShareHttpRequest {
+        return LinkShareHttpRequest.from(
+            method = "POST",
+            rawUri = "/api/share/upload-cancel?target=/${root.name}&relativePath=$fileName&type=file&size=$totalSize",
+            headers = linkShareHeadersOf(
+                "User-Agent" to USER_AGENT,
+                "X-FileManager-Link-Session" to sessionToken,
+                "Cookie" to "FileManagerLinkShareClient=$CLIENT_ID; FileManagerLinkShareSession=$sessionToken",
+                "X-API-Request" to "true",
+            ),
+            remoteHost = CLIENT_IP,
+        )
+    }
+
     private fun LinkShareHttpResponse.bodyText(): String {
         return when (val responseBody = body) {
             is LinkShareHttpResponseBody.Bytes -> responseBody.bytes.decodeToString()
@@ -152,3 +316,4 @@ private const val CLIENT_ID = "clienthidden"
 private const val CLIENT_IP = "127.0.0.1"
 private const val USER_AGENT = "Mozilla/5.0"
 private const val HIDDEN_FILE_NAME = ".secret.txt"
+private const val UPLOAD_FILE_NAME = "chunked.bin"

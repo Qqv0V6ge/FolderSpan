@@ -131,6 +131,9 @@
       streamZipHttpsDeclined: "已留在 HTTP，可使用脚本下载。",
       streamZipPreparing: "正在准备打包下载...",
       streamZipLoadingRuntime: "正在加载下载组件...",
+      streamZipChooseSaveLocation: "请选择 ZIP 保存位置...",
+      streamZipSaveCanceled: "已取消保存",
+      streamZipSavePickerUnavailable: "当前浏览器不支持确认保存后打包 ZIP，可使用脚本下载。",
       streamZipWalking: function(directory) {
         return directory;
       },
@@ -161,6 +164,8 @@
       zipFailed: "压缩失败"
     },
     wakeLock: {
+      keepAwake: "屏幕常亮",
+      unsupported: "当前浏览器不支持屏幕常亮",
       requestFailed: "屏幕常亮申请失败"
     },
     logs: {

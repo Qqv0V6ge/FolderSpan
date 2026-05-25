@@ -552,6 +552,10 @@ internal class LinkShareRawHttpServer(
                 message.contains("connection reset") ||
                 message.contains("broken pipe") ||
                 message.contains("socket closed") ||
+                message.contains("certificate_unknown") ||
+                message.contains("unknown certificate") ||
+                message.contains("bad_certificate") ||
+                message.contains("certificate verify failed") ||
                 message.contains("连接已关闭")
             ) {
                 return true

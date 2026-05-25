@@ -2,7 +2,7 @@ package app.filemanager.service.http.server.linkshare
 
 object LinkShareHttpHeaderPolicies {
     private const val DEFAULT_CORS_ALLOW_HEADERS =
-        "Authorization, Content-Type, Range, X-API-Request, X-Requested-With"
+        "Authorization, Content-Type, Content-Range, Range, X-API-Request, X-Requested-With"
     private const val DEFAULT_CORS_ALLOW_METHODS = "GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD"
     private const val DEFAULT_CORS_EXPOSE_HEADERS =
         "Content-Range, Content-Length, Content-Disposition, ETag, Accept-Ranges"

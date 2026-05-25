@@ -1,59 +1,5 @@
 (function(global) {
-  const STREAM_ASSETS = [
-    "/static/streamsaver/polyfill.min.js",
-    "/static/streamsaver/StreamSaver.js"
-  ];
   const ZIP_WORKER_URL = "/static/workers/folder-zip-worker.js";
-
-  let streamRuntimePromise = null;
-
-  function loadStreamRuntime() {
-    if (streamRuntimePromise) return streamRuntimePromise;
-    streamRuntimePromise = STREAM_ASSETS.reduce((chain, src) => {
-      return chain.then(() => loadScript(src));
-    }, Promise.resolve())
-      .then(() => {
-        if (!global.streamSaver || typeof global.streamSaver.createWriteStream !== "function") {
-          throw new Error("StreamSaver 不可用");
-        }
-        return global.streamSaver;
-      })
-      .catch((error) => {
-        streamRuntimePromise = null;
-        throw error;
-      });
-    return streamRuntimePromise;
-  }
-
-  function loadScript(src) {
-    return new Promise((resolve, reject) => {
-      const document = global.document;
-      if (!document || !document.head) {
-        reject(new Error("Document 不可用"));
-        return;
-      }
-      const existing = document.querySelector('script[data-dynamic-src="' + src + '"]');
-      if (existing && existing.getAttribute("data-loaded") === "true") {
-        resolve();
-        return;
-      }
-      if (existing) {
-        existing.addEventListener("load", () => resolve(), { once: true });
-        existing.addEventListener("error", () => reject(new Error(src)), { once: true });
-        return;
-      }
-      const script = document.createElement("script");
-      script.src = src;
-      script.async = true;
-      script.setAttribute("data-dynamic-src", src);
-      script.addEventListener("load", () => {
-        script.setAttribute("data-loaded", "true");
-        resolve();
-      }, { once: true });
-      script.addEventListener("error", () => reject(new Error(src)), { once: true });
-      document.head.appendChild(script);
-    });
-  }
 
   async function startStreamedZipDownload(options) {
     const messages = options.messages;
@@ -92,18 +38,19 @@
     options.setActiveDownload({ cancel });
     options.setDownloading(true);
     options.setProgress(8);
-    options.setStatus(messages.streamZipLoadingRuntime || "正在加载下载组件...");
+    options.setStatus(messages.streamZipChooseSaveLocation || "请选择 ZIP 保存位置...");
 
     try {
-      const streamSaver = await loadStreamRuntime();
-      if (canceled) return;
       if (!global.ReadableStream || !global.Worker) {
         throw new Error(messages.streamZipNoReadableStream || "当前浏览器不支持流式读取文件");
       }
 
       const filename = buildArchiveFileName();
-      const fileStream = streamSaver.createWriteStream(filename);
-      writer = fileStream.getWriter();
+      writer = await createConfirmedZipWriter(filename, messages);
+      if (canceled) return;
+      if (typeof options.onDownloadStarted === "function") {
+        options.onDownloadStarted();
+      }
       worker = new global.Worker(ZIP_WORKER_URL);
 
       const donePromise = new Promise((resolve, reject) => {
@@ -171,6 +118,11 @@
       if (writer && typeof writer.abort === "function") {
         writer.abort(error).catch(() => {});
       }
+      if (isSaveCanceledError(error)) {
+        options.setProgress(0);
+        options.setStatus(messages.streamZipSaveCanceled || "已取消保存");
+        return;
+      }
       const message = error && error.message ? error.message : "";
       const text = messages.streamZipFailed ? messages.streamZipFailed(message) : "打包下载失败";
       options.setStatus(outputStarted ? text : text + "，可使用脚本下载。");
@@ -180,6 +132,35 @@
         options.setActiveDownload(null);
       }
     }
+  }
+
+  async function createConfirmedZipWriter(filename, messages) {
+    if (typeof global.showSaveFilePicker !== "function") {
+      throw new Error(
+        messages.streamZipSavePickerUnavailable ||
+          "当前浏览器不支持确认保存后打包 ZIP，可使用脚本下载。"
+      );
+    }
+    const handle = await global.showSaveFilePicker({
+      suggestedName: filename,
+      types: [
+        {
+          description: "ZIP",
+          accept: {
+            "application/zip": [".zip"]
+          }
+        }
+      ],
+      excludeAcceptAllOption: false
+    });
+    if (!handle || typeof handle.createWritable !== "function") {
+      throw new Error(messages.streamZipSavePickerUnavailable || "无法创建保存文件");
+    }
+    return handle.createWritable();
+  }
+
+  function isSaveCanceledError(error) {
+    return !!error && (error.name === "AbortError" || error.name === "NotAllowedError");
   }
 
   async function walkAndZipCurrentPath(options) {

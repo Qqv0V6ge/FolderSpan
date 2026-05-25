@@ -2,6 +2,8 @@ document.addEventListener("DOMContentLoaded", function() {
   initUploadQueue();
 });
 
+const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024;
+
 function initUploadQueue() {
   const uploadSection = document.getElementById("uploadSection");
   const dropOverlay = document.getElementById("uploadPageDropOverlay");
@@ -10,8 +12,30 @@ function initUploadQueue() {
   const fileButton = document.getElementById("selectUploadFiles");
   const directoryButton = document.getElementById("selectUploadDirectory");
   const queueElement = document.getElementById("uploadQueue");
+  const keepAwakeToggle = document.getElementById("uploadKeepAwakeToggle");
+  const uploadOverlay = document.getElementById("uploadProgressModal");
+  const uploadDialog = uploadOverlay ? uploadOverlay.querySelector(".modal") : null;
+  const closeUploadBtn = document.getElementById("closeUploadProgressModal");
+  const cancelUploadBtn = document.getElementById("cancelUploadProgress");
+  const cancelUploadLabel = document.getElementById("cancelUploadProgressLabel");
+  const refreshAfterUploadBtn = document.getElementById("refreshAfterUpload");
+  const uploadCompletionPanel = document.getElementById("uploadCompletionPanel");
 
-  if (!uploadSection || !fileInput || !directoryInput || !fileButton || !directoryButton || !queueElement) {
+  if (
+    !uploadSection ||
+    !fileInput ||
+    !directoryInput ||
+    !fileButton ||
+    !directoryButton ||
+    !queueElement ||
+    !uploadOverlay ||
+    !uploadDialog ||
+    !closeUploadBtn ||
+    !cancelUploadBtn ||
+    !cancelUploadLabel ||
+    !refreshAfterUploadBtn ||
+    !uploadCompletionPanel
+  ) {
     return;
   }
 
@@ -21,9 +45,27 @@ function initUploadQueue() {
   let completedUploads = 0;
   let dragDepth = 0;
   let statsTimer = 0;
+  let cancelRequested = false;
+  let activeUploadXhr = null;
+  let activeAbortController = null;
+  let uploadPreviouslyFocusedElement = null;
+  const focusableSelectors = 'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
 
-  const isFinalStatus = (task) => ["done", "skipped", "error"].includes(task.status);
+  const isFinalStatus = (task) => ["done", "skipped", "error", "canceled"].includes(task.status);
   const isProcessedStatus = (task) => ["done", "skipped"].includes(task.status);
+  const isCanceledError = (error) => error && error.name === "FileManagerUploadCanceled";
+
+  const createCanceledError = () => {
+    const error = new Error("上传已取消");
+    error.name = "FileManagerUploadCanceled";
+    return error;
+  };
+
+  const throwIfUploadCanceled = () => {
+    if (cancelRequested) {
+      throw createCanceledError();
+    }
+  };
 
   const isQueueBusy = () => processing || queue.some((task) => !isFinalStatus(task));
 
@@ -39,6 +81,68 @@ function initUploadQueue() {
   const setUploadControlsDisabled = (disabled) => {
     fileButton.disabled = disabled;
     directoryButton.disabled = disabled;
+  };
+
+  const setUploadCompletionVisible = (visible) => {
+    uploadCompletionPanel.classList.toggle("hidden", !visible);
+    uploadCompletionPanel.setAttribute("aria-hidden", String(!visible));
+    refreshAfterUploadBtn.classList.toggle("hidden", !visible);
+  };
+
+  const setUploadCanceling = (canceling) => {
+    cancelUploadBtn.disabled = canceling || !processing;
+    cancelUploadLabel.textContent = canceling ? "正在取消" : "取消上传";
+  };
+
+  const setUploadDialogBusy = (busy) => {
+    closeUploadBtn.disabled = busy;
+    refreshAfterUploadBtn.disabled = busy;
+    cancelUploadBtn.classList.toggle("hidden", !busy);
+    cancelUploadBtn.disabled = !busy;
+    if (!busy) {
+      setUploadCanceling(false);
+    }
+  };
+
+  const trapUploadFocus = (event) => {
+    if (event.key !== "Tab") return;
+    const focusableElements = uploadDialog.querySelectorAll(focusableSelectors);
+    if (focusableElements.length === 0) return;
+
+    const firstElement = focusableElements[0];
+    const lastElement = focusableElements[focusableElements.length - 1];
+    if (event.shiftKey && document.activeElement === firstElement) {
+      event.preventDefault();
+      lastElement.focus();
+    } else if (!event.shiftKey && document.activeElement === lastElement) {
+      event.preventDefault();
+      firstElement.focus();
+    }
+  };
+
+  const showUploadModal = () => {
+    const wasHidden = uploadOverlay.classList.contains("hidden");
+    if (wasHidden) {
+      uploadPreviouslyFocusedElement = document.activeElement;
+    }
+    uploadOverlay.classList.remove("hidden");
+    uploadOverlay.setAttribute("aria-hidden", "false");
+    if (wasHidden) {
+      uploadDialog.focus();
+      uploadDialog.addEventListener("keydown", trapUploadFocus);
+      (keepAwakeToggle || closeUploadBtn || uploadDialog).focus();
+    }
+  };
+
+  const closeUploadModal = (restoreFocus = true) => {
+    if (processing) return;
+    uploadOverlay.classList.add("hidden");
+    uploadOverlay.setAttribute("aria-hidden", "true");
+    uploadDialog.removeEventListener("keydown", trapUploadFocus);
+
+    if (restoreFocus && uploadPreviouslyFocusedElement instanceof HTMLElement) {
+      uploadPreviouslyFocusedElement.focus();
+    }
   };
 
   const nowMs = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
@@ -168,6 +272,20 @@ function initUploadQueue() {
     }, 3200);
   };
 
+  const i18n = window.I18N || {};
+  const wakeLockController = window.FileManagerWakeLock
+    ? window.FileManagerWakeLock.createController({
+      checkbox: keepAwakeToggle,
+      messages: i18n.wakeLock || {},
+      notify: showSnackbar
+    })
+    : {
+      begin: function() {},
+      end: function() {},
+      setEnabled: function() {},
+      isEnabled: function() { return false; }
+    };
+
   const hasDraggedFiles = (dataTransfer) => {
     if (!dataTransfer) return false;
     const types = Array.from(dataTransfer.types || []);
@@ -206,6 +324,24 @@ function initUploadQueue() {
     return url.toString();
   };
 
+  const abortableFetch = async (url, options) => {
+    throwIfUploadCanceled();
+    const controller = new AbortController();
+    activeAbortController = controller;
+    try {
+      return await fetch(url, Object.assign({}, options, { signal: controller.signal }));
+    } catch (error) {
+      if (cancelRequested && error && error.name === "AbortError") {
+        throw createCanceledError();
+      }
+      throw error;
+    } finally {
+      if (activeAbortController === controller) {
+        activeAbortController = null;
+      }
+    }
+  };
+
   const statusText = (task) => {
     switch (task.status) {
       case "running":
@@ -216,8 +352,20 @@ function initUploadQueue() {
         return "已跳过";
       case "error":
         return "失败";
+      case "canceled":
+        return "已取消";
       default:
         return task.type === "folder" ? "待上传" : "待处理";
+    }
+  };
+
+  const markTaskCanceled = (task) => {
+    if (!task || isFinalStatus(task)) return;
+    task.status = "canceled";
+    task.message = "已取消";
+    task.finishedAt = nowMs();
+    if (task.type === "folder" && Array.isArray(task.children)) {
+      task.children.forEach(markTaskCanceled);
     }
   };
 
@@ -347,10 +495,12 @@ function initUploadQueue() {
 
     queue.length = 0;
     completedUploads = 0;
+    setUploadCompletionVisible(false);
     queue.push(...tasks);
     setUploadControlsDisabled(true);
     renderQueue();
     startStatsTimer();
+    showUploadModal();
     processQueue();
   };
 
@@ -498,7 +648,7 @@ function initUploadQueue() {
   };
 
   const checkConflict = async (task) => {
-    const response = await fetch(buildApiUrl("/api/share/upload-check", task), {
+    const response = await abortableFetch(buildApiUrl("/api/share/upload-check", task), {
       method: "GET",
       headers: { "X-API-Request": "true" }
     });
@@ -510,7 +660,7 @@ function initUploadQueue() {
   };
 
   const uploadDirectory = async (task, overwrite) => {
-    const response = await fetch(buildApiUrl("/api/share/upload", task, overwrite), {
+    const response = await abortableFetch(buildApiUrl("/api/share/upload", task, overwrite), {
       method: "POST",
       headers: { "X-API-Request": "true" }
     });
@@ -524,35 +674,109 @@ function initUploadQueue() {
     task.startedAt = nowMs();
     task.finishedAt = 0;
     task.uploadedBytes = 0;
+    task.completedChunkBytes = 0;
+    task.hadConflict = false;
+    task.uploadStarted = false;
   };
 
-  const uploadFile = (task, overwrite, onProgress) => new Promise((resolve, reject) => {
+  const cleanupCanceledUpload = async (task) => {
+    if (task.type !== "file" || task.hadConflict || !task.uploadStarted) return;
+    try {
+      const response = await fetch(buildApiUrl("/api/share/upload-cancel", task, false), {
+        method: "POST",
+        headers: { "X-API-Request": "true" }
+      });
+      if (!response.ok) {
+        showSnackbar("未完成文件清理失败");
+      }
+    } catch (_error) {
+      showSnackbar("未完成文件清理失败");
+    }
+  };
+
+  const uploadFileChunk = (task, overwrite, start, end, totalBytes, onProgress) => new Promise((resolve, reject) => {
+    if (cancelRequested) {
+      reject(createCanceledError());
+      return;
+    }
+    const chunk = start < end ? task.file.slice(start, end) : new Blob([]);
     const xhr = new XMLHttpRequest();
+    activeUploadXhr = xhr;
+    const clearActiveXhr = () => {
+      if (activeUploadXhr === xhr) {
+        activeUploadXhr = null;
+      }
+    };
     xhr.open("POST", buildApiUrl("/api/share/upload", task, overwrite), true);
     xhr.setRequestHeader("X-API-Request", "true");
+    if (totalBytes > 0) {
+      xhr.setRequestHeader("Content-Range", "bytes " + start + "-" + (end - 1) + "/" + totalBytes);
+    }
     xhr.upload.onprogress = (event) => {
       if (!event.lengthComputable || event.total <= 0) return;
-      task.uploadedBytes = Math.min(task.totalBytes || event.total, event.loaded);
-      task.progress = Math.min(99, (event.loaded / event.total) * 100);
+      const chunkLoaded = start + event.loaded;
+      const effectiveTotal = totalBytes || task.totalBytes || event.total;
+      task.uploadedBytes = Math.min(effectiveTotal, chunkLoaded);
+      task.progress = effectiveTotal > 0 ? Math.min(99, (task.uploadedBytes / effectiveTotal) * 100) : 99;
       if (onProgress) {
-        onProgress(task.progress, task.uploadedBytes, task.totalBytes || event.total);
+        onProgress(task.progress, task.uploadedBytes, effectiveTotal);
       } else {
         renderQueue();
       }
     };
     xhr.onload = () => {
+      clearActiveXhr();
+      if (cancelRequested) {
+        reject(createCanceledError());
+        return;
+      }
       if (xhr.status >= 200 && xhr.status < 300) {
-        task.progress = 100;
-        task.uploadedBytes = task.totalBytes || task.uploadedBytes;
         resolve();
       } else {
         reject(new Error(xhr.responseText || "上传失败"));
       }
     };
-    xhr.onerror = () => reject(new Error("网络异常，上传失败"));
-    xhr.onabort = () => reject(new Error("上传已取消"));
-    xhr.send(task.file);
+    xhr.onerror = () => {
+      clearActiveXhr();
+      reject(new Error("网络异常，上传失败"));
+    };
+    xhr.onabort = () => {
+      clearActiveXhr();
+      reject(createCanceledError());
+    };
+    task.uploadStarted = true;
+    xhr.send(chunk);
   });
+
+  const uploadFile = async (task, overwrite, onProgress) => {
+    const totalBytes = getTaskTotalBytes(task);
+    task.totalBytes = totalBytes;
+
+    if (totalBytes === 0) {
+      await uploadFileChunk(task, overwrite, 0, 0, 0, onProgress);
+      task.progress = 100;
+      task.uploadedBytes = 0;
+      return;
+    }
+
+    let offset = 0;
+    while (offset < totalBytes) {
+      throwIfUploadCanceled();
+      const end = Math.min(offset + UPLOAD_CHUNK_BYTES, totalBytes);
+      await uploadFileChunk(task, overwrite && offset === 0, offset, end, totalBytes, onProgress);
+      offset = end;
+      task.completedChunkBytes = offset;
+      task.uploadedBytes = offset;
+      task.progress = Math.min(99, (offset / totalBytes) * 100);
+      if (onProgress) {
+        onProgress(task.progress, task.uploadedBytes, totalBytes);
+      } else {
+        renderQueue();
+      }
+    }
+    task.progress = 100;
+    task.uploadedBytes = totalBytes;
+  };
 
   async function processSingleUploadTask(task, options) {
     const renderOwnProgress = !options || options.render !== false;
@@ -563,39 +787,54 @@ function initUploadQueue() {
     task.message = "";
     if (renderOwnProgress) renderQueue();
 
-    let overwrite = false;
-    const conflict = await checkConflict(task);
-    if (conflict.exists) {
-      const shouldOverwrite = window.confirm(
-        task.relativePath + " 已存在。\n\n确定覆盖，取消跳过。"
-      );
-      if (!shouldOverwrite) {
-        task.status = "skipped";
-        task.message = "用户选择跳过";
-        task.progress = 100;
+    try {
+      throwIfUploadCanceled();
+      let overwrite = false;
+      const conflict = await checkConflict(task);
+      task.hadConflict = Boolean(conflict.exists);
+      throwIfUploadCanceled();
+      if (conflict.exists) {
+        const shouldOverwrite = window.confirm(
+          task.relativePath + " 已存在。\n\n确定覆盖，取消跳过。"
+        );
+        throwIfUploadCanceled();
+        if (!shouldOverwrite) {
+          task.status = "skipped";
+          task.message = "用户选择跳过";
+          task.progress = 100;
+          task.finishedAt = nowMs();
+          if (renderOwnProgress) renderQueue();
+          return {
+            status: "skipped",
+            skipPrefix: task.type === "directory" ? task.relativePath + "/" : null
+          };
+        }
+        overwrite = true;
+      }
+
+      if (task.type === "directory") {
+        await uploadDirectory(task, overwrite);
+      } else {
+        await uploadFile(task, overwrite, onProgress);
+      }
+
+      task.status = "done";
+      task.progress = 100;
+      task.uploadedBytes = getTaskTotalBytes(task);
+      task.finishedAt = nowMs();
+      completedUploads += 1;
+      if (renderOwnProgress) renderQueue();
+      return { status: "done", skipPrefix: null };
+    } catch (error) {
+      if (isCanceledError(error)) {
+        await cleanupCanceledUpload(task);
+        task.status = "canceled";
+        task.message = "已取消";
         task.finishedAt = nowMs();
         if (renderOwnProgress) renderQueue();
-        return {
-          status: "skipped",
-          skipPrefix: task.type === "directory" ? task.relativePath + "/" : null
-        };
       }
-      overwrite = true;
+      throw error;
     }
-
-    if (task.type === "directory") {
-      await uploadDirectory(task, overwrite);
-    } else {
-      await uploadFile(task, overwrite, onProgress);
-    }
-
-    task.status = "done";
-    task.progress = 100;
-    task.uploadedBytes = getTaskTotalBytes(task);
-    task.finishedAt = nowMs();
-    completedUploads += 1;
-    if (renderOwnProgress) renderQueue();
-    return { status: "done", skipPrefix: null };
   }
 
   async function processFolderTask(folderTask) {
@@ -635,6 +874,7 @@ function initUploadQueue() {
     };
 
     for (const child of children) {
+      throwIfUploadCanceled();
       const skippedByParent = skippedPrefixes.some((prefix) => child.relativePath.startsWith(prefix));
       if (skippedByParent) {
         child.status = "skipped";
@@ -657,6 +897,11 @@ function initUploadQueue() {
           skippedPrefixes.push(result.skipPrefix);
         }
       } catch (error) {
+        if (isCanceledError(error)) {
+          markTaskCanceled(folderTask);
+          renderQueue();
+          throw error;
+        }
         folderTask.status = "error";
         folderTask.message = error && error.message ? error.message : "上传失败";
         renderQueue();
@@ -691,32 +936,90 @@ function initUploadQueue() {
   async function processQueue() {
     if (processing) return;
     processing = true;
+    cancelRequested = false;
+    activeUploadXhr = null;
+    activeAbortController = null;
+    setUploadDialogBusy(true);
+    setUploadCanceling(false);
+    wakeLockController.begin();
+    let wasCanceled = false;
 
-    while (true) {
-      const task = queue.find((item) => item.status === "pending");
-      if (!task) break;
+    try {
+      while (true) {
+        const task = queue.find((item) => item.status === "pending");
+        if (!task) break;
 
-      try {
-        await processTask(task);
-      } catch (error) {
-        task.status = "error";
-        task.message = error && error.message ? error.message : "上传失败";
-        renderQueue();
+        try {
+          await processTask(task);
+        } catch (error) {
+          if (isCanceledError(error)) {
+            wasCanceled = true;
+            markTaskCanceled(task);
+            queue.forEach(markTaskCanceled);
+            renderQueue();
+            break;
+          }
+          task.status = "error";
+          task.message = error && error.message ? error.message : "上传失败";
+          renderQueue();
+        }
       }
+    } finally {
+      processing = false;
+      activeUploadXhr = null;
+      activeAbortController = null;
+      stopStatsTimer();
+      setUploadControlsDisabled(false);
+      setUploadDialogBusy(false);
+      renderQueue();
+      wakeLockController.end();
     }
 
-    processing = false;
-    stopStatsTimer();
-    setUploadControlsDisabled(false);
-    renderQueue();
+    if (wasCanceled || queue.some((item) => item.status === "canceled")) {
+      showSnackbar("上传已取消");
+      cancelRequested = false;
+      return;
+    }
+    cancelRequested = false;
+
     if (completedUploads > 0 && queue.every((item) => item.status === "done" || item.status === "skipped")) {
       showSnackbar("上传完成");
-      const shouldRefresh = window.confirm("上传完成，是否刷新页面查看最新文件？");
-      if (shouldRefresh) {
-        window.location.reload();
-      }
+      setUploadCompletionVisible(true);
+      refreshAfterUploadBtn.focus();
     }
   }
+
+  refreshAfterUploadBtn.addEventListener("click", () => {
+    window.location.reload();
+  });
+
+  cancelUploadBtn.addEventListener("click", () => {
+    if (!processing || cancelRequested) return;
+    cancelRequested = true;
+    setUploadCanceling(true);
+    showSnackbar("正在取消上传");
+    if (activeUploadXhr) {
+      activeUploadXhr.abort();
+    }
+    if (activeAbortController) {
+      activeAbortController.abort();
+    }
+  });
+
+  closeUploadBtn.addEventListener("click", () => {
+    closeUploadModal();
+  });
+  uploadOverlay.addEventListener("click", (event) => {
+    if (event.target === uploadOverlay && !processing) {
+      closeUploadModal();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!uploadOverlay.classList.contains("hidden") && !processing) {
+      closeUploadModal();
+    }
+  });
 
   fileButton.addEventListener("click", () => fileInput.click());
   directoryButton.addEventListener("click", () => directoryInput.click());
