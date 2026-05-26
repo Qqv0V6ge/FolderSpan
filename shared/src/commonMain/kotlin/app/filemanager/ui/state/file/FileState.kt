@@ -17,10 +17,14 @@ import app.filemanager.data.main.network.buildProtocolId
 import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.data.main.share.Share
 import app.filemanager.data.main.share.ShareProtocol
+import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.NetworkUnsupportedException
 import app.filemanager.extensions.*
+import app.filemanager.ignore.ResolvedIgnoreMatcher
+import app.filemanager.ignore.filterIgnoredOperationEntries
+import app.filemanager.ignore.loadOperationIgnoreMatcher
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
 import app.filemanager.service.http.client.HttpRouteClientManager
@@ -139,8 +143,10 @@ private data class PendingRuntimeQueue(
 private val recoverableTransferProtocols = setOf(FileProtocol.Local, FileProtocol.Device)
 
 private const val TASK_RUNTIME_STATE_FLUSH_INTERVAL = 32
+private const val IGNORE_FILE_OPERATION_MAX_BYTES = 256 * 1024
+private const val TASK_IGNORED_SKIP_COUNT_VALUE_KEY = "__ignored_skip_count"
 
-private data class TaskRuntimeQueueEntriesByCategory(
+internal data class TaskRuntimeQueueEntriesByCategory(
     val directories: List<TaskRuntimeQueueEntry> = emptyList(),
     val files: List<TaskRuntimeQueueEntry> = emptyList(),
 ) {
@@ -161,6 +167,198 @@ private data class PendingFileOperation(
     val replaceTarget: FileSimpleInfo? = null,
 )
 
+internal data class CopyQueueBuildResult(
+    val entries: TaskRuntimeQueueEntriesByCategory,
+    val protectedSourceDirectories: Set<String> = emptySet(),
+    val skippedCount: Int = 0,
+    val sourceSeparator: String = "/",
+)
+
+internal fun buildCopyQueueEntriesForOperation(
+    src: FileSimpleInfo,
+    dest: FileSimpleInfo,
+    sourceSeparator: String,
+    ignoreMatcher: ResolvedIgnoreMatcher?,
+    children: List<FileSimpleInfo> = emptyList(),
+): CopyQueueBuildResult {
+    if (ignoreMatcher?.matchesOperationSkip(src.path, src.isDirectory) == true) {
+        return CopyQueueBuildResult(
+            entries = TaskRuntimeQueueEntriesByCategory(),
+            skippedCount = 1,
+            sourceSeparator = sourceSeparator,
+        )
+    }
+
+    if (!src.isDirectory) {
+        return CopyQueueBuildResult(
+            entries = TaskRuntimeQueueEntriesByCategory(
+                files = listOf(
+                    buildTaskRuntimeCopyQueueEntry(
+                        order = 0,
+                        src = src,
+                        dest = dest,
+                    )
+                ),
+            ),
+            sourceSeparator = sourceSeparator,
+        )
+    }
+
+    val filteredChildren = filterIgnoredOperationEntries(
+        root = src,
+        entries = children,
+        matcher = ignoreMatcher,
+        separator = sourceSeparator,
+    )
+    val directories = (listOf(src) + filteredChildren.entries.filter { entry -> entry.isDirectory })
+        .sortedWith(
+            compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                .thenBy { entry -> entry.path }
+        )
+        .mapIndexed { index, entry ->
+            buildTaskRuntimeCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest))
+        }
+    val files = filteredChildren.entries
+        .filterNot { entry -> entry.isDirectory }
+        .sortedWith(
+            compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                .thenBy { entry -> entry.path }
+        )
+        .mapIndexed { index, entry ->
+            buildTaskRuntimeCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest))
+        }
+    return CopyQueueBuildResult(
+        entries = TaskRuntimeQueueEntriesByCategory(directories = directories, files = files),
+        protectedSourceDirectories = filteredChildren.protectedSourceDirectories,
+        skippedCount = filteredChildren.skippedCount,
+        sourceSeparator = sourceSeparator,
+    )
+}
+
+internal fun buildDeleteQueueEntriesFromCopyPlan(
+    copyPlan: CopyQueueBuildResult,
+    stage: TaskRuntimeStage,
+): TaskRuntimeQueueEntriesByCategory {
+    val sourceEntries = (copyPlan.entries.files + copyPlan.entries.directories)
+        .map { entry -> entry.toOperationSourceFileSimpleInfo() }
+    val files = sourceEntries
+        .filterNot { entry -> entry.isDirectory }
+        .sortedWith(
+            compareByDescending<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                .thenBy { entry -> entry.path }
+        )
+        .mapIndexed { index, entry ->
+            buildTaskRuntimeDeleteQueueEntry(
+                order = index,
+                stage = stage,
+                target = entry,
+            )
+        }
+    val directories = sourceEntries
+        .filter { entry -> entry.isDirectory }
+        .filterNot { entry ->
+            normalizeQueuePath(entry.path, copyPlan.sourceSeparator) in copyPlan.protectedSourceDirectories
+        }
+        .sortedWith(
+            compareByDescending<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                .thenBy { entry -> entry.path }
+        )
+        .mapIndexed { index, entry ->
+            buildTaskRuntimeDeleteQueueEntry(
+                order = index,
+                stage = stage,
+                target = entry,
+            )
+        }
+    return TaskRuntimeQueueEntriesByCategory(directories = directories, files = files)
+}
+
+private fun buildTaskRuntimeCopyQueueEntry(
+    order: Int,
+    src: FileSimpleInfo,
+    dest: FileSimpleInfo,
+): TaskRuntimeQueueEntry {
+    return TaskRuntimeQueueEntry(
+        entryId = buildTaskRetryEntryKey(
+            stage = TaskRetryStage.COPY,
+            srcPath = src.path,
+            srcProtocol = src.protocol,
+            srcProtocolId = src.protocolId,
+            destPath = dest.path,
+            destProtocol = dest.protocol,
+            destProtocolId = dest.protocolId,
+        ),
+        stage = TaskRuntimeStage.COPY,
+        kind = if (src.isDirectory) {
+            TaskRuntimeEntryKind.DIRECTORY_CREATE
+        } else {
+            TaskRuntimeEntryKind.FILE_COPY
+        },
+        order = order,
+        src = src.toEndpointRef(),
+        dest = dest.toEndpointRef(),
+        isDirectory = src.isDirectory,
+        size = src.size,
+    )
+}
+
+private fun buildTaskRuntimeDeleteQueueEntry(
+    order: Int,
+    stage: TaskRuntimeStage,
+    target: FileSimpleInfo,
+): TaskRuntimeQueueEntry {
+    val retryStage = when (stage) {
+        TaskRuntimeStage.COPY -> TaskRetryStage.COPY
+        TaskRuntimeStage.DELETE_SOURCE -> TaskRetryStage.DELETE_SOURCE
+        TaskRuntimeStage.DELETE -> TaskRetryStage.DELETE
+    }
+    return TaskRuntimeQueueEntry(
+        entryId = buildTaskRetryEntryKey(
+            stage = retryStage,
+            srcPath = target.path,
+            srcProtocol = target.protocol,
+            srcProtocolId = target.protocolId,
+            destPath = "",
+            destProtocol = FileProtocol.Local,
+            destProtocolId = "",
+        ),
+        stage = stage,
+        kind = when (stage) {
+            TaskRuntimeStage.DELETE_SOURCE -> TaskRuntimeEntryKind.SOURCE_DELETE
+            TaskRuntimeStage.DELETE -> TaskRuntimeEntryKind.TARGET_DELETE
+            TaskRuntimeStage.COPY -> TaskRuntimeEntryKind.FILE_COPY
+        },
+        order = order,
+        src = target.toEndpointRef(),
+        isDirectory = target.isDirectory,
+        size = target.size,
+    )
+}
+
+private fun TaskRuntimeQueueEntry.toOperationSourceFileSimpleInfo(): FileSimpleInfo {
+    return buildRetryFileSimpleInfo(
+        path = src.path,
+        protocol = src.protocol,
+        protocolId = src.protocolId,
+        isDirectory = isDirectory,
+        size = size,
+    )
+}
+
+private fun normalizeQueuePath(path: String, separator: String): String {
+    val normalizedSeparator = separator.ifBlank { "/" }
+    var normalized = path.trim()
+    if (normalizedSeparator == "/") {
+        normalized = normalized.replace('\\', '/')
+    } else {
+        normalized = normalized.replace("/", normalizedSeparator)
+    }
+    while (normalized.length > normalizedSeparator.length && normalized.endsWith(normalizedSeparator)) {
+        normalized = normalized.dropLast(normalizedSeparator.length)
+    }
+    return normalized.ifBlank { normalizedSeparator }
+}
+
 private fun TaskRuntimeStage.orderedQueueCategories(): List<TaskRuntimeQueueCategory> {
     return when (this) {
         TaskRuntimeStage.COPY -> listOf(
@@ -178,6 +376,7 @@ private fun TaskRuntimeStage.orderedQueueCategories(): List<TaskRuntimeQueueCate
 
 class FileState : KoinComponent {
     val taskState: TaskState by inject()
+    private val database: FileManagerDatabase by inject()
     val fileBookmarkState: FileBookmarkState by inject()
     val fileFavoriteState: FileFavoriteState by inject()
     private val fileRecentState: FileRecentState by inject()
@@ -1324,12 +1523,13 @@ class FileState : KoinComponent {
             remainingEntries = 0,
             resumedFromRecovery = false,
         )
-        val entries = buildCopyQueueEntries(src, dest)
+        val copyPlan = buildCopyQueueEntries(src, dest)
+        recordIgnoredSkipCount(task, copyPlan)
         return persistQueuedRuntime(
             task = task,
             source = src.toEndpointRef(),
             target = dest.toEndpointRef(),
-            entriesByStage = mapOf(TaskRuntimeStage.COPY to entries),
+            entriesByStage = mapOf(TaskRuntimeStage.COPY to copyPlan.entries),
         )
     }
 
@@ -1348,17 +1548,29 @@ class FileState : KoinComponent {
             remainingEntries = 0,
             resumedFromRecovery = false,
         )
-        val copyEntries = buildCopyQueueEntries(src, dest)
-        val deleteEntries = buildDeleteQueueEntries(src, TaskRuntimeStage.DELETE_SOURCE)
+        val copyPlan = buildCopyQueueEntries(src, dest)
+        recordIgnoredSkipCount(task, copyPlan)
+        val deleteEntries = buildDeleteQueueEntriesFromCopyPlan(copyPlan, TaskRuntimeStage.DELETE_SOURCE)
         return persistQueuedRuntime(
             task = task,
             source = src.toEndpointRef(),
             target = dest.toEndpointRef(),
             entriesByStage = linkedMapOf(
-                TaskRuntimeStage.COPY to copyEntries,
+                TaskRuntimeStage.COPY to copyPlan.entries,
                 TaskRuntimeStage.DELETE_SOURCE to deleteEntries,
             ),
         )
+    }
+
+    private fun recordIgnoredSkipCount(
+        task: Task,
+        copyPlan: CopyQueueBuildResult,
+    ) {
+        if (copyPlan.skippedCount > 0) {
+            taskState.putValue(task, TASK_IGNORED_SKIP_COUNT_VALUE_KEY, copyPlan.skippedCount.toString())
+        } else {
+            taskState.removeValue(task, TASK_IGNORED_SKIP_COUNT_VALUE_KEY)
+        }
     }
 
     private suspend fun prepareDeleteRuntime(
@@ -1527,33 +1739,17 @@ class FileState : KoinComponent {
     private suspend fun buildCopyQueueEntries(
         src: FileSimpleInfo,
         dest: FileSimpleInfo,
-    ): TaskRuntimeQueueEntriesByCategory {
-        if (!src.isDirectory) {
-            return TaskRuntimeQueueEntriesByCategory(
-                files = listOf(
-                    buildCopyQueueEntry(
-                        order = 0,
-                        src = src,
-                        dest = dest,
-                    )
-                ),
-            )
-        }
-        val children = collectDirectoryEntries(src)
-        val directories = (listOf(src) + children.filter { entry -> entry.isDirectory })
-            .sortedWith(
-                compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
-                    .thenBy { entry -> entry.path }
-            )
-            .mapIndexed { index, entry -> buildCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest)) }
-        val files = children
-            .filterNot { entry -> entry.isDirectory }
-            .sortedWith(
-                compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
-                    .thenBy { entry -> entry.path }
-            )
-            .mapIndexed { index, entry -> buildCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest)) }
-        return TaskRuntimeQueueEntriesByCategory(directories = directories, files = files)
+    ): CopyQueueBuildResult {
+        val sourceSeparator = resolveProtocolPathSeparator(src.protocol, src.protocolId)
+        val ignoreMatcher = resolveOperationIgnoreMatcherForSource(src, sourceSeparator)
+        val children = if (src.isDirectory) collectDirectoryEntries(src) else emptyList()
+        return buildCopyQueueEntriesForOperation(
+            src = src,
+            dest = dest,
+            sourceSeparator = sourceSeparator,
+            ignoreMatcher = ignoreMatcher,
+            children = children,
+        )
     }
 
     private suspend fun buildDeleteQueueEntries(
@@ -1653,6 +1849,120 @@ class FileState : KoinComponent {
             }
         }
         return collected
+    }
+
+    private suspend fun resolveOperationIgnoreMatcherForSource(
+        source: FileSimpleInfo,
+        separator: String,
+    ): ResolvedIgnoreMatcher? {
+        return loadOperationIgnoreMatcher(
+            database = database,
+            protocol = source.protocol,
+            protocolId = source.protocolId,
+            path = source.path,
+            separator = separator,
+        ) { filePath ->
+            readOperationIgnoreFileLines(
+                protocol = source.protocol,
+                protocolId = source.protocolId,
+                filePath = filePath,
+                separator = separator,
+            )
+        }
+    }
+
+    private suspend fun readOperationIgnoreFileLines(
+        protocol: FileProtocol,
+        protocolId: String,
+        filePath: String,
+        separator: String,
+    ): Result<List<String>> {
+        return when (protocol) {
+            FileProtocol.Local -> withContext(Dispatchers.Default) {
+                runCatching { FileUtils.readFileLines(filePath) }
+            }
+
+            FileProtocol.Device -> {
+                val device = resolveDevice(_deskType.value, protocolId)
+                    ?: return Result.failure(DeviceEndpointUnavailableException("源设备已断开连接"))
+                device.files.readLines(filePath)
+            }
+
+            FileProtocol.Share -> readShareOperationIgnoreFileLines(protocolId, filePath, separator)
+            FileProtocol.Network -> readNetworkOperationIgnoreFileLines(protocolId, filePath, separator)
+        }
+    }
+
+    private suspend fun readShareOperationIgnoreFileLines(
+        protocolId: String,
+        filePath: String,
+        separator: String,
+    ): Result<List<String>> {
+        val share = deviceState.shares.firstOrNull { item -> item.id == protocolId }
+            ?: return Result.failure(ShareSessionUnavailableException("源共享会话已失效"))
+        val file = resolveOperationIgnoreFileInfo(filePath, separator) { parent ->
+            share.getFileList(parent)
+        } ?: return Result.failure(IllegalStateException("ignore 文件不存在"))
+        if (file.isDirectory || file.size < 0 || file.size > IGNORE_FILE_OPERATION_MAX_BYTES) {
+            return Result.failure(IllegalArgumentException("ignore 文件不可读取"))
+        }
+        return share.readBytes(file.path, 0, file.size)
+            .map { bytes -> bytes.decodeToString().lines() }
+    }
+
+    private suspend fun readNetworkOperationIgnoreFileLines(
+        protocolId: String,
+        filePath: String,
+        separator: String,
+    ): Result<List<String>> {
+        val networkAccess = resolveNetworkAccess(_deskType.value, protocolId)
+            ?: return Result.failure(TaskEndpointUnavailableException("来源网络已断开连接"))
+        val reader = networkAccess as? ChunkReadableNetworkAccess
+            ?: return Result.failure(IllegalStateException("当前网络磁盘不支持读取 ignore 文件"))
+        val file = resolveOperationIgnoreFileInfo(filePath, separator) { parent ->
+            networkAccess.getList(parent)
+        } ?: return Result.failure(IllegalStateException("ignore 文件不存在"))
+        if (file.isDirectory || file.size < 0 || file.size > IGNORE_FILE_OPERATION_MAX_BYTES) {
+            return Result.failure(IllegalArgumentException("ignore 文件不可读取"))
+        }
+
+        val chunks = mutableListOf<ByteArray>()
+        var totalBytes = 0
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            protocol = file.protocol,
+            protocolId = file.protocolId,
+        )
+        val result = reader.downloadFileByChunks(task, file) { chunk, _ ->
+            totalBytes += chunk.size
+            if (totalBytes > IGNORE_FILE_OPERATION_MAX_BYTES) {
+                Result.failure(IllegalArgumentException("ignore 文件不可读取"))
+            } else {
+                chunks.add(chunk)
+                Result.success(Unit)
+            }
+        }
+        return result.map {
+            val bytes = ByteArray(totalBytes)
+            var offset = 0
+            for (chunk in chunks) {
+                chunk.copyInto(bytes, destinationOffset = offset)
+                offset += chunk.size
+            }
+            bytes.decodeToString().lines()
+        }
+    }
+
+    private suspend fun resolveOperationIgnoreFileInfo(
+        filePath: String,
+        separator: String,
+        listParent: suspend (String) -> Result<List<FileSimpleInfo>>,
+    ): FileSimpleInfo? {
+        val parent = filePath.parentPath(separator)
+        val name = filePath.substringAfterLast(separator)
+        return listParent(parent).getOrNull()
+            ?.firstOrNull { item -> item.name == name || item.path == filePath }
     }
 
     private suspend fun ensureQueuedTaskRunning(task: Task) {
@@ -1929,35 +2239,6 @@ class FileState : KoinComponent {
 
             FileProtocol.Share -> Result.failure(Exception("共享目标不支持创建文件夹"))
         }
-    }
-
-    private fun buildCopyQueueEntry(
-        order: Int,
-        src: FileSimpleInfo,
-        dest: FileSimpleInfo,
-    ): TaskRuntimeQueueEntry {
-        return TaskRuntimeQueueEntry(
-            entryId = buildTaskRetryEntryKey(
-                stage = TaskRetryStage.COPY,
-                srcPath = src.path,
-                srcProtocol = src.protocol,
-                srcProtocolId = src.protocolId,
-                destPath = dest.path,
-                destProtocol = dest.protocol,
-                destProtocolId = dest.protocolId,
-            ),
-            stage = TaskRuntimeStage.COPY,
-            kind = if (src.isDirectory) {
-                TaskRuntimeEntryKind.DIRECTORY_CREATE
-            } else {
-                TaskRuntimeEntryKind.FILE_COPY
-            },
-            order = order,
-            src = src.toEndpointRef(),
-            dest = dest.toEndpointRef(),
-            isDirectory = src.isDirectory,
-            size = src.size,
-        )
     }
 
     private fun buildDeleteQueueEntry(

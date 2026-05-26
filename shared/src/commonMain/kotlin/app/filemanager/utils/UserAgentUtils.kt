@@ -142,25 +142,3 @@ internal fun parseOperatingSystem(userAgent: String): String {
         else -> "Unknown OS"
     }
 }
-
-internal fun parseDevice(userAgent: String): String {
-    return when {
-        userAgent.contains("bot", ignoreCase = true) -> "Bot"
-        userAgent.contains("curl", ignoreCase = true) || userAgent.contains("Wget", ignoreCase = true) -> "CLI"
-
-        userAgent.contains("iPhone", ignoreCase = true) -> "iPhone"
-        userAgent.contains("iPad", ignoreCase = true) -> "iPad"
-        userAgent.contains("Android", ignoreCase = true) -> if (userAgent.contains("Mobile", ignoreCase = true)) {
-            "Android Mobile"
-        } else {
-            "Android Tablet"
-        }
-
-        userAgent.contains("Windows", ignoreCase = true) -> "Windows PC"
-        userAgent.contains("Macintosh", ignoreCase = true) || userAgent.contains("Mac OS X", ignoreCase = true) -> "Mac"
-        userAgent.contains("CrOS", ignoreCase = true) -> "Chromebook"
-        userAgent.contains("Linux", ignoreCase = true) -> "Linux PC"
-
-        else -> "Unknown"
-    }
-}

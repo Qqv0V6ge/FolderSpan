@@ -39,14 +39,26 @@ The system SHALL keep ignored entries visible in local UI lists and mark them wi
 - **THEN** it remains in the list
 - **AND** it is visually marked as ignored regardless of the hidden-file visibility setting
 
-### Requirement: Served ignore enforcement
-The system SHALL filter ignored entries from device/share serving list responses and reject direct access to ignored paths.
+### Requirement: Ignore file operation traversal
+The system SHALL apply enabled source-side ignore file rules when building copy and move operation traversal for `Local`, `Share`, `Device`, and `Network` source protocols.
 
-#### Scenario: Ignored child is filtered
-- **WHEN** a remote client lists a directory served by this device
-- **THEN** ignored children are omitted from the response
+#### Scenario: Copy skips ignored descendants
+- **WHEN** a user copies a directory from a source path that has an enabled ignore configuration
+- **THEN** source entries matching that ignore configuration SHALL NOT be copied
+- **AND** ignored directories SHALL prevent their descendants from being copied
 
-#### Scenario: Ignored path direct access is denied
-- **WHEN** a remote client reads or looks up a path matched by this device's ignore configuration
-- **THEN** the request is rejected with an authorization failure
+#### Scenario: Explicitly selected ignored source is skipped
+- **WHEN** a user starts copy or move with a selected source entry that matches the enabled source-side ignore configuration
+- **THEN** that selected source entry SHALL NOT be copied
+- **AND** it SHALL NOT be treated as a failed operation item
+
+#### Scenario: Enabled ignore file is skipped
+- **WHEN** a user starts copy or move from a source path that has an enabled ignore file such as `.gitignore`
+- **THEN** the enabled ignore file itself SHALL NOT be copied
+- **AND** it SHALL NOT be treated as a failed operation item
+
+#### Scenario: Destination ignore does not block writes
+- **WHEN** the destination path has an enabled ignore configuration
+- **AND** the source path has no matching enabled ignore configuration
+- **THEN** copy and move operations SHALL still write the source entry to the destination when normal permissions allow it
 

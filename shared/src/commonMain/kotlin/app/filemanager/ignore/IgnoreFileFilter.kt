@@ -3,7 +3,8 @@ package app.filemanager.ignore
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.exception.AuthorityException
+import app.filemanager.extensions.parentPath
+import app.filemanager.extensions.pathLevel
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.executeAsOneOrNullAwait
@@ -45,6 +46,20 @@ data class ResolvedIgnoreMatcher(
     val preference: IgnorePreferenceScope,
     val matcher: IgnoreMatcher,
 ) {
+    fun matchesOperationSkip(path: String, isDirectory: Boolean): Boolean {
+        return isEnabledIgnoreFile(path, isDirectory) || matches(path, isDirectory)
+    }
+
+    fun isEnabledIgnoreFile(path: String, isDirectory: Boolean): Boolean {
+        if (isDirectory) return false
+        val relativePath = relativePathUnder(
+            basePath = preference.basePath,
+            targetPath = path,
+            separator = preference.separator,
+        ) ?: return false
+        return relativePath in preference.ignoreFiles
+    }
+
     fun matches(path: String, isDirectory: Boolean): Boolean {
         val relativePath = relativePathUnder(
             basePath = preference.basePath,
@@ -59,6 +74,12 @@ data class ResolvedIgnoreMatcher(
         return if (file.isIgnored == ignored) file else file.withCopy(isIgnored = ignored)
     }
 }
+
+data class IgnoreOperationFilterResult(
+    val entries: List<FileSimpleInfo>,
+    val protectedSourceDirectories: Set<String>,
+    val skippedCount: Int,
+)
 
 class LocalIgnoreFileFilter(
     private val database: FileManagerDatabase,
@@ -80,19 +101,80 @@ class LocalIgnoreFileFilter(
     suspend fun isIgnored(path: String, isDirectory: Boolean): Boolean {
         return loadFor(path)?.matches(path, isDirectory) == true
     }
+}
 
-    suspend fun ensureNotIgnored(path: String, isDirectory: Boolean): Result<Unit> {
-        return if (isIgnored(path, isDirectory)) {
-            Result.failure(AuthorityException("没有权限访问该路径"))
-        } else {
-            Result.success(Unit)
+suspend fun loadOperationIgnoreMatcher(
+    database: FileManagerDatabase,
+    protocol: FileProtocol,
+    protocolId: String,
+    path: String,
+    separator: String,
+    readLines: suspend (String) -> Result<List<String>>,
+): ResolvedIgnoreMatcher? {
+    val preference = findNearestIgnorePreference(
+        database = database,
+        protocol = protocol,
+        protocolId = protocolId,
+        path = path,
+        separator = separator,
+    ) ?: return null
+    return loadResolvedIgnoreMatcher(preference, readLines)
+}
+
+fun filterIgnoredOperationEntries(
+    root: FileSimpleInfo,
+    entries: List<FileSimpleInfo>,
+    matcher: ResolvedIgnoreMatcher?,
+    separator: String,
+): IgnoreOperationFilterResult {
+    if (matcher == null || entries.isEmpty()) {
+        return IgnoreOperationFilterResult(
+            entries = entries,
+            protectedSourceDirectories = emptySet(),
+            skippedCount = 0,
+        )
+    }
+
+    val normalizedSeparator = separator.ifBlank { "/" }
+    val kept = mutableListOf<FileSimpleInfo>()
+    val skippedDirectories = mutableSetOf<String>()
+    val protectedDirectories = mutableSetOf<String>()
+    var skippedCount = 0
+
+    entries
+        .sortedWith(
+            compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                .thenBy { entry -> entry.path }
+        )
+        .forEach { entry ->
+            val normalizedPath = normalizeOperationPath(entry.path, normalizedSeparator)
+            if (isUnderSkippedDirectory(normalizedPath, skippedDirectories, normalizedSeparator)) {
+                skippedCount++
+                return@forEach
+            }
+
+            if (matcher.matchesOperationSkip(entry.path, entry.isDirectory)) {
+                skippedCount++
+                if (entry.isDirectory) {
+                    skippedDirectories += normalizedPath
+                }
+                protectSourceAncestors(
+                    rootPath = root.path,
+                    retainedPath = entry.path,
+                    separator = normalizedSeparator,
+                    protectedDirectories = protectedDirectories,
+                )
+                return@forEach
+            }
+
+            kept += entry
         }
-    }
 
-    suspend fun filterChildren(parentPath: String, children: List<FileSimpleInfo>): List<FileSimpleInfo> {
-        val matcher = loadFor(parentPath) ?: return children
-        return children.filterNot { child -> matcher.matches(child.path, child.isDirectory) }
-    }
+    return IgnoreOperationFilterResult(
+        entries = kept,
+        protectedSourceDirectories = protectedDirectories,
+        skippedCount = skippedCount,
+    )
 }
 
 suspend fun findNearestIgnorePreference(
@@ -156,6 +238,59 @@ fun buildPathPreferenceCandidates(path: String, separator: String): List<String>
         }
         if (root.isNotEmpty()) add(root.removeSuffix(normalizedSeparator).ifBlank { normalizedSeparator })
     }.distinct()
+}
+
+private fun protectSourceAncestors(
+    rootPath: String,
+    retainedPath: String,
+    separator: String,
+    protectedDirectories: MutableSet<String>,
+) {
+    val normalizedRoot = normalizeOperationPath(rootPath, separator)
+    var current = retainedPath.parentPath(separator)
+    var normalizedCurrent = normalizeOperationPath(current, separator)
+    while (
+        normalizedCurrent == normalizedRoot ||
+        isOperationAncestor(normalizedRoot, normalizedCurrent, separator)
+    ) {
+        protectedDirectories += normalizedCurrent
+        if (normalizedCurrent == normalizedRoot) break
+        val parent = normalizedCurrent.parentPath(separator)
+        val normalizedParent = normalizeOperationPath(parent, separator)
+        if (normalizedParent == normalizedCurrent) break
+        current = normalizedParent
+        normalizedCurrent = normalizeOperationPath(current, separator)
+    }
+}
+
+private fun isUnderSkippedDirectory(
+    path: String,
+    skippedDirectories: Set<String>,
+    separator: String,
+): Boolean {
+    return skippedDirectories.any { skippedDirectory ->
+        path != skippedDirectory && isOperationAncestor(skippedDirectory, path, separator)
+    }
+}
+
+private fun isOperationAncestor(parentPath: String, childPath: String, separator: String): Boolean {
+    if (parentPath == childPath) return false
+    val prefix = if (parentPath == separator) parentPath else parentPath + separator
+    return childPath.startsWith(prefix)
+}
+
+private fun normalizeOperationPath(path: String, separator: String): String {
+    val normalizedSeparator = separator.ifBlank { "/" }
+    var normalized = path.trim()
+    if (normalizedSeparator == "/") {
+        normalized = normalized.replace('\\', '/')
+    } else {
+        normalized = normalized.replace("/", normalizedSeparator)
+    }
+    while (normalized.length > normalizedSeparator.length && normalized.endsWith(normalizedSeparator)) {
+        normalized = normalized.dropLast(normalizedSeparator.length)
+    }
+    return normalized.ifBlank { normalizedSeparator }
 }
 
 suspend fun loadResolvedIgnoreMatcher(

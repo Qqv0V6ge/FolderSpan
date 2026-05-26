@@ -20,6 +20,7 @@ shizuku = "13.1.5"
 kotlin = "2.3.21"
 kotlinx-coroutines = "1.11.0"
 kotlinx-datetime = "0.7.1"
+kotlinx-html = "0.12.0"
 kotlinx-serialization = "1.11.0"
 
 # Compose 界面
@@ -64,7 +65,6 @@ webrtc-kmp = "0.125.11"
 
 # 日志
 napier = "2.7.1"
-logback = "1.5.32"
 
 # 存储 / IO
 okio = "3.17.0"
@@ -107,6 +107,7 @@ androidx-lifecycle-runtime-compose = { module = "org.jetbrains.androidx.lifecycl
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "kotlinx-coroutines" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 kotlinx-serialization-protobuf = { module = "org.jetbrains.kotlinx:kotlinx-serialization-protobuf", version.ref = "kotlinx-serialization" }
 kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
@@ -131,18 +132,6 @@ libres = { module = "io.github.skeptick.libres:libres-compose", version.ref = "l
 # 导航
 voyager-navigator = { module = "cafe.adriel.voyager:voyager-navigator", version.ref = "voyager" }
 
-# 网络 (Ktor 服务端)
-ktor-server-core = { module = "io.ktor:ktor-server-core", version.ref = "ktor" }
-ktor-server-cors = { module = "io.ktor:ktor-server-cors", version.ref = "ktor" }
-ktor-server-sse = { module = "io.ktor:ktor-server-sse", version.ref = "ktor" }
-ktor-server-host-common = { module = "io.ktor:ktor-server-host-common", version.ref = "ktor" }
-ktor-server-websockets = { module = "io.ktor:ktor-server-websockets", version.ref = "ktor" }
-ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref = "ktor" }
-ktor-server-freemarker = { module = "io.ktor:ktor-server-freemarker", version.ref = "ktor" }
-ktor-server-compression = { module = "io.ktor:ktor-server-compression", version.ref = "ktor" }
-ktor-server-call-logging = { module = "io.ktor:ktor-server-call-logging", version.ref = "ktor" }
-ktor-server-html-builder = { module = "io.ktor:ktor-server-html-builder", version.ref = "ktor" }
-
 # 网络 (Ktor 客户端)
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
@@ -156,8 +145,10 @@ ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negoti
 
 # 网络 (Ktor 通用)
 ktor-http = { module = "io.ktor:ktor-http", version.ref = "ktor" }
-ktor-network-tls = { module = "io.ktor:ktor-network-tls-certificates", version.ref = "ktor" }
 ktor-serialization-kotlinx-protobuf = { module = "io.ktor:ktor-serialization-kotlinx-protobuf", version.ref = "ktor" }
+
+# HTML 模板
+kotlinx-html = { module = "org.jetbrains.kotlinx:kotlinx-html", version.ref = "kotlinx-html" }
 
 # 依赖注入 (Koin)
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
@@ -190,7 +181,6 @@ webrtc-kmp = { module = "com.shepeliev:webrtc-kmp", version.ref = "webrtc-kmp" }
 
 # 日志
 napier = { module = "io.github.aakira:napier", version.ref = "napier" }
-logback = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 
 # 存储 / IO
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }

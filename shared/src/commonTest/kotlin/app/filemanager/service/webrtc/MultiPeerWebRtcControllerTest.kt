@@ -1,17 +1,17 @@
 package app.filemanager.service.webrtc
 
-import app.filemanager.createSettings
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.normalizeWebRtcRemoteProtocolId
 import app.filemanager.service.path.buildDevicePathEntries
 import app.filemanager.service.path.restoreDevicePathEntries
+import app.filemanager.test.createInMemorySettings
+import app.filemanager.test.runSuspendTest
 import app.filemanager.service.webrtc.controller.MultiPeerWebRtcController
 import app.filemanager.service.webrtc.controller.core.*
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.*
-import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 
 class MultiPeerWebRtcControllerTest {
@@ -93,7 +93,7 @@ class MultiPeerWebRtcControllerTest {
 
     @Test
     fun deviceRpcEnvelopeRoundTrips() {
-        SettingsUtils.init(createSettings())
+        SettingsUtils.init(createInMemorySettings())
         val envelope = WebRtcDeviceRpcEnvelope(
             requestId = "req-1",
             method = WebRtcDeviceRpcMethod.GetBookmarks,
@@ -115,7 +115,7 @@ class MultiPeerWebRtcControllerTest {
 
     @Test
     fun fileStreamPayloadReadyEnvelopeRoundTrips() {
-        SettingsUtils.init(createSettings())
+        SettingsUtils.init(createInMemorySettings())
         val envelope = WebRtcFileStreamControlEnvelope(
             type = WebRtcFileStreamControlType.PayloadReady,
             transferId = "transfer-1",
@@ -131,7 +131,7 @@ class MultiPeerWebRtcControllerTest {
 
     @Test
     fun fileStreamPayloadCompleteEnvelopeRoundTripsMissingRanges() {
-        SettingsUtils.init(createSettings())
+        SettingsUtils.init(createInMemorySettings())
         val envelope = WebRtcFileStreamControlEnvelope(
             type = WebRtcFileStreamControlType.PayloadComplete,
             transferId = "transfer-2",
@@ -166,7 +166,7 @@ class MultiPeerWebRtcControllerTest {
     }
 
     @Test
-    fun pauseAndResumeStreamTransferUpdateLocalSenderControlState() = runBlocking {
+    fun pauseAndResumeStreamTransferUpdateLocalSenderControlState() = runSuspendTest {
         val scope = CoroutineScope(SupervisorJob())
         val controller = MultiPeerWebRtcController(scope)
         try {
@@ -190,7 +190,7 @@ class MultiPeerWebRtcControllerTest {
     }
 
     @Test
-    fun cancelStreamTransferMarksControlAsCancelled() = runBlocking {
+    fun cancelStreamTransferMarksControlAsCancelled() = runSuspendTest {
         val scope = CoroutineScope(SupervisorJob())
         val controller = MultiPeerWebRtcController(scope)
         try {
@@ -214,7 +214,7 @@ class MultiPeerWebRtcControllerTest {
     }
 
     @Test
-    fun awaitFileStreamDeferredResultReturnsFailureOnTimeout() = runBlocking {
+    fun awaitFileStreamDeferredResultReturnsFailureOnTimeout() = runSuspendTest {
         val scope = CoroutineScope(SupervisorJob())
         val controller = MultiPeerWebRtcController(scope)
         try {
@@ -232,7 +232,7 @@ class MultiPeerWebRtcControllerTest {
     }
 
     @Test
-    fun disconnectCleanupCancelsMatchingTransferControls() = runBlocking {
+    fun disconnectCleanupCancelsMatchingTransferControls() = runSuspendTest {
         val scope = CoroutineScope(SupervisorJob())
         val controller = MultiPeerWebRtcController(scope)
         try {

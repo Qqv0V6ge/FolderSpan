@@ -3,7 +3,7 @@ package app.filemanager.ui.state.file
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.ui.state.main.TaskType
-import kotlinx.coroutines.runBlocking
+import app.filemanager.test.runSuspendTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -11,7 +11,7 @@ import kotlin.test.assertTrue
 class FileStateRecentTrackingTest {
 
     @Test
-    fun successfulFileTransferRecordsDestination() = runBlocking {
+    fun successfulFileTransferRecordsDestination() = runSuspendTest {
         val recorded = mutableListOf<FileSimpleInfo>()
         val destination = buildDestination(isDirectory = false)
 
@@ -28,7 +28,7 @@ class FileStateRecentTrackingTest {
     }
 
     @Test
-    fun successfulFolderTransferRecordsDestination() = runBlocking {
+    fun successfulFolderTransferRecordsDestination() = runSuspendTest {
         val recorded = mutableListOf<FileSimpleInfo>()
         val destination = buildDestination(isDirectory = true)
 
@@ -46,7 +46,7 @@ class FileStateRecentTrackingTest {
     }
 
     @Test
-    fun failedCancelledOrUnsupportedTransferDoesNotRecordDestination() = runBlocking {
+    fun failedCancelledOrUnsupportedTransferDoesNotRecordDestination() = runSuspendTest {
         val recorded = mutableListOf<FileSimpleInfo>()
         val destination = buildDestination(isDirectory = false)
         val shareDestination = buildDestination(

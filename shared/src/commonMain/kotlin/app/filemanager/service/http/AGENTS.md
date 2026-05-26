@@ -1,12 +1,11 @@
 # AGENTS 指南（service/http）
 
-本文件适用于目录 `app.filemanager.service.http` 及其子目录（client、plugins、templates 等），
+本文件适用于目录 `app.filemanager.service.http` 及其子目录（client、templates 等），
 以及 `serverRouteMain` 下的 `app.filemanager.routes`。
 
 ## 目录与职责
 - `client/`：HTTP 客户端、连接复用与请求封装（优先复用 `HttpClientFactory`）。
-- `routes/`（`serverRouteMain/kotlin/app/filemanager/routes`）：Ktor 路由与处理器。
-- `plugins/`：Ktor 插件（鉴权、协议校验、压缩等）。
+- `routes/`（`serverRouteMain/kotlin/app/filemanager/routes`）：Raw HTTP API 分发与处理器。
 - `templates/`：HTTP 返回的 HTML 模板/片段。
 
 ## 编码风格与命名
@@ -22,8 +21,7 @@
 ## 协议与序列化
 - Content-Type 固定为 `ContentType.Application.ProtoBuf`，HTTP 业务请求/响应使用 `ProtoBufCodec` 直接编解码；传输安全由 TLS 提供，不再叠加应用层对称加密。
 - 客户端请求必须携带 `Content-Type: application/x-protobuf`。
-- 服务端使用 `ProtobufRequest` 插件校验 Content-Type。
-- 需鉴权的路由使用 `AuthRequired` 插件；响应 401，文案与现有实现一致。
+- 服务端在 `RawHttpApiDispatcher` 中校验 Content-Type 与鉴权；认证失败响应 401，文案与现有实现一致。
 - `@Serializable` 数据类字段必须标注 `@ProtoNumber(tag)`，tag 从 1 递增且只追加不复用。
 
 ## 共享审批短轮询
@@ -31,22 +29,22 @@
 - 客户端在收到 `COMPLETED`/`REJECTED`/`ERROR` 后停止轮询，`WAITING` 继续轮询。
 
 ## Protobuf 顶层响应约束（必须遵守）
-- `respondProtobuf` 实参的静态类型必须为非空。
-- 禁止使用 `getOrNull()?.copy { ... }` 等写法导致类型变为 `X?`。
+- `protobuf(...)`/`ProtoBufCodec.encode(...)` 的顶层实参静态类型必须为非空。
+- 禁止使用 `getOrNull()?.copy(...)` 等写法导致类型变为 `X?`。
 - 失败场景用 HTTP 状态码或 `SerializableResult<T>`，不要用 `null` 表达失败。
 
-原因：`respondProtobuf` 为 reified 泛型，若静态类型为可空，将触发可空编码，
+原因：Raw HTTP 响应按非空顶层消息解码；若编码端静态类型变为可空，
 客户端按非空解码会产生 `ProtobufDecodingException`。
 
 示例（禁止 → 正确）：
 ```kotlin
 // 禁止（顶层可空）
 val info = result.getOrNull()?.copy(protocol = FileProtocol.Device)
-call.respondProtobuf(info) // T 被推断为 FileInfo?
+protobuf(info) // T 被推断为 FileInfo?
 
 // 正确（顶层非空）
 val info = result.getOrThrow().copy(protocol = FileProtocol.Device)
-call.respondProtobuf(info) // T 为 FileInfo
+protobuf(info) // T 为 FileInfo
 ```
 
 ## 协程、并发与资源管理
@@ -77,7 +75,7 @@ call.respondProtobuf(info) // T 为 FileInfo
 
 ## 测试
 - 纯逻辑测试放在 `shared/src/commonTest` 或 `composeApp/src/commonTest`。
-- Ktor Test Engine 路由测试放在 `jvmTest`。
+- Raw HTTP 分发逻辑优先用 `RawHttpApiDispatcher` 级别测试覆盖。
 - 使用 `kotlin("test")` 断言，避免真实网络请求。
 
 ## 安全与兼容
@@ -90,6 +88,6 @@ call.respondProtobuf(info) // T 为 FileInfo
 - 路由/协议变更需同步更新示例与说明；Protobuf 结构变更在提交描述中注明影响范围与兼容策略。
 
 ## 提交前自检
-- 搜索 `respondProtobuf(`，确认实参静态类型为非空。
+- 搜索 `protobuf(` 和 `ProtoBufCodec.encode(`，确认顶层实参静态类型为非空。
 - 避免 `?.` 链导致顶层类型可空；必要时先绑定非空局部变量。
-- 失败路径使用 `call.respond(HttpStatusCode.* , ...)` 或 `SerializableResult<T>`。
+- 失败路径使用 HTTP 状态码或 `SerializableResult<T>`。

@@ -2,7 +2,7 @@ package app.filemanager.service.file
 
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import app.filemanager.test.runSuspendTest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -15,7 +15,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class DeviceTransportPipelineTest {
     @Test
-    fun pipelineTransfersAllBytesWithConcurrentWorkers() = runBlocking {
+    fun pipelineTransfersAllBytesWithConcurrentWorkers() = runSuspendTest {
         val chunkSize = 1024
         val totalBytes = chunkSize * 6 + 137
         val source = ByteArray(totalBytes) { index -> (index % 251).toByte() }
@@ -70,7 +70,7 @@ class DeviceTransportPipelineTest {
     }
 
     @Test
-    fun pipelineUsesIndependentReadAndWriteParallelism() = runBlocking {
+    fun pipelineUsesIndependentReadAndWriteParallelism() = runSuspendTest {
         val chunkSize = 256
         val totalBytes = chunkSize * 12
         val source = ByteArray(totalBytes) { index -> (index % 127).toByte() }
@@ -127,7 +127,7 @@ class DeviceTransportPipelineTest {
     }
 
     @Test
-    fun pipelineFailsWhenReadChunkLengthMismatchesRequestedRange() = runBlocking {
+    fun pipelineFailsWhenReadChunkLengthMismatchesRequestedRange() = runSuspendTest {
         val result = runDeviceTransportPipeline(
             totalBytes = 4096L,
             config = DeviceTransportPipelineConfig(
@@ -151,7 +151,7 @@ class DeviceTransportPipelineTest {
     }
 
     @Test
-    fun pipelineFailsAndStopsWorkersWhenWriteChunkFails() = runBlocking {
+    fun pipelineFailsAndStopsWorkersWhenWriteChunkFails() = runSuspendTest {
         val chunkSize = 512
         val concurrencyMutex = Mutex()
         var activeReads = 0

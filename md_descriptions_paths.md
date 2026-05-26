@@ -15,7 +15,7 @@
 - http-socket-tls-transport / OpenSpec 规格变更（链接分享单端口 HTTP/HTTPS）：openspec/changes/merge-link-share-http-https-port/specs/http-socket-tls-transport/spec.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
-- service/http / AGENTS 指南（HTTP 客户端与路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md
+- service/http / AGENTS 指南（HTTP 客户端与 Raw HTTP 路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md
 - ui/screen/network/form / 网络表单：composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/network/form/README.md
 - ui / UI Agents 概览：composeApp/src/commonMain/kotlin/app/filemanager/ui/AGENTS.md
 - ui/components / 组件规范：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/README.md

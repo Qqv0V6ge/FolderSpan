@@ -11,7 +11,6 @@ import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.db.*
 import app.filemanager.exception.AuthorityException
-import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.service.data.CreateDirectoryRequest
 import app.filemanager.service.data.ListRequest
 import app.filemanager.ui.state.device.DeviceCertificateState
@@ -85,10 +84,10 @@ class DevicePathServiceTest {
     }
 
     @Test
-    fun listUsesNearestIgnorePreferenceOnly() = runBlocking {
+    fun listReturnsIgnoredChildrenWhenNormalPermissionsAllow() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
-        val service = DevicePathService(certificateState, LocalIgnoreFileFilter(database)) { "local-device" }
+        val service = DevicePathService(certificateState) { "local-device" }
         val token = "token-admin"
         certificateState.setTokenPermission(token, 1L)
 
@@ -109,30 +108,31 @@ class DevicePathServiceTest {
         assertTrue(result.isSuccess)
         val restored = restoreDevicePathEntries(child.absolutePathString(), result.getOrThrow())
         val names = restored.map { item -> item.name }.toSet()
-        assertFalse("child-only" in names)
+        assertTrue("child-only" in names)
         assertTrue("parent-only" in names)
         assertTrue("visible.txt" in names)
     }
 
     @Test
-    fun listRejectsIgnoredDirectoryDirectAccess() = runBlocking {
+    fun listAllowsIgnoredDirectoryDirectAccessWhenNormalPermissionsAllow() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
-        val service = DevicePathService(certificateState, LocalIgnoreFileFilter(database)) { "local-device" }
+        val service = DevicePathService(certificateState) { "local-device" }
         val token = "token-admin"
         certificateState.setTokenPermission(token, 1L)
 
         val directory = Files.createTempDirectory("device-path-ignore-deny")
         val ignoredDirectory = directory.resolve("ignored-dir")
         Files.createDirectories(ignoredDirectory)
+        Files.writeString(ignoredDirectory.resolve("inside.txt"), "inside")
         Files.writeString(directory.resolve(".gitignore"), "ignored-dir/\n")
         upsertPathPreference(database, directory.absolutePathString(), listOf(".gitignore"), timestamp = 1L)
 
         val result = service.list(token, ListRequest(ignoredDirectory.absolutePathString()))
 
-        assertTrue(result.isFailure)
-        assertIs<AuthorityException>(result.exceptionOrNull())
-        Unit
+        assertTrue(result.isSuccess)
+        val restored = restoreDevicePathEntries(ignoredDirectory.absolutePathString(), result.getOrThrow())
+        assertTrue(restored.any { item -> item.name == "inside.txt" })
     }
 
     @Test

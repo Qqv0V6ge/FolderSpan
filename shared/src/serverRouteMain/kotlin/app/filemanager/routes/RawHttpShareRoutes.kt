@@ -1,0 +1,407 @@
+@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class, kotlin.io.encoding.ExperimentalEncodingApi::class, kotlin.time.ExperimentalTime::class)
+
+package app.filemanager.routes
+
+import app.filemanager.createSettings
+import app.filemanager.data.file.FileInfo
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.main.device.DeviceCategory
+import app.filemanager.data.main.device.DeviceConnectType.*
+import app.filemanager.db.FileManagerDatabase
+import app.filemanager.exception.AuthorityException
+import app.filemanager.exception.EmptyDataException
+import app.filemanager.exception.ParameterErrorException
+import app.filemanager.extensions.getFileAndFolder
+import app.filemanager.extensions.parsePath
+import app.filemanager.extensions.randomString
+import app.filemanager.getSocketDevice
+import app.filemanager.notification.DeviceShareRequestAction
+import app.filemanager.service.bookmark.DeviceBookmarkService
+import app.filemanager.service.data.*
+import app.filemanager.service.http.client.normalizedTlsFingerprint
+import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
+import app.filemanager.service.file.DeviceFileCopyService
+import app.filemanager.service.file.DeviceFileService
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
+import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
+import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
+import app.filemanager.service.path.DevicePathEntries
+import app.filemanager.service.path.DevicePathService
+import app.filemanager.service.path.buildProtocolPathEntries
+import app.filemanager.ui.state.device.DeviceCertificateState
+import app.filemanager.ui.state.device.DeviceTokenFingerprint
+import app.filemanager.ui.state.file.*
+import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.MainState
+import app.filemanager.ui.theme.getDefaultColorScheme
+import app.filemanager.ui.theme.toSerializable
+import app.filemanager.utils.*
+import app.filemanager.utils.serializer.SocketDeviceSerializer
+import kotlinx.coroutines.*
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.protobuf.ProtoBuf
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.ExperimentalTime
+
+internal suspend fun RawHttpApiDispatcher.handleShare(request: RawHttpRequest): RawHttpResponse {
+    requireProtobuf(request)?.let { return it }
+    return when (request.path) {
+        "/api/share/list" -> handleShareList(request)
+        "/api/share/read-bytes" -> handleShareReadBytes(request)
+        "/api/share/stream-file" -> handleShareStreamFile(request)
+        "/api/share/disconnect" -> handleShareDisconnect(request)
+        "/api/share/heartbeat" -> handleShareHeartbeat(request)
+        "/api/share/connect" -> handleShareConnect(request)
+        else -> protobufFailure(404, EmptyDataException())
+    }
+}
+
+internal suspend fun RawHttpApiDispatcher.handleShareList(request: RawHttpRequest): RawHttpResponse {
+    val body = request.decodeProtobuf<ListRequest>()
+    val token = request.authToken() ?: return shareFailure(AuthorityException("没有权限访问该路径"))
+    val validation = runCatching {
+        validateShareAndGetFiles(token, body.path, request.buildShareTokenFingerprint())
+    }.getOrElse { return shareFailure(it.asException()) }
+    val fileSimpleInfoList = validation.second
+        .filter { file -> if (validation.first) true else !file.isHidden }
+    if (body.path == "/") {
+        val entries = buildRootShareEntries(fileSimpleInfoList)
+        return protobuf(Result.success(entries).toSerializableResult())
+    }
+    val parent = runCatching {
+        validatePathAndCheckHiddenFileAccess(
+            body.path,
+            fileSimpleInfoList.find { item -> body.path.matchesShareRoot(item.name) } ?: throw EmptyDataException(),
+            validation,
+        )
+    }.getOrElse { return shareFailure(it.asException()) }
+    val children = parent.path.getFileAndFolder().getOrElse { error ->
+        return shareFailure((error as? Exception) ?: EmptyDataException())
+    }.filter { file -> if (validation.first) true else !file.isHidden }
+    return protobuf(Result.success(buildChildShareEntries(parent, children)).toSerializableResult())
+}
+
+internal suspend fun RawHttpApiDispatcher.handleShareReadBytes(request: RawHttpRequest): RawHttpResponse {
+    return withTransferStatus {
+        val body = request.decodeProtobuf<ReadBytesRequest>()
+        val token = request.authToken()
+            ?: return@withTransferStatus shareFailure(
+                AuthorityException("没有权限访问该路径"),
+                transferStatusHeaders()
+            )
+        if (body.startOffset < 0L || body.endOffset < 0L || body.path.isEmpty() || body.startOffset > body.endOffset) {
+            return@withTransferStatus shareFailure(ParameterErrorException("读取参数无效"), transferStatusHeaders())
+        }
+        val requestSize = body.endOffset - body.startOffset
+        if (requestSize > MAX_LENGTH.toLong()) {
+            return@withTransferStatus shareFailure(ParameterErrorException("单次读取数据过大"), transferStatusHeaders())
+        }
+        val fileInfo = runCatching {
+            resolveSharedFileInfo(token, body.path, request.buildShareTokenFingerprint())
+        }.getOrElse { return@withTransferStatus shareFailure(it.asException(), transferStatusHeaders()) }
+        if (fileInfo.isDirectory) return@withTransferStatus shareFailure(
+            ParameterErrorException("不支持读取目录"),
+            transferStatusHeaders()
+        )
+        if (body.endOffset > fileInfo.size) return@withTransferStatus shareFailure(
+            ParameterErrorException("读取范围超过文件大小"),
+            transferStatusHeaders()
+        )
+        val data = withContext(Dispatchers.Default) {
+            FileUtils.readFileRange(fileInfo.path, body.startOffset, body.endOffset)
+        }.getOrElse { error ->
+            return@withTransferStatus shareFailure(
+                (error as? Exception) ?: Exception(error.message, error),
+                transferStatusHeaders()
+            )
+        }
+        if (data.size.toLong() != requestSize) {
+            return@withTransferStatus shareFailure(
+                IllegalStateException("读取的数据长度与请求范围不匹配"),
+                transferStatusHeaders()
+            )
+        }
+        val headers = commonHeaders() + transferStatusHeaders() + mapOf(
+            "Content-Type" to OCTET_STREAM_CONTENT_TYPE,
+            "Cache-Control" to "no-cache"
+        )
+        rawBytes(data, OCTET_STREAM_CONTENT_TYPE, headers)
+    }
+}
+
+internal suspend fun RawHttpApiDispatcher.handleShareStreamFile(request: RawHttpRequest): RawHttpResponse {
+    return withTransferStatus {
+        val body = request.decodeProtobuf<ShareStreamFileRequest>()
+        val token = request.authToken()
+            ?: return@withTransferStatus shareFailure(AuthorityException("没有权限访问该路径"), transferStatusHeaders())
+        if (body.path.isBlank() || body.startOffset < 0L || body.endOffset < 0L || body.startOffset > body.endOffset) {
+            return@withTransferStatus shareFailure(ParameterErrorException("读取参数无效"), transferStatusHeaders())
+        }
+        val requestSize = body.endOffset - body.startOffset
+        if (requestSize > SHARE_STREAM_MAX_RANGE_BYTES) {
+            return@withTransferStatus shareFailure(ParameterErrorException("单次流式读取过大"), transferStatusHeaders())
+        }
+        val fileInfo = runCatching {
+            resolveSharedFileInfo(token, body.path, request.buildShareTokenFingerprint())
+        }.getOrElse { return@withTransferStatus shareFailure(it.asException(), transferStatusHeaders()) }
+        if (fileInfo.isDirectory) return@withTransferStatus shareFailure(ParameterErrorException("不支持读取目录"), transferStatusHeaders())
+        if (body.endOffset > fileInfo.size) return@withTransferStatus shareFailure(ParameterErrorException("读取范围超过文件大小"), transferStatusHeaders())
+        val headers = commonHeaders() + transferStatusHeaders() + mapOf(
+            "Content-Type" to OCTET_STREAM_CONTENT_TYPE,
+            "Cache-Control" to "no-cache"
+        )
+        if (requestSize == 0L) {
+            return@withTransferStatus rawBytes(byteArrayOf(), OCTET_STREAM_CONTENT_TYPE, headers)
+        }
+        RawHttpResponse.stream(200, headers, contentLength = requestSize) {
+            var bytesWritten = 0L
+            FileUtils.readFileRangeChunks(
+                path = fileInfo.path,
+                start = body.startOffset,
+                end = body.endOffset,
+                chunkSize = RAW_FILE_RESPONSE_CHUNK_BYTES.toLong()
+            ).collect { chunkResult ->
+                val (offset, data) = chunkResult.getOrElse { error -> throw error }
+                if (offset != body.startOffset + bytesWritten) throw Exception("读取范围偏移不连续")
+                write(data)
+                bytesWritten += data.size
+            }
+            if (bytesWritten != requestSize) throw Exception("读取的数据长度与请求范围不匹配")
+        }
+    }
+}
+
+internal fun RawHttpApiDispatcher.buildRootShareEntries(files: List<FileSimpleInfo>): DevicePathEntries {
+    return buildProtocolPathEntries(
+        localProtocol = FileProtocol.Share,
+        localDeviceId = settings.getString("deviceId", ""),
+        fileSimpleInfos = files,
+    ) { fileSimpleInfo ->
+        fileSimpleInfo.name
+    }
+}
+
+internal fun RawHttpApiDispatcher.buildChildShareEntries(
+    parent: FileSimpleInfo,
+    children: List<FileSimpleInfo>,
+): DevicePathEntries {
+    return buildProtocolPathEntries(
+        localProtocol = FileProtocol.Share,
+        localDeviceId = settings.getString("deviceId", ""),
+        fileSimpleInfos = children,
+    ) { fileSimpleInfo ->
+        fileSimpleInfo.path.replace(parent.path, "")
+    }
+}
+
+internal fun RawHttpApiDispatcher.validateShareAndGetFiles(
+    token: String,
+    path: String,
+    fingerprint: ShareTokenFingerprint,
+): Pair<Boolean, List<FileSimpleInfo>> {
+    val deviceToken = validateShareSession(token, path, fingerprint)
+    return fileShareState.shareToDevices[deviceToken.deviceId]
+        ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+}
+
+internal fun RawHttpApiDispatcher.validateShareSession(
+    token: String,
+    path: String,
+    fingerprint: ShareTokenFingerprint,
+): ShareDeviceToken {
+    val deviceToken = fileShareState.deviceToken[token]
+        ?: throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+    if (!deviceToken.fingerprint.matches(fingerprint)) {
+        fileShareState.deviceToken.remove(token)
+        fileShareState.shareToDevices.remove(deviceToken.deviceId)
+        throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+    }
+    if (!fileShareState.shareToDevices.containsKey(deviceToken.deviceId)) {
+        throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+    }
+    if (path.isEmpty()) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+    return deviceToken
+}
+
+internal suspend fun RawHttpApiDispatcher.validatePathAndCheckHiddenFileAccess(
+    relativePath: String,
+    parentFile: FileSimpleInfo,
+    accessPermission: Pair<Boolean, Any>,
+): FileSimpleInfo = withContext(Dispatchers.Default) {
+    val normalizedRelativePath = if (relativePath.startsWith("/")) relativePath else "/$relativePath"
+    if (parentFile.path.startsWith("content://") && !parentFile.isDirectory) {
+        if (normalizedRelativePath != "/${parentFile.name}") throw EmptyDataException()
+        val fileInfo = FileUtils.getFile(parentFile.path).getOrNull() ?: throw EmptyDataException()
+        if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+        return@withContext fileInfo
+    }
+    val pathSegments = resolveSafeShareRelativeSegments(normalizedRelativePath, parentFile.name)
+    val absolutePath = buildSafeSharePath(parentFile.path, pathSegments)
+    val fileInfo = FileUtils.getFile(absolutePath).getOrNull() ?: throw EmptyDataException()
+    if (!accessPermission.first && fileInfo.isHidden) throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+    for (index in pathSegments.indices) {
+        val intermediatePathToCheck = buildSafeSharePath(parentFile.path, pathSegments.subList(0, index + 1))
+        val intermediateFileInfo = FileUtils.getFile(intermediatePathToCheck).getOrNull()
+        if (
+            intermediateFileInfo != null &&
+            !accessPermission.first &&
+            intermediateFileInfo.isHidden
+        ) {
+            throw AuthorityException("对方拒绝访问隐藏文件或文件夹")
+        }
+    }
+    fileInfo
+}
+
+internal suspend fun RawHttpApiDispatcher.resolveSharedFileInfo(
+    token: String,
+    requestPath: String,
+    fingerprint: ShareTokenFingerprint,
+): FileSimpleInfo {
+    val validationResult = validateShareAndGetFiles(token, requestPath, fingerprint)
+    val fileSimpleInfoList = validationResult.second.filter { file -> if (validationResult.first) true else !file.isHidden }
+    val rootFileSimpleInfo = fileSimpleInfoList.find { item -> requestPath.matchesShareRoot(item.name) }
+        ?: throw EmptyDataException()
+    return validatePathAndCheckHiddenFileAccess(requestPath, rootFileSimpleInfo, validationResult)
+}
+
+private fun String.matchesShareRoot(rootName: String): Boolean {
+    val normalized = if (startsWith("/")) this else "/$this"
+    val rootPath = "/$rootName"
+    return normalized == rootPath || normalized.startsWith("$rootPath/")
+}
+
+internal fun RawHttpApiDispatcher.resolveSafeShareRelativeSegments(
+    requestPath: String,
+    rootName: String,
+): List<String> {
+    val segments = requestPath.parsePath()
+    if (segments.firstOrNull() != rootName) {
+        throw EmptyDataException()
+    }
+    val relativeSegments = segments.drop(1)
+    if (!relativeSegments.isSafeShareRelativeSegments()) {
+        throw ParameterErrorException("共享路径无效")
+    }
+    return relativeSegments
+}
+
+internal fun RawHttpApiDispatcher.buildSafeSharePath(
+    rootPath: String,
+    relativeSegments: List<String>,
+): String {
+    if (!relativeSegments.isSafeShareRelativeSegments()) {
+        throw ParameterErrorException("共享路径无效")
+    }
+    if (relativeSegments.isEmpty()) return rootPath
+    val separator = PathUtils.getPathSeparator()
+    return rootPath.trimEnd('/', '\\') + separator + relativeSegments.joinToString(separator)
+}
+
+private fun List<String>.isSafeShareRelativeSegments(): Boolean {
+    return none { segment ->
+        segment == "." ||
+            segment == ".." ||
+            segment.contains('\u0000') ||
+            segment.contains('/') ||
+            segment.contains('\\')
+    }
+}
+
+internal suspend fun RawHttpApiDispatcher.handleShareDisconnect(request: RawHttpRequest): RawHttpResponse {
+    request.decodeProtobuf<EmptyRequest>()
+    val token = request.authToken() ?: return shareFailure(AuthorityException("没有权限访问该路径"))
+    val deviceToken = fileShareState.deviceToken[token]
+        ?: return shareFailure(AuthorityException("没有权限访问该路径"))
+    if (!deviceToken.fingerprint.matches(request.buildShareTokenFingerprint())) {
+        fileShareState.deviceToken.remove(token)
+        fileShareState.shareToDevices.remove(deviceToken.deviceId)
+        return shareFailure(AuthorityException("没有权限访问该路径"))
+    }
+    deviceState.markShareDisconnected(deviceToken.deviceId)
+    return protobuf(Result.success(true).toSerializableResult())
+}
+
+internal suspend fun RawHttpApiDispatcher.handleShareHeartbeat(request: RawHttpRequest): RawHttpResponse {
+    val body = request.decodeProtobuf<ShareRequestPollRequest>()
+    val socketDevice = body.device.withCopy(shareConnectNonce = body.connectNonce)
+    deviceState.rememberShareRequestDevice(socketDevice, body.connectNonce)
+    if (body.checkOnly) {
+        val isConnected = deviceState.shares.any { item -> item.id == socketDevice.id }
+        return protobuf(
+            ShareRequestPollResponse(
+                status = if (isConnected) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
+                message = if (isConnected) "已连接" else "未连接"
+            )
+        )
+    }
+    val deviceReceiveShare = database.deviceReceiveShareQueries.selectById(socketDevice.id).executeAsOneOrNullAwait()
+    val allowUnknownShare = settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true)
+    if (!allowUnknownShare && deviceReceiveShare == null) {
+        deviceState.removeShareRequest(socketDevice.id)
+        return protobuf(ShareRequestPollResponse(FileShareStatus.REJECTED, "对方已关闭陌生设备连接"))
+    }
+    when (deviceReceiveShare?.connectionType ?: WAITING) {
+        AUTO_CONNECT -> {
+            deviceState.connectShare(socketDevice, DeviceShareRequestAction.AutoSave)
+            return protobuf(ShareRequestPollResponse(FileShareStatus.COMPLETED, ""))
+        }
+
+        PERMANENTLY_BANNED -> return protobuf(ShareRequestPollResponse(FileShareStatus.ERROR, "拒绝访问"))
+        else -> Unit
+    }
+    val status = deviceState.shareConnectionStates.remove(socketDevice.id)
+    if (status != null) return protobuf(ShareRequestPollResponse(status, ""))
+    if (deviceState.shares.any { item -> item.id == socketDevice.id }) {
+        return protobuf(ShareRequestPollResponse(FileShareStatus.COMPLETED, "已连接"))
+    }
+    if (!deviceState.shareRequest.containsKey(socketDevice.id)) {
+        deviceState.updateShareRequest(
+            deviceId = socketDevice.id,
+            connectionType = WAITING,
+            requestedAt = Clock.System.now().toEpochMilliseconds(),
+            deviceName = socketDevice.name
+        )
+    }
+    return protobuf(ShareRequestPollResponse(FileShareStatus.WAITING, "等待对方同意"))
+}
+
+internal fun RawHttpApiDispatcher.handleShareConnect(request: RawHttpRequest): RawHttpResponse {
+    val body = request.decodeProtobuf<DeviceConnectRequest>()
+    val device = body.device
+    return if (deviceState.consumeAllowedDeviceShareConnection(device, body.shareNonce)) {
+        val token = 32.randomString()
+        fileShareState.deviceToken[token] = ShareDeviceToken(
+            deviceId = device.id,
+            fingerprint = request.buildShareTokenFingerprint()
+        )
+        protobuf(Pair(APPROVED, token))
+    } else {
+        protobuf(Pair(REJECTED, ""))
+    }
+}
+
+internal fun RawHttpApiDispatcher.shareFailure(
+    error: Exception,
+    extraHeaders: Map<String, String> = emptyMap(),
+): RawHttpResponse {
+    val status = when (error) {
+        is AuthorityException -> 403
+        is EmptyDataException -> 404
+        is ParameterErrorException -> 400
+        is IllegalArgumentException -> 400
+        else -> 500
+    }
+    return protobufFailure(status, error, extraHeaders)
+}

@@ -102,8 +102,9 @@ fun collectXcframeworks(root: File): List<File> {
 
 fun selectXcframeworkSlice(xcframework: File, targetName: String): File? {
     val slices = xcframework.listFiles()?.filter { it.isDirectory } ?: return null
-    val simulatorSlices = slices.filter { it.name.contains("simulator") }
-    val deviceSlices = slices.filterNot { it.name.contains("simulator") }
+    val iosSlices = slices.filter { it.name.startsWith("ios-") }
+    val simulatorSlices = iosSlices.filter { it.name.contains("simulator") }
+    val deviceSlices = iosSlices.filterNot { it.name.contains("simulator") }
     val targetSlices = if (targetName == "iosSimulatorArm64") simulatorSlices else deviceSlices
     if (targetSlices.isEmpty()) return null
     return targetSlices.firstOrNull { it.name.contains("arm64") } ?: targetSlices.first()
@@ -113,6 +114,16 @@ fun xcframeworkSliceDirs(targetName: String): List<File> {
     val rootFiles = iosNativeXcframeworkRoots(targetName)
     val xcframeworks = rootFiles.flatMap { collectXcframeworks(it) }
     return xcframeworks.mapNotNull { selectXcframeworkSlice(it, targetName) }
+}
+
+fun iosNativeFrameworksFor(targetName: String): List<File> {
+    return xcframeworkSliceDirs(targetName)
+        .flatMap { slice ->
+            slice.listFiles()
+                ?.filter { it.isDirectory && it.name.endsWith(".framework") }
+                ?: emptyList()
+        }
+        .distinctBy { it.absolutePath }
 }
 
 fun iosNativeOptsFor(targetName: String): IosNativeOpts {
@@ -517,6 +528,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.serialization.protobuf)
             implementation(libs.kotlinx.datetime)
+            implementation(libs.kotlinx.html)
             implementation(libs.multiplatform.settings)
             implementation(libs.koin.core)
             implementation(libs.koin.test)
@@ -528,14 +540,6 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.protobuf)
             implementation(libs.ktor.client.websockets)
-            implementation(libs.ktor.server.core)
-            implementation(libs.ktor.server.cors)
-            implementation(libs.ktor.server.html.builder)
-            implementation(libs.ktor.server.websockets)
-//            IOS不支持
-//            implementation(libs.ktor.server.compression)
-//            implementation(libs.ktor.server.call.logging)
-            implementation(libs.ktor.server.host.common)
             implementation(libs.ktor.http)
 
             implementation(libs.qrcoder)
@@ -554,6 +558,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
         androidMain.dependencies {
             implementation(libs.commons.net)
@@ -627,6 +632,22 @@ kotlin {
             implementation(libs.ktor.client.mock)
         }
     }
+}
+
+val iosSimulatorWebRtcFramework = iosNativeFrameworksFor("iosSimulatorArm64")
+    .firstOrNull { it.name == "WebRTC.framework" }
+
+val copyIosSimulatorWebRtcFrameworkForTests by tasks.registering(Sync::class) {
+    onlyIf { iosSimulatorWebRtcFramework != null }
+    iosSimulatorWebRtcFramework?.let { framework ->
+        from(framework)
+        into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/Frameworks/WebRTC.framework"))
+    }
+    dependsOn("linkDebugTestIosSimulatorArm64")
+}
+
+tasks.matching { it.name == "iosSimulatorArm64Test" }.configureEach {
+    dependsOn(copyIosSimulatorWebRtcFrameworkForTests)
 }
 
 android {

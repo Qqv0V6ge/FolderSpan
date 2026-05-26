@@ -9,11 +9,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import app.filemanager.test.runSuspendTest
 
 class WebRtcRoomConnectionTesterTest {
     @Test
-    fun blankWebSocketUrlFailsWithoutCreatingClient() = runBlocking {
+    fun blankWebSocketUrlFailsWithoutCreatingClient() = runSuspendTest {
         var factoryCalls = 0
         val tester = WebRtcRoomConnectionTester(
             clientFactory = WebRtcRoomConnectionProbeClientFactory {
@@ -30,7 +30,7 @@ class WebRtcRoomConnectionTesterTest {
     }
 
     @Test
-    fun successfulSocketOpenReturnsSuccessWithoutSendingJoinMessages() = runBlocking {
+    fun successfulSocketOpenReturnsSuccessWithoutSendingJoinMessages() = runSuspendTest {
         val client = FakeProbeClient(
             onConnect = { fake ->
                 fake.emitOpened()
@@ -48,7 +48,7 @@ class WebRtcRoomConnectionTesterTest {
     }
 
     @Test
-    fun transportFailureReturnsFailureMessage() = runBlocking {
+    fun transportFailureReturnsFailureMessage() = runSuspendTest {
         val client = FakeProbeClient(
             onConnect = { fake ->
                 fake.emitFailure(IllegalStateException("boom"))
@@ -66,7 +66,7 @@ class WebRtcRoomConnectionTesterTest {
     }
 
     @Test
-    fun timeoutReturnsFailure() = runBlocking {
+    fun timeoutReturnsFailure() = runSuspendTest {
         val client = FakeProbeClient()
         val tester = WebRtcRoomConnectionTester(
             clientFactory = WebRtcRoomConnectionProbeClientFactory { client }

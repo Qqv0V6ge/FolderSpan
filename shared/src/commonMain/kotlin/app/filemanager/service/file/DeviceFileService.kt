@@ -6,7 +6,6 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.exception.AuthorityException
 import app.filemanager.extensions.parentPath
-import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.ui.state.device.DeviceCertificateState
@@ -33,7 +32,6 @@ data class PreparedReadBytesRequest(
 class DeviceFileService(
     private val deviceCertificateState: DeviceCertificateState,
     private val maxByteRangeLength: Int = MAX_LENGTH,
-    private val ignoreFileFilter: LocalIgnoreFileFilter? = null,
     private val localDeviceIdProvider: () -> String = {
         createSettings().getString("deviceId", "")
     }
@@ -214,9 +212,6 @@ class DeviceFileService(
         }.getOrElse { error ->
             return Result.failure(error)
         }
-        ignoreFileFilter?.ensureNotIgnored(fileInfo.path, fileInfo.isDirectory)?.getOrElse { error ->
-            return Result.failure(error)
-        }
         if (fileInfo.isDirectory) {
             return Result.failure(IllegalArgumentException("暂不支持目录读取"))
         }
@@ -309,9 +304,6 @@ class DeviceFileService(
         }.getOrElse { error ->
             return Result.failure(error)
         }
-        ignoreFileFilter?.ensureNotIgnored(fileInfo.path, fileInfo.isDirectory)?.getOrElse { error ->
-            return Result.failure(error)
-        }
         return withContext(Dispatchers.Default) {
             runCatching { FileUtils.readFileLines(request.path) }
         }.onFailure { error ->
@@ -387,9 +379,6 @@ class DeviceFileService(
         }.getOrElse { error ->
             return Result.failure(error)
         }
-        ignoreFileFilter?.ensureNotIgnored(info.path, info.isDirectory)?.getOrElse { error ->
-            return Result.failure(error)
-        }
         return Result.success(info.withCopy(protocol = FileProtocol.Device, protocolId = localDeviceIdProvider()))
     }
 
@@ -412,9 +401,6 @@ class DeviceFileService(
         val info = withContext(Dispatchers.Default) {
             load()
         }.getOrElse { error ->
-            return Result.failure(error)
-        }
-        ignoreFileFilter?.ensureNotIgnored(info.path, info.isDirectory)?.getOrElse { error ->
             return Result.failure(error)
         }
         return Result.success(info.copy(protocol = FileProtocol.Device, protocolId = localDeviceIdProvider()))

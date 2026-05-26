@@ -1,6 +1,6 @@
 package app.filemanager.ui.state.main
 
-import kotlinx.coroutines.runBlocking
+import app.filemanager.test.runSuspendTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -49,7 +49,7 @@ class TaskFileTransferRecoveryTest {
     }
 
     @Test
-    fun copyFileWithTransferCheckpointContinuesFromCompletedChunk() = runBlocking {
+    fun copyFileWithTransferCheckpointContinuesFromCompletedChunk() = runSuspendTest {
         val sourceBytes = ByteArray(12) { index -> index.toByte() }
         val targetBytes = ByteArray(12) { 0 }
         sourceBytes.copyInto(targetBytes, startIndex = 0, endIndex = 4)
@@ -93,7 +93,7 @@ class TaskFileTransferRecoveryTest {
     }
 
     @Test
-    fun copyFileWithTransferCheckpointResetsWhenTargetIsMissing() = runBlocking {
+    fun copyFileWithTransferCheckpointResetsWhenTargetIsMissing() = runSuspendTest {
         val sourceBytes = ByteArray(8) { index -> (index + 1).toByte() }
         val targetBytes = ByteArray(8) { 0 }
         val readRanges = mutableListOf<Pair<Long, Long>>()

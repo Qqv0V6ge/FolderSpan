@@ -3,7 +3,7 @@ package app.filemanager.ui.state.main
 import app.filemanager.data.StatusEnum
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.runBlocking
+import app.filemanager.test.runSuspendTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class TaskStateSchedulerTest {
     @Test
-    fun pausedTaskAllowsNextQueuedTaskToRunAndResumeAfterCurrentTask() = runBlocking {
+    fun pausedTaskAllowsNextQueuedTaskToRunAndResumeAfterCurrentTask() = runSuspendTest {
         withTimeout(5_000.milliseconds) {
             val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val events = Channel<String>(Channel.UNLIMITED)
@@ -70,7 +70,7 @@ class TaskStateSchedulerTest {
     }
 
     @Test
-    fun resumedTasksPreserveResumeOrderAheadOfNormalQueue() = runBlocking {
+    fun resumedTasksPreserveResumeOrderAheadOfNormalQueue() = runSuspendTest {
         withTimeout(5_000.milliseconds) {
             val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val events = Channel<String>(Channel.UNLIMITED)

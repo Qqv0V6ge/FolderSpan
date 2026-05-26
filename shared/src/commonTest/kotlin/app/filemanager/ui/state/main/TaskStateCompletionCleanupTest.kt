@@ -2,14 +2,14 @@ package app.filemanager.ui.state.main
 
 import app.filemanager.data.StatusEnum
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
+import app.filemanager.test.runSuspendTest
 import kotlinx.coroutines.withTimeout
 import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
 class TaskStateCompletionCleanupTest {
     @Test
-    fun successfulTaskCompletionClearsRuntimeStateButKeepsPath() = runBlocking {
+    fun successfulTaskCompletionClearsRuntimeStateButKeepsPath() = runSuspendTest {
         withTimeout(5_000.milliseconds) {
             val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
             val task = Task(

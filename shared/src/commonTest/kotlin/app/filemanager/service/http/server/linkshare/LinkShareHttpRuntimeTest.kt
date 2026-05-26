@@ -1,6 +1,6 @@
 package app.filemanager.service.http.server.linkshare
 
-import kotlinx.coroutines.runBlocking
+import app.filemanager.test.runSuspendTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -143,7 +143,7 @@ class LinkShareHttpRuntimeTest {
     }
 
     @Test
-    fun routerDispatchesExactStaticRootAndFallbackRoutes() = runBlocking {
+    fun routerDispatchesExactStaticRootAndFallbackRoutes() = runSuspendTest {
         val router = LinkShareHttpRouter.build {
             exact("POST", "/auth") { exchange ->
                 LinkShareHttpResponse.text(text = "auth:${exchange.request.path}")

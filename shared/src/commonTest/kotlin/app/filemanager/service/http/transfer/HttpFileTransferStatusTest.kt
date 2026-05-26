@@ -1,7 +1,7 @@
 package app.filemanager.service.http.transfer
 
 import app.filemanager.service.http.client.HttpRouteClientManager
-import kotlinx.coroutines.runBlocking
+import app.filemanager.test.runSuspendTest
 import kotlin.test.*
 
 class HttpFileTransferStatusTest {
@@ -79,7 +79,7 @@ class HttpFileTransferStatusTest {
     }
 
     @Test
-    fun snapshotRecommendsMaxConcurrencyWhenPressureIsLow() = runBlocking {
+    fun snapshotRecommendsMaxConcurrencyWhenPressureIsLow() = runSuspendTest {
         HttpFileTransferStatusProvider.resetForTests()
         try {
             repeat(8) {
@@ -102,7 +102,7 @@ class HttpFileTransferStatusTest {
     }
 
     @Test
-    fun snapshotDefaultsToGenericChunkLimitForSharedRoutes() = runBlocking {
+    fun snapshotDefaultsToGenericChunkLimitForSharedRoutes() = runSuspendTest {
         HttpFileTransferStatusProvider.resetForTests()
         try {
             val status = HttpFileTransferStatusProvider.snapshot(sampledAtMillis = 42L)
@@ -115,7 +115,7 @@ class HttpFileTransferStatusTest {
     }
 
     @Test
-    fun snapshotCanAdvertiseDeviceDirectChunkLimit() = runBlocking {
+    fun snapshotCanAdvertiseDeviceDirectChunkLimit() = runSuspendTest {
         HttpFileTransferStatusProvider.resetForTests()
         try {
             val status = HttpFileTransferStatusProvider.snapshot(
@@ -132,7 +132,7 @@ class HttpFileTransferStatusTest {
     }
 
     @Test
-    fun snapshotShrinksDeviceDirectRecommendationsWhenHeapIsAlmostFull() = runBlocking {
+    fun snapshotShrinksDeviceDirectRecommendationsWhenHeapIsAlmostFull() = runSuspendTest {
         HttpFileTransferStatusProvider.resetForTests()
         try {
             HttpTransferRuntimeTuning.setMemoryStatusOverrideForTests(
@@ -159,7 +159,7 @@ class HttpFileTransferStatusTest {
     }
 
     @Test
-    fun snapshotDegradesNearSaturationWithoutBusyRetry() = runBlocking {
+    fun snapshotDegradesNearSaturationWithoutBusyRetry() = runSuspendTest {
         HttpFileTransferStatusProvider.resetForTests()
         try {
             val nearSaturation = (HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS * 7) / 8
@@ -178,7 +178,7 @@ class HttpFileTransferStatusTest {
     }
 
     @Test
-    fun snapshotDoesNotThrottleNextFileBecausePreviousRequestWasLong() = runBlocking {
+    fun snapshotDoesNotThrottleNextFileBecausePreviousRequestWasLong() = runSuspendTest {
         HttpFileTransferStatusProvider.resetForTests()
         try {
             HttpTransferRuntimeTuning.setMemoryStatusOverrideForTests(
@@ -232,7 +232,7 @@ class HttpFileTransferStatusTest {
     }
 
     @Test
-    fun snapshotKeepsBusyRetryWhenSaturated() = runBlocking {
+    fun snapshotKeepsBusyRetryWhenSaturated() = runSuspendTest {
         HttpFileTransferStatusProvider.resetForTests()
         try {
             repeat(HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS) {

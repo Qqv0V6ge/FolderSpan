@@ -50,10 +50,6 @@ import kotlinx.html.HTML
 import kotlinx.html.html
 import kotlinx.html.stream.createHTML
 import kotlinx.serialization.json.Json
-import okio.FileSystem
-import okio.Path.Companion.toPath
-import okio.buffer
-import okio.use
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -1415,10 +1411,9 @@ class LinkShareRouteDispatcher(
         var root: String? = PathUtils.getAppPath().trimEnd('/', '\\')
         repeat(DEVELOPMENT_RESOURCE_ROOT_SEARCH_DEPTH) {
             val currentRoot = root?.takeIf { item -> item.isNotBlank() } ?: return null
-            val candidate = "$currentRoot/shared/src/commonMain/composeResources/$normalizedPath".toPath()
+            val candidate = "$currentRoot/shared/src/commonMain/composeResources/$normalizedPath"
             val bytes = runCatching {
-                if (!FileSystem.SYSTEM.exists(candidate)) return@runCatching null
-                FileSystem.SYSTEM.source(candidate).buffer().use { source -> source.readByteArray() }
+                FileUtils.readFile(candidate).getOrNull()
             }.getOrNull()
             if (bytes != null) return bytes
             root = currentRoot.parentPath()

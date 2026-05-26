@@ -12,9 +12,11 @@ import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.ChunkReadableNetworkAccess
 import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.db.FileFilter
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.filter
+import app.filemanager.extensions.parentPath
 import app.filemanager.ignore.*
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskType
@@ -43,6 +45,37 @@ private data class FilePathPreferenceValues(
     val isHideFile: Boolean,
     val ignoreFiles: List<String>,
 )
+
+internal fun supportsIgnoreFileUi(desk: DiskBase?): Boolean {
+    return when (desk) {
+        is Local -> true
+        is Device -> true
+        is NetworkAccess -> true
+        is Share -> desk.protocol == ShareProtocol.Remote
+        else -> false
+    }
+}
+
+internal fun buildIgnoreFileMenuItems(
+    configuredIgnoreFiles: List<String>,
+    exists: (String) -> Boolean,
+): List<IgnoreFileMenuItem> {
+    val configured = configuredIgnoreFiles
+        .filter { item -> item in SupportedIgnoreFileNames }
+        .toSet()
+    return SupportedIgnoreFileNames.mapNotNull { fileName ->
+        val fileExists = exists(fileName)
+        if (fileExists || fileName in configured) {
+            IgnoreFileMenuItem(
+                fileName = fileName,
+                enabled = fileName in configured,
+                exists = fileExists,
+            )
+        } else {
+            null
+        }
+    }
+}
 
 class FileFilterState(private val settings: Settings) : KoinComponent {
     private val database by inject<FileManagerDatabase>()
@@ -329,13 +362,23 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
     private suspend fun readShareIgnoreFileLines(filePath: String): Result<List<String>> {
         val desk = currentDesk as? Share
             ?: return Result.failure(IllegalStateException("当前共享磁盘不可用"))
-        val file = currentDirectoryFiles.firstOrNull { item -> item.path == filePath || item.name == filePath.substringAfterLast('/') }
+        val file = resolveShareIgnoreFileInfo(desk, filePath)
             ?: return Result.failure(IllegalStateException("ignore 文件不存在"))
         if (file.isDirectory || file.size < 0 || file.size > 256 * 1024) {
             return Result.failure(IllegalArgumentException("ignore 文件不可读取"))
         }
         return desk.readBytes(file.path, 0, file.size)
             .map { bytes -> bytes.decodeToString().lines() }
+    }
+
+    private suspend fun resolveShareIgnoreFileInfo(desk: Share, filePath: String): FileSimpleInfo? {
+        currentDirectoryFiles.firstOrNull { item -> item.path == filePath || item.name == filePath.substringAfterLast('/') }
+            ?.let { file -> return file }
+        val separator = currentDesk?.pathSeparator?.ifBlank { "/" } ?: "/"
+        val parent = filePath.parentPath(separator)
+        val name = filePath.substringAfterLast(separator)
+        return desk.getFileList(parent).getOrNull()
+            ?.firstOrNull { item -> item.name == name || item.path == filePath }
     }
 
     private suspend fun readNetworkIgnoreFileLines(desk: NetworkAccess, filePath: String): Result<List<String>> {
@@ -400,33 +443,23 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
             _activeIgnoreFiles.value = emptyList()
             return
         }
-        val configured = _currentPathIgnoreFiles.value.toSet()
         val existingNames = currentDirectoryFiles.map { item -> item.name }.toSet()
         val localBasePath = currentPreferenceScope?.path
         val separator = currentDesk?.pathSeparator?.ifBlank { PathUtils.getPathSeparator().ifBlank { "/" } }
             ?: PathUtils.getPathSeparator().ifBlank { "/" }
-        _ignoreFileMenuItems.value = SupportedIgnoreFileNames.mapNotNull { fileName ->
-            val exists = when (currentDesk) {
+        _ignoreFileMenuItems.value = buildIgnoreFileMenuItems(_currentPathIgnoreFiles.value) { fileName ->
+            when (currentDesk) {
                 is Local -> localBasePath?.let { basePath ->
                     PathUtils.exists(joinIgnorePath(basePath, fileName, separator))
                 } ?: false
 
                 else -> fileName in existingNames
             }
-            if (exists || fileName in configured) {
-                IgnoreFileMenuItem(
-                    fileName = fileName,
-                    enabled = fileName in configured,
-                    exists = exists,
-                )
-            } else {
-                null
-            }
         }
     }
 
     private fun supportsIgnoreUi(desk: DiskBase?): Boolean {
-        return desk !is Device && desk !is Share
+        return supportsIgnoreFileUi(desk)
     }
 
     private fun sanitizeIgnoreFiles(ignoreFiles: List<String>): List<String> {

@@ -1685,7 +1685,7 @@ class TaskState(
      * @return 无返回值
      */
     fun registerTaskHandler(task: Task, work: suspend () -> Unit) {
-        taskScope.launch {
+        taskScope.launch(start = CoroutineStart.UNDISPATCHED) {
             queueMutex.withLock {
                 if (scheduledTasks.containsKey(task.key)) {
                     return@withLock
@@ -1702,9 +1702,9 @@ class TaskState(
     private fun launchTask(taskKey: Long, task: ScheduledTask) {
         task.started = true
         taskScope.launch {
-            val latestTask = getTask(taskKey)
             try {
                 if (isTaskCancelled(taskKey)) {
+                    val latestTask = getTask(taskKey)
                     if (latestTask != null) {
                         delete(latestTask)
                     } else {
@@ -1714,7 +1714,7 @@ class TaskState(
                 }
                 task.work()
             } catch (error: Exception) {
-                handleTaskExecutionFailure(taskKey, latestTask, error)
+                handleTaskExecutionFailure(taskKey, getTask(taskKey), error)
             } finally {
                 finalizeTask(taskKey)
             }

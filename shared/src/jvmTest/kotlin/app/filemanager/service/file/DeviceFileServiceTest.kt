@@ -11,7 +11,6 @@ import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.db.*
 import app.filemanager.exception.AuthorityException
-import app.filemanager.ignore.LocalIgnoreFileFilter
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.ui.state.device.DeviceCertificateState
@@ -87,10 +86,10 @@ class DeviceFileServiceTest {
     }
 
     @Test
-    fun ignoredFileLookupAndReadAreRejected() = runBlocking {
+    fun ignoredFileLookupAndReadFollowNormalPermissions() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
-        val service = DeviceFileService(certificateState, ignoreFileFilter = LocalIgnoreFileFilter(database))
+        val service = DeviceFileService(certificateState)
         val token = "file-admin"
         certificateState.setTokenPermission(token, 1L)
 
@@ -103,11 +102,10 @@ class DeviceFileServiceTest {
         val lookup = service.getFileByPath(token, GetFileByPathRequest(target.absolutePathString()))
         val read = service.readBytes(token, ReadBytesRequest(target.absolutePathString(), 0L, 6L))
 
-        assertTrue(lookup.isFailure)
-        assertIs<AuthorityException>(lookup.exceptionOrNull())
-        assertTrue(read.isFailure)
-        assertIs<AuthorityException>(read.exceptionOrNull())
-        Unit
+        assertTrue(lookup.isSuccess)
+        assertEquals("secret.txt", lookup.getOrThrow().name)
+        assertTrue(read.isSuccess)
+        assertContentEquals("secret".encodeToByteArray(), read.getOrThrow())
     }
 
     @Test
