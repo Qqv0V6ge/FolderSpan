@@ -78,8 +78,9 @@ class FileShareState : KoinComponent {
         device: Device,
         allowHidden: Boolean,
         files: List<FileSimpleInfo>,
+        revokeExistingSessions: Boolean = true,
     ) {
-        removeAuthorizedLinkShareDevice(device.id)
+        removeAuthorizedLinkShareDevice(device.id, revokeExistingSessions)
         authorizedLinkShareDevices[device] = Pair(allowHidden, filterShareableFiles(files))
     }
 
@@ -159,11 +160,22 @@ class FileShareState : KoinComponent {
         return rejectedLinkShareDevices.any { item -> item.id == device.id }
     }
 
-    fun removeAuthorizedLinkShareDevice(deviceId: String): Boolean {
+    fun removeAuthorizedLinkShareDevice(
+        deviceId: String,
+        revokeExistingSessions: Boolean = true,
+    ): Boolean {
         val devices = authorizedLinkShareDevices.keys.filter { item -> item.id == deviceId }
         devices.forEach { item -> authorizedLinkShareDevices.remove(item) }
-        removeLinkShareSessionsForClient(deviceId)
+        if (revokeExistingSessions) {
+            removeLinkShareSessionsForClient(deviceId)
+        }
         return devices.isNotEmpty()
+    }
+
+    fun rejectAuthorizedLinkShareDevice(device: Device): Boolean {
+        val removedAuthorized = removeAuthorizedLinkShareDevice(device.id)
+        addRejectedLinkShareDevice(device)
+        return removedAuthorized
     }
 
     fun addRejectedLinkShareDevice(device: Device) {

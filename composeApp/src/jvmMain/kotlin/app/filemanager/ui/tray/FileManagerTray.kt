@@ -88,11 +88,8 @@ fun ApplicationScope.FileManagerTray(
     }
 
     fun rejectAuthorizedLinkDevice(device: Device) {
-        val removedAuthorized = fileShareState.authorizedLinkShareDevices.remove(device)
-        if (connectPassword.isNotEmpty() && !fileShareState.rejectedLinkShareDevices.contains(device)) {
-            fileShareState.rejectedLinkShareDevices.add(device)
-        }
-        if (removedAuthorized != null) {
+        val removedAuthorized = fileShareState.rejectAuthorizedLinkShareDevice(device)
+        if (removedAuthorized) {
             clearDeviceAccessLog(device)
         }
     }

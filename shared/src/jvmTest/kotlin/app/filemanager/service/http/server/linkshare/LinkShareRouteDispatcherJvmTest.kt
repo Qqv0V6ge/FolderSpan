@@ -66,6 +66,51 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
+    fun autoApprovedRequestIsRecordedAsAuthorizedDeviceAndCanBeRejected() = runBlocking {
+        withTestKoin {
+            withSharedDirectory { root, state ->
+                state.files.add(root)
+                state.updateLinkShareDefaults(allowHidden = false, files = listOf(root))
+                state.updateAutoApprove(true)
+                val dispatcher = dispatcher(state)
+
+                val response = dispatcher.dispatch(rootRequest())
+
+                assertEquals(302, response.statusCode, response.bodyText())
+                assertTrue(state.pendingLinkShareDevices.isEmpty())
+                assertTrue(state.authorizedLinkShareDevices.keys.any { device -> device.id == CLIENT_ID })
+
+                val authorizedDevice = state.authorizedLinkShareDevices.keys.first { device -> device.id == CLIENT_ID }
+                assertTrue(state.rejectAuthorizedLinkShareDevice(authorizedDevice))
+                assertTrue(state.rejectedLinkShareDevices.any { device -> device.id == CLIENT_ID })
+
+                val rejectedResponse = dispatcher.dispatch(rootRequest(api = true))
+
+                assertEquals(403, rejectedResponse.statusCode, rejectedResponse.bodyText())
+            }
+        }
+    }
+
+    @Test
+    fun passwordAuthorizedRequestIsRecordedAsAuthorizedDevice() = runBlocking {
+        withTestKoin {
+            withSharedDirectory { root, state ->
+                state.files.add(root)
+                state.updateLinkShareDefaults(allowHidden = false, files = listOf(root))
+                state.updateConnectPassword(LINK_PASSWORD)
+                val dispatcher = dispatcher(state)
+
+                val response = dispatcher.dispatch(passwordAuthRequest(LINK_PASSWORD))
+
+                assertEquals(302, response.statusCode, response.bodyText())
+                assertEquals("/", response.header("Location"))
+                assertTrue(state.pendingLinkShareDevices.isEmpty())
+                assertTrue(state.authorizedLinkShareDevices.keys.any { device -> device.id == CLIENT_ID })
+            }
+        }
+    }
+
+    @Test
     fun chunkedUploadWritesFileRanges() = runBlocking {
         withTestKoin {
             withUploadSharedDirectory { root, state, sessionToken ->
@@ -168,6 +213,27 @@ class LinkShareRouteDispatcherJvmTest {
         }
     }
 
+    private suspend fun withSharedDirectory(
+        block: suspend (root: FileSimpleInfo, state: FileShareState) -> Unit,
+    ) {
+        val tempRoot = Files.createTempDirectory("link-share-root").toFile()
+        try {
+            val root = FileSimpleInfo(
+                name = tempRoot.name,
+                isDirectory = true,
+                isHidden = false,
+                path = tempRoot.absolutePath,
+                mineType = "",
+                size = 0L,
+                createdDate = 0L,
+                updatedDate = 0L,
+            )
+            block(root, FileShareState())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
     private suspend fun withHiddenSharedFile(
         block: suspend (root: FileSimpleInfo, state: FileShareState, sessionToken: String) -> Unit,
     ) {
@@ -259,6 +325,41 @@ class LinkShareRouteDispatcherJvmTest {
         )
     }
 
+    private fun rootRequest(
+        clientId: String = CLIENT_ID,
+        api: Boolean = false,
+    ): LinkShareHttpRequest {
+        val headers = buildList {
+            add("User-Agent" to USER_AGENT)
+            add("Cookie" to "FileManagerLinkShareClient=$clientId")
+            if (api) add("X-API-Request" to "true")
+        }
+        return LinkShareHttpRequest.from(
+            method = "GET",
+            rawUri = "/",
+            headers = linkShareHeadersOf(*headers.toTypedArray()),
+            remoteHost = CLIENT_IP,
+        )
+    }
+
+    private fun passwordAuthRequest(
+        password: String,
+        clientId: String = CLIENT_ID,
+    ): LinkShareHttpRequest {
+        val body = "pwd=$password&redirect=%2F".encodeToByteArray()
+        return LinkShareHttpRequest.from(
+            method = "POST",
+            rawUri = "/auth",
+            headers = linkShareHeadersOf(
+                "User-Agent" to USER_AGENT,
+                "Cookie" to "FileManagerLinkShareClient=$clientId",
+                "Content-Length" to body.size.toString(),
+            ),
+            remoteHost = CLIENT_IP,
+            body = LinkShareHttpRequestBody.Bytes(body),
+        )
+    }
+
     private fun uploadChunkRequest(
         root: FileSimpleInfo,
         sessionToken: String,
@@ -312,8 +413,9 @@ class LinkShareRouteDispatcherJvmTest {
     }
 }
 
-private const val CLIENT_ID = "clienthidden"
+private const val CLIENT_ID = "clienthidden0000"
 private const val CLIENT_IP = "127.0.0.1"
 private const val USER_AGENT = "Mozilla/5.0"
+private const val LINK_PASSWORD = "secret"
 private const val HIDDEN_FILE_NAME = ".secret.txt"
 private const val UPLOAD_FILE_NAME = "chunked.bin"

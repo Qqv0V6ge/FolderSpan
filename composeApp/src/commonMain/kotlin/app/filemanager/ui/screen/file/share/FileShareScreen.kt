@@ -106,7 +106,6 @@ object FileShareScreen : Screen {
         var category by remember { mutableStateOf(WAITING) }
 
         // 服务卡片
-        val password by fileShareState.connectPassword.collectAsState()
         var openQrCodeDialog by remember { mutableStateOf<Pair<String, ImageRequest>?>(null) }
         val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
         var curLinkDevice by remember { mutableStateOf<Device?>(null) }
@@ -422,11 +421,7 @@ object FileShareScreen : Screen {
                                             }
 
                                             RUNNING -> {
-                                                val removedAuthorized =
-                                                    fileShareState.removeAuthorizedLinkShareDevice(device.id)
-                                                if (password.isNotEmpty()) {
-                                                    fileShareState.addRejectedLinkShareDevice(device)
-                                                }
+                                                val removedAuthorized = fileShareState.rejectAuthorizedLinkShareDevice(device)
                                                 if (removedAuthorized) {
                                                     clearDeviceAccessLog(device)
                                                 }

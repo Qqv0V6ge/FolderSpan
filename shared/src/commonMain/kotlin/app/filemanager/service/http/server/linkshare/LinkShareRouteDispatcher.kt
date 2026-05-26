@@ -160,6 +160,12 @@ class LinkShareRouteDispatcher(
                 allowHidden = redeemedTicket.allowHidden,
                 files = redeemedTicket.files
             )
+            fileShareState.authorizeLinkShareDevice(
+                device = device,
+                allowHidden = redeemedTicket.allowHidden,
+                files = redeemedTicket.files,
+                revokeExistingSessions = false
+            )
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, session.token))
             fileShareState.removePendingLinkShareDevice(device.id)
             LogKit.i("链接分享 ticket 已兑换: clientId=${device.id}")
@@ -168,13 +174,19 @@ class LinkShareRouteDispatcher(
 
         val session = request.resolveLinkShareSession(device.id, fingerprint)
         if (session != null) {
+            fileShareState.authorizeLinkShareDevice(
+                device = device,
+                allowHidden = session.allowHidden,
+                files = session.files,
+                revokeExistingSessions = false
+            )
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, session.authorization())
             exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, session.token)
             fileShareState.removePendingLinkShareDevice(device.id)
             return null
         }
 
-        val approvedFiles = fileShareState.authorizedLinkShareDevices[device]
+        val approvedFiles = fileShareState.getAuthorizedLinkShareDevice(device.id)
         if (approvedFiles != null) {
             val approvedSession = fileShareState.issueLinkShareSession(
                 clientId = device.id,
@@ -197,6 +209,12 @@ class LinkShareRouteDispatcher(
                 fingerprint = fingerprint,
                 allowHidden = defaults.allowHidden,
                 files = defaults.files
+            )
+            fileShareState.authorizeLinkShareDevice(
+                device = device,
+                allowHidden = defaults.allowHidden,
+                files = defaults.files,
+                revokeExistingSessions = false
             )
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, autoSession.token))
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, autoSession.authorization())
@@ -240,6 +258,12 @@ class LinkShareRouteDispatcher(
             fingerprint = request.buildLinkShareTokenFingerprint(),
             allowHidden = defaults.allowHidden,
             files = defaults.files
+        )
+        fileShareState.authorizeLinkShareDevice(
+            device = clientRequest,
+            allowHidden = defaults.allowHidden,
+            files = defaults.files,
+            revokeExistingSessions = false
         )
         exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, session.token))
         fileShareState.removePendingLinkShareDevice(clientRequest.id)
