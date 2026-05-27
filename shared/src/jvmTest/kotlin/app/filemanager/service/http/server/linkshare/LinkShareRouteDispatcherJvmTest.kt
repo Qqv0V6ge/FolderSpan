@@ -70,7 +70,7 @@ class LinkShareRouteDispatcherJvmTest {
         withTestKoin {
             withSharedDirectory { root, state ->
                 state.files.add(root)
-                state.updateLinkShareDefaults(allowHidden = false, files = listOf(root))
+                state.updateLinkShareDefaults(allowHidden = false, allowUpload = true, files = listOf(root))
                 state.updateAutoApprove(true)
                 val dispatcher = dispatcher(state)
 
@@ -79,6 +79,7 @@ class LinkShareRouteDispatcherJvmTest {
                 assertEquals(302, response.statusCode, response.bodyText())
                 assertTrue(state.pendingLinkShareDevices.isEmpty())
                 assertTrue(state.authorizedLinkShareDevices.keys.any { device -> device.id == CLIENT_ID })
+                assertTrue(state.getAuthorizedLinkShareDevice(CLIENT_ID)?.allowUpload == true)
 
                 val authorizedDevice = state.authorizedLinkShareDevices.keys.first { device -> device.id == CLIENT_ID }
                 assertTrue(state.rejectAuthorizedLinkShareDevice(authorizedDevice))
@@ -106,6 +107,64 @@ class LinkShareRouteDispatcherJvmTest {
                 assertEquals("/", response.header("Location"))
                 assertTrue(state.pendingLinkShareDevices.isEmpty())
                 assertTrue(state.authorizedLinkShareDevices.keys.any { device -> device.id == CLIENT_ID })
+            }
+        }
+    }
+
+    @Test
+    fun uploadCheckRequiresDeviceUploadPermissionAndAllowsOverride() = runBlocking {
+        withTestKoin {
+            withSharedDirectory { root, state ->
+                val session = state.issueLinkShareSession(
+                    clientId = CLIENT_ID,
+                    fingerprint = ShareTokenFingerprint(clientIp = CLIENT_IP, userAgent = USER_AGENT),
+                    allowHidden = false,
+                    allowUpload = false,
+                    files = listOf(root),
+                )
+                val dispatcher = dispatcher(state)
+
+                val deniedResponse = dispatcher.dispatch(uploadCheckRequest(root, session.token))
+
+                assertEquals(403, deniedResponse.statusCode, deniedResponse.bodyText())
+                assertEquals("未允许上传", deniedResponse.bodyText())
+
+                assertTrue(state.approveLinkShareUploadDevice(CLIENT_ID))
+
+                val allowedResponse = dispatcher.dispatch(uploadCheckRequest(root, session.token))
+
+                assertEquals(200, allowedResponse.statusCode, allowedResponse.bodyText())
+            }
+        }
+    }
+
+    @Test
+    fun uploadPermissionRequestDeduplicatesAndRespectsRejection() = runBlocking {
+        withTestKoin {
+            withSharedDirectory { root, state ->
+                val session = state.issueLinkShareSession(
+                    clientId = CLIENT_ID,
+                    fingerprint = ShareTokenFingerprint(clientIp = CLIENT_IP, userAgent = USER_AGENT),
+                    allowHidden = false,
+                    allowUpload = false,
+                    files = listOf(root),
+                )
+                val dispatcher = dispatcher(state)
+
+                val firstResponse = dispatcher.dispatch(uploadPermissionRequest(session.token))
+                val secondResponse = dispatcher.dispatch(uploadPermissionRequest(session.token))
+
+                assertEquals(202, firstResponse.statusCode, firstResponse.bodyText())
+                assertEquals(202, secondResponse.statusCode, secondResponse.bodyText())
+                assertEquals(1, state.pendingLinkShareUploadDevices.distinctBy { device -> device.id }.size)
+
+                assertTrue(state.rejectLinkShareUploadDevice(CLIENT_ID))
+
+                val rejectedResponse = dispatcher.dispatch(uploadPermissionRequest(session.token))
+
+                assertEquals(403, rejectedResponse.statusCode, rejectedResponse.bodyText())
+                assertEquals("上传权限请求已被拒绝", rejectedResponse.bodyText())
+                assertTrue(state.pendingLinkShareUploadDevices.none { device -> device.id == CLIENT_ID })
             }
         }
     }
@@ -382,6 +441,38 @@ class LinkShareRouteDispatcherJvmTest {
             ),
             remoteHost = CLIENT_IP,
             body = LinkShareHttpRequestBody.Bytes(chunk),
+        )
+    }
+
+    private fun uploadCheckRequest(
+        root: FileSimpleInfo,
+        sessionToken: String,
+        fileName: String = UPLOAD_FILE_NAME,
+    ): LinkShareHttpRequest {
+        return LinkShareHttpRequest.from(
+            method = "GET",
+            rawUri = "/api/share/upload-check?target=/${root.name}&relativePath=$fileName&type=file&size=0",
+            headers = linkShareHeadersOf(
+                "User-Agent" to USER_AGENT,
+                "X-FileManager-Link-Session" to sessionToken,
+                "Cookie" to "FileManagerLinkShareClient=$CLIENT_ID; FileManagerLinkShareSession=$sessionToken",
+                "X-API-Request" to "true",
+            ),
+            remoteHost = CLIENT_IP,
+        )
+    }
+
+    private fun uploadPermissionRequest(sessionToken: String): LinkShareHttpRequest {
+        return LinkShareHttpRequest.from(
+            method = "POST",
+            rawUri = "/api/share/upload-permission/request",
+            headers = linkShareHeadersOf(
+                "User-Agent" to USER_AGENT,
+                "X-FileManager-Link-Session" to sessionToken,
+                "Cookie" to "FileManagerLinkShareClient=$CLIENT_ID; FileManagerLinkShareSession=$sessionToken",
+                "X-API-Request" to "true",
+            ),
+            remoteHost = CLIENT_IP,
         )
     }
 

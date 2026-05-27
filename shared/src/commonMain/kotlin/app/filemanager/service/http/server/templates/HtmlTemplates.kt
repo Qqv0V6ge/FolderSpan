@@ -20,10 +20,20 @@ object HtmlTemplates {
         scripts: Map<String, Pair<String, String>> = emptyMap(),
         breadcrumbs: List<BreadcrumbItem> = emptyList(),
         allowUpload: Boolean = false,
+        canRequestUpload: Boolean = false,
         linkSharePageConfig: LinkSharePageConfig? = null,
         assets: PageAssets = PageAssets()
     ): HTML.() -> Unit =
-        TemplateFactory.indexTemplate.render(search, files, scripts, breadcrumbs, allowUpload, linkSharePageConfig, assets)
+        TemplateFactory.indexTemplate.render(
+            search,
+            files,
+            scripts,
+            breadcrumbs,
+            allowUpload,
+            canRequestUpload,
+            linkSharePageConfig,
+            assets
+        )
 
     /**
      * 生成密码验证页面

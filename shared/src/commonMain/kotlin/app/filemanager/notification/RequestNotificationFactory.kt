@@ -11,7 +11,8 @@ import kotlin.time.ExperimentalTime
 enum class RequestNotificationKind {
     DeviceConnect,
     DeviceShare,
-    LinkShare
+    LinkShare,
+    LinkShareUpload
 }
 
 data class NotificationFactoryConfig(
@@ -132,6 +133,26 @@ object RequestNotificationFactory {
     }
 
     @OptIn(ExperimentalTime::class)
+    fun buildLinkShareUploadNotification(
+        deviceId: String,
+        deviceName: String,
+        timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        config: NotificationFactoryConfig = NotificationFactoryConfig()
+    ): RequestNotificationBundle {
+        return buildRequestNotification(
+            kind = RequestNotificationKind.LinkShareUpload,
+            deviceId = deviceId,
+            deviceName = deviceName,
+            title = "上传权限请求",
+            message = "$deviceName 请求上传文件或文件夹。",
+            category = "分享",
+            type = NotificationType.Info,
+            timestamp = timestamp,
+            config = config
+        )
+    }
+
+    @OptIn(ExperimentalTime::class)
     fun buildCustomNotification(
         kind: String,
         title: String,
@@ -140,9 +161,9 @@ object RequestNotificationFactory {
         category: String = "",
         metadata: Map<String, String> = emptyMap(),
         timestamp: Long = Clock.System.now().toEpochMilliseconds(),
+        requestId: String = "custom:$kind:$timestamp",
         config: NotificationFactoryConfig = NotificationFactoryConfig()
     ): RequestNotificationBundle {
-        val requestId = "custom:$kind:${timestamp}"
         val mergedMetadata = metadata + mapOf(
             META_NOTIFICATION_KIND to kind,
             META_REQUEST_ID to requestId

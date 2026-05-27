@@ -145,6 +145,8 @@ private val recoverableTransferProtocols = setOf(FileProtocol.Local, FileProtoco
 private const val TASK_RUNTIME_STATE_FLUSH_INTERVAL = 32
 private const val IGNORE_FILE_OPERATION_MAX_BYTES = 256 * 1024
 private const val TASK_IGNORED_SKIP_COUNT_VALUE_KEY = "__ignored_skip_count"
+private const val TASK_DIRECTORY_SCAN_PROGRESS_MIN_DELTA = 50
+private const val TASK_DIRECTORY_SCAN_PROGRESS_MIN_INTERVAL_MS = 300L
 
 internal data class TaskRuntimeQueueEntriesByCategory(
     val directories: List<TaskRuntimeQueueEntry> = emptyList(),
@@ -1516,14 +1518,20 @@ class FileState : KoinComponent {
         taskState.loadRuntimeMeta(task.key)
             ?.takeIf { taskState.hasPendingRuntimeEntries(task.key) }
             ?.let { meta -> return meta }
-        taskState.putResult(task, "", TASK_COPY_SCAN_MESSAGE)
+        taskState.putCopyScanProgress(task)
         taskState.putRuntimeStatus(
             task = task,
             phase = TaskRuntimePhase.SCANNING,
             remainingEntries = 0,
             resumedFromRecovery = false,
         )
-        val copyPlan = buildCopyQueueEntries(src, dest)
+        val copyPlan = buildCopyQueueEntries(
+            src = src,
+            dest = dest,
+            ensureRunning = { ensureQueuedTaskRunning(task) },
+            onScanProgress = buildCopyScanProgressPublisher(task),
+        )
+        publishCompletedCopyScanProgress(task, copyPlan)
         recordIgnoredSkipCount(task, copyPlan)
         return persistQueuedRuntime(
             task = task,
@@ -1541,14 +1549,20 @@ class FileState : KoinComponent {
         taskState.loadRuntimeMeta(task.key)
             ?.takeIf { taskState.hasPendingRuntimeEntries(task.key) }
             ?.let { meta -> return meta }
-        taskState.putResult(task, "", TASK_COPY_SCAN_MESSAGE)
+        taskState.putCopyScanProgress(task)
         taskState.putRuntimeStatus(
             task = task,
             phase = TaskRuntimePhase.SCANNING,
             remainingEntries = 0,
             resumedFromRecovery = false,
         )
-        val copyPlan = buildCopyQueueEntries(src, dest)
+        val copyPlan = buildCopyQueueEntries(
+            src = src,
+            dest = dest,
+            ensureRunning = { ensureQueuedTaskRunning(task) },
+            onScanProgress = buildCopyScanProgressPublisher(task),
+        )
+        publishCompletedCopyScanProgress(task, copyPlan)
         recordIgnoredSkipCount(task, copyPlan)
         val deleteEntries = buildDeleteQueueEntriesFromCopyPlan(copyPlan, TaskRuntimeStage.DELETE_SOURCE)
         return persistQueuedRuntime(
@@ -1570,6 +1584,34 @@ class FileState : KoinComponent {
             taskState.putValue(task, TASK_IGNORED_SKIP_COUNT_VALUE_KEY, copyPlan.skippedCount.toString())
         } else {
             taskState.removeValue(task, TASK_IGNORED_SKIP_COUNT_VALUE_KEY)
+        }
+    }
+
+    private fun buildCopyScanProgressPublisher(task: Task): suspend (Int) -> Unit {
+        var lastPublishedCount = 0
+        var lastPublishedAt = 0L
+        return progress@{ discoveredEntries ->
+            val normalizedCount = discoveredEntries.coerceAtLeast(0)
+            if (normalizedCount == 0) return@progress
+            val now = Clock.System.now().toEpochMilliseconds()
+            val shouldPublish = lastPublishedCount == 0 ||
+                normalizedCount - lastPublishedCount >= TASK_DIRECTORY_SCAN_PROGRESS_MIN_DELTA ||
+                now - lastPublishedAt >= TASK_DIRECTORY_SCAN_PROGRESS_MIN_INTERVAL_MS
+            if (shouldPublish) {
+                lastPublishedCount = normalizedCount
+                lastPublishedAt = now
+                taskState.putCopyScanProgress(task, normalizedCount)
+            }
+        }
+    }
+
+    private fun publishCompletedCopyScanProgress(
+        task: Task,
+        copyPlan: CopyQueueBuildResult,
+    ) {
+        val discoveredEntries = copyPlan.entries.totalSize + copyPlan.skippedCount
+        if (discoveredEntries > 0) {
+            taskState.putCopyScanProgress(task, discoveredEntries)
         }
     }
 
@@ -1739,10 +1781,23 @@ class FileState : KoinComponent {
     private suspend fun buildCopyQueueEntries(
         src: FileSimpleInfo,
         dest: FileSimpleInfo,
+        ensureRunning: suspend () -> Unit = {},
+        onScanProgress: suspend (Int) -> Unit = {},
     ): CopyQueueBuildResult {
+        ensureRunning()
         val sourceSeparator = resolveProtocolPathSeparator(src.protocol, src.protocolId)
         val ignoreMatcher = resolveOperationIgnoreMatcherForSource(src, sourceSeparator)
-        val children = if (src.isDirectory) collectDirectoryEntries(src) else emptyList()
+        ensureRunning()
+        val children = if (src.isDirectory) {
+            collectDirectoryEntries(
+                root = src,
+                ensureRunning = ensureRunning,
+                onScanProgress = onScanProgress,
+            )
+        } else {
+            emptyList()
+        }
+        ensureRunning()
         return buildCopyQueueEntriesForOperation(
             src = src,
             dest = dest,
@@ -1790,16 +1845,29 @@ class FileState : KoinComponent {
         return TaskRuntimeQueueEntriesByCategory(directories = directories, files = files)
     }
 
-    private suspend fun collectDirectoryEntries(root: FileSimpleInfo): List<FileSimpleInfo> {
+    private suspend fun collectDirectoryEntries(
+        root: FileSimpleInfo,
+        ensureRunning: suspend () -> Unit = {},
+        onScanProgress: suspend (Int) -> Unit = {},
+    ): List<FileSimpleInfo> {
         if (!root.isDirectory) return emptyList()
         val collected = mutableListOf<FileSimpleInfo>()
+        suspend fun appendCollected(entries: List<FileSimpleInfo>) {
+            if (entries.isEmpty()) return
+            collected += entries
+            onScanProgress(collected.size)
+            ensureRunning()
+        }
         when (root.protocol) {
             FileProtocol.Local -> {
                 PathUtils.traverse(root.path).collect { result ->
+                    ensureRunning()
                     if (result.isSuccess) {
-                        collected += result.getOrDefault(emptyList()).map { entry ->
-                            entry.withCopy(protocol = FileProtocol.Local, protocolId = "")
-                        }
+                        appendCollected(
+                            result.getOrDefault(emptyList()).map { entry ->
+                                entry.withCopy(protocol = FileProtocol.Local, protocolId = "")
+                            }
+                        )
                     } else {
                         throw (result.exceptionOrNull() ?: Exception("遍历失败"))
                     }
@@ -1807,13 +1875,17 @@ class FileState : KoinComponent {
             }
 
             FileProtocol.Device -> {
+                ensureRunning()
                 val device = resolveDevice(_deskType.value, root.protocolId)
                     ?: throw DeviceEndpointUnavailableException("源设备已断开连接")
                 device.paths.traverse(root.path).collect { result ->
+                    ensureRunning()
                     if (result.isSuccess) {
-                        collected += result.getOrDefault(emptyList()).map { entry ->
-                            entry.withCopy(protocol = FileProtocol.Device, protocolId = root.protocolId)
-                        }
+                        appendCollected(
+                            result.getOrDefault(emptyList()).map { entry ->
+                                entry.withCopy(protocol = FileProtocol.Device, protocolId = root.protocolId)
+                            }
+                        )
                     } else {
                         throw (result.exceptionOrNull() ?: Exception("遍历失败"))
                     }
@@ -1821,13 +1893,17 @@ class FileState : KoinComponent {
             }
 
             FileProtocol.Share -> {
+                ensureRunning()
                 val share = deviceState.shares.firstOrNull { item -> item.id == root.protocolId }
                     ?: throw ShareSessionUnavailableException()
                 share.traverse(root.path).collect { result ->
+                    ensureRunning()
                     if (result.isSuccess) {
-                        collected += result.getOrDefault(emptyList()).map { entry ->
-                            entry.withCopy(protocol = FileProtocol.Share, protocolId = root.protocolId)
-                        }
+                        appendCollected(
+                            result.getOrDefault(emptyList()).map { entry ->
+                                entry.withCopy(protocol = FileProtocol.Share, protocolId = root.protocolId)
+                            }
+                        )
                     } else {
                         throw (result.exceptionOrNull() ?: Exception("遍历失败"))
                     }
@@ -1835,13 +1911,17 @@ class FileState : KoinComponent {
             }
 
             FileProtocol.Network -> {
+                ensureRunning()
                 val networkAccess = resolveNetworkAccess(_deskType.value, root.protocolId)
                     ?: throw TaskEndpointUnavailableException("来源网络已断开连接")
                 networkAccess.traverse(root.path).collect { result ->
+                    ensureRunning()
                     if (result.isSuccess) {
-                        collected += result.getOrDefault(emptyList()).map { entry ->
-                            entry.withCopy(protocol = FileProtocol.Network, protocolId = root.protocolId)
-                        }
+                        appendCollected(
+                            result.getOrDefault(emptyList()).map { entry ->
+                                entry.withCopy(protocol = FileProtocol.Network, protocolId = root.protocolId)
+                            }
+                        )
                     } else {
                         throw (result.exceptionOrNull() ?: Exception("遍历失败"))
                     }

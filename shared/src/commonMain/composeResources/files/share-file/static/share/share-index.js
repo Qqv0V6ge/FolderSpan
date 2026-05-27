@@ -37,6 +37,7 @@ function initBatchDownloadModal() {
   const messages = i18n.download || {};
   const wakeLockMessages = i18n.wakeLock || {};
   const config = readLinkSharePageConfig();
+  const requestUploadBtn = document.getElementById("requestUploadPermission");
   const tabs = Array.from(modalOverlay.querySelectorAll(".tab"));
   const panels = Array.from(modalOverlay.querySelectorAll(".script-panel"));
   const focusableSelectors = 'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
@@ -48,12 +49,96 @@ function initBatchDownloadModal() {
   let currentExt = "";
   let zipDownloadModulePromise = null;
   let activeDownload = null;
+  let uploadPermissionPollTimer = 0;
+
+  const showSnackbar = (message) => {
+    let snackbar = document.getElementById("uploadSnackbar");
+    if (!snackbar) {
+      snackbar = document.createElement("div");
+      snackbar.id = "uploadSnackbar";
+      snackbar.className = "snackbar";
+      snackbar.innerHTML = '<span class="snackbar__text"></span>';
+      document.body.appendChild(snackbar);
+    }
+
+    const text = snackbar.querySelector(".snackbar__text");
+    if (text) text.textContent = message;
+    snackbar.classList.add("snackbar--visible");
+    window.clearTimeout(snackbar._hideTimer);
+    snackbar._hideTimer = window.setTimeout(() => {
+      snackbar.classList.remove("snackbar--visible");
+    }, 3200);
+  };
+
+  const requestUploadPermission = async () => {
+    if (!requestUploadBtn || requestUploadBtn.disabled) return;
+    requestUploadBtn.disabled = true;
+    try {
+      const response = await fetch("/api/share/upload-permission/request", {
+        method: "POST",
+        headers: { "X-API-Request": "true" }
+      });
+      const message = await response.text();
+      showSnackbar(message || (response.ok ? "上传权限请求已提交" : "上传权限请求失败"));
+      if (response.ok || response.status === 202) {
+        startUploadPermissionPolling();
+      }
+      if (!response.ok && response.status !== 403) {
+        requestUploadBtn.disabled = false;
+      }
+    } catch (_error) {
+      showSnackbar("上传权限请求失败");
+      requestUploadBtn.disabled = false;
+    }
+  };
+
+  const buildUploadPermissionCheckUrl = () => {
+    const url = new URL("/api/share/upload-check", window.location.origin);
+    url.searchParams.set("target", window.location.pathname || "/");
+    url.searchParams.set("relativePath", ".filemanager-upload-permission-check");
+    url.searchParams.set("type", "file");
+    url.searchParams.set("size", "0");
+    return url.toString();
+  };
+
+  const startUploadPermissionPolling = () => {
+    if (uploadPermissionPollTimer) return;
+    let attempts = 0;
+    uploadPermissionPollTimer = window.setInterval(async () => {
+      attempts += 1;
+      try {
+        const response = await fetch(buildUploadPermissionCheckUrl(), {
+          method: "GET",
+          headers: { "X-API-Request": "true" }
+        });
+        if (response.ok) {
+          window.clearInterval(uploadPermissionPollTimer);
+          uploadPermissionPollTimer = 0;
+          window.location.reload();
+          return;
+        }
+      } catch (_error) {
+        // Keep polling until the short window expires.
+      }
+      if (attempts >= 20) {
+        window.clearInterval(uploadPermissionPollTimer);
+        uploadPermissionPollTimer = 0;
+        if (requestUploadBtn) {
+          requestUploadBtn.disabled = false;
+        }
+      }
+    }, 3000);
+  };
 
   const setStatus = (message) => {
     if (statusEl) {
       statusEl.textContent = message || "";
     }
   };
+
+  if (requestUploadBtn) {
+    requestUploadBtn.addEventListener("click", requestUploadPermission);
+  }
 
   const wakeLockController = window.FileManagerWakeLock
     ? window.FileManagerWakeLock.createController({

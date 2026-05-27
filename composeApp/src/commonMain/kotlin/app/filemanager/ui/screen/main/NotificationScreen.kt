@@ -167,6 +167,22 @@ class NotificationScreen : Screen {
                         else -> Unit
                     }
                 }
+
+                RequestNotificationKind.LinkShareUpload -> {
+                    when (action) {
+                        RequestAction.Approve -> {
+                            fileShareState.approveLinkShareUploadDevice(info.deviceId)
+                            navigator.pop()
+                        }
+
+                        RequestAction.Reject -> {
+                            fileShareState.rejectLinkShareUploadDevice(info.deviceId)
+                            navigator.pop()
+                        }
+
+                        else -> Unit
+                    }
+                }
             }
         }
 
@@ -902,7 +918,9 @@ internal fun RequestActionRow(
             }
         }
 
-        RequestNotificationKind.LinkShare -> {
+        RequestNotificationKind.LinkShare,
+        RequestNotificationKind.LinkShareUpload -> {
+            val approveText = if (requestInfo.kind == RequestNotificationKind.LinkShareUpload) "同意" else "允许"
             Row(
                 modifier = modifier,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -912,7 +930,7 @@ internal fun RequestActionRow(
                     onClick = { onAction(requestInfo, RequestAction.Approve) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("允许")
+                    Text(approveText)
                 }
                 FilledTonalButton(
                     onClick = { onAction(requestInfo, RequestAction.Reject) },

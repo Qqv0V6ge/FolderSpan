@@ -101,6 +101,8 @@ object FileShareScreen : Screen {
         var selectFileType by remember { mutableStateOf(-1) }
         // 是否允许访问隐藏文件和文件夹
         var isHideFile by remember { mutableStateOf(false) }
+        // 是否允许当前链接分享设备上传文件和文件夹
+        var isAllowUpload by remember { mutableStateOf(false) }
 
         // 等待、允许、拒绝
         var category by remember { mutableStateOf(WAITING) }
@@ -389,6 +391,24 @@ object FileShareScreen : Screen {
                         items = deviceStatusList,
                         key = { device -> device.id }
                     ) { device ->
+                        val authorizedAccess = fileShareState.getAuthorizedLinkShareDevice(device.id)
+                        val isUploadPending = fileShareState.pendingLinkShareUploadDevices
+                            .any { item -> item.id == device.id }
+                        val isUploadRejected = fileShareState.rejectedLinkShareUploadDevices
+                            .any { item -> item.id == device.id }
+                        val uploadStatus = if (category == RUNNING) {
+                            when {
+                                authorizedAccess?.allowUpload == true -> "允许上传"
+                                isUploadPending -> "请求上传"
+                                isUploadRejected -> "已拒绝上传"
+                                else -> "未允许上传"
+                            }
+                        } else {
+                            null
+                        }
+                        val supportingContent: (@Composable () -> Unit)? = uploadStatus?.let { status ->
+                            { Text(status) }
+                        }
                         ListItem(
                             overlineContent = {
                                 if (category == WAITING) {
@@ -396,9 +416,9 @@ object FileShareScreen : Screen {
                                 }
                             },
                             headlineContent = { Text(device.name) },
-                            supportingContent = { Text(device.id) },
+                            supportingContent = supportingContent,
                             trailingContent = {
-                                Row {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (category == RUNNING) {
                                         IconButton({
                                             showDeviceLogDialog = true
@@ -430,7 +450,7 @@ object FileShareScreen : Screen {
                                             REJECTED -> fileShareState.removeRejectedLinkShareDevice(device.id)
                                         }
                                     }) {
-                                        Icon(Icons.Default.Close, null)
+                                        Icon(if (category == RUNNING) Icons.Default.Block else Icons.Default.Close, null)
                                     }
                                 }
                             },
@@ -440,11 +460,12 @@ object FileShareScreen : Screen {
                                 fileShareType = FileShareType.LINK
 
                                 val deviceFileShareInfo =
-                                    fileShareState.authorizedLinkShareDevices[device] ?: return@clickable
-                                isHideFile = deviceFileShareInfo.first
+                                    fileShareState.getAuthorizedLinkShareDevice(device.id) ?: return@clickable
+                                isHideFile = deviceFileShareInfo.allowHidden
+                                isAllowUpload = deviceFileShareInfo.allowUpload
                                 fileShareState.checkedFiles.apply {
                                     clear()
-                                    addAll(deviceFileShareInfo.second)
+                                    addAll(deviceFileShareInfo.files)
                                 }
 
                                 showBottomSheet = true
@@ -629,20 +650,14 @@ object FileShareScreen : Screen {
 
             if (showBottomSheet) {
                 LaunchedEffect(showBottomSheet, curLinkDevice, curDevice, fileShareType) {
-                    if (
-                        showBottomSheet &&
-                        isFileShareReady &&
-                        fileShareState.checkedFiles.isEmpty()
-                    ) {
-                        fileShareState.checkedFiles.addAll(files)
-                        refreshSelectionState()
-                    }
-                }
+                    if (!showBottomSheet || !isFileShareReady) return@LaunchedEffect
 
-                if (isFileShareReady) {
+                    val linkAccess = curLinkDevice?.let { device ->
+                        fileShareState.getAuthorizedLinkShareDevice(device.id)
+                    }
                     isHideFile = when (fileShareType) {
                         FileShareType.NONE -> false
-                        FileShareType.LINK -> fileShareState.authorizedLinkShareDevices[curLinkDevice!!]?.first
+                        FileShareType.LINK -> linkAccess?.allowHidden
                             ?: SettingsUtils.easyFileShare.getHideFile()
 
                         FileShareType.DEVICE -> fileShareState.shareToDevices[curDevice!!.id]?.first
@@ -650,11 +665,21 @@ object FileShareScreen : Screen {
 
                         FileShareType.SYSTEM -> false
                     }
+                    isAllowUpload = when (fileShareType) {
+                        FileShareType.LINK -> linkAccess?.allowUpload ?: fileShareState.allowUpload.value
+                        FileShareType.NONE,
+                        FileShareType.DEVICE,
+                        FileShareType.SYSTEM -> false
+                    }
+
+                    if (fileShareState.checkedFiles.isEmpty()) {
+                        fileShareState.checkedFiles.addAll(files)
+                    }
 
                     selectFileType = when (fileShareType) {
                         FileShareType.NONE -> -1
                         FileShareType.LINK -> {
-                            val temp = fileShareState.authorizedLinkShareDevices[curLinkDevice!!]?.second ?: listOf()
+                            val temp = linkAccess?.files ?: listOf()
                             if (temp.size == fileShareState.files.size) 0 else -1
                         }
 
@@ -676,6 +701,7 @@ object FileShareScreen : Screen {
                         curDevice = null
                         fileShareType = FileShareType.NONE
                         showFileSelector = false
+                        isAllowUpload = false
                         fileSelectorSelection.clear()
                     },
                     sheetState = sheetState
@@ -699,17 +725,26 @@ object FileShareScreen : Screen {
                                         when (fileShareType) {
                                             FileShareType.NONE -> {}
                                             FileShareType.LINK -> {
-                                                curLinkDevice?.let { device ->
-                                                    fileShareState.removePendingLinkShareDevice(device.id)
-                                                }
+                                                val device = curLinkDevice ?: return@Button
+                                                val hadUploadRequest = fileShareState.pendingLinkShareUploadDevices
+                                                    .any { item -> item.id == device.id }
+                                                fileShareState.removePendingLinkShareDevice(device.id)
                                                 fileShareState.authorizeLinkShareDevice(
-                                                    curLinkDevice!!,
-                                                    isHideFile,
-                                                    fileShareState.checkedFiles.toList()
+                                                    device = device,
+                                                    allowHidden = isHideFile,
+                                                    allowUpload = isAllowUpload,
+                                                    files = fileShareState.checkedFiles.toList(),
+                                                    clearUploadRequestState = false,
                                                 )
+                                                if (isAllowUpload) {
+                                                    fileShareState.approveLinkShareUploadDevice(device.id)
+                                                } else if (hadUploadRequest) {
+                                                    fileShareState.rejectLinkShareUploadDevice(device.id)
+                                                }
                                                 fileShareState.updateLinkShareDefaults(
                                                     isHideFile,
-                                                    fileShareState.checkedFiles.toList()
+                                                    fileShareState.checkedFiles.toList(),
+                                                    allowUpload = fileShareState.allowUpload.value
                                                 )
                                             }
 
@@ -746,6 +781,7 @@ object FileShareScreen : Screen {
                                         curLinkDevice = null
                                         curDevice = null
                                         fileShareType = FileShareType.NONE
+                                        isAllowUpload = false
                                     },
                                     enabled = canShareSystem
                                 ) {
@@ -755,10 +791,7 @@ object FileShareScreen : Screen {
                         }
 
                         if (isFileShareReady) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                            val selectionButtons: @Composable () -> Unit = {
                                 SingleChoiceSegmentedButtonRow {
                                     listOf("全选", "反选").forEachIndexed { index, label ->
                                         SegmentedButton(
@@ -785,16 +818,62 @@ object FileShareScreen : Screen {
                                         ) { Text(label) }
                                     }
                                 }
+                            }
 
+                            val optionChips: @Composable (Modifier) -> Unit = { modifier ->
                                 if (fileShareType != FileShareType.SYSTEM) {
-                                    FilterChip(
-                                        selected = isHideFile,
-                                        onClick = { isHideFile = !isHideFile },
-                                        modifier = Modifier
-                                            .align(Alignment.CenterVertically),
-                                        label = { Text("隐藏文件") },
-                                        shape = RoundedCornerShape(50)
-                                    )
+                                    Row(
+                                        modifier = modifier,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FilterChip(
+                                            selected = isHideFile,
+                                            onClick = { isHideFile = !isHideFile },
+                                            label = { Text("隐藏文件") },
+                                            leadingIcon = {
+                                                if (!isHideFile) return@FilterChip
+                                                Icon(Icons.Default.Done, contentDescription = null)
+                                            },
+                                            shape = RoundedCornerShape(50)
+                                        )
+
+                                        if (fileShareType == FileShareType.LINK) {
+                                            FilterChip(
+                                                selected = isAllowUpload,
+                                                onClick = { isAllowUpload = !isAllowUpload },
+                                                label = { Text("允许上传") },
+                                                leadingIcon = {
+                                                    if (!isAllowUpload) return@FilterChip
+                                                    Icon(Icons.Default.Done, contentDescription = null)
+                                                },
+                                                shape = RoundedCornerShape(50)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            BoxWithConstraints(
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
+                            ) {
+                                if (maxWidth < 520.dp) {
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        selectionButtons()
+                                        optionChips(Modifier.fillMaxWidth())
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        selectionButtons()
+                                        optionChips(Modifier.align(Alignment.CenterVertically))
+                                    }
                                 }
                             }
                         } else {

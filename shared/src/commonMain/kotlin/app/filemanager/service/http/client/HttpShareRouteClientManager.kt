@@ -973,9 +973,8 @@ class HttpShareRouteClientManager : KoinComponent {
                 return finalResult
             }
 
-            taskState.putResult(task, "", "正在获取需要复制的数据")
+            taskState.putCopyScanProgress(task)
             taskState.beginRuntimeByteMetrics(task, 0L)
-            taskState.putValue(task, "progressMax", "1")
             taskState.putValue(task, "progressCur", "0")
             val progressMutex = Mutex()
             var processed = 0
@@ -1015,7 +1014,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 if (count <= 0) return
                 progressMutex.withLock {
                     plannedEntries += count
-                    taskState.putValue(task, "progressMax", plannedEntries.toString())
+                    taskState.putCopyScanProgress(task, plannedEntries)
                 }
             }
 

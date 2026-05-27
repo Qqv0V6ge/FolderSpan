@@ -222,7 +222,7 @@ class ShareNetworkRouteClient(
                             }
                             lastMaxUpdateMs = now
                             emittedMax = discovered
-                            taskState.putValue(task, "progressMax", discovered.toString())
+                            taskState.putCopyScanProgress(task, discovered)
                         }
                     }
 
@@ -376,7 +376,7 @@ class ShareNetworkRouteClient(
                         }
                     }
 
-                    taskState.putResult(task, "", "正在获取需要复制的数据")
+                    taskState.putCopyScanProgress(task)
                     var traversalError: String? = null
                     while (pendingDirs.isNotEmpty()) {
                         ensureRunning()

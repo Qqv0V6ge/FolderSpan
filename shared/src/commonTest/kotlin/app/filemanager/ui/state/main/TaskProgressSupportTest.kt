@@ -34,6 +34,24 @@ class TaskProgressSupportTest {
     }
 
     @Test
+    fun copyScanProgressMessageDoesNotCountAsParallelWork() {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        taskState.putCopyScanProgress(task, 128)
+
+        val storedTask = taskState.tasks.first { it.key == task.key }
+        assertEquals(128, storedTask.currentProgressMax())
+        assertEquals("正在获取需要复制的数据：已发现 128 项", storedTask.transientResultMessage())
+        assertEquals(0, storedTask.activeParallelCount())
+        assertNull(storedTask.result[""])
+    }
+
+    @Test
     fun removeResultAlsoClearsTransientMessageForMatchingPath() {
         val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val task = Task(

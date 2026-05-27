@@ -768,14 +768,14 @@ data class Device(
             }
 
             var plannedEntries = 0
-            taskState.putResult(task, "", "正在获取需要复制的数据")
-            taskState.putValue(task, "progressMax", "0")
+            taskState.putCopyScanProgress(task)
 
             if (sourceDevice == null) {
                 PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
                     ensureRunning()
                     if (result.isSuccess) {
                         plannedEntries += result.getOrDefault(emptyList()).size
+                        taskState.putCopyScanProgress(task, plannedEntries)
                     } else {
                         throw (result.exceptionOrNull() ?: Exception("遍历失败"))
                     }
@@ -785,6 +785,7 @@ data class Device(
                     ensureRunning()
                     if (result.isSuccess) {
                         plannedEntries += result.getOrDefault(emptyList()).size
+                        taskState.putCopyScanProgress(task, plannedEntries)
                     } else {
                         throw (result.exceptionOrNull() ?: Exception("遍历失败"))
                     }

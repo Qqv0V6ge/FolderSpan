@@ -128,7 +128,13 @@ actual object LocalNotifier {
             emptyList<String>(),
             0u
         )
-        center.setNotificationCategories(setOf(deviceConnect, deviceShare, linkShare))
+        val linkShareUpload = UNNotificationCategory.categoryWithIdentifier(
+            CATEGORY_LINK_SHARE_UPLOAD,
+            listOf(approveAction, rejectAction),
+            emptyList<String>(),
+            0u
+        )
+        center.setNotificationCategories(setOf(deviceConnect, deviceShare, linkShare, linkShareUpload))
     }
 
     private fun resolveCategory(payload: NotificationPayload): String? {
@@ -139,6 +145,7 @@ actual object LocalNotifier {
             RequestNotificationKind.DeviceConnect -> CATEGORY_DEVICE_CONNECT
             RequestNotificationKind.DeviceShare -> CATEGORY_DEVICE_SHARE
             RequestNotificationKind.LinkShare -> CATEGORY_LINK_SHARE
+            RequestNotificationKind.LinkShareUpload -> CATEGORY_LINK_SHARE_UPLOAD
         }
     }
 }
@@ -146,3 +153,4 @@ actual object LocalNotifier {
 private const val CATEGORY_DEVICE_CONNECT = "device_connect_request"
 private const val CATEGORY_DEVICE_SHARE = "device_share_request"
 private const val CATEGORY_LINK_SHARE = "link_share_request"
+private const val CATEGORY_LINK_SHARE_UPLOAD = "link_share_upload_request"

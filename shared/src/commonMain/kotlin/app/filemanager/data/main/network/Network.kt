@@ -309,13 +309,14 @@ open class Network(
                             srcFileSimpleInfo.path + localSeparator
                         }
                         ensureRunning()
-                        taskState.putResult(task, "", "正在获取需要复制的数据")
+                        taskState.putCopyScanProgress(task)
                         var plannedEntries = 0
                         try {
                             PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
                                 ensureRunning()
                                 if (result.isSuccess) {
                                     plannedEntries += result.getOrDefault(emptyList()).size
+                                    taskState.putCopyScanProgress(task, plannedEntries)
                                 } else {
                                     throw (result.exceptionOrNull() ?: Exception("遍历源目录失败"))
                                 }
@@ -629,7 +630,7 @@ open class Network(
                         }
                         val destRoot = destFileSimpleInfo.path
                         ensureRunning()
-                        taskState.putResult(task, "", "正在获取需要复制的数据")
+                        taskState.putCopyScanProgress(task)
                         var plannedEntries = 0
                         val pendingCountDirs = ArrayDeque<String>()
                         pendingCountDirs.add(srcFileSimpleInfo.path)
@@ -643,6 +644,7 @@ open class Network(
                                 }
                                 val entries = listResult.getOrDefault(emptyList())
                                 plannedEntries += entries.size
+                                taskState.putCopyScanProgress(task, plannedEntries)
                                 entries.filter { it.isDirectory }.forEach { entry ->
                                     pendingCountDirs.add(entry.path)
                                 }

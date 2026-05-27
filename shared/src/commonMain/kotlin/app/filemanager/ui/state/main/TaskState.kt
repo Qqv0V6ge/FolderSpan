@@ -1880,7 +1880,7 @@ private fun String.isMeaningfulTaskResult(): Boolean {
 }
 
 private fun String.isTaskLevelRuntimeStatusMessage(): Boolean {
-    return this == TASK_COPY_SCAN_MESSAGE || this == TASK_DELETE_SCAN_MESSAGE
+    return startsWith(TASK_COPY_SCAN_MESSAGE) || startsWith(TASK_DELETE_SCAN_MESSAGE)
 }
 
 private fun Double.formatItemsPerSecond(): String {

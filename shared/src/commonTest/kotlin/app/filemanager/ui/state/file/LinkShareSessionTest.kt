@@ -31,25 +31,30 @@ class LinkShareSessionTest {
         val session = session(files = listOf(file), allowHidden = true)
         val ticket = LinkShareTicket(
             token = "ticket",
-            allowHidden = true,
-            files = listOf(file),
+            access = LinkShareDeviceAccess(allowHidden = true, allowUpload = true, files = listOf(file)),
             expiresAtMillis = 2_000L,
         )
 
-        assertEquals(LinkShareAuthorization(allowHidden = true, files = listOf(file)), session.authorization())
-        assertEquals(LinkShareAuthorization(allowHidden = true, files = listOf(file)), ticket.authorization())
+        assertEquals(
+            LinkShareAuthorization(allowHidden = true, allowUpload = true, files = listOf(file)),
+            session.authorization()
+        )
+        assertEquals(
+            LinkShareAuthorization(allowHidden = true, allowUpload = true, files = listOf(file)),
+            ticket.authorization()
+        )
     }
 
     private fun session(
         files: List<FileSimpleInfo> = emptyList(),
         allowHidden: Boolean = false,
+        allowUpload: Boolean = true,
     ): LinkShareSession {
         return LinkShareSession(
             token = "session",
             clientId = "client-1",
             fingerprint = fingerprint(),
-            allowHidden = allowHidden,
-            files = files,
+            access = LinkShareDeviceAccess(allowHidden, allowUpload, files),
             expiresAtMillis = 2_000L,
         )
     }

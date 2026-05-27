@@ -131,6 +131,7 @@ fun FileShareLinkCard(
             val defaults = fileShareState.resolveLinkShareDefaults()
             val ticket = fileShareState.issueLinkShareTicket(
                 allowHidden = defaults.allowHidden,
+                allowUpload = defaults.allowUpload,
                 files = defaults.files
             )
             "$url?ticket=${ticket.token}"

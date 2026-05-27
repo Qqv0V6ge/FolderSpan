@@ -149,6 +149,10 @@ object NotificationDeepLinkHandler : KoinComponent {
             RequestNotificationKind.LinkShare -> {
                 fileShareState.approveLinkShareDevice(requestInfo.deviceId)
             }
+
+            RequestNotificationKind.LinkShareUpload -> {
+                fileShareState.approveLinkShareUploadDevice(requestInfo.deviceId)
+            }
         }
     }
 
@@ -191,6 +195,10 @@ object NotificationDeepLinkHandler : KoinComponent {
 
             RequestNotificationKind.LinkShare -> {
                 fileShareState.rejectLinkShareDevice(requestInfo.deviceId)
+            }
+
+            RequestNotificationKind.LinkShareUpload -> {
+                fileShareState.rejectLinkShareUploadDevice(requestInfo.deviceId)
             }
         }
     }

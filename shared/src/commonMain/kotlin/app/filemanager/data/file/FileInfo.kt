@@ -264,11 +264,12 @@ data class FileSimpleInfo(
         return try {
             var totalUnits = 1L
             var totalBytes = 0L
+            var discoveredEntries = 0
             val progressTracker = DetailedCopyProgressTracker(0L)
             var completedUnits = 0L
             var completedBytes = 0L
 
-            emitProgress(0, 0, destPath, "正在获取需要复制的数据")
+            emitProgress(0, 0, destPath, buildCopyScanMessage())
             ensureRunning()
 
             PathUtils.traverse(srcRootPath).collect { fileAndFolder ->
@@ -279,6 +280,7 @@ data class FileSimpleInfo(
                     throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
                 }
                 if (entries.isEmpty()) return@collect
+                discoveredEntries += entries.size
                 totalUnits += entries.sumOf { item ->
                     when {
                         item.isDirectory -> 1L
@@ -290,6 +292,7 @@ data class FileSimpleInfo(
                     .asSequence()
                     .filter { item -> !item.isDirectory }
                     .sumOf { item -> item.size.coerceAtLeast(0L) }
+                emitProgress(0, totalUnits, destPath, buildCopyScanMessage(discoveredEntries))
             }
             progressTracker.setTotalBytes(totalBytes)
 
@@ -722,8 +725,7 @@ data class FileSimpleInfo(
             taskState.removeResult(task, "")
         }
 
-        taskState.putResult(task, "", "正在获取需要复制的数据")
-        taskState.putValue(task, "progressMax", "0")
+        taskState.putCopyScanProgress(task)
 
         try {
             PathUtils.traverse(path).collect { fileAndFolder ->
@@ -735,6 +737,7 @@ data class FileSimpleInfo(
                         .asSequence()
                         .filterNot { item -> item.isDirectory }
                         .sumOf { item -> item.size.coerceAtLeast(0L) }
+                    taskState.putCopyScanProgress(task, plannedEntries)
                 } else {
                     throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
                 }

@@ -147,6 +147,22 @@ data class NotificationDetailScreen(
                         else -> Unit
                     }
                 }
+
+                RequestNotificationKind.LinkShareUpload -> {
+                    when (action) {
+                        RequestAction.Approve -> {
+                            fileShareState.approveLinkShareUploadDevice(info.deviceId)
+                            navigator.pop()
+                        }
+
+                        RequestAction.Reject -> {
+                            fileShareState.rejectLinkShareUploadDevice(info.deviceId)
+                            navigator.pop()
+                        }
+
+                        else -> Unit
+                    }
+                }
             }
         }
 

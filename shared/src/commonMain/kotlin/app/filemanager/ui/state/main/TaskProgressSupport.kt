@@ -18,6 +18,21 @@ internal fun buildCreatingFolderMessage(path: String): String {
     }
 }
 
+internal fun buildCopyScanMessage(discoveredEntries: Int = 0): String {
+    val normalizedCount = discoveredEntries.coerceAtLeast(0)
+    return if (normalizedCount == 0) {
+        TASK_COPY_SCAN_MESSAGE
+    } else {
+        "$TASK_COPY_SCAN_MESSAGE：已发现 $normalizedCount 项"
+    }
+}
+
+internal fun TaskState.putCopyScanProgress(task: Task, discoveredEntries: Int = 0): Boolean {
+    val normalizedCount = discoveredEntries.coerceAtLeast(0)
+    putValue(task, "progressMax", normalizedCount.toString())
+    return putResult(task, "", buildCopyScanMessage(normalizedCount))
+}
+
 internal fun TaskState.putCreatingFolderProgress(task: Task, path: String): Boolean {
     if (path.isNotBlank()) {
         putValue(task, "path", path)

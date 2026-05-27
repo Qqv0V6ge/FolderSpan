@@ -94,8 +94,24 @@ fun ApplicationScope.FileManagerTray(
         }
     }
 
+     fun enableUploadForLinkDevice(device: Device) {
+        fileShareState.approveLinkShareUploadDevice(device.id)
+    }
+
+    fun disableUploadForLinkDevice(device: Device) {
+        fileShareState.updateAuthorizedLinkShareUpload(device.id, allowUpload = false)
+    }
+
+    fun rejectUploadForLinkDevice(device: Device) {
+        fileShareState.rejectLinkShareUploadDevice(device.id)
+    }
+
     fun deleteRejectedLinkDevice(device: Device) {
         fileShareState.rejectedLinkShareDevices.remove(device)
+    }
+
+    fun deleteRejectedUploadLinkDevice(device: Device) {
+        fileShareState.removeRejectedLinkShareUploadDevice(device.id)
     }
 
     fun updateDeviceStateAndConnect(
@@ -275,6 +291,8 @@ fun ApplicationScope.FileManagerTray(
                     val pendingDevices = fileShareState.pendingLinkShareDevices.toList()
                     val authorizedDevices = fileShareState.authorizedLinkShareDevices.keys.toList()
                     val rejectedDevices = fileShareState.rejectedLinkShareDevices.toList()
+                    val pendingUploadDevices = fileShareState.pendingLinkShareUploadDevices.toList()
+                    val rejectedUploadDevices = fileShareState.rejectedLinkShareUploadDevices.toList()
 
                     SubMenu(label = "等待(${pendingDevices.size})") {
                         if (pendingDevices.isEmpty()) {
@@ -294,7 +312,36 @@ fun ApplicationScope.FileManagerTray(
                         } else {
                             authorizedDevices.forEach { device ->
                                 SubMenu(label = "${device.name} (${device.id})") {
+                                    val access = fileShareState.getAuthorizedLinkShareDevice(device.id)
+                                    if (access?.allowUpload == true) {
+                                        Item(label = "禁止上传") { disableUploadForLinkDevice(device) }
+                                    } else {
+                                        Item(label = "允许上传") { enableUploadForLinkDevice(device) }
+                                    }
                                     Item(label = "拒绝") { rejectAuthorizedLinkDevice(device) }
+                                }
+                            }
+                        }
+                    }
+                    SubMenu(label = "上传请求(${pendingUploadDevices.size})") {
+                        if (pendingUploadDevices.isEmpty()) {
+                            Item(label = "暂无设备", isEnabled = false)
+                        } else {
+                            pendingUploadDevices.forEach { device ->
+                                SubMenu(label = "${device.name} (${device.id})") {
+                                    Item(label = "允许上传") { enableUploadForLinkDevice(device) }
+                                    Item(label = "拒绝上传") { rejectUploadForLinkDevice(device) }
+                                }
+                            }
+                        }
+                    }
+                    SubMenu(label = "上传拒绝(${rejectedUploadDevices.size})") {
+                        if (rejectedUploadDevices.isEmpty()) {
+                            Item(label = "暂无设备", isEnabled = false)
+                        } else {
+                            rejectedUploadDevices.forEach { device ->
+                                SubMenu(label = "${device.name} (${device.id})") {
+                                    Item(label = "删除") { deleteRejectedUploadLinkDevice(device) }
                                 }
                             }
                         }

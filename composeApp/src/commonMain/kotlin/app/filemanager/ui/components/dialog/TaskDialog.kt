@@ -174,6 +174,9 @@ private fun FileOperation(task: Task) {
             normalizeTaskResultDisplay(entry.key, entry.value)
         }
     }
+    val isActiveTask = currentTask.status == StatusEnum.LOADING || currentTask.status == StatusEnum.PAUSE
+    val shouldShowTransientMessage = !transientMessage.isNullOrBlank() &&
+        (queueResults.isEmpty() || !isActiveTask)
     Column {
         LinearProgressIndicator(
             progress = { progress },
@@ -242,11 +245,7 @@ private fun FileOperation(task: Task) {
                     )
                 }
             }
-        } else if (
-            currentTask.status != StatusEnum.LOADING &&
-            currentTask.status != StatusEnum.PAUSE &&
-            !transientMessage.isNullOrBlank()
-        ) {
+        } else if (shouldShowTransientMessage) {
             SelectionContainer {
                 Box(
                     Modifier

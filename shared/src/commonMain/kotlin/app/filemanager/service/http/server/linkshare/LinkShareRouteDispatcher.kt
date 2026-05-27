@@ -25,9 +25,10 @@ import app.filemanager.service.http.server.templates.SvgIcon
 import app.filemanager.service.http.server.templates.route.BreadcrumbItem
 import app.filemanager.service.http.server.templates.svgIconDefinition
 import app.filemanager.service.http.tls.currentDeviceTlsFingerprint
+import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.LinkShareAuthorization
 import app.filemanager.ui.state.file.LinkShareSession
-import app.filemanager.ui.state.file.FileShareState
+import app.filemanager.ui.state.file.LinkShareUploadPermissionRequestResult
 import app.filemanager.ui.state.file.ShareTokenFingerprint
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.theme.getDefaultColorScheme
@@ -75,6 +76,7 @@ class LinkShareRouteDispatcher(
         prefix("GET", "/static") { exchange -> handleStatic(exchange) }
         exact("POST", LINK_SHARE_AUTH_PATH) { exchange -> handlePasswordAuth(exchange) }
         exact("GET", "/api/share/upload-check") { exchange -> handleShareUploadCheck(exchange) }
+        exact("POST", "/api/share/upload-permission/request") { exchange -> handleShareUploadPermissionRequest(exchange) }
         exact("POST", "/api/share/upload") { exchange -> handleShareUpload(exchange) }
         exact("POST", "/api/share/upload-cancel") { exchange -> handleShareUploadCancel(exchange) }
         root("GET") { exchange -> handleRoot(exchange) }
@@ -158,12 +160,12 @@ class LinkShareRouteDispatcher(
                 clientId = device.id,
                 fingerprint = fingerprint,
                 allowHidden = redeemedTicket.allowHidden,
+                allowUpload = redeemedTicket.allowUpload,
                 files = redeemedTicket.files
             )
             fileShareState.authorizeLinkShareDevice(
                 device = device,
-                allowHidden = redeemedTicket.allowHidden,
-                files = redeemedTicket.files,
+                access = redeemedTicket.access,
                 revokeExistingSessions = false
             )
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, session.token))
@@ -176,9 +178,9 @@ class LinkShareRouteDispatcher(
         if (session != null) {
             fileShareState.authorizeLinkShareDevice(
                 device = device,
-                allowHidden = session.allowHidden,
-                files = session.files,
-                revokeExistingSessions = false
+                access = session.access,
+                revokeExistingSessions = false,
+                clearUploadRequestState = false
             )
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, session.authorization())
             exchange.put(LINK_SHARE_SESSION_TOKEN_KEY, session.token)
@@ -191,8 +193,9 @@ class LinkShareRouteDispatcher(
             val approvedSession = fileShareState.issueLinkShareSession(
                 clientId = device.id,
                 fingerprint = fingerprint,
-                allowHidden = approvedFiles.first,
-                files = approvedFiles.second
+                allowHidden = approvedFiles.allowHidden,
+                allowUpload = approvedFiles.allowUpload,
+                files = approvedFiles.files
             )
             exchange.put(LINK_SHARE_PENDING_SESSION_COOKIE_KEY, linkShareSessionCookie(request, approvedSession.token))
             exchange.put(LINK_SHARE_AUTHORIZATION_KEY, approvedSession.authorization())
@@ -208,11 +211,13 @@ class LinkShareRouteDispatcher(
                 clientId = device.id,
                 fingerprint = fingerprint,
                 allowHidden = defaults.allowHidden,
+                allowUpload = defaults.allowUpload,
                 files = defaults.files
             )
             fileShareState.authorizeLinkShareDevice(
                 device = device,
                 allowHidden = defaults.allowHidden,
+                allowUpload = defaults.allowUpload,
                 files = defaults.files,
                 revokeExistingSessions = false
             )
@@ -257,11 +262,13 @@ class LinkShareRouteDispatcher(
             clientId = clientRequest.id,
             fingerprint = request.buildLinkShareTokenFingerprint(),
             allowHidden = defaults.allowHidden,
+            allowUpload = defaults.allowUpload,
             files = defaults.files
         )
         fileShareState.authorizeLinkShareDevice(
             device = clientRequest,
             allowHidden = defaults.allowHidden,
+            allowUpload = defaults.allowUpload,
             files = defaults.files,
             revokeExistingSessions = false
         )
@@ -487,7 +494,10 @@ class LinkShareRouteDispatcher(
             )
             LogKit.d("HTML 列表响应: count=${files.size}")
             val breadcrumbs = buildBreadcrumbs(request.path)
-            val allowUpload = fileShareState.allowUpload.value && normalizeUploadTargetPath(request.path) != "/"
+            val authorization = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
+            val normalizedUploadTarget = normalizeUploadTargetPath(request.path)
+            val allowUpload = authorization?.allowUpload == true && normalizedUploadTarget != "/"
+            val canRequestUpload = authorization?.allowUpload == false && normalizedUploadTarget != "/"
             htmlResponse {
                 HtmlTemplates.indexPage(
                     search = search,
@@ -495,6 +505,7 @@ class LinkShareRouteDispatcher(
                     scripts = scripts,
                     breadcrumbs = breadcrumbs,
                     allowUpload = allowUpload,
+                    canRequestUpload = canRequestUpload,
                     linkSharePageConfig = request.buildLinkSharePageConfig(),
                     assets = pageAssets
                 )(this)
@@ -509,6 +520,34 @@ class LinkShareRouteDispatcher(
             text = """{"exists":${existing != null},"isDirectory":${existing?.isDirectory == true}}""",
             contentType = "application/json",
         )
+    }
+
+    private suspend fun handleShareUploadPermissionRequest(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
+        val request = exchange.request
+        ensureShareUploadApiRequest(request)?.let { response -> return response }
+        val device = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
+            ?: return LinkShareHttpResponse.text(403, "设备信息无效")
+        val authorization = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
+            ?: return LinkShareHttpResponse.text(403, "未授权访问")
+        if (authorization.allowUpload) {
+            return LinkShareHttpResponse.text(200, "已允许上传")
+        }
+        return when (fileShareState.requestLinkShareUploadPermission(device)) {
+            LinkShareUploadPermissionRequestResult.Accepted ->
+                LinkShareHttpResponse.text(202, "上传权限请求已提交")
+
+            LinkShareUploadPermissionRequestResult.AlreadyPending ->
+                LinkShareHttpResponse.text(202, "上传权限请求已在等待处理")
+
+            LinkShareUploadPermissionRequestResult.AlreadyAllowed ->
+                LinkShareHttpResponse.text(200, "已允许上传")
+
+            LinkShareUploadPermissionRequestResult.Rejected ->
+                LinkShareHttpResponse.text(403, "上传权限请求已被拒绝")
+
+            LinkShareUploadPermissionRequestResult.NotAuthorized ->
+                LinkShareHttpResponse.text(403, "未授权访问")
+        }
     }
 
     private suspend fun handleShareUpload(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
@@ -616,7 +655,8 @@ class LinkShareRouteDispatcher(
             exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, response)
             return null
         }
-        if (!fileShareState.allowUpload.value) {
+        val authorization = exchange.getOrNull(LINK_SHARE_AUTHORIZATION_KEY)
+        if (authorization?.allowUpload != true) {
             exchange.put(LINK_SHARE_UPLOAD_REJECTION_KEY, LinkShareHttpResponse.text(403, "未允许上传"))
             return null
         }

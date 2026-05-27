@@ -28,6 +28,7 @@ class IndexTemplate : BaseTemplate() {
         scripts: Map<String, Pair<String, String>> = emptyMap(),
         breadcrumbs: List<BreadcrumbItem> = emptyList(),
         allowUpload: Boolean = false,
+        canRequestUpload: Boolean = false,
         linkSharePageConfig: LinkSharePageConfig? = null,
         assets: PageAssets = PageAssets()
     ): HTML.() -> Unit = {
@@ -74,7 +75,7 @@ class IndexTemplate : BaseTemplate() {
                             }
                         }
 
-                        renderShareActions(allowUpload)
+                        renderShareActions(allowUpload, canRequestUpload)
                     }
 
                     section {
@@ -349,7 +350,7 @@ class IndexTemplate : BaseTemplate() {
         }
     }
 
-    private fun FlowContent.renderShareActions(allowUpload: Boolean) {
+    private fun FlowContent.renderShareActions(allowUpload: Boolean, canRequestUpload: Boolean) {
         div {
             classes = setOf("share-actions")
             if (allowUpload) {
@@ -369,6 +370,15 @@ class IndexTemplate : BaseTemplate() {
                     attributes["aria-controls"] = "uploadDirectoryInput"
                     svgIcon(SvgIcon.Folder)
                     span { +"选择文件夹" }
+                }
+            } else if (canRequestUpload) {
+                button {
+                    id = "requestUploadPermission"
+                    type = ButtonType.button
+                    classes = setOf("btn", "btn--tonal", "ripple")
+                    attributes["aria-label"] = "请求上传权限"
+                    svgIcon(SvgIcon.Upload)
+                    span { +"请求上传权限" }
                 }
             }
 
