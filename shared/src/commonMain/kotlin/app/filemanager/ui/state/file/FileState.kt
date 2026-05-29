@@ -835,7 +835,7 @@ class FileState : KoinComponent {
             try {
                 val result = executeDeleteTask(task, deleteFileSimpleInfo)
                 if (result.isSuccess && result.getOrDefault(false)) {
-                    taskState.delete(task)
+                    finishSuccessfulTask(task)
                 } else {
                     val message = taskState.resolveTaskFailureMessage(
                         task = task,
@@ -1303,6 +1303,14 @@ class FileState : KoinComponent {
         return executePendingTask(task, meta)
     }
 
+    private fun finishSuccessfulTask(task: Task) {
+        if (taskState.hasFailedRetryEntries(task)) {
+            taskState.updateStatus(task, StatusEnum.SUCCESS)
+        } else {
+            taskState.delete(task)
+        }
+    }
+
     private suspend fun executePendingTask(
         task: Task,
         meta: TaskRuntimeMeta,
@@ -1362,6 +1370,40 @@ class FileState : KoinComponent {
             lastFlushedCategory = runState.currentQueueCategory
             lastFlushedQueueFile = runState.currentQueueFile
             ackedSinceLastStateFlush = 0
+        }
+
+        fun ackQueuedEntry(
+            currentStage: TaskRuntimeStage,
+            currentCategory: TaskRuntimeQueueCategory,
+            queuedEntry: TaskRuntimeQueuedEntry,
+            entryPath: String,
+            lastError: String = "",
+        ) {
+            taskState.ackRuntimeQueueEntry(task.key, currentStage, currentCategory, queuedEntry.fileName)
+            taskState.deleteRuntimeTransferCheckpoint(task.key, queuedEntry.entry.entryId)
+            val remainingEntries = (runtimeMeta.remainingEntries - 1).coerceAtLeast(0)
+            val ackAt = Clock.System.now().toEpochMilliseconds()
+            processedEntries++
+            runtimeMeta = runtimeMeta.copy(
+                currentPhase = TaskRuntimePhase.EXECUTING,
+                resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                remainingEntries = remainingEntries,
+                lastError = lastError,
+                updatedAt = ackAt,
+            )
+            runState = runState.copy(
+                currentPhase = TaskRuntimePhase.EXECUTING,
+                currentStage = currentStage,
+                currentQueueCategory = currentCategory,
+                currentQueueFile = queuedEntry.fileName,
+                currentEntryPath = entryPath,
+                lastAckedAt = ackAt,
+            )
+            if (currentStage == TaskRuntimeStage.DELETE_SOURCE || currentStage == TaskRuntimeStage.DELETE) {
+                taskState.putRuntimeItemProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
+            }
+            ackedSinceLastStateFlush++
+            flushRuntimeState()
         }
 
         try {
@@ -1458,6 +1500,17 @@ class FileState : KoinComponent {
                 }
                 if (result.getOrNull() != true) {
                     val message = failure?.message ?: "任务执行失败"
+                    if (!failure.isTaskLevelTransferFailure()) {
+                        LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                        ackQueuedEntry(
+                            currentStage = currentStage,
+                            currentCategory = currentCategory,
+                            queuedEntry = queuedEntry,
+                            entryPath = entryPath,
+                            lastError = message,
+                        )
+                        continue
+                    }
                     runtimeMeta = runtimeMeta.copy(
                         currentPhase = TaskRuntimePhase.EXECUTING,
                         resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
@@ -1468,31 +1521,12 @@ class FileState : KoinComponent {
                     return Result.failure(failure ?: Exception(message))
                 }
 
-                taskState.ackRuntimeQueueEntry(task.key, currentStage, currentCategory, queuedEntry.fileName)
-                taskState.deleteRuntimeTransferCheckpoint(task.key, entry.entryId)
-                val remainingEntries = (runtimeMeta.remainingEntries - 1).coerceAtLeast(0)
-                val ackAt = Clock.System.now().toEpochMilliseconds()
-                processedEntries++
-                runtimeMeta = runtimeMeta.copy(
-                    currentPhase = TaskRuntimePhase.EXECUTING,
-                    resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
-                    remainingEntries = remainingEntries,
-                    lastError = "",
-                    updatedAt = ackAt,
-                )
-                runState = runState.copy(
-                    currentPhase = TaskRuntimePhase.EXECUTING,
+                ackQueuedEntry(
                     currentStage = currentStage,
-                    currentQueueCategory = currentCategory,
-                    currentQueueFile = queuedEntry.fileName,
-                    currentEntryPath = entryPath,
-                    lastAckedAt = ackAt,
+                    currentCategory = currentCategory,
+                    queuedEntry = queuedEntry,
+                    entryPath = entryPath,
                 )
-                if (currentStage == TaskRuntimeStage.DELETE_SOURCE || currentStage == TaskRuntimeStage.DELETE) {
-                    taskState.putRuntimeItemProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
-                }
-                ackedSinceLastStateFlush++
-                flushRuntimeState()
             }
             taskState.putOverallProgress(task, totalEntries, totalEntries)
             return Result.success(true)
@@ -2065,12 +2099,13 @@ class FileState : KoinComponent {
             if (result.isSuccess && result.getOrDefault(false)) {
                 resolveSuccessfulMainQueueEntry(task, trackedEntry)
             }
-            if (result.isFailure || !result.getOrDefault(false)) {
+            val failure = result.exceptionOrNull()
+            if ((result.isFailure || !result.getOrDefault(false)) && !failure.isTaskLevelTransferFailure()) {
                 if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
                     taskState.recordRetryFailure(
                         task = task,
                         entry = trackedEntry,
-                        message = result.exceptionOrNull()?.message.orEmpty(),
+                        message = failure?.message.orEmpty(),
                         fallback = "文件夹创建失败",
                     )
                 }
@@ -2082,7 +2117,9 @@ class FileState : KoinComponent {
         val sourceDesk = resolveDeskForProtocol(entry.srcProtocol, entry.srcProtocolId)
         if (sourceDesk == null) {
             val failure = resolveMissingEndpointError(entry.srcProtocol, true)
-            if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
+            if (!failure.isTaskLevelTransferFailure() &&
+                taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }
+            ) {
                 taskState.recordRetryFailure(
                     task = task,
                     entry = trackedEntry,
@@ -2095,7 +2132,9 @@ class FileState : KoinComponent {
         val targetDesk = resolveDeskForProtocol(entry.destProtocol, entry.destProtocolId)
         if (targetDesk == null) {
             val failure = resolveMissingEndpointError(entry.destProtocol, false)
-            if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
+            if (!failure.isTaskLevelTransferFailure() &&
+                taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }
+            ) {
                 taskState.recordRetryFailure(
                     task = task,
                     entry = trackedEntry,
@@ -2117,7 +2156,9 @@ class FileState : KoinComponent {
         if (result.isSuccess && result.getOrDefault(false)) {
             taskState.finishRuntimeByteItem(task, entry.destPath, entry.size)
             resolveSuccessfulMainQueueEntry(task, trackedEntry)
-        } else if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
+        } else if (!result.exceptionOrNull().isTaskLevelTransferFailure() &&
+            taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }
+        ) {
             taskState.clearRuntimeByteItem(task, entry.destPath)
             taskState.recordRetryFailure(
                 task = task,
@@ -2263,7 +2304,9 @@ class FileState : KoinComponent {
             resolveSuccessfulMainQueueEntry(task, retryEntry, clearResultWhenNoFailure = false)
             return result
         }
-        if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == retryEntry.entryKey }) {
+        if (!result.exceptionOrNull().isTaskLevelTransferFailure() &&
+            taskState.getFailedRetryEntries(task).none { item -> item.entryKey == retryEntry.entryKey }
+        ) {
             taskState.recordRetryFailure(
                 task = task,
                 entry = retryEntry,
@@ -3272,7 +3315,7 @@ class FileState : KoinComponent {
 
                     val result = executeCopyTask(task, operation.src, operation.dest)
                     if (result.isSuccess && result.getOrDefault(false)) {
-                        taskState.delete(task)
+                        finishSuccessfulTask(task)
                         updateFileAndFolder()
                     } else {
                         val message = taskState.resolveTaskFailureMessage(
@@ -3400,7 +3443,7 @@ class FileState : KoinComponent {
 
                     val result = executeMoveTask(task, operation.src, operation.dest)
                     if (result.isSuccess && result.getOrDefault(false)) {
-                        taskState.delete(task)
+                        finishSuccessfulTask(task)
                         updateFileAndFolder()
                         return@registerTaskHandler
                     } else {
@@ -3575,8 +3618,11 @@ class FileState : KoinComponent {
             try {
                 val result = executeCopyTask(task, file, destFileInfo)
                 if (result.isSuccess && result.getOrDefault(false)) {
-                    taskState.delete(task)
-                    FileUtils.openFile(targetPath)
+                    val hasFailedEntries = taskState.hasFailedRetryEntries(task)
+                    finishSuccessfulTask(task)
+                    if (!hasFailedEntries) {
+                        FileUtils.openFile(targetPath)
+                    }
                 } else {
                     val message = taskState.resolveTaskFailureMessage(
                         task = task,

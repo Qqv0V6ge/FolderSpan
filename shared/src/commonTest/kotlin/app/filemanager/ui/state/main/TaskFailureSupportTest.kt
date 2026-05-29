@@ -296,6 +296,41 @@ class TaskFailureSupportTest {
     }
 
     @Test
+    fun completedTaskKeepsFailureSummaryAfterRuntimeCleanup() {
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        val retryEntry = TaskRetryEntry(
+            entryKey = "COPY|Local||/source/file.txt|Device|jvm|/target/file.txt",
+            taskType = TaskType.Copy,
+            stage = TaskRetryStage.COPY,
+            srcPath = "/source/file.txt",
+            srcProtocol = FileProtocol.Local,
+            destPath = "/target/file.txt",
+            destProtocol = FileProtocol.Device,
+            destProtocolId = "jvm",
+        )
+        taskState.addOrUpdate(task)
+
+        val message = taskState.recordRetryFailure(task, retryEntry, "没有权限", "复制失败")
+        taskState.updateStatus(task, StatusEnum.SUCCESS)
+        taskState.getTask(task.key)
+            ?.clearCompletedRuntimeState()
+            ?.let(taskState::update)
+
+        val latestTask = assertNotNull(taskState.getTask(task.key))
+        assertEquals(StatusEnum.SUCCESS, latestTask.status)
+        assertEquals(1, taskState.getFailureCount(latestTask))
+        assertEquals("/target/file.txt" to message, taskState.getFailureSummary(latestTask))
+        assertEquals(
+            listOf("/target/file.txt" to message),
+            taskState.loadFailureDisplayResults(latestTask),
+        )
+    }
+
+    @Test
     fun clearRetryFailureForRetryHidesOldErrorWhileEntryIsRunningAgain() {
         val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
         val task = Task(

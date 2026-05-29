@@ -45,6 +45,24 @@ private const val DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS = HttpRouteClientMa
 private const val DEVICE_COPY_MAX_IN_FLIGHT_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES
 private const val DEVICE_COPY_PROGRESS_BYTES = 1024 * 1024
 
+private fun Throwable?.isMissingSourceFileFailure(): Boolean {
+    var current = this
+    while (current != null) {
+        val message = current.message.orEmpty().lowercase()
+        if (
+            message.contains("文件不存在") ||
+            message.contains("找不到文件") ||
+            message.contains("路径不存在") ||
+            message.contains("no such file") ||
+            message.contains("not found")
+        ) {
+            return true
+        }
+        current = current.cause
+    }
+    return false
+}
+
 internal fun deviceDirectPathCopyChunkBytes(recommendedChunkBytes: Int? = null): Int {
     val advertisedChunkBytes = recommendedChunkBytes ?: DEVICE_COPY_CHUNK_BYTES
     val targetChunkBytes = (
@@ -587,6 +605,14 @@ class PathRouteClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (e.isTaskLevelTransferFailure()) {
+                return Result.failure(e)
+            }
+            if (e.isMissingSourceFileFailure()) {
+                LogKit.w("源路径不存在，跳过复制: src=${srcFileSimpleInfo.path} dest=${destFileSimpleInfo.path}")
+                taskState.removeResult(task, destFileSimpleInfo.path)
+                return Result.success(true)
+            }
             markCopyFailure(
                 srcFileSimpleInfo.path,
                 destFileSimpleInfo.path,
@@ -789,8 +815,8 @@ class PathRouteClient(
                 firstFailedPath = firstFailedPath,
                 firstError = firstError,
             )
-            taskState.putResult(task, destFileSimpleInfo.path, summary)
-            return Result.failure(Exception(summary))
+            LogKit.w(summary)
+            return Result.success(successCount + failureCount == plannedEntries)
         }
 
         return Result.success(successCount == plannedEntries)
@@ -1074,6 +1100,28 @@ class PathRouteClient(
 
         // 本地 to 远程
         if (srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Device) {
+            val currentSource = FileUtils.getFile(srcFileSimpleInfoPath)
+            if (currentSource.isFailure) {
+                val error = currentSource.exceptionOrNull()
+                if (error.isMissingSourceFileFailure()) {
+                    LogKit.w("源文件不存在，跳过上传: src=$srcFileSimpleInfoPath dest=$destFileSimpleInfoPath")
+                    taskState.removeResult(task, destFileSimpleInfoPath)
+                    return Result.success(true)
+                }
+                val msg = error.toTaskFailureMessage("读取失败")
+                taskState.putResult(task, destFileSimpleInfoPath, msg)
+                return Result.failure(error ?: Exception("读取失败"))
+            }
+            val currentSourceSize = currentSource.getOrNull()?.size ?: fileSimpleInfo.size
+            if (currentSourceSize != fileSimpleInfo.size) {
+                LogKit.w(
+                    "源文件大小已变化，跳过上传: src=$srcFileSimpleInfoPath, " +
+                        "expected=${fileSimpleInfo.size}, actual=$currentSourceSize"
+                )
+                taskState.removeResult(task, destFileSimpleInfoPath)
+                return Result.success(true)
+            }
+
             if (fileSimpleInfo.size == 0L) {
                 ensureActive()
                 return manager.fileRouteClient
@@ -1117,9 +1165,15 @@ class PathRouteClient(
                 )
                 val readResult = FileUtils.readFileRange(srcFileSimpleInfoPath, 0L, totalBytes)
                 if (readResult.isFailure) {
-                    val msg = readResult.exceptionOrNull().toTaskFailureMessage("读取失败")
+                    val error = readResult.exceptionOrNull()
+                    if (error.isMissingSourceFileFailure()) {
+                        LogKit.w("源文件读取时消失，跳过上传: src=$srcFileSimpleInfoPath dest=$destFileSimpleInfoPath")
+                        taskState.removeResult(task, destFileSimpleInfoPath)
+                        return Result.success(true)
+                    }
+                    val msg = error.toTaskFailureMessage("读取失败")
                     taskState.putResult(task, destFileSimpleInfoPath, msg)
-                    return Result.failure(readResult.exceptionOrNull() ?: Exception("读取失败"))
+                    return Result.failure(error ?: Exception("读取失败"))
                 }
                 val blockData = readResult.getOrNull() ?: byteArrayOf()
                 ensureActive()
@@ -1154,6 +1208,10 @@ class PathRouteClient(
             val progressTracker = ProgressTracker(
                 task, destFileSimpleInfoPath, config.totalBytes, progressUnits.toLong(), taskState, onProgress
             )
+            val uploadStateMutex = Mutex()
+            var sourceMissingDuringUpload = false
+            var nonSkipFailureDuringUpload = false
+            var writtenChunkCount = 0
 
             val allOk = processConcurrentChunks(config.totalBlocks, config.parallelism, { ensureActive() }) { blockIndex ->
                 ensureActive()
@@ -1163,14 +1221,36 @@ class PathRouteClient(
                 val readResult = FileUtils.readFileRange(srcFileSimpleInfoPath, start, end)
 
                 if (readResult.isFailure) {
-                    val msg = readResult.exceptionOrNull().toTaskFailureMessage("读取失败")
-                    taskState.putResult(task, destFileSimpleInfoPath, msg)
+                    val error = readResult.exceptionOrNull()
+                    val msg = error.toTaskFailureMessage("读取失败")
+                    if (error.isMissingSourceFileFailure()) {
+                        uploadStateMutex.withLock {
+                            sourceMissingDuringUpload = true
+                        }
+                    } else {
+                        uploadStateMutex.withLock {
+                            nonSkipFailureDuringUpload = true
+                        }
+                        taskState.putResult(task, destFileSimpleInfoPath, msg)
+                    }
+                    LogKit.w(
+                        "上传分块读取失败: path=$srcFileSimpleInfoPath, idx=$blockIndex, " +
+                            "range=$start..$end, error=$msg"
+                    )
                     return@processConcurrentChunks false
                 }
 
                 val blockData = readResult.getOrNull() ?: byteArrayOf()
                 val blockBytes = blockData.size.toLong()
                 ensureActive()
+                val shouldSkipWrite = uploadStateMutex.withLock { sourceMissingDuringUpload }
+                if (shouldSkipWrite) {
+                    LogKit.w(
+                        "源文件已消失，跳过后续分块写入: path=$srcFileSimpleInfoPath, idx=$blockIndex, " +
+                            "range=$start..$end"
+                    )
+                    return@processConcurrentChunks false
+                }
                 val writeResult = sharedTransferSemaphore.withPermit {
                     ensureActive()
                     delayForHttpTransferBackoff(manager.fileRouteClient.transferStatus())
@@ -1187,8 +1267,18 @@ class PathRouteClient(
                 val writeOk = writeResult.isSuccess && writeResult.getOrDefault(false)
                 if (!writeOk) {
                     val msg = writeResult.exceptionOrNull().toTaskFailureMessage("写入失败")
+                    uploadStateMutex.withLock {
+                        nonSkipFailureDuringUpload = true
+                    }
+                    LogKit.w(
+                        "上传分块写入失败: path=$destFileSimpleInfoPath, idx=$blockIndex, " +
+                            "range=$start..$end, error=$msg"
+                    )
                     taskState.putResult(task, destFileSimpleInfoPath, msg)
                     return@processConcurrentChunks false
+                }
+                uploadStateMutex.withLock {
+                    writtenChunkCount++
                 }
 
                 ensureActive()
@@ -1197,6 +1287,22 @@ class PathRouteClient(
             }
 
             LogKit.i("上传完成: ${fileSimpleInfo.name} 结果=${allOk}")
+            val skippedMissingSource = uploadStateMutex.withLock {
+                sourceMissingDuringUpload && writtenChunkCount == 0 && !nonSkipFailureDuringUpload
+            }
+            if (skippedMissingSource) {
+                LogKit.w("源文件不存在，跳过上传: src=$srcFileSimpleInfoPath dest=$destFileSimpleInfoPath")
+                taskState.removeResult(task, destFileSimpleInfoPath)
+                return Result.success(true)
+            }
+            val missingAfterPartialWrite = uploadStateMutex.withLock {
+                sourceMissingDuringUpload && writtenChunkCount > 0
+            }
+            if (missingAfterPartialWrite) {
+                val msg = "源文件在上传过程中消失"
+                taskState.putResult(task, destFileSimpleInfoPath, msg)
+                return Result.failure(Exception(msg))
+            }
             if (allOk) {
                 taskState.removeResult(task, destFileSimpleInfoPath)
             }

@@ -16,6 +16,12 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 
+private const val DEVICE_HEARTBEAT_INITIAL_MAX_RETRIES = 10
+private const val DEVICE_HEARTBEAT_INTERVAL_MS = 3_000L
+private const val DEVICE_HEARTBEAT_TIMEOUT_MS = 10_000L
+private const val DEVICE_HEARTBEAT_CONNECTED_FAILURE_LIMIT = 3
+private const val DEVICE_HEARTBEAT_STALE_DISCONNECT_MS = 30_000L
+
 class DeviceRouteClient(
     private val httpClient: HttpClient,
     private val manager: HttpRouteClientManager
@@ -88,9 +94,6 @@ class DeviceRouteClient(
         var lastSuccessTime = start
         var retryCount = 0
         var consecutiveFailures = 0
-        val maxRetries = 10  // 最大重试次数
-        val heartbeatIntervalMs = 3_000L
-        val heartbeatTimeoutMs = 3_000L
 
         while (true) {
             try {
@@ -100,9 +103,9 @@ class DeviceRouteClient(
                 )
                 val response = httpClient.post("/api/devices/heartbeat") {
                     timeout {
-                        requestTimeoutMillis = heartbeatTimeoutMs
-                        connectTimeoutMillis = heartbeatTimeoutMs
-                        socketTimeoutMillis = heartbeatTimeoutMs
+                        requestTimeoutMillis = DEVICE_HEARTBEAT_TIMEOUT_MS
+                        connectTimeoutMillis = DEVICE_HEARTBEAT_TIMEOUT_MS
+                        socketTimeoutMillis = DEVICE_HEARTBEAT_TIMEOUT_MS
                     }
                     setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
                 }
@@ -118,7 +121,7 @@ class DeviceRouteClient(
                 consecutiveFailures = 0  // 心跳成功，重置连续失败计数
                 backoffMs = 1_000L
                 lastSuccessTime = Clock.System.now().toEpochMilliseconds()
-                delay(heartbeatIntervalMs.milliseconds)
+                delay(DEVICE_HEARTBEAT_INTERVAL_MS.milliseconds)
             } catch (e: Exception) {
                 if (!currentCoroutineContext().isActive) throw CancellationException("cancelled")
                 if (e is CancellationException) throw e
@@ -127,7 +130,7 @@ class DeviceRouteClient(
                 val now = Clock.System.now().toEpochMilliseconds()
 
                 // 检查最大重试次数
-                if (!connectedOnce && retryCount >= maxRetries) {
+                if (!connectedOnce && retryCount >= DEVICE_HEARTBEAT_INITIAL_MAX_RETRIES) {
                     runCatching { manager.disconnect(notifyCancel = false) }
                     LogKit.e("心跳首次连接重试 $retryCount 次后仍失败，停止: ${e.message}")
                     throw Exception("心跳首次连接重试 $retryCount 次后仍失败")
@@ -140,16 +143,16 @@ class DeviceRouteClient(
                 }
 
                 // 检查连续失败次数
-                if (connectedOnce && consecutiveFailures >= 2) {
+                if (connectedOnce && consecutiveFailures >= DEVICE_HEARTBEAT_CONNECTED_FAILURE_LIMIT) {
                     runCatching { manager.disconnect(notifyCancel = false) }
                     LogKit.e("心跳连续失败 $consecutiveFailures 次，停止: ${e.message}")
                     throw Exception("心跳连续失败 $consecutiveFailures 次")
                 }
 
-                if (now - lastSuccessTime >= 10_000L) {
+                if (now - lastSuccessTime >= DEVICE_HEARTBEAT_STALE_DISCONNECT_MS) {
                     runCatching { manager.disconnect(notifyCancel = false) }
-                    LogKit.e("心跳在 10 秒内多次连接失败，停止: ${e.message}")
-                    throw Exception("心跳在 10 秒内多次连接失败")
+                    LogKit.e("心跳在 ${DEVICE_HEARTBEAT_STALE_DISCONNECT_MS / 1000} 秒内多次连接失败，停止: ${e.message}")
+                    throw Exception("心跳在 ${DEVICE_HEARTBEAT_STALE_DISCONNECT_MS / 1000} 秒内多次连接失败")
                 }
 
                 delay(backoffMs.milliseconds)

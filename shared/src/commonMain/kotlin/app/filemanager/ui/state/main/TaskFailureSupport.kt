@@ -17,6 +17,15 @@ internal class ShareSessionUnavailableException(
     message: String = "共享会话已失效",
 ) : TaskEndpointUnavailableException(message)
 
+internal fun Throwable?.isTaskLevelTransferFailure(): Boolean {
+    var current = this
+    while (current != null) {
+        if (current is TaskEndpointUnavailableException) return true
+        current = current.cause
+    }
+    return false
+}
+
 internal fun buildBatchTaskFailureMessage(
     operation: String,
     failureCount: Int,

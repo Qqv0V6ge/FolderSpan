@@ -77,9 +77,6 @@ private val COMPLETED_RUNTIME_VALUE_KEYS = setOf(
     TASK_TARGET_PATH_VALUE_KEY,
     TRANSIENT_RESULT_PATH_VALUE_KEY,
     TRANSIENT_RESULT_MESSAGE_VALUE_KEY,
-    FAILURE_COUNT_VALUE_KEY,
-    FAILURE_FIRST_PATH_VALUE_KEY,
-    FAILURE_FIRST_MESSAGE_VALUE_KEY,
     TASK_RUNTIME_PHASE_VALUE_KEY,
     TASK_RUNTIME_STAGE_VALUE_KEY,
     TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY,
@@ -190,6 +187,13 @@ data class Task(
     @Composable
     fun ToTitle(style: TextStyle = TextStyle.Default) {
         if (status == StatusEnum.SUCCESS) {
+            if (failureCount() > 0) {
+                return when (taskType) {
+                    TaskType.Copy -> Text("复制完成（部分失败）", style = style)
+                    TaskType.Move -> Text("移动完成（部分失败）", style = style)
+                    TaskType.Delete -> Text("删除完成（部分失败）", style = style)
+                }
+            }
             return when (taskType) {
                 TaskType.Copy -> Text("复制成功", style = style)
                 TaskType.Move -> Text("移动成功", style = style)
@@ -1435,17 +1439,24 @@ class TaskState(
     fun getFailureCount(task: Task): Int {
         val currentTask = getTask(task.key) ?: task
         val summaryCount = currentTask.failureCount()
-        return if (summaryCount > 0) {
-            summaryCount
-        } else {
-            currentTask.failedRetryEntries().count { item -> item.failureMessage.isNotBlank() }
+        if (summaryCount > 0) return summaryCount
+        val storedFailures = failureResultStore.loadFailures(currentTask.key).entries
+        if (storedFailures.isNotEmpty()) {
+            return storedFailures.count { item -> item.failureMessage.isNotBlank() }
         }
+        return currentTask.failedRetryEntries().count { item -> item.failureMessage.isNotBlank() }
     }
 
     fun getFailureSummary(task: Task): Pair<String, String>? {
         val currentTask = getTask(task.key) ?: task
-        val path = currentTask.firstFailurePath()?.takeIf { item -> item.isNotBlank() } ?: return null
-        val message = currentTask.firstFailureMessage()?.takeIf { item -> item.isNotBlank() } ?: return null
+        val storedFailure = failureResultStore.loadFailures(currentTask.key).entries
+            .firstOrNull { item -> item.failureMessage.isNotBlank() }
+        val path = currentTask.firstFailurePath()?.takeIf { item -> item.isNotBlank() }
+            ?: storedFailure?.resultPath?.takeIf { item -> item.isNotBlank() }
+            ?: return null
+        val message = currentTask.firstFailureMessage()?.takeIf { item -> item.isNotBlank() }
+            ?: storedFailure?.failureMessage?.takeIf { item -> item.isNotBlank() }
+            ?: return null
         return normalizeTaskResultDisplay(path, message)
     }
 

@@ -13,6 +13,7 @@ import app.filemanager.service.http.crypto.encryptHttpHeaderValue
 import app.filemanager.service.http.transfer.HttpFileTransferStatus
 import app.filemanager.service.http.transfer.HttpFileTransferStatusCache
 import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
+import app.filemanager.ui.state.main.isTaskLevelTransferFailure
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.ProtoBufCodec
@@ -358,6 +359,7 @@ class FileRouteClient(
                             }
                             contentType(ContentType.Application.OctetStream)
                             accept(ContentType.Application.ProtoBuf)
+                            header(HttpHeaders.Connection, "close")
                             val encodedMetadata = Base64.encode(ProtoBufCodec.encode(metadata))
                             if (manager.encryptedHttpTransport) {
                                 header(HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER, encryptHttpHeaderValue(encodedMetadata))
@@ -395,7 +397,11 @@ class FileRouteClient(
                 }
                 Result.failure(lastFailure ?: Exception("写入块失败"))
             } catch (e: Exception) {
-                LogKit.e("写入块异常: ${e.message}", e)
+                if (e.isTaskLevelTransferFailure()) {
+                    LogKit.w("写入块中止: ${e.message}")
+                } else {
+                    LogKit.e("写入块异常: ${e.message}", e)
+                }
                 Result.failure(e)
             }
         }

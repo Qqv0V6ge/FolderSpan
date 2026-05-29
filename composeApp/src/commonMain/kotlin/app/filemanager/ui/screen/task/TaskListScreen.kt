@@ -579,7 +579,7 @@ private fun TaskListItem(
 
                 // 错误信息
                 val failedResultCount = remember(task, taskState.revision) { taskState.getFailureCount(task) }
-                if (task.status == StatusEnum.FAILURE && failedResultCount > 0) {
+                if (failedResultCount > 0) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         color = colorScheme.errorContainer,
