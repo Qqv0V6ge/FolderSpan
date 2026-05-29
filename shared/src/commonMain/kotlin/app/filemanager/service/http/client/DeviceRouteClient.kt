@@ -4,7 +4,6 @@ import app.filemanager.service.data.*
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.ProtoBufCodec
 import io.ktor.client.*
-import io.ktor.client.call.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.http.*
@@ -32,7 +31,7 @@ class DeviceRouteClient(
             try {
             LogKit.i("发起设备连接: id=${request.device.id}, name=${request.device.name}")
             val response = httpClient.post("/api/devices/connect") {
-                setBody(ProtoBufCodec.encode(request))
+                setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -42,7 +41,7 @@ class DeviceRouteClient(
             }
 
             // 如果服务器没有设置正确的 Content-Type，手动解析
-            val responseBody = decodeHttpSuccessBody<DeviceConnectResponse>(response.body())
+            val responseBody = decodeHttpSuccessBody<DeviceConnectResponse>(response.fileManagerBodyBytes())
             LogKit.d("设备连接结果: ${responseBody.connectType}, tokenLen=${responseBody.token.length}")
             Result.success(responseBody)
             } catch (e: Exception) {
@@ -63,7 +62,7 @@ class DeviceRouteClient(
             LogKit.i("获取设备主题 (isDark=$isDark)")
             val request = DeviceThemeRequest(isDark = isDark)
             val response = httpClient.post("/api/devices/theme") {
-                setBody(ProtoBufCodec.encode(request))
+                setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -72,7 +71,7 @@ class DeviceRouteClient(
                 throw error
             }
 
-            val responseBody = decodeHttpSuccessBody<DeviceThemeResponse>(response.body())
+            val responseBody = decodeHttpSuccessBody<DeviceThemeResponse>(response.fileManagerBodyBytes())
             Result.success(responseBody)
             } catch (e: Exception) {
             LogKit.e("获取设备主题异常: ${e.message}", e)
@@ -105,7 +104,7 @@ class DeviceRouteClient(
                         connectTimeoutMillis = heartbeatTimeoutMs
                         socketTimeoutMillis = heartbeatTimeoutMs
                     }
-                    setBody(ProtoBufCodec.encode(request))
+                    setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
                 }
 
                 if (!response.status.isSuccess()) {
@@ -114,7 +113,7 @@ class DeviceRouteClient(
                     throw error
                 }
 
-                decodeHttpSuccessBody<DeviceHeartbeatResponse>(response.body())
+                decodeHttpSuccessBody<DeviceHeartbeatResponse>(response.fileManagerBodyBytes())
                 connectedOnce = true
                 consecutiveFailures = 0  // 心跳成功，重置连续失败计数
                 backoffMs = 1_000L

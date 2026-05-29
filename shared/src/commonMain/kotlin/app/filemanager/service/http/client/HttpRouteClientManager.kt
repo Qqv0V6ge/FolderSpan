@@ -6,6 +6,8 @@ import app.filemanager.getSocketDevice
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.DeviceConnectRequest
 import app.filemanager.service.data.SocketDevice
+import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_AUTHORIZATION_HEADER
+import app.filemanager.service.http.crypto.encryptHttpHeaderValue
 import app.filemanager.service.http.plugins.CloseOnUnauthorized
 import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
 import app.filemanager.ui.state.main.DeviceState
@@ -35,6 +37,8 @@ class HttpRouteClientManager : KoinComponent {
     lateinit var bookmarkRouteClient: BookmarkRouteClient
     lateinit var fileRouteClient: FileRouteClient
     lateinit var pathRouteClient: PathRouteClient
+    internal var encryptedHttpTransport: Boolean = false
+        private set
 
     /**
      * 创建配置好的 HttpClient 实例
@@ -68,7 +72,11 @@ class HttpRouteClientManager : KoinComponent {
                 contentType(ContentType.Application.ProtoBuf)
                 accept(ContentType.Application.ProtoBuf)
                 if (token.isNotEmpty()) {
-                    header("Authorization", "Bearer $token")
+                    if (encryptedHttpTransport) {
+                        header(HTTP_ENCRYPTED_AUTHORIZATION_HEADER, encryptHttpHeaderValue("Bearer $token"))
+                    } else {
+                        header("Authorization", "Bearer $token")
+                    }
                 }
             }
         }
@@ -163,7 +171,8 @@ class HttpRouteClientManager : KoinComponent {
         ) {
             throw IllegalStateException("设备 TLS 证书指纹不匹配")
         }
-        val baseUrl = connectDevice.httpsBaseUrl()
+        encryptedHttpTransport = usePlainHttpDeviceTransport()
+        val baseUrl = connectDevice.deviceApiBaseUrl()
 
         // 先获取认证令牌
         val tempClient = createHttpClient(baseUrl, tlsFingerprint)

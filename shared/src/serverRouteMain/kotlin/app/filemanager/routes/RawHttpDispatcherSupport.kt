@@ -2,58 +2,21 @@
 
 package app.filemanager.routes
 
-import app.filemanager.createSettings
-import app.filemanager.data.file.FileInfo
-import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.device.DeviceCategory
-import app.filemanager.data.main.device.DeviceConnectType.*
-import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.AuthorityException
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.ParameterErrorException
-import app.filemanager.extensions.getFileAndFolder
-import app.filemanager.extensions.parsePath
-import app.filemanager.extensions.randomString
-import app.filemanager.getSocketDevice
-import app.filemanager.notification.DeviceShareRequestAction
-import app.filemanager.service.bookmark.DeviceBookmarkService
-import app.filemanager.service.data.*
-import app.filemanager.service.http.client.normalizedTlsFingerprint
-import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
-import app.filemanager.service.file.DeviceFileCopyService
-import app.filemanager.service.file.DeviceFileService
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
+import app.filemanager.service.data.DISCOVERY_PING_HEADER
+import app.filemanager.service.data.SerializableResult
+import app.filemanager.service.data.WRITE_BYTES_STREAM_REQUEST_HEADER
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.http.crypto.*
 import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
 import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
 import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
-import app.filemanager.service.path.DevicePathEntries
-import app.filemanager.service.path.DevicePathService
-import app.filemanager.service.path.buildProtocolPathEntries
-import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
-import app.filemanager.ui.state.file.*
-import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.MainState
-import app.filemanager.ui.theme.getDefaultColorScheme
-import app.filemanager.ui.theme.toSerializable
-import app.filemanager.utils.*
-import app.filemanager.utils.serializer.SocketDeviceSerializer
-import kotlinx.coroutines.*
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.protobuf.ProtoBuf
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.ExperimentalTime
-
+import app.filemanager.ui.state.file.ShareTokenFingerprint
+import app.filemanager.utils.ProtoBufCodec
 
 
 internal fun RawHttpApiDispatcher.requireAuth(request: RawHttpRequest): RawHttpResponse? {
@@ -115,9 +78,51 @@ internal fun rawRequestBodyBufferBytes(expectedBytes: Long): Int {
 internal inline fun <reified T> RawHttpRequest.decodeProtobuf(): T = ProtoBufCodec.decode(body)
 
 internal fun RawHttpRequest.authToken(): String? {
+    val encryptedAuthorization = header(HTTP_ENCRYPTED_AUTHORIZATION_HEADER)
+    if (!encryptedAuthorization.isNullOrBlank()) {
+        return runCatching { decryptHttpHeaderValue(encryptedAuthorization) }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { item -> item.startsWith("Bearer ", ignoreCase = true) }
+            ?.substringAfter(' ')
+            ?.trim()
+            ?.takeIf { item -> item.isNotEmpty() }
+    }
     val authorization = header("authorization")?.trim() ?: return null
     if (!authorization.startsWith("Bearer ", ignoreCase = true)) return null
     return authorization.substringAfter(' ').trim().takeIf { item -> item.isNotEmpty() }
+}
+
+internal fun RawHttpRequest.writeBytesMetadataHeader(): String? {
+    val encryptedMetadata = header(HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER)
+    if (!encryptedMetadata.isNullOrBlank()) {
+        return runCatching { decryptHttpHeaderValue(encryptedMetadata) }.getOrNull()
+    }
+    return header(WRITE_BYTES_STREAM_REQUEST_HEADER)
+}
+
+internal fun RawHttpRequest.isEncryptedHttpPayload(): Boolean {
+    return header(HTTP_ENCRYPTED_PAYLOAD_HEADER) == HTTP_ENCRYPTED_PAYLOAD_VERSION
+}
+
+internal fun RawHttpRequest.isPlainHttpTransport(): Boolean {
+    return header(HTTP_PLAINTEXT_TRANSPORT_HEADER) == "true"
+}
+
+internal fun RawHttpRequest.withDecryptedHttpPayload(): RawHttpRequest {
+    if (!isEncryptedHttpPayload()) return this
+    return copy(body = decryptHttpBody(body), bodyReader = null)
+}
+
+internal suspend fun RawHttpResponse.withEncryptedHttpPayload(): RawHttpResponse {
+    val plainBody = when (val currentBody = body) {
+        is RawHttpBody.Bytes -> currentBody.bytes
+        is RawHttpBody.Stream -> currentBody.collectBytes()
+    }
+    return copy(
+        headers = headers + (HTTP_ENCRYPTED_PAYLOAD_HEADER to HTTP_ENCRYPTED_PAYLOAD_VERSION),
+        body = RawHttpBody.Bytes(encryptHttpBody(plainBody))
+    )
 }
 
 internal fun RawHttpRequest.buildDeviceFingerprint(deviceId: String): DeviceTokenFingerprint {
@@ -171,9 +176,68 @@ internal fun rawBytes(
 internal fun commonHeaders(): Map<String, String> {
     return mapOf(
         "Server" to "FileManager-RawTLS",
-        "Access-Control-Allow-Headers" to "Authorization, Content-Type, $WRITE_BYTES_STREAM_REQUEST_HEADER",
-        "Access-Control-Allow-Methods" to "POST, OPTIONS"
+        "Access-Control-Allow-Origin" to "*",
+        "Access-Control-Allow-Headers" to DEVICE_API_CORS_ALLOWED_HEADERS.joinToString(", "),
+        "Access-Control-Allow-Methods" to "POST, OPTIONS",
+        "Access-Control-Expose-Headers" to DEVICE_API_CORS_EXPOSED_HEADERS.joinToString(", "),
+        "Access-Control-Allow-Private-Network" to "true",
+        "Access-Control-Max-Age" to "86400",
     )
+}
+
+private val DEVICE_API_CORS_ALLOWED_HEADERS = listOf(
+    "Accept",
+    "Authorization",
+    "Content-Type",
+    DISCOVERY_PING_HEADER,
+    WRITE_BYTES_STREAM_REQUEST_HEADER,
+    HTTP_ENCRYPTED_PAYLOAD_HEADER,
+    HTTP_ENCRYPTED_AUTHORIZATION_HEADER,
+    HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER,
+)
+
+private val DEVICE_API_CORS_EXPOSED_HEADERS = listOf(
+    "Content-Length",
+    HTTP_ENCRYPTED_PAYLOAD_HEADER,
+    HttpFileTransferStatusHeaders.VERSION,
+    HttpFileTransferStatusHeaders.RECOMMENDED_CHUNK_BYTES,
+    HttpFileTransferStatusHeaders.RECOMMENDED_PARALLEL_REQUESTS,
+    HttpFileTransferStatusHeaders.MAX_CHUNK_BYTES,
+    HttpFileTransferStatusHeaders.MAX_PARALLEL_REQUESTS,
+    HttpFileTransferStatusHeaders.ACTIVE_REQUESTS,
+    HttpFileTransferStatusHeaders.BUSY,
+    HttpFileTransferStatusHeaders.RETRY_AFTER_MILLIS,
+    HttpFileTransferStatusHeaders.SAMPLED_AT_MILLIS,
+)
+
+private suspend fun RawHttpBody.Stream.collectBytes(): ByteArray {
+    val collector = CollectingRawHttpResponseBodyWriter()
+    writer.invoke(collector)
+    return collector.toByteArray()
+}
+
+private class CollectingRawHttpResponseBodyWriter : RawHttpResponseBodyWriter {
+    private val chunks = mutableListOf<ByteArray>()
+    private var totalBytes = 0
+
+    override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
+        if (length <= 0) return
+        val chunk = bytes.copyOfRange(offset, offset + length)
+        chunks += chunk
+        totalBytes += chunk.size
+    }
+
+    override suspend fun flush() = Unit
+
+    fun toByteArray(): ByteArray {
+        val result = ByteArray(totalBytes)
+        var offset = 0
+        for (chunk in chunks) {
+            chunk.copyInto(result, destinationOffset = offset)
+            offset += chunk.size
+        }
+        return result
+    }
 }
 
 internal fun ByteArray.toIntBytes(): ByteArray {

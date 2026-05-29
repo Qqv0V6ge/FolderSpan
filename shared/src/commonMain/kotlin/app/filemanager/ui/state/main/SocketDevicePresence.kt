@@ -4,10 +4,7 @@ import app.filemanager.extensions.isSame24Subnet
 import app.filemanager.getSocketDevice
 import app.filemanager.service.data.DISCOVERY_PING_HEADER
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.client.createDiscoveryNoProxyHttpClient
-import app.filemanager.service.http.client.createPinnedNoProxyHttpClient
-import app.filemanager.service.http.client.httpsPortOrFallback
-import app.filemanager.service.http.client.normalizedTlsFingerprint
+import app.filemanager.service.http.client.*
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
@@ -15,7 +12,6 @@ import app.filemanager.utils.serializer.SocketDeviceSerializer
 import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
-import io.ktor.client.statement.*
 import io.ktor.http.*
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -30,6 +26,7 @@ import kotlinx.serialization.protobuf.ProtoBuf
 internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
     val targetHost = host
     val targetPort = httpsPortOrFallback()
+    val encryptedTransport = usePlainHttpDeviceTransport()
     if (targetHost.isBlank()) return false
 
     val selfDevice = getSocketDevice()
@@ -70,18 +67,21 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
     return try {
         val response = probeClient.post {
             url {
-                protocol = URLProtocol.HTTPS
+                protocol = if (encryptedTransport) URLProtocol.HTTP else URLProtocol.HTTPS
                 host = targetHost
                 path("/ping")
                 port = targetPort
             }
             contentType(ContentType.Application.ProtoBuf)
             header(DISCOVERY_PING_HEADER, "true")
-            setBody(ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice))
+            setFileManagerRequestBody(
+                ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice),
+                encryptedTransport
+            )
         }
 
         if (!response.status.isSuccess()) return false
-        val bytes = response.bodyAsBytes()
+        val bytes = response.fileManagerBodyBytes()
         if (bytes.isEmpty()) return false
         runCatching { ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), bytes) }.isSuccess
     } catch (_: Exception) {

@@ -1,55 +1,26 @@
 package app.filemanager.routes
 
 import app.filemanager.createSettings
-import app.filemanager.data.file.FileInfo
-import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.device.DeviceCategory
-import app.filemanager.data.main.device.DeviceConnectType.*
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.ParameterErrorException
-import app.filemanager.extensions.getFileAndFolder
-import app.filemanager.extensions.parsePath
-import app.filemanager.extensions.randomString
-import app.filemanager.getSocketDevice
-import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.service.bookmark.DeviceBookmarkService
-import app.filemanager.service.data.*
-import app.filemanager.service.http.client.normalizedTlsFingerprint
-import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
-import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
-import app.filemanager.service.path.DevicePathEntries
 import app.filemanager.service.path.DevicePathService
-import app.filemanager.service.path.buildProtocolPathEntries
 import app.filemanager.ui.state.device.DeviceCertificateState
-import app.filemanager.ui.state.device.DeviceTokenFingerprint
-import app.filemanager.ui.state.file.*
+import app.filemanager.ui.state.file.FileShareState
+import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
-import app.filemanager.ui.theme.getDefaultColorScheme
-import app.filemanager.ui.theme.toSerializable
-import app.filemanager.utils.*
-import app.filemanager.utils.serializer.SocketDeviceSerializer
-import kotlinx.coroutines.*
+import app.filemanager.utils.LogKit
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.protobuf.ProtoBuf
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 
 @OptIn(ExperimentalSerializationApi::class, ExperimentalEncodingApi::class, ExperimentalTime::class)
@@ -84,21 +55,37 @@ class RawHttpApiDispatcher : KoinComponent {
         if (!request.method.equals("POST", ignoreCase = true)) {
             return protobufFailure(405, IllegalArgumentException("Method Not Allowed"))
         }
+        if (request.isPlainHttpTransport() && !request.isEncryptedHttpPayload()) {
+            return protobufFailure(403, AuthorityException("HTTP 请求必须使用加密载荷"))
+        }
+        val encryptedRequest = request.isEncryptedHttpPayload()
+        val businessRequest = if (encryptedRequest) {
+            runCatching { request.withDecryptedHttpPayload() }.getOrElse { error ->
+                return protobufFailure(
+                    400,
+                    ParameterErrorException("HTTP 加密载荷无效: ${error.message.orEmpty()}")
+                ).withEncryptedHttpPayload()
+            }
+        } else {
+            request
+        }
         return try {
-            when {
-                request.path == "/ping" -> handlePing(request)
-                request.path.startsWith("/api/devices/") -> handleDevice(request)
-                request.path.startsWith("/api/paths/") -> handlePath(request)
-                request.path.startsWith("/api/bookmarks") -> handleBookmark(request)
-                request.path.startsWith("/api/files/") -> handleFile(request)
-                request.path.startsWith("/api/share/") -> handleShare(request)
+            val response = when {
+                businessRequest.path == "/ping" -> handlePing(businessRequest)
+                businessRequest.path.startsWith("/api/devices/") -> handleDevice(businessRequest)
+                businessRequest.path.startsWith("/api/paths/") -> handlePath(businessRequest)
+                businessRequest.path.startsWith("/api/bookmarks") -> handleBookmark(businessRequest)
+                businessRequest.path.startsWith("/api/files/") -> handleFile(businessRequest)
+                businessRequest.path.startsWith("/api/share/") -> handleShare(businessRequest)
                 else -> protobufFailure(404, EmptyDataException())
             }
+            if (encryptedRequest) response.withEncryptedHttpPayload() else response
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             LogKit.e("Raw HTTP API 处理异常: ${error.message}", error)
-            protobufFailure(500, error)
+            val failure = protobufFailure(500, error)
+            if (encryptedRequest) failure.withEncryptedHttpPayload() else failure
         }
     }
 }

@@ -1,6 +1,10 @@
 package app.filemanager.service.http.server.raw
 
 import app.filemanager.routes.*
+import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
+import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
+import app.filemanager.service.http.crypto.HTTP_PLAINTEXT_TRANSPORT_HEADER
+import app.filemanager.service.http.server.HttpPortSchemeSwitchingProxy
 import app.filemanager.service.http.tls.DeviceTlsIdentity
 import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.utils.LogKit
@@ -9,6 +13,7 @@ import kotlinx.coroutines.sync.Semaphore
 import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.net.URLDecoder
@@ -20,22 +25,78 @@ class RawTlsHttpServer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dispatcher = RawHttpApiDispatcher()
     private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
-    private var serverSocket: SSLServerSocket? = null
-    private var acceptJob: Job? = null
+    private val schemeSwitchingHttpProxy = HttpPortSchemeSwitchingProxy()
+    private var httpServerSocket: ServerSocket? = null
+    private var tlsServerSocket: SSLServerSocket? = null
+    private var httpAcceptJob: Job? = null
+    private var tlsAcceptJob: Job? = null
 
     fun start(port: Int) {
-        if (acceptJob?.isActive == true || serverSocket != null) {
+        if (isRunning()) {
             LogKit.i("Raw TLS 文件共享服务已在运行，跳过重复启动")
             return
         }
+        val internalHttpPort = allocateInternalServerPort(port)
+        val internalTlsPort = allocateInternalServerPort(port, internalHttpPort)
+        try {
+            schemeSwitchingHttpProxy.start(
+                publicHttpPort = port,
+                internalHttpPort = internalHttpPort,
+                internalTlsPort = internalTlsPort
+            )
+            startPlainHttpServer(internalHttpPort)
+            startTlsHttpServer(internalTlsPort)
+            LogKit.i(
+                "Raw HTTP/TLS 文件共享服务开始监听: $port, " +
+                    "内部HTTP端口: $internalHttpPort, 内部TLS端口: $internalTlsPort"
+            )
+        } catch (error: Throwable) {
+            runBlocking { stop() }
+            throw error
+        }
+    }
+
+    private fun startPlainHttpServer(port: Int) {
+        val socket = ServerSocket(port)
+        httpServerSocket = socket
+        httpAcceptJob = scope.launch {
+            try {
+                while (isActive) {
+                    val client = withContext(Dispatchers.IO) { socket.accept() }
+                    if (!clientSemaphore.tryAcquire()) {
+                        LogKit.w("Raw HTTP 连接数已达上限，拒绝新连接")
+                        runCatching { client.close() }
+                        continue
+                    }
+                    launch {
+                        try {
+                            handleClient(client, plainHttpTransport = true)
+                        } finally {
+                            clientSemaphore.release()
+                        }
+                    }
+                }
+            } catch (_: CancellationException) {
+                throw CancellationException("Raw HTTP 文件共享服务已停止")
+            } catch (error: Throwable) {
+                if (isActive) {
+                    LogKit.e("Raw HTTP 文件共享服务 accept 异常: ${error.message}", error)
+                }
+            } finally {
+                runCatching { socket.close() }
+                if (httpServerSocket === socket) httpServerSocket = null
+            }
+        }
+    }
+
+    private fun startTlsHttpServer(port: Int) {
         val socket = DeviceTlsIdentity.createServerSslContext()
             .serverSocketFactory
             .createServerSocket(port) as SSLServerSocket
         socket.enabledProtocols = socket.enabledProtocols.filter { item -> item.startsWith("TLS") }.toTypedArray()
-        serverSocket = socket
-        acceptJob = scope.launch {
+        tlsServerSocket = socket
+        tlsAcceptJob = scope.launch {
             try {
-                LogKit.i("Raw TLS 文件共享服务开始监听: $port")
                 while (isActive) {
                     val client = withContext(Dispatchers.IO) { socket.accept() as SSLSocket }
                     if (!clientSemaphore.tryAcquire()) {
@@ -45,7 +106,7 @@ class RawTlsHttpServer {
                     }
                     launch {
                         try {
-                            handleClient(client)
+                            handleClient(client, plainHttpTransport = false)
                         } finally {
                             clientSemaphore.release()
                         }
@@ -59,26 +120,36 @@ class RawTlsHttpServer {
                 }
             } finally {
                 runCatching { socket.close() }
-                if (serverSocket === socket) serverSocket = null
+                if (tlsServerSocket === socket) tlsServerSocket = null
             }
         }
     }
 
     suspend fun stop() {
-        val socket = serverSocket
-        serverSocket = null
-        runCatching { socket?.close() }
-        acceptJob?.cancelAndJoin()
-        acceptJob = null
+        val httpSocket = httpServerSocket
+        val tlsSocket = tlsServerSocket
+        httpServerSocket = null
+        tlsServerSocket = null
+        runCatching { schemeSwitchingHttpProxy.stop() }
+        runCatching { httpSocket?.close() }
+        runCatching { tlsSocket?.close() }
+        httpAcceptJob?.cancelAndJoin()
+        tlsAcceptJob?.cancelAndJoin()
+        httpAcceptJob = null
+        tlsAcceptJob = null
     }
 
-    fun isRunning(): Boolean = serverSocket != null && acceptJob?.isActive == true
+    fun isRunning(): Boolean =
+        httpServerSocket != null && httpAcceptJob?.isActive == true &&
+            tlsServerSocket != null && tlsAcceptJob?.isActive == true
 
-    private suspend fun handleClient(socket: SSLSocket) {
+    private suspend fun handleClient(socket: Socket, plainHttpTransport: Boolean) {
         socket.use { client ->
             try {
                 client.soTimeout = SOCKET_TIMEOUT_MS
-                client.startHandshake()
+                if (client is SSLSocket) {
+                    client.startHandshake()
+                }
                 val output = client.getOutputStream()
                 while (currentCoroutineContext().isActive) {
                     val request = try {
@@ -87,7 +158,14 @@ class RawTlsHttpServer {
                         break
                     }
                     var keepAlive = request.shouldKeepAliveConnection()
-                    val response = dispatcher.dispatch(request)
+                    val dispatchRequest = if (plainHttpTransport) {
+                        request.copy(
+                            headers = request.headers + (HTTP_PLAINTEXT_TRANSPORT_HEADER.lowercase() to "true")
+                        )
+                    } else {
+                        request
+                    }
+                    val response = dispatcher.dispatch(dispatchRequest)
                     if (keepAlive) {
                         keepAlive = request.discardUnreadBody()
                     }
@@ -149,7 +227,8 @@ class RawTlsHttpServer {
         if (contentLength < 0L || contentLength > maxRequestBodyBytes) {
             throw IllegalArgumentException("请求体过大")
         }
-        val bodyReader = if (path == RAW_WRITE_BYTES_PATH && contentLength > 0L) {
+        val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
+        val bodyReader = if (path == RAW_WRITE_BYTES_PATH && contentLength > 0L && !isEncryptedPayload) {
             InputStreamRawHttpRequestBodyReader(input, contentLength)
         } else {
             null
@@ -169,6 +248,14 @@ class RawTlsHttpServer {
             bodyReader = bodyReader,
             remoteHost = socket.inetAddress?.hostAddress,
         )
+    }
+
+    private fun allocateInternalServerPort(vararg reservedPorts: Int): Int {
+        var candidate: Int
+        do {
+            candidate = ServerSocket(0).use { socket -> socket.localPort }
+        } while (reservedPorts.contains(candidate))
+        return candidate
     }
 
     private suspend fun writeResponse(output: OutputStream, response: RawHttpResponse, keepAlive: Boolean) {

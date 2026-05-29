@@ -23,10 +23,10 @@ import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
-import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
+import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.webrtc.SignalingDevice
 import app.filemanager.service.webrtc.WebRtcConfig
@@ -48,7 +48,6 @@ import app.filemanager.utils.serializer.SocketDeviceSerializer
 import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
-import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.core.*
 import kotlinx.coroutines.*
@@ -454,24 +453,28 @@ class DeviceState : KoinComponent {
             return null
         }
 
+        val encryptedTransport = usePlainHttpDeviceTransport()
         val response = try {
             client.post {
                 url {
                     host = ip
                     path("/ping")
                     this.port = port
-                    protocol = URLProtocol.HTTPS
+                    protocol = if (encryptedTransport) URLProtocol.HTTP else URLProtocol.HTTPS
                 }
 
                 contentType(ContentType.Application.ProtoBuf)
                 header(DISCOVERY_PING_HEADER, "true")
-                setBody(ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice))
+                setFileManagerRequestBody(
+                    ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), requestDevice),
+                    encryptedTransport
+                )
             }
         } catch (e: Exception) {
             throw e
         }
 
-        val socketDevice = response.bodyAsBytes().takeIf { item -> item.isNotEmpty() }?.let { item ->
+        val socketDevice = response.fileManagerBodyBytes().takeIf { item -> item.isNotEmpty() }?.let { item ->
             ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), item)
         }?.takeIf { item -> item.id != requestDevice.id }
 
@@ -1127,7 +1130,8 @@ class DeviceState : KoinComponent {
                 val shareConnectNonce = 32.randomString(includeSpecial = false)
                 val requestDevice = getSocketDevice()
                 val tlsFingerprint = device.normalizedTlsFingerprint()
-                val baseUrl = device.httpsBaseUrl()
+                val encryptedTransport = usePlainHttpDeviceTransport()
+                val baseUrl = device.deviceApiBaseUrl()
                 httpClient = createPinnedNoProxyHttpClient(tlsFingerprint) {
                     expectSuccess = false
                     install(HttpTimeout) {
@@ -1142,20 +1146,21 @@ class DeviceState : KoinComponent {
                 while (isActive) {
                     val response = httpClient.post("$baseUrl/api/share/heartbeat") {
                         contentType(ContentType.Application.ProtoBuf)
-                        setBody(
+                        setFileManagerRequestBody(
                             ProtoBufCodec.encode(
                                 ShareRequestPollRequest(
                                     device = requestDevice,
                                     checkOnly = completedOnce,
                                     connectNonce = shareConnectNonce
                                 )
-                            )
+                            ),
+                            encryptedTransport
                         )
                     }
 
                     if (!response.status.isSuccess()) {
-                        val text = response.bodyAsText()
-                        LogKit.w("共享短轮询失败: HTTP ${response.status.value} $text")
+                        val error = readHttpResponseException(response)
+                        LogKit.w("共享短轮询失败: HTTP ${response.status.value} ${error.message}")
                         if (completedOnce) {
                             LogKit.i("共享连接异常断开，清理会话: deviceId=${device.id}")
                             markShareDisconnected(device.id)
@@ -1166,7 +1171,7 @@ class DeviceState : KoinComponent {
                     }
 
                     val pollResponse = try {
-                        val bytes = response.bodyAsBytes()
+                        val bytes = response.fileManagerBodyBytes()
                         ProtoBufCodec.decode<ShareRequestPollResponse>(bytes)
                     } catch (e: Exception) {
                         LogKit.e("共享短轮询解析失败: ${e.message}", e)

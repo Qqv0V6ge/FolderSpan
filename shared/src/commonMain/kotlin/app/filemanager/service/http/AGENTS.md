@@ -19,7 +19,8 @@
 - 公共模型/协议优先放在 `commonMain`，平台差异通过 expect/actual 或后缀文件隔离。
 
 ## 协议与序列化
-- Content-Type 固定为 `ContentType.Application.ProtoBuf`，HTTP 业务请求/响应使用 `ProtoBufCodec` 直接编解码；传输安全由 TLS 提供，不再叠加应用层对称加密。
+- Content-Type 固定为 `ContentType.Application.ProtoBuf`，原生平台 HTTP 业务请求/响应使用 `ProtoBufCodec` 直接编解码；传输安全由 TLS 提供，不再叠加应用层对称加密。
+- JS/Wasm 因浏览器无法信任应用自签证书，设备 API 可走 HTTP；此时请求/响应 body 必须带 `X-FileManager-Encrypted: v1` 并通过 `HttpEncryptedPayload`/`SymmetricCrypto` 加密。未加密的 plain HTTP 设备 API 请求必须拒绝进入业务分发。
 - 客户端请求必须携带 `Content-Type: application/x-protobuf`。
 - 服务端在 `RawHttpApiDispatcher` 中校验 Content-Type 与鉴权；认证失败响应 401，文案与现有实现一致。
 - `@Serializable` 数据类字段必须标注 `@ProtoNumber(tag)`，tag 从 1 递增且只追加不复用。

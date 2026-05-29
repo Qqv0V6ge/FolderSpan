@@ -17,7 +17,6 @@ import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.ProtoBufCodec
 import io.ktor.client.*
-import io.ktor.client.call.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.util.date.*
@@ -112,7 +111,7 @@ class PathRouteClient(
             try {
             LogKit.i("获取根路径（客户端）")
             val response = httpClient.post("/api/paths/rootPaths") {
-                setBody(ProtoBufCodec.encode(EmptyRequest()))
+                setFileManagerRequestBody(ProtoBufCodec.encode(EmptyRequest()), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -121,7 +120,7 @@ class PathRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val list = decodeHttpSuccessBody<List<PathInfo>>(bytes)
             LogKit.d("获取根路径成功: count=${list.size}")
             Result.success(list)
@@ -150,7 +149,7 @@ class PathRouteClient(
                 val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
 
                 val response = httpClient.post("/api/paths/list") {
-                    setBody(ProtoBufCodec.encode(request))
+                    setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
                 }
 
                 if (!response.status.isSuccess()) {
@@ -160,7 +159,7 @@ class PathRouteClient(
                 }
 
                 val responseBody = decodeHttpResultBody<Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>>(
-                    response.body()
+                    response.fileManagerBodyBytes()
                 )
                 if (responseBody.isFailure) {
                     throw responseBody.exceptionOrNull()!!
@@ -1602,7 +1601,7 @@ class PathRouteClient(
             LogKit.i("检查路径存在（客户端）: path=$path")
             val request = PathExistsRequest(path)
             val response = httpClient.post("/api/paths/exists") {
-                setBody(ProtoBufCodec.encode(request))
+                setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -1611,7 +1610,7 @@ class PathRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val exists = decodeHttpSuccessBody<Boolean>(bytes)
             LogKit.d("检查路径存在成功: path=$path, exists=$exists")
             Result.success(exists)
@@ -1636,7 +1635,7 @@ class PathRouteClient(
             LogKit.i("创建目录（客户端）: path=$path")
             val request = CreateDirectoryRequest(path)
             val response = httpClient.post("/api/paths/create-directory") {
-                setBody(ProtoBufCodec.encode(request))
+                setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -1645,7 +1644,7 @@ class PathRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val success = decodeHttpSuccessBody<Boolean>(bytes)
             LogKit.d("创建目录成功: path=$path")
             Result.success(success)
@@ -1670,7 +1669,7 @@ class PathRouteClient(
             LogKit.i("删除目录（客户端）: path=$path")
             val request = DeleteDirectoryRequest(path)
             val response = httpClient.post("/api/paths/delete-directory") {
-                setBody(ProtoBufCodec.encode(request))
+                setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -1679,7 +1678,7 @@ class PathRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val success = decodeHttpSuccessBody<Boolean>(bytes)
             LogKit.d("删除目录成功: path=$path")
             Result.success(success)

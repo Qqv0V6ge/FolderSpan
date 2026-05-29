@@ -36,14 +36,14 @@ actual suspend fun startFileShareService() {
 
         val port = SettingsUtils.fileShare.getPort()
         try {
-            LogKit.i("启动文件共享 Raw TLS 服务端口 $port (iOS)")
+            LogKit.i("启动文件共享 Raw HTTP/TLS 服务端口 $port (iOS)")
             fileShareRawTlsServer.start(port)
             awaitCancellation()
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             val message = error.toServerStartFailureMessage(port)
-            LogKit.e("文件共享 Raw TLS 服务启动失败 (iOS): $message", error)
+            LogKit.e("文件共享 Raw HTTP/TLS 服务启动失败 (iOS): $message", error)
             if (error.isPortInUseFailure()) {
                 notifyServerPortInUse("文件共享服务", port)
             } else {
@@ -54,7 +54,7 @@ actual suspend fun startFileShareService() {
         try {
             fileShareRawTlsServer.stop()
         } catch (error: Throwable) {
-            LogKit.w("停止文件共享 Raw TLS 服务失败 (iOS): ${error.message}", error)
+            LogKit.w("停止文件共享 Raw HTTP/TLS 服务失败 (iOS): ${error.message}", error)
         }
         fileShareServiceLock.withLock {
             fileShareServiceStartingOrRunning = false

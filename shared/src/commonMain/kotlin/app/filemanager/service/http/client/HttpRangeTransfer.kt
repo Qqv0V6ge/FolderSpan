@@ -105,6 +105,7 @@ internal suspend fun streamHttpRangeToFile(
     socketTimeoutMs: Long,
     updateTransferStatus: (HttpResponse) -> Unit,
     verifyByteStream: (HttpResponse, Long) -> Unit,
+    encryptedTransport: Boolean = false,
     failureLogMessage: (HttpResponse, Exception) -> String,
     exceptionLogMessage: (Exception) -> String,
     onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
@@ -120,7 +121,7 @@ internal suspend fun streamHttpRangeToFile(
                 socketTimeoutMillis = socketTimeoutMs
             }
             accept(ContentType.Application.OctetStream)
-            setBody(requestBody)
+            setFileManagerRequestBody(requestBody, encryptedTransport)
         }
         statement.execute { response ->
             if (!response.status.isSuccess()) {
@@ -132,22 +133,39 @@ internal suspend fun streamHttpRangeToFile(
 
             updateTransferStatus(response)
             verifyByteStream(response, expectedSize)
-            val channel = response.bodyAsChannel()
             val safeBufferSize = HttpTransferRuntimeTuning.plan(
                 maxChunkBytes = bufferSize,
                 maxParallelRequests = 1,
             ).recommendedChunkBytes.coerceIn(1, bufferSize.coerceAtLeast(1))
-            val write = FileUtils.writeByteStream(
-                path = localPath,
-                fileSize = fileSize,
-                startOffset = localOffset,
-                expectedBytes = expectedSize,
-                bufferSize = safeBufferSize,
-                readNext = { buffer, length ->
-                    channel.readAvailable(buffer, 0, length)
-                },
-                onBytesWritten = onBytesWritten,
-            )
+            val write = if (response.headers.isFileManagerEncryptedPayload()) {
+                val bytes = response.fileManagerBodyBytes()
+                if (bytes.size.toLong() != expectedSize) {
+                    throw Exception("读取长度不匹配: expect=$expectedSize, actual=${bytes.size}")
+                }
+                FileUtils.writeBytes(
+                    path = localPath,
+                    fileSize = fileSize,
+                    data = bytes,
+                    offset = localOffset,
+                ).also { result ->
+                    if (result.isSuccess && result.getOrDefault(false)) {
+                        onBytesWritten(localOffset, bytes.size)
+                    }
+                }
+            } else {
+                val channel = response.bodyAsChannel()
+                FileUtils.writeByteStream(
+                    path = localPath,
+                    fileSize = fileSize,
+                    startOffset = localOffset,
+                    expectedBytes = expectedSize,
+                    bufferSize = safeBufferSize,
+                    readNext = { buffer, length ->
+                        channel.readAvailable(buffer, 0, length)
+                    },
+                    onBytesWritten = onBytesWritten,
+                )
+            }
             if (write.isFailure || !write.getOrDefault(false)) {
                 throw write.exceptionOrNull() ?: Exception("写入失败")
             }

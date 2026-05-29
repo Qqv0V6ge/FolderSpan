@@ -1,35 +1,15 @@
 package app.filemanager.service.http.server.raw
 
 import app.filemanager.routes.*
+import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
+import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
+import app.filemanager.service.http.crypto.HTTP_PLAINTEXT_TRANSPORT_HEADER
 import app.filemanager.service.http.tls.DeviceTlsIdentity
 import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.utils.LogKit
-import kotlinx.cinterop.ByteVar
-import kotlinx.cinterop.CPointer
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.IntVar
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.get
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.pointed
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.sizeOf
-import kotlinx.cinterop.toKString
-import kotlinx.cinterop.usePinned
-import kotlinx.cinterop.value
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import kotlinx.cinterop.*
+import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.withContext
 import platform.openssl.SSL
 import platform.openssl.SSL_CTX
 import platform.openssl.SSL_accept
@@ -38,33 +18,7 @@ import platform.openssl.SSL_new
 import platform.openssl.SSL_read
 import platform.openssl.SSL_set_fd
 import platform.openssl.SSL_write
-import platform.posix.AF_INET
-import platform.posix.AF_INET6
-import platform.posix.EOF
-import platform.posix.IPPROTO_TCP
-import platform.posix.NI_MAXHOST
-import platform.posix.NI_NUMERICHOST
-import platform.posix.SOCK_STREAM
-import platform.posix.SOL_SOCKET
-import platform.posix.SO_RCVBUF
-import platform.posix.SO_REUSEADDR
-import platform.posix.SO_SNDBUF
-import platform.posix.TCP_NODELAY
-import platform.posix.accept
-import platform.posix.bind
-import platform.posix.close
-import platform.posix.errno
-import platform.posix.getnameinfo
-import platform.posix.listen
-import platform.posix.memset
-import platform.posix.setsockopt
-import platform.posix.sockaddr
-import platform.posix.sockaddr_in
-import platform.posix.sockaddr_in6
-import platform.posix.socklen_t
-import platform.posix.socklen_tVar
-import platform.posix.socket
-import platform.posix.strerror
+import platform.posix.*
 import kotlin.coroutines.coroutineContext
 
 @OptIn(ExperimentalForeignApi::class)
@@ -78,7 +32,7 @@ class RawTlsHttpServer {
 
     fun start(port: Int) {
         if (acceptJob?.isActive == true || serverFd >= 0) {
-            LogKit.i("iOS Raw TLS 文件共享服务已在运行，跳过重复启动")
+            LogKit.i("iOS Raw HTTP/TLS 文件共享服务已在运行，跳过重复启动")
             return
         }
         val context = DeviceTlsIdentity.createServerContext()
@@ -92,7 +46,7 @@ class RawTlsHttpServer {
         serverFd = fd
         acceptJob = scope.launch {
             try {
-                LogKit.i("iOS Raw TLS 文件共享服务开始监听: $port")
+                LogKit.i("iOS Raw HTTP/TLS 文件共享服务开始监听: $port")
                 while (isActive) {
                     val client = withContext(Dispatchers.Default) { acceptClient(fd) }
                     if (client.fd < 0) {
@@ -100,7 +54,7 @@ class RawTlsHttpServer {
                         break
                     }
                     if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w("iOS Raw TLS HTTP 连接数已达上限，拒绝新连接")
+                        LogKit.w("iOS Raw HTTP/TLS 连接数已达上限，拒绝新连接")
                         close(client.fd)
                         continue
                     }
@@ -113,10 +67,10 @@ class RawTlsHttpServer {
                     }
                 }
             } catch (_: CancellationException) {
-                throw CancellationException("iOS Raw TLS 文件共享服务已停止")
+                throw CancellationException("iOS Raw HTTP/TLS 文件共享服务已停止")
             } catch (error: Throwable) {
                 if (isActive) {
-                    LogKit.e("iOS Raw TLS 文件共享服务 accept 异常: ${error.message}", error)
+                    LogKit.e("iOS Raw HTTP/TLS 文件共享服务 accept 异常: ${error.message}", error)
                 }
             } finally {
                 closeServerSocket(fd, context)
@@ -137,48 +91,65 @@ class RawTlsHttpServer {
     fun isRunning(): Boolean = serverFd >= 0 && acceptJob?.isActive == true
 
     private suspend fun handleClient(ctx: CPointer<SSL_CTX>, clientFd: Int, remoteHost: String?) {
-        val ssl = SSL_new(ctx)
-        if (ssl == null) {
+        val requestScheme = resolveConnectionScheme(clientFd)
+        if (requestScheme == null) {
             close(clientFd)
             return
         }
+        val ssl = if (requestScheme.equals("https", ignoreCase = true)) SSL_new(ctx) else null
+        if (requestScheme.equals("https", ignoreCase = true) && ssl == null) {
+            close(clientFd)
+            return
+        }
+        var connection: RawHttpConnection? = null
         try {
-            if (SSL_set_fd(ssl, clientFd) != 1 || SSL_accept(ssl) != 1) {
+            if (ssl != null && (SSL_set_fd(ssl, clientFd) != 1 || SSL_accept(ssl) != 1)) {
                 return
             }
+            val activeConnection = if (ssl != null) SslRawHttpConnection(ssl) else FdRawHttpConnection(clientFd)
+            connection = activeConnection
             while (coroutineContext.isActive) {
                 val request = try {
-                    parseRequest(ssl, remoteHost)
+                    parseRequest(activeConnection, remoteHost)
                 } catch (_: RawTlsEofException) {
                     break
                 }
                 var keepAlive = request.shouldKeepAliveConnection()
-                val response = dispatcher.dispatch(request)
+                val dispatchRequest = if (requestScheme.equals("http", ignoreCase = true)) {
+                    request.copy(
+                        headers = request.headers + (HTTP_PLAINTEXT_TRANSPORT_HEADER.lowercase() to "true")
+                    )
+                } else {
+                    request
+                }
+                val response = dispatcher.dispatch(dispatchRequest)
                 if (keepAlive) {
                     keepAlive = request.discardUnreadBody()
                 }
-                writeResponse(ssl, response, keepAlive)
+                writeResponse(activeConnection, response, keepAlive)
                 if (!keepAlive) break
             }
         } catch (error: Throwable) {
             if (!error.isExpectedClientDisconnect()) {
-                LogKit.e("iOS Raw TLS HTTP 请求处理异常: ${error.message}", error)
+                LogKit.e("iOS Raw HTTP/TLS 请求处理异常: ${error.message}", error)
                 runCatching {
-                    writeResponse(
-                        ssl,
-                        RawHttpResponse.bytes(500, body = byteArrayOf()),
-                        keepAlive = false
-                    )
+                    connection?.let { activeConnection ->
+                        writeResponse(
+                            activeConnection,
+                            RawHttpResponse.bytes(500, body = byteArrayOf()),
+                            keepAlive = false
+                        )
+                    }
                 }
             }
         } finally {
-            SSL_free(ssl)
+            if (ssl != null) SSL_free(ssl)
             close(clientFd)
         }
     }
 
-    private fun parseRequest(ssl: CPointer<SSL>, remoteHost: String?): RawHttpRequest {
-        val requestLine = readHttpLine(ssl).takeIf { item -> item.isNotBlank() }
+    private fun parseRequest(connection: RawHttpConnection, remoteHost: String?): RawHttpRequest {
+        val requestLine = readHttpLine(connection).takeIf { item -> item.isNotBlank() }
             ?: throw RawTlsEofException("请求行为空")
         val requestParts = requestLine.split(" ")
         if (requestParts.size < 2) throw IllegalArgumentException("HTTP 请求行无效")
@@ -191,7 +162,7 @@ class RawTlsHttpServer {
         var headerCount = 0
         var headerBytes = 0
         while (true) {
-            val line = readHttpLine(ssl)
+            val line = readHttpLine(connection)
             if (line.isEmpty()) break
             headerCount++
             headerBytes += line.encodeToByteArray().size
@@ -218,15 +189,16 @@ class RawTlsHttpServer {
         if (contentLength < 0L || contentLength > maxRequestBodyBytes) {
             throw IllegalArgumentException("请求体过大")
         }
-        val bodyReader = if (path == RAW_WRITE_BYTES_PATH && contentLength > 0L) {
-            SslRawHttpRequestBodyReader(ssl, contentLength)
+        val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
+        val bodyReader = if (path == RAW_WRITE_BYTES_PATH && contentLength > 0L && !isChunked && !isEncryptedPayload) {
+            ConnectionRawHttpRequestBodyReader(connection, contentLength)
         } else {
             null
         }
         val body = when {
-            isChunked -> readChunkedBody(ssl, maxRequestBodyBytes)
+            isChunked -> readChunkedBody(connection, maxRequestBodyBytes)
             contentLength == 0L || bodyReader != null -> byteArrayOf()
-            else -> readExact(ssl, contentLength.toInt())
+            else -> readExact(connection, contentLength.toInt())
         }
         return RawHttpRequest(
             method = method,
@@ -287,7 +259,7 @@ class RawTlsHttpServer {
         }
     }
 
-    private suspend fun writeResponse(ssl: CPointer<SSL>, response: RawHttpResponse, keepAlive: Boolean) {
+    private suspend fun writeResponse(connection: RawHttpConnection, response: RawHttpResponse, keepAlive: Boolean) {
         val headers = linkedMapOf<String, String>()
         headers.putAll(response.headers)
         if (!headers.containsKey("Connection")) {
@@ -296,66 +268,66 @@ class RawTlsHttpServer {
         when (val body = response.body) {
             is RawHttpBody.Bytes -> {
                 headers["Content-Length"] = body.bytes.size.toString()
-                writeStatusAndHeaders(ssl, response, headers)
-                sslWriteFully(ssl, body.bytes, 0, body.bytes.size)
+                writeStatusAndHeaders(connection, response, headers)
+                connection.writeFully(body.bytes, 0, body.bytes.size)
             }
 
             is RawHttpBody.Stream -> {
                 val contentLength = body.contentLength
                 val writer = if (contentLength == null) {
                     headers["Transfer-Encoding"] = "chunked"
-                    writeStatusAndHeaders(ssl, response, headers)
-                    ChunkedSslOutputWriter(ssl)
+                    writeStatusAndHeaders(connection, response, headers)
+                    ChunkedConnectionOutputWriter(connection)
                 } else {
                     headers["Content-Length"] = contentLength.toString()
-                    writeStatusAndHeaders(ssl, response, headers)
-                    FixedSslOutputWriter(ssl)
+                    writeStatusAndHeaders(connection, response, headers)
+                    FixedConnectionOutputWriter(connection)
                 }
                 body.writer.invoke(writer)
-                if (writer is ChunkedSslOutputWriter) writer.finish()
+                if (writer is ChunkedConnectionOutputWriter) writer.finish()
                 writer.flush()
             }
         }
     }
 
     private fun writeStatusAndHeaders(
-        ssl: CPointer<SSL>,
+        connection: RawHttpConnection,
         response: RawHttpResponse,
         headers: Map<String, String>,
     ) {
-        sslWriteAscii(ssl, "HTTP/1.1 ${response.statusCode} ${response.reasonPhrase}\r\n")
+        connection.writeAscii("HTTP/1.1 ${response.statusCode} ${response.reasonPhrase}\r\n")
         headers.forEach { (name, value) ->
-            sslWriteAscii(ssl, "$name: $value\r\n")
+            connection.writeAscii("$name: $value\r\n")
         }
-        sslWriteAscii(ssl, "\r\n")
+        connection.writeAscii("\r\n")
     }
 
-    private class FixedSslOutputWriter(private val ssl: CPointer<SSL>) : RawHttpResponseBodyWriter {
+    private class FixedConnectionOutputWriter(private val connection: RawHttpConnection) : RawHttpResponseBodyWriter {
         override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
-            sslWriteFully(ssl, bytes, offset, length)
+            connection.writeFully(bytes, offset, length)
         }
 
         override suspend fun flush() = Unit
     }
 
-    private class ChunkedSslOutputWriter(private val ssl: CPointer<SSL>) : RawHttpResponseBodyWriter {
+    private class ChunkedConnectionOutputWriter(private val connection: RawHttpConnection) : RawHttpResponseBodyWriter {
         override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
             if (length <= 0) return
-            sslWriteAscii(ssl, length.toString(16))
-            sslWriteAscii(ssl, "\r\n")
-            sslWriteFully(ssl, bytes, offset, length)
-            sslWriteAscii(ssl, "\r\n")
+            connection.writeAscii(length.toString(16))
+            connection.writeAscii("\r\n")
+            connection.writeFully(bytes, offset, length)
+            connection.writeAscii("\r\n")
         }
 
         override suspend fun flush() = Unit
 
         fun finish() {
-            sslWriteAscii(ssl, "0\r\n\r\n")
+            connection.writeAscii("0\r\n\r\n")
         }
     }
 
-    private class SslRawHttpRequestBodyReader(
-        private val ssl: CPointer<SSL>,
+    private class ConnectionRawHttpRequestBodyReader(
+        private val connection: RawHttpConnection,
         override val contentLength: Long,
     ) : RawHttpRequestBodyReader {
         override var remainingBytes: Long = contentLength
@@ -365,8 +337,9 @@ class RawTlsHttpServer {
             if (length <= 0) return 0
             if (remainingBytes <= 0L) return EOF
             val readLength = minOf(length.toLong(), remainingBytes).toInt()
-            val read = sslRead(ssl, buffer, offset, readLength)
-            if (read > 0) remainingBytes -= read.toLong()
+            val read = connection.read(buffer, offset, readLength)
+            if (read <= 0) return EOF
+            remainingBytes -= read.toLong()
             return read
         }
 
@@ -379,7 +352,7 @@ class RawTlsHttpServer {
             )
             while (remainingBytes > 0L) {
                 val read = read(buffer, 0, minOf(buffer.size.toLong(), remainingBytes).toInt())
-                if (read < 0) throw RawTlsEofException("请求体不完整")
+                if (read <= 0) throw RawTlsEofException("请求体不完整")
             }
         }
     }
@@ -419,11 +392,31 @@ class RawTlsHttpServer {
         }
     }
 
-    private fun readHttpLine(ssl: CPointer<SSL>): String {
+    private fun resolveConnectionScheme(clientFd: Int): String? {
+        val firstBytes = peekInitialBytes(clientFd)
+        if (firstBytes.isEmpty()) return null
+        return if (isHttpRequest(firstBytes)) "http" else "https"
+    }
+
+    private fun peekInitialBytes(fd: Int): ByteArray {
+        val buffer = ByteArray(INITIAL_BYTES)
+        buffer.usePinned { pinned ->
+            val count = recv(fd, pinned.addressOf(0), buffer.size.convert(), MSG_PEEK)
+            if (count <= 0) return byteArrayOf()
+            return buffer.copyOf(count.toInt())
+        }
+    }
+
+    private fun isHttpRequest(bytes: ByteArray): Boolean {
+        val prefix = bytes.decodeToString().uppercase()
+        return HTTP_METHOD_PREFIXES.any { method -> method.startsWith(prefix) || prefix.startsWith(method) }
+    }
+
+    private fun readHttpLine(connection: RawHttpConnection): String {
         val bytes = mutableListOf<Byte>()
         val one = ByteArray(1)
         while (true) {
-            val read = sslRead(ssl, one, 0, 1)
+            val read = connection.read(one, 0, 1)
             if (read <= 0) {
                 if (bytes.isEmpty()) throw RawTlsEofException("连接已关闭")
                 break
@@ -436,22 +429,22 @@ class RawTlsHttpServer {
         return bytes.toByteArray().decodeToString()
     }
 
-    private fun readExact(ssl: CPointer<SSL>, length: Int): ByteArray {
+    private fun readExact(connection: RawHttpConnection, length: Int): ByteArray {
         val result = ByteArray(length)
         var offset = 0
         while (offset < length) {
-            val read = sslRead(ssl, result, offset, length - offset)
-            if (read < 0) throw RawTlsEofException("请求体不完整")
+            val read = connection.read(result, offset, length - offset)
+            if (read <= 0) throw RawTlsEofException("请求体不完整")
             offset += read
         }
         return result
     }
 
-    private fun readChunkedBody(ssl: CPointer<SSL>, maxBodyBytes: Long): ByteArray {
+    private fun readChunkedBody(connection: RawHttpConnection, maxBodyBytes: Long): ByteArray {
         val chunks = mutableListOf<ByteArray>()
         var totalBytes = 0L
         while (true) {
-            val sizeLine = readHttpLine(ssl)
+            val sizeLine = readHttpLine(connection)
             val chunkSize = sizeLine
                 .substringBefore(";")
                 .trim()
@@ -459,7 +452,7 @@ class RawTlsHttpServer {
                 ?: throw IllegalArgumentException("无效的 chunked 请求体")
             if (chunkSize < 0L) throw IllegalArgumentException("无效的 chunked 请求体")
             if (chunkSize == 0L) {
-                while (readHttpLine(ssl).isNotEmpty()) {
+                while (readHttpLine(connection).isNotEmpty()) {
                     // 丢弃 trailer headers。
                 }
                 break
@@ -468,8 +461,8 @@ class RawTlsHttpServer {
             if (totalBytes > maxBodyBytes || chunkSize > Int.MAX_VALUE) {
                 throw IllegalArgumentException("请求体过大")
             }
-            chunks.add(readExact(ssl, chunkSize.toInt()))
-            val terminator = readHttpLine(ssl)
+            chunks.add(readExact(connection, chunkSize.toInt()))
+            val terminator = readHttpLine(connection)
             if (terminator.isNotEmpty()) throw IllegalArgumentException("无效的 chunked 请求体")
         }
         val result = ByteArray(totalBytes.toInt())
@@ -560,6 +553,61 @@ class RawTlsHttpServer {
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024
         private const val RAW_WRITE_BYTES_PATH = "/api/files/write-bytes"
         private const val SOCKET_BUFFER_BYTES = 4 * 1024 * 1024
+        private const val INITIAL_BYTES = 8
+        private val HTTP_METHOD_PREFIXES = listOf("GET ", "POST ", "HEAD ", "PUT ", "DELETE ", "OPTIONS ", "PATCH ")
+    }
+}
+
+private interface RawHttpConnection {
+    fun read(buffer: ByteArray, offset: Int, length: Int): Int
+
+    fun writeFully(bytes: ByteArray, offset: Int, length: Int)
+
+    fun writeAscii(value: String) {
+        val bytes = value.encodeToByteArray()
+        writeFully(bytes, 0, bytes.size)
+    }
+}
+
+private class FdRawHttpConnection(private val fd: Int) : RawHttpConnection {
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        return fdRead(fd, buffer, offset, length)
+    }
+
+    override fun writeFully(bytes: ByteArray, offset: Int, length: Int) {
+        fdWriteFully(fd, bytes, offset, length)
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private class SslRawHttpConnection(private val ssl: CPointer<SSL>) : RawHttpConnection {
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        return sslRead(ssl, buffer, offset, length)
+    }
+
+    override fun writeFully(bytes: ByteArray, offset: Int, length: Int) {
+        sslWriteFully(ssl, bytes, offset, length)
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun fdRead(fd: Int, buffer: ByteArray, offset: Int, length: Int): Int {
+    if (length <= 0) return 0
+    buffer.usePinned { pinned ->
+        return read(fd, pinned.addressOf(offset), length.convert()).toInt()
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun fdWriteFully(fd: Int, bytes: ByteArray, offset: Int, length: Int) {
+    if (length <= 0) return
+    bytes.usePinned { pinned ->
+        var writtenTotal = 0
+        while (writtenTotal < length) {
+            val written = write(fd, pinned.addressOf(offset + writtenTotal), (length - writtenTotal).convert()).toInt()
+            if (written <= 0) throw Exception("socket 写入失败")
+            writtenTotal += written
+        }
     }
 }
 
@@ -582,12 +630,6 @@ private fun sslWriteFully(ssl: CPointer<SSL>, bytes: ByteArray, offset: Int, len
             writtenTotal += written
         }
     }
-}
-
-@OptIn(ExperimentalForeignApi::class)
-private fun sslWriteAscii(ssl: CPointer<SSL>, value: String) {
-    val bytes = value.encodeToByteArray()
-    sslWriteFully(ssl, bytes, 0, bytes.size)
 }
 
 @OptIn(ExperimentalForeignApi::class)

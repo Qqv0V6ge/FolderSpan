@@ -8,6 +8,8 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVI
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.RAW_BYTE_READ_BUFFER_BYTES
+import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER
+import app.filemanager.service.http.crypto.encryptHttpHeaderValue
 import app.filemanager.service.http.transfer.HttpFileTransferStatus
 import app.filemanager.service.http.transfer.HttpFileTransferStatusCache
 import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
@@ -15,7 +17,6 @@ import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.ProtoBufCodec
 import io.ktor.client.*
-import io.ktor.client.call.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
@@ -45,6 +46,7 @@ class FileRouteClient(
     }
 
     private fun verifyPlainByteStream(response: HttpResponse, expectedPlainLength: Long) {
+        if (response.headers.isFileManagerEncryptedPayload()) return
         val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
         if (contentLength != null && contentLength != expectedPlainLength) {
             throw Exception("读取长度不匹配: expect=$expectedPlainLength, header=$contentLength")
@@ -73,7 +75,7 @@ class FileRouteClient(
             try {
             LogKit.i("重命名请求（客户端）: count=${renameInfos.size}")
             val response = httpClient.post("/api/files/rename") {
-                setBody(ProtoBufCodec.encode(RenameRequest(renameInfos)))
+                setFileManagerRequestBody(ProtoBufCodec.encode(RenameRequest(renameInfos)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -82,7 +84,7 @@ class FileRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
                 .map { result -> result.toResult() }
             LogKit.d("重命名响应: count=${list.size}")
@@ -107,7 +109,7 @@ class FileRouteClient(
             try {
             LogKit.i("创建文件夹（客户端）: count=${infos.size}")
             val response = httpClient.post("/api/files/create-folder") {
-                setBody(ProtoBufCodec.encode(CreateFolderRequest(infos)))
+                setFileManagerRequestBody(ProtoBufCodec.encode(CreateFolderRequest(infos)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -116,7 +118,7 @@ class FileRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
                 .map { result -> result.toResult() }
             LogKit.d("创建文件夹响应: count=${list.size}")
@@ -147,7 +149,10 @@ class FileRouteClient(
                     headers {
                         append(HttpHeaders.Accept, ContentType.Application.OctetStream.toString())
                     }
-                    setBody(ProtoBufCodec.encode(CopyPathRequest(srcPath, destPath, requestId.orEmpty())))
+                    setFileManagerRequestBody(
+                        ProtoBufCodec.encode(CopyPathRequest(srcPath, destPath, requestId.orEmpty())),
+                        manager.encryptedHttpTransport
+                    )
                 }
 
                 statement.execute { response ->
@@ -157,24 +162,44 @@ class FileRouteClient(
                         throw error
                     }
 
-                    val channel = response.bodyAsChannel()
                     var terminal: CopyPathProgress? = null
-                    while (true) {
-                        val size = try {
-                            channel.readInt()
-                        } catch (e: EOFException) {
-                            break
-                        } catch (e: Throwable) {
-                            if (channel.isClosedForRead) break else throw e
+                    if (response.headers.isFileManagerEncryptedPayload()) {
+                        val bytes = response.fileManagerBodyBytes()
+                        var offset = 0
+                        while (offset + 4 <= bytes.size) {
+                            val size = ((bytes[offset].toInt() and 0xFF) shl 24) or
+                                ((bytes[offset + 1].toInt() and 0xFF) shl 16) or
+                                ((bytes[offset + 2].toInt() and 0xFF) shl 8) or
+                                (bytes[offset + 3].toInt() and 0xFF)
+                            offset += 4
+                            if (size <= 0 || offset + size > bytes.size) break
+                            val progressBytes = bytes.copyOfRange(offset, offset + size)
+                            offset += size
+                            val progress = ProtoBufCodec.decode<CopyPathProgress>(progressBytes)
+                            onProgress?.invoke(progress)
+                            if (progress.done) {
+                                terminal = progress
+                            }
                         }
-                        if (size <= 0) continue
+                    } else {
+                        val channel = response.bodyAsChannel()
+                        while (true) {
+                            val size = try {
+                                channel.readInt()
+                            } catch (e: EOFException) {
+                                break
+                            } catch (e: Throwable) {
+                                if (channel.isClosedForRead) break else throw e
+                            }
+                            if (size <= 0) continue
 
-                        val progressBytes = ByteArray(size)
-                        channel.readFully(progressBytes, 0, size)
-                        val progress = ProtoBufCodec.decode<CopyPathProgress>(progressBytes)
-                        onProgress?.invoke(progress)
-                        if (progress.done) {
-                            terminal = progress
+                            val progressBytes = ByteArray(size)
+                            channel.readFully(progressBytes, 0, size)
+                            val progress = ProtoBufCodec.decode<CopyPathProgress>(progressBytes)
+                            onProgress?.invoke(progress)
+                            if (progress.done) {
+                                terminal = progress
+                            }
                         }
                     }
 
@@ -199,7 +224,10 @@ class FileRouteClient(
         return manager.requestRegistry.trackResult {
             try {
                 val response = httpClient.post("/api/files/copy-control") {
-                    setBody(ProtoBufCodec.encode(CopyPathControlRequest(requestId, action)))
+                    setFileManagerRequestBody(
+                        ProtoBufCodec.encode(CopyPathControlRequest(requestId, action)),
+                        manager.encryptedHttpTransport
+                    )
                 }
 
                 if (!response.status.isSuccess()) {
@@ -208,7 +236,7 @@ class FileRouteClient(
                     throw error
                 }
 
-                val bytes = response.body<ByteArray>()
+                val bytes = response.fileManagerBodyBytes()
                 val success = decodeHttpSuccessBody<Boolean>(bytes)
                 Result.success(success)
             } catch (e: Exception) {
@@ -231,7 +259,7 @@ class FileRouteClient(
             try {
             LogKit.i("删除（客户端）: count=${paths.size}")
             val response = httpClient.post("/api/files/delete") {
-                setBody(ProtoBufCodec.encode(DeleteRequest(paths)))
+                setFileManagerRequestBody(ProtoBufCodec.encode(DeleteRequest(paths)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -240,7 +268,7 @@ class FileRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
                 .map { result -> result.toResult() }
             LogKit.d("删除响应: count=${list.size}")
@@ -310,11 +338,13 @@ class FileRouteClient(
                     }
                     contentType(ContentType.Application.OctetStream)
                     accept(ContentType.Application.ProtoBuf)
-                    header(
-                        WRITE_BYTES_STREAM_REQUEST_HEADER,
-                        Base64.encode(ProtoBufCodec.encode(metadata))
-                    )
-                    setBody(byteArray)
+                    val encodedMetadata = Base64.encode(ProtoBufCodec.encode(metadata))
+                    if (manager.encryptedHttpTransport) {
+                        header(HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER, encryptHttpHeaderValue(encodedMetadata))
+                    } else {
+                        header(WRITE_BYTES_STREAM_REQUEST_HEADER, encodedMetadata)
+                    }
+                    setFileManagerRequestBody(byteArray, manager.encryptedHttpTransport)
                 }
 
                 if (!response.status.isSuccess()) {
@@ -325,7 +355,7 @@ class FileRouteClient(
                 }
 
                 updateTransferStatus(response)
-                val bytes = response.body<ByteArray>()
+                val bytes = response.fileManagerBodyBytes()
                 val ok = decodeHttpSuccessBody<Boolean>(bytes)
                 if (!ok) LogKit.w("写入块返回失败: path=$path, idx=$blockIndex")
                 Result.success(ok)
@@ -370,7 +400,10 @@ class FileRouteClient(
                         socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
                     }
                     accept(ContentType.Application.OctetStream)
-                    setBody(ProtoBufCodec.encode(ReadBytesRequest(path, startOffset, endOffset)))
+                    setFileManagerRequestBody(
+                        ProtoBufCodec.encode(ReadBytesRequest(path, startOffset, endOffset)),
+                        manager.encryptedHttpTransport
+                    )
                 }
 
                 if (!response.status.isSuccess()) {
@@ -382,13 +415,19 @@ class FileRouteClient(
 
                 updateTransferStatus(response)
                 verifyPlainByteStream(response, expectedSize)
-                val channel = response.bodyAsChannel()
                 val data = ByteArray(expectedSize.toInt())
-                channel.readHttpRawByteRangeInto(
-                    expectedLength = expectedSize,
-                    target = data,
-                    endOfStreamMessage = "文件字节流提前结束",
-                )
+                if (response.headers.isFileManagerEncryptedPayload()) {
+                    val bytes = response.fileManagerBodyBytes()
+                    if (bytes.size != data.size) throw Exception("读取长度不匹配: expect=$expectedSize, actual=${bytes.size}")
+                    bytes.copyInto(data)
+                } else {
+                    val channel = response.bodyAsChannel()
+                    channel.readHttpRawByteRangeInto(
+                        expectedLength = expectedSize,
+                        target = data,
+                        endOfStreamMessage = "文件字节流提前结束",
+                    )
+                }
                 Result.success(data)
             } catch (e: Exception) {
                 LogKit.e("读取范围异常: ${e.message}", e)
@@ -424,7 +463,10 @@ class FileRouteClient(
                         socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
                     }
                     accept(ContentType.Application.OctetStream)
-                    setBody(ProtoBufCodec.encode(ReadBytesRequest(path, startOffset, endOffset)))
+                    setFileManagerRequestBody(
+                        ProtoBufCodec.encode(ReadBytesRequest(path, startOffset, endOffset)),
+                        manager.encryptedHttpTransport
+                    )
                 }
 
                 if (!response.status.isSuccess()) {
@@ -436,15 +478,23 @@ class FileRouteClient(
 
                 updateTransferStatus(response)
                 verifyPlainByteStream(response, expectedSize)
-                val channel = response.bodyAsChannel()
                 var offset = startOffset
-                channel.readHttpRawByteRange(
-                    expectedLength = expectedSize,
-                    bufferBytes = RAW_BYTE_READ_BUFFER_BYTES,
-                    endOfStreamMessage = "文件字节流提前结束",
-                ) { chunk ->
-                    onChunk(offset, chunk)
-                    offset += chunk.size
+                if (response.headers.isFileManagerEncryptedPayload()) {
+                    val bytes = response.fileManagerBodyBytes()
+                    if (bytes.size.toLong() != expectedSize) {
+                        throw Exception("读取长度不匹配: expect=$expectedSize, actual=${bytes.size}")
+                    }
+                    onChunk(offset, bytes)
+                } else {
+                    val channel = response.bodyAsChannel()
+                    channel.readHttpRawByteRange(
+                        expectedLength = expectedSize,
+                        bufferBytes = RAW_BYTE_READ_BUFFER_BYTES,
+                        endOfStreamMessage = "文件字节流提前结束",
+                    ) { chunk ->
+                        onChunk(offset, chunk)
+                        offset += chunk.size
+                    }
                 }
                 Result.success(true)
             } catch (e: Exception) {
@@ -484,7 +534,10 @@ class FileRouteClient(
                         socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
                     }
                     accept(ContentType.Application.OctetStream)
-                    setBody(ProtoBufCodec.encode(ReadBytesRequest(remotePath, startOffset, endOffset)))
+                    setFileManagerRequestBody(
+                        ProtoBufCodec.encode(ReadBytesRequest(remotePath, startOffset, endOffset)),
+                        manager.encryptedHttpTransport
+                    )
                 }
 
                 if (!response.status.isSuccess()) {
@@ -496,13 +549,19 @@ class FileRouteClient(
 
                 updateTransferStatus(response)
                 verifyPlainByteStream(response, expectedSize)
-                val channel = response.bodyAsChannel()
                 val data = ByteArray(expectedSize.toInt())
-                channel.readHttpRawByteRangeInto(
-                    expectedLength = expectedSize,
-                    target = data,
-                    endOfStreamMessage = "文件字节流提前结束",
-                )
+                if (response.headers.isFileManagerEncryptedPayload()) {
+                    val bytes = response.fileManagerBodyBytes()
+                    if (bytes.size != data.size) throw Exception("读取长度不匹配: expect=$expectedSize, actual=${bytes.size}")
+                    bytes.copyInto(data)
+                } else {
+                    val channel = response.bodyAsChannel()
+                    channel.readHttpRawByteRangeInto(
+                        expectedLength = expectedSize,
+                        target = data,
+                        endOfStreamMessage = "文件字节流提前结束",
+                    )
+                }
                 val write = FileUtils.writeBytes(
                     path = localPath,
                     fileSize = fileSize,
@@ -555,6 +614,7 @@ class FileRouteClient(
                 socketTimeoutMs = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS,
                 updateTransferStatus = ::updateTransferStatus,
                 verifyByteStream = ::verifyPlainByteStream,
+                encryptedTransport = manager.encryptedHttpTransport,
                 failureLogMessage = { response, error ->
                     "长流下载范围失败: HTTP ${response.status.value} ${error.message}"
                 },
@@ -583,7 +643,7 @@ class FileRouteClient(
             try {
             LogKit.i("按路径获取文件: $path")
             val response = httpClient.post("/api/files/get-file-by-path") {
-                setBody(ProtoBufCodec.encode(GetFileByPathRequest(path)))
+                setFileManagerRequestBody(ProtoBufCodec.encode(GetFileByPathRequest(path)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -592,7 +652,7 @@ class FileRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val info = decodeHttpSuccessBody<FileSimpleInfo>(bytes)
             LogKit.d("按路径获取文件成功: ${info.name}")
             Result.success(info)
@@ -617,7 +677,10 @@ class FileRouteClient(
             try {
             LogKit.i("按路径+名称获取文件: $path/${name}")
             val response = httpClient.post("/api/files/get-file-by-path-and-name") {
-                setBody(ProtoBufCodec.encode(GetFileByPathAndNameRequest(path, name)))
+                setFileManagerRequestBody(
+                    ProtoBufCodec.encode(GetFileByPathAndNameRequest(path, name)),
+                    manager.encryptedHttpTransport
+                )
             }
 
             if (!response.status.isSuccess()) {
@@ -626,7 +689,7 @@ class FileRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val info = decodeHttpSuccessBody<FileSimpleInfo>(bytes)
             LogKit.d("按路径+名称获取文件成功: ${info.name}")
             Result.success(info)
@@ -650,7 +713,7 @@ class FileRouteClient(
             try {
             LogKit.i("按路径获取文件信息: $path")
             val response = httpClient.post("/api/files/get-file-info-by-path") {
-                setBody(ProtoBufCodec.encode(GetFileByPathRequest(path)))
+                setFileManagerRequestBody(ProtoBufCodec.encode(GetFileByPathRequest(path)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -659,7 +722,7 @@ class FileRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val info = decodeHttpSuccessBody<FileInfo>(bytes)
             LogKit.d("按路径获取文件信息成功: ${info.name}")
             Result.success(info)
@@ -684,7 +747,10 @@ class FileRouteClient(
             try {
             LogKit.i("按路径+名称获取文件信息: $path/${name}")
             val response = httpClient.post("/api/files/get-file-info-by-path-and-name") {
-                setBody(ProtoBufCodec.encode(GetFileByPathAndNameRequest(path, name)))
+                setFileManagerRequestBody(
+                    ProtoBufCodec.encode(GetFileByPathAndNameRequest(path, name)),
+                    manager.encryptedHttpTransport
+                )
             }
 
             if (!response.status.isSuccess()) {
@@ -693,7 +759,7 @@ class FileRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val info = decodeHttpSuccessBody<FileInfo>(bytes)
             LogKit.d("按路径+名称获取文件信息成功: ${info.name}")
             Result.success(info)
@@ -717,7 +783,7 @@ class FileRouteClient(
             try {
             LogKit.i("创建文件（客户端）: count=${paths.size}")
             val response = httpClient.post("/api/files/create-file") {
-                setBody(ProtoBufCodec.encode(CreateFileRequest(paths)))
+                setFileManagerRequestBody(ProtoBufCodec.encode(CreateFileRequest(paths)), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -726,7 +792,7 @@ class FileRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
                 .map { result -> result.toResult() }
             LogKit.d("创建文件响应: count=${list.size}")
@@ -752,7 +818,7 @@ class FileRouteClient(
             LogKit.i("读取文件行（客户端）: path=$path")
             val request = ReadFileLinesRequest(path)
             val response = httpClient.post("/api/files/read-lines") {
-                setBody(ProtoBufCodec.encode(request))
+                setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -761,7 +827,7 @@ class FileRouteClient(
                 throw error
             }
 
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val lines = decodeHttpSuccessBody<List<String>>(bytes)
             LogKit.d("读取文件行成功: path=$path, lines=${lines.size}")
             Result.success(lines)
@@ -787,7 +853,7 @@ class FileRouteClient(
             LogKit.i("追加文件内容（客户端）: path=$path, contentLength=${content.length}")
             val request = AppendToFileRequest(path, content)
             val response = httpClient.post("/api/files/append-content") {
-                setBody(ProtoBufCodec.encode(request))
+                setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
             }
 
             if (!response.status.isSuccess()) {
@@ -798,7 +864,7 @@ class FileRouteClient(
             }
 
             updateTransferStatus(response)
-            val bytes = response.body<ByteArray>()
+            val bytes = response.fileManagerBodyBytes()
             val success = decodeHttpSuccessBody<Boolean>(bytes)
             LogKit.d("追加文件内容成功: path=$path")
             Result.success(success)
