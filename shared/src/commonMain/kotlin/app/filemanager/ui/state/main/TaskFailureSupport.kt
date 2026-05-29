@@ -1,5 +1,6 @@
 package app.filemanager.ui.state.main
 
+import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.TimeoutException
 import io.ktor.client.plugins.*
 import kotlinx.coroutines.CancellationException
@@ -24,7 +25,7 @@ internal fun buildBatchTaskFailureMessage(
 ): String {
     val normalizedCount = failureCount.coerceAtLeast(1)
     val normalizedPath = firstFailedPath?.trim().orEmpty()
-    val normalizedError = firstError?.trim().orEmpty()
+    val normalizedError = firstError?.toExplicitPermissionFailureMessage()?.trim().orEmpty()
     return buildString {
         append("批量")
         append(operation)
@@ -50,8 +51,30 @@ internal fun Throwable?.toTaskFailureMessage(fallback: String): String {
         is TaskEndpointUnavailableException -> message?.takeIf { it.isNotBlank() } ?: defaultMessage
         is HttpRequestTimeoutException -> "请求超时，请检查连接状态"
         is TimeoutException -> message.takeIf { !it.isNullOrBlank() } ?: "请求超时，请检查连接状态"
-        else -> this?.message?.takeIf { it.isNotBlank() } ?: defaultMessage
+        is AuthorityException -> (message?.takeIf { it.isNotBlank() } ?: "没有权限")
+            .toExplicitPermissionFailureMessage()
+        else -> (this?.message?.takeIf { it.isNotBlank() } ?: defaultMessage)
+            .toExplicitPermissionFailureMessage()
     }
+}
+
+internal fun String?.toExplicitPermissionFailureMessage(): String {
+    val normalized = this?.trim().orEmpty()
+    if (normalized.isBlank()) return normalized
+    if (!normalized.isPermissionFailureMessage()) return normalized
+    if (normalized.startsWith("权限不足")) return normalized
+
+    val reason = normalized.trimEnd('。', '.', '；', ';')
+    return "权限不足：$reason。请检查远端设备授权或系统文件权限。"
+}
+
+private fun String.isPermissionFailureMessage(): Boolean {
+    return contains("没有权限") ||
+        contains("权限不足") ||
+        contains("AccessDeniedException") ||
+        contains("Permission denied", ignoreCase = true) ||
+        contains("Operation not permitted", ignoreCase = true) ||
+        contains("Read-only file system", ignoreCase = true)
 }
 
 internal fun TaskState.resolveTaskFailureMessage(

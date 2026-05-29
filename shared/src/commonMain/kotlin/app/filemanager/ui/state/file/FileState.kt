@@ -697,7 +697,7 @@ class FileState : KoinComponent {
                     }
                 }
 
-                if (files.isEmpty() && (_deskType.value is Share || _deskType.value is NetworkAccess)) {
+                if (files.isEmpty()) {
                     _exception.value = EmptyDataException()
                 }
             }

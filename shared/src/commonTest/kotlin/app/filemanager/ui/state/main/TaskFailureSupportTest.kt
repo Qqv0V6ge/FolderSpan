@@ -2,6 +2,7 @@ package app.filemanager.ui.state.main
 
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
+import app.filemanager.exception.AuthorityException
 import kotlin.test.*
 
 class TaskFailureSupportTest {
@@ -52,6 +53,66 @@ class TaskFailureSupportTest {
                 task = task,
                 preferredPath = "/target/file.txt",
                 fallback = "文件复制失败",
+            )
+        )
+    }
+
+    @Test
+    fun resolveTaskFailureMessageHighlightsPermissionErrors() {
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        assertEquals(
+            "权限不足：没有权限写入该路径。请检查远端设备授权或系统文件权限。",
+            taskState.resolveTaskFailureMessage(
+                task = task,
+                preferredPath = "/target/.codex",
+                error = AuthorityException("没有权限写入该路径"),
+                fallback = "文件复制失败",
+            )
+        )
+    }
+
+    @Test
+    fun recordRetryFailureHighlightsPermissionErrors() {
+        val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        val retryEntry = TaskRetryEntry(
+            entryKey = "COPY|Local||/source/.codex|Device|jvm|/target/.codex",
+            taskType = TaskType.Copy,
+            stage = TaskRetryStage.COPY,
+            srcPath = "/source/.codex",
+            srcProtocol = FileProtocol.Local,
+            destPath = "/target/.codex",
+            destProtocol = FileProtocol.Device,
+            destProtocolId = "jvm",
+        )
+        taskState.addOrUpdate(task)
+
+        val message = taskState.recordRetryFailure(task, retryEntry, "没有权限", "复制失败")
+
+        assertEquals(
+            "权限不足：没有权限。请检查远端设备授权或系统文件权限。",
+            message
+        )
+    }
+
+    @Test
+    fun buildBatchTaskFailureMessageHighlightsPermissionErrors() {
+        assertEquals(
+            "批量复制部分失败：2 个条目失败；首个失败项：/target/.codex；错误：权限不足：没有权限。请检查远端设备授权或系统文件权限。",
+            buildBatchTaskFailureMessage(
+                operation = "复制",
+                failureCount = 2,
+                firstFailedPath = "/target/.codex",
+                firstError = "没有权限",
             )
         )
     }

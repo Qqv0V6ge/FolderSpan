@@ -1342,18 +1342,19 @@ class TaskState(
     fun putResult(task: Task, key: String, value: String): Boolean {
         val index = findIndexByKey(task.key)
         return if (index >= 0) {
+            val normalizedValue = value.toExplicitPermissionFailureMessage()
             val target = tasks[index]
-            val updated = if (value.isTransientTaskResultMessage()) {
-                target.withTransientResult(key, value)
+            val updated = if (normalizedValue.isTransientTaskResultMessage()) {
+                target.withTransientResult(key, normalizedValue)
             } else {
                 target
                     .withoutTransientResult(key)
                     .withoutActiveResult(key)
-                    .withResult(key, value)
+                    .withResult(key, normalizedValue)
             }
             val replaced = replaceTask(index, updated)
-            if (value.isTransientTaskResultMessage()) {
-                updateRuntimeByteMetricFromMessage(task, key, value)
+            if (normalizedValue.isTransientTaskResultMessage()) {
+                updateRuntimeByteMetricFromMessage(task, key, normalizedValue)
             }
             replaced
         } else {
@@ -1592,7 +1593,7 @@ class TaskState(
         fallback: String,
         remainingFailures: List<TaskRetryEntry>? = null,
     ): String {
-        val normalized = message.ifBlank { fallback }
+        val normalized = message.ifBlank { fallback }.toExplicitPermissionFailureMessage()
         failureResultStore.recordFailure(task.key, entry, normalized)
         removeResult(task, entry.resultPath)
         val index = findIndexByKey(task.key)
