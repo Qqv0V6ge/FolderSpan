@@ -16,11 +16,12 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 
-private const val DEVICE_HEARTBEAT_INITIAL_MAX_RETRIES = 10
+private const val DEVICE_HEARTBEAT_INITIAL_MAX_RETRIES = 20
+private const val DEVICE_HEARTBEAT_INITIAL_STALE_DISCONNECT_MS = 120_000L
 private const val DEVICE_HEARTBEAT_INTERVAL_MS = 3_000L
-private const val DEVICE_HEARTBEAT_TIMEOUT_MS = 10_000L
-private const val DEVICE_HEARTBEAT_CONNECTED_FAILURE_LIMIT = 3
-private const val DEVICE_HEARTBEAT_STALE_DISCONNECT_MS = 30_000L
+private const val DEVICE_HEARTBEAT_TIMEOUT_MS = 30_000L
+private const val DEVICE_HEARTBEAT_CONNECTED_FAILURE_LIMIT = 5
+private const val DEVICE_HEARTBEAT_STALE_DISCONNECT_MS = 120_000L
 
 class DeviceRouteClient(
     private val httpClient: HttpClient,
@@ -136,9 +137,11 @@ class DeviceRouteClient(
                     throw Exception("心跳首次连接重试 $retryCount 次后仍失败")
                 }
 
-                if (!connectedOnce && now - start >= 60 * 1000L) {
+                if (!connectedOnce && now - start >= DEVICE_HEARTBEAT_INITIAL_STALE_DISCONNECT_MS) {
                     runCatching { manager.disconnect(notifyCancel = false) }
-                    LogKit.e("心跳首次连接超过 1 分钟仍失败，停止: ${e.message}")
+                    LogKit.e(
+                        "心跳首次连接超过 ${DEVICE_HEARTBEAT_INITIAL_STALE_DISCONNECT_MS / 1000} 秒仍失败，停止: ${e.message}"
+                    )
                     throw e
                 }
 
