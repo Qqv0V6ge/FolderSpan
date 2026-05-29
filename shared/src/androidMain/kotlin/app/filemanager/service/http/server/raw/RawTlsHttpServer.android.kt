@@ -16,6 +16,7 @@ import java.io.OutputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLServerSocket
@@ -408,6 +409,7 @@ class RawTlsHttpServer {
         var current: Throwable? = this
         while (current != null) {
             if (current is EOFException) return true
+            if (current is SocketTimeoutException) return true
             if (current is SocketException || current is SSLException) {
                 val message = current.message.orEmpty().lowercase()
                 if (

@@ -22,6 +22,7 @@ import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.utils.io.*
+import kotlinx.coroutines.delay
 import kotlinx.io.EOFException
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -29,6 +30,20 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 private const val DEVICE_COPY_LONG_STREAM_TIMEOUT_MS = 120_000L
 private const val DEVICE_COPY_STREAM_TIMEOUT_MS = 30_000L
 private const val DEVICE_COPY_BLOCK_TIMEOUT_MS = 20_000L
+private const val DEVICE_COPY_WRITE_BLOCK_SOCKET_TIMEOUT_MS = 60_000L
+private const val DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS = 2
+private const val DEVICE_COPY_WRITE_BLOCK_RETRY_DELAY_MS = 250L
+
+private fun Throwable.isRetryableWriteBlockError(): Boolean {
+    var current: Throwable? = this
+    while (current != null) {
+        if (current is HttpRequestTimeoutException) return true
+        val message = current.message.orEmpty().lowercase()
+        if (message.contains("timeout") || message.contains("timed out")) return true
+        current = current.cause
+    }
+    return false
+}
 
 @OptIn(ExperimentalEncodingApi::class)
 class FileRouteClient(
@@ -310,8 +325,8 @@ class FileRouteClient(
         requestId: String? = null,
         batchId: String? = null,
     ): Result<Boolean> {
-        suspend fun execute(): Result<Boolean> =
-            try {
+        suspend fun execute(): Result<Boolean> {
+            return try {
                 if (byteArray.size.toLong() != blockLength) {
                     throw IllegalArgumentException("写入数据大小与声明块长度不匹配")
                 }
@@ -330,39 +345,60 @@ class FileRouteClient(
                     actualFileSizeText = fileSize.toString(),
                     blockStartOffset = startOffset,
                 )
-                val response = httpClient.post("/api/files/write-bytes") {
-                    timeout {
-                        requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                    }
-                    contentType(ContentType.Application.OctetStream)
-                    accept(ContentType.Application.ProtoBuf)
-                    val encodedMetadata = Base64.encode(ProtoBufCodec.encode(metadata))
-                    if (manager.encryptedHttpTransport) {
-                        header(HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER, encryptHttpHeaderValue(encodedMetadata))
-                    } else {
-                        header(WRITE_BYTES_STREAM_REQUEST_HEADER, encodedMetadata)
-                    }
-                    setFileManagerRequestBody(byteArray, manager.encryptedHttpTransport)
-                }
+                var attempt = 0
+                var lastFailure: Exception? = null
+                while (attempt < DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS) {
+                    attempt += 1
+                    try {
+                        val response = httpClient.post("/api/files/write-bytes") {
+                            timeout {
+                                requestTimeoutMillis = HttpTimeoutConfig.INFINITE_TIMEOUT_MS
+                                connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                                socketTimeoutMillis = DEVICE_COPY_WRITE_BLOCK_SOCKET_TIMEOUT_MS
+                            }
+                            contentType(ContentType.Application.OctetStream)
+                            accept(ContentType.Application.ProtoBuf)
+                            val encodedMetadata = Base64.encode(ProtoBufCodec.encode(metadata))
+                            if (manager.encryptedHttpTransport) {
+                                header(HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER, encryptHttpHeaderValue(encodedMetadata))
+                            } else {
+                                header(WRITE_BYTES_STREAM_REQUEST_HEADER, encodedMetadata)
+                            }
+                            setFileManagerRequestBody(byteArray, manager.encryptedHttpTransport)
+                        }
 
-                if (!response.status.isSuccess()) {
-                    updateTransferStatus(response)
-                    val error = readHttpResponseException(response)
-                    LogKit.w("写入块失败: HTTP ${response.status.value} ${error.message}")
-                    throw error
-                }
+                        if (!response.status.isSuccess()) {
+                            updateTransferStatus(response)
+                            val error = readHttpResponseException(response)
+                            LogKit.w("写入块失败: HTTP ${response.status.value} ${error.message}")
+                            throw error
+                        }
 
-                updateTransferStatus(response)
-                val bytes = response.fileManagerBodyBytes()
-                val ok = decodeHttpSuccessBody<Boolean>(bytes)
-                if (!ok) LogKit.w("写入块返回失败: path=$path, idx=$blockIndex")
-                Result.success(ok)
+                        updateTransferStatus(response)
+                        val bytes = response.fileManagerBodyBytes()
+                        val ok = decodeHttpSuccessBody<Boolean>(bytes)
+                        if (!ok) LogKit.w("写入块返回失败: path=$path, idx=$blockIndex")
+                        return Result.success(ok)
+                    } catch (e: Exception) {
+                        lastFailure = e
+                        if (attempt < DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS && e.isRetryableWriteBlockError()) {
+                            LogKit.w(
+                                "写入块超时，准备重试: path=$path, idx=$blockIndex, " +
+                                    "offset=$startOffset, attempt=$attempt/$DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS, " +
+                                    "error=${e.message}"
+                            )
+                            delay(DEVICE_COPY_WRITE_BLOCK_RETRY_DELAY_MS * attempt)
+                            continue
+                        }
+                        throw e
+                    }
+                }
+                Result.failure(lastFailure ?: Exception("写入块失败"))
             } catch (e: Exception) {
                 LogKit.e("写入块异常: ${e.message}", e)
                 Result.failure(e)
             }
+        }
 
         if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
             return execute()
