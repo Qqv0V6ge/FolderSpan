@@ -91,6 +91,7 @@ fun FileCard(
         file.isHidden -> HIDDEN_FILE_ALPHA
         else -> 1f
     }
+    var isMenuExpanded by remember(file.path) { mutableStateOf(false) }
 
     ListItem(
         colors = ListItemDefaults.colors(
@@ -176,13 +177,24 @@ fun FileCard(
             }
         },
         trailingContent = trailingContent ?: {
-            if (!isSelectionMode) {
-                FileCardMenu(file, onRemove)
-            }
+            FileCardMenu(
+                file = file,
+                onRemove = onRemove,
+                showTrigger = !isSelectionMode,
+                expanded = isMenuExpanded,
+                onExpandedChange = { expanded -> isMenuExpanded = expanded }
+            )
         },
         modifier = modifier
             .alpha(itemAlpha)
-            .clickable(onClick = onClick)
+            .combinedClickableWithContextClick(
+                onClick = onClick,
+                onLongClick = if (trailingContent == null) {
+                    { isMenuExpanded = true }
+                } else {
+                    null
+                }
+            )
     )
 }
 

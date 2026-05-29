@@ -1,6 +1,8 @@
 package app.filemanager.ui.components.drawer
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.Stop
@@ -10,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme.typography
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,12 @@ fun AppDrawerTask() {
     }
 
     AppDrawerItem("任务", actions = {
+        Icon(
+            Icons.Default.TaskAlt,
+            "任务列表",
+            Modifier.clip(RoundedCornerShape(25.dp))
+                .clickable { mainState.pushScreen(TaskListScreen) }
+        )
     }) {
         if (tasks.size > 1) {
             NavigationDrawerItem(
