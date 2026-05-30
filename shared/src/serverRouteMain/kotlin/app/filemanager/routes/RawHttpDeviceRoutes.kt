@@ -19,6 +19,7 @@ import app.filemanager.getSocketDevice
 import app.filemanager.notification.DeviceShareRequestAction
 import app.filemanager.service.bookmark.DeviceBookmarkService
 import app.filemanager.service.data.*
+import app.filemanager.service.http.client.httpsPortOrFallback
 import app.filemanager.service.http.client.normalizedTlsFingerprint
 import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
 import app.filemanager.service.file.DeviceFileCopyService
@@ -63,6 +64,12 @@ internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): R
     val selfDevice = getSocketDevice()
     if (device.id != selfDevice.id) {
         LogKit.d("收到设备 HTTPS Ping: id=${device.id}, name=${device.name}, host=${device.host}:${device.httpsPort}")
+        val discoveredDevice = device.withCopy(
+            host = request.remoteHost?.takeIf { item -> item.isNotBlank() } ?: device.host,
+            httpsPort = device.httpsPortOrFallback()
+        )
+        deviceState.markHttpDeviceSeen(discoveredDevice.id)
+        insertUnknownDeviceIfNeeded(discoveredDevice, app.filemanager.service.data.ConnectType.New)
     }
     return rawBytes(
         ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), selfDevice),

@@ -243,6 +243,10 @@ class DeviceState : KoinComponent {
         }
     ).also { item -> item.start() }
 
+    suspend fun markHttpDeviceSeen(deviceId: String) {
+        presenceMonitor.markSeen(deviceId)
+    }
+
     init {
         webRtcPeerSessionStates
             .onEach { peerStates ->
