@@ -28,7 +28,7 @@ fun List<FileFilter>.getExtensions(type: FileFilterType): List<String> {
  * 对文件列表进行过滤和排序的扩展函数
  *
  * @param isHidden 是否显示隐藏文件
- * @param filterFileExtensions 文件类型过滤条件列表
+ * @param filterFileExtensions 文件类型过滤条件列表；包含 Hidden 时仅保留隐藏项目，并可与其他类型过滤叠加
  * @param searchText 搜索文本，为空时不进行搜索过滤
  * @param sortType 排序类型
  * @param filterFileTypes 文件类型过滤器配置
@@ -51,16 +51,22 @@ fun List<FileSimpleInfo>.filter(
         files = files.filter { item ->  !item.isHidden }
     }
 
+    val selectedFileFilters = filterFileExtensions.filterNot { item -> item == FileFilterType.Hidden }
+    if (isHidden && FileFilterType.Hidden in filterFileExtensions) {
+        files = files.filter { item -> item.isHidden }
+    }
+
     // 根据文件类型进行过滤
-    if (filterFileExtensions.isNotEmpty()) {
+    if (selectedFileFilters.isNotEmpty()) {
         val matchType: List<FileFilterType>.(predicate: (FileFilterType) -> Boolean) -> Boolean =
             if (isFilterMatchAll) List<FileFilterType>::all else List<FileFilterType>::any
 
         files = files.filter { item ->
-            filterFileExtensions.matchType { type ->
+            selectedFileFilters.matchType { type ->
                 when (type) {
                     FileFilterType.Folder -> item.isDirectory
-                    FileFilterType.File -> !item.isDirectory && filterFileTypes.getFilterByExtension(item.mineType) == null
+                    FileFilterType.File -> !item.isDirectory
+                    FileFilterType.Hidden -> item.isHidden
                     else -> filterFileTypes.getExtensions(type).contains(item.mineType)
                 }
             }

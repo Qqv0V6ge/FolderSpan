@@ -31,6 +31,16 @@ private fun FileFilterButtonGroupPreview() {
                     size = 2_048,
                     createdDate = 0,
                     updatedDate = 0
+                ),
+                FileSimpleInfo(
+                    name = ".hidden-photo.png",
+                    isDirectory = false,
+                    isHidden = true,
+                    path = "/Pictures/.hidden-photo.png",
+                    mineType = ".png",
+                    size = 1_024,
+                    createdDate = 0,
+                    updatedDate = 0
                 )
             ),
             filterFileTypes = listOf(
@@ -43,8 +53,8 @@ private fun FileFilterButtonGroupPreview() {
                     sort = 1L
                 )
             ),
-            filterFileExtensions = listOf(FileFilterType.Image),
-            isHide = false,
+            filterFileExtensions = listOf(FileFilterType.File, FileFilterType.Hidden),
+            isHide = true,
         ),
         onCheckedFileFilterTypeChange = { _, _ -> }
     )

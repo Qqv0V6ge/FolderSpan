@@ -75,7 +75,7 @@ private fun findMatchedRootPath(path: String, rootFileInfos: List<PathInfo>): Pa
  * @param selectionFilterTypes 可选的选择过滤类型数组，用于控制哪些文件类型可以被选择
  *   - 为空数组时：所有文件类型都可以被选择
  *   - 包含FileFilterType.Folder时：只能选择文件夹
- *   - 包含FileFilterType.File时：只能选择未分类的普通文件
+ *   - 包含FileFilterType.File时：只能选择文件
  *   - 包含其他类型时：只能选择对应扩展名的文件类型
  * @param isSingleSelection 是否为单选模式，true表示只能选择一个文件/文件夹
  * @param onPathChanged 当前浏览路径变化回调
@@ -460,10 +460,8 @@ fun FileSelector(
                 selectionFilterTypes.any { type ->
                     when (type) {
                         FileFilterType.Folder -> file.isDirectory
-                        FileFilterType.File -> !file.isDirectory && fileFilterState.filterFileTypes.getFilterByExtension(
-                            file.mineType
-                        ) == null
-
+                        FileFilterType.File -> !file.isDirectory
+                        FileFilterType.Hidden -> file.isHidden
                         else -> fileFilterState.filterFileTypes.getExtensions(type).contains(file.mineType)
                     }
                 }

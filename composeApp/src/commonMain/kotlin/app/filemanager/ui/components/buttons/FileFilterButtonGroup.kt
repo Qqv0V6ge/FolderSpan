@@ -28,9 +28,28 @@ data class FileFilterChipUiState(
 data class FileFilterButtonGroupUiState(
     val folderCount: Int,
     val folderSelected: Boolean,
+    val fileCount: Int,
+    val fileSelected: Boolean,
+    val hiddenCount: Int,
+    val hiddenSelected: Boolean,
+    val hiddenFilterAvailable: Boolean,
     val chips: List<FileFilterChipUiState>,
-)
+) {
+    val showFileChip: Boolean
+        get() = fileCount > 0 || fileSelected
 
+    val showHiddenChip: Boolean
+        get() = hiddenFilterAvailable && (hiddenCount > 0 || hiddenSelected)
+}
+
+/**
+ * 根据当前目录内容和已选过滤条件构建文件过滤器按钮组状态。
+ *
+ * @param fileAndFolder 当前目录完整文件和文件夹列表
+ * @param filterFileTypes 可用于扩展名匹配的文件类型配置
+ * @param filterFileExtensions 当前已选过滤类型；包含 Hidden 时隐藏 chip 会呈现选中状态
+ * @param isHide 是否已开启显示隐藏文件；关闭时不显示隐藏 chip
+ */
 fun buildFileFilterButtonGroupUiState(
     fileAndFolder: List<FileSimpleInfo>,
     filterFileTypes: List<FileFilter>,
@@ -47,6 +66,8 @@ fun buildFileFilterButtonGroupUiState(
         .eachCount()
     val folderCount = fileAndFolder
         .count { item -> item.isDirectory && (isHide || !item.isHidden) }
+    val fileCount = visibleFiles.size
+    val hiddenCount = fileAndFolder.count { item -> item.isHidden }
     val selectedTypes = filterFileExtensions.toSet()
     val chips = filterFileTypes
         .mapNotNull { filterFileType ->
@@ -67,6 +88,11 @@ fun buildFileFilterButtonGroupUiState(
     return FileFilterButtonGroupUiState(
         folderCount = folderCount,
         folderSelected = FileFilterType.Folder in selectedTypes,
+        fileCount = fileCount,
+        fileSelected = FileFilterType.File in selectedTypes,
+        hiddenCount = hiddenCount,
+        hiddenSelected = FileFilterType.Hidden in selectedTypes,
+        hiddenFilterAvailable = isHide,
         chips = chips,
     )
 }
@@ -74,13 +100,11 @@ fun buildFileFilterButtonGroupUiState(
 /**
  * 文件过滤器按钮组组件
  *
- * 用于显示一组文件过滤器按钮，包括文件夹和不同类型的文件过滤器，每个过滤器显示对应类型的文件数量
+ * 用于显示一组文件过滤器按钮，包括文件夹、文件、不同类型的文件过滤器和隐藏项目，每个过滤器显示对应类型的数量。
+ * 隐藏项目过滤器位于末尾，仅在当前目录开启“显示隐藏文件”后显示，并作为额外条件与文件、文件夹或文件类型过滤叠加。
  *
- * @param fileAndFolder 要显示的文件和文件夹列表（需要一个完成的列表）
- * @param filterFileTypes 可用于过滤的文件类型列表
- * @param filterFileExtensions 当前已选择的文件过滤类型列表
- * @param isHide 是否显示隐藏文件，默认为false
- * @param onCheckedFileFilterTypeChange 文件过滤类型选择状态变化时的回调
+ * @param uiState 文件过滤器按钮组的渲染状态，包含各过滤 chip 的数量和选中状态
+ * @param onCheckedFileFilterTypeChange 文件过滤类型选择状态变化时的回调，参数依次为当前是否已选中和过滤类型
  * @param modifier 应用于组件的修饰符
  */
 @Composable
@@ -103,6 +127,32 @@ fun FileFilterButtonGroup(
                 leadingIcon = { getFileFilterType(FileFilterType.Folder) },
                 shape = RoundedCornerShape(25.dp),
                 onClick = { onCheckedFileFilterTypeChange(uiState.folderSelected, FileFilterType.Folder) },
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+
+        item {
+            if (!uiState.showFileChip) return@item
+
+            FilterChip(
+                selected = uiState.fileSelected,
+                label = { Text("文件(${uiState.fileCount})") },
+                leadingIcon = { getFileFilterType(FileFilterType.File) },
+                shape = RoundedCornerShape(25.dp),
+                onClick = { onCheckedFileFilterTypeChange(uiState.fileSelected, FileFilterType.File) },
+            )
+            Spacer(Modifier.width(8.dp))
+        }
+
+        item {
+            if (!uiState.showHiddenChip) return@item
+
+            FilterChip(
+                selected = uiState.hiddenSelected,
+                label = { Text("隐藏(${uiState.hiddenCount})") },
+                leadingIcon = { getFileFilterType(FileFilterType.Hidden) },
+                shape = RoundedCornerShape(25.dp),
+                onClick = { onCheckedFileFilterTypeChange(uiState.hiddenSelected, FileFilterType.Hidden) },
             )
             Spacer(Modifier.width(8.dp))
         }

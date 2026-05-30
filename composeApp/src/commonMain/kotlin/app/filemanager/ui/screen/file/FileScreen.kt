@@ -345,16 +345,18 @@ fun FileFilterButtons(
     var searchDraft by remember { mutableStateOf("") }
     var isSortModified by remember(sortFilledResetKey) { mutableStateOf(false) }
     val fileAndFolder = fileListUiState.files
+    val filterFileTypes = fileFilterState.filterFileTypes.toList()
+    val selectedFilterTypes = fileFilterState.filterFileExtensions.toList()
     val fileFilterButtonGroupUiState = remember(
         fileAndFolder,
-        fileFilterState.filterFileTypes,
-        fileFilterState.filterFileExtensions,
+        filterFileTypes,
+        selectedFilterTypes,
         isHideFile,
     ) {
         buildFileFilterButtonGroupUiState(
             fileAndFolder = fileAndFolder,
-            filterFileTypes = fileFilterState.filterFileTypes,
-            filterFileExtensions = fileFilterState.filterFileExtensions,
+            filterFileTypes = filterFileTypes,
+            filterFileExtensions = selectedFilterTypes,
             isHide = isHideFile,
         )
     }
@@ -363,12 +365,16 @@ fun FileFilterButtons(
         FileFilterButtonGroup(
             uiState = fileFilterButtonGroupUiState,
             onCheckedFileFilterTypeChange = { isSelected, fileFilterType ->
-                if (isSelected) {
+                val changed = if (isSelected) {
                     fileFilterState.filterFileExtensions.remove(fileFilterType)
-                } else {
+                } else if (fileFilterType !in fileFilterState.filterFileExtensions) {
                     fileFilterState.filterFileExtensions.add(fileFilterType)
+                } else {
+                    false
                 }
-                fileFilterState.updateFilerKey()
+                if (changed) {
+                    fileFilterState.updateFilerKey()
+                }
             },
             modifier = Modifier.weight(1f)
         )

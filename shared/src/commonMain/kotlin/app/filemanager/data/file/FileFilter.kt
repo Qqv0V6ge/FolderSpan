@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 enum class FileFilterType(type: String) {
     Folder("Folder"),
     File("File"),
+    Hidden("Hidden"),
     Text("Text"),
     Audio("Audio"),
     Video("Video"),
@@ -43,6 +44,7 @@ fun getFileFilterType(type: FileFilterType, modifier: Modifier = Modifier) {
     when (type) {
         FileFilterType.Folder -> Icon(Icons.Default.Folder, null, modifier = modifier)
         FileFilterType.File -> Icon(Icons.AutoMirrored.Default.Note, null, modifier = modifier)
+        FileFilterType.Hidden -> Icon(Icons.Default.VisibilityOff, null, modifier = modifier)
         FileFilterType.Text -> Icon(Icons.Default.Description, null, modifier = modifier)
         FileFilterType.Audio -> Icon(Icons.Default.Headphones, null, modifier = modifier)
         FileFilterType.Video -> Icon(Icons.Default.Videocam, null, modifier = modifier)
