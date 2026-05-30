@@ -36,6 +36,7 @@ import app.filemanager.service.data.ConnectType.*
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.ui.components.dialog.*
 import app.filemanager.ui.components.drawer.DeviceConnectNewDialog
+import app.filemanager.ui.components.drawer.appDrawerSocketDevicesInDisplayOrder
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.model.buildDeviceConnectOptionsUiState
@@ -76,6 +77,7 @@ private data class DeviceDisplayItem(
     val clientAccess: DeviceJoinDeviceRole?,
     val outgoingConnections: List<SocketDevice>,
     val hasIncomingConnection: Boolean,
+    val drawerDeviceSortOrder: Int?,
 ) {
     val isManageable: Boolean
         get() = device != null || serverAccess != null || clientAccess != null
@@ -83,6 +85,8 @@ private data class DeviceDisplayItem(
         get() = outgoingConnections.any { connection -> connection.hasActiveConnection() }
     val isConnected: Boolean
         get() = hasIncomingConnection || hasActiveOutgoingConnection
+    val appearsInDrawer: Boolean
+        get() = drawerDeviceSortOrder != null
 }
 
 class DeviceScreen : Screen {
@@ -1268,6 +1272,7 @@ private fun buildDeviceDisplayItems(
     val clientAccessById = clientAccessDevices.associateBy { device -> device.id }
     val socketDevicesById = socketDevices.groupBy { device -> device.id }
     val incomingConnectedById = incomingConnectedDevices.associateBy { device -> device.id }
+    val drawerDeviceOrderById = buildDrawerDeviceOrderById(socketDevices)
     val orderedIds = linkedSetOf<String>().apply {
         addAll(devices.map { device -> device.id })
     }
@@ -1303,11 +1308,26 @@ private fun buildDeviceDisplayItems(
             serverAccess = serverAccess,
             clientAccess = clientAccess,
             outgoingConnections = outgoingConnections.toList(),
-            hasIncomingConnection = incomingConnected
+            hasIncomingConnection = incomingConnected,
+            drawerDeviceSortOrder = drawerDeviceOrderById[deviceId]
         )
     }.sortedWith(
-        compareByDescending<DeviceDisplayItem> { item -> item.hasIncomingConnection }
+        compareByDescending<DeviceDisplayItem> { item -> item.appearsInDrawer }
+            .thenBy { item -> item.drawerDeviceSortOrder ?: Int.MAX_VALUE }
+            .thenByDescending { item -> item.hasIncomingConnection }
             .thenByDescending { item -> item.isConnected }
             .thenBy { item -> item.name.lowercase() }
     )
+}
+
+private fun buildDrawerDeviceOrderById(socketDevices: List<SocketDevice>): Map<String, Int> {
+    val orderById = mutableMapOf<String, Int>()
+
+    appDrawerSocketDevicesInDisplayOrder(socketDevices).forEachIndexed { index, socketDevice ->
+        if (socketDevice.id !in orderById) {
+            orderById[socketDevice.id] = index
+        }
+    }
+
+    return orderById
 }

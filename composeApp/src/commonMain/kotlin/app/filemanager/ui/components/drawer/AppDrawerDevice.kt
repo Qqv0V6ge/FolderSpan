@@ -40,6 +40,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
+internal fun appDrawerSocketDevicesInDisplayOrder(devices: List<SocketDevice>): List<SocketDevice> {
+    val sortedDevices = devices.sortedWith(
+        compareByDescending<SocketDevice> { item -> item.hasActiveConnection() }
+            .thenBy { item -> item.transportType != DeviceTransportType.Http }
+            .thenBy { item -> item.name.lowercase() }
+    )
+
+    return sortedDevices.filter { item -> item.transportType == DeviceTransportType.Http } +
+        sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
+}
+
 // 通用的设备状态更新函数
 private fun updateDeviceStateAndConnect(
     fileState: FileState,
@@ -168,11 +179,7 @@ fun AppDrawerDevice() {
         }
     ) {
         if (!isExpandDevice) return@AppDrawerItem
-        val sortedDevices = deviceState.socketDevices.sortedWith(
-            compareByDescending<SocketDevice> { item -> item.hasActiveConnection() }
-                .thenBy { item -> item.transportType != DeviceTransportType.Http }
-                .thenBy { item -> item.name.lowercase() }
-        )
+        val sortedDevices = appDrawerSocketDevicesInDisplayOrder(deviceState.socketDevices)
         val httpDevices = sortedDevices.filter { item -> item.transportType == DeviceTransportType.Http }
         val webRtcDevices = sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
 
