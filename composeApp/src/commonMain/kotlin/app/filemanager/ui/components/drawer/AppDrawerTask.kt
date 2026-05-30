@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TaskAlt
@@ -24,8 +25,8 @@ import app.filemanager.ui.screen.task.TaskResultScreen
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
-import app.filemanager.utils.WindowSizeClass
 import org.koin.compose.koinInject
+
 @Composable
 fun AppDrawerTask() {
     val taskState = koinInject<TaskState>()
@@ -50,7 +51,7 @@ fun AppDrawerTask() {
 
     AppDrawerItem("任务", actions = {
         Icon(
-            Icons.Default.TaskAlt,
+            Icons.Default.ChevronRight,
             "任务列表",
             Modifier.clip(RoundedCornerShape(25.dp))
                 .clickable { mainState.pushScreen(TaskListScreen) }
