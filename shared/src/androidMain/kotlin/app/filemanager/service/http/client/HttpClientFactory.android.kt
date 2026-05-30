@@ -2,67 +2,50 @@ package app.filemanager.service.http.client
 
 import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 import io.ktor.client.*
-import io.ktor.client.engine.okhttp.*
-import okhttp3.ConnectionPool
-import okhttp3.Dispatcher
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Proxy
-import java.net.Socket
+import io.ktor.client.engine.cio.*
 import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
-import java.util.concurrent.TimeUnit
-import javax.net.SocketFactory
-import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 
 /**
- * Android 平台实现：使用 OkHttp 引擎并禁用代理（Proxy.NO_PROXY），
- * 避免请求被系统/网络设置的代理劫持或改变路由。
+ * Android 平台实现：使用 CIO 引擎。
  */
 actual fun createNoProxyHttpClient(config: HttpClientConfig<*>.() -> Unit): HttpClient =
-    createOkHttpClient(tlsMode = ClientTlsMode.System, config = config)
+    createCioClient(tlsMode = ClientTlsMode.System, config = config)
 
 actual fun createPinnedNoProxyHttpClient(
     expectedFingerprintSha256: String,
     config: HttpClientConfig<*>.() -> Unit
-): HttpClient = createOkHttpClient(
+): HttpClient = createCioClient(
     tlsMode = ClientTlsMode.Pinned(expectedFingerprintSha256),
     config = config
 )
 
 actual fun createDiscoveryNoProxyHttpClient(config: HttpClientConfig<*>.() -> Unit): HttpClient =
-    createOkHttpClient(tlsMode = ClientTlsMode.TrustAll, config = config)
+    createCioClient(tlsMode = ClientTlsMode.TrustAll, config = config)
 
-private fun createOkHttpClient(
+private fun createCioClient(
     tlsMode: ClientTlsMode,
     config: HttpClientConfig<*>.() -> Unit,
 ): HttpClient =
-    HttpClient(OkHttp) {
+    HttpClient(CIO) {
         engine {
-            // 在 Android 上禁用系统或环境代理
-            config {
-                proxy(Proxy.NO_PROXY)
-                socketFactory(DirectSocketFactory)
-                // 提升并发连接与队列能力
-                dispatcher(Dispatcher().apply {
-                    maxRequests = 64
-                    maxRequestsPerHost = 64
-                })
-                // 扩大连接池以减少连接重建
-                connectionPool(ConnectionPool(64, 5, TimeUnit.MINUTES))
-                // 合理的超时设置（可按需调整）
-                connectTimeout(30, TimeUnit.SECONDS)
-                readTimeout(5, TimeUnit.MINUTES)
-                writeTimeout(5, TimeUnit.MINUTES)
-                retryOnConnectionFailure(true)
-                when (tlsMode) {
-                    ClientTlsMode.System -> Unit
-                    ClientTlsMode.TrustAll -> installTlsTrustManager(FingerprintTrustManager(null, trustAll = true))
-                    is ClientTlsMode.Pinned -> installTlsTrustManager(
-                        FingerprintTrustManager(tlsMode.expectedFingerprintSha256, trustAll = false)
-                    )
+            requestTimeout = CIO_REQUEST_TIMEOUT_MS
+            maxConnectionsCount = CIO_MAX_CONNECTIONS
+            endpoint {
+                connectTimeout = CIO_CONNECT_TIMEOUT_MS
+                socketTimeout = CIO_SOCKET_TIMEOUT_MS
+                connectAttempts = 1
+                maxConnectionsPerRoute = CIO_MAX_CONNECTIONS_PER_ROUTE
+            }
+            when (tlsMode) {
+                ClientTlsMode.System -> Unit
+                ClientTlsMode.TrustAll -> https {
+                    trustManager = FingerprintTrustManager(null, trustAll = true)
+                }
+                is ClientTlsMode.Pinned -> https {
+                    trustManager = FingerprintTrustManager(tlsMode.expectedFingerprintSha256, trustAll = false)
                 }
             }
         }
@@ -70,48 +53,17 @@ private fun createOkHttpClient(
         this.config()
     }
 
-private object DirectSocketFactory : SocketFactory() {
-    override fun createSocket(): Socket = Socket(Proxy.NO_PROXY)
-
-    override fun createSocket(host: String, port: Int): Socket =
-        createSocket().apply { connect(InetSocketAddress(host, port)) }
-
-    override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
-        createSocket().apply {
-            bind(InetSocketAddress(localHost, localPort))
-            connect(InetSocketAddress(host, port))
-        }
-
-    override fun createSocket(host: InetAddress, port: Int): Socket =
-        createSocket().apply { connect(InetSocketAddress(host, port)) }
-
-    override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket =
-        createSocket().apply {
-            bind(InetSocketAddress(localAddress, localPort))
-            connect(InetSocketAddress(address, port))
-        }
-}
-
 private sealed interface ClientTlsMode {
     data object System : ClientTlsMode
     data object TrustAll : ClientTlsMode
     data class Pinned(val expectedFingerprintSha256: String) : ClientTlsMode
 }
 
-private fun okhttp3.OkHttpClient.Builder.installTlsTrustManager(trustManager: FingerprintTrustManager) {
-    val sslContext = SSLContext.getInstance("TLS").apply {
-        init(null, arrayOf(trustManager), java.security.SecureRandom())
-    }
-    sslSocketFactory(sslContext.socketFactory, trustManager)
-    hostnameVerifier { _, session ->
-        if (trustManager.trustAll) {
-            true
-        } else {
-            val peer = runCatching { session.peerCertificates.firstOrNull() as? X509Certificate }.getOrNull()
-            peer != null && trustManager.matches(peer)
-        }
-    }
-}
+private const val CIO_MAX_CONNECTIONS = 64
+private const val CIO_MAX_CONNECTIONS_PER_ROUTE = 64
+private const val CIO_CONNECT_TIMEOUT_MS = 30_000L
+private const val CIO_SOCKET_TIMEOUT_MS = 5 * 60 * 1000L
+private const val CIO_REQUEST_TIMEOUT_MS = 5 * 60 * 1000L
 
 private class FingerprintTrustManager(
     expectedFingerprintSha256: String?,

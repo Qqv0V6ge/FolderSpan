@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.JavaExec
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
@@ -23,6 +24,19 @@ val desktopAppName = "File Manager"
 val desktopPackageVersion = "1.0.0"
 val desktopPackageDescription = "File Manager"
 val desktopPackageVendor = "FileManager"
+val macLocalNetworkUsagePlist = """
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>File Manager scans and connects to devices on your local network for file sharing.</string>
+""".trimIndent()
+val desktopNoProxyJvmArgs = listOf(
+    "-Djava.net.useSystemProxies=false",
+    "-Dhttp.proxyHost=",
+    "-Dhttp.proxyPort=",
+    "-Dhttps.proxyHost=",
+    "-Dhttps.proxyPort=",
+    "-DsocksProxyHost=",
+    "-DsocksProxyPort="
+)
 val packagingResourcesDir = layout.projectDirectory.dir("src/jvmMain/resources/packaging")
 val desktopProguardEnabled = providers.gradleProperty("compose.desktop.proguard.enabled")
     .map { item ->  item.toBoolean() }
@@ -407,6 +421,7 @@ compose.desktop {
         mainClass = "app.filemanager.MainKt"
         desktopJavaHome?.let { item ->  javaHome = item }
         jvmArgs += "--enable-native-access=ALL-UNNAMED"
+        jvmArgs += desktopNoProxyJvmArgs
 
         nativeDistributions {
             val hostOs = System.getProperty("os.name").lowercase()
@@ -443,6 +458,9 @@ compose.desktop {
                 installationPath = "/Applications"
                 bundleID = desktopPackageName
                 appCategory = "public.app-category.utilities"
+                infoPlist {
+                    extraKeysRawXml = macLocalNetworkUsagePlist
+                }
 
                 signing {
                     sign.set(
@@ -504,6 +522,10 @@ tasks.withType<AbstractJLinkTask>().configureEach {
             "Packaging requires a full JDK with jmods. Set compose.desktop.java.home, JAVA_HOME, or org.gradle.java.home."
         }
     }
+}
+
+tasks.withType<JavaExec>().configureEach {
+    jvmArgs(desktopNoProxyJvmArgs)
 }
 
 tasks.matching { item ->  item.name.startsWith("copyTestComposeResourcesForIos") }.configureEach {
