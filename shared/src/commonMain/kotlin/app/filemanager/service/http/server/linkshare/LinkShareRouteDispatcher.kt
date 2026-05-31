@@ -25,6 +25,7 @@ import app.filemanager.service.http.server.templates.SvgIcon
 import app.filemanager.service.http.server.templates.route.BreadcrumbItem
 import app.filemanager.service.http.server.templates.svgIconDefinition
 import app.filemanager.service.http.tls.currentDeviceTlsFingerprint
+import app.filemanager.service.path.defaultDirectoryListLimiter
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.LinkShareAuthorization
 import app.filemanager.ui.state.file.LinkShareSession
@@ -57,6 +58,19 @@ import org.koin.core.component.inject
 
 interface LinkSharePlatformFileResponder {
     suspend fun downloadLocalFile(filePath: String, request: LinkShareHttpRequest): LinkShareHttpResponse
+}
+
+private const val LINK_SHARE_LOCAL_LIST_MAX_CONCURRENT_REQUESTS = 24
+private val linkShareLocalListLimiter = defaultDirectoryListLimiter(
+    maxConcurrency = LINK_SHARE_LOCAL_LIST_MAX_CONCURRENT_REQUESTS,
+)
+
+private suspend fun listLocalSharedFiles(path: String): Result<List<FileSimpleInfo>> {
+    return linkShareLocalListLimiter.withPermit {
+        withContext(Dispatchers.Default) {
+            PathUtils.getFileAndFolder(path)
+        }
+    }
 }
 
 class LinkShareRouteDispatcher(
@@ -1184,12 +1198,12 @@ class LinkShareRouteDispatcher(
 
     private suspend fun getSharedFileList(root: FileSimpleInfo, disk: DiskBase, path: String): Result<List<FileSimpleInfo>> {
         val result = when (disk) {
-            is Local -> withContext(Dispatchers.Default) { PathUtils.getFileAndFolder(path) }
+            is Local -> listLocalSharedFiles(path)
             is Device -> disk.paths.getList(path)
             is Share -> {
                 if (disk.protocol == ShareProtocol.System) {
                     val systemPath = if (path == "/") "content://" else path
-                    withContext(Dispatchers.Default) { PathUtils.getFileAndFolder(systemPath) }
+                    listLocalSharedFiles(systemPath)
                 } else {
                     disk.getFileList(path)
                 }

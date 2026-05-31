@@ -48,7 +48,11 @@ object TaskListScreen : Screen {
         var selectedTasks by remember { mutableStateOf(setOf<Long>()) }
 
         val revision = taskState.revision
-        val tasks = remember(revision) { taskState.tasks.toList() }
+        val tasks = remember(revision) {
+            val (loadingTasks, otherTasks) = taskState.tasks.toList()
+                .partition { item -> item.status == StatusEnum.LOADING }
+            loadingTasks + otherTasks
+        }
 
         val filteredTasks = if (selectedFilter == null) {
             tasks

@@ -664,9 +664,7 @@ class DeviceState : KoinComponent {
             heartbeatJobs[deviceId]?.cancel()
             heartbeatJobs[deviceId] = mainScope.launch {
                 try {
-                    withContext(Dispatchers.Default) {
-                        httpRouteClientManager.deviceRouteClient.heartbeat()
-                    }
+                    httpRouteClientManager.deviceRouteClient.heartbeat()
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -1127,7 +1125,7 @@ class DeviceState : KoinComponent {
         shareJobs.remove(device.id)?.cancel()
         fileShareState.value.sendFileMessage.remove(device.id)
 
-        shareJobs[device.id] = mainScope.launch(Dispatchers.Default) {
+        shareJobs[device.id] = mainScope.launch {
             var httpClient: HttpClient? = null
             try {
                 LogKit.i("发起共享短轮询: deviceId=${device.id}, host=${device.host}:${device.port}")

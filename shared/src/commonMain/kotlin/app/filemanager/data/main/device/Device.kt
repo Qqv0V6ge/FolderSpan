@@ -43,6 +43,10 @@ import kotlin.time.Duration.Companion.milliseconds
 private const val DEVICE_COPY_PREFETCH_QUEUE_CAPACITY = 128
 private const val DEVICE_COPY_PREFETCH_FILE_WORKERS = 6
 
+private fun launchDeviceControlMonitor(block: suspend CoroutineScope.() -> Unit): Job {
+    return CoroutineScope(SupervisorJob() + Dispatchers.Main).launch(block = block)
+}
+
 @Serializable
 enum class DeviceType(type: String) {
     Android("Android"),
@@ -463,7 +467,7 @@ data class Device(
                 ensureRunning()
                 val startMs = Clock.System.now().toEpochMilliseconds()
                 val streamRequestId = "webrtc-stream:${task.key}:${sourcePath.hashCode()}:${targetPath.hashCode()}"
-                val controlMonitor = CoroutineScope(Dispatchers.Default).launch {
+                val controlMonitor = launchDeviceControlMonitor {
                     var lastPaused: Boolean? = null
                     while (isActive) {
                         if (taskState.isTaskCancelled(task.key)) {
@@ -542,7 +546,7 @@ data class Device(
                 ensureRunning()
                 val startMs = Clock.System.now().toEpochMilliseconds()
                 val streamRequestId = "webrtc-stream:${task.key}:${sourcePath.hashCode()}:${targetPath.hashCode()}"
-                val controlMonitor = CoroutineScope(Dispatchers.Default).launch {
+                val controlMonitor = launchDeviceControlMonitor {
                     var lastPaused: Boolean? = null
                     while (isActive) {
                         if (taskState.isTaskCancelled(task.key)) {
@@ -991,7 +995,7 @@ data class Device(
                 ) {
                     val copyRequestId = "device-copy:${task.key}"
                     val activeFileClient = getFileClient()
-                    val cancelMonitor = CoroutineScope(Dispatchers.Default).launch {
+                    val cancelMonitor = launchDeviceControlMonitor {
                         var lastPaused: Boolean? = null
                         while (isActive) {
                             if (taskState.isTaskCancelled(task.key)) {

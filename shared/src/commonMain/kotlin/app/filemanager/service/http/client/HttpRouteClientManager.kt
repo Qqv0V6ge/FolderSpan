@@ -83,6 +83,7 @@ class HttpRouteClientManager : KoinComponent {
     }
 
     private lateinit var sharedHttpClient: HttpClient
+    private lateinit var deviceControlHttpClient: HttpClient
 
     // 外部取消连接/鉴权失效回调
     private var cancelConnectCallback: (suspend (HttpRouteDisconnectReason) -> Unit)? = null
@@ -146,6 +147,9 @@ class HttpRouteClientManager : KoinComponent {
         if (::sharedHttpClient.isInitialized) {
             runCatching { sharedHttpClient.close() }
         }
+        if (::deviceControlHttpClient.isInitialized) {
+            runCatching { deviceControlHttpClient.close() }
+        }
     }
 
     /**
@@ -189,13 +193,16 @@ class HttpRouteClientManager : KoinComponent {
             TrustedDeviceCertificateStore.save(connectDevice.id, tlsFingerprint)
         }
 
-        // 一次性创建带鉴权的 HttpClient
+        // 文件/路径请求和设备控制请求分开连接池，避免大批量目录遍历挤压心跳与鉴权链路。
         sharedHttpClient = createHttpClient(baseUrl, tlsFingerprint, connectResponse.token) {
+            handleCancelConnect()
+        }
+        deviceControlHttpClient = createHttpClient(baseUrl, tlsFingerprint, connectResponse.token) {
             handleCancelConnect()
         }
 
         // 初始化使用带鉴权 HttpClient 的路由客户端
-        deviceRouteClient = DeviceRouteClient(sharedHttpClient, this)
+        deviceRouteClient = DeviceRouteClient(deviceControlHttpClient, this)
         bookmarkRouteClient = BookmarkRouteClient(sharedHttpClient, this)
         fileRouteClient = FileRouteClient(sharedHttpClient, this)
         pathRouteClient = PathRouteClient(sharedHttpClient, this)

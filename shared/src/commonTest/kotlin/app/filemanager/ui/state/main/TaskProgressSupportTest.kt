@@ -6,6 +6,7 @@ import app.filemanager.test.runSuspendTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -34,20 +35,83 @@ class TaskProgressSupportTest {
     }
 
     @Test
-    fun copyScanProgressMessageDoesNotCountAsParallelWork() {
+    fun copyScanProgressWritesRuntimeMetricsOutsideResultText() = runSuspendTest {
         val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val task = Task(
             taskType = TaskType.Copy,
             status = StatusEnum.LOADING,
         )
         taskState.addOrUpdate(task)
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.SCANNING,
+        )
 
-        taskState.putCopyScanProgress(task, 128)
+        taskState.putCopyScanProgress(
+            task = task,
+            discoveredEntries = 128,
+            speedEntriesPerSecond = 24.4,
+            currentParallelism = 6,
+        )
 
         val storedTask = taskState.tasks.first { it.key == task.key }
         assertEquals(128, storedTask.currentProgressMax())
-        assertEquals("正在获取需要复制的数据：已发现 128 项", storedTask.transientResultMessage())
-        assertEquals(0, storedTask.activeParallelCount())
+        assertEquals(
+            "正在获取需要复制的数据：已发现 128 项",
+            storedTask.transientResultMessage(),
+        )
+        assertEquals("24.4 项/s", storedTask.runtimeMetricSpeedText())
+        assertEquals("00:00", storedTask.runtimeMetricRemainingText())
+        assertEquals(6, storedTask.activeParallelCount())
+        assertNull(storedTask.result[""])
+
+        delay(1_100.milliseconds)
+        taskState.putCopyScanProgress(
+            task = task,
+            discoveredEntries = 160,
+            speedEntriesPerSecond = 30.0,
+            currentParallelism = 8,
+        )
+
+        val updatedScanTask = taskState.tasks.first { it.key == task.key }
+        assertNotEquals("00:00", updatedScanTask.runtimeMetricRemainingText())
+
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.EXECUTING,
+        )
+        taskState.beginRuntimeItemMetrics(task, completed = 0, total = 10)
+
+        val executingTask = taskState.tasks.first { it.key == task.key }
+        assertEquals("00:00", executingTask.runtimeMetricRemainingText())
+        assertEquals(0, executingTask.activeParallelCount())
+    }
+
+    @Test
+    fun deleteScanProgressMessageKeepsRuntimeMetricsOutOfResultText() {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Delete,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.SCANNING,
+        )
+
+        taskState.putDeleteScanProgress(
+            task = task,
+            discoveredEntries = 64,
+            speedEntriesPerSecond = 10.49,
+            currentParallelism = 4,
+        )
+
+        val storedTask = taskState.tasks.first { it.key == task.key }
+        assertEquals("正在获取需要删除的数据：已发现 64 项", storedTask.transientResultMessage())
+        assertEquals("10.5 项/s", storedTask.runtimeMetricSpeedText())
+        assertEquals("00:00", storedTask.runtimeMetricRemainingText())
+        assertEquals(4, storedTask.activeParallelCount())
         assertNull(storedTask.result[""])
     }
 

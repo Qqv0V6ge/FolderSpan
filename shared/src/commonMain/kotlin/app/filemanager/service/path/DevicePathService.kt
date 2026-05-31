@@ -19,12 +19,30 @@ import kotlinx.coroutines.withContext
 
 typealias DevicePathEntries = Map<Pair<FileProtocol, String>, MutableList<FileSimpleInfo>>
 
-class DevicePathService(
+class DevicePathService internal constructor(
     private val deviceCertificateState: DeviceCertificateState,
-    private val localDeviceIdProvider: () -> String = {
-        createSettings().getString("deviceId", "")
-    }
+    private val listDirectory: suspend (String) -> Result<List<FileSimpleInfo>>,
+    private val listLimiter: DirectoryListLimiter,
+    private val localDeviceIdProvider: () -> String,
 ) {
+    constructor(
+        deviceCertificateState: DeviceCertificateState,
+        localDeviceIdProvider: () -> String = {
+            createSettings().getString("deviceId", "")
+        },
+    ) : this(
+        deviceCertificateState = deviceCertificateState,
+        listDirectory = { path ->
+            withContext(Dispatchers.Default) {
+                path.getFileAndFolder()
+            }
+        },
+        listLimiter = defaultDirectoryListLimiter(
+            maxConcurrency = DEVICE_PATH_LIST_MAX_CONCURRENT_REQUESTS,
+        ),
+        localDeviceIdProvider = localDeviceIdProvider,
+    )
+
     suspend fun list(authToken: String, request: ListRequest): Result<DevicePathEntries> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) {
@@ -38,8 +56,8 @@ class DevicePathService(
             return Result.failure(IllegalArgumentException("路径不能为空"))
         }
 
-        val fileAndFolder = withContext(Dispatchers.Default) {
-            request.path.getFileAndFolder()
+        val fileAndFolder = listLimiter.withPermit {
+            listDirectory(request.path)
         }
         if (fileAndFolder.isFailure) {
             val error = fileAndFolder.exceptionOrNull() ?: Exception("获取路径失败")
@@ -147,6 +165,10 @@ class DevicePathService(
             return Result.failure(AuthorityException("无效的认证令牌"))
         }
         return Result.success(Unit)
+    }
+
+    companion object {
+        private const val DEVICE_PATH_LIST_MAX_CONCURRENT_REQUESTS = 24
     }
 }
 

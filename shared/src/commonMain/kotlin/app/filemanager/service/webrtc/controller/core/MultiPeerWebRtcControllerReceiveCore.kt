@@ -1324,7 +1324,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
 
     internal override fun startKeepAlive(session: PeerSession, channel: WebRtcDataChannel, generation: Int) {
         stopKeepAlive(session)
-        session.keepAliveJob = scope.launch(Dispatchers.Default) {
+        session.keepAliveJob = scope.launch {
             val ping = byteArrayOf(frameKeepAlive)
             while (generation == session.generation && channel.state == WebRtcDataChannelState.Open) {
                 channel.send(ping)

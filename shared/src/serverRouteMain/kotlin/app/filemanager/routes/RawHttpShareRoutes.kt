@@ -34,6 +34,7 @@ import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.service.path.DevicePathEntries
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.path.buildProtocolPathEntries
+import app.filemanager.service.path.defaultDirectoryListLimiter
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
 import app.filemanager.ui.state.file.*
@@ -53,6 +54,11 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
+
+private const val SHARE_PATH_LIST_MAX_CONCURRENT_REQUESTS = 24
+private val sharePathListLimiter = defaultDirectoryListLimiter(
+    maxConcurrency = SHARE_PATH_LIST_MAX_CONCURRENT_REQUESTS,
+)
 
 internal suspend fun RawHttpApiDispatcher.handleShare(request: RawHttpRequest): RawHttpResponse {
     requireProtobuf(request)?.let { return it }
@@ -86,7 +92,9 @@ internal suspend fun RawHttpApiDispatcher.handleShareList(request: RawHttpReques
             validation,
         )
     }.getOrElse { return shareFailure(it.asException()) }
-    val children = parent.path.getFileAndFolder().getOrElse { error ->
+    val children = sharePathListLimiter.withPermit {
+        parent.path.getFileAndFolder()
+    }.getOrElse { error ->
         return shareFailure((error as? Exception) ?: EmptyDataException())
     }.filter { file -> if (validation.first) true else !file.isHidden }
     return protobuf(Result.success(buildChildShareEntries(parent, children)).toSerializableResult())

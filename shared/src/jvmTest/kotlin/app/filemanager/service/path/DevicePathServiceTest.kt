@@ -21,8 +21,12 @@ import app.filemanager.ui.state.main.SyncRunStatus
 import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.utils.DatabaseReady
 import app.filemanager.utils.SettingsUtils
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.absolutePathString
 import kotlin.test.*
 
@@ -63,6 +67,36 @@ class DevicePathServiceTest {
 
         assertTrue(result.isSuccess)
         assertTrue(result.getOrThrow().isEmpty())
+    }
+
+    @Test
+    fun listLimitsConcurrentDirectoryEnumeration() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val activeListings = AtomicInteger(0)
+        val maxActiveListings = AtomicInteger(0)
+        val service = DevicePathService(
+            deviceCertificateState = certificateState,
+            localDeviceIdProvider = { "local-device" },
+            listDirectory = {
+                val active = activeListings.incrementAndGet()
+                maxActiveListings.updateAndGet { current -> maxOf(current, active) }
+                delay(100)
+                activeListings.decrementAndGet()
+                Result.success(emptyList())
+            },
+            listLimiter = FixedDirectoryListLimiter(2),
+        )
+        val token = "token-admin"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("device-path-service-concurrency")
+
+        val results = List(6) {
+            async { service.list(token, ListRequest(directory.absolutePathString())) }
+        }.awaitAll()
+
+        assertTrue(results.all { result -> result.isSuccess })
+        assertEquals(2, maxActiveListings.get())
     }
 
     @Test

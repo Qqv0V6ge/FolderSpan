@@ -158,8 +158,11 @@ class DeviceRouteClient(
                     throw Exception("心跳在 ${DEVICE_HEARTBEAT_STALE_DISCONNECT_MS / 1000} 秒内多次连接失败")
                 }
 
+                LogKit.d(
+                    "心跳重试 (第 $retryCount 次，连续失败 $consecutiveFailures 次)，" +
+                        "退避 $backoffMs ms，原因: ${e.message.orEmpty()}"
+                )
                 delay(backoffMs.milliseconds)
-                LogKit.d("心跳重试 (第 $retryCount 次，连续失败 $consecutiveFailures 次)，退避 $backoffMs ms")
                 backoffMs = (backoffMs * 2).coerceAtMost(60_000L)
             }
         }

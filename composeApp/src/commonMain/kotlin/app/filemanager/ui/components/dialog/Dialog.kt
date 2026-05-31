@@ -71,27 +71,14 @@ fun FileInfoDialog(fileInfo: FileSimpleInfo, onCancel: () -> Unit) {
         errorText = ""
         if (fileInfo.isDirectory) {
             isTraversing = true
-            var tempTotalSize = 0L
-            var tempFileCount = 0
-            var tempFolderCount = 0
-
             try {
-                fileState.traversePath(fileInfo.path).collect { result ->
-                    if (result.isSuccess) {
-                        result.getOrNull()?.forEach { file ->
-                            if (file.isDirectory) {
-                                tempFolderCount++
-                            } else {
-                                tempFileCount++
-                                tempTotalSize += file.size
-                            }
-                        }
-                        totalSize = tempTotalSize
-                        fileCount = tempFileCount
-                        folderCount = tempFolderCount
-                    } else {
-                        errorText = result.exceptionOrNull()?.message ?: ""
-                    }
+                val result = fileState.summarizeFileProperties(fileInfo) { summary ->
+                    totalSize = summary.totalSize
+                    fileCount = summary.fileCount
+                    folderCount = summary.folderCount
+                }
+                if (result.isFailure) {
+                    errorText = result.exceptionOrNull()?.message ?: ""
                 }
             } finally {
                 isTraversing = false
@@ -346,38 +333,18 @@ fun BatchFileInfoDialog(
 
     LaunchedEffect(dialogKey) {
         errorText = ""
-        var tempTotalSize = fileInfos.filterNot { item -> item.isDirectory }.sumOf { item -> item.size }
-        var tempFileCount = selectedFileCount
-        var tempFolderCount = selectedFolderCount
-        var traverseError = ""
-
-        totalSize = tempTotalSize
-        fileCount = tempFileCount
-        folderCount = tempFolderCount
         isTraversing = fileInfos.any { item -> item.isDirectory }
 
         try {
-            fileInfos.filter { item -> item.isDirectory }.forEach { fileInfo ->
-                fileState.traversePath(fileInfo.path).collect { result ->
-                    if (result.isSuccess) {
-                        result.getOrNull()?.forEach { child ->
-                            if (child.isDirectory) {
-                                tempFolderCount++
-                            } else {
-                                tempFileCount++
-                                tempTotalSize += child.size
-                            }
-                        }
-                        totalSize = tempTotalSize
-                        fileCount = tempFileCount
-                        folderCount = tempFolderCount
-                    } else if (traverseError.isEmpty()) {
-                        traverseError = result.exceptionOrNull()?.message ?: ""
-                    }
-                }
+            val result = fileState.summarizeFileProperties(fileInfos) { summary ->
+                totalSize = summary.totalSize
+                fileCount = summary.fileCount
+                folderCount = summary.folderCount
+            }
+            if (result.isFailure) {
+                errorText = result.exceptionOrNull()?.message ?: ""
             }
         } finally {
-            errorText = traverseError
             isTraversing = false
         }
     }

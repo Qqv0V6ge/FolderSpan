@@ -18,19 +18,72 @@ internal fun buildCreatingFolderMessage(path: String): String {
     }
 }
 
-internal fun buildCopyScanMessage(discoveredEntries: Int = 0): String {
-    val normalizedCount = discoveredEntries.coerceAtLeast(0)
-    return if (normalizedCount == 0) {
-        TASK_COPY_SCAN_MESSAGE
-    } else {
-        "$TASK_COPY_SCAN_MESSAGE：已发现 $normalizedCount 项"
-    }
+internal fun buildCopyScanMessage(
+    discoveredEntries: Int = 0,
+): String {
+    return buildScanMessage(
+        prefix = TASK_COPY_SCAN_MESSAGE,
+        discoveredEntries = discoveredEntries,
+    )
 }
 
-internal fun TaskState.putCopyScanProgress(task: Task, discoveredEntries: Int = 0): Boolean {
+internal fun buildDeleteScanMessage(
+    discoveredEntries: Int = 0,
+): String {
+    return buildScanMessage(
+        prefix = TASK_DELETE_SCAN_MESSAGE,
+        discoveredEntries = discoveredEntries,
+    )
+}
+
+internal fun TaskState.putCopyScanProgress(
+    task: Task,
+    discoveredEntries: Int = 0,
+    speedEntriesPerSecond: Double? = null,
+    currentParallelism: Int? = null,
+): Boolean {
     val normalizedCount = discoveredEntries.coerceAtLeast(0)
+    if (speedEntriesPerSecond != null || currentParallelism != null) {
+        putRuntimeScanMetrics(
+            task = task,
+            discoveredEntries = normalizedCount,
+            speedEntriesPerSecond = speedEntriesPerSecond,
+            currentParallelism = currentParallelism,
+        )
+    }
     putValue(task, "progressMax", normalizedCount.toString())
-    return putResult(task, "", buildCopyScanMessage(normalizedCount))
+    return putResult(
+        task,
+        "",
+        buildCopyScanMessage(
+            discoveredEntries = normalizedCount,
+        )
+    )
+}
+
+internal fun TaskState.putDeleteScanProgress(
+    task: Task,
+    discoveredEntries: Int = 0,
+    speedEntriesPerSecond: Double? = null,
+    currentParallelism: Int? = null,
+): Boolean {
+    val normalizedCount = discoveredEntries.coerceAtLeast(0)
+    if (speedEntriesPerSecond != null || currentParallelism != null) {
+        putRuntimeScanMetrics(
+            task = task,
+            discoveredEntries = normalizedCount,
+            speedEntriesPerSecond = speedEntriesPerSecond,
+            currentParallelism = currentParallelism,
+        )
+    }
+    putValue(task, "progressMax", normalizedCount.toString())
+    return putResult(
+        task,
+        "",
+        buildDeleteScanMessage(
+            discoveredEntries = normalizedCount,
+        )
+    )
 }
 
 internal fun TaskState.putCreatingFolderProgress(task: Task, path: String): Boolean {
@@ -38,4 +91,20 @@ internal fun TaskState.putCreatingFolderProgress(task: Task, path: String): Bool
         putValue(task, "path", path)
     }
     return putResult(task, "", buildCreatingFolderMessage(path))
+}
+
+private fun buildScanMessage(
+    prefix: String,
+    discoveredEntries: Int,
+): String {
+    val details = mutableListOf<String>()
+    val normalizedCount = discoveredEntries.coerceAtLeast(0)
+    if (normalizedCount > 0) {
+        details += "已发现 $normalizedCount 项"
+    }
+    return if (details.isEmpty()) {
+        prefix
+    } else {
+        "$prefix：${details.joinToString("，")}"
+    }
 }

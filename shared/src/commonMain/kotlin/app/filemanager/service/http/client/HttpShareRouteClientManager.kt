@@ -486,7 +486,7 @@ class HttpShareRouteClientManager : KoinComponent {
     fun disconnect(): Boolean {
         LogKit.d("断开共享连接")
         if (::httpClient.isInitialized) {
-            CoroutineScope(Dispatchers.Default).launch {
+            CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
                 runCatching {
                     httpClient.post("/api/share/disconnect") {
                         setFileManagerRequestBody(ProtoBufCodec.encode(EmptyRequest()), encryptedHttpTransport)

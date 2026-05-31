@@ -45,6 +45,10 @@ private const val DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS = HttpRouteClientMa
 private const val DEVICE_COPY_MAX_IN_FLIGHT_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES
 private const val DEVICE_COPY_PROGRESS_BYTES = 1024 * 1024
 
+private fun launchPathCopyControlMonitor(block: suspend CoroutineScope.() -> Unit): Job {
+    return CoroutineScope(SupervisorJob() + Dispatchers.Main).launch(block = block)
+}
+
 private fun Throwable?.isMissingSourceFileFailure(): Boolean {
     var current = this
     while (current != null) {
@@ -163,7 +167,7 @@ class PathRouteClient(
     ): Result<List<FileSimpleInfo>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-                LogKit.i("列出路径（客户端）: path=${request.path}")
+//                LogKit.i("列出路径（客户端）: path=${request.path}")
                 val fileSimpleInfos: MutableList<FileSimpleInfo> = mutableListOf()
 
                 val response = httpClient.post("/api/paths/list") {
@@ -192,12 +196,12 @@ class PathRouteClient(
                     }
                 }
 
-                LogKit.d("列出路径成功: count=${fileSimpleInfos.size}")
+//                LogKit.d("列出路径成功: count=${fileSimpleInfos.size}")
                 Result.success(fileSimpleInfos)
             } catch (e: CancellationException) {
                 Result.failure(e)
             } catch (e: Exception) {
-                LogKit.e("列出路径异常: ${e.message}", e)
+                LogKit.e("列出路径异常: path=${request.path}, ${e.message}", e)
                 Result.failure(e)
             }
         }
@@ -1011,7 +1015,7 @@ class PathRouteClient(
         ) {
             ensureActive()
             val copyRequestId = "device-copy:${task.key}"
-            val cancelMonitor = CoroutineScope(Dispatchers.Default).launch {
+            val cancelMonitor = launchPathCopyControlMonitor {
                 var lastPaused: Boolean? = null
                 while (isActive) {
                     if (taskState.isTaskCancelled(task.key)) {

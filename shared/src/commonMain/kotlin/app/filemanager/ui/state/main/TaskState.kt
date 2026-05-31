@@ -63,6 +63,7 @@ private const val TASK_RUNTIME_METRIC_SPEED_VALUE_KEY = "__runtime_metric_speed"
 private const val TASK_RUNTIME_METRIC_ETA_MS_VALUE_KEY = "__runtime_metric_eta_ms"
 private const val TASK_RUNTIME_METRIC_STARTED_AT_VALUE_KEY = "__runtime_metric_started_at"
 private const val TASK_RUNTIME_METRIC_UPDATED_AT_VALUE_KEY = "__runtime_metric_updated_at"
+private const val TASK_RUNTIME_PARALLEL_COUNT_VALUE_KEY = "__runtime_parallel_count"
 private const val TASK_RUNTIME_METRIC_KIND_BYTES = "bytes"
 private const val TASK_RUNTIME_METRIC_KIND_ITEMS = "items"
 private val TASK_PROGRESS_PERCENT_REGEX = Regex("""(?:复制|上传|下载|传输)进度\s+([0-9]+(?:\.[0-9]+)?)%""")
@@ -90,6 +91,7 @@ private val COMPLETED_RUNTIME_VALUE_KEYS = setOf(
     TASK_RUNTIME_METRIC_ETA_MS_VALUE_KEY,
     TASK_RUNTIME_METRIC_STARTED_AT_VALUE_KEY,
     TASK_RUNTIME_METRIC_UPDATED_AT_VALUE_KEY,
+    TASK_RUNTIME_PARALLEL_COUNT_VALUE_KEY,
 )
 
 private val orderedRuntimeStages = listOf(
@@ -179,6 +181,12 @@ data class Task(
     }
 
     fun activeParallelCount(): Int {
+        if (values[TASK_RUNTIME_PHASE_VALUE_KEY] == "scan") {
+            values[TASK_RUNTIME_PARALLEL_COUNT_VALUE_KEY]
+                ?.toIntOrNull()
+                ?.coerceAtLeast(0)
+                ?.let { count -> return count }
+        }
         return activeResults.count { (_, value) ->
             value.isNotBlank() && !value.isTaskLevelRuntimeStatusMessage()
         }
@@ -916,7 +924,7 @@ class TaskState(
             completed = 0L,
             total = normalizedTotal,
             speed = 0.0,
-            etaMs = if (normalizedTotal > 0L) -1L else 0L,
+            etaMs = 0L,
             startedAt = now,
             updatedAt = now,
         )
@@ -960,6 +968,51 @@ class TaskState(
             total = total.coerceAtLeast(0).toLong(),
             now = Clock.System.now().toEpochMilliseconds(),
         )
+    }
+
+    fun putRuntimeScanMetrics(
+        task: Task,
+        discoveredEntries: Int,
+        speedEntriesPerSecond: Double? = null,
+        currentParallelism: Int? = null,
+    ): Boolean {
+        val now = Clock.System.now().toEpochMilliseconds()
+        val normalizedCount = discoveredEntries.coerceAtLeast(0).toLong()
+        val currentTask = getTask(task.key) ?: task
+        val shouldReuseScanStart = currentTask.values[TASK_RUNTIME_PHASE_VALUE_KEY] == "scan" &&
+            currentTask.values[TASK_RUNTIME_METRIC_KIND_VALUE_KEY] == TASK_RUNTIME_METRIC_KIND_ITEMS
+        val startedAt = if (shouldReuseScanStart) {
+            currentTask.values[TASK_RUNTIME_METRIC_STARTED_AT_VALUE_KEY]
+                ?.toLongOrNull()
+                ?.takeIf { item -> item > 0L }
+                ?: now
+        } else {
+            now
+        }
+        val normalizedSpeed = speedEntriesPerSecond
+            ?.takeIf { speed -> speed >= 0.0 && !speed.isNaN() && !speed.isInfinite() }
+            ?: 0.0
+        val elapsedMillis = (now - startedAt).coerceAtLeast(0L)
+        val metricsUpdated = putRuntimeMetricValues(
+            task = task,
+            kind = TASK_RUNTIME_METRIC_KIND_ITEMS,
+            completed = normalizedCount,
+            total = normalizedCount,
+            speed = normalizedSpeed,
+            etaMs = elapsedMillis,
+            startedAt = startedAt,
+            updatedAt = now,
+        )
+        val parallelUpdated = currentParallelism
+            ?.let { count ->
+                putValue(
+                    task,
+                    TASK_RUNTIME_PARALLEL_COUNT_VALUE_KEY,
+                    count.coerceAtLeast(0).toString(),
+                )
+            }
+            ?: false
+        return metricsUpdated || parallelUpdated
     }
 
     fun startRuntimeByteItem(task: Task, path: String, totalBytes: Long): Boolean {
@@ -1088,6 +1141,7 @@ class TaskState(
         }
         val remaining = (normalizedTotal - normalizedCompleted).coerceAtLeast(0L)
         val etaMs = when {
+            normalizedCompleted == 0L -> 0L
             remaining == 0L -> 0L
             speed > 0.0 -> ((remaining / speed) * 1000).toLong()
             else -> -1L

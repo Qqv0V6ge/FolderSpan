@@ -57,7 +57,7 @@ class ShareNetworkRouteClient(
      * @return 是否已触发断开流程。
      */
     fun disconnect(): Boolean {
-        CoroutineScope(Dispatchers.Default).launch {
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             runCatching { requestRegistry.cancelAll("链接分享断开") }
         }
         return true
