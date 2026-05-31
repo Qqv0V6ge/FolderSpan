@@ -15,11 +15,19 @@ import app.filemanager.service.data.*
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_AUTHORIZATION_HEADER
 import app.filemanager.service.http.crypto.encryptHttpHeaderValue
 import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
-import app.filemanager.service.http.transfer.HttpFileTransferStatusCache
-import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
-import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
+import app.filemanager.service.operation.HttpTransferStatusCache
+import app.filemanager.service.operation.HttpTransferStatusHeaders
+import app.filemanager.service.operation.delayForHttpTransferBackoff
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
+import app.filemanager.service.operation.OperationParallelismConfig
+import app.filemanager.service.operation.TraversalEndpointKind
+import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
+import app.filemanager.service.operation.processItemsAdaptive
+import app.filemanager.service.operation.resolveOperationParallelism
+import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
+import app.filemanager.service.operation.resolveTraversalParallelism
+import app.filemanager.service.operation.resolveTraversalRuntimeMaxParallelism
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.*
 import io.ktor.client.*
@@ -31,7 +39,6 @@ import io.ktor.http.*
 import io.ktor.serialization.kotlinx.protobuf.*
 import io.ktor.util.date.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
@@ -41,8 +48,6 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.math.max
 
-private const val SHARE_COPY_PREFETCH_QUEUE_CAPACITY = 32
-private const val SHARE_COPY_PREFETCH_FILE_WORKERS = 4
 private val SHARE_COPY_STREAM_BUFFER_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_BUFFER_BYTES
 private val SHARE_COPY_STREAM_RANGE_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong()
 private val SHARE_COPY_STREAM_TARGET_RANGE_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_TARGET_RANGE_BYTES
@@ -70,10 +75,10 @@ class HttpShareRouteClientManager : KoinComponent {
     private val notificationConfig = NotificationFactoryConfig()
 
     internal val requestRegistry = HttpClientRequestRegistry()
-    private val transferStatusCache = HttpFileTransferStatusCache()
+    private val transferStatusCache = HttpTransferStatusCache()
 
     private fun updateTransferStatus(response: HttpResponse) {
-        HttpFileTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
+        HttpTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
             transferStatusCache.update(status)
         }
     }
@@ -624,37 +629,31 @@ class HttpShareRouteClientManager : KoinComponent {
     ): Flow<Result<List<FileSimpleInfo>>> {
         return channelFlow {
             val rootPath = normalizeSharePath(path)
-            val pending = ArrayDeque<String>()
-            val visited = mutableSetOf<String>()
-
-            pending.add(rootPath)
-            visited.add(rootPath)
 
             requestRegistry.track(requestId, batchId) {
                 try {
                     LogKit.i("共享遍历请求（客户端）: path=$path")
-                    while (pending.isNotEmpty()) {
-                        currentCoroutineContext().ensureActive()
-
-                        val currentPath = pending.removeFirst()
-                        val listResult = getListResult(currentPath, batchId = batchId)
-                        if (listResult.isFailure) {
-                            send(Result.failure(listResult.exceptionOrNull() ?: Exception("遍历失败")))
-                            continue
-                        }
-
-                        val list = listResult.getOrDefault(emptyList())
-                        list.forEach { entry ->
-                            if (entry.isDirectory) {
-                                val normalizedPath = normalizeSharePath(entry.path)
-                                if (visited.add(normalizedPath)) {
-                                    pending.add(normalizedPath)
-                                }
+                    collectDirectoryEntriesAdaptive(
+                        root = FileSimpleInfo.pathFileSimpleInfo(rootPath).withCopy(protocol = FileProtocol.Share),
+                        config = resolveTraversalParallelism(TraversalEndpointKind.Share),
+                        pathSeparator = "/",
+                        ensureRunning = {
+                            currentCoroutineContext().ensureActive()
+                        },
+                        onEntriesDiscovered = { entries ->
+                            if (entries.isNotEmpty()) {
+                                send(Result.success(entries))
+                            }
+                        },
+                        dynamicMaxParallelismProvider = {
+                            resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Share)
+                        },
+                    ) { directory ->
+                        getListResult(directory.path, batchId = batchId)
+                            .map { entries ->
+                                entries.map { entry -> entry.withCopy(protocol = FileProtocol.Share) }
                             }
                         }
-
-                        send(Result.success(list))
-                    }
                 } catch (e: CancellationException) {
                     withContext(NonCancellable) {
                         runCatching { send(Result.failure(e)) }
@@ -675,14 +674,25 @@ class HttpShareRouteClientManager : KoinComponent {
     }
 
     private fun transferStreamWorkerCount(chunkCount: Int): Int {
-        val recommendedParallelRequests = transferStatus()
-            .takeIf { status -> status.sampledAtMillis > 0L }
-            ?.recommendedParallelRequests
         return httpStreamWorkerCount(
             chunkCount = chunkCount,
-            recommendedParallelRequests = recommendedParallelRequests,
+            recommendedParallelRequests = null,
             maxParallelRequests = SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS,
         )
+    }
+
+    private fun shareStreamHardMax(chunkCount: Int): Int =
+        minOf(SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS, chunkCount).coerceAtLeast(1)
+
+    private fun shareStreamOperationConfig(chunkCount: Int): OperationParallelismConfig {
+        val hardMax = shareStreamHardMax(chunkCount)
+        val baseConfig = resolveOperationParallelism(TraversalEndpointKind.Share)
+        return baseConfig.copy(
+            initialParallelism = minOf(baseConfig.initialParallelism, hardMax),
+            maxParallelism = hardMax,
+            queueCapacity = maxOf(4, hardMax * 4),
+            hardMaxParallelism = hardMax,
+        ).normalized()
     }
 
     // ------------ 复制辅助（共享 -> 本地） ------------
@@ -938,7 +948,7 @@ class HttpShareRouteClientManager : KoinComponent {
             // 单文件场景
             if (!srcFileSimpleInfo.isDirectory) {
                 val totalProgressUnits = max(1, srcFileSimpleInfo.getChunkCount(SHARE_COPY_PROGRESS_BYTES))
-                taskState.beginRuntimeByteMetrics(task, srcFileSimpleInfo.size.coerceAtLeast(0L))
+                taskState.ensureRuntimeByteMetrics(task, srcFileSimpleInfo.size.coerceAtLeast(0L))
                 taskState.putValue(task, "progressMax", totalProgressUnits.toString())
                 ensureActive()
                 val result = copyFileToLocalFast(
@@ -1004,7 +1014,7 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             taskState.putCopyScanProgress(task)
-            taskState.beginRuntimeByteMetrics(task, 0L)
+            taskState.ensureRuntimeByteMetrics(task, 0L)
             taskState.putValue(task, "progressCur", "0")
             val progressMutex = Mutex()
             var processed = 0
@@ -1171,7 +1181,6 @@ class HttpShareRouteClientManager : KoinComponent {
 
             suspend fun enqueueTraversalBatch(
                 entries: List<FileSimpleInfo>,
-                fileQueue: Channel<FileSimpleInfo>,
             ) {
                 if (entries.isEmpty()) return
                 val normalizedEntries = entries.sortedWith(
@@ -1182,42 +1191,33 @@ class HttpShareRouteClientManager : KoinComponent {
                 normalizedEntries.filter { it.isDirectory }.forEach { entry ->
                     processDirectoryEntry(entry)
                 }
-                normalizedEntries.filterNot { it.isDirectory }.forEach { entry ->
+                val files = normalizedEntries.filterNot { it.isDirectory }
+                files.forEach { entry ->
                     ensureActive()
                     plannedBytes += entry.size.coerceAtLeast(0L)
                     taskState.updateRuntimeByteMetrics(task, plannedBytes)
-                    fileQueue.send(entry)
                 }
                 taskState.removeResult(task, "")
+                processItemsAdaptive(
+                    items = files,
+                    config = resolveOperationParallelism(TraversalEndpointKind.Share),
+                    ensureRunning = { ensureActive() },
+                    dynamicMaxParallelismProvider = {
+                        resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Share)
+                    },
+                ) { entry ->
+                    copyFileEntry(entry)
+                }
             }
 
             try {
-                coroutineScope {
-                    val fileQueue = Channel<FileSimpleInfo>(capacity = SHARE_COPY_PREFETCH_QUEUE_CAPACITY)
-                    val workerCount = SHARE_COPY_PREFETCH_FILE_WORKERS.coerceAtLeast(1)
-                    val workers = List(workerCount) {
-                        launch(Dispatchers.Default) {
-                            for (entry in fileQueue) {
-                                copyFileEntry(entry)
-                            }
-                        }
+                traversePath(srcFileSimpleInfo.path).collect { result ->
+                    ensureActive()
+                    if (result.isSuccess) {
+                        enqueueTraversalBatch(result.getOrDefault(emptyList()))
+                    } else {
+                        throw (result.exceptionOrNull() ?: Exception("遍历源目录失败"))
                     }
-                    val producer = launch {
-                        try {
-                            traversePath(srcFileSimpleInfo.path).collect { result ->
-                                ensureActive()
-                                if (result.isSuccess) {
-                                    enqueueTraversalBatch(result.getOrDefault(emptyList()), fileQueue)
-                                } else {
-                                    throw (result.exceptionOrNull() ?: Exception("遍历源目录失败"))
-                                }
-                            }
-                        } finally {
-                            fileQueue.close()
-                        }
-                    }
-                    producer.join()
-                    workers.joinAll()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -1392,6 +1392,13 @@ class HttpShareRouteClientManager : KoinComponent {
                 chunkCount = streamChunkCount,
                 parallelism = streamWorkerCount,
                 ensureActive = { ensureActive() },
+                operationConfig = shareStreamOperationConfig(streamChunkCount),
+                dynamicMaxParallelismProvider = {
+                    minOf(
+                        shareStreamHardMax(streamChunkCount),
+                        resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Share),
+                    ).coerceAtLeast(1)
+                },
             ) { segmentIndex ->
                 ensureActive()
                 val startOffset = segmentIndex * streamChunkSize.toLong()

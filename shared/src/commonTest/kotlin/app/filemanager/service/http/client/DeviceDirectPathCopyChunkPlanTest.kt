@@ -1,7 +1,7 @@
 package app.filemanager.service.http.client
 
-import app.filemanager.service.http.transfer.HttpTransferRuntimeMemoryStatus
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
+import app.filemanager.service.operation.HttpTransferRuntimeMemoryStatus
+import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

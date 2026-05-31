@@ -1,8 +1,4 @@
-package app.filemanager.service.http.transfer
-
-import android.app.ActivityManager
-import android.content.Context
-import app.filemanager.androidContext
+package app.filemanager.service.operation
 
 private const val LOW_HEAP_GC_TRIGGER_BYTES = 64L * 1024L * 1024L
 
@@ -16,16 +12,9 @@ internal actual object HttpTransferRuntimeMemoryStatusProvider {
             maxHeapBytes = runtime.maxMemory()
             availableHeapBytes = runtime.availableHeapBytes(maxHeapBytes)
         }
-        val systemLowMemory = runCatching {
-            val manager = androidContext().getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            val info = ActivityManager.MemoryInfo()
-            manager?.getMemoryInfo(info)
-            info.lowMemory
-        }.getOrDefault(false)
         return HttpTransferRuntimeMemoryStatus(
             availableHeapBytes = availableHeapBytes,
             maxHeapBytes = maxHeapBytes,
-            lowMemory = systemLowMemory,
         )
     }
 

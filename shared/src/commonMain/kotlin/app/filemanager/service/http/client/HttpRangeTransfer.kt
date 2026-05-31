@@ -1,6 +1,8 @@
 package app.filemanager.service.http.client
 
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
+import app.filemanager.service.operation.HttpTransferRuntimeTuning
+import app.filemanager.service.operation.OperationParallelismConfig
+import app.filemanager.service.operation.processItemsAdaptive
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import io.ktor.client.*
@@ -11,7 +13,6 @@ import io.ktor.http.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.io.EOFException
@@ -43,14 +44,30 @@ internal suspend fun processHttpChunksUntilFailure(
     chunkCount: Int,
     parallelism: Int,
     ensureActive: suspend () -> Unit,
+    operationConfig: OperationParallelismConfig? = null,
+    dynamicMaxParallelismProvider: (() -> Int)? = null,
     block: suspend (index: Int) -> Boolean,
 ): Boolean = coroutineScope {
     if (chunkCount <= 0) return@coroutineScope true
     val stateMutex = Mutex()
     var allOk = true
     var shouldStop = false
-    val workerCount = minOf(parallelism.coerceAtLeast(1), chunkCount)
-    val chunkIndexes = Channel<Int>(capacity = workerCount)
+    val hardWorkerCount = minOf(
+        operationConfig?.hardMaxParallelism ?: parallelism.coerceAtLeast(1),
+        chunkCount,
+    ).coerceAtLeast(1)
+    val workerConfig = (operationConfig ?: OperationParallelismConfig(
+            initialParallelism = parallelism.coerceAtLeast(1),
+            maxParallelism = hardWorkerCount,
+            queueCapacity = hardWorkerCount,
+            hardMaxParallelism = hardWorkerCount,
+        )).copy(
+        initialParallelism = minOf(operationConfig?.initialParallelism ?: parallelism, parallelism, hardWorkerCount),
+        maxParallelism = minOf(operationConfig?.maxParallelism ?: hardWorkerCount, hardWorkerCount),
+        queueCapacity = maxOf(operationConfig?.queueCapacity ?: hardWorkerCount, hardWorkerCount),
+        hardMaxParallelism = hardWorkerCount,
+    ).normalized()
+    class StopHttpChunkProcessing : Exception()
 
     suspend fun stopRequested(): Boolean = stateMutex.withLock { shouldStop }
 
@@ -61,30 +78,28 @@ internal suspend fun processHttpChunksUntilFailure(
         }
     }
 
-    val workers = List(workerCount) {
-        launch(Dispatchers.Default) {
-            for (currentIndex in chunkIndexes) {
-                if (stopRequested()) continue
+    try {
+        processItemsAdaptive(
+            items = (0 until chunkCount).toList(),
+            config = workerConfig,
+            ensureRunning = ensureActive,
+            dynamicMaxParallelismProvider = dynamicMaxParallelismProvider?.let { provider ->
+                { provider().coerceIn(1, hardWorkerCount) }
+            },
+        ) { currentIndex ->
+            if (!stopRequested()) {
                 ensureActive()
                 val ok = block(currentIndex)
                 if (!ok) {
                     markFailed()
+                    throw StopHttpChunkProcessing()
                 }
             }
         }
+    } catch (_: StopHttpChunkProcessing) {
+        markFailed()
     }
 
-    try {
-        for (index in 0 until chunkCount) {
-            ensureActive()
-            if (stopRequested()) break
-            chunkIndexes.send(index)
-        }
-    } finally {
-        chunkIndexes.close()
-    }
-
-    workers.joinAll()
     ensureActive()
     stateMutex.withLock { allOk }
 }

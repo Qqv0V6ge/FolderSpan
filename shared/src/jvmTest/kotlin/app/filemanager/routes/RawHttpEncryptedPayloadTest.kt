@@ -3,7 +3,7 @@ package app.filemanager.routes
 import app.filemanager.service.data.DISCOVERY_PING_HEADER
 import app.filemanager.service.data.WRITE_BYTES_STREAM_REQUEST_HEADER
 import app.filemanager.service.http.crypto.*
-import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
+import app.filemanager.service.operation.HttpTransferStatusHeaders
 import app.filemanager.test.createInMemorySettings
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.runBlocking
@@ -71,9 +71,9 @@ class RawHttpEncryptedPayloadTest {
 
         val exposedHeaders = headers.getValue("Access-Control-Expose-Headers").splitHeaderList()
         assertContains(exposedHeaders, HTTP_ENCRYPTED_PAYLOAD_HEADER)
-        assertContains(exposedHeaders, HttpFileTransferStatusHeaders.VERSION)
-        assertContains(exposedHeaders, HttpFileTransferStatusHeaders.RECOMMENDED_CHUNK_BYTES)
-        assertContains(exposedHeaders, HttpFileTransferStatusHeaders.RETRY_AFTER_MILLIS)
+        assertContains(exposedHeaders, HttpTransferStatusHeaders.VERSION)
+        assertContains(exposedHeaders, HttpTransferStatusHeaders.RECOMMENDED_CHUNK_BYTES)
+        assertContains(exposedHeaders, HttpTransferStatusHeaders.RETRY_AFTER_MILLIS)
     }
 
     private fun String.splitHeaderList(): List<String> {

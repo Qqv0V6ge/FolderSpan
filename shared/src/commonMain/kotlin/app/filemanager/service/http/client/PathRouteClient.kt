@@ -7,8 +7,19 @@ import app.filemanager.extensions.*
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceTransportPipelineConfig
 import app.filemanager.service.file.runDeviceTransportPipeline
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
-import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
+import app.filemanager.service.operation.HttpTransferStatus
+import app.filemanager.service.operation.HttpTransferStatusCache
+import app.filemanager.service.operation.HttpTransferStatusHeaders
+import app.filemanager.service.operation.HttpTransferRuntimeTuning
+import app.filemanager.service.operation.OperationParallelismConfig
+import app.filemanager.service.operation.TraversalEndpointKind
+import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
+import app.filemanager.service.operation.delayForHttpTransferBackoff
+import app.filemanager.service.operation.processItemsAdaptive
+import app.filemanager.service.operation.resolveOperationParallelism
+import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
+import app.filemanager.service.operation.resolveTraversalParallelism
+import app.filemanager.service.operation.resolveTraversalRuntimeMaxParallelism
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
 import app.filemanager.ui.state.main.*
@@ -18,10 +29,10 @@ import app.filemanager.utils.PathUtils
 import app.filemanager.utils.ProtoBufCodec
 import io.ktor.client.*
 import io.ktor.client.request.*
+import io.ktor.client.statement.*
 import io.ktor.http.*
 import io.ktor.util.date.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.sync.Mutex
@@ -33,8 +44,6 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Duration.Companion.milliseconds
 
-private const val PATH_COPY_PREFETCH_QUEUE_CAPACITY = 128
-private const val PATH_COPY_PREFETCH_FILE_WORKERS = 6
 private val DEVICE_COPY_CHUNK_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
 private const val DEVICE_COPY_MIN_CHUNK_BYTES = 64 * 1024
 private const val DEVICE_COPY_CHUNK_ALIGNMENT_BYTES = 1024 * 1024
@@ -91,6 +100,18 @@ class PathRouteClient(
 ) : DevicePathClient, KoinComponent {
     private val deviceState: DeviceState by inject()
     private val taskState: TaskState by inject()
+    private val transferStatusCache = HttpTransferStatusCache()
+
+    override fun transferStatus(): HttpTransferStatus = transferStatusCache.current()
+
+    /**
+     * 消费 Device Server 在路径列表响应里返回的负载状态，让遍历并发跟随远端真实压力变化。
+     */
+    private fun updateTransferStatus(response: HttpResponse) {
+        HttpTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
+            transferStatusCache.update(status)
+        }
+    }
 
     private fun findConnectedDevice(deviceId: String) =
         deviceState.socketDevices.firstOrNull { device -> device.id == deviceId && device.httpClient != null }
@@ -135,6 +156,7 @@ class PathRouteClient(
             val response = httpClient.post("/api/paths/rootPaths") {
                 setFileManagerRequestBody(ProtoBufCodec.encode(EmptyRequest()), manager.encryptedHttpTransport)
             }
+            updateTransferStatus(response)
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
@@ -173,6 +195,7 @@ class PathRouteClient(
                 val response = httpClient.post("/api/paths/list") {
                     setFileManagerRequestBody(ProtoBufCodec.encode(request), manager.encryptedHttpTransport)
                 }
+                updateTransferStatus(response)
 
                 if (!response.status.isSuccess()) {
                     val error = readHttpResponseException(response)
@@ -220,40 +243,49 @@ class PathRouteClient(
     ): Flow<Result<List<FileSimpleInfo>>> {
         return channelFlow {
             val rootPath = normalizeDeviceTraversePath(path)
-            val pending = ArrayDeque<String>()
-            val visited = mutableSetOf<String>()
-
-            pending.add(rootPath)
-            visited.add(rootPath)
 
             manager.requestRegistry.track(requestId, batchId) {
                 try {
                     LogKit.i("遍历路径（客户端）: path=$path")
-                    while (pending.isNotEmpty()) {
-                        currentCoroutineContext().ensureActive()
-
-                        val currentPath = pending.removeFirst()
-                        val listResult = listPath(
-                            request = ListRequest(currentPath),
+                    fun currentTransferStatus() = this@PathRouteClient
+                        .transferStatus()
+                        .clamped()
+                        .takeIf { status -> status.sampledAtMillis > 0L }
+                    fun isRemoteBusy(): Boolean {
+                        val status = currentTransferStatus() ?: return false
+                        return status.busy ||
+                            (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
+                    }
+                    val transferStatus = currentTransferStatus()
+                    collectDirectoryEntriesAdaptive(
+                        root = FileSimpleInfo.pathFileSimpleInfo(rootPath).withCopy(protocol = FileProtocol.Device),
+                        config = resolveTraversalParallelism(
+                            endpointKind = TraversalEndpointKind.Device,
+                            remoteRecommendedParallelism = transferStatus?.recommendedParallelRequests,
+                            remoteBusy = isRemoteBusy(),
+                        ),
+                        pathSeparator = "/",
+                        ensureRunning = {
+                            currentCoroutineContext().ensureActive()
+                        },
+                        onEntriesDiscovered = { entries ->
+                            if (entries.isNotEmpty()) {
+                                send(Result.success(entries))
+                            }
+                        },
+                        dynamicMaxParallelismProvider = {
+                            val latestStatus = currentTransferStatus()
+                            resolveTraversalRuntimeMaxParallelism(
+                                endpointKind = TraversalEndpointKind.Device,
+                                remoteRecommendedParallelism = latestStatus?.recommendedParallelRequests,
+                                remoteBusy = isRemoteBusy(),
+                            )
+                        },
+                    ) { directory ->
+                        listPath(
+                            request = ListRequest(directory.path),
                             batchId = batchId,
                         )
-
-                        if (listResult.isFailure) {
-                            send(Result.failure(listResult.exceptionOrNull() ?: Exception("遍历失败")))
-                            continue
-                        }
-
-                        val fileSimpleInfos = listResult.getOrDefault(emptyList())
-                        fileSimpleInfos.forEach { info ->
-                            if (info.isDirectory) {
-                                val normalizedPath = normalizeDeviceTraversePath(info.path)
-                                if (visited.add(normalizedPath)) {
-                                    pending.add(normalizedPath)
-                                }
-                            }
-                        }
-
-                        send(Result.success(fileSimpleInfos))
                     }
                 } catch (e: CancellationException) {
                     withContext(NonCancellable) {
@@ -316,10 +348,110 @@ class PathRouteClient(
             ensureCopyActive(task, srcFileSimpleInfo, destFileSimpleInfo)
         }
 
+        suspend fun collectSourceTraversalEntries(): List<FileSimpleInfo> {
+            var discoveredEntries = 0
+            fun updateDiscovered(entries: List<FileSimpleInfo>) {
+                discoveredEntries += entries.size
+                taskState.putCopyScanProgress(task, discoveredEntries)
+            }
+
+            return when (srcFileSimpleInfo.protocol) {
+                FileProtocol.Local -> collectDirectoryEntriesAdaptive(
+                    root = srcFileSimpleInfo,
+                    config = resolveTraversalParallelism(TraversalEndpointKind.Local),
+                    pathSeparator = PathUtils.getPathSeparator(),
+                    ensureRunning = { ensureActive() },
+                    onEntriesDiscovered = { entries -> updateDiscovered(entries) },
+                    dynamicMaxParallelismProvider = {
+                        resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
+                    },
+                ) { directory ->
+                    PathUtils.getFileAndFolder(directory.path).map { entries ->
+                        entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
+                    }
+                }
+
+                FileProtocol.Device -> {
+                    fun currentTransferStatus() = this@PathRouteClient
+                        .transferStatus()
+                        .clamped()
+                        .takeIf { status -> status.sampledAtMillis > 0L }
+                    fun isRemoteBusy(): Boolean {
+                        val status = currentTransferStatus() ?: return false
+                        return status.busy ||
+                            (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
+                    }
+                    val transferStatus = currentTransferStatus()
+                    collectDirectoryEntriesAdaptive(
+                        root = srcFileSimpleInfo,
+                        config = resolveTraversalParallelism(
+                            endpointKind = TraversalEndpointKind.Device,
+                            remoteRecommendedParallelism = transferStatus?.recommendedParallelRequests,
+                            remoteBusy = isRemoteBusy(),
+                        ),
+                        pathSeparator = "/",
+                        ensureRunning = { ensureActive() },
+                        onEntriesDiscovered = { entries -> updateDiscovered(entries) },
+                        dynamicMaxParallelismProvider = {
+                            val latestStatus = currentTransferStatus()
+                            resolveTraversalRuntimeMaxParallelism(
+                                endpointKind = TraversalEndpointKind.Device,
+                                remoteRecommendedParallelism = latestStatus?.recommendedParallelRequests,
+                                remoteBusy = isRemoteBusy(),
+                            )
+                        },
+                    ) { directory ->
+                        listPath(
+                            request = ListRequest(directory.path),
+                            batchId = "path-copy-scan:${task.key}",
+                        ).map { entries ->
+                            entries.map { entry ->
+                                entry.withCopy(protocol = FileProtocol.Device, protocolId = srcFileSimpleInfo.protocolId)
+                            }
+                        }
+                    }
+                }
+
+                else -> emptyList()
+            }
+        }
+
         var firstFailedPath: String? = null
         var firstError: String? = null
         val progressMutex = Mutex()
         val deviceTransferSemaphore = Semaphore(DEVICE_COPY_MAX_CONCURRENT_REQUESTS)
+
+        fun fileClientForDeviceProtocol(protocolId: String): FileRouteClient? {
+            if (protocolId.isBlank()) return null
+            if (srcFileSimpleInfo.protocol == FileProtocol.Device && srcFileSimpleInfo.protocolId == protocolId) {
+                return manager.fileRouteClient
+            }
+            return deviceState.socketDevices
+                .firstOrNull { device -> device.id == protocolId && device.httpClient != null }
+                ?.httpClient
+                ?.fileRouteClient
+        }
+
+        fun currentOperationTransferStatuses() = listOfNotNull(
+            if (srcFileSimpleInfo.protocol == FileProtocol.Device) {
+                fileClientForDeviceProtocol(srcFileSimpleInfo.protocolId)
+            } else {
+                null
+            }?.transferStatus()?.clamped()?.takeIf { status -> status.sampledAtMillis > 0L },
+            if (destFileSimpleInfo.protocol == FileProtocol.Device) {
+                fileClientForDeviceProtocol(destFileSimpleInfo.protocolId)
+            } else {
+                null
+            }?.transferStatus()?.clamped()?.takeIf { status -> status.sampledAtMillis > 0L },
+        )
+
+        fun currentOperationRemoteRecommended() = currentOperationTransferStatuses()
+            .map { status -> status.recommendedParallelRequests }
+            .minOrNull()
+
+        fun currentOperationRemoteBusy() = currentOperationTransferStatuses().any { status ->
+            status.busy || (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
+        }
 
         fun recordFailure(path: String, message: String, isDirectory: Boolean) {
             val errorText = message.ifBlank { "复制失败" }
@@ -580,32 +712,11 @@ class PathRouteClient(
             }
         }
 
-        var plannedEntries = 0
         taskState.putCopyScanProgress(task)
+        val traversalEntries: List<FileSimpleInfo>
 
         try {
-            if (srcFileSimpleInfo.protocol == FileProtocol.Local) {
-                PathUtils.traverse(srcFileSimpleInfo.path).collect { fileAndFolder ->
-                    ensureActive()
-                    if (fileAndFolder.isSuccess) {
-                        plannedEntries += fileAndFolder.getOrDefault(emptyList()).size
-                        taskState.putCopyScanProgress(task, plannedEntries)
-                    } else {
-                        throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
-                    }
-                }
-            } else if (srcFileSimpleInfo.protocol == FileProtocol.Device) {
-                manager.pathRouteClient.traversePath(srcFileSimpleInfo.path)
-                    .collect { fileAndFolder ->
-                        ensureActive()
-                        if (fileAndFolder.isSuccess) {
-                            plannedEntries += fileAndFolder.getOrDefault(emptyList()).size
-                            taskState.putCopyScanProgress(task, plannedEntries)
-                        } else {
-                            throw (fileAndFolder.exceptionOrNull() ?: Exception("遍历失败"))
-                        }
-                    }
-            }
+            traversalEntries = collectSourceTraversalEntries()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -627,6 +738,7 @@ class PathRouteClient(
             return Result.failure(e)
         }
 
+        val plannedEntries = traversalEntries.size
         val resolvedProgressMax = plannedEntries.coerceAtLeast(1)
         taskState.putValue(task, "progressMax", resolvedProgressMax.toString())
         taskState.putValue(task, "progressCur", "0")
@@ -728,7 +840,6 @@ class PathRouteClient(
 
         suspend fun enqueueTraversalBatch(
             rawEntries: List<FileSimpleInfo>,
-            fileQueue: Channel<FileSimpleInfo>,
         ) {
             if (rawEntries.isEmpty()) return
 
@@ -745,10 +856,23 @@ class PathRouteClient(
             val files = normalizedEntries.filter { item -> !item.isDirectory }
 
             createDirectories(directories)
-
-            for (file in files) {
-                ensureActive()
-                fileQueue.send(file)
+            processItemsAdaptive(
+                items = files,
+                config = resolveOperationParallelism(
+                    endpointKind = TraversalEndpointKind.Device,
+                    remoteRecommendedParallelism = currentOperationRemoteRecommended(),
+                    remoteBusy = currentOperationRemoteBusy(),
+                ),
+                ensureRunning = { ensureActive() },
+                dynamicMaxParallelismProvider = {
+                    resolveOperationRuntimeMaxParallelism(
+                        endpointKind = TraversalEndpointKind.Device,
+                        remoteRecommendedParallelism = currentOperationRemoteRecommended(),
+                        remoteBusy = currentOperationRemoteBusy(),
+                    )
+                },
+            ) { file ->
+                copyFileEntry(file)
             }
         }
 
@@ -759,45 +883,7 @@ class PathRouteClient(
         }
 
         try {
-            coroutineScope {
-                val fileQueue = Channel<FileSimpleInfo>(capacity = PATH_COPY_PREFETCH_QUEUE_CAPACITY)
-                val workerCount = plannedEntries.coerceAtMost(PATH_COPY_PREFETCH_FILE_WORKERS).coerceAtLeast(1)
-                val workers = List(workerCount) {
-                    launch(Dispatchers.Default) {
-                        for (file in fileQueue) {
-                            copyFileEntry(file)
-                        }
-                    }
-                }
-                val producer = launch {
-                    try {
-                        if (srcFileSimpleInfo.protocol == FileProtocol.Local) {
-                            PathUtils.traverse(srcFileSimpleInfo.path).collect { fileAndFolder ->
-                                ensureActive()
-                                if (fileAndFolder.isSuccess) {
-                                    enqueueTraversalBatch(fileAndFolder.getOrDefault(emptyList()), fileQueue)
-                                } else {
-                                    throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
-                                }
-                            }
-                        } else if (srcFileSimpleInfo.protocol == FileProtocol.Device) {
-                            manager.pathRouteClient.traversePath(srcFileSimpleInfo.path)
-                                .collect { fileAndFolder ->
-                                    ensureActive()
-                                    if (fileAndFolder.isSuccess) {
-                                        enqueueTraversalBatch(fileAndFolder.getOrDefault(emptyList()), fileQueue)
-                                    } else {
-                                        throw (fileAndFolder.exceptionOrNull() ?: Exception("遍历失败"))
-                                    }
-                                }
-                        }
-                    } finally {
-                        fileQueue.close()
-                    }
-                }
-                producer.join()
-                workers.joinAll()
-            }
+            enqueueTraversalBatch(traversalEntries)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -836,37 +922,54 @@ class PathRouteClient(
         chunkCount: Int,
         parallelism: Int,
         ensureActive: suspend () -> Unit,
+        operationConfig: OperationParallelismConfig? = null,
+        dynamicMaxParallelismProvider: (() -> Int)? = null,
         block: suspend (index: Int) -> Boolean
     ): Boolean = coroutineScope {
         if (chunkCount <= 0) return@coroutineScope true
         val resultMutex = Mutex()
         var allOk = true
-        val workerCount = minOf(parallelism.coerceAtLeast(1), chunkCount)
-        val chunkIndexes = Channel<Int>(capacity = workerCount)
-        val workers = List(workerCount) {
-            launch(Dispatchers.Default) {
-                for (currentIndex in chunkIndexes) {
-                    ensureActive()
-                    val ok = block(currentIndex)
-                    if (!ok) {
-                        resultMutex.withLock {
-                            allOk = false
-                        }
-                    }
-                }
-            }
-        }
+        val hardWorkerCount = minOf(
+            operationConfig?.hardMaxParallelism ?: parallelism.coerceAtLeast(1),
+            chunkCount,
+        ).coerceAtLeast(1)
+        val workerConfig = (operationConfig ?: OperationParallelismConfig(
+                initialParallelism = parallelism.coerceAtLeast(1),
+                maxParallelism = hardWorkerCount,
+                queueCapacity = hardWorkerCount,
+                hardMaxParallelism = hardWorkerCount,
+            )).copy(
+            initialParallelism = minOf(operationConfig?.initialParallelism ?: parallelism, parallelism, hardWorkerCount),
+            maxParallelism = minOf(operationConfig?.maxParallelism ?: hardWorkerCount, hardWorkerCount),
+            queueCapacity = maxOf(operationConfig?.queueCapacity ?: hardWorkerCount, hardWorkerCount),
+            hardMaxParallelism = hardWorkerCount,
+        ).normalized()
+        class StopChunkProcessing : Exception()
 
         try {
-            repeat(chunkCount) { index ->
+            processItemsAdaptive(
+                items = (0 until chunkCount).toList(),
+                config = workerConfig,
+                ensureRunning = ensureActive,
+                dynamicMaxParallelismProvider = dynamicMaxParallelismProvider?.let { provider ->
+                    { provider().coerceIn(1, hardWorkerCount) }
+                },
+            ) { currentIndex ->
                 ensureActive()
-                chunkIndexes.send(index)
+                val ok = block(currentIndex)
+                if (!ok) {
+                    resultMutex.withLock {
+                        allOk = false
+                    }
+                    throw StopChunkProcessing()
+                }
             }
-        } finally {
-            chunkIndexes.close()
+        } catch (_: StopChunkProcessing) {
+            resultMutex.withLock {
+                allOk = false
+            }
         }
 
-        workers.joinAll()
         ensureActive()
         resultMutex.withLock { allOk }
     }
@@ -906,6 +1009,74 @@ class PathRouteClient(
             maxParallelRequests = DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
         ).recommendedParallelRequests.coerceIn(1, DEVICE_COPY_MAX_CONCURRENT_REQUESTS)
         return minOf(statusBound, runtimeBound, memoryBound, chunkCount).coerceAtLeast(1)
+    }
+
+    private fun transferHardMax(
+        chunkCount: Int,
+        chunkBytes: Int,
+        maxParallelRequests: Int = DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+    ): Int {
+        val memoryBound = (DEVICE_COPY_MAX_IN_FLIGHT_BYTES / chunkBytes.coerceAtLeast(1).toLong())
+            .coerceAtLeast(1L)
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+        return minOf(maxParallelRequests.coerceAtLeast(1), memoryBound, chunkCount).coerceAtLeast(1)
+    }
+
+    private fun deviceTransferStatusSamples(vararg clients: FileRouteClient) = clients
+        .mapNotNull { client ->
+            client.transferStatus()
+                .clamped()
+                .takeIf { status -> status.sampledAtMillis > 0L }
+        }
+
+    private fun deviceTransferRemoteRecommended(vararg clients: FileRouteClient) =
+        deviceTransferStatusSamples(*clients)
+            .map { status -> status.recommendedParallelRequests }
+            .minOrNull()
+
+    private fun deviceTransferRemoteBusy(vararg clients: FileRouteClient): Boolean =
+        deviceTransferStatusSamples(*clients).any { status ->
+            status.busy ||
+                (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
+        }
+
+    private fun adaptiveDeviceTransferConfig(
+        chunkCount: Int,
+        chunkBytes: Int,
+        maxParallelRequests: Int = DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+        vararg clients: FileRouteClient,
+    ): OperationParallelismConfig {
+        val hardMax = transferHardMax(chunkCount, chunkBytes, maxParallelRequests)
+        val currentMax = adaptiveDeviceTransferRuntimeMax(chunkCount, chunkBytes, maxParallelRequests, *clients)
+        val baseConfig = resolveOperationParallelism(
+            endpointKind = TraversalEndpointKind.Device,
+            remoteRecommendedParallelism = deviceTransferRemoteRecommended(*clients),
+            remoteBusy = deviceTransferRemoteBusy(*clients),
+        )
+        return baseConfig.copy(
+            initialParallelism = minOf(baseConfig.initialParallelism, currentMax, hardMax),
+            maxParallelism = hardMax,
+            queueCapacity = maxOf(4, hardMax * 4),
+            hardMaxParallelism = hardMax,
+        ).normalized()
+    }
+
+    private fun adaptiveDeviceTransferRuntimeMax(
+        chunkCount: Int,
+        chunkBytes: Int,
+        maxParallelRequests: Int = DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+        vararg clients: FileRouteClient,
+    ): Int {
+        val hardMax = transferHardMax(chunkCount, chunkBytes, maxParallelRequests)
+        return minOf(
+            hardMax,
+            resolveOperationRuntimeMaxParallelism(
+                endpointKind = TraversalEndpointKind.Device,
+                remoteRecommendedParallelism = deviceTransferRemoteRecommended(*clients),
+                remoteBusy = deviceTransferRemoteBusy(*clients),
+            ),
+        ).coerceAtLeast(1)
     }
 
     private fun transferStreamWorkerCount(
@@ -1217,7 +1388,25 @@ class PathRouteClient(
             var nonSkipFailureDuringUpload = false
             var writtenChunkCount = 0
 
-            val allOk = processConcurrentChunks(config.totalBlocks, config.parallelism, { ensureActive() }) { blockIndex ->
+            val allOk = processConcurrentChunks(
+                chunkCount = config.totalBlocks,
+                parallelism = config.parallelism,
+                ensureActive = { ensureActive() },
+                operationConfig = adaptiveDeviceTransferConfig(
+                    config.totalBlocks,
+                    chunkSize,
+                    DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+                    manager.fileRouteClient,
+                ),
+                dynamicMaxParallelismProvider = {
+                    adaptiveDeviceTransferRuntimeMax(
+                        config.totalBlocks,
+                        chunkSize,
+                        DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+                        manager.fileRouteClient,
+                    )
+                },
+            ) { blockIndex ->
                 ensureActive()
                 val start = blockIndex * chunkSize.toLong()
                 val end = minOf(start + chunkSize.toLong(), config.totalBytes)
@@ -1385,9 +1574,23 @@ class PathRouteClient(
             val streamWrittenBytes = LongArray(streamConfig.totalBlocks)
 
             val streamOk = processHttpChunksUntilFailure(
-                streamConfig.totalBlocks,
-                streamConfig.parallelism,
-                { ensureActive() }
+                chunkCount = streamConfig.totalBlocks,
+                parallelism = streamConfig.parallelism,
+                ensureActive = { ensureActive() },
+                operationConfig = adaptiveDeviceTransferConfig(
+                    streamConfig.totalBlocks,
+                    streamChunkSize,
+                    DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS,
+                    sourceFileService,
+                ),
+                dynamicMaxParallelismProvider = {
+                    adaptiveDeviceTransferRuntimeMax(
+                        streamConfig.totalBlocks,
+                        streamChunkSize,
+                        DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS,
+                        sourceFileService,
+                    )
+                },
             ) { segmentIndex ->
                 ensureActive()
                 val startOffset = segmentIndex * streamChunkSize.toLong()
@@ -1455,7 +1658,25 @@ class PathRouteClient(
             LogKit.w("长流下载未完成，回退分片补齐: ${fileSimpleInfo.name}, remainingRanges=${fallbackRanges.size}")
             taskState.putResult(task, destFileSimpleInfoPath, "长流下载降级，补齐剩余数据")
             val fallbackWorkerCount = transferWorkerCount(fallbackRanges.size, fallbackChunkSize, sourceFileService)
-            val allOk = processConcurrentChunks(fallbackRanges.size, fallbackWorkerCount, { ensureActive() }) { rangeIndex ->
+            val allOk = processConcurrentChunks(
+                chunkCount = fallbackRanges.size,
+                parallelism = fallbackWorkerCount,
+                ensureActive = { ensureActive() },
+                operationConfig = adaptiveDeviceTransferConfig(
+                    fallbackRanges.size,
+                    fallbackChunkSize,
+                    DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+                    sourceFileService,
+                ),
+                dynamicMaxParallelismProvider = {
+                    adaptiveDeviceTransferRuntimeMax(
+                        fallbackRanges.size,
+                        fallbackChunkSize,
+                        DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+                        sourceFileService,
+                    )
+                },
+            ) { rangeIndex ->
                 ensureActive()
                 val (startOffset, endOffset) = fallbackRanges[rangeIndex]
                 val download = sharedTransferSemaphore.withPermit {

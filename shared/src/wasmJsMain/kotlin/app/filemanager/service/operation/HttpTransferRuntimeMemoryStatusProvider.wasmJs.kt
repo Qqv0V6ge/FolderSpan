@@ -1,4 +1,4 @@
-package app.filemanager.service.http.transfer
+package app.filemanager.service.operation
 
 internal actual object HttpTransferRuntimeMemoryStatusProvider {
     actual fun sample(): HttpTransferRuntimeMemoryStatus =

@@ -11,9 +11,9 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVI
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.crypto.*
-import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
-import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
+import app.filemanager.service.operation.HttpTransferStatusHeaders
+import app.filemanager.service.operation.HttpTransferStatusProvider
+import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
 import app.filemanager.ui.state.file.ShareTokenFingerprint
 import app.filemanager.utils.ProtoBufCodec
@@ -45,7 +45,7 @@ internal fun requireProtobuf(
 }
 
 internal suspend fun withTransferStatus(block: suspend () -> RawHttpResponse): RawHttpResponse {
-    return HttpFileTransferStatusProvider.trackRequest { block() }
+    return HttpTransferStatusProvider.trackRequest { block() }
 }
 
 internal suspend fun deviceTransferStatusHeaders(): Map<String, String> {
@@ -57,8 +57,8 @@ internal suspend fun deviceStreamTransferStatusHeaders(): Map<String, String> {
 }
 
 internal suspend fun transferStatusHeaders(maxChunkBytes: Int = MAX_LENGTH): Map<String, String> {
-    return HttpFileTransferStatusHeaders.encode(
-        HttpFileTransferStatusProvider.snapshot(maxChunkBytes = maxChunkBytes)
+    return HttpTransferStatusHeaders.encode(
+        HttpTransferStatusProvider.snapshot(maxChunkBytes = maxChunkBytes)
     )
 }
 
@@ -199,15 +199,15 @@ private val DEVICE_API_CORS_ALLOWED_HEADERS = listOf(
 private val DEVICE_API_CORS_EXPOSED_HEADERS = listOf(
     "Content-Length",
     HTTP_ENCRYPTED_PAYLOAD_HEADER,
-    HttpFileTransferStatusHeaders.VERSION,
-    HttpFileTransferStatusHeaders.RECOMMENDED_CHUNK_BYTES,
-    HttpFileTransferStatusHeaders.RECOMMENDED_PARALLEL_REQUESTS,
-    HttpFileTransferStatusHeaders.MAX_CHUNK_BYTES,
-    HttpFileTransferStatusHeaders.MAX_PARALLEL_REQUESTS,
-    HttpFileTransferStatusHeaders.ACTIVE_REQUESTS,
-    HttpFileTransferStatusHeaders.BUSY,
-    HttpFileTransferStatusHeaders.RETRY_AFTER_MILLIS,
-    HttpFileTransferStatusHeaders.SAMPLED_AT_MILLIS,
+    HttpTransferStatusHeaders.VERSION,
+    HttpTransferStatusHeaders.RECOMMENDED_CHUNK_BYTES,
+    HttpTransferStatusHeaders.RECOMMENDED_PARALLEL_REQUESTS,
+    HttpTransferStatusHeaders.MAX_CHUNK_BYTES,
+    HttpTransferStatusHeaders.MAX_PARALLEL_REQUESTS,
+    HttpTransferStatusHeaders.ACTIVE_REQUESTS,
+    HttpTransferStatusHeaders.BUSY,
+    HttpTransferStatusHeaders.RETRY_AFTER_MILLIS,
+    HttpTransferStatusHeaders.SAMPLED_AT_MILLIS,
 )
 
 private suspend fun RawHttpBody.Stream.collectBytes(): ByteArray {

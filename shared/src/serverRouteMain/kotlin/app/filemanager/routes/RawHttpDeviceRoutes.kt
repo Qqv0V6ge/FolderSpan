@@ -29,9 +29,9 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVI
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
-import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
+import app.filemanager.service.operation.HttpTransferStatusHeaders
+import app.filemanager.service.operation.HttpTransferStatusProvider
+import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.service.path.DevicePathEntries
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.path.buildProtocolPathEntries

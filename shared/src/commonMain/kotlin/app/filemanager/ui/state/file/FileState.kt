@@ -27,10 +27,9 @@ import app.filemanager.ignore.filterIgnoredOperationEntries
 import app.filemanager.ignore.loadOperationIgnoreMatcher
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
+import app.filemanager.service.operation.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
-import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.FileOperationType.*
 import app.filemanager.ui.state.main.*
@@ -39,7 +38,6 @@ import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -163,10 +161,10 @@ private val recoverableTransferProtocols = setOf(FileProtocol.Local, FileProtoco
 
 private const val TASK_RUNTIME_STATE_FLUSH_INTERVAL = 32
 private const val IGNORE_FILE_OPERATION_MAX_BYTES = 256 * 1024
-private const val FILE_PROPERTY_SUMMARY_ROOT_PARALLELISM = 4
 private const val TASK_IGNORED_SKIP_COUNT_VALUE_KEY = "__ignored_skip_count"
 private const val TASK_DIRECTORY_SCAN_PROGRESS_MIN_DELTA = 50
 private const val TASK_DIRECTORY_SCAN_PROGRESS_MIN_INTERVAL_MS = 300L
+private const val TASK_SMALL_FILE_METRIC_MAX_AVERAGE_BYTES = 256L * 1024L
 
 internal data class TaskRuntimeQueueEntriesByCategory(
     val directories: List<TaskRuntimeQueueEntry> = emptyList(),
@@ -181,6 +179,16 @@ internal data class TaskRuntimeQueueEntriesByCategory(
     val totalFileBytes: Long = files
         .filter { entry -> entry.kind == TaskRuntimeEntryKind.FILE_COPY }
         .sumOf { entry -> entry.size.coerceAtLeast(0L) }
+}
+
+internal fun shouldUseCopyByteRuntimeMetrics(entries: TaskRuntimeQueueEntriesByCategory?): Boolean {
+    entries ?: return false
+    val fileCopyCount = entries.files.count { entry -> entry.kind == TaskRuntimeEntryKind.FILE_COPY }
+    if (fileCopyCount <= 0) return false
+    val totalFileBytes = entries.totalFileBytes
+    if (totalFileBytes <= 0L) return false
+    val averageFileBytes = totalFileBytes / fileCopyCount
+    return entries.totalSize <= 1 || averageFileBytes > TASK_SMALL_FILE_METRIC_MAX_AVERAGE_BYTES
 }
 
 private data class PendingFileOperation(
@@ -1381,7 +1389,8 @@ class FileState : KoinComponent {
             runState.currentEntryPath
                 .takeIf { item -> item.isNotBlank() }
                 ?.let { path -> taskState.putValue(task, "path", path) }
-            if (runState.currentStage == TaskRuntimeStage.DELETE_SOURCE ||
+            if (taskState.usesRuntimeItemMetrics(task) ||
+                runState.currentStage == TaskRuntimeStage.DELETE_SOURCE ||
                 runState.currentStage == TaskRuntimeStage.DELETE
             ) {
                 taskState.putRuntimeItemProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
@@ -1419,7 +1428,10 @@ class FileState : KoinComponent {
                 currentEntryPath = entryPath,
                 lastAckedAt = ackAt,
             )
-            if (currentStage == TaskRuntimeStage.DELETE_SOURCE || currentStage == TaskRuntimeStage.DELETE) {
+            if (taskState.usesRuntimeItemMetrics(task) ||
+                currentStage == TaskRuntimeStage.DELETE_SOURCE ||
+                currentStage == TaskRuntimeStage.DELETE
+            ) {
                 taskState.putRuntimeItemProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
             }
             ackedSinceLastStateFlush++
@@ -1645,38 +1657,41 @@ class FileState : KoinComponent {
 
             val directories = files.filter { item -> item.isDirectory }
             if (directories.isNotEmpty()) {
-                coroutineScope {
-                    val workQueue = Channel<FileSimpleInfo>(directories.size)
-                    val workerCount = minOf(FILE_PROPERTY_SUMMARY_ROOT_PARALLELISM, directories.size)
-                    val workers = List(workerCount) {
-                        launch {
-                            for (directory in workQueue) {
-                                try {
-                                    collectDirectoryEntries(
-                                        root = directory,
-                                        ensureRunning = { currentCoroutineContext().ensureActive() },
-                                        onEntriesDiscovered = { entries ->
-                                            val delta = entries.toFilePropertySummary()
-                                            if (!delta.hasContent()) return@collectDirectoryEntries
-                                            summaryMutex.withLock {
-                                                summary += delta
-                                                onProgress(summary)
-                                            }
-                                        },
-                                    )
-                                } catch (cancel: CancellationException) {
-                                    throw cancel
-                                } catch (error: Throwable) {
+                val directoriesByEndpoint = directories.groupBy { directory ->
+                    directory.protocol to directory.protocolId
+                }
+                for ((endpoint, endpointDirectories) in directoriesByEndpoint) {
+                    val (protocol, protocolId) = endpoint
+                    val endpointKind = protocol.toTraversalEndpointKind()
+                    processItemsAdaptive(
+                        items = endpointDirectories,
+                        config = resolveOperationParallelismForEndpoint(endpointKind, protocolId),
+                        ensureRunning = { currentCoroutineContext().ensureActive() },
+                        dynamicMaxParallelismProvider = {
+                            resolveOperationRuntimeMaxForEndpoint(endpointKind, protocolId)
+                        },
+                    ) { directory ->
+                        try {
+                            collectDirectoryEntries(
+                                root = directory,
+                                ensureRunning = { currentCoroutineContext().ensureActive() },
+                                onEntriesDiscovered = { entries ->
+                                    val delta = entries.toFilePropertySummary()
+                                    if (!delta.hasContent()) return@collectDirectoryEntries
                                     summaryMutex.withLock {
-                                        if (firstError == null) firstError = error
+                                        summary += delta
+                                        onProgress(summary)
                                     }
-                                }
+                                },
+                            )
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (error: Throwable) {
+                            summaryMutex.withLock {
+                                if (firstError == null) firstError = error
                             }
                         }
                     }
-                    directories.forEach { directory -> workQueue.send(directory) }
-                    workQueue.close()
-                    workers.joinAll()
                 }
             }
 
@@ -1687,6 +1702,57 @@ class FileState : KoinComponent {
         } catch (error: Throwable) {
             Result.failure(error)
         }
+    }
+
+    private fun FileProtocol.toTraversalEndpointKind(): TraversalEndpointKind = when (this) {
+        FileProtocol.Local -> TraversalEndpointKind.Local
+        FileProtocol.Device -> TraversalEndpointKind.Device
+        FileProtocol.Share -> TraversalEndpointKind.Share
+        FileProtocol.Network -> TraversalEndpointKind.Network
+    }
+
+    private fun currentDeviceTransferStatus(protocolId: String) = resolveDevice(_deskType.value, protocolId)
+        ?.let { device -> device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient }
+        ?.transferStatus()
+        ?.clamped()
+        ?.takeIf { status -> status.sampledAtMillis > 0L }
+
+    private fun currentDeviceTransferStatusBusy(protocolId: String): Boolean {
+        val status = currentDeviceTransferStatus(protocolId) ?: return false
+        return status.busy ||
+            (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
+    }
+
+    private fun resolveOperationParallelismForEndpoint(
+        endpointKind: TraversalEndpointKind,
+        protocolId: String,
+    ): OperationParallelismConfig {
+        val transferStatus = if (endpointKind == TraversalEndpointKind.Device) {
+            currentDeviceTransferStatus(protocolId)
+        } else {
+            null
+        }
+        return resolveOperationParallelism(
+            endpointKind = endpointKind,
+            remoteRecommendedParallelism = transferStatus?.recommendedParallelRequests,
+            remoteBusy = endpointKind == TraversalEndpointKind.Device && currentDeviceTransferStatusBusy(protocolId),
+        )
+    }
+
+    private fun resolveOperationRuntimeMaxForEndpoint(
+        endpointKind: TraversalEndpointKind,
+        protocolId: String,
+    ): Int {
+        val transferStatus = if (endpointKind == TraversalEndpointKind.Device) {
+            currentDeviceTransferStatus(protocolId)
+        } else {
+            null
+        }
+        return resolveOperationRuntimeMaxParallelism(
+            endpointKind = endpointKind,
+            remoteRecommendedParallelism = transferStatus?.recommendedParallelRequests,
+            remoteBusy = endpointKind == TraversalEndpointKind.Device && currentDeviceTransferStatusBusy(protocolId),
+        )
     }
 
     private fun FilePropertySummary.hasContent(): Boolean {
@@ -1901,7 +1967,8 @@ class FileState : KoinComponent {
         taskState.clearRuntime(task.key)
         val now = Clock.System.now().toEpochMilliseconds()
         val totalEntries = entriesByStage.values.sumOf { entries -> entries.totalSize }
-        val copyByteTotal = entriesByStage[TaskRuntimeStage.COPY]?.totalFileBytes ?: 0L
+        val copyEntries = entriesByStage[TaskRuntimeStage.COPY]
+        val copyByteTotal = copyEntries?.totalFileBytes ?: 0L
         entriesByStage.forEach { (stage, entries) ->
             entries.byCategory.forEach { (category, categoryEntries) ->
                 taskState.appendRuntimeQueueEntries(
@@ -1945,7 +2012,7 @@ class FileState : KoinComponent {
         if (initialPath.isNotBlank()) {
             taskState.putValue(task, "path", initialPath)
         }
-        if (copyByteTotal > 0L) {
+        if (shouldUseCopyByteRuntimeMetrics(copyEntries)) {
             taskState.beginRuntimeByteMetrics(task, copyByteTotal)
         } else {
             taskState.beginRuntimeItemMetrics(task, completed = 0, total = totalEntries.coerceAtLeast(1))
@@ -2138,7 +2205,7 @@ class FileState : KoinComponent {
     ): List<FileSimpleInfo> {
         if (!root.isDirectory) return emptyList()
         return when (root.protocol) {
-            FileProtocol.Local -> collectDirectoryEntriesParallel(
+            FileProtocol.Local -> collectDirectoryEntriesAdaptive(
                 root = root,
                 config = resolveTraversalParallelism(TraversalEndpointKind.Local),
                 pathSeparator = PathUtils.getPathSeparator(),
@@ -2159,17 +2226,22 @@ class FileState : KoinComponent {
                 ensureRunning()
                 val device = resolveDevice(_deskType.value, root.protocolId)
                     ?: throw DeviceEndpointUnavailableException("源设备已断开连接")
-                fun currentTransferStatus() = (device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient)
-                    ?.transferStatus()
-                    ?.clamped()
-                    ?.takeIf { status -> status.sampledAtMillis > 0L }
+                fun currentTransferStatus() = device.paths
+                    .transferStatus()
+                    .clamped()
+                    .takeIf { status -> status.sampledAtMillis > 0L }
+                fun currentTransferStatusBusy(): Boolean {
+                    val status = currentTransferStatus() ?: return false
+                    return status.busy ||
+                        (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
+                }
                 val transferStatus = currentTransferStatus()
-                collectDirectoryEntriesParallel(
+                collectDirectoryEntriesAdaptive(
                     root = root,
                     config = resolveTraversalParallelism(
                         endpointKind = TraversalEndpointKind.Device,
                         remoteRecommendedParallelism = transferStatus?.recommendedParallelRequests,
-                        remoteBusy = transferStatus?.busy == true,
+                        remoteBusy = currentTransferStatusBusy(),
                     ),
                     pathSeparator = device.pathSeparator.ifBlank { PathUtils.getPathSeparator() },
                     ensureRunning = ensureRunning,
@@ -2181,7 +2253,7 @@ class FileState : KoinComponent {
                         resolveTraversalRuntimeMaxParallelism(
                             endpointKind = TraversalEndpointKind.Device,
                             remoteRecommendedParallelism = latestStatus?.recommendedParallelRequests,
-                            remoteBusy = latestStatus?.busy == true,
+                            remoteBusy = currentTransferStatusBusy(),
                         )
                     },
                 ) { directory ->
@@ -2195,7 +2267,7 @@ class FileState : KoinComponent {
                 ensureRunning()
                 val share = deviceState.shares.firstOrNull { item -> item.id == root.protocolId }
                     ?: throw ShareSessionUnavailableException()
-                collectDirectoryEntriesParallel(
+                collectDirectoryEntriesAdaptive(
                     root = root,
                     config = resolveTraversalParallelism(TraversalEndpointKind.Share),
                     pathSeparator = share.pathSeparator.ifBlank { "/" },
@@ -2217,7 +2289,7 @@ class FileState : KoinComponent {
                 ensureRunning()
                 val networkAccess = resolveNetworkAccess(_deskType.value, root.protocolId)
                     ?: throw TaskEndpointUnavailableException("来源网络已断开连接")
-                collectDirectoryEntriesParallel(
+                collectDirectoryEntriesAdaptive(
                     root = root,
                     config = resolveTraversalParallelism(TraversalEndpointKind.Network),
                     pathSeparator = (networkAccess as? Network)?.pathSeparator ?: "/",

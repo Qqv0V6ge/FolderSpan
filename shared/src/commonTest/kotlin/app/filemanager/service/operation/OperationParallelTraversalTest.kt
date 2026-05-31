@@ -1,7 +1,9 @@
-package app.filemanager.ui.state.file
+package app.filemanager.service.operation
 
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.test.runSuspendTest
+import app.filemanager.ui.state.file.buildCopyQueueEntriesForOperation
+import app.filemanager.ui.state.file.buildDeleteQueueEntriesFromCopyPlan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -15,7 +17,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-class FileTaskParallelTraversalTest {
+class OperationParallelTraversalTest {
 
     @Test
     fun traversalListsChildDirectoriesConcurrentlyAndDeduplicatesPaths() = runSuspendTest {
@@ -34,7 +36,7 @@ class FileTaskParallelTraversalTest {
             "/root/b" to listOf(file("/root/b/two.txt")),
         )
 
-        val entries = collectDirectoryEntriesParallel(
+        val entries = collectDirectoryEntriesAdaptive(
             root = directory("/root"),
             config = TraversalParallelismConfig(initialParallelism = 2, maxParallelism = 2, queueCapacity = 4),
             pathSeparator = "/",
@@ -71,7 +73,7 @@ class FileTaskParallelTraversalTest {
         val listedPaths = mutableListOf<String>()
 
         assertFailsWith<CancellationException> {
-            collectDirectoryEntriesParallel(
+            collectDirectoryEntriesAdaptive(
                 root = directory("/root"),
                 config = TraversalParallelismConfig(initialParallelism = 4, maxParallelism = 4, queueCapacity = 8),
                 pathSeparator = "/",
@@ -106,7 +108,7 @@ class FileTaskParallelTraversalTest {
             val childRequestCancelled = CompletableDeferred<Unit>()
 
             val traversal = async {
-                collectDirectoryEntriesParallel(
+                collectDirectoryEntriesAdaptive(
                     root = directory("/root"),
                     config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 1, queueCapacity = 4),
                     pathSeparator = "/",
@@ -154,7 +156,7 @@ class FileTaskParallelTraversalTest {
         val failure = IllegalStateException("list failed")
 
         val thrown = assertFailsWith<IllegalStateException> {
-            collectDirectoryEntriesParallel(
+            collectDirectoryEntriesAdaptive(
                 root = directory("/root"),
                 config = TraversalParallelismConfig(initialParallelism = 2, maxParallelism = 2, queueCapacity = 4),
                 pathSeparator = "/",
@@ -179,7 +181,7 @@ class FileTaskParallelTraversalTest {
             "/root/empty-b" to emptyList(),
         )
 
-        collectDirectoryEntriesParallel(
+        collectDirectoryEntriesAdaptive(
             root = directory("/root"),
             config = TraversalParallelismConfig(initialParallelism = 2, maxParallelism = 2, queueCapacity = 4),
             pathSeparator = "/",
@@ -205,7 +207,7 @@ class FileTaskParallelTraversalTest {
             tree["/root/dir-$index"] = listOf(file("/root/dir-$index/file.txt"))
         }
 
-        collectDirectoryEntriesParallel(
+        collectDirectoryEntriesAdaptive(
             root = directory("/root"),
             config = TraversalParallelismConfig(initialParallelism = 1, maxParallelism = 8, queueCapacity = 32),
             pathSeparator = "/",
@@ -241,7 +243,7 @@ class FileTaskParallelTraversalTest {
             tree["/root/dir-$index"] = emptyList()
         }
 
-        collectDirectoryEntriesParallel(
+        collectDirectoryEntriesAdaptive(
             root = directory("/root"),
             config = TraversalParallelismConfig(initialParallelism = 4, maxParallelism = 4, queueCapacity = 16),
             pathSeparator = "/",
@@ -272,7 +274,7 @@ class FileTaskParallelTraversalTest {
     @Test
     fun adaptiveParallelismHonorsEndpointAndRuntimeBounds() {
         assertEquals(
-            TraversalParallelismConfig(initialParallelism = 8, maxParallelism = 32, queueCapacity = 128),
+            TraversalParallelismConfig(initialParallelism = 8, maxParallelism = 40, queueCapacity = 160, hardMaxParallelism = 64),
             resolveTraversalParallelism(
                 endpointKind = TraversalEndpointKind.Local,
                 remoteRecommendedParallelism = null,
@@ -285,7 +287,7 @@ class FileTaskParallelTraversalTest {
                 initialParallelism = 3,
                 maxParallelism = 3,
                 queueCapacity = 12,
-                hardMaxParallelism = 12,
+                hardMaxParallelism = 32,
             ),
             resolveTraversalParallelism(
                 endpointKind = TraversalEndpointKind.Device,
@@ -295,7 +297,7 @@ class FileTaskParallelTraversalTest {
             ),
         )
         assertEquals(
-            TraversalParallelismConfig(initialParallelism = 4, maxParallelism = 8, queueCapacity = 32),
+            TraversalParallelismConfig(initialParallelism = 4, maxParallelism = 16, queueCapacity = 64),
             resolveTraversalParallelism(
                 endpointKind = TraversalEndpointKind.Network,
                 remoteRecommendedParallelism = null,
@@ -304,7 +306,7 @@ class FileTaskParallelTraversalTest {
             ),
         )
         assertEquals(
-            TraversalParallelismConfig(initialParallelism = 4, maxParallelism = 12, queueCapacity = 48),
+            TraversalParallelismConfig(initialParallelism = 4, maxParallelism = 32, queueCapacity = 128),
             resolveTraversalParallelism(
                 endpointKind = TraversalEndpointKind.Share,
                 remoteRecommendedParallelism = null,
@@ -317,13 +319,121 @@ class FileTaskParallelTraversalTest {
                 initialParallelism = 1,
                 maxParallelism = 1,
                 queueCapacity = 4,
-                hardMaxParallelism = 12,
+                hardMaxParallelism = 32,
             ),
             resolveTraversalParallelism(
                 endpointKind = TraversalEndpointKind.Share,
                 remoteRecommendedParallelism = null,
                 runtimeRecommendedParallelism = 1,
                 runtimeBusy = true,
+            ),
+        )
+    }
+
+    @Test
+    fun nonDeviceTraversalIgnoresRemoteRecommendedParallelism() {
+        assertEquals(
+            TraversalParallelismConfig(initialParallelism = 8, maxParallelism = 64, queueCapacity = 256),
+            resolveTraversalParallelism(
+                endpointKind = TraversalEndpointKind.Local,
+                remoteRecommendedParallelism = 1,
+                runtimeRecommendedParallelism = 64,
+                runtimeBusy = false,
+            ),
+        )
+        assertEquals(
+            TraversalParallelismConfig(initialParallelism = 4, maxParallelism = 32, queueCapacity = 128),
+            resolveTraversalParallelism(
+                endpointKind = TraversalEndpointKind.Share,
+                remoteRecommendedParallelism = 1,
+                runtimeRecommendedParallelism = 32,
+                runtimeBusy = false,
+            ),
+        )
+        assertEquals(
+            TraversalParallelismConfig(initialParallelism = 4, maxParallelism = 16, queueCapacity = 64),
+            resolveTraversalParallelism(
+                endpointKind = TraversalEndpointKind.Network,
+                remoteRecommendedParallelism = 1,
+                runtimeRecommendedParallelism = 16,
+                runtimeBusy = false,
+            ),
+        )
+    }
+
+    @Test
+    fun adaptiveOperationParallelismHonorsEndpointRuntimeAndDeviceBounds() {
+        assertEquals(
+            OperationParallelismConfig(
+                initialParallelism = 6,
+                maxParallelism = 20,
+                queueCapacity = 80,
+                hardMaxParallelism = 24,
+            ),
+            resolveOperationParallelism(
+                endpointKind = TraversalEndpointKind.Local,
+                remoteRecommendedParallelism = null,
+                runtimeRecommendedParallelism = 20,
+                runtimeBusy = false,
+            ),
+        )
+        assertEquals(
+            OperationParallelismConfig(
+                initialParallelism = 3,
+                maxParallelism = 3,
+                queueCapacity = 12,
+                hardMaxParallelism = 16,
+            ),
+            resolveOperationParallelism(
+                endpointKind = TraversalEndpointKind.Device,
+                remoteRecommendedParallelism = 3,
+                runtimeRecommendedParallelism = 16,
+                runtimeBusy = false,
+            ),
+        )
+        assertEquals(
+            OperationParallelismConfig(
+                initialParallelism = 1,
+                maxParallelism = 1,
+                queueCapacity = 4,
+                hardMaxParallelism = 16,
+            ),
+            resolveOperationParallelism(
+                endpointKind = TraversalEndpointKind.Share,
+                remoteRecommendedParallelism = null,
+                runtimeRecommendedParallelism = 1,
+                runtimeBusy = true,
+            ),
+        )
+    }
+
+    @Test
+    fun nonDeviceOperationParallelismIgnoresRemoteRecommendedParallelism() {
+        assertEquals(
+            OperationParallelismConfig(initialParallelism = 6, maxParallelism = 24, queueCapacity = 96),
+            resolveOperationParallelism(
+                endpointKind = TraversalEndpointKind.Local,
+                remoteRecommendedParallelism = 1,
+                runtimeRecommendedParallelism = 24,
+                runtimeBusy = false,
+            ),
+        )
+        assertEquals(
+            OperationParallelismConfig(initialParallelism = 4, maxParallelism = 16, queueCapacity = 64),
+            resolveOperationParallelism(
+                endpointKind = TraversalEndpointKind.Share,
+                remoteRecommendedParallelism = 1,
+                runtimeRecommendedParallelism = 16,
+                runtimeBusy = false,
+            ),
+        )
+        assertEquals(
+            OperationParallelismConfig(initialParallelism = 4, maxParallelism = 12, queueCapacity = 48),
+            resolveOperationParallelism(
+                endpointKind = TraversalEndpointKind.Network,
+                remoteRecommendedParallelism = 1,
+                runtimeRecommendedParallelism = 12,
+                runtimeBusy = false,
             ),
         )
     }

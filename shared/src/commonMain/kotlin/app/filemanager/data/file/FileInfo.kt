@@ -3,11 +3,17 @@ package app.filemanager.data.file
 import app.filemanager.extensions.*
 import app.filemanager.service.data.CopyPathProgress
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.operation.TraversalEndpointKind
+import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
+import app.filemanager.service.operation.processItemsAdaptive
+import app.filemanager.service.operation.resolveOperationParallelism
+import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
+import app.filemanager.service.operation.resolveTraversalParallelism
+import app.filemanager.service.operation.resolveTraversalRuntimeMaxParallelism
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -16,8 +22,26 @@ import kotlinx.serialization.protobuf.ProtoNumber
 import kotlin.math.ceil
 import kotlin.time.Clock
 
-private const val LOCAL_COPY_PREFETCH_QUEUE_CAPACITY = 128
-private const val LOCAL_COPY_PREFETCH_FILE_WORKERS = 6
+private suspend fun collectLocalDirectoryEntriesAdaptive(
+    root: FileSimpleInfo,
+    ensureRunning: suspend () -> Unit,
+    onEntriesDiscovered: suspend (List<FileSimpleInfo>) -> Unit = {},
+): List<FileSimpleInfo> {
+    return collectDirectoryEntriesAdaptive(
+        root = root.withCopy(protocol = FileProtocol.Local, protocolId = ""),
+        config = resolveTraversalParallelism(TraversalEndpointKind.Local),
+        pathSeparator = PathUtils.getPathSeparator(),
+        ensureRunning = ensureRunning,
+        onEntriesDiscovered = onEntriesDiscovered,
+        dynamicMaxParallelismProvider = {
+            resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
+        },
+    ) { directory ->
+        PathUtils.getFileAndFolder(directory.path).map { entries ->
+            entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
+        }
+    }
+}
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -272,28 +296,27 @@ data class FileSimpleInfo(
             emitProgress(0, 0, destPath, buildCopyScanMessage())
             ensureRunning()
 
-            PathUtils.traverse(srcRootPath).collect { fileAndFolder ->
-                ensureRunning()
-                val entries = if (fileAndFolder.isSuccess) {
-                    fileAndFolder.getOrDefault(emptyList())
-                } else {
-                    throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
-                }
-                if (entries.isEmpty()) return@collect
-                discoveredEntries += entries.size
-                totalUnits += entries.sumOf { item ->
-                    when {
-                        item.isDirectory -> 1L
-                        item.size <= 0L -> 1L
-                        else -> item.getChunkCount().toLong()
+            val traversalEntries = collectLocalDirectoryEntriesAdaptive(
+                root = this,
+                ensureRunning = { ensureRunning() },
+                onEntriesDiscovered = { entries ->
+                    if (entries.isNotEmpty()) {
+                        discoveredEntries += entries.size
+                        totalUnits += entries.sumOf { item ->
+                            when {
+                                item.isDirectory -> 1L
+                                item.size <= 0L -> 1L
+                                else -> item.getChunkCount().toLong()
+                            }
+                        }
+                        totalBytes += entries
+                            .asSequence()
+                            .filter { item -> !item.isDirectory }
+                            .sumOf { item -> item.size.coerceAtLeast(0L) }
+                        emitProgress(0, totalUnits, destPath, buildCopyScanMessage(discoveredEntries))
                     }
-                }
-                totalBytes += entries
-                    .asSequence()
-                    .filter { item -> !item.isDirectory }
-                    .sumOf { item -> item.size.coerceAtLeast(0L) }
-                emitProgress(0, totalUnits, destPath, buildCopyScanMessage(discoveredEntries))
-            }
+                },
+            )
             progressTracker.setTotalBytes(totalBytes)
 
             ensureRunning()
@@ -314,18 +337,11 @@ data class FileSimpleInfo(
                 progressTracker.build(completedUnits, totalUnits, buildCreatingFolderMessage(destPath))
             )
 
-            PathUtils.traverse(srcRootPath).collect { fileAndFolder ->
-                ensureRunning()
-                val entries = if (fileAndFolder.isSuccess) {
-                    fileAndFolder.getOrDefault(emptyList())
-                } else {
-                    throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
-                }
-                val orderedEntries = entries.sortedWith(
-                    compareBy<FileSimpleInfo> { item -> !item.isDirectory }
-                        .thenBy { item -> item.path.pathLevel() }
-                )
-                for (entry in orderedEntries) {
+            val orderedEntries = traversalEntries.sortedWith(
+                compareBy<FileSimpleInfo> { item -> !item.isDirectory }
+                    .thenBy { item -> item.path.pathLevel() }
+            )
+            for (entry in orderedEntries) {
                     ensureRunning()
                     if (entry.isDirectory) {
                         val targetPath = entry.path.replaceFirst(srcRootPath, destPath)
@@ -395,7 +411,6 @@ data class FileSimpleInfo(
                     }
                     completedUnits += fileTotalUnits
                     completedBytes += entry.size.coerceAtLeast(0L)
-                }
             }
 
             emitProgress(totalUnits, totalUnits, destPath, "复制完成")
@@ -451,7 +466,7 @@ data class FileSimpleInfo(
         }
 
         fun beginRuntimeByteMetrics(totalBytes: Long) {
-            taskState.beginRuntimeByteMetrics(task, totalBytes.coerceAtLeast(0L))
+            taskState.ensureRuntimeByteMetrics(task, totalBytes.coerceAtLeast(0L))
         }
 
         fun startRuntimeByteItem(path: String, totalBytes: Long) {
@@ -708,7 +723,6 @@ data class FileSimpleInfo(
 
         suspend fun enqueueTraversalBatch(
             entries: List<FileSimpleInfo>,
-            fileQueue: Channel<FileSimpleInfo>,
         ) {
             if (entries.isEmpty()) return
             val normalizedEntries = entries.sortedWith(
@@ -718,30 +732,36 @@ data class FileSimpleInfo(
             normalizedEntries.filter { it.isDirectory }.forEach { entry ->
                 processDirectoryEntry(entry)
             }
-            normalizedEntries.filterNot { it.isDirectory }.forEach { entry ->
-                ensureRunning()
-                fileQueue.send(entry)
-            }
             taskState.removeResult(task, "")
+            val files = normalizedEntries.filterNot { it.isDirectory }
+            processItemsAdaptive(
+                items = files,
+                config = resolveOperationParallelism(TraversalEndpointKind.Local),
+                ensureRunning = { ensureRunning() },
+                dynamicMaxParallelismProvider = {
+                    resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Local)
+                },
+            ) { entry ->
+                copyFileEntry(entry)
+            }
         }
 
         taskState.putCopyScanProgress(task)
+        val traversalEntries: List<FileSimpleInfo>
 
         try {
-            PathUtils.traverse(path).collect { fileAndFolder ->
-                ensureRunning()
-                if (fileAndFolder.isSuccess) {
-                    val entries = fileAndFolder.getOrDefault(emptyList())
+            traversalEntries = collectLocalDirectoryEntriesAdaptive(
+                root = this,
+                ensureRunning = { ensureRunning() },
+                onEntriesDiscovered = { entries ->
                     plannedEntries += entries.size
                     plannedBytes += entries
                         .asSequence()
                         .filterNot { item -> item.isDirectory }
                         .sumOf { item -> item.size.coerceAtLeast(0L) }
                     taskState.putCopyScanProgress(task, plannedEntries)
-                } else {
-                    throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
-                }
-            }
+                },
+            )
         } catch (cancel: CancellationException) {
             return Result.failure(cancel)
         } catch (error: Throwable) {
@@ -776,33 +796,7 @@ data class FileSimpleInfo(
         }
 
         return try {
-            coroutineScope {
-                val fileQueue = Channel<FileSimpleInfo>(capacity = LOCAL_COPY_PREFETCH_QUEUE_CAPACITY)
-                val workerCount = plannedEntries.coerceAtMost(LOCAL_COPY_PREFETCH_FILE_WORKERS).coerceAtLeast(1)
-                val workers = List(workerCount) {
-                    launch(Dispatchers.Default) {
-                        for (entry in fileQueue) {
-                            copyFileEntry(entry)
-                        }
-                    }
-                }
-                val producer = launch {
-                    try {
-                        PathUtils.traverse(path).collect { fileAndFolder ->
-                            ensureRunning()
-                            if (fileAndFolder.isSuccess) {
-                                enqueueTraversalBatch(fileAndFolder.getOrDefault(emptyList()), fileQueue)
-                            } else {
-                                throw (fileAndFolder.exceptionOrNull() ?: Exception("读取失败"))
-                            }
-                        }
-                    } finally {
-                        fileQueue.close()
-                    }
-                }
-                producer.join()
-                workers.joinAll()
-            }
+            enqueueTraversalBatch(traversalEntries)
             taskState.removeResult(task, "")
             if (failureCount > 0) {
                 val summary = buildBatchTaskFailureMessage(

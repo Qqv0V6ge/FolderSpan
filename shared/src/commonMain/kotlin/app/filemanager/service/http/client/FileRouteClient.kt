@@ -10,9 +10,9 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVI
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.RAW_BYTE_READ_BUFFER_BYTES
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER
 import app.filemanager.service.http.crypto.encryptHttpHeaderValue
-import app.filemanager.service.http.transfer.HttpFileTransferStatus
-import app.filemanager.service.http.transfer.HttpFileTransferStatusCache
-import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
+import app.filemanager.service.operation.HttpTransferStatus
+import app.filemanager.service.operation.HttpTransferStatusCache
+import app.filemanager.service.operation.HttpTransferStatusHeaders
 import app.filemanager.ui.state.main.isTaskLevelTransferFailure
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
@@ -51,12 +51,12 @@ class FileRouteClient(
     private val httpClient: HttpClient,
     private val manager: HttpRouteClientManager
 ) : DeviceFileClient {
-    private val transferStatusCache = HttpFileTransferStatusCache()
+    private val transferStatusCache = HttpTransferStatusCache()
 
-    override fun transferStatus(): HttpFileTransferStatus = transferStatusCache.current()
+    override fun transferStatus(): HttpTransferStatus = transferStatusCache.current()
 
     private fun updateTransferStatus(response: HttpResponse) {
-        HttpFileTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
+        HttpTransferStatusHeaders.parse { name -> response.headers[name] }?.let { status ->
             transferStatusCache.update(status)
         }
     }

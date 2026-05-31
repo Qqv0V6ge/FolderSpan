@@ -28,9 +28,6 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVI
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.http.transfer.HttpFileTransferStatusHeaders
-import app.filemanager.service.http.transfer.HttpFileTransferStatusProvider
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
 import app.filemanager.service.path.DevicePathEntries
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.path.buildProtocolPathEntries
@@ -60,9 +57,16 @@ internal suspend fun RawHttpApiDispatcher.handlePath(request: RawHttpRequest): R
     val token = request.authToken().orEmpty()
     return when (request.path) {
         "/api/paths/list" -> {
-            val body = request.decodeProtobuf<ListRequest>()
-            val result = pathService.list(token, body)
-            if (result.isSuccess) protobuf(result.toSerializableResult()) else pathFailure(result)
+            withTransferStatus {
+                val body = request.decodeProtobuf<ListRequest>()
+                val result = pathService.list(token, body)
+                val statusHeaders = transferStatusHeaders()
+                if (result.isSuccess) {
+                    protobuf(result.toSerializableResult(), extraHeaders = statusHeaders)
+                } else {
+                    pathFailure(result, statusHeaders)
+                }
+            }
         }
 
         "/api/paths/rootPaths" -> {
@@ -90,11 +94,14 @@ internal fun RawHttpApiDispatcher.booleanPath(result: Result<Boolean>): RawHttpR
     }
 }
 
-internal fun RawHttpApiDispatcher.pathFailure(result: Result<*>): RawHttpResponse {
+internal fun RawHttpApiDispatcher.pathFailure(
+    result: Result<*>,
+    extraHeaders: Map<String, String> = emptyMap(),
+): RawHttpResponse {
     return when (val error = result.exceptionOrNull()) {
-        is AuthorityException -> protobufFailure(403, error)
-        is IllegalArgumentException -> protobufFailure(400, error)
-        else -> protobufFailure(500, error ?: Exception("路径操作失败"))
+        is AuthorityException -> protobufFailure(403, error, extraHeaders)
+        is IllegalArgumentException -> protobufFailure(400, error, extraHeaders)
+        else -> protobufFailure(500, error ?: Exception("路径操作失败"), extraHeaders)
     }
 }
 

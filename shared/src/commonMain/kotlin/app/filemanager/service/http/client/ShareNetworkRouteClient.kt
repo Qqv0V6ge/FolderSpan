@@ -1,9 +1,17 @@
 package app.filemanager.service.http.client
 
+import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.formatDuration
 import app.filemanager.extensions.formatPercent
 import app.filemanager.extensions.formatSpeed
+import app.filemanager.service.operation.TraversalEndpointKind
+import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
+import app.filemanager.service.operation.processItemsAdaptive
+import app.filemanager.service.operation.resolveOperationParallelism
+import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
+import app.filemanager.service.operation.resolveTraversalParallelism
+import app.filemanager.service.operation.resolveTraversalRuntimeMaxParallelism
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
@@ -16,9 +24,9 @@ import io.ktor.util.date.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -111,39 +119,38 @@ class ShareNetworkRouteClient(
         path: String,
         requestId: String? = null,
         batchId: String? = null,
-    ): Flow<Result<List<FileSimpleInfo>>> = flow {
+    ): Flow<Result<List<FileSimpleInfo>>> = channelFlow {
         val rootPath = normalizeSharePath(path)
-        val pending = ArrayDeque<String>()
-        val visited = mutableSetOf<String>()
-
-        pending.add(rootPath)
-        visited.add(rootPath)
 
         try {
-            while (pending.isNotEmpty()) {
-                val currentPath = pending.removeFirst()
-                val listResult = getList(currentPath, requestId = requestId, batchId = batchId)
-                if (listResult.isFailure) {
-                    emit(Result.failure(listResult.exceptionOrNull() ?: Exception("遍历失败")))
-                    continue
-                }
-
-                val list = listResult.getOrDefault(emptyList())
-                list.forEach { entry ->
-                    if (entry.isDirectory) {
-                        val normalizedPath = normalizeSharePath(entry.path)
-                        if (visited.add(normalizedPath)) {
-                            pending.add(normalizedPath)
+            collectDirectoryEntriesAdaptive(
+                root = FileSimpleInfo.pathFileSimpleInfo(rootPath).withCopy(protocol = FileProtocol.Share),
+                config = resolveTraversalParallelism(TraversalEndpointKind.Share),
+                pathSeparator = "/",
+                ensureRunning = {
+                    currentCoroutineContext().ensureActive()
+                },
+                onEntriesDiscovered = { entries ->
+                    if (entries.isNotEmpty()) {
+                        send(Result.success(entries))
+                    }
+                },
+                dynamicMaxParallelismProvider = {
+                    resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Share)
+                },
+            ) { directory ->
+                getList(directory.path, requestId = requestId, batchId = batchId)
+                    .map { entries ->
+                        entries.map { entry ->
+                            entry.withCopy(protocol = FileProtocol.Share)
                         }
                     }
-                }
-                emit(Result.success(list))
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             LogKit.e("链接分享遍历异常: ${e.message}", e)
-            emit(Result.failure(e))
+            send(Result.failure(e))
         }
     }
 
@@ -188,19 +195,14 @@ class ShareNetworkRouteClient(
         }
 
         taskState.putValue(task, "path", destFileSimpleInfo.path)
-        taskState.beginRuntimeByteMetrics(task, 0L)
+        taskState.ensureRuntimeByteMetrics(task, 0L)
 
         if (srcFileSimpleInfo.isDirectory) {
             return try {
                 coroutineScope {
                     val batchId = "share-copy:${task.key}"
                     val rootPath = normalizeSharePath(srcFileSimpleInfo.path)
-                    val pendingDirs = ArrayDeque<String>()
-                    val visitedDirs = mutableSetOf<String>()
                     val progressMutex = Mutex()
-                    // 生产者-消费者：遍历线程产出文件项，worker 并发下载。
-                    val fileChannel = Channel<ShareNetworkEntry>(capacity = 64)
-                    val parallelism = 16
                     val progressStep = 20
                     val progressIntervalMs = 500L
 
@@ -213,6 +215,7 @@ class ShareNetworkRouteClient(
                     var emittedMax = 0
                     var lastMaxUpdateMs = 0L
                     var plannedBytes = 0L
+                    val discoveredFiles = mutableListOf<ShareNetworkEntry>()
 
                     suspend fun updateProgressMax(force: Boolean = false) {
                         progressMutex.withLock {
@@ -265,9 +268,6 @@ class ShareNetworkRouteClient(
                         return ShareNetworkEntry(entry, relativeDecoded)
                     }
 
-                    pendingDirs.add(rootPath)
-                    visitedDirs.add(rootPath)
-
                     taskState.putValue(task, "progressCur", "0")
                     taskState.putValue(task, "progressMax", "0")
                     taskState.putValue(task, "path", destFileSimpleInfo.path)
@@ -282,115 +282,105 @@ class ShareNetworkRouteClient(
                         return@coroutineScope Result.failure(rootResult.exceptionOrNull() ?: Exception("文件夹创建失败"))
                     }
 
-                    // 与 Share/Device 一致的并发上限（16）。
-                    val workers = List(parallelism) {
-                        launch(Dispatchers.Default) {
-                            for (entry in fileChannel) {
-                                ensureRunning()
-                                val destPath = buildDestPath(destFileSimpleInfo.path, entry.relativePath)
-                                taskState.putValue(task, "path", destPath)
-                                val totalBytes = entry.info.size
-                                val totalBlocks = maxOf(1, entry.info.getChunkCount(HttpRouteClientManager.MAX_LENGTH)).toLong()
-                                val startMs = getTimeMillis()
-                                var lastLogMs = startMs
-                                var doneBytes = 0L
-                                taskState.startRuntimeByteItem(task, destPath, totalBytes)
-                                if (totalBytes > 0L) {
-                                    taskState.putResult(task, destPath, "开始下载")
-                                }
-                                val result = if (entry.info.size == 0L) {
-                                    withBlockingFileIo { FileUtils.createFile(destPath) }
-                                } else {
-                                    writeBytes(
-                                        path = entry.info.path,
-                                        batchId = batchId,
-                                        onChunk = { chunk, offset, _ ->
-                                            ensureRunning()
-                                            val writeResult =
-                                                FileUtils.writeBytes(destPath, entry.info.size, chunk, offset)
-                                            if (writeResult.isFailure || writeResult.getOrDefault(false) != true) {
-                                                return@writeBytes Result.failure(
-                                                    writeResult.exceptionOrNull() ?: Exception("写入失败")
-                                                )
-                                            }
-                                            doneBytes += chunk.size
-                                            val completedBlocks = calculateCompletedBlocks(
-                                                doneBytes = doneBytes,
-                                                totalBytes = totalBytes,
-                                                maxChunkSize = HttpRouteClientManager.MAX_LENGTH,
-                                                totalBlocks = totalBlocks
-                                            )
-                                            val now = getTimeMillis()
-                                            if (now - lastLogMs >= 1000 || doneBytes >= totalBytes) {
-                                                val elapsed = max(1L, now - startMs)
-                                                val speedBps = (doneBytes * 1000.0) / elapsed
-                                                val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
-                                                val etaMs =
-                                                    if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong()
-                                                    else -1L
-                                                val resultText =
-                                                    "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
-                                                taskState.putResult(task, destPath, resultText)
-                                                taskState.putRuntimeByteProgress(task, destPath, doneBytes)
-                                                lastLogMs = now
-                                            }
-                                            Result.success(Unit)
-                                        }
-                                    )
-                                }
-                                val success = result.isSuccess && result.getOrDefault(false)
-                                val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
-                                if (success) {
-                                    taskState.finishRuntimeByteItem(task, destPath, totalBytes)
-                                    markCopySuccess(
-                                        src = entry.info.copy(
-                                            protocol = srcFileSimpleInfo.protocol,
-                                            protocolId = srcFileSimpleInfo.protocolId,
-                                        ),
-                                        dest = buildRetryFileSimpleInfo(
-                                            path = destPath,
-                                            protocol = destFileSimpleInfo.protocol,
-                                            protocolId = destFileSimpleInfo.protocolId,
-                                            isDirectory = false,
-                                        ),
-                                    )
-                                } else {
-                                    markCopyFailure(
-                                        src = entry.info.copy(
-                                            protocol = srcFileSimpleInfo.protocol,
-                                            protocolId = srcFileSimpleInfo.protocolId,
-                                        ),
-                                        dest = buildRetryFileSimpleInfo(
-                                            path = destPath,
-                                            protocol = destFileSimpleInfo.protocol,
-                                            protocolId = destFileSimpleInfo.protocolId,
-                                            isDirectory = false,
-                                        ),
-                                        message = message,
-                                        fallback = "复制失败",
-                                    )
-                                    taskState.clearRuntimeByteItem(task, destPath)
-                                }
-                                updateProgress(success, destPath, message)
-                            }
+                    suspend fun copyDiscoveredFile(entry: ShareNetworkEntry) {
+                        ensureRunning()
+                        val destPath = buildDestPath(destFileSimpleInfo.path, entry.relativePath)
+                        taskState.putValue(task, "path", destPath)
+                        val totalBytes = entry.info.size
+                        val totalBlocks = maxOf(1, entry.info.getChunkCount(HttpRouteClientManager.MAX_LENGTH)).toLong()
+                        val startMs = getTimeMillis()
+                        var lastLogMs = startMs
+                        var doneBytes = 0L
+                        taskState.startRuntimeByteItem(task, destPath, totalBytes)
+                        if (totalBytes > 0L) {
+                            taskState.putResult(task, destPath, "开始下载")
                         }
+                        val result = if (entry.info.size == 0L) {
+                            withBlockingFileIo { FileUtils.createFile(destPath) }
+                        } else {
+                            writeBytes(
+                                path = entry.info.path,
+                                batchId = batchId,
+                                onChunk = { chunk, offset, _ ->
+                                    ensureRunning()
+                                    val writeResult = FileUtils.writeBytes(destPath, entry.info.size, chunk, offset)
+                                    if (writeResult.isFailure || writeResult.getOrDefault(false) != true) {
+                                        return@writeBytes Result.failure(
+                                            writeResult.exceptionOrNull() ?: Exception("写入失败")
+                                        )
+                                    }
+                                    doneBytes += chunk.size
+                                    val completedBlocks = calculateCompletedBlocks(
+                                        doneBytes = doneBytes,
+                                        totalBytes = totalBytes,
+                                        maxChunkSize = HttpRouteClientManager.MAX_LENGTH,
+                                        totalBlocks = totalBlocks
+                                    )
+                                    val now = getTimeMillis()
+                                    if (now - lastLogMs >= 1000 || doneBytes >= totalBytes) {
+                                        val elapsed = max(1L, now - startMs)
+                                        val speedBps = (doneBytes * 1000.0) / elapsed
+                                        val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
+                                        val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                                        val resultText =
+                                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                                        taskState.putResult(task, destPath, resultText)
+                                        taskState.putRuntimeByteProgress(task, destPath, doneBytes)
+                                        lastLogMs = now
+                                    }
+                                    Result.success(Unit)
+                                }
+                            )
+                        }
+                        val success = result.isSuccess && result.getOrDefault(false)
+                        val message = if (success) "" else result.exceptionOrNull().toTaskFailureMessage("复制失败")
+                        if (success) {
+                            taskState.finishRuntimeByteItem(task, destPath, totalBytes)
+                            markCopySuccess(
+                                src = entry.info.copy(
+                                    protocol = srcFileSimpleInfo.protocol,
+                                    protocolId = srcFileSimpleInfo.protocolId,
+                                ),
+                                dest = buildRetryFileSimpleInfo(
+                                    path = destPath,
+                                    protocol = destFileSimpleInfo.protocol,
+                                    protocolId = destFileSimpleInfo.protocolId,
+                                    isDirectory = false,
+                                ),
+                            )
+                        } else {
+                            markCopyFailure(
+                                src = entry.info.copy(
+                                    protocol = srcFileSimpleInfo.protocol,
+                                    protocolId = srcFileSimpleInfo.protocolId,
+                                ),
+                                dest = buildRetryFileSimpleInfo(
+                                    path = destPath,
+                                    protocol = destFileSimpleInfo.protocol,
+                                    protocolId = destFileSimpleInfo.protocolId,
+                                    isDirectory = false,
+                                ),
+                                message = message,
+                                fallback = "复制失败",
+                            )
+                            taskState.clearRuntimeByteItem(task, destPath)
+                        }
+                        updateProgress(success, destPath, message)
                     }
 
                     taskState.putCopyScanProgress(task)
                     var traversalError: String? = null
-                    while (pendingDirs.isNotEmpty()) {
+                    traversePath(rootPath, batchId = batchId).collect { result ->
                         ensureRunning()
-                        val currentPath = pendingDirs.removeFirst()
-                        val listResult = getList(currentPath, batchId = batchId)
-                        if (listResult.isFailure) {
-                            traversalError = listResult.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
+                        if (result.isFailure) {
+                            traversalError = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }
                                 ?: "遍历源目录失败"
                             LogKit.w("链接分享遍历失败: $traversalError")
-                            break
+                            return@collect
                         }
 
-                        val list = listResult.getOrDefault(emptyList())
-                        if (list.isEmpty()) continue
+                        val list = result.getOrDefault(emptyList())
+                        if (list.isEmpty()) return@collect
 
                         val dirEntries = mutableListOf<ShareNetworkEntry>()
                         for (entry in list) {
@@ -398,17 +388,15 @@ class ShareNetworkRouteClient(
                             entry.path = normalizedPath
                             val model = buildEntry(entry) ?: continue
                             if (entry.isDirectory) {
-                                if (visitedDirs.add(normalizedPath)) {
-                                    discovered++
-                                    updateProgressMax()
-                                    dirEntries.add(model)
-                                }
+                                discovered++
+                                updateProgressMax()
+                                dirEntries.add(model)
                             } else {
                                 discovered++
                                 plannedBytes += entry.size.coerceAtLeast(0L)
                                 taskState.updateRuntimeByteMetrics(task, plannedBytes)
                                 updateProgressMax()
-                                fileChannel.send(model)
+                                discoveredFiles += model
                             }
                         }
 
@@ -460,16 +448,12 @@ class ShareNetworkRouteClient(
                                             updateProgress(false, destPath, failure.message.orEmpty())
                                         }
                                     )
-                                    pendingDirs.add(entry.info.path)
                                 }
                             }
                             taskState.removeResult(task, "")
                         }
                     }
                     taskState.removeResult(task, "")
-
-                    fileChannel.close()
-                    workers.joinAll()
 
                     val sourceTraversalError = traversalError
                     if (sourceTraversalError != null) {
@@ -481,6 +465,17 @@ class ShareNetworkRouteClient(
                         taskState.putValue(task, "progressMax", "1")
                         taskState.putValue(task, "progressCur", "1")
                         return@coroutineScope Result.success(true)
+                    }
+
+                    processItemsAdaptive(
+                        items = discoveredFiles,
+                        config = resolveOperationParallelism(TraversalEndpointKind.Share),
+                        ensureRunning = { ensureRunning() },
+                        dynamicMaxParallelismProvider = {
+                            resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Share)
+                        },
+                    ) { entry ->
+                        copyDiscoveredFile(entry)
                     }
 
                     updateProgressMax(force = true)

@@ -1,5 +1,6 @@
 package app.filemanager.service.webrtc.client
 
+import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.service.data.CreateDirectoryRequest
@@ -9,6 +10,10 @@ import app.filemanager.service.data.PathExistsRequest
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
 import app.filemanager.service.webrtc.controller.MultiPeerWebRtcController
+import app.filemanager.service.operation.TraversalEndpointKind
+import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
+import app.filemanager.service.operation.resolveTraversalParallelism
+import app.filemanager.service.operation.resolveTraversalRuntimeMaxParallelism
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -42,33 +47,25 @@ class WebRtcDevicePathClient(
     ): Flow<Result<List<FileSimpleInfo>>> {
         return channelFlow {
             val rootPath = normalizeDeviceTraversePath(path)
-            val pending = ArrayDeque<String>()
-            val visited = mutableSetOf<String>()
-
-            pending.add(rootPath)
-            visited.add(rootPath)
 
             try {
-                while (pending.isNotEmpty()) {
-                    currentCoroutineContext().ensureActive()
-
-                    val currentPath = pending.removeFirst()
-                    val listResult = listPath(ListRequest(currentPath), requestId = requestId, batchId = batchId)
-                    if (listResult.isFailure) {
-                        send(Result.failure(listResult.exceptionOrNull() ?: Exception("遍历失败")))
-                        continue
-                    }
-
-                    val entries = listResult.getOrDefault(emptyList())
-                    entries.forEach { info ->
-                        if (info.isDirectory) {
-                            val normalizedPath = normalizeDeviceTraversePath(info.path)
-                            if (visited.add(normalizedPath)) {
-                                pending.add(normalizedPath)
-                            }
+                collectDirectoryEntriesAdaptive(
+                    root = FileSimpleInfo.pathFileSimpleInfo(rootPath).withCopy(protocol = FileProtocol.Device),
+                    config = resolveTraversalParallelism(TraversalEndpointKind.Device),
+                    pathSeparator = "/",
+                    ensureRunning = {
+                        currentCoroutineContext().ensureActive()
+                    },
+                    onEntriesDiscovered = { entries ->
+                        if (entries.isNotEmpty()) {
+                            send(Result.success(entries))
                         }
-                    }
-                    send(Result.success(entries))
+                    },
+                    dynamicMaxParallelismProvider = {
+                        resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Device)
+                    },
+                ) { directory ->
+                    listPath(ListRequest(directory.path), requestId = requestId, batchId = batchId)
                 }
             } catch (error: CancellationException) {
                 throw error

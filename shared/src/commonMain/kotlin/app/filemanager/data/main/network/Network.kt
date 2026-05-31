@@ -14,12 +14,18 @@ import app.filemanager.service.network.ChunkReadableNetworkClient
 import app.filemanager.service.network.NetworkClient
 import app.filemanager.service.network.NetworkClientFactory
 import app.filemanager.service.network.NetworkFileEntry
+import app.filemanager.service.operation.TraversalEndpointKind
+import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
+import app.filemanager.service.operation.processItemsAdaptive
+import app.filemanager.service.operation.resolveOperationParallelism
+import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
+import app.filemanager.service.operation.resolveTraversalParallelism
+import app.filemanager.service.operation.resolveTraversalRuntimeMaxParallelism
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import io.ktor.util.date.*
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Mutex
@@ -31,9 +37,6 @@ import kotlin.math.max
 
 private const val NETWORK_PROGRESS_BLOCK_SIZE = 1024 * 1024L
 private const val NETWORK_PROGRESS_INTERVAL_MS = 1000L
-private const val NETWORK_COPY_PREFETCH_QUEUE_CAPACITY = 128
-private const val NETWORK_COPY_PREFETCH_FILE_WORKERS = 6
-
 enum class NetworkProtocol {
     FTP,
     SFTP,
@@ -310,15 +313,26 @@ open class Network(
                         }
                         ensureRunning()
                         taskState.putCopyScanProgress(task)
-                        var plannedEntries = 0
+                        val traversalEntries: List<FileSimpleInfo>
                         try {
-                            PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
-                                ensureRunning()
-                                if (result.isSuccess) {
-                                    plannedEntries += result.getOrDefault(emptyList()).size
-                                    taskState.putCopyScanProgress(task, plannedEntries)
-                                } else {
-                                    throw (result.exceptionOrNull() ?: Exception("遍历源目录失败"))
+                            var discoveredEntries = 0
+                            traversalEntries = collectDirectoryEntriesAdaptive(
+                                root = srcFileSimpleInfo,
+                                config = resolveTraversalParallelism(TraversalEndpointKind.Local),
+                                pathSeparator = localSeparator,
+                                ensureRunning = { ensureRunning() },
+                                onEntriesDiscovered = { entries ->
+                                    discoveredEntries += entries.size
+                                    taskState.putCopyScanProgress(task, discoveredEntries)
+                                },
+                                dynamicMaxParallelismProvider = {
+                                    resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
+                                },
+                            ) { directory ->
+                                PathUtils.getFileAndFolder(directory.path).map { entries ->
+                                    entries.map { entry ->
+                                        entry.withCopy(protocol = FileProtocol.Local, protocolId = "")
+                                    }
                                 }
                             }
                         } catch (cancel: CancellationException) {
@@ -333,6 +347,7 @@ open class Network(
                             )
                             return Result.failure(error)
                         }
+                        val plannedEntries = traversalEntries.size
                         taskState.putCreatingFolderProgress(task, destFileSimpleInfo.path)
                         val rootCreateResult = client.createFolder(destFileSimpleInfo.path)
                         if (rootCreateResult.isFailure || !rootCreateResult.getOrDefault(false)) {
@@ -487,7 +502,6 @@ open class Network(
 
                         suspend fun enqueueTraversalBatch(
                             entries: List<FileSimpleInfo>,
-                            fileQueue: Channel<FileSimpleInfo>,
                         ) {
                             if (entries.isEmpty()) return
                             val normalizedEntries = entries.sortedWith(
@@ -497,11 +511,17 @@ open class Network(
                             normalizedEntries.filter { it.isDirectory }.forEach { entry ->
                                 processDirectoryEntry(entry)
                             }
-                            normalizedEntries.filterNot { it.isDirectory }.forEach { entry ->
-                                ensureRunning()
-                                fileQueue.send(entry)
-                            }
                             taskState.removeResult(task, "")
+                            processItemsAdaptive(
+                                items = normalizedEntries.filterNot { it.isDirectory },
+                                config = resolveOperationParallelism(TraversalEndpointKind.Network),
+                                ensureRunning = { ensureRunning() },
+                                dynamicMaxParallelismProvider = {
+                                    resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Network)
+                                },
+                            ) { entry ->
+                                uploadFileEntry(entry)
+                            }
                         }
 
                         if (plannedEntries == 0) {
@@ -512,33 +532,7 @@ open class Network(
                         }
 
                         try {
-                            coroutineScope {
-                                val fileQueue = Channel<FileSimpleInfo>(capacity = NETWORK_COPY_PREFETCH_QUEUE_CAPACITY)
-                                val workerCount = plannedEntries.coerceAtMost(NETWORK_COPY_PREFETCH_FILE_WORKERS).coerceAtLeast(1)
-                                val workers = List(workerCount) {
-                                    launch(Dispatchers.Default) {
-                                        for (entry in fileQueue) {
-                                            uploadFileEntry(entry)
-                                        }
-                                    }
-                                }
-                                val producer = launch {
-                                    try {
-                                        PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
-                                            ensureRunning()
-                                            if (result.isSuccess) {
-                                                enqueueTraversalBatch(result.getOrDefault(emptyList()), fileQueue)
-                                            } else {
-                                                throw (result.exceptionOrNull() ?: Exception("遍历源目录失败"))
-                                            }
-                                        }
-                                    } finally {
-                                        fileQueue.close()
-                                    }
-                                }
-                                producer.join()
-                                workers.joinAll()
-                            }
+                            enqueueTraversalBatch(traversalEntries)
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (error: Throwable) {
@@ -632,21 +626,23 @@ open class Network(
                         ensureRunning()
                         taskState.putCopyScanProgress(task)
                         var plannedEntries = 0
-                        val pendingCountDirs = ArrayDeque<String>()
-                        pendingCountDirs.add(srcFileSimpleInfo.path)
+                        val traversalEntries: List<FileSimpleInfo>
                         try {
-                            while (pendingCountDirs.isNotEmpty()) {
-                                ensureRunning()
-                                val currentPath = pendingCountDirs.removeFirst()
-                                val listResult = client.list(currentPath)
-                                if (listResult.isFailure) {
-                                    throw (listResult.exceptionOrNull() ?: Exception("遍历源目录失败"))
-                                }
-                                val entries = listResult.getOrDefault(emptyList())
-                                plannedEntries += entries.size
-                                taskState.putCopyScanProgress(task, plannedEntries)
-                                entries.filter { it.isDirectory }.forEach { entry ->
-                                    pendingCountDirs.add(entry.path)
+                            traversalEntries = collectDirectoryEntriesAdaptive(
+                                root = srcFileSimpleInfo,
+                                config = resolveTraversalParallelism(TraversalEndpointKind.Network),
+                                pathSeparator = pathSeparator,
+                                ensureRunning = { ensureRunning() },
+                                onEntriesDiscovered = { entries ->
+                                    plannedEntries += entries.size
+                                    taskState.putCopyScanProgress(task, plannedEntries)
+                                },
+                                dynamicMaxParallelismProvider = {
+                                    resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Network)
+                                },
+                            ) { directory ->
+                                client.list(directory.path).map { entries ->
+                                    entries.map(::buildFileEntry)
                                 }
                             }
                         } catch (cancel: CancellationException) {
@@ -675,7 +671,6 @@ open class Network(
                         var failureCount = 0
                         var firstFailedPath: String? = null
                         var firstError: String? = null
-                        val pendingDirs = ArrayDeque<String>()
                         val resolvedProgressMax = plannedEntries.coerceAtLeast(1)
                         val progressMutex = Mutex()
 
@@ -731,7 +726,7 @@ open class Network(
                             }
                         }
 
-                        suspend fun processDirectoryEntry(entry: NetworkFileEntry) {
+                        suspend fun processDirectoryEntry(entry: FileSimpleInfo) {
                             ensureRunning()
                             val relative = entry.path.removePrefix(srcRoot)
                             if (relative.isBlank()) return
@@ -766,7 +761,7 @@ open class Network(
                             updateEntryProgress(success, localPath)
                         }
 
-                        suspend fun downloadFileEntry(entry: NetworkFileEntry) {
+                        suspend fun downloadFileEntry(entry: FileSimpleInfo) {
                             ensureRunning()
                             val relative = entry.path.removePrefix(srcRoot)
                             if (relative.isBlank()) return
@@ -824,7 +819,6 @@ open class Network(
                             ensureRunning()
                         }
 
-                        pendingDirs.add(srcFileSimpleInfo.path)
                         updateTaskProgress(task, processed, resolvedProgressMax)
 
                         if (plannedEntries == 0) {
@@ -835,46 +829,22 @@ open class Network(
                         }
 
                         try {
-                            coroutineScope {
-                                val fileQueue = Channel<NetworkFileEntry>(capacity = NETWORK_COPY_PREFETCH_QUEUE_CAPACITY)
-                                val workerCount = plannedEntries.coerceAtMost(NETWORK_COPY_PREFETCH_FILE_WORKERS).coerceAtLeast(1)
-                                val workers = List(workerCount) {
-                                    launch(Dispatchers.Default) {
-                                        for (entry in fileQueue) {
-                                            downloadFileEntry(entry)
-                                        }
-                                    }
-                                }
-                                val producer = launch {
-                                    try {
-                                        while (pendingDirs.isNotEmpty()) {
-                                            ensureRunning()
-                                            val currentPath = pendingDirs.removeFirst()
-                                            val listResult = client.list(currentPath)
-                                            if (listResult.isFailure) {
-                                                throw (listResult.exceptionOrNull() ?: Exception("遍历源目录失败"))
-                                            }
-                                            val entries = listResult.getOrDefault(emptyList())
-                                                .sortedWith(
-                                                    compareBy<NetworkFileEntry> { item -> !item.isDirectory }
-                                                        .thenBy { item -> item.path.length }
-                                                )
-                                            if (entries.isEmpty()) continue
-                                            entries.filter { it.isDirectory }.forEach { entry ->
-                                                pendingDirs.add(entry.path)
-                                                processDirectoryEntry(entry)
-                                            }
-                                            entries.filterNot { it.isDirectory }.forEach { entry ->
-                                                ensureRunning()
-                                                fileQueue.send(entry)
-                                            }
-                                        }
-                                    } finally {
-                                        fileQueue.close()
-                                    }
-                                }
-                                producer.join()
-                                workers.joinAll()
+                            val entries = traversalEntries.sortedWith(
+                                compareBy<FileSimpleInfo> { item -> !item.isDirectory }
+                                    .thenBy { item -> item.path.length }
+                            )
+                            entries.filter { it.isDirectory }.forEach { entry ->
+                                processDirectoryEntry(entry)
+                            }
+                            processItemsAdaptive(
+                                items = entries.filterNot { it.isDirectory },
+                                config = resolveOperationParallelism(TraversalEndpointKind.Network),
+                                ensureRunning = { ensureRunning() },
+                                dynamicMaxParallelismProvider = {
+                                    resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Network)
+                                },
+                            ) { entry ->
+                                downloadFileEntry(entry)
                             }
                         } catch (cancel: CancellationException) {
                             throw cancel

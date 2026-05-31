@@ -5,10 +5,10 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.data.CopyPathControlAction
 import app.filemanager.service.data.CopyPathProgress
 import app.filemanager.service.data.RenameInfo
-import app.filemanager.service.http.transfer.HttpFileTransferStatus
+import app.filemanager.service.operation.HttpTransferStatus
 
 interface DeviceFileClient {
-    fun transferStatus(): HttpFileTransferStatus = HttpFileTransferStatus.default()
+    fun transferStatus(): HttpTransferStatus = HttpTransferStatus.default()
 
     suspend fun renames(renameInfos: List<RenameInfo>): Result<List<Result<Boolean>>>
 

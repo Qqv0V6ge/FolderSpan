@@ -17,8 +17,16 @@ import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
-import app.filemanager.service.http.transfer.delayForHttpTransferBackoff
+import app.filemanager.service.operation.HttpTransferStatus
+import app.filemanager.service.operation.HttpTransferRuntimeTuning
+import app.filemanager.service.operation.TraversalEndpointKind
+import app.filemanager.service.operation.delayForHttpTransferBackoff
+import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
+import app.filemanager.service.operation.processItemsAdaptive
+import app.filemanager.service.operation.resolveOperationParallelism
+import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
+import app.filemanager.service.operation.resolveTraversalParallelism
+import app.filemanager.service.operation.resolveTraversalRuntimeMaxParallelism
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.DrawerBookmark
@@ -29,7 +37,6 @@ import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
@@ -39,9 +46,6 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
-
-private const val DEVICE_COPY_PREFETCH_QUEUE_CAPACITY = 128
-private const val DEVICE_COPY_PREFETCH_FILE_WORKERS = 6
 
 private fun launchDeviceControlMonitor(block: suspend CoroutineScope.() -> Unit): Job {
     return CoroutineScope(SupervisorJob() + Dispatchers.Main).launch(block = block)
@@ -156,6 +160,14 @@ data class Device(
     inner class PathOperations {
         private fun getPathClient(): DevicePathClient {
             return pathClient ?: getConnect().pathRouteClient
+        }
+
+        /**
+         * 返回 Device Server 路径列表接口最近上报的运行状态，供复制/移动/删除/属性遍历动态并发使用。
+         */
+        fun transferStatus(): HttpTransferStatus {
+            return runCatching { getPathClient().transferStatus() }
+                .getOrDefault(HttpTransferStatus.default())
         }
 
         suspend fun getRootPaths(): Result<List<PathInfo>> {
@@ -771,30 +783,79 @@ data class Device(
                 return rootCreate
             }
 
-            var plannedEntries = 0
-            taskState.putCopyScanProgress(task)
-
-            if (sourceDevice == null) {
-                PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
-                    ensureRunning()
-                    if (result.isSuccess) {
-                        plannedEntries += result.getOrDefault(emptyList()).size
-                        taskState.putCopyScanProgress(task, plannedEntries)
-                    } else {
-                        throw (result.exceptionOrNull() ?: Exception("遍历失败"))
-                    }
+            suspend fun collectSourceTraversalEntries(): List<FileSimpleInfo> {
+                var discoveredEntries = 0
+                fun updateDiscovered(entries: List<FileSimpleInfo>) {
+                    discoveredEntries += entries.size
+                    taskState.putCopyScanProgress(task, discoveredEntries)
                 }
-            } else {
-                sourceDevice.resolveTransferPathClient().traversePath(srcFileSimpleInfo.path).collect { result ->
-                    ensureRunning()
-                    if (result.isSuccess) {
-                        plannedEntries += result.getOrDefault(emptyList()).size
-                        taskState.putCopyScanProgress(task, plannedEntries)
-                    } else {
-                        throw (result.exceptionOrNull() ?: Exception("遍历失败"))
+
+                return if (sourceDevice == null) {
+                    collectDirectoryEntriesAdaptive(
+                        root = srcFileSimpleInfo,
+                        config = resolveTraversalParallelism(TraversalEndpointKind.Local),
+                        pathSeparator = PathUtils.getPathSeparator(),
+                        ensureRunning = { ensureRunning() },
+                        onEntriesDiscovered = { entries -> updateDiscovered(entries) },
+                        dynamicMaxParallelismProvider = {
+                            resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
+                        },
+                    ) { directory ->
+                        PathUtils.getFileAndFolder(directory.path).map { entries ->
+                            entries.map { entry -> entry.withCopy(protocol = FileProtocol.Local, protocolId = "") }
+                        }
+                    }
+                } else {
+                    val sourcePathClient = sourceDevice.resolveTransferPathClient()
+                    fun currentTransferStatus() = sourcePathClient
+                        .transferStatus()
+                        .clamped()
+                        .takeIf { status -> status.sampledAtMillis > 0L }
+                    fun isRemoteBusy(): Boolean {
+                        val status = currentTransferStatus() ?: return false
+                        return status.busy ||
+                            (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
+                    }
+                    val transferStatus = currentTransferStatus()
+                    collectDirectoryEntriesAdaptive(
+                        root = srcFileSimpleInfo,
+                        config = resolveTraversalParallelism(
+                            endpointKind = TraversalEndpointKind.Device,
+                            remoteRecommendedParallelism = transferStatus?.recommendedParallelRequests,
+                            remoteBusy = isRemoteBusy(),
+                        ),
+                        pathSeparator = sourceDevice.pathSeparator.ifBlank { PathUtils.getPathSeparator() },
+                        ensureRunning = { ensureRunning() },
+                        onEntriesDiscovered = { entries -> updateDiscovered(entries) },
+                        dynamicMaxParallelismProvider = {
+                            val latestStatus = currentTransferStatus()
+                            resolveTraversalRuntimeMaxParallelism(
+                                endpointKind = TraversalEndpointKind.Device,
+                                remoteRecommendedParallelism = latestStatus?.recommendedParallelRequests,
+                                remoteBusy = isRemoteBusy(),
+                            )
+                        },
+                    ) { directory ->
+                        sourcePathClient
+                            .listPath(
+                                request = ListRequest(directory.path),
+                                batchId = "device-copy-scan:${task.key}",
+                            )
+                            .map { entries ->
+                                entries.map { entry ->
+                                    entry.withCopy(
+                                        protocol = FileProtocol.Device,
+                                        protocolId = srcFileSimpleInfo.protocolId,
+                                    )
+                                }
+                            }
                     }
                 }
             }
+
+            taskState.putCopyScanProgress(task)
+            val traversalEntries = collectSourceTraversalEntries()
+            val plannedEntries = traversalEntries.size
             val resolvedProgressMax = plannedEntries.coerceAtLeast(1)
             taskState.putValue(task, "progressMax", resolvedProgressMax.toString())
             taskState.putValue(task, "progressCur", "0")
@@ -855,9 +916,31 @@ data class Device(
                 }
             }
 
+            fun currentOperationTransferStatuses() = listOfNotNull(
+                sourceDevice
+                    ?.peekTransferFileClient()
+                    ?.takeUnless { client -> client is WebRtcDeviceFileClient }
+                    ?.transferStatus()
+                    ?.clamped()
+                    ?.takeIf { status -> status.sampledAtMillis > 0L },
+                targetDevice
+                    ?.peekTransferFileClient()
+                    ?.takeUnless { client -> client is WebRtcDeviceFileClient }
+                    ?.transferStatus()
+                    ?.clamped()
+                    ?.takeIf { status -> status.sampledAtMillis > 0L },
+            )
+
+            fun currentOperationRemoteRecommended() = currentOperationTransferStatuses()
+                .map { status -> status.recommendedParallelRequests }
+                .minOrNull()
+
+            fun currentOperationRemoteBusy() = currentOperationTransferStatuses().any { status ->
+                status.busy || (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
+            }
+
             suspend fun enqueueTraversalBatch(
                 entries: List<FileSimpleInfo>,
-                fileQueue: Channel<FileSimpleInfo>,
             ) {
                 if (entries.isEmpty()) return
                 val normalizedEntries = entries
@@ -868,9 +951,24 @@ data class Device(
                 normalizedEntries.filter { it.isDirectory }.forEach { entry ->
                     processDirectoryEntry(entry)
                 }
-                normalizedEntries.filterNot { it.isDirectory }.forEach { entry ->
-                    ensureRunning()
-                    fileQueue.send(entry)
+                val files = normalizedEntries.filterNot { it.isDirectory }
+                processItemsAdaptive(
+                    items = files,
+                    config = resolveOperationParallelism(
+                        endpointKind = TraversalEndpointKind.Device,
+                        remoteRecommendedParallelism = currentOperationRemoteRecommended(),
+                        remoteBusy = currentOperationRemoteBusy(),
+                    ),
+                    ensureRunning = { ensureRunning() },
+                    dynamicMaxParallelismProvider = {
+                        resolveOperationRuntimeMaxParallelism(
+                            endpointKind = TraversalEndpointKind.Device,
+                            remoteRecommendedParallelism = currentOperationRemoteRecommended(),
+                            remoteBusy = currentOperationRemoteBusy(),
+                        )
+                    },
+                ) { entry ->
+                    copyFileEntry(entry)
                 }
             }
 
@@ -880,44 +978,7 @@ data class Device(
                 return Result.success(true)
             }
 
-            coroutineScope {
-                val fileQueue = Channel<FileSimpleInfo>(capacity = DEVICE_COPY_PREFETCH_QUEUE_CAPACITY)
-                val workerCount = plannedEntries.coerceAtMost(DEVICE_COPY_PREFETCH_FILE_WORKERS).coerceAtLeast(1)
-                val workers = List(workerCount) {
-                    launch(Dispatchers.Default) {
-                        for (entry in fileQueue) {
-                            copyFileEntry(entry)
-                        }
-                    }
-                }
-                val producer = launch {
-                    try {
-                        if (sourceDevice == null) {
-                            PathUtils.traverse(srcFileSimpleInfo.path).collect { result ->
-                                ensureRunning()
-                                if (result.isSuccess) {
-                                    enqueueTraversalBatch(result.getOrDefault(emptyList()), fileQueue)
-                                } else {
-                                    throw (result.exceptionOrNull() ?: Exception("遍历失败"))
-                                }
-                            }
-                        } else {
-                            sourceDevice.resolveTransferPathClient().traversePath(srcFileSimpleInfo.path).collect { result ->
-                                ensureRunning()
-                                if (result.isSuccess) {
-                                    enqueueTraversalBatch(result.getOrDefault(emptyList()), fileQueue)
-                                } else {
-                                    throw (result.exceptionOrNull() ?: Exception("遍历失败"))
-                                }
-                            }
-                        }
-                    } finally {
-                        fileQueue.close()
-                    }
-                }
-                producer.join()
-                workers.joinAll()
-            }
+            enqueueTraversalBatch(traversalEntries)
             taskState.removeResult(task, "")
 
             if (failureCount > 0) {

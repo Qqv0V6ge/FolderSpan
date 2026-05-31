@@ -54,7 +54,7 @@ The system SHALL propagate file task pause, resume, and cancel actions to active
 - **AND** the task SHALL finish with a cancellation reason instead of hanging until transfer completion or disconnect
 
 ### Requirement: File operation tasks SHALL persist execution manifests and checkpoints
-The system SHALL persist a structured manifest before executing copy, move, and delete tasks, and SHALL persist checkpoints while consuming that manifest. Directory traversal used by copy, move, delete, property summary, and device traverse operations SHALL use endpoint-adaptive, bounded parallel traversal across local, device, share, and network sources, SHALL adjust traversal concurrency during scanning based on observed list request performance, and SHALL preserve deterministic persisted entry ordering where manifests are persisted.
+The system SHALL persist a structured manifest before executing copy, move, and delete tasks, and SHALL persist checkpoints while consuming that manifest. Directory traversal used by copy, move, delete, property summary, and device traverse operations SHALL use endpoint-adaptive, bounded parallel traversal across local, device, share, and network sources, SHALL adjust traversal concurrency during scanning based on observed list request performance, and SHALL preserve deterministic persisted entry ordering where manifests are persisted. Batch file copy workers and resumable chunk transfer workers SHALL also use endpoint-adaptive, bounded operation concurrency while preserving the existing manifest execution order and delete ordering semantics.
 
 #### Scenario: Persist copy task manifest before execution
 - **GIVEN** the user starts a copy task
@@ -89,6 +89,15 @@ The system SHALL persist a structured manifest before executing copy, move, and 
 - **AND** local, device, share, and network traversal SHALL re-evaluate runtime limits during the scan instead of only calculating concurrency once at scan start
 - **AND** local, share, and network traversal SHALL base runtime limits on the local device state and observed list performance
 - **AND** device traversal SHALL base runtime limits on both the local device state and the remote device transfer status, using the more conservative limit
+
+#### Scenario: Copy operation concurrency adapts during execution
+- **GIVEN** a copy or move task is executing folder file copies or resumable file chunks
+- **WHEN** copy requests complete quickly and successfully
+- **THEN** the system SHALL increase operation concurrency up to the endpoint operation maximum
+- **AND** slow, failing, low-memory, or busy runtime states SHALL reduce operation concurrency
+- **AND** local, share, and network copy execution SHALL base operation runtime limits on the local device state and observed operation performance
+- **AND** device copy execution SHALL base operation runtime limits on both the local device state and the remote device transfer status, using the more conservative limit
+- **AND** delete task execution order SHALL remain deterministic and SHALL NOT be parallelized in a way that can delete parent directories before children
 
 #### Scenario: Parallel traversal reports scan speed and concurrency
 - **GIVEN** a copy, move, or delete task is scanning a directory tree
@@ -155,7 +164,7 @@ The system SHALL expose a `继续任务` action when a task still has persisted 
 - **AND** the same task SHALL NOT expose `继续任务`
 
 ### Requirement: File operation tasks SHALL expose current runtime metrics
-The system SHALL display current speed, estimated remaining time, and active parallel item count for running or paused file operation tasks. Copy and move copy phases SHALL use byte-based speed and remaining-time estimates when byte totals are available. Delete tasks and move delete-source phases SHALL use item-based speed and remaining-time estimates. Missing metric data SHALL be displayed as an empty or placeholder value without attempting legacy data migration.
+The system SHALL display current speed, estimated remaining time, and active parallel item count for running or paused file operation tasks. Copy and move copy phases SHALL use byte-based speed and remaining-time estimates when byte totals are available. Delete tasks and move delete-source phases SHALL use item-based speed and remaining-time estimates. Missing metric data SHALL be displayed as an empty or placeholder value.
 
 #### Scenario: Copy task shows byte metrics
 - **GIVEN** a copy task is transferring file bytes
@@ -173,7 +182,6 @@ The system SHALL display current speed, estimated remaining time, and active par
 - **GIVEN** a running or restored task lacks the new runtime metric values
 - **WHEN** the task UI is displayed
 - **THEN** the UI shows placeholders or omits the unavailable metric values
-- **AND** no old runtime data migration is required
 
 ### Requirement: Running task results SHALL show the latest active item
 The system SHALL show at most the latest currently executing item result for running or paused file operation tasks. Queued runtime entries SHALL NOT be included in task dialog or task result screen result lists.

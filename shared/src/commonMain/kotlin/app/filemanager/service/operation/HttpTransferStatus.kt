@@ -1,4 +1,4 @@
-package app.filemanager.service.http.transfer
+package app.filemanager.service.operation
 
 import app.filemanager.service.http.client.HttpRouteClientManager
 import kotlinx.coroutines.delay
@@ -101,14 +101,14 @@ internal object HttpTransferRuntimeTuning {
     }
 }
 
-internal class HttpFileTransferStatusCache(
+internal class HttpTransferStatusCache(
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
     private val freshMillis: Long = HTTP_TRANSFER_STATUS_FRESH_MILLIS,
 ) {
-    private var latestStatus: HttpFileTransferStatus = HttpFileTransferStatus.default()
+    private var latestStatus: HttpTransferStatus = HttpTransferStatus.default()
     private var receivedAtMillis: Long = 0L
 
-    fun current(): HttpFileTransferStatus {
+    fun current(): HttpTransferStatus {
         val status = latestStatus
         if (status.sampledAtMillis <= 0L || receivedAtMillis <= 0L) {
             return status
@@ -116,17 +116,17 @@ internal class HttpFileTransferStatusCache(
         return if (nowMillis() - receivedAtMillis <= freshMillis) {
             status
         } else {
-            HttpFileTransferStatus.default()
+            HttpTransferStatus.default()
         }
     }
 
-    fun update(status: HttpFileTransferStatus) {
+    fun update(status: HttpTransferStatus) {
         latestStatus = status
         receivedAtMillis = nowMillis()
     }
 }
 
-data class HttpFileTransferStatus(
+data class HttpTransferStatus(
     val version: Int = STATUS_VERSION,
     val recommendedChunkBytes: Int = HttpRouteClientManager.MAX_LENGTH,
     val recommendedParallelRequests: Int = HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS,
@@ -137,7 +137,7 @@ data class HttpFileTransferStatus(
     val retryAfterMillis: Long = 0L,
     val sampledAtMillis: Long = 0L,
 ) {
-    fun clamped(): HttpFileTransferStatus {
+    fun clamped(): HttpTransferStatus {
         val safeMaxChunkBytes = maxChunkBytes.coerceIn(
             MIN_CHUNK_BYTES,
             HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
@@ -160,13 +160,13 @@ data class HttpFileTransferStatus(
     }
 
     companion object {
-        fun default(sampledAtMillis: Long = 0L): HttpFileTransferStatus {
-            return HttpFileTransferStatus(sampledAtMillis = sampledAtMillis)
+        fun default(sampledAtMillis: Long = 0L): HttpTransferStatus {
+            return HttpTransferStatus(sampledAtMillis = sampledAtMillis)
         }
     }
 }
 
-object HttpFileTransferStatusHeaders {
+object HttpTransferStatusHeaders {
     const val VERSION = "X-FileManager-Transfer-Status-Version"
     const val RECOMMENDED_CHUNK_BYTES = "X-FileManager-Transfer-Recommended-Chunk-Bytes"
     const val RECOMMENDED_PARALLEL_REQUESTS = "X-FileManager-Transfer-Recommended-Parallel-Requests"
@@ -177,7 +177,7 @@ object HttpFileTransferStatusHeaders {
     const val RETRY_AFTER_MILLIS = "X-FileManager-Transfer-Retry-After-Millis"
     const val SAMPLED_AT_MILLIS = "X-FileManager-Transfer-Sampled-At-Millis"
 
-    fun encode(status: HttpFileTransferStatus): Map<String, String> {
+    fun encode(status: HttpTransferStatus): Map<String, String> {
         val safe = status.clamped()
         return mapOf(
             VERSION to safe.version.toString(),
@@ -192,9 +192,9 @@ object HttpFileTransferStatusHeaders {
         )
     }
 
-    fun parse(header: (String) -> String?): HttpFileTransferStatus? {
+    fun parse(header: (String) -> String?): HttpTransferStatus? {
         if (header(VERSION)?.toIntOrNull() == null) return null
-        return HttpFileTransferStatus(
+        return HttpTransferStatus(
             version = header(VERSION)?.toIntOrNull() ?: STATUS_VERSION,
             recommendedChunkBytes = header(RECOMMENDED_CHUNK_BYTES)?.toIntOrNull()
                 ?: HttpRouteClientManager.MAX_LENGTH,
@@ -212,7 +212,7 @@ object HttpFileTransferStatusHeaders {
 }
 
 @OptIn(ExperimentalTime::class)
-object HttpFileTransferStatusProvider {
+object HttpTransferStatusProvider {
     private val mutex = Mutex()
     private var activeRequests = 0
 
@@ -241,7 +241,7 @@ object HttpFileTransferStatusProvider {
     suspend fun snapshot(
         sampledAtMillis: Long = nowMillis(),
         maxChunkBytes: Int = HttpRouteClientManager.MAX_LENGTH,
-    ): HttpFileTransferStatus {
+    ): HttpTransferStatus {
         return mutex.withLock {
             val maxParallel = HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS
             val safeMaxChunkBytes = maxChunkBytes.coerceIn(
@@ -264,7 +264,7 @@ object HttpFileTransferStatusProvider {
                 else -> maxParallel
             }
 
-            HttpFileTransferStatus(
+            HttpTransferStatus(
                 recommendedChunkBytes = runtimePlan.recommendedChunkBytes,
                 recommendedParallelRequests = minOf(
                     recommendedParallel.coerceIn(MIN_PARALLEL_REQUESTS, maxParallel),
@@ -290,7 +290,7 @@ object HttpFileTransferStatusProvider {
     }
 }
 
-suspend fun delayForHttpTransferBackoff(status: HttpFileTransferStatus) {
+suspend fun delayForHttpTransferBackoff(status: HttpTransferStatus) {
     if (status.busy && status.retryAfterMillis > 0L) {
         delay(status.retryAfterMillis.milliseconds)
     }

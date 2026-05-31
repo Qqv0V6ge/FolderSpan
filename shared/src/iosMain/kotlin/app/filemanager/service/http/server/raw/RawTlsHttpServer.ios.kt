@@ -5,7 +5,7 @@ import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import app.filemanager.service.http.crypto.HTTP_PLAINTEXT_TRANSPORT_HEADER
 import app.filemanager.service.http.tls.DeviceTlsIdentity
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
+import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.utils.LogKit
 import kotlinx.cinterop.*
 import kotlinx.coroutines.*

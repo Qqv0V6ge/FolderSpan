@@ -1,7 +1,7 @@
 package app.filemanager.service.path
 
 import app.filemanager.service.http.client.HttpRouteClientManager
-import app.filemanager.service.http.transfer.HttpTransferRuntimeTuning
+import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
