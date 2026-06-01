@@ -350,6 +350,7 @@ class PathRouteClient(
 
         suspend fun collectSourceTraversalEntries(): List<FileSimpleInfo> {
             var discoveredEntries = 0
+            val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
             fun updateDiscovered(entries: List<FileSimpleInfo>) {
                 discoveredEntries += entries.size
                 taskState.putCopyScanProgress(task, discoveredEntries)
@@ -361,6 +362,7 @@ class PathRouteClient(
                     config = resolveTraversalParallelism(TraversalEndpointKind.Local),
                     pathSeparator = PathUtils.getPathSeparator(),
                     ensureRunning = { ensureActive() },
+                    onScanProgress = scanProgressPublisher,
                     onEntriesDiscovered = { entries -> updateDiscovered(entries) },
                     dynamicMaxParallelismProvider = {
                         resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
@@ -391,6 +393,7 @@ class PathRouteClient(
                         ),
                         pathSeparator = "/",
                         ensureRunning = { ensureActive() },
+                        onScanProgress = scanProgressPublisher,
                         onEntriesDiscovered = { entries -> updateDiscovered(entries) },
                         dynamicMaxParallelismProvider = {
                             val latestStatus = currentTransferStatus()

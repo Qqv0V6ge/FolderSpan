@@ -3,7 +3,11 @@ package app.filemanager.ui.state.main
 import app.filemanager.service.file.calculateDeviceTransportChunkCount
 import app.filemanager.service.file.calculateDeviceTransportRange
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.operation.OperationParallelismConfig
+import app.filemanager.service.operation.processItemsAdaptive
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
 
 private const val TASK_FILE_RECOVERY_MIN_CHUNKS = 30
@@ -33,6 +37,12 @@ internal data class TaskFileTransferRecoveryProgress(
     val resumed: Boolean,
 )
 
+/**
+ * 带 checkpoint 的文件分片复制。
+ *
+ * 默认保持串行恢复语义；传入 operationConfig 后使用自适应并发复制未完成分片，
+ * checkpoint 仍只提交连续完成的 chunk，保证中断后可以从稳定边界恢复。
+ */
 internal suspend fun copyFileWithTransferCheckpoint(
     taskKey: Long,
     entryId: String,
@@ -47,6 +57,8 @@ internal suspend fun copyFileWithTransferCheckpoint(
     writeChunk: suspend (chunkIndex: Int, startOffset: Long, bytes: ByteArray) -> Result<Boolean>,
     ensureRunning: suspend () -> Unit,
     onProgress: suspend (TaskFileTransferRecoveryProgress) -> Unit = {},
+    operationConfig: OperationParallelismConfig? = null,
+    dynamicMaxParallelismProvider: (() -> Int)? = null,
 ): Result<Boolean> {
     if (fileSize < 0L) {
         return Result.failure(IllegalArgumentException("文件大小无效"))
@@ -101,45 +113,117 @@ internal suspend fun copyFileWithTransferCheckpoint(
     )
 
     return try {
-        while (completedChunks < totalChunks) {
-            ensureRunning()
-            val chunkIndex = completedChunks
-            val (startOffset, endOffset) = calculateDeviceTransportRange(
-                chunkIndex = chunkIndex,
-                totalBytes = fileSize,
-                chunkSize = chunkSize,
-            )
-            val bytes = readChunk(startOffset, endOffset).getOrElse { error -> throw error }
-            val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
-            if (bytes.size.toLong() != expectedBytes) {
-                throw IllegalStateException("读取的数据长度与请求范围不匹配")
-            }
-            val writeSuccess = writeChunk(chunkIndex, startOffset, bytes).getOrElse { error -> throw error }
-            if (!writeSuccess) {
-                throw IllegalStateException("写入失败")
-            }
-            completedChunks = chunkIndex + 1
-            val committedAt = Clock.System.now().toEpochMilliseconds()
-            saveCheckpoint(
-                initialCheckpoint.copy(
-                    completedChunks = completedChunks,
-                    updatedAt = committedAt,
+        if (operationConfig == null) {
+            while (completedChunks < totalChunks) {
+                copyTransferChunk(
+                    chunkIndex = completedChunks,
+                    fileSize = fileSize,
+                    chunkSize = chunkSize,
+                    readChunk = readChunk,
+                    writeChunk = writeChunk,
+                    ensureRunning = ensureRunning,
                 )
-            )
-            onProgress(
-                TaskFileTransferRecoveryProgress(
-                    transferredBytes = completedChunksToBytes(completedChunks, fileSize, chunkSize),
-                    completedChunks = completedChunks,
-                    totalChunks = totalChunks,
-                    resumed = resumed,
+                completedChunks++
+                val committedAt = Clock.System.now().toEpochMilliseconds()
+                saveCheckpoint(
+                    initialCheckpoint.copy(
+                        completedChunks = completedChunks,
+                        updatedAt = committedAt,
+                    )
                 )
-            )
+                onProgress(
+                    TaskFileTransferRecoveryProgress(
+                        transferredBytes = completedChunksToBytes(completedChunks, fileSize, chunkSize),
+                        completedChunks = completedChunks,
+                        totalChunks = totalChunks,
+                        resumed = resumed,
+                    )
+                )
+            }
+        } else {
+            val completedByIndex = BooleanArray(totalChunks)
+            for (index in 0 until completedChunks) {
+                completedByIndex[index] = true
+            }
+            var contiguousCompletedChunks = completedChunks
+            val checkpointMutex = Mutex()
+            val remainingChunkIndexes = (completedChunks until totalChunks).toList()
+            processItemsAdaptive(
+                items = remainingChunkIndexes,
+                config = operationConfig,
+                ensureRunning = ensureRunning,
+                dynamicMaxParallelismProvider = dynamicMaxParallelismProvider,
+            ) { chunkIndex ->
+                copyTransferChunk(
+                    chunkIndex = chunkIndex,
+                    fileSize = fileSize,
+                    chunkSize = chunkSize,
+                    readChunk = readChunk,
+                    writeChunk = writeChunk,
+                    ensureRunning = ensureRunning,
+                )
+                checkpointMutex.withLock {
+                    completedByIndex[chunkIndex] = true
+                    val previousCompletedChunks = contiguousCompletedChunks
+                    while (contiguousCompletedChunks < totalChunks &&
+                        completedByIndex[contiguousCompletedChunks]
+                    ) {
+                        contiguousCompletedChunks++
+                    }
+                    if (contiguousCompletedChunks != previousCompletedChunks) {
+                        val committedAt = Clock.System.now().toEpochMilliseconds()
+                        saveCheckpoint(
+                            initialCheckpoint.copy(
+                                completedChunks = contiguousCompletedChunks,
+                                updatedAt = committedAt,
+                            )
+                        )
+                        onProgress(
+                            TaskFileTransferRecoveryProgress(
+                                transferredBytes = completedChunksToBytes(
+                                    contiguousCompletedChunks,
+                                    fileSize,
+                                    chunkSize,
+                                ),
+                                completedChunks = contiguousCompletedChunks,
+                                totalChunks = totalChunks,
+                                resumed = resumed,
+                            )
+                        )
+                    }
+                }
+            }
         }
         Result.success(true)
     } catch (cancel: CancellationException) {
         Result.failure(cancel)
     } catch (error: Throwable) {
         Result.failure(error)
+    }
+}
+
+private suspend fun copyTransferChunk(
+    chunkIndex: Int,
+    fileSize: Long,
+    chunkSize: Int,
+    readChunk: suspend (startOffset: Long, endOffset: Long) -> Result<ByteArray>,
+    writeChunk: suspend (chunkIndex: Int, startOffset: Long, bytes: ByteArray) -> Result<Boolean>,
+    ensureRunning: suspend () -> Unit,
+) {
+    ensureRunning()
+    val (startOffset, endOffset) = calculateDeviceTransportRange(
+        chunkIndex = chunkIndex,
+        totalBytes = fileSize,
+        chunkSize = chunkSize,
+    )
+    val bytes = readChunk(startOffset, endOffset).getOrElse { error -> throw error }
+    val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
+    if (bytes.size.toLong() != expectedBytes) {
+        throw IllegalStateException("读取的数据长度与请求范围不匹配")
+    }
+    val writeSuccess = writeChunk(chunkIndex, startOffset, bytes).getOrElse { error -> throw error }
+    if (!writeSuccess) {
+        throw IllegalStateException("写入失败")
     }
 }
 

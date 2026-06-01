@@ -785,6 +785,7 @@ data class Device(
 
             suspend fun collectSourceTraversalEntries(): List<FileSimpleInfo> {
                 var discoveredEntries = 0
+                val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
                 fun updateDiscovered(entries: List<FileSimpleInfo>) {
                     discoveredEntries += entries.size
                     taskState.putCopyScanProgress(task, discoveredEntries)
@@ -796,6 +797,7 @@ data class Device(
                         config = resolveTraversalParallelism(TraversalEndpointKind.Local),
                         pathSeparator = PathUtils.getPathSeparator(),
                         ensureRunning = { ensureRunning() },
+                        onScanProgress = scanProgressPublisher,
                         onEntriesDiscovered = { entries -> updateDiscovered(entries) },
                         dynamicMaxParallelismProvider = {
                             resolveTraversalRuntimeMaxParallelism(TraversalEndpointKind.Local)
@@ -826,6 +828,7 @@ data class Device(
                         ),
                         pathSeparator = sourceDevice.pathSeparator.ifBlank { PathUtils.getPathSeparator() },
                         ensureRunning = { ensureRunning() },
+                        onScanProgress = scanProgressPublisher,
                         onEntriesDiscovered = { entries -> updateDiscovered(entries) },
                         dynamicMaxParallelismProvider = {
                             val latestStatus = currentTransferStatus()

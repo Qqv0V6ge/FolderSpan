@@ -9,6 +9,7 @@ import app.filemanager.exception.EmptyDataException
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
+import app.filemanager.service.operation.HttpTransferStatusProvider
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.ProtoBufCodec
 import kotlin.io.encoding.Base64
@@ -56,19 +57,23 @@ internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): R
 
 internal suspend fun RawHttpApiDispatcher.handleCopyPath(request: RawHttpRequest, token: String): RawHttpResponse {
     val body = request.decodeProtobuf<CopyPathRequest>()
-    return RawHttpResponse.stream(
-        statusCode = 200,
-        headers = commonHeaders() + ("Content-Type" to OCTET_STREAM_CONTENT_TYPE),
-    ) {
-        suspend fun emit(progress: CopyPathProgress) {
-            val bytes = ProtoBufCodec.encode(progress)
-            write(bytes.size.toIntBytes())
-            write(bytes)
-            flush()
-        }
-        val result = fileCopyService.copyPath(token, body, ::emit)
-        if (result.isFailure) {
-            throw result.exceptionOrNull() ?: Exception("复制失败")
+    return withTransferStatus {
+        RawHttpResponse.stream(
+            statusCode = 200,
+            headers = commonHeaders() + deviceTransferStatusHeaders() + ("Content-Type" to OCTET_STREAM_CONTENT_TYPE),
+        ) {
+            HttpTransferStatusProvider.trackRequest {
+                suspend fun emit(progress: CopyPathProgress) {
+                    val bytes = ProtoBufCodec.encode(progress)
+                    write(bytes.size.toIntBytes())
+                    write(bytes)
+                    flush()
+                }
+                val result = fileCopyService.copyPath(token, body, ::emit)
+                if (result.isFailure) {
+                    throw result.exceptionOrNull() ?: Exception("复制失败")
+                }
+            }
         }
     }
 }

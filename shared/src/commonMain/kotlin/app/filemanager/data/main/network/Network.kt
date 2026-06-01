@@ -316,11 +316,13 @@ open class Network(
                         val traversalEntries: List<FileSimpleInfo>
                         try {
                             var discoveredEntries = 0
+                            val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
                             traversalEntries = collectDirectoryEntriesAdaptive(
                                 root = srcFileSimpleInfo,
                                 config = resolveTraversalParallelism(TraversalEndpointKind.Local),
                                 pathSeparator = localSeparator,
                                 ensureRunning = { ensureRunning() },
+                                onScanProgress = scanProgressPublisher,
                                 onEntriesDiscovered = { entries ->
                                     discoveredEntries += entries.size
                                     taskState.putCopyScanProgress(task, discoveredEntries)
@@ -628,11 +630,13 @@ open class Network(
                         var plannedEntries = 0
                         val traversalEntries: List<FileSimpleInfo>
                         try {
+                            val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
                             traversalEntries = collectDirectoryEntriesAdaptive(
                                 root = srcFileSimpleInfo,
                                 config = resolveTraversalParallelism(TraversalEndpointKind.Network),
                                 pathSeparator = pathSeparator,
                                 ensureRunning = { ensureRunning() },
+                                onScanProgress = scanProgressPublisher,
                                 onEntriesDiscovered = { entries ->
                                     plannedEntries += entries.size
                                     taskState.putCopyScanProgress(task, plannedEntries)

@@ -865,13 +865,29 @@ class TaskState(
         return runtimeStore.peekNextQueueEntry(taskKey, stage, category, preferredFile)
     }
 
+    /**
+     * 确认运行队列条目完成；entryId 非空时允许并发 worker 按完成项精确删除。
+     */
     fun ackRuntimeQueueEntry(
         taskKey: Long,
         stage: TaskRuntimeStage,
         category: TaskRuntimeQueueCategory,
         fileName: String,
+        entryId: String? = null,
     ) {
-        runtimeStore.ackQueueEntry(taskKey, stage, category, fileName)
+        runtimeStore.ackQueueEntry(taskKey, stage, category, fileName, entryId)
+    }
+
+    /**
+     * 批量读取仍待处理的队列条目，用于自适应并发 worker 一次拉取一个处理窗口。
+     */
+    fun loadPendingRuntimeQueueEntries(
+        taskKey: Long,
+        stage: TaskRuntimeStage,
+        category: TaskRuntimeQueueCategory,
+        limit: Int = Int.MAX_VALUE,
+    ): List<TaskRuntimeQueuedEntry> {
+        return runtimeStore.loadPendingQueueEntries(taskKey, stage, category, limit)
     }
 
     fun listRuntimeQueueFiles(
@@ -1015,7 +1031,12 @@ class TaskState(
         }
         val normalizedSpeed = speedEntriesPerSecond
             ?.takeIf { speed -> speed >= 0.0 && !speed.isNaN() && !speed.isInfinite() }
-            ?: 0.0
+            ?: if (normalizedCount > 0L) {
+                val elapsedMillis = (now - startedAt).coerceAtLeast(1L)
+                normalizedCount * 1000.0 / elapsedMillis
+            } else {
+                0.0
+            }
         val elapsedMillis = (now - startedAt).coerceAtLeast(0L)
         val metricsUpdated = putRuntimeMetricValues(
             task = task,

@@ -1,6 +1,7 @@
 package app.filemanager.ui.state.main
 
 import app.filemanager.data.StatusEnum
+import app.filemanager.service.operation.TraversalScanProgress
 import kotlinx.coroutines.delay
 import app.filemanager.test.runSuspendTest
 import kotlin.test.Test
@@ -112,6 +113,46 @@ class TaskProgressSupportTest {
         assertEquals("10.5 项/s", storedTask.runtimeMetricSpeedText())
         assertEquals("00:00", storedTask.runtimeMetricRemainingText())
         assertEquals(4, storedTask.activeParallelCount())
+        assertNull(storedTask.result[""])
+    }
+
+    @Test
+    fun copyScanProgressPublisherWritesSpeedAndParallelismForTraversalProgress() = runSuspendTest {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.SCANNING,
+        )
+        val publisher = taskState.buildCopyScanProgressPublisher(task)
+
+        publisher(
+            TraversalScanProgress(
+                discoveredEntries = 1,
+                currentParallelism = 3,
+                maxParallelism = 8,
+                activeRequests = 1,
+                scannedDirectories = 1,
+            )
+        )
+        delay(350.milliseconds)
+        publisher(
+            TraversalScanProgress(
+                discoveredEntries = 4,
+                currentParallelism = 5,
+                maxParallelism = 8,
+                activeRequests = 2,
+                scannedDirectories = 2,
+            )
+        )
+
+        val storedTask = taskState.tasks.first { it.key == task.key }
+        assertEquals("5", storedTask.values["__runtime_parallel_count"])
+        assertNotEquals("0.0 项/s", storedTask.runtimeMetricSpeedText())
         assertNull(storedTask.result[""])
     }
 

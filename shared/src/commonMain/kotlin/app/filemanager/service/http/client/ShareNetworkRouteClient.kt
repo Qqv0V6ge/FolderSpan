@@ -6,6 +6,7 @@ import app.filemanager.extensions.formatDuration
 import app.filemanager.extensions.formatPercent
 import app.filemanager.extensions.formatSpeed
 import app.filemanager.service.operation.TraversalEndpointKind
+import app.filemanager.service.operation.TraversalScanProgress
 import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
 import app.filemanager.service.operation.processItemsAdaptive
 import app.filemanager.service.operation.resolveOperationParallelism
@@ -119,6 +120,17 @@ class ShareNetworkRouteClient(
         path: String,
         requestId: String? = null,
         batchId: String? = null,
+    ): Flow<Result<List<FileSimpleInfo>>> = traversePathInternal(
+        path = path,
+        requestId = requestId,
+        batchId = batchId,
+    )
+
+    private fun traversePathInternal(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+        onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
     ): Flow<Result<List<FileSimpleInfo>>> = channelFlow {
         val rootPath = normalizeSharePath(path)
 
@@ -130,6 +142,7 @@ class ShareNetworkRouteClient(
                 ensureRunning = {
                     currentCoroutineContext().ensureActive()
                 },
+                onScanProgress = onScanProgress,
                 onEntriesDiscovered = { entries ->
                     if (entries.isNotEmpty()) {
                         send(Result.success(entries))
@@ -370,7 +383,11 @@ class ShareNetworkRouteClient(
 
                     taskState.putCopyScanProgress(task)
                     var traversalError: String? = null
-                    traversePath(rootPath, batchId = batchId).collect { result ->
+                    traversePathInternal(
+                        path = rootPath,
+                        batchId = batchId,
+                        onScanProgress = taskState.buildCopyScanProgressPublisher(task),
+                    ).collect { result ->
                         ensureRunning()
                         if (result.isFailure) {
                             traversalError = result.exceptionOrNull()?.message?.takeIf { it.isNotBlank() }

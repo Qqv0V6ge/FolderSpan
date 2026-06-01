@@ -1,6 +1,10 @@
 package app.filemanager.ui.state.main
 
+import app.filemanager.service.operation.OperationParallelismConfig
 import app.filemanager.test.runSuspendTest
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -133,5 +137,58 @@ class TaskFileTransferRecoveryTest {
         assertTrue(deletedCheckpoint)
         assertEquals(listOf(0L to 4L, 4L to 8L), readRanges)
         assertContentEquals(sourceBytes, targetBytes)
+    }
+
+    @Test
+    fun copyFileWithTransferCheckpointUsesAdaptiveParallelChunks() = runSuspendTest {
+        val sourceBytes = ByteArray(16) { index -> (index + 1).toByte() }
+        val targetBytes = ByteArray(16) { 0 }
+        val savedCheckpoints = mutableListOf<TaskRuntimeTransferCheckpoint>()
+        val activityMutex = Mutex()
+        var activeReads = 0
+        var maxActiveReads = 0
+
+        val result = copyFileWithTransferCheckpoint(
+            taskKey = 703L,
+            entryId = "copy-entry",
+            destPath = "/dest/file.bin",
+            fileSize = sourceBytes.size.toLong(),
+            chunkSize = 4,
+            loadCheckpoint = { null },
+            saveCheckpoint = { savedCheckpoints += it },
+            deleteCheckpoint = {},
+            targetSize = { 0L },
+            readChunk = { startOffset, endOffset ->
+                activityMutex.withLock {
+                    activeReads++
+                    maxActiveReads = maxOf(maxActiveReads, activeReads)
+                }
+                try {
+                    delay(50)
+                    Result.success(sourceBytes.copyOfRange(startOffset.toInt(), endOffset.toInt()))
+                } finally {
+                    activityMutex.withLock {
+                        activeReads--
+                    }
+                }
+            },
+            writeChunk = { _, startOffset, bytes ->
+                bytes.copyInto(targetBytes, destinationOffset = startOffset.toInt())
+                Result.success(true)
+            },
+            ensureRunning = {},
+            operationConfig = OperationParallelismConfig(
+                initialParallelism = 2,
+                maxParallelism = 2,
+                queueCapacity = 4,
+                hardMaxParallelism = 2,
+            ),
+            dynamicMaxParallelismProvider = { 2 },
+        )
+
+        assertTrue(result.getOrThrow())
+        assertTrue(maxActiveReads > 1)
+        assertContentEquals(sourceBytes, targetBytes)
+        assertEquals(4, savedCheckpoints.last().completedChunks)
     }
 }

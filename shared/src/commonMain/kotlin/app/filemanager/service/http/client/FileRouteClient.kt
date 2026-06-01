@@ -172,6 +172,7 @@ class FileRouteClient(
                 }
 
                 statement.execute { response ->
+                    updateTransferStatus(response)
                     if (!response.status.isSuccess()) {
                         val error = readHttpResponseException(response)
                         LogKit.w("设备内复制失败: HTTP ${response.status.value} ${error.message}")

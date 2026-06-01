@@ -68,6 +68,38 @@ class TaskRuntimeQueueStoreTest {
     }
 
     @Test
+    fun ackQueueEntryCanRemoveCompletedEntryByIdOutOfOrder() {
+        val store = TestTaskRuntimePersistenceStore()
+        store.appendQueueEntries(
+            taskKey = 605L,
+            stage = TaskRuntimeStage.COPY,
+            category = TaskRuntimeQueueCategory.FILES,
+            entries = listOf(
+                queueEntry("copy-1", "/src/a.txt", "/dest/a.txt", 0),
+                queueEntry("copy-2", "/src/b.txt", "/dest/b.txt", 1),
+                queueEntry("copy-3", "/src/c.txt", "/dest/c.txt", 2),
+            ),
+        )
+
+        store.ackQueueEntry(
+            taskKey = 605L,
+            stage = TaskRuntimeStage.COPY,
+            category = TaskRuntimeQueueCategory.FILES,
+            fileName = "000001.queue",
+            entryId = "copy-2",
+        )
+
+        assertEquals(
+            listOf("copy-1", "copy-3"),
+            store.loadPendingQueueEntries(
+                taskKey = 605L,
+                stage = TaskRuntimeStage.COPY,
+                category = TaskRuntimeQueueCategory.FILES,
+            ).map { item -> item.entry.entryId },
+        )
+    }
+
+    @Test
     fun appendQueueEntriesSplitsIntoChunkFiles() {
         val store = TestTaskRuntimePersistenceStore()
         store.appendQueueEntries(

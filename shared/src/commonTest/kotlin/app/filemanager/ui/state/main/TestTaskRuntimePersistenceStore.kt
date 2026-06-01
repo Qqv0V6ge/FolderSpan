@@ -83,11 +83,17 @@ class TestTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         stage: TaskRuntimeStage,
         category: TaskRuntimeQueueCategory,
         fileName: String,
+        entryId: String?,
     ) {
         val categoryQueues = categoryQueues(taskKey, stage, category)
         val entries = categoryQueues[fileName] ?: return
-        if (entries.isNotEmpty()) {
+        if (entryId.isNullOrBlank() && entries.isNotEmpty()) {
             entries.removeAt(0)
+        } else if (!entryId.isNullOrBlank()) {
+            val index = entries.indexOfFirst { entry -> entry.entryId == entryId }
+            if (index >= 0) {
+                entries.removeAt(index)
+            }
         }
         if (entries.isEmpty()) {
             categoryQueues.remove(fileName)

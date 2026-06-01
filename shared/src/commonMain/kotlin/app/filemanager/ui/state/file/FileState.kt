@@ -160,10 +160,9 @@ data class FilePropertySummary(
 private val recoverableTransferProtocols = setOf(FileProtocol.Local, FileProtocol.Device)
 
 private const val TASK_RUNTIME_STATE_FLUSH_INTERVAL = 32
+private const val TASK_RUNTIME_ADAPTIVE_COPY_QUEUE_BATCH_SIZE = 512
 private const val IGNORE_FILE_OPERATION_MAX_BYTES = 256 * 1024
 private const val TASK_IGNORED_SKIP_COUNT_VALUE_KEY = "__ignored_skip_count"
-private const val TASK_DIRECTORY_SCAN_PROGRESS_MIN_DELTA = 50
-private const val TASK_DIRECTORY_SCAN_PROGRESS_MIN_INTERVAL_MS = 300L
 private const val TASK_SMALL_FILE_METRIC_MAX_AVERAGE_BYTES = 256L * 1024L
 
 internal data class TaskRuntimeQueueEntriesByCategory(
@@ -1407,8 +1406,15 @@ class FileState : KoinComponent {
             queuedEntry: TaskRuntimeQueuedEntry,
             entryPath: String,
             lastError: String = "",
+            entryId: String? = null,
         ) {
-            taskState.ackRuntimeQueueEntry(task.key, currentStage, currentCategory, queuedEntry.fileName)
+            taskState.ackRuntimeQueueEntry(
+                taskKey = task.key,
+                stage = currentStage,
+                category = currentCategory,
+                fileName = queuedEntry.fileName,
+                entryId = entryId,
+            )
             taskState.deleteRuntimeTransferCheckpoint(task.key, queuedEntry.entry.entryId)
             val remainingEntries = (runtimeMeta.remainingEntries - 1).coerceAtLeast(0)
             val ackAt = Clock.System.now().toEpochMilliseconds()
@@ -1436,6 +1442,116 @@ class FileState : KoinComponent {
             }
             ackedSinceLastStateFlush++
             flushRuntimeState()
+        }
+
+        suspend fun executeCopyFileQueueAdaptive(currentQueue: PendingRuntimeQueue): Result<Boolean> {
+            val stateMutex = Mutex()
+            while (true) {
+                ensureQueuedTaskRunning(task)
+                val queuedEntries = taskState.loadPendingRuntimeQueueEntries(
+                    taskKey = task.key,
+                    stage = currentQueue.stage,
+                    category = currentQueue.category,
+                    limit = TASK_RUNTIME_ADAPTIVE_COPY_QUEUE_BATCH_SIZE,
+                )
+                if (queuedEntries.isEmpty()) {
+                    return Result.success(true)
+                }
+                val queueEntries = queuedEntries.map { item -> item.entry }
+                val endpointKind = resolveCopyQueueOperationEndpointKind(queueEntries)
+                val operationConfig = resolveOperationParallelism(
+                    endpointKind = endpointKind,
+                    remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(queueEntries),
+                    remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
+                )
+                try {
+                    processItemsAdaptive(
+                        items = queuedEntries,
+                        config = operationConfig,
+                        ensureRunning = { ensureQueuedTaskRunning(task) },
+                        dynamicMaxParallelismProvider = {
+                            resolveOperationRuntimeMaxParallelism(
+                                endpointKind = endpointKind,
+                                remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(queueEntries),
+                                remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
+                            )
+                        },
+                    ) { queuedEntry ->
+                        val entry = queuedEntry.entry
+                        val entryPath = entry.displayPath()
+                        stateMutex.withLock {
+                            val startAt = Clock.System.now().toEpochMilliseconds()
+                            runState = runState.copy(
+                                currentPhase = TaskRuntimePhase.EXECUTING,
+                                currentStage = currentQueue.stage,
+                                currentQueueCategory = currentQueue.category,
+                                currentQueueFile = queuedEntry.fileName,
+                                currentEntryPath = entryPath,
+                                lastStartedAt = startAt,
+                            )
+                            runtimeMeta = runtimeMeta.copy(
+                                currentPhase = TaskRuntimePhase.EXECUTING,
+                                resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                                lastError = "",
+                                updatedAt = startAt,
+                            )
+                            taskState.putValue(task, "path", entryPath)
+                            flushRuntimeState()
+                        }
+
+                        val result = executeCopyQueueEntry(task, entry)
+                        val failure = result.exceptionOrNull()
+                        if (failure is CancellationException) {
+                            throw failure
+                        }
+                        if (taskState.isTaskCancelled(task.key)) {
+                            throw CancellationException("任务已取消")
+                        }
+                        if (result.getOrNull() != true) {
+                            val message = failure?.message ?: "任务执行失败"
+                            if (!failure.isTaskLevelTransferFailure()) {
+                                LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                                stateMutex.withLock {
+                                    ackQueuedEntry(
+                                        currentStage = currentQueue.stage,
+                                        currentCategory = currentQueue.category,
+                                        queuedEntry = queuedEntry,
+                                        entryPath = entryPath,
+                                        lastError = message,
+                                        entryId = entry.entryId,
+                                    )
+                                }
+                                return@processItemsAdaptive
+                            }
+                            stateMutex.withLock {
+                                runtimeMeta = runtimeMeta.copy(
+                                    currentPhase = TaskRuntimePhase.EXECUTING,
+                                    resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                                    lastError = message,
+                                    updatedAt = Clock.System.now().toEpochMilliseconds(),
+                                )
+                                flushRuntimeState(force = true)
+                            }
+                            throw failure ?: Exception(message)
+                        }
+
+                        stateMutex.withLock {
+                            ackQueuedEntry(
+                                currentStage = currentQueue.stage,
+                                currentCategory = currentQueue.category,
+                                queuedEntry = queuedEntry,
+                                entryPath = entryPath,
+                                entryId = entry.entryId,
+                            )
+                        }
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Throwable) {
+                    val exception = error as? Exception ?: Exception(error)
+                    return Result.failure(exception)
+                }
+            }
         }
 
         try {
@@ -1471,6 +1587,16 @@ class FileState : KoinComponent {
                 )?.also { queue -> activeQueue = queue } ?: break
                 val currentStage = currentQueue.stage
                 val currentCategory = currentQueue.category
+                if (currentStage == TaskRuntimeStage.COPY &&
+                    currentCategory == TaskRuntimeQueueCategory.FILES
+                ) {
+                    val parallelResult = executeCopyFileQueueAdaptive(currentQueue)
+                    if (parallelResult.isFailure) {
+                        return parallelResult
+                    }
+                    activeQueue = null
+                    continue
+                }
                 val queuedEntry = taskState.peekNextRuntimeQueueEntry(
                     taskKey = task.key,
                     stage = currentStage,
@@ -1596,7 +1722,7 @@ class FileState : KoinComponent {
             dest = dest,
             ensureRunning = { ensureQueuedTaskRunning(task) },
             requestBatchId = buildTaskScanRequestBatchId(task),
-            onScanProgress = buildCopyScanProgressPublisher(task),
+            onScanProgress = taskState.buildCopyScanProgressPublisher(task),
         )
         publishCompletedCopyScanProgress(task, copyPlan)
         recordIgnoredSkipCount(task, copyPlan)
@@ -1712,6 +1838,12 @@ class FileState : KoinComponent {
     }
 
     private fun currentDeviceTransferStatus(protocolId: String) = resolveDevice(_deskType.value, protocolId)
+        ?.paths
+        ?.transferStatus()
+        ?.clamped()
+        ?.takeIf { status -> status.sampledAtMillis > 0L }
+
+    private fun currentDeviceFileTransferStatus(protocolId: String) = resolveDevice(_deskType.value, protocolId)
         ?.let { device -> device.fileClient ?: device.host.values.firstOrNull()?.fileRouteClient }
         ?.transferStatus()
         ?.clamped()
@@ -1753,6 +1885,48 @@ class FileState : KoinComponent {
             remoteRecommendedParallelism = transferStatus?.recommendedParallelRequests,
             remoteBusy = endpointKind == TraversalEndpointKind.Device && currentDeviceTransferStatusBusy(protocolId),
         )
+    }
+
+    private fun resolveCopyQueueOperationEndpointKind(entries: List<TaskRuntimeQueueEntry>): TraversalEndpointKind {
+        val protocols = entries.flatMap { entry -> entry.copyEndpointRefs() }.map { ref -> ref.protocol }.toSet()
+        return when {
+            FileProtocol.Device in protocols -> TraversalEndpointKind.Device
+            FileProtocol.Network in protocols -> TraversalEndpointKind.Network
+            FileProtocol.Share in protocols -> TraversalEndpointKind.Share
+            else -> TraversalEndpointKind.Local
+        }
+    }
+
+    private fun resolveCopyQueueRemoteRecommendedParallelism(entries: List<TaskRuntimeQueueEntry>): Int? {
+        return entries
+            .asSequence()
+            .flatMap { entry -> entry.copyEndpointRefs().asSequence() }
+            .filter { ref -> ref.protocol == FileProtocol.Device }
+            .map { ref -> ref.protocolId }
+            .filter { protocolId -> protocolId.isNotBlank() }
+            .distinct()
+            .mapNotNull { protocolId -> currentDeviceFileTransferStatus(protocolId) }
+            .map { status -> status.recommendedParallelRequests }
+            .minOrNull()
+    }
+
+    private fun resolveCopyQueueRemoteBusy(entries: List<TaskRuntimeQueueEntry>): Boolean {
+        return entries
+            .asSequence()
+            .flatMap { entry -> entry.copyEndpointRefs().asSequence() }
+            .filter { ref -> ref.protocol == FileProtocol.Device }
+            .map { ref -> ref.protocolId }
+            .filter { protocolId -> protocolId.isNotBlank() }
+            .distinct()
+            .mapNotNull { protocolId -> currentDeviceFileTransferStatus(protocolId) }
+            .any { status ->
+                status.busy ||
+                    (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
+            }
+    }
+
+    private fun TaskRuntimeQueueEntry.copyEndpointRefs(): List<TaskRuntimeEndpointRef> {
+        return listOf(src, dest).filter { ref -> ref.path.isNotBlank() || ref.protocolId.isNotBlank() }
     }
 
     private fun FilePropertySummary.hasContent(): Boolean {
@@ -1828,7 +2002,7 @@ class FileState : KoinComponent {
             dest = dest,
             ensureRunning = { ensureQueuedTaskRunning(task) },
             requestBatchId = buildTaskScanRequestBatchId(task),
-            onScanProgress = buildCopyScanProgressPublisher(task),
+            onScanProgress = taskState.buildCopyScanProgressPublisher(task),
         )
         publishCompletedCopyScanProgress(task, copyPlan)
         recordIgnoredSkipCount(task, copyPlan)
@@ -1853,69 +2027,6 @@ class FileState : KoinComponent {
         } else {
             taskState.removeValue(task, TASK_IGNORED_SKIP_COUNT_VALUE_KEY)
         }
-    }
-
-    private fun buildCopyScanProgressPublisher(task: Task): suspend (TraversalScanProgress) -> Unit {
-        val startedAt = Clock.System.now().toEpochMilliseconds()
-        var lastPublishedCount = 0
-        var lastPublishedAt = 0L
-        return progress@{ progress ->
-            val normalizedCount = progress.discoveredEntries.coerceAtLeast(0)
-            val now = Clock.System.now().toEpochMilliseconds()
-            val shouldPublish = lastPublishedAt == 0L ||
-                normalizedCount - lastPublishedCount >= TASK_DIRECTORY_SCAN_PROGRESS_MIN_DELTA ||
-                now - lastPublishedAt >= TASK_DIRECTORY_SCAN_PROGRESS_MIN_INTERVAL_MS
-            if (shouldPublish) {
-                lastPublishedCount = normalizedCount
-                lastPublishedAt = now
-                taskState.putCopyScanProgress(
-                    task = task,
-                    discoveredEntries = normalizedCount,
-                    speedEntriesPerSecond = calculateScanSpeed(
-                        discoveredEntries = normalizedCount,
-                        startedAt = startedAt,
-                        now = now,
-                    ),
-                    currentParallelism = progress.currentParallelism,
-                )
-            }
-        }
-    }
-
-    private fun buildDeleteScanProgressPublisher(task: Task): suspend (TraversalScanProgress) -> Unit {
-        val startedAt = Clock.System.now().toEpochMilliseconds()
-        var lastPublishedCount = 0
-        var lastPublishedAt = 0L
-        return progress@{ progress ->
-            val normalizedCount = progress.discoveredEntries.coerceAtLeast(0)
-            val now = Clock.System.now().toEpochMilliseconds()
-            val shouldPublish = lastPublishedAt == 0L ||
-                normalizedCount - lastPublishedCount >= TASK_DIRECTORY_SCAN_PROGRESS_MIN_DELTA ||
-                now - lastPublishedAt >= TASK_DIRECTORY_SCAN_PROGRESS_MIN_INTERVAL_MS
-            if (shouldPublish) {
-                lastPublishedCount = normalizedCount
-                lastPublishedAt = now
-                taskState.putDeleteScanProgress(
-                    task = task,
-                    discoveredEntries = normalizedCount,
-                    speedEntriesPerSecond = calculateScanSpeed(
-                        discoveredEntries = normalizedCount,
-                        startedAt = startedAt,
-                        now = now,
-                    ),
-                    currentParallelism = progress.currentParallelism,
-                )
-            }
-        }
-    }
-
-    private fun calculateScanSpeed(
-        discoveredEntries: Int,
-        startedAt: Long,
-        now: Long,
-    ): Double {
-        val elapsedMillis = (now - startedAt).coerceAtLeast(1L)
-        return discoveredEntries.coerceAtLeast(0) * 1000.0 / elapsedMillis
     }
 
     private fun publishCompletedCopyScanProgress(
@@ -1947,7 +2058,7 @@ class FileState : KoinComponent {
             stage = TaskRuntimeStage.DELETE,
             ensureRunning = { ensureQueuedTaskRunning(task) },
             requestBatchId = buildTaskScanRequestBatchId(task),
-            onScanProgress = buildDeleteScanProgressPublisher(task),
+            onScanProgress = taskState.buildDeleteScanProgressPublisher(task),
         )
         publishCompletedDeleteScanProgress(task, entries)
         return persistQueuedRuntime(
@@ -2570,8 +2681,20 @@ class FileState : KoinComponent {
 
         val chunkSize = resolveTransferRecoveryChunkSize(sourceDesk, targetDesk)
         val totalChunks = calculateDeviceTransportChunkCount(entry.size, chunkSize)
+        val endpointKind = resolveCopyQueueOperationEndpointKind(listOf(entry))
+        val operationConfig = resolveOperationParallelism(
+            endpointKind = endpointKind,
+            remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(listOf(entry)),
+            remoteBusy = resolveCopyQueueRemoteBusy(listOf(entry)),
+        ).let { config ->
+            config.copy(
+                initialParallelism = minOf(config.initialParallelism, totalChunks).coerceAtLeast(1),
+                maxParallelism = minOf(config.maxParallelism, totalChunks).coerceAtLeast(1),
+                queueCapacity = minOf(config.queueCapacity, maxOf(4, totalChunks * 4)),
+                hardMaxParallelism = minOf(config.hardMaxParallelism, totalChunks).coerceAtLeast(1),
+            )
+        }
         val useChunkOverallProgress = shouldUseChunkOverallProgress(task, entry)
-        val startMs = Clock.System.now().toEpochMilliseconds()
         var lastProgressAt = 0L
         taskState.putValue(task, "path", entry.destPath)
         if (useChunkOverallProgress) {
@@ -2637,6 +2760,14 @@ class FileState : KoinComponent {
             readChunk = ::readChunk,
             writeChunk = ::writeChunk,
             ensureRunning = { ensureQueuedTaskRunning(task) },
+            operationConfig = operationConfig,
+            dynamicMaxParallelismProvider = {
+                resolveOperationRuntimeMaxParallelism(
+                    endpointKind = endpointKind,
+                    remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(listOf(entry)),
+                    remoteBusy = resolveCopyQueueRemoteBusy(listOf(entry)),
+                ).coerceAtMost(totalChunks.coerceAtLeast(1))
+            },
             onProgress = { progress ->
                 val now = Clock.System.now().toEpochMilliseconds()
                 if (useChunkOverallProgress) {
@@ -2644,17 +2775,13 @@ class FileState : KoinComponent {
                 } else {
                     taskState.putValue(task, "progressCur", progress.completedChunks.toString())
                 }
+                taskState.putRuntimeByteProgress(task, entry.destPath, progress.transferredBytes)
                 if (now - lastProgressAt >= 1000L || progress.completedChunks == progress.totalChunks) {
-                    val elapsed = maxOf(1L, now - startMs)
-                    val speedBps = (progress.transferredBytes * 1000.0) / elapsed
-                    val remainingBytes = (entry.size - progress.transferredBytes).coerceAtLeast(0L)
-                    val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
                     taskState.putResult(
                         task,
                         entry.destPath,
                         "传输进度 ${progress.transferredBytes.formatPercent(entry.size)} " +
-                            "(${progress.completedChunks}/${progress.totalChunks}), " +
-                            "速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                            "(${progress.completedChunks}/${progress.totalChunks})"
                     )
                     lastProgressAt = now
                 }

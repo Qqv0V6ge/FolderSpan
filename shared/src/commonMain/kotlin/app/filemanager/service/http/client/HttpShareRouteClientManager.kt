@@ -22,6 +22,7 @@ import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.service.operation.OperationParallelismConfig
 import app.filemanager.service.operation.TraversalEndpointKind
+import app.filemanager.service.operation.TraversalScanProgress
 import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
 import app.filemanager.service.operation.processItemsAdaptive
 import app.filemanager.service.operation.resolveOperationParallelism
@@ -626,6 +627,17 @@ class HttpShareRouteClientManager : KoinComponent {
         path: String,
         requestId: String? = null,
         batchId: String? = null,
+    ): Flow<Result<List<FileSimpleInfo>>> = traversePathInternal(
+        path = path,
+        requestId = requestId,
+        batchId = batchId,
+    )
+
+    private fun traversePathInternal(
+        path: String,
+        requestId: String? = null,
+        batchId: String? = null,
+        onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
     ): Flow<Result<List<FileSimpleInfo>>> {
         return channelFlow {
             val rootPath = normalizeSharePath(path)
@@ -640,6 +652,7 @@ class HttpShareRouteClientManager : KoinComponent {
                         ensureRunning = {
                             currentCoroutineContext().ensureActive()
                         },
+                        onScanProgress = onScanProgress,
                         onEntriesDiscovered = { entries ->
                             if (entries.isNotEmpty()) {
                                 send(Result.success(entries))
@@ -1211,7 +1224,10 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             try {
-                traversePath(srcFileSimpleInfo.path).collect { result ->
+                traversePathInternal(
+                    path = srcFileSimpleInfo.path,
+                    onScanProgress = taskState.buildCopyScanProgressPublisher(task),
+                ).collect { result ->
                     ensureActive()
                     if (result.isSuccess) {
                         enqueueTraversalBatch(result.getOrDefault(emptyList()))

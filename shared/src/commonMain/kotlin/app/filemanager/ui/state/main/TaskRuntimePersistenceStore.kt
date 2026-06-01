@@ -147,11 +147,18 @@ interface TaskRuntimePersistenceStore {
         preferredFile: String? = null,
     ): TaskRuntimeQueuedEntry?
 
+    /**
+     * 确认一个运行队列条目已处理。
+     *
+     * entryId 为空时保持旧语义：删除指定分片的队头；entryId 非空时删除匹配条目，
+     * 供并发执行的 COPY/FILES 队列按实际完成顺序安全 ack。
+     */
     fun ackQueueEntry(
         taskKey: Long,
         stage: TaskRuntimeStage,
         category: TaskRuntimeQueueCategory,
         fileName: String,
+        entryId: String? = null,
     )
 
     fun listPendingQueueFiles(
@@ -347,6 +354,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         stage: TaskRuntimeStage,
         category: TaskRuntimeQueueCategory,
         fileName: String,
+        entryId: String?,
     ) = withOperationLock {
         val path = buildQueueFilePath(taskKey, stage, category, fileName)
         val queueFileKey = RuntimeQueueFileKey(taskKey, stage, category, fileName)
@@ -354,9 +362,27 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             queueLineCache.remove(queueFileKey)
             return@withOperationLock
         }
-        val remainingLines = readQueueLines(queueFileKey, path, taskKey)
+        val currentLines = readQueueLines(queueFileKey, path, taskKey)
             .filter { line -> line.isNotBlank() }
-            .drop(1)
+        val remainingLines = if (entryId.isNullOrBlank()) {
+            currentLines.drop(1)
+        } else {
+            var removed = false
+            currentLines.filter { line ->
+                if (removed) return@filter true
+                val entry = parseQueueEntry(line, taskKey, stage, fileName)
+                if (entry.entryId == entryId) {
+                    removed = true
+                    false
+                } else {
+                    true
+                }
+            }.also {
+                if (!removed) {
+                    return@withOperationLock
+                }
+            }
+        }
         if (remainingLines.isEmpty()) {
             deleteFileIfExists(path, "任务队列分片", taskKey)
             queueLineCache.remove(queueFileKey)
