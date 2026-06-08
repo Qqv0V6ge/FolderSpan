@@ -930,11 +930,16 @@ class TaskState(
     }
 
     fun beginRuntimeByteMetrics(task: Task, totalBytes: Long): Boolean {
+        return beginRuntimeByteMetrics(task, totalBytes, Clock.System.now().toEpochMilliseconds())
+    }
+
+    fun beginRuntimeByteMetrics(task: Task, totalBytes: Long, startedAt: Long): Boolean {
         val now = Clock.System.now().toEpochMilliseconds()
         val normalizedTotal = totalBytes.coerceAtLeast(0L)
+        val normalizedStartedAt = startedAt.takeIf { item -> item > 0L } ?: now
         byteMetricTrackers[task.key] = RuntimeByteMetricTracker(
             totalBytes = normalizedTotal,
-            startedAt = now,
+            startedAt = normalizedStartedAt,
         )
         return putRuntimeMetricValues(
             task = task,
@@ -943,7 +948,7 @@ class TaskState(
             total = normalizedTotal,
             speed = 0.0,
             etaMs = 0L,
-            startedAt = now,
+            startedAt = normalizedStartedAt,
             updatedAt = now,
         )
     }
@@ -988,6 +993,10 @@ class TaskState(
     }
 
     fun beginRuntimeItemMetrics(task: Task, completed: Int = 0, total: Int): Boolean {
+        return beginRuntimeItemMetrics(task, completed, total, Clock.System.now().toEpochMilliseconds())
+    }
+
+    fun beginRuntimeItemMetrics(task: Task, completed: Int = 0, total: Int, startedAt: Long): Boolean {
         byteMetricTrackers.remove(task.key)
         val now = Clock.System.now().toEpochMilliseconds()
         val normalizedTotal = total.coerceAtLeast(0).toLong()
@@ -998,8 +1007,16 @@ class TaskState(
             completed = normalizedCompleted,
             total = normalizedTotal,
             now = now,
-            forceResetStart = true,
+            startedAtOverride = startedAt.takeIf { item -> item > 0L } ?: now,
         )
+    }
+
+    fun beginRuntimeDirectoryItemMetrics(task: Task, completed: Int = 0, total: Int, startedAt: Long): Boolean {
+        return beginRuntimeItemMetrics(task, completed, total, startedAt)
+    }
+
+    fun restoreRuntimeByteMetrics(task: Task, totalBytes: Long, startedAt: Long): Boolean {
+        return beginRuntimeByteMetrics(task, totalBytes, startedAt)
     }
 
     fun putRuntimeItemProgress(task: Task, completed: Int, total: Int): Boolean {

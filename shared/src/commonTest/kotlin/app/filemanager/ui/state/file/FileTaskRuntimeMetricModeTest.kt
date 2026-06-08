@@ -36,6 +36,28 @@ class FileTaskRuntimeMetricModeTest {
         assertFalse(shouldUseCopyByteRuntimeMetrics(entries))
     }
 
+    @Test
+    fun directoryHeavySmallCopyBatchesUseItemRuntimeMetrics() {
+        val entries = TaskRuntimeQueueEntriesByCategory(
+            directories = List(12) { index -> directoryEntry(path = "/target/dir-$index", order = index) },
+            files = List(8) { index -> copyEntry(path = "/source/$index.txt", size = 4_096L, order = index + 12) },
+        )
+
+        assertFalse(shouldUseCopyByteRuntimeMetrics(entries))
+    }
+
+    private fun directoryEntry(path: String, order: Int = 0): TaskRuntimeQueueEntry {
+        return TaskRuntimeQueueEntry(
+            entryId = path,
+            stage = TaskRuntimeStage.COPY,
+            kind = TaskRuntimeEntryKind.DIRECTORY_CREATE,
+            src = TaskRuntimeEndpointRef(path = path.replace("/target", "/source")),
+            dest = TaskRuntimeEndpointRef(path = path),
+            isDirectory = true,
+            order = order,
+        )
+    }
+
     private fun copyEntry(path: String, size: Long, order: Int = 0): TaskRuntimeQueueEntry {
         return TaskRuntimeQueueEntry(
             entryId = path,

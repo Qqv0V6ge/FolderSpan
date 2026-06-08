@@ -1395,6 +1395,17 @@ class FileState : KoinComponent {
         var lastFlushedStage: TaskRuntimeStage? = null
         var lastFlushedCategory: TaskRuntimeQueueCategory? = null
         var lastFlushedQueueFile = ""
+        var copyFileByteMetricsRestored = false
+        val copyFileEntries = taskState.loadPendingRuntimeQueueEntries(
+            taskKey = task.key,
+            stage = TaskRuntimeStage.COPY,
+            category = TaskRuntimeQueueCategory.FILES,
+        ).map { queuedEntry -> queuedEntry.entry }
+            .let { fileEntries ->
+                TaskRuntimeQueueEntriesByCategory(files = fileEntries)
+            }
+        val copyByteTotal = copyFileEntries.totalFileBytes
+        val shouldRestoreCopyByteMetrics = shouldUseCopyByteRuntimeMetrics(copyFileEntries)
 
         fun flushRuntimeState(force: Boolean = false) {
             val queueChanged = runState.currentStage != lastFlushedStage ||
@@ -1476,6 +1487,14 @@ class FileState : KoinComponent {
 
         suspend fun executeCopyDirectoryQueueAdaptive(currentQueue: PendingRuntimeQueue): Result<Boolean> {
             val stateMutex = Mutex()
+            stateMutex.withLock {
+                taskState.beginRuntimeDirectoryItemMetrics(
+                    task,
+                    completed = processedEntries.coerceAtMost(totalEntries),
+                    total = totalEntries,
+                    startedAt = runtimeMeta.createdAt,
+                )
+            }
             while (true) {
                 ensureQueuedTaskRunning(task)
                 val queuedEntries = taskState.loadPendingRuntimeQueueEntries(
@@ -1587,6 +1606,12 @@ class FileState : KoinComponent {
 
         suspend fun executeCopyFileQueueAdaptive(currentQueue: PendingRuntimeQueue): Result<Boolean> {
             val stateMutex = Mutex()
+            stateMutex.withLock {
+                if (shouldRestoreCopyByteMetrics && !copyFileByteMetricsRestored) {
+                    taskState.restoreRuntimeByteMetrics(task, copyByteTotal, startedAt = runtimeMeta.createdAt)
+                    copyFileByteMetricsRestored = true
+                }
+            }
             while (true) {
                 ensureQueuedTaskRunning(task)
                 val queuedEntries = taskState.loadPendingRuntimeQueueEntries(
@@ -2275,9 +2300,14 @@ class FileState : KoinComponent {
             taskState.putValue(task, "path", initialPath)
         }
         if (shouldUseCopyByteRuntimeMetrics(copyEntries)) {
-            taskState.beginRuntimeByteMetrics(task, copyByteTotal)
+            taskState.beginRuntimeByteMetrics(task, copyByteTotal, startedAt = meta.createdAt)
         } else {
-            taskState.beginRuntimeItemMetrics(task, completed = 0, total = totalEntries.coerceAtLeast(1))
+            taskState.beginRuntimeItemMetrics(
+                task,
+                completed = 0,
+                total = totalEntries.coerceAtLeast(1),
+                startedAt = meta.createdAt,
+            )
         }
         return meta
     }

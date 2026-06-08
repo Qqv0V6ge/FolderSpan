@@ -123,7 +123,6 @@ class FileRouteClient(
     ): Result<List<Result<Boolean>>> {
         return manager.requestRegistry.trackResult(requestId, batchId) {
             try {
-            LogKit.i("创建文件夹（客户端）: count=${infos.size}")
             val response = httpClient.post("/api/files/create-folder") {
                 setFileManagerRequestBody(ProtoBufCodec.encode(CreateFolderRequest(infos)), manager.encryptedHttpTransport)
             }
@@ -137,7 +136,6 @@ class FileRouteClient(
             val bytes = response.fileManagerBodyBytes()
             val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
                 .map { result -> result.toResult() }
-            LogKit.d("创建文件夹响应: count=${list.size}")
             Result.success(list)
             } catch (e: Exception) {
             LogKit.e("创建文件夹异常: ${e.message}", e)
