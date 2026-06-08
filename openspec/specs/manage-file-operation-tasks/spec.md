@@ -54,7 +54,7 @@ The system SHALL propagate file task pause, resume, and cancel actions to active
 - **AND** the task SHALL finish with a cancellation reason instead of hanging until transfer completion or disconnect
 
 ### Requirement: File operation tasks SHALL persist execution manifests and checkpoints
-The system SHALL persist a structured manifest before executing copy, move, and delete tasks, and SHALL persist checkpoints while consuming that manifest. Directory traversal used by copy, move, delete, property summary, and device traverse operations SHALL use endpoint-adaptive, bounded parallel traversal across local, device, share, and network sources, SHALL adjust traversal concurrency during scanning based on observed list request performance, and SHALL preserve deterministic persisted entry ordering where manifests are persisted. Batch file copy workers and resumable chunk transfer workers SHALL also use endpoint-adaptive, bounded operation concurrency while preserving the existing manifest execution order and delete ordering semantics.
+The system SHALL persist a structured manifest before executing copy, move, and delete tasks, and SHALL persist checkpoints while consuming that manifest. Directory traversal used by copy, move, delete, property summary, and device traverse operations SHALL use endpoint-adaptive, bounded parallel traversal across local, device, share, and network sources, SHALL adjust traversal concurrency during scanning based on observed list request performance, and SHALL preserve deterministic persisted entry ordering where manifests are persisted. Batch directory-create workers, batch file copy workers, and resumable chunk transfer workers SHALL also use endpoint-adaptive, bounded operation concurrency while preserving the existing manifest execution order, retry semantics, and delete ordering semantics.
 
 #### Scenario: Persist copy task manifest before execution
 - **GIVEN** the user starts a copy task
@@ -89,6 +89,15 @@ The system SHALL persist a structured manifest before executing copy, move, and 
 - **AND** local, device, share, and network traversal SHALL re-evaluate runtime limits during the scan instead of only calculating concurrency once at scan start
 - **AND** local, share, and network traversal SHALL base runtime limits on the local device state and observed list performance
 - **AND** device traversal SHALL base runtime limits on both the local device state and the remote device transfer status, using the more conservative limit
+
+#### Scenario: Directory creation concurrency adapts during execution
+- **GIVEN** a copy or move task is executing persisted directory-create entries
+- **WHEN** folder creation requests complete quickly and successfully
+- **THEN** the system SHALL create multiple folders concurrently up to the endpoint operation maximum
+- **AND** slow, failing, low-memory, or busy runtime states SHALL reduce folder creation concurrency
+- **AND** local, share, and network folder creation SHALL base operation runtime limits on the local device state and observed operation performance
+- **AND** device folder creation SHALL base operation runtime limits on both the local device state and the remote device transfer status, using the more conservative limit
+- **AND** non-task-level folder creation failures SHALL be recorded as retryable item failures while other folder creation entries continue
 
 #### Scenario: Copy operation concurrency adapts during execution
 - **GIVEN** a copy or move task is executing folder file copies or resumable file chunks
@@ -223,3 +232,4 @@ The system SHALL exclude source entries matched by enabled source-side ignore ru
 - **WHEN** the copy or move task runs
 - **THEN** the task SHALL complete without copying, moving, or deleting those entries
 - **AND** the task SHALL NOT expose skipped entries through `重试失败项`
+
