@@ -27,9 +27,9 @@ import app.filemanager.ignore.filterIgnoredOperationEntries
 import app.filemanager.ignore.loadOperationIgnoreMatcher
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
-import app.filemanager.service.operation.*
 import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import app.filemanager.service.operation.*
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.FileOperationType.*
 import app.filemanager.ui.state.main.*
@@ -874,6 +874,36 @@ class FileState : KoinComponent {
                     taskState.updateStatus(task, StatusEnum.FAILURE)
                 }
                 updateFileAndFolder()
+            } finally {
+                taskState.clearSignals(task.key)
+            }
+        }
+    }
+
+    // 提交并执行复制任务
+    fun enqueueCopyFile(
+        task: Task,
+        srcFileSimpleInfo: FileSimpleInfo,
+        destFileSimpleInfo: FileSimpleInfo,
+    ) {
+        LogKit.i("开始复制文件: ${srcFileSimpleInfo.path} -> ${destFileSimpleInfo.path}")
+        taskState.addOrUpdate(task)
+        taskState.registerTaskHandler(task) {
+            try {
+                val result = executeCopyTask(task, srcFileSimpleInfo, destFileSimpleInfo)
+                if (result.isSuccess && result.getOrDefault(false)) {
+                    finishSuccessfulTask(task)
+                    updateFileAndFolder()
+                } else {
+                    val message = taskState.resolveTaskFailureMessage(
+                        task = task,
+                        preferredPath = destFileSimpleInfo.path,
+                        error = result.exceptionOrNull(),
+                        fallback = "文件复制失败",
+                    )
+                    taskState.updateStatus(task, StatusEnum.FAILURE)
+                    taskState.putResult(task, destFileSimpleInfo.path, message)
+                }
             } finally {
                 taskState.clearSignals(task.key)
             }

@@ -78,6 +78,13 @@ class SettingsScreen : Screen {
                 onClick = { navigator.push(DeviceInfoScreen()) }
             )
         )
+        settingsItems.add(
+            SettingItem(
+                title = "开发者设置",
+                subtitle = "进入调试与测试工具",
+                onClick = { navigator.push(DeveloperSettingsScreen()) }
+            )
+        )
 
         AppScaffold(
             topBar = {
