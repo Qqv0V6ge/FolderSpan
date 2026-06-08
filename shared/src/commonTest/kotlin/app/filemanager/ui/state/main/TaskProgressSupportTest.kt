@@ -117,6 +117,36 @@ class TaskProgressSupportTest {
     }
 
     @Test
+    fun directoryExecutionParallelCountUsesRuntimeParallelValue() {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.EXECUTING,
+            stage = TaskRuntimeStage.COPY,
+            category = TaskRuntimeQueueCategory.DIRECTORIES,
+        )
+        taskState.putCreatingFolderProgress(task, "/target/a")
+        taskState.putRuntimeParallelCount(task, 3)
+
+        val directoryTask = taskState.tasks.first { it.key == task.key }
+        assertEquals(3, directoryTask.activeParallelCount())
+
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.EXECUTING,
+            stage = TaskRuntimeStage.COPY,
+            category = TaskRuntimeQueueCategory.FILES,
+        )
+        val fileTask = taskState.tasks.first { it.key == task.key }
+        assertEquals(1, fileTask.activeParallelCount())
+    }
+
+    @Test
     fun copyScanProgressPublisherWritesSpeedAndParallelismForTraversalProgress() = runSuspendTest {
         val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val task = Task(

@@ -181,11 +181,13 @@ data class Task(
     }
 
     fun activeParallelCount(): Int {
-        if (values[TASK_RUNTIME_PHASE_VALUE_KEY] == "scan") {
-            values[TASK_RUNTIME_PARALLEL_COUNT_VALUE_KEY]
-                ?.toIntOrNull()
-                ?.coerceAtLeast(0)
-                ?.let { count -> return count }
+        val explicitParallelCount = values[TASK_RUNTIME_PARALLEL_COUNT_VALUE_KEY]
+            ?.toIntOrNull()
+            ?.coerceAtLeast(0)
+        if (values[TASK_RUNTIME_PHASE_VALUE_KEY] == "scan" ||
+            values[TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY] == TaskRuntimeQueueCategory.DIRECTORIES.name
+        ) {
+            explicitParallelCount?.let { count -> return count }
         }
         return activeResults.count { (_, value) ->
             value.isNotBlank() && !value.isTaskLevelRuntimeStatusMessage()
@@ -1058,6 +1060,14 @@ class TaskState(
             }
             ?: false
         return metricsUpdated || parallelUpdated
+    }
+
+    fun putRuntimeParallelCount(task: Task, count: Int): Boolean {
+        return putValue(
+            task,
+            TASK_RUNTIME_PARALLEL_COUNT_VALUE_KEY,
+            count.coerceAtLeast(0).toString(),
+        )
     }
 
     fun startRuntimeByteItem(task: Task, path: String, totalBytes: Long): Boolean {

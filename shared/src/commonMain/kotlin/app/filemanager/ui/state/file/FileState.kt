@@ -1444,6 +1444,117 @@ class FileState : KoinComponent {
             flushRuntimeState()
         }
 
+        suspend fun executeCopyDirectoryQueueAdaptive(currentQueue: PendingRuntimeQueue): Result<Boolean> {
+            val stateMutex = Mutex()
+            while (true) {
+                ensureQueuedTaskRunning(task)
+                val queuedEntries = taskState.loadPendingRuntimeQueueEntries(
+                    taskKey = task.key,
+                    stage = currentQueue.stage,
+                    category = currentQueue.category,
+                    limit = TASK_RUNTIME_ADAPTIVE_COPY_QUEUE_BATCH_SIZE,
+                )
+                if (queuedEntries.isEmpty()) {
+                    return Result.success(true)
+                }
+                val queueEntries = queuedEntries.map { item -> item.entry }
+                val endpointKind = resolveCopyQueueOperationEndpointKind(queueEntries)
+                val operationConfig = resolveOperationParallelism(
+                    endpointKind = endpointKind,
+                    remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(queueEntries),
+                    remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
+                )
+                val result = executeDirectoryCreateQueueAdaptiveBatch(
+                    queuedEntries = queuedEntries,
+                    operationConfig = operationConfig,
+                    ensureRunning = { ensureQueuedTaskRunning(task) },
+                    dynamicMaxParallelismProvider = {
+                        resolveOperationRuntimeMaxParallelism(
+                            endpointKind = endpointKind,
+                            remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(queueEntries),
+                            remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
+                        )
+                    },
+                    createDirectory = { entry ->
+                        val result = executeCopyQueueEntry(task, entry)
+                        if (taskState.isTaskCancelled(task.key)) {
+                            throw CancellationException("任务已取消")
+                        }
+                        result
+                    },
+                    onStarted = { queuedEntry, entryPath ->
+                        stateMutex.withLock {
+                            val startAt = Clock.System.now().toEpochMilliseconds()
+                            runState = runState.copy(
+                                currentPhase = TaskRuntimePhase.EXECUTING,
+                                currentStage = currentQueue.stage,
+                                currentQueueCategory = currentQueue.category,
+                                currentQueueFile = queuedEntry.fileName,
+                                currentEntryPath = entryPath,
+                                lastStartedAt = startAt,
+                            )
+                            runtimeMeta = runtimeMeta.copy(
+                                currentPhase = TaskRuntimePhase.EXECUTING,
+                                resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                                lastError = "",
+                                updatedAt = startAt,
+                            )
+                            taskState.putValue(task, "path", entryPath)
+                            flushRuntimeState()
+                        }
+                    },
+                    onActiveParallelismChanged = { activeCount ->
+                        stateMutex.withLock {
+                            taskState.putRuntimeParallelCount(task, activeCount)
+                            if (taskState.usesRuntimeItemMetrics(task)) {
+                                taskState.putRuntimeItemProgress(
+                                    task,
+                                    processedEntries.coerceAtMost(totalEntries),
+                                    totalEntries,
+                                )
+                            }
+                        }
+                    },
+                    onSuccess = { queuedEntry, entryPath ->
+                        stateMutex.withLock {
+                            ackQueuedEntry(
+                                currentStage = currentQueue.stage,
+                                currentCategory = currentQueue.category,
+                                queuedEntry = queuedEntry,
+                                entryPath = entryPath,
+                                entryId = queuedEntry.entry.entryId,
+                            )
+                        }
+                    },
+                    onRetryableFailure = { queuedEntry, entryPath, message ->
+                        LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                        stateMutex.withLock {
+                            ackQueuedEntry(
+                                currentStage = currentQueue.stage,
+                                currentCategory = currentQueue.category,
+                                queuedEntry = queuedEntry,
+                                entryPath = entryPath,
+                                lastError = message,
+                                entryId = queuedEntry.entry.entryId,
+                            )
+                        }
+                    },
+                )
+                if (result.isFailure) {
+                    stateMutex.withLock {
+                        runtimeMeta = runtimeMeta.copy(
+                            currentPhase = TaskRuntimePhase.EXECUTING,
+                            resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                            lastError = result.exceptionOrNull()?.message.orEmpty(),
+                            updatedAt = Clock.System.now().toEpochMilliseconds(),
+                        )
+                        flushRuntimeState(force = true)
+                    }
+                    return result
+                }
+            }
+        }
+
         suspend fun executeCopyFileQueueAdaptive(currentQueue: PendingRuntimeQueue): Result<Boolean> {
             val stateMutex = Mutex()
             while (true) {
@@ -1587,6 +1698,16 @@ class FileState : KoinComponent {
                 )?.also { queue -> activeQueue = queue } ?: break
                 val currentStage = currentQueue.stage
                 val currentCategory = currentQueue.category
+                if (currentStage == TaskRuntimeStage.COPY &&
+                    currentCategory == TaskRuntimeQueueCategory.DIRECTORIES
+                ) {
+                    val parallelResult = executeCopyDirectoryQueueAdaptive(currentQueue)
+                    if (parallelResult.isFailure) {
+                        return parallelResult
+                    }
+                    activeQueue = null
+                    continue
+                }
                 if (currentStage == TaskRuntimeStage.COPY &&
                     currentCategory == TaskRuntimeQueueCategory.FILES
                 ) {

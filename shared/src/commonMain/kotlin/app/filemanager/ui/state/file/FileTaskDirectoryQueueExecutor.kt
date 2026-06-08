@@ -1,0 +1,75 @@
+package app.filemanager.ui.state.file
+
+import app.filemanager.service.operation.OperationParallelismConfig
+import app.filemanager.service.operation.processItemsAdaptive
+import app.filemanager.ui.state.main.TaskRuntimeQueueEntry
+import app.filemanager.ui.state.main.TaskRuntimeQueuedEntry
+import app.filemanager.ui.state.main.isTaskLevelTransferFailure
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
+    queuedEntries: List<TaskRuntimeQueuedEntry>,
+    operationConfig: OperationParallelismConfig,
+    ensureRunning: suspend () -> Unit = {},
+    dynamicMaxParallelismProvider: () -> Int,
+    createDirectory: suspend (TaskRuntimeQueueEntry) -> Result<Boolean>,
+    onStarted: suspend (TaskRuntimeQueuedEntry, String) -> Unit = { _, _ -> },
+    onActiveParallelismChanged: suspend (Int) -> Unit = {},
+    onSuccess: suspend (TaskRuntimeQueuedEntry, String) -> Unit,
+    onRetryableFailure: suspend (TaskRuntimeQueuedEntry, String, String) -> Unit,
+): Result<Boolean> {
+    if (queuedEntries.isEmpty()) return Result.success(true)
+    val activeMutex = Mutex()
+    var activeCreates = 0
+    suspend fun updateActiveCreates(delta: Int) {
+        val activeCount = activeMutex.withLock {
+            activeCreates = (activeCreates + delta).coerceAtLeast(0)
+            activeCreates
+        }
+        onActiveParallelismChanged(activeCount)
+    }
+    return try {
+        processItemsAdaptive(
+            items = queuedEntries,
+            config = operationConfig,
+            ensureRunning = ensureRunning,
+            dynamicMaxParallelismProvider = dynamicMaxParallelismProvider,
+        ) { queuedEntry ->
+            val entryPath = queuedEntry.entry.directoryCreateDisplayPath()
+            onStarted(queuedEntry, entryPath)
+            updateActiveCreates(1)
+            try {
+                val result = createDirectory(queuedEntry.entry)
+                val failure = result.exceptionOrNull()
+                if (failure is CancellationException) {
+                    throw failure
+                }
+                if (result.getOrNull() == true) {
+                    onSuccess(queuedEntry, entryPath)
+                    return@processItemsAdaptive
+                }
+                val message = failure?.message ?: "文件夹创建失败"
+                if (!failure.isTaskLevelTransferFailure()) {
+                    onRetryableFailure(queuedEntry, entryPath, message)
+                    return@processItemsAdaptive
+                }
+                throw failure ?: Exception(message)
+            } finally {
+                updateActiveCreates(-1)
+            }
+        }
+        onActiveParallelismChanged(0)
+        Result.success(true)
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (error: Throwable) {
+        onActiveParallelismChanged(0)
+        Result.failure(error as? Exception ?: Exception(error))
+    }
+}
+
+private fun TaskRuntimeQueueEntry.directoryCreateDisplayPath(): String {
+    return dest.path.ifBlank { src.path }
+}

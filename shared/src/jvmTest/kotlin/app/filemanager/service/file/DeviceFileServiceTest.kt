@@ -13,6 +13,7 @@ import app.filemanager.db.*
 import app.filemanager.exception.AuthorityException
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager
+import app.filemanager.service.operation.OperationParallelismConfig
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
@@ -21,14 +22,98 @@ import app.filemanager.ui.state.main.SyncRunStatus
 import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.utils.DatabaseReady
 import app.filemanager.utils.SettingsUtils
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.absolutePathString
 import kotlin.test.*
 
 class DeviceFileServiceTest {
+    @Test
+    fun createFoldersRunsAuthorizedPathsConcurrentlyAndPreservesResultOrder() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("device-file-create-folders")
+        val paths = listOf("a", "b", "c", "d").map { name ->
+            directory.resolve(name).absolutePathString()
+        }
+        val activeCreates = AtomicInteger(0)
+        val maxActiveCreates = AtomicInteger(0)
+        val service = DeviceFileService(
+            deviceCertificateState = certificateState,
+            folderCreateParallelismProvider = {
+                OperationParallelismConfig(
+                    initialParallelism = 4,
+                    maxParallelism = 4,
+                    queueCapacity = 8,
+                    hardMaxParallelism = 4,
+                )
+            },
+            folderCreateRuntimeMaxParallelismProvider = { 4 },
+            createFolder = { path ->
+                val active = activeCreates.incrementAndGet()
+                maxActiveCreates.updateAndGet { current -> maxOf(current, active) }
+                delay(100)
+                activeCreates.decrementAndGet()
+                Result.success(path.endsWith("a") || path.endsWith("b") || path.endsWith("c") || path.endsWith("d"))
+            },
+        )
+
+        val result = service.createFolders(token, CreateFolderRequest(paths))
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf(true, true, true, true), result.getOrThrow().map { item -> item.getOrThrow() })
+        assertTrue(maxActiveCreates.get() > 1, "expected concurrent folder creation")
+    }
+
+    @Test
+    fun createFoldersContinuesAfterIndividualFailure() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("device-file-create-folders-failure")
+        val paths = listOf("first", "bad", "last").map { name ->
+            directory.resolve(name).absolutePathString()
+        }
+        val attempted = Collections.synchronizedList(mutableListOf<String>())
+        val service = DeviceFileService(
+            deviceCertificateState = certificateState,
+            folderCreateParallelismProvider = {
+                OperationParallelismConfig(
+                    initialParallelism = 3,
+                    maxParallelism = 3,
+                    queueCapacity = 6,
+                    hardMaxParallelism = 3,
+                )
+            },
+            folderCreateRuntimeMaxParallelismProvider = { 3 },
+            createFolder = { path ->
+                attempted += path.substringAfterLast("/")
+                if (path.endsWith("bad")) {
+                    Result.failure(IllegalStateException("cannot create bad"))
+                } else {
+                    Result.success(true)
+                }
+            },
+        )
+
+        val result = service.createFolders(token, CreateFolderRequest(paths))
+
+        assertTrue(result.isSuccess)
+        val results = result.getOrThrow()
+        assertTrue(results[0].getOrThrow())
+        assertTrue(results[1].isFailure)
+        assertTrue(results[2].getOrThrow())
+        assertEquals(setOf("first", "bad", "last"), attempted.toSet())
+    }
+
     @Test
     fun createFileAndGetFileByPathWorkForAuthorizedToken() = runBlocking {
         val database = createInMemoryDatabase()

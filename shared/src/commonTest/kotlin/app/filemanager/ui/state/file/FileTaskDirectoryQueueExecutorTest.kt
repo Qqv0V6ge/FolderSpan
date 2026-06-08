@@ -1,0 +1,136 @@
+package app.filemanager.ui.state.file
+
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.service.operation.OperationParallelismConfig
+import app.filemanager.test.runSuspendTest
+import app.filemanager.ui.state.main.TaskRuntimeEndpointRef
+import app.filemanager.ui.state.main.TaskRuntimeEntryKind
+import app.filemanager.ui.state.main.TaskRuntimeQueueEntry
+import app.filemanager.ui.state.main.TaskRuntimeQueuedEntry
+import app.filemanager.ui.state.main.TaskRuntimeStage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class FileTaskDirectoryQueueExecutorTest {
+    @Test
+    fun directoryCreateBatchRunsConcurrentlyAndContinuesAfterRetryableFailure() = runSuspendTest {
+        val entries = listOf(
+            queuedDirectory("dir-a", "/target/a", 0),
+            queuedDirectory("dir-b", "/target/b", 1),
+            queuedDirectory("dir-bad", "/target/bad", 2),
+            queuedDirectory("dir-c", "/target/c", 3),
+        )
+        val stateMutex = Mutex()
+        var activeCreates = 0
+        var maxActiveCreates = 0
+        val successes = mutableListOf<String>()
+        val failures = mutableListOf<Pair<String, String>>()
+
+        val result = executeDirectoryCreateQueueAdaptiveBatch(
+            queuedEntries = entries,
+            operationConfig = OperationParallelismConfig(
+                initialParallelism = 4,
+                maxParallelism = 4,
+                queueCapacity = 8,
+                hardMaxParallelism = 4,
+            ),
+            dynamicMaxParallelismProvider = { 4 },
+            createDirectory = { entry ->
+                stateMutex.withLock {
+                    activeCreates++
+                    maxActiveCreates = maxOf(maxActiveCreates, activeCreates)
+                }
+                delay(100)
+                stateMutex.withLock {
+                    activeCreates--
+                }
+                if (entry.dest.path.endsWith("bad")) {
+                    Result.failure(IllegalStateException("cannot create ${entry.dest.path}"))
+                } else {
+                    Result.success(true)
+                }
+            },
+            onSuccess = { queuedEntry, _ ->
+                stateMutex.withLock {
+                    successes += queuedEntry.entry.entryId
+                }
+            },
+            onRetryableFailure = { queuedEntry, _, message ->
+                stateMutex.withLock {
+                    failures += queuedEntry.entry.entryId to message
+                }
+            },
+        )
+
+        assertTrue(result.getOrThrow())
+        assertTrue(maxActiveCreates > 1, "expected directory creation to run concurrently")
+        assertEquals(setOf("dir-a", "dir-b", "dir-c"), successes.toSet())
+        assertEquals(listOf("dir-bad"), failures.map { item -> item.first })
+        assertTrue(failures.single().second.contains("cannot create /target/bad"))
+    }
+
+    @Test
+    fun directoryCreateBatchReportsActiveParallelism() = runSuspendTest {
+        val entries = listOf(
+            queuedDirectory("dir-a", "/target/a", 0),
+            queuedDirectory("dir-b", "/target/b", 1),
+            queuedDirectory("dir-c", "/target/c", 2),
+        )
+        val stateMutex = Mutex()
+        val activeParallelism = mutableListOf<Int>()
+
+        executeDirectoryCreateQueueAdaptiveBatch(
+            queuedEntries = entries,
+            operationConfig = OperationParallelismConfig(
+                initialParallelism = 3,
+                maxParallelism = 3,
+                queueCapacity = 6,
+                hardMaxParallelism = 3,
+            ),
+            dynamicMaxParallelismProvider = { 3 },
+            createDirectory = {
+                delay(100)
+                Result.success(true)
+            },
+            onActiveParallelismChanged = { activeCount ->
+                stateMutex.withLock {
+                    activeParallelism += activeCount
+                }
+            },
+            onSuccess = { _, _ -> },
+            onRetryableFailure = { _, _, _ -> },
+        )
+
+        assertTrue(activeParallelism.any { count -> count > 1 }, "expected active directory parallelism to be reported")
+        assertEquals(0, activeParallelism.last())
+    }
+
+    private fun queuedDirectory(
+        entryId: String,
+        destPath: String,
+        order: Int,
+    ): TaskRuntimeQueuedEntry {
+        return TaskRuntimeQueuedEntry(
+            fileName = "000001.queue",
+            entry = TaskRuntimeQueueEntry(
+                entryId = entryId,
+                stage = TaskRuntimeStage.COPY,
+                kind = TaskRuntimeEntryKind.DIRECTORY_CREATE,
+                src = TaskRuntimeEndpointRef(
+                    protocol = FileProtocol.Local,
+                    path = destPath.replace("/target", "/source"),
+                ),
+                dest = TaskRuntimeEndpointRef(
+                    protocol = FileProtocol.Local,
+                    path = destPath,
+                ),
+                isDirectory = true,
+                order = order,
+            ),
+        )
+    }
+}

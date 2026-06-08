@@ -8,11 +8,19 @@ import app.filemanager.exception.AuthorityException
 import app.filemanager.extensions.parentPath
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
+import app.filemanager.service.operation.OperationParallelismConfig
+import app.filemanager.service.operation.TraversalEndpointKind
+import app.filemanager.service.operation.processItemsAdaptive
+import app.filemanager.service.operation.resolveOperationParallelism
+import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class PreparedWriteBytesRequest(
@@ -34,8 +42,35 @@ class DeviceFileService(
     private val maxByteRangeLength: Int = MAX_LENGTH,
     private val localDeviceIdProvider: () -> String = {
         createSettings().getString("deviceId", "")
-    }
+    },
 ) {
+    internal constructor(
+        deviceCertificateState: DeviceCertificateState,
+        maxByteRangeLength: Int = MAX_LENGTH,
+        folderCreateParallelismProvider: () -> OperationParallelismConfig,
+        folderCreateRuntimeMaxParallelismProvider: () -> Int,
+        createFolder: suspend (String) -> Result<Boolean>,
+        localDeviceIdProvider: () -> String = {
+            createSettings().getString("deviceId", "")
+        },
+    ) : this(
+        deviceCertificateState = deviceCertificateState,
+        maxByteRangeLength = maxByteRangeLength,
+        localDeviceIdProvider = localDeviceIdProvider,
+    ) {
+        this.folderCreateParallelismProvider = folderCreateParallelismProvider
+        this.folderCreateRuntimeMaxParallelismProvider = folderCreateRuntimeMaxParallelismProvider
+        this.createFolder = createFolder
+    }
+
+    private var folderCreateParallelismProvider: () -> OperationParallelismConfig = {
+        resolveOperationParallelism(TraversalEndpointKind.Local)
+    }
+    private var folderCreateRuntimeMaxParallelismProvider: () -> Int = {
+        resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Local)
+    }
+    private var createFolder: suspend (String) -> Result<Boolean> = { path -> FileUtils.createFolder(path) }
+
     suspend fun renames(authToken: String, request: RenameRequest): Result<List<Result<Boolean>>> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
@@ -73,16 +108,38 @@ class DeviceFileService(
         }
 
         val separator = PathUtils.getPathSeparator()
-        val results = request.paths.map { path ->
+        val results = MutableList<Result<Boolean>?>(request.paths.size) { null }
+        val createRequests = mutableListOf<IndexedFolderCreateRequest>()
+        request.paths.forEachIndexed { index, path ->
             val parentPath = path.parentPath(separator)
             if (deviceCertificateState.checkPermission(authToken, parentPath, "write")) {
-                return@map Result.failure(AuthorityException("没有权限"))
-            }
-            withContext(Dispatchers.Default) {
-                FileUtils.createFolder(path)
+                results[index] = Result.failure(AuthorityException("没有权限"))
+            } else {
+                createRequests += IndexedFolderCreateRequest(index, path)
             }
         }
-        return Result.success(results)
+        val resultMutex = Mutex()
+        processItemsAdaptive(
+            items = createRequests,
+            config = folderCreateParallelismProvider(),
+            dynamicMaxParallelismProvider = folderCreateRuntimeMaxParallelismProvider,
+        ) { requestItem ->
+            val result = try {
+                createFolder(requestItem.path)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+            resultMutex.withLock {
+                results[requestItem.index] = result
+            }
+        }
+        return Result.success(
+            results.map { result ->
+                result ?: Result.failure(IllegalStateException("创建文件夹未执行"))
+            }
+        )
     }
 
     suspend fun createFiles(authToken: String, request: CreateFileRequest): Result<List<Result<Boolean>>> {
@@ -422,4 +479,9 @@ class DeviceFileService(
             !contains('/') &&
             !contains('\\')
     }
+
+    private data class IndexedFolderCreateRequest(
+        val index: Int,
+        val path: String,
+    )
 }
