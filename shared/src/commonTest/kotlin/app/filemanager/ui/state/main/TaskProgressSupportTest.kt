@@ -9,6 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class TaskProgressSupportTest {
@@ -223,6 +224,44 @@ class TaskProgressSupportTest {
         assertNotNull(storedTask.runtimeMetricSpeedText())
         assertNotNull(storedTask.runtimeMetricRemainingText())
         assertEquals(1, storedTask.activeParallelCount())
+    }
+
+    @Test
+    fun byteRuntimeMetricsEstimateEtaBeforeSamplingWindowForSmallFiles() {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        val path = "/target/small.txt"
+        taskState.addOrUpdate(task)
+
+        taskState.beginRuntimeByteMetrics(task, 1_000L)
+        taskState.startRuntimeByteItem(task, path, 1_000L)
+        taskState.putRuntimeByteProgress(task, path, 100L)
+
+        val storedTask = taskState.tasks.first { it.key == task.key }
+        val speed = storedTask.values["__runtime_metric_speed"]?.toDoubleOrNull() ?: -1.0
+        assertTrue(speed > 0.0, "小文件早期进度也应该有有效速度")
+        assertNotNull(storedTask.runtimeMetricRemainingText())
+    }
+
+    @Test
+    fun byteRuntimeMetricsShowZeroEtaForFastSmallFileCompletion() {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        val path = "/target/small.txt"
+        taskState.addOrUpdate(task)
+
+        taskState.beginRuntimeByteMetrics(task, 128L)
+        taskState.startRuntimeByteItem(task, path, 128L)
+        taskState.finishRuntimeByteItem(task, path, 128L)
+
+        val storedTask = taskState.tasks.first { it.key == task.key }
+        assertEquals("00:00", storedTask.runtimeMetricRemainingText())
     }
 
     @Test

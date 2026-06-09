@@ -1215,7 +1215,7 @@ class TaskState(
                 ?: now
         }
         val elapsed = (now - startedAt).coerceAtLeast(1L)
-        val speed = if (normalizedCompleted > 0L && elapsed >= 200L) {
+        val speed = if (normalizedCompleted > 0L) {
             (normalizedCompleted * 1000.0) / elapsed
         } else {
             0.0
