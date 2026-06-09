@@ -63,6 +63,11 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 
+data class HttpDeviceConnectionFailure(
+    val device: SocketDevice,
+    val error: Throwable,
+)
+
 class DeviceState : KoinComponent {
     private val database by inject<FileManagerDatabase>()
     private val deviceCertificateState by inject<DeviceCertificateState>()
@@ -107,6 +112,15 @@ class DeviceState : KoinComponent {
 
     private val _pendingConnectNewDevice: MutableStateFlow<SocketDevice?> = MutableStateFlow(null)
     val pendingConnectNewDevice: StateFlow<SocketDevice?> = _pendingConnectNewDevice
+
+    private val _httpDeviceConnectionFailure: MutableStateFlow<HttpDeviceConnectionFailure?> =
+        MutableStateFlow(null)
+    val httpDeviceConnectionFailure: StateFlow<HttpDeviceConnectionFailure?> =
+        _httpDeviceConnectionFailure
+
+    fun consumeHttpDeviceConnectionFailure() {
+        _httpDeviceConnectionFailure.value = null
+    }
 
     fun requestConnectNewDevice(device: SocketDevice) {
         _pendingConnectNewDevice.value = device
@@ -616,6 +630,7 @@ class DeviceState : KoinComponent {
                             "message=${error.message}",
                         error
                     )
+                    recordHttpDeviceConnectionFailure(connectDevice, error)
                     clearHttpDeviceConnection(
                         deviceId = connectDevice.id,
                         fileState = fileState,
@@ -626,6 +641,15 @@ class DeviceState : KoinComponent {
             }
         }
         connection.await()
+    }
+
+    private suspend fun recordHttpDeviceConnectionFailure(
+        connectDevice: SocketDevice,
+        error: Throwable,
+    ) {
+        withContext(Dispatchers.Main) {
+            _httpDeviceConnectionFailure.value = HttpDeviceConnectionFailure(connectDevice, error)
+        }
     }
 
     private suspend fun clearHttpDeviceConnection(

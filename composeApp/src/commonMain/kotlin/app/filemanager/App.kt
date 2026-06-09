@@ -17,6 +17,7 @@ import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.toServerStartFailureMessage
 import app.filemanager.ui.components.crash.CrashBoundary
+import app.filemanager.ui.components.dialog.HttpDeviceConnectionFailureDialog
 import app.filemanager.ui.effects.OnAppResumeEffect
 import app.filemanager.ui.screen.crash.CrashScreen
 import app.filemanager.ui.screen.main.HomeScreen
@@ -136,6 +137,7 @@ fun App(
     val isExternalShareHandling by fileState.isExternalShareHandling.collectAsState()
     val crashInfo by crashState.crashInfo.collectAsState()
     val restartToken by crashState.restartToken.collectAsState()
+    val httpDeviceConnectionFailure by deviceState.httpDeviceConnectionFailure.collectAsState()
     var ignoreFirstResume by remember { mutableStateOf(true) }
     var pendingResumeRefreshJob by remember { mutableStateOf<Job?>(null) }
 
@@ -167,6 +169,12 @@ fun App(
                         }
                     }
                 }
+            }
+            httpDeviceConnectionFailure?.let { failure ->
+                HttpDeviceConnectionFailureDialog(
+                    failure = failure,
+                    onDismiss = deviceState::consumeHttpDeviceConnectionFailure
+                )
             }
         }
     }
