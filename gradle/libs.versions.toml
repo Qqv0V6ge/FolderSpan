@@ -17,20 +17,20 @@ security-crypto = "1.1.0"
 shizuku = "13.1.5"
 
 # Kotlin 基础
-kotlin = "2.3.21"
+kotlin = "2.4.0"
 kotlinx-coroutines = "1.11.0"
 kotlinx-datetime = "0.7.1"
 kotlinx-html = "0.12.0"
 kotlinx-serialization = "1.11.0"
 
 # Compose 界面
-composeMultiplatform = "1.11.0"
+composeMultiplatform = "1.11.1"
 composeHotReload = "1.1.1"
 compose-material-icons-extended = "1.7.3"
 compose-ui-tooling = "1.11.2"
 compose-image-loader = "1.10.0"
 compose-settings = "3.1.0"
-compose-native-tray = "1.3.0"
+compose-native-tray = "1.3.1"
 material3 = "1.10.0-alpha05"
 material-kolor = "4.1.1"
 reorderable = "3.1.0"
@@ -56,7 +56,7 @@ bcprov = "1.84"
 
 # 远程协议
 commons-net = "3.13.0"
-sshd = "2.17.1"
+sshd = "2.18.0"
 smbj = "0.14.0"
 
 # 实时通信 (WebRTC)
@@ -72,7 +72,7 @@ korlibs = "6.0.2"
 multiplatform-settings = "1.3.0"
 
 # 工具库
-build-config = "6.0.9"
+build-config = "6.0.10"
 qrcoder = "4.5.0"
 knotify = "0.4.3"
 
