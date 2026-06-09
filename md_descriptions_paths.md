@@ -12,7 +12,7 @@
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与 Raw HTTP 路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md
-- service/operation / AGENTS 指南（通用操作动态并发组件）：shared/src/commonMain/kotlin/app/filemanager/service/operation/AGENTS.md
+- service/operation / AGENTS 指南（通用操作遍历/文件执行并发与端点策略组件）：shared/src/commonMain/kotlin/app/filemanager/service/operation/AGENTS.md
 - ui/screen/network/form / 网络表单：composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/network/form/README.md
 - ui / UI Agents 概览：composeApp/src/commonMain/kotlin/app/filemanager/ui/AGENTS.md
 - ui/components / 组件规范：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/README.md

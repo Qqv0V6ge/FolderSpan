@@ -408,6 +408,32 @@ class OperationParallelTraversalTest {
     }
 
     @Test
+    fun processItemsAdaptiveReportsActiveParallelism() = runSuspendTest {
+        val activeParallelism = mutableListOf<Int>()
+        val mutex = Mutex()
+
+        processItemsAdaptive(
+            items = listOf(1, 2, 3),
+            config = OperationParallelismConfig(
+                initialParallelism = 3,
+                maxParallelism = 3,
+                queueCapacity = 6,
+                hardMaxParallelism = 3,
+            ),
+            onActiveParallelismChanged = { activeCount ->
+                mutex.withLock {
+                    activeParallelism += activeCount
+                }
+            },
+        ) {
+            delay(100)
+        }
+
+        assertTrue(activeParallelism.any { count -> count > 1 }, "expected active operation parallelism to be reported")
+        assertEquals(0, activeParallelism.last())
+    }
+
+    @Test
     fun nonDeviceOperationParallelismIgnoresRemoteRecommendedParallelism() {
         assertEquals(
             OperationParallelismConfig(initialParallelism = 6, maxParallelism = 24, queueCapacity = 96),

@@ -184,11 +184,7 @@ data class Task(
         val explicitParallelCount = values[TASK_RUNTIME_PARALLEL_COUNT_VALUE_KEY]
             ?.toIntOrNull()
             ?.coerceAtLeast(0)
-        if (values[TASK_RUNTIME_PHASE_VALUE_KEY] == "scan" ||
-            values[TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY] == TaskRuntimeQueueCategory.DIRECTORIES.name
-        ) {
-            explicitParallelCount?.let { count -> return count }
-        }
+        explicitParallelCount?.let { count -> return count }
         return activeResults.count { (_, value) ->
             value.isNotBlank() && !value.isTaskLevelRuntimeStatusMessage()
         }
@@ -1273,12 +1269,20 @@ class TaskState(
         resumedFromRecovery: Boolean? = null,
     ): Boolean {
         val phaseValue = phase.toTaskRuntimePhaseValue() ?: return false
+        val currentTask = getTask(task.key) ?: task
+        val nextStageValue = stage?.name
+        val nextCategoryValue = category?.name
+        val shouldClearParallelCount =
+            currentTask.values[TASK_RUNTIME_PHASE_VALUE_KEY] != phaseValue ||
+                currentTask.values[TASK_RUNTIME_STAGE_VALUE_KEY] != nextStageValue ||
+                currentTask.values[TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY] != nextCategoryValue
         val keysToRemove = buildList {
             if (stage == null) add(TASK_RUNTIME_STAGE_VALUE_KEY)
             if (category == null) add(TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY)
             if (queueFile == null) add(TASK_RUNTIME_QUEUE_FILE_VALUE_KEY)
             if (remainingEntries == null) add(TASK_RUNTIME_REMAINING_VALUE_KEY)
             if (resumedFromRecovery == null) add(TASK_RUNTIME_RESUMED_VALUE_KEY)
+            if (shouldClearParallelCount) add(TASK_RUNTIME_PARALLEL_COUNT_VALUE_KEY)
         }
         if (keysToRemove.isNotEmpty()) {
             removeValues(task, keysToRemove)

@@ -156,6 +156,7 @@ internal suspend fun <T> processItemsAdaptive(
     config: OperationParallelismConfig,
     ensureRunning: suspend () -> Unit = {},
     dynamicMaxParallelismProvider: (() -> Int)? = null,
+    onActiveParallelismChanged: suspend (Int) -> Unit = {},
     processItem: suspend (T) -> Unit,
 ) {
     if (items.isEmpty()) return
@@ -163,6 +164,7 @@ internal suspend fun <T> processItemsAdaptive(
     val limiter = AdaptiveOperationLimiter(
         config = safeConfig,
         dynamicMaxParallelismProvider = dynamicMaxParallelismProvider ?: { safeConfig.maxParallelism },
+        onActiveParallelismChanged = onActiveParallelismChanged,
     )
     coroutineScope {
         val queue = Channel<T>(safeConfig.queueCapacity)
@@ -193,6 +195,7 @@ internal suspend fun <T> processItemsAdaptive(
 private class AdaptiveOperationLimiter(
     config: OperationParallelismConfig,
     private val dynamicMaxParallelismProvider: () -> Int,
+    private val onActiveParallelismChanged: suspend (Int) -> Unit,
 ) {
     private val mutex = Mutex()
     private val minLimit = 1
@@ -223,20 +226,27 @@ private class AdaptiveOperationLimiter(
 
     private suspend fun acquire() {
         while (true) {
+            var activeCount: Int? = null
             mutex.withLock {
                 clampLimitLocked()
                 if (activeRequests < currentLimit) {
                     activeRequests++
-                    return
+                    activeCount = activeRequests
                 }
+            }
+            activeCount?.let { count ->
+                onActiveParallelismChanged(count)
+                return
             }
             delay(OPERATION_ACQUIRE_POLL_MILLIS.milliseconds)
         }
     }
 
     private suspend fun release(durationMillis: Long, success: Boolean) {
+        var activeCount = 0
         mutex.withLock {
             activeRequests = (activeRequests - 1).coerceAtLeast(0)
+            activeCount = activeRequests
             val runtimeMax = clampLimitLocked()
             if (!success) {
                 fastSuccesses = 0
@@ -272,6 +282,7 @@ private class AdaptiveOperationLimiter(
                 else -> fastSuccesses = 0
             }
         }
+        onActiveParallelismChanged(activeCount)
     }
 
     private fun clampLimitLocked(): Int {

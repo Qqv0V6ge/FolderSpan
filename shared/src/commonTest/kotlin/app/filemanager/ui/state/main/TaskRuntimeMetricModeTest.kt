@@ -50,6 +50,27 @@ class TaskRuntimeMetricModeTest {
     }
 
     @Test
+    fun deleteExecuteStageUsesExplicitRuntimeParallelCount() {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Delete,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.EXECUTING,
+            stage = TaskRuntimeStage.DELETE,
+            category = TaskRuntimeQueueCategory.FILES,
+        )
+        taskState.putRuntimeParallelCount(task, 4)
+
+        val storedTask = taskState.tasks.first { item -> item.key == task.key }
+        assertEquals(4, storedTask.activeParallelCount())
+    }
+
+    @Test
     fun directoryRuntimeMetricsOverrideByteMetricsAndRestoreByteMetricsForFiles() = runSuspendTest {
         val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val task = Task(
