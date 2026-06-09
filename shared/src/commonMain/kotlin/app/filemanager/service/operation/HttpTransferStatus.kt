@@ -241,9 +241,10 @@ object HttpTransferStatusProvider {
     suspend fun snapshot(
         sampledAtMillis: Long = nowMillis(),
         maxChunkBytes: Int = HttpRouteClientManager.MAX_LENGTH,
+        maxParallelRequests: Int = HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS,
     ): HttpTransferStatus {
         return mutex.withLock {
-            val maxParallel = HttpRouteClientManager.MAX_CONCURRENT_FILE_CHUNKS
+            val maxParallel = maxParallelRequests.coerceAtLeast(MIN_PARALLEL_REQUESTS)
             val safeMaxChunkBytes = maxChunkBytes.coerceIn(
                 MIN_CHUNK_BYTES,
                 HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH

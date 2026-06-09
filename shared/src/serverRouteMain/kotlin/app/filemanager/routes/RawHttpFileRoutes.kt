@@ -21,7 +21,12 @@ internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): R
     val token = request.authToken().orEmpty()
     return when (request.path) {
         "/api/files/rename" -> fileBatch(fileService.renames(token, request.decodeProtobuf()))
-        "/api/files/create-folder" -> fileBatch(fileService.createFolders(token, request.decodeProtobuf()))
+        "/api/files/create-folder" -> withTransferStatus {
+            fileBatch(
+                fileService.createFolders(token, request.decodeProtobuf()),
+                extraHeaders = deviceTransferStatusHeaders(),
+            )
+        }
         "/api/files/create-file" -> fileBatch(fileService.createFiles(token, request.decodeProtobuf()))
         "/api/files/delete" -> fileBatch(fileService.deletes(token, request.decodeProtobuf()))
         "/api/files/copy" -> handleCopyPath(request, token)
@@ -192,15 +197,19 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceStreamFile(request: RawHtt
     }
 }
 
-internal fun RawHttpApiDispatcher.fileBatch(result: Result<List<Result<Boolean>>>): RawHttpResponse {
+internal fun RawHttpApiDispatcher.fileBatch(
+    result: Result<List<Result<Boolean>>>,
+    extraHeaders: Map<String, String> = emptyMap(),
+): RawHttpResponse {
     return if (result.isSuccess) {
         protobuf(
             Result.success(
                 result.getOrDefault(emptyList()).map { item -> item.toSerializableResult() }
-            ).toSerializableResult()
+            ).toSerializableResult(),
+            extraHeaders = extraHeaders,
         )
     } else {
-        fileFailure(result)
+        fileFailure(result, extraHeaders)
     }
 }
 

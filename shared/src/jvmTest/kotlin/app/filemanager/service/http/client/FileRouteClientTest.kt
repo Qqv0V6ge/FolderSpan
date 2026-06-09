@@ -1,7 +1,11 @@
 package app.filemanager.service.http.client
 
 import app.filemanager.createSettings
+import app.filemanager.service.data.toSerializableResult
+import app.filemanager.service.operation.HttpTransferStatus
+import app.filemanager.service.operation.HttpTransferStatusHeaders
 import app.filemanager.utils.FileUtils
+import app.filemanager.utils.ProtoBufCodec
 import app.filemanager.utils.SettingsUtils
 import io.ktor.client.*
 import io.ktor.client.engine.mock.*
@@ -15,6 +19,52 @@ import java.nio.file.Files
 import kotlin.test.*
 
 class FileRouteClientTest {
+    @Test
+    fun createFoldersUpdatesFileTransferStatusFromResponseHeaders() = runBlocking {
+        val transferStatus = HttpTransferStatus(
+            recommendedParallelRequests = 2,
+            maxParallelRequests = 8,
+            activeRequests = 7,
+            busy = true,
+            retryAfterMillis = 50L,
+            sampledAtMillis = 42L,
+        )
+        var captured = null as HttpRequestData?
+        val engine = MockEngine { request ->
+            captured = request
+            respond(
+                content = ByteReadChannel(
+                    ProtoBufCodec.encode(
+                        Result.success(listOf(Result.success(true).toSerializableResult())).toSerializableResult()
+                    )
+                ),
+                status = HttpStatusCode.OK,
+                headers = Headers.build {
+                    append(HttpHeaders.ContentType, "application/protobuf")
+                    HttpTransferStatusHeaders.encode(transferStatus).forEach { (name, value) ->
+                        append(name, value)
+                    }
+                },
+            )
+        }
+        val httpClient = HttpClient(engine) {
+            defaultRequest {
+                url("http://localhost")
+            }
+        }
+        val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+        val result = client.createFolders(listOf("/target"))
+
+        assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+        assertEquals("/api/files/create-folder", captured?.url?.encodedPath)
+        assertNotNull(captured)
+        val latestStatus = client.transferStatus()
+        assertEquals(2, latestStatus.recommendedParallelRequests)
+        assertEquals(7, latestStatus.activeRequests)
+        assertTrue(latestStatus.busy)
+    }
+
     @Test
     fun downloadBytesToFileWritesWholeRangeAsOneLocalBlock() = runBlocking {
         SettingsUtils.init(createSettings())

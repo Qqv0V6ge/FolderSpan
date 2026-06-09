@@ -132,6 +132,30 @@ class HttpTransferStatusTest {
     }
 
     @Test
+    fun snapshotCanAdvertiseDeviceDirectParallelLimit() = runSuspendTest {
+        HttpTransferStatusProvider.resetForTests()
+        try {
+            val deviceLimit = HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS
+            repeat(deviceLimit) {
+                HttpTransferStatusProvider.requestStarted()
+            }
+
+            val status = HttpTransferStatusProvider.snapshot(
+                sampledAtMillis = 42L,
+                maxChunkBytes = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH,
+                maxParallelRequests = deviceLimit,
+            )
+
+            assertTrue(status.busy)
+            assertEquals(deviceLimit, status.maxParallelRequests)
+            assertEquals((deviceLimit * 3) / 4, status.recommendedParallelRequests)
+            assertTrue(status.retryAfterMillis > 0L)
+        } finally {
+            HttpTransferStatusProvider.resetForTests()
+        }
+    }
+
+    @Test
     fun snapshotShrinksDeviceDirectRecommendationsWhenHeapIsAlmostFull() = runSuspendTest {
         HttpTransferStatusProvider.resetForTests()
         try {

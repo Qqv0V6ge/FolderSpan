@@ -2,6 +2,7 @@ package app.filemanager.routes
 
 import app.filemanager.service.data.DISCOVERY_PING_HEADER
 import app.filemanager.service.data.WRITE_BYTES_STREAM_REQUEST_HEADER
+import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.crypto.*
 import app.filemanager.service.operation.HttpTransferStatusHeaders
 import app.filemanager.test.createInMemorySettings
@@ -74,6 +75,32 @@ class RawHttpEncryptedPayloadTest {
         assertContains(exposedHeaders, HttpTransferStatusHeaders.VERSION)
         assertContains(exposedHeaders, HttpTransferStatusHeaders.RECOMMENDED_CHUNK_BYTES)
         assertContains(exposedHeaders, HttpTransferStatusHeaders.RETRY_AFTER_MILLIS)
+    }
+
+    @Test
+    fun fileBatchPreservesExtraTransferStatusHeaders() {
+        val extraHeaders = mapOf(
+            HttpTransferStatusHeaders.VERSION to "1",
+            HttpTransferStatusHeaders.RECOMMENDED_PARALLEL_REQUESTS to "2",
+        )
+
+        val response = RawHttpApiDispatcher().fileBatch(
+            Result.success(listOf(Result.success(true))),
+            extraHeaders = extraHeaders,
+        )
+
+        assertEquals("1", response.headers[HttpTransferStatusHeaders.VERSION])
+        assertEquals("2", response.headers[HttpTransferStatusHeaders.RECOMMENDED_PARALLEL_REQUESTS])
+    }
+
+    @Test
+    fun deviceTransferStatusHeadersAdvertiseDeviceDirectParallelLimit() = runBlocking {
+        val headers = deviceTransferStatusHeaders()
+
+        assertEquals(
+            HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS.toString(),
+            headers[HttpTransferStatusHeaders.MAX_PARALLEL_REQUESTS],
+        )
     }
 
     private fun String.splitHeaderList(): List<String> {

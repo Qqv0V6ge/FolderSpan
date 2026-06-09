@@ -8,7 +8,9 @@ import app.filemanager.service.data.DISCOVERY_PING_HEADER
 import app.filemanager.service.data.SerializableResult
 import app.filemanager.service.data.WRITE_BYTES_STREAM_REQUEST_HEADER
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_CONCURRENT_FILE_CHUNKS
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.crypto.*
 import app.filemanager.service.operation.HttpTransferStatusHeaders
@@ -49,16 +51,28 @@ internal suspend fun withTransferStatus(block: suspend () -> RawHttpResponse): R
 }
 
 internal suspend fun deviceTransferStatusHeaders(): Map<String, String> {
-    return transferStatusHeaders(DEVICE_DIRECT_MAX_LENGTH)
+    return transferStatusHeaders(
+        maxChunkBytes = DEVICE_DIRECT_MAX_LENGTH,
+        maxParallelRequests = DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
+    )
 }
 
 internal suspend fun deviceStreamTransferStatusHeaders(): Map<String, String> {
-    return transferStatusHeaders(DEVICE_DIRECT_STREAM_RANGE_BYTES)
+    return transferStatusHeaders(
+        maxChunkBytes = DEVICE_DIRECT_STREAM_RANGE_BYTES,
+        maxParallelRequests = DEVICE_DIRECT_MAX_PARALLEL_REQUESTS,
+    )
 }
 
-internal suspend fun transferStatusHeaders(maxChunkBytes: Int = MAX_LENGTH): Map<String, String> {
+internal suspend fun transferStatusHeaders(
+    maxChunkBytes: Int = MAX_LENGTH,
+    maxParallelRequests: Int = MAX_CONCURRENT_FILE_CHUNKS,
+): Map<String, String> {
     return HttpTransferStatusHeaders.encode(
-        HttpTransferStatusProvider.snapshot(maxChunkBytes = maxChunkBytes)
+        HttpTransferStatusProvider.snapshot(
+            maxChunkBytes = maxChunkBytes,
+            maxParallelRequests = maxParallelRequests,
+        )
     )
 }
 

@@ -126,6 +126,7 @@ class FileRouteClient(
             val response = httpClient.post("/api/files/create-folder") {
                 setFileManagerRequestBody(ProtoBufCodec.encode(CreateFolderRequest(infos)), manager.encryptedHttpTransport)
             }
+            updateTransferStatus(response)
 
             if (!response.status.isSuccess()) {
                 val error = readHttpResponseException(response)
