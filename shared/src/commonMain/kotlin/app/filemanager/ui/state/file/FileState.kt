@@ -128,7 +128,7 @@ private fun resolveDeviceRelayPipelineConfig(device: Device): DeviceTransportPip
         DeviceTransportPipelineConfig(
             chunkSize = chunkSize,
             readParallelism = parallelism,
-            writeParallelism = parallelism,
+            writeParallelism = sameTargetFileWriteParallelism(parallelism),
             queueDepth = minOf(
                 HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH,
                 memoryBound,

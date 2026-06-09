@@ -366,7 +366,9 @@ data class Device(
                 DeviceTransportPipelineConfig(
                     chunkSize = safeChunkSize,
                     readParallelism = boundedParallelism(sourceStatus?.recommendedParallelRequests),
-                    writeParallelism = boundedParallelism(targetStatus?.recommendedParallelRequests),
+                    writeParallelism = sameTargetFileWriteParallelism(
+                        boundedParallelism(targetStatus?.recommendedParallelRequests)
+                    ),
                     queueDepth = queueDepth,
                 )
             }

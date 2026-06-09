@@ -7,6 +7,7 @@ import app.filemanager.extensions.*
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceTransportPipelineConfig
 import app.filemanager.service.file.runDeviceTransportPipeline
+import app.filemanager.service.file.sameTargetFileWriteParallelism
 import app.filemanager.service.operation.HttpTransferStatus
 import app.filemanager.service.operation.HttpTransferStatusCache
 import app.filemanager.service.operation.HttpTransferStatusHeaders
@@ -1377,7 +1378,9 @@ class PathRouteClient(
             }
 
             val chunkCount = httpSegmentCount(fileSimpleInfo.size, chunkSize)
-            val workerCount = transferWorkerCount(chunkCount, chunkSize, manager.fileRouteClient)
+            val workerCount = sameTargetFileWriteParallelism(
+                transferWorkerCount(chunkCount, chunkSize, manager.fileRouteClient)
+            )
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
             LogKit.i("开始上传: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
@@ -1398,14 +1401,14 @@ class PathRouteClient(
                 operationConfig = adaptiveDeviceTransferConfig(
                     config.totalBlocks,
                     chunkSize,
-                    DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+                    workerCount,
                     manager.fileRouteClient,
                 ),
                 dynamicMaxParallelismProvider = {
                     adaptiveDeviceTransferRuntimeMax(
                         config.totalBlocks,
                         chunkSize,
-                        DEVICE_COPY_MAX_CONCURRENT_REQUESTS,
+                        workerCount,
                         manager.fileRouteClient,
                     )
                 },
@@ -1835,15 +1838,16 @@ class PathRouteClient(
 
             val readTransferSemaphore =
                 if (allowDuplexDeviceTransfer) Semaphore(config.parallelism) else sharedTransferSemaphore
+            val writeParallelism = sameTargetFileWriteParallelism(config.parallelism)
             val writeTransferSemaphore =
-                if (allowDuplexDeviceTransfer) Semaphore(config.parallelism) else sharedTransferSemaphore
+                if (allowDuplexDeviceTransfer) Semaphore(writeParallelism) else sharedTransferSemaphore
             var committedBytes = 0L
             val pipelineResult = runDeviceTransportPipeline(
                 totalBytes = config.totalBytes,
                 config = DeviceTransportPipelineConfig(
                     chunkSize = chunkSize,
                     readParallelism = config.parallelism,
-                    writeParallelism = config.parallelism,
+                    writeParallelism = writeParallelism,
                     queueDepth = minOf(
                         HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH,
                         config.parallelism,
