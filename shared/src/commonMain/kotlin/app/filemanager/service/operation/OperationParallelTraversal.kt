@@ -19,10 +19,10 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlin.time.Clock
 
 private const val LOCAL_TRAVERSAL_INITIAL_PARALLELISM = 8
-private const val DEVICE_TRAVERSAL_INITIAL_PARALLELISM = 6
+private const val DEVICE_TRAVERSAL_INITIAL_PARALLELISM = 4
 private const val REMOTE_TRAVERSAL_INITIAL_PARALLELISM = 4
 private const val LOCAL_TRAVERSAL_MAX_PARALLELISM = 64
-private const val DEVICE_TRAVERSAL_MAX_PARALLELISM = 32
+private const val DEVICE_TRAVERSAL_MAX_PARALLELISM = 12
 private const val SHARE_TRAVERSAL_MAX_PARALLELISM = 32
 private const val NETWORK_TRAVERSAL_MAX_PARALLELISM = 16
 private const val TRAVERSAL_BUSY_MAX_PARALLELISM = 2

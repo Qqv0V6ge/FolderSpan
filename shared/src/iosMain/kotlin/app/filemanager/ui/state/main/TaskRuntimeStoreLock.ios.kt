@@ -1,9 +1,9 @@
 package app.filemanager.ui.state.main
 
-import platform.Foundation.NSLock
+import platform.Foundation.NSRecursiveLock
 
 internal actual class TaskRuntimeStoreLock actual constructor() {
-    private val delegate = NSLock()
+    private val delegate = NSRecursiveLock()
 
     actual fun lock() {
         delegate.lock()

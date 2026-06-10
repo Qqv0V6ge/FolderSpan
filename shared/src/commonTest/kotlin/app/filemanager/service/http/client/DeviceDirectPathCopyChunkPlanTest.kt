@@ -2,8 +2,12 @@ package app.filemanager.service.http.client
 
 import app.filemanager.service.operation.HttpTransferRuntimeMemoryStatus
 import app.filemanager.service.operation.HttpTransferRuntimeTuning
+import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
+import kotlinx.coroutines.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 class DeviceDirectPathCopyChunkPlanTest {
@@ -38,6 +42,13 @@ class DeviceDirectPathCopyChunkPlanTest {
         val lowerRecommendation = 8 * 1024 * 1024
 
         assertEquals(lowerRecommendation, deviceDirectPathCopyChunkBytes(lowerRecommendation))
+    }
+
+    @Test
+    fun pathDownloadTransferInfoLogsAreDisabled() {
+        assertFalse(shouldWritePathTransferInfoLog(PathTransferLogKind.Download))
+        assertTrue(shouldWritePathTransferInfoLog(PathTransferLogKind.Upload))
+        assertTrue(shouldWritePathTransferInfoLog(PathTransferLogKind.DeviceTransfer))
     }
 
     @Test
@@ -90,5 +101,52 @@ class DeviceDirectPathCopyChunkPlanTest {
                 deviceDirectPathCopyChunkBytes(HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH)
         )
         assertTrue(HttpRouteClientManager.DEVICE_DIRECT_STREAM_TARGET_RANGE_BYTES < HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES)
+    }
+
+    @Test
+    fun largeDeviceDirectLocalReadsPreferStreamFileWhileSmallReadsUseReadBytes() = withStableRuntimeMemory {
+        val planner = AdaptiveHttpTransferPlanner()
+        val plan = planner.plan(status = app.filemanager.service.operation.HttpTransferStatus.default())
+
+        assertEquals(
+            DeviceDirectReadRoute.ReadBytes,
+            selectDeviceDirectReadRoute(plan.byteChunkBytes.toLong(), plan),
+        )
+        assertEquals(
+            DeviceDirectReadRoute.StreamFile,
+            selectDeviceDirectReadRoute(plan.byteChunkBytes.toLong() + 1L, plan),
+        )
+        assertNotEquals(DeviceDirectReadRoute.ReadBytes, DeviceDirectReadRoute.StreamFile)
+    }
+
+    @Test
+    fun streamFallbackRetriesOnlyUnfinishedRanges() {
+        val fallbackRanges = remainingDeviceDirectFallbackRanges(
+            totalBytes = 96L * 1024L * 1024L,
+            streamChunkBytes = 32 * 1024 * 1024,
+            fallbackChunkBytes = 4 * 1024 * 1024,
+            streamWrittenBytes = longArrayOf(
+                32L * 1024L * 1024L,
+                8L * 1024L * 1024L,
+                0L,
+            ),
+        )
+
+        assertTrue(fallbackRanges.none { (start, _) -> start < 32L * 1024L * 1024L })
+        assertEquals(32L * 1024L * 1024L + 8L * 1024L * 1024L, fallbackRanges.first().first)
+        assertEquals(96L * 1024L * 1024L, fallbackRanges.last().second)
+    }
+
+    @Test
+    fun streamFallbackSkipsTaskLevelEndpointFailures() {
+        assertFalse(shouldFallbackDeviceDirectStreamFailure(DeviceEndpointUnavailableException("源设备已断开连接")))
+        assertFalse(shouldFallbackDeviceDirectStreamFailure(CancellationException("任务已取消")))
+        assertTrue(shouldFallbackDeviceDirectStreamFailure(Exception("socket closed")))
+    }
+
+    @Test
+    fun rangeTransferLogsTaskLevelEndpointFailuresAsWarnings() {
+        assertFalse(shouldLogHttpRangeTransferFailureAsError(DeviceEndpointUnavailableException("源设备已断开连接")))
+        assertTrue(shouldLogHttpRangeTransferFailureAsError(Exception("socket closed")))
     }
 }

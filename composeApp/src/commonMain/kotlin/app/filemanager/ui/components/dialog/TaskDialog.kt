@@ -19,9 +19,7 @@ import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.formatTaskResultDisplay
 import app.filemanager.ui.state.main.normalizeTaskResultDisplay
 import app.filemanager.utils.scrollToAfterFrame
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -38,13 +36,17 @@ fun TaskInfoDialog(
     val latestTask = remember(revision, task) {
         taskState.tasks.firstOrNull { item ->  item.key == task.key } ?: task
     }
+    val needsContinueState = latestTask.status == StatusEnum.FAILURE
     val canContinueTask by produceState(
-        initialValue = taskState.canContinueTask(latestTask),
+        initialValue = false,
         key1 = latestTask.key,
-        key2 = revision,
+        key2 = latestTask.status,
+        key3 = if (needsContinueState) revision else 0,
     ) {
-        value = withContext(Dispatchers.Default) {
+        value = if (needsContinueState) {
             taskState.canContinueTask(latestTask)
+        } else {
+            false
         }
     }
 
@@ -154,19 +156,13 @@ private fun FileOperation(task: Task) {
     val transientPath = currentTask.transientResultPath().orEmpty()
     val failureCount = remember(currentTask, taskState.revision) { taskState.getFailureCount(currentTask) }
     val failureSummary = remember(currentTask, taskState.revision) { taskState.getFailureSummary(currentTask) }
-    val queueResults by produceState(
-        initialValue = emptyList<Pair<String, String>>(),
-        key1 = currentTask.key,
-        key2 = currentTask.status,
-        key3 = taskState.revision,
-    ) {
-        value = withContext(Dispatchers.Default) {
-            when (currentTask.status) {
-                StatusEnum.LOADING,
-                StatusEnum.PAUSE -> taskState.loadTaskDisplayResults(currentTask)
+    val queueResults = remember(currentTask.status, currentTask.activeResults) {
+        when (currentTask.status) {
+            StatusEnum.LOADING,
+            StatusEnum.PAUSE -> taskState.loadActiveDisplayResultsSnapshot(currentTask)
+                .takeLast(1)
 
-                else -> emptyList()
-            }
+            else -> emptyList()
         }
     }
     val summaryResults = remember(currentTask.result) {

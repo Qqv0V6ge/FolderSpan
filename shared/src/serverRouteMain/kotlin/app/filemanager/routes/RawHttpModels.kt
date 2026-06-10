@@ -1,5 +1,8 @@
 package app.filemanager.routes
 
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+
 data class RawHttpRequest(
     val method: String,
     val path: String,
@@ -21,6 +24,11 @@ data class RawHttpRequest(
     }
 }
 
+internal enum class RawHttpRouteClass {
+    Control,
+    Data,
+}
+
 interface RawHttpRequestBodyReader {
     val contentLength: Long
     val remainingBytes: Long
@@ -28,7 +36,16 @@ interface RawHttpRequestBodyReader {
     suspend fun discard()
 }
 
-internal fun RawHttpRequest.shouldKeepAliveConnection(): Boolean {
+internal fun RawHttpRequest.routeClass(): RawHttpRouteClass = classifyRawHttpRoute(path)
+
+internal fun classifyRawHttpRoute(path: String): RawHttpRouteClass {
+    return if (path in DATA_ROUTES) RawHttpRouteClass.Data else RawHttpRouteClass.Control
+}
+
+internal fun RawHttpRequest.shouldKeepAliveConnection(
+    dataKeepAliveEnabled: Boolean = true,
+): Boolean {
+    if (!dataKeepAliveEnabled && routeClass() == RawHttpRouteClass.Data) return false
     val connectionTokens = header("connection")
         ?.split(",")
         ?.map { item -> item.trim().lowercase() }
@@ -40,6 +57,93 @@ internal fun RawHttpRequest.shouldKeepAliveConnection(): Boolean {
         "keep-alive" in connectionTokens
     }
 }
+
+internal class RawHttpRouteCapacity(
+    maxControlRequests: Int,
+    maxDataRequests: Int,
+    maxIdleDataKeepAliveConnections: Int,
+) {
+    private val controlSemaphore = Semaphore(maxControlRequests.coerceAtLeast(1))
+    private val dataSemaphore = Semaphore(maxDataRequests.coerceAtLeast(1))
+    private val maxIdleDataKeepAliveConnections = maxIdleDataKeepAliveConnections.coerceAtLeast(0)
+    private val idleDataKeepAliveSemaphore = Semaphore(this.maxIdleDataKeepAliveConnections.coerceAtLeast(1))
+
+    suspend fun <T> withRequestPermit(routeClass: RawHttpRouteClass, block: suspend () -> T): T {
+        return when (routeClass) {
+            RawHttpRouteClass.Control -> controlSemaphore.withPermit { block() }
+            RawHttpRouteClass.Data -> dataSemaphore.withPermit { block() }
+        }
+    }
+
+    suspend fun <T> withAdmittedRequestOrNull(routeClass: RawHttpRouteClass, block: suspend () -> T): T? {
+        if (routeClass == RawHttpRouteClass.Control) {
+            return controlSemaphore.withPermit { block() }
+        }
+        val permit = tryAcquireRequestPermit(routeClass) ?: return null
+        return try {
+            block()
+        } finally {
+            permit.release()
+        }
+    }
+
+    fun tryAcquireRequestPermit(routeClass: RawHttpRouteClass): RawHttpCapacityPermit? {
+        val semaphore = when (routeClass) {
+            RawHttpRouteClass.Control -> controlSemaphore
+            RawHttpRouteClass.Data -> dataSemaphore
+        }
+        return if (semaphore.tryAcquire()) RawHttpCapacityPermit(semaphore) else null
+    }
+
+    fun tryAcquireIdleDataKeepAlive(): RawHttpCapacityPermit? {
+        if (maxIdleDataKeepAliveConnections <= 0) return null
+        return if (idleDataKeepAliveSemaphore.tryAcquire()) {
+            RawHttpCapacityPermit(idleDataKeepAliveSemaphore)
+        } else {
+            null
+        }
+    }
+
+    internal fun canAcquireForTests(routeClass: RawHttpRouteClass): Boolean {
+        val permit = tryAcquireForTests(routeClass)
+        permit?.release()
+        return permit != null
+    }
+
+    internal fun tryAcquireForTests(routeClass: RawHttpRouteClass): RawHttpCapacityPermit? {
+        return tryAcquireRequestPermit(routeClass)
+    }
+
+    internal fun canAcquireIdleDataKeepAliveForTests(): Boolean {
+        val permit = tryAcquireIdleDataKeepAliveForTests()
+        permit?.release()
+        return permit != null
+    }
+
+    internal fun tryAcquireIdleDataKeepAliveForTests(): RawHttpCapacityPermit? =
+        tryAcquireIdleDataKeepAlive()
+}
+
+internal class RawHttpCapacityPermit(
+    private val semaphore: Semaphore,
+) {
+    private var released = false
+
+    fun release() {
+        if (!released) {
+            released = true
+            semaphore.release()
+        }
+    }
+}
+
+private val DATA_ROUTES = setOf(
+    "/api/paths/list",
+    "/api/files/copy",
+    "/api/files/read-bytes",
+    "/api/files/write-bytes",
+    "/api/files/stream-file",
+)
 
 data class RawHttpResponse(
     val statusCode: Int,

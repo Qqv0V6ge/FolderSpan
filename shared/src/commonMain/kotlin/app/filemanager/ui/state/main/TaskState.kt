@@ -13,6 +13,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.snapshots.SnapshotApplyConflictException
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -560,6 +562,24 @@ class TaskState(
         private set
 
     private val byteMetricTrackers = mutableMapOf<Long, RuntimeByteMetricTracker>()
+    private val snapshotLock = TaskRuntimeStoreLock()
+
+    private inline fun <T> withMutableTaskSnapshot(block: () -> T): T {
+        snapshotLock.lock()
+        try {
+            var attempt = 0
+            while (true) {
+                try {
+                    return Snapshot.withMutableSnapshot(block)
+                } catch (error: SnapshotApplyConflictException) {
+                    attempt++
+                    if (attempt >= 8) throw error
+                }
+            }
+        } finally {
+            snapshotLock.unlock()
+        }
+    }
 
     private data class RuntimeByteMetricTracker(
         val totalBytes: Long,
@@ -642,64 +662,74 @@ class TaskState(
     }
 
     fun addOrUpdate(task: Task) {
-        val index = findIndexByKey(task.key)
-        if (index >= 0) {
-            replaceTask(index, task)
-        } else {
-            tasks.add(task)
-            runtimeStore.saveTaskSnapshot(task)
-            notifyChanged()
+        withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                replaceTask(index, task)
+            } else {
+                tasks.add(task)
+                runtimeStore.saveTaskSnapshot(task)
+                notifyChanged()
+            }
         }
     }
 
     fun update(task: Task): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            replaceTask(index, task)
-        } else {
-            false
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                replaceTask(index, task)
+            } else {
+                false
+            }
         }
     }
 
     fun delete(key: Long): Boolean {
-        val removed = tasks.removeAll { item ->  item.key == key }
-        clearSignals(key)
-        if (removed) {
-            failureResultStore.deleteTask(key)
-            runtimeStore.deleteTaskSnapshot(key)
-            runtimeStore.clearTaskRuntime(key)
-            notifyChanged()
+        return withMutableTaskSnapshot {
+            val removed = tasks.removeAll { item ->  item.key == key }
+            clearSignals(key)
+            if (removed) {
+                failureResultStore.deleteTask(key)
+                runtimeStore.deleteTaskSnapshot(key)
+                runtimeStore.clearTaskRuntime(key)
+                notifyChanged()
+            }
+            removed
         }
-        return removed
     }
 
     fun delete(task: Task): Boolean {
-        val removed = tasks.removeAll { item ->  item.key == task.key }
-        if (removed) {
-            clearSignals(task.key)
-            failureResultStore.deleteTask(task.key)
-            runtimeStore.deleteTaskSnapshot(task.key)
-            runtimeStore.clearTaskRuntime(task.key)
-            notifyChanged()
+        return withMutableTaskSnapshot {
+            val removed = tasks.removeAll { item ->  item.key == task.key }
+            if (removed) {
+                clearSignals(task.key)
+                failureResultStore.deleteTask(task.key)
+                runtimeStore.deleteTaskSnapshot(task.key)
+                runtimeStore.clearTaskRuntime(task.key)
+                notifyChanged()
+            }
+            removed
         }
-        return removed
     }
 
     fun updateStatus(task: Task, status: StatusEnum): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            val updated = tasks[index].withStatus(status).let { updatedTask ->
-                when (status) {
-                    StatusEnum.SUCCESS,
-                    StatusEnum.FAILURE -> updatedTask.clearTransientResult().clearActiveResults()
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                val updated = tasks[index].withStatus(status).let { updatedTask ->
+                    when (status) {
+                        StatusEnum.SUCCESS,
+                        StatusEnum.FAILURE -> updatedTask.clearTransientResult().clearActiveResults()
 
-                    StatusEnum.LOADING,
-                    StatusEnum.PAUSE -> updatedTask
+                        StatusEnum.LOADING,
+                        StatusEnum.PAUSE -> updatedTask
+                    }
                 }
+                replaceTask(index, updated)
+            } else {
+                false
             }
-            replaceTask(index, updated)
-        } else {
-            false
         }
     }
 
@@ -1405,20 +1435,24 @@ class TaskState(
     }
 
     fun updateProtocol(task: Task, protocol: FileProtocol): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            replaceTask(index, tasks[index].withProtocol(protocol))
-        } else {
-            false
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                replaceTask(index, tasks[index].withProtocol(protocol))
+            } else {
+                false
+            }
         }
     }
 
     fun updateProtocolId(task: Task, protocolId: String): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            replaceTask(index, tasks[index].withProtocolId(protocolId))
-        } else {
-            false
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                replaceTask(index, tasks[index].withProtocolId(protocolId))
+            } else {
+                false
+            }
         }
     }
 
@@ -1430,11 +1464,13 @@ class TaskState(
     }
 
     fun putValues(task: Task, entries: Iterable<Pair<String, String>>): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            replaceTask(index, tasks[index].withValues(entries))
-        } else {
-            false
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                replaceTask(index, tasks[index].withValues(entries))
+            } else {
+                false
+            }
         }
     }
 
@@ -1466,16 +1502,18 @@ class TaskState(
     }
 
     fun removeValues(task: Task, keys: Collection<String>): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            val target = tasks[index]
-            if (keys.none { key -> target.values.containsKey(key) }) {
-                false
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                val target = tasks[index]
+                if (keys.none { key -> target.values.containsKey(key) }) {
+                    false
+                } else {
+                    replaceTask(index, target.withoutValues(keys))
+                }
             } else {
-                replaceTask(index, target.withoutValues(keys))
+                false
             }
-        } else {
-            false
         }
     }
 
@@ -1483,34 +1521,38 @@ class TaskState(
      * 记录任务结果信息（如错误原因）。
      */
     fun putResult(task: Task, key: String, value: String): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            val normalizedValue = value.toExplicitPermissionFailureMessage()
-            val target = tasks[index]
-            val updated = if (normalizedValue.isTransientTaskResultMessage()) {
-                target.withTransientResult(key, normalizedValue)
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                val normalizedValue = value.toExplicitPermissionFailureMessage()
+                val target = tasks[index]
+                val updated = if (normalizedValue.isTransientTaskResultMessage()) {
+                    target.withTransientResult(key, normalizedValue)
+                } else {
+                    target
+                        .withoutTransientResult(key)
+                        .withoutActiveResult(key)
+                        .withResult(key, normalizedValue)
+                }
+                val replaced = replaceTask(index, updated)
+                if (normalizedValue.isTransientTaskResultMessage()) {
+                    updateRuntimeByteMetricFromMessage(task, key, normalizedValue)
+                }
+                replaced
             } else {
-                target
-                    .withoutTransientResult(key)
-                    .withoutActiveResult(key)
-                    .withResult(key, normalizedValue)
+                false
             }
-            val replaced = replaceTask(index, updated)
-            if (normalizedValue.isTransientTaskResultMessage()) {
-                updateRuntimeByteMetricFromMessage(task, key, normalizedValue)
-            }
-            replaced
-        } else {
-            false
         }
     }
 
     fun putTransientResult(task: Task, key: String, value: String): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            replaceTask(index, tasks[index].withTransientResult(key, value))
-        } else {
-            false
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                replaceTask(index, tasks[index].withTransientResult(key, value))
+            } else {
+                false
+            }
         }
     }
 
@@ -1518,24 +1560,26 @@ class TaskState(
      * 清除任务结果条目。
      */
     fun removeResult(task: Task, key: String): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            val target = tasks[index]
-            val clearedTransient = target.withoutTransientResult(key)
-            val updated = if (clearedTransient.result.containsKey(key)) {
-                clearedTransient.withoutResult(key)
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                val target = tasks[index]
+                val clearedTransient = target.withoutTransientResult(key)
+                val updated = if (clearedTransient.result.containsKey(key)) {
+                    clearedTransient.withoutResult(key)
+                } else {
+                    clearedTransient
+                }.withoutActiveResult(key)
+                if (updated == target) {
+                    clearRuntimeByteItem(task, key)
+                } else {
+                    val replaced = replaceTask(index, updated)
+                    clearRuntimeByteItem(task, key)
+                    replaced
+                }
             } else {
-                clearedTransient
-            }.withoutActiveResult(key)
-            if (updated == target) {
-                clearRuntimeByteItem(task, key)
-            } else {
-                val replaced = replaceTask(index, updated)
-                clearRuntimeByteItem(task, key)
-                replaced
+                false
             }
-        } else {
-            false
         }
     }
 
@@ -1588,6 +1632,11 @@ class TaskState(
 
     fun getFailureSummary(task: Task): Pair<String, String>? {
         val currentTask = getTask(task.key) ?: task
+        return getFailureSummarySnapshot(currentTask)
+    }
+
+    fun getFailureSummarySnapshot(task: Task): Pair<String, String>? {
+        val currentTask = task
         val storedFailure = failureResultStore.loadFailures(currentTask.key).entries
             .firstOrNull { item -> item.failureMessage.isNotBlank() }
         val path = currentTask.firstFailurePath()?.takeIf { item -> item.isNotBlank() }
@@ -1599,32 +1648,40 @@ class TaskState(
         return normalizeTaskResultDisplay(path, message)
     }
 
-    fun getTask(taskKey: Long): Task? = tasks.firstOrNull { item -> item.key == taskKey }
+    fun getTask(taskKey: Long): Task? = withMutableTaskSnapshot {
+        tasks.firstOrNull { item -> item.key == taskKey }
+    }
 
     fun replaceRetryEntries(task: Task, entries: List<TaskRetryEntry>): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            replaceTask(index, tasks[index].withRetryEntries(entries))
-        } else {
-            false
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                replaceTask(index, tasks[index].withRetryEntries(entries))
+            } else {
+                false
+            }
         }
     }
 
     fun upsertRetryEntry(task: Task, entry: TaskRetryEntry): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            replaceTask(index, tasks[index].withRetryEntry(entry))
-        } else {
-            false
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                replaceTask(index, tasks[index].withRetryEntry(entry))
+            } else {
+                false
+            }
         }
     }
 
     fun updateRetryEntryState(task: Task, entryKey: String, state: TaskRetryState): Boolean {
-        val index = findIndexByKey(task.key)
-        return if (index >= 0) {
-            replaceTask(index, tasks[index].updateRetryEntryState(entryKey, state))
-        } else {
-            false
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                replaceTask(index, tasks[index].updateRetryEntryState(entryKey, state))
+            } else {
+                false
+            }
         }
     }
 
@@ -1650,6 +1707,11 @@ class TaskState(
 
     fun loadFailureDisplayResults(task: Task): List<Pair<String, String>> {
         val currentTask = getTask(task.key) ?: task
+        return loadFailureDisplayResultsSnapshot(currentTask)
+    }
+
+    fun loadFailureDisplayResultsSnapshot(task: Task): List<Pair<String, String>> {
+        val currentTask = task
         val loadedFailures = failureResultStore.loadFailures(currentTask.key)
         val failedEntries = when {
             loadedFailures.entries.isNotEmpty() -> loadedFailures.entries
@@ -1661,7 +1723,7 @@ class TaskState(
             }
         }
         val summaryFallback = if (failedResults.isEmpty()) {
-            getFailureSummary(currentTask)?.let { listOf(it) }.orEmpty()
+            getFailureSummarySnapshot(currentTask)?.let { listOf(it) }.orEmpty()
         } else {
             emptyList()
         }
@@ -1709,31 +1771,42 @@ class TaskState(
 
     fun loadActiveDisplayResults(task: Task): List<Pair<String, String>> {
         val currentTask = getTask(task.key) ?: task
-        return currentTask.activeResults.entries
+        return loadActiveDisplayResultsSnapshot(currentTask)
+    }
+
+    fun loadActiveDisplayResultsSnapshot(task: Task): List<Pair<String, String>> {
+        return task.activeResults.entries
             .filter { (_, value) -> value.isNotBlank() && !value.isTaskLevelRuntimeStatusMessage() }
             .map { entry -> normalizeTaskResultDisplay(entry.key, entry.value) }
     }
 
     fun loadTaskDisplayResults(task: Task): List<Pair<String, String>> {
         val currentTask = getTask(task.key) ?: task
+        return loadTaskDisplayResultsSnapshot(currentTask)
+    }
+
+    fun loadTaskDisplayResultsSnapshot(task: Task): List<Pair<String, String>> {
+        val currentTask = task
         return when (currentTask.status) {
             StatusEnum.LOADING,
             StatusEnum.PAUSE -> {
-                loadActiveDisplayResults(currentTask).takeLast(1)
+                loadActiveDisplayResultsSnapshot(currentTask).takeLast(1)
             }
 
-            else -> loadFailureDisplayResults(currentTask)
+            else -> loadFailureDisplayResultsSnapshot(currentTask)
         }
     }
 
     fun replaceFailureEntries(task: Task, entries: List<TaskRetryEntry>): Boolean {
         failureResultStore.replaceFailures(task.key, entries)
-        val index = findIndexByKey(task.key)
-        if (index < 0) return false
-        val updated = tasks[index]
-            .withFailureSummary(entries)
-            .withRetryEntries(emptyList())
-        return replaceTask(index, updated)
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index < 0) return@withMutableTaskSnapshot false
+            val updated = tasks[index]
+                .withFailureSummary(entries)
+                .withRetryEntries(emptyList())
+            replaceTask(index, updated)
+        }
     }
 
     fun recordRetryFailure(
@@ -1746,19 +1819,21 @@ class TaskState(
         val normalized = message.ifBlank { fallback }.toExplicitPermissionFailureMessage()
         failureResultStore.recordFailure(task.key, entry, normalized)
         removeResult(task, entry.resultPath)
-        val index = findIndexByKey(task.key)
-        if (index >= 0) {
-            val target = tasks[index]
-            val updated = when {
-                remainingFailures != null -> target
-                    .withFailureSummary(remainingFailures)
-                    .withRetryEntries(emptyList())
+        withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                val target = tasks[index]
+                val updated = when {
+                    remainingFailures != null -> target
+                        .withFailureSummary(remainingFailures)
+                        .withRetryEntries(emptyList())
 
-                else -> target
-                    .appendFailureSummary(entry.resultPath, normalized)
-                    .withRetryEntries(emptyList())
+                    else -> target
+                        .appendFailureSummary(entry.resultPath, normalized)
+                        .withRetryEntries(emptyList())
+                }
+                replaceTask(index, updated)
             }
-            replaceTask(index, updated)
         }
         return normalized
     }
@@ -1766,45 +1841,49 @@ class TaskState(
     fun recordRetrySuccess(task: Task, entry: TaskRetryEntry, remainingFailures: List<TaskRetryEntry>? = null) {
         failureResultStore.recordResolved(task.key, entry)
         removeResult(task, entry.resultPath)
-        val index = findIndexByKey(task.key)
-        if (index >= 0) {
-            val target = tasks[index]
-            val updated = when {
-                remainingFailures != null -> target
-                    .withFailureSummary(remainingFailures)
-                    .withRetryEntries(emptyList())
+        withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index >= 0) {
+                val target = tasks[index]
+                val updated = when {
+                    remainingFailures != null -> target
+                        .withFailureSummary(remainingFailures)
+                        .withRetryEntries(emptyList())
 
-                else -> {
-                    val nextCount = (target.failureCount() - 1).coerceAtLeast(0)
-                    if (nextCount == 0) {
-                        target.withFailureSummary(0, null, null).withRetryEntries(emptyList())
-                    } else {
-                        target.withFailureSummary(
-                            failureCount = nextCount,
-                            firstFailurePath = target.firstFailurePath(),
-                            firstFailureMessage = target.firstFailureMessage(),
-                        ).withRetryEntries(emptyList())
+                    else -> {
+                        val nextCount = (target.failureCount() - 1).coerceAtLeast(0)
+                        if (nextCount == 0) {
+                            target.withFailureSummary(0, null, null).withRetryEntries(emptyList())
+                        } else {
+                            target.withFailureSummary(
+                                failureCount = nextCount,
+                                firstFailurePath = target.firstFailurePath(),
+                                firstFailureMessage = target.firstFailureMessage(),
+                            ).withRetryEntries(emptyList())
+                        }
                     }
                 }
+                replaceTask(index, updated)
             }
-            replaceTask(index, updated)
         }
     }
 
     fun clearRetryFailureForRetry(task: Task, entry: TaskRetryEntry): Boolean {
         failureResultStore.recordResolved(task.key, entry)
         removeResult(task, entry.resultPath)
-        val index = findIndexByKey(task.key)
-        if (index < 0) return false
-        val target = tasks[index]
-        val remainingFailures = getFailedRetryEntries(target)
-            .filterNot { item -> item.entryKey == entry.entryKey }
-        val updated = target
-            .withFailureSummary(remainingFailures)
-            .withRetryEntries(emptyList())
-            .withoutResult(entry.resultPath)
-            .withoutTransientResult(entry.resultPath)
-        return replaceTask(index, updated)
+        return withMutableTaskSnapshot {
+            val index = findIndexByKey(task.key)
+            if (index < 0) return@withMutableTaskSnapshot false
+            val target = tasks[index]
+            val remainingFailures = getFailedRetryEntries(target)
+                .filterNot { item -> item.entryKey == entry.entryKey }
+            val updated = target
+                .withFailureSummary(remainingFailures)
+                .withRetryEntries(emptyList())
+                .withoutResult(entry.resultPath)
+                .withoutTransientResult(entry.resultPath)
+            replaceTask(index, updated)
+        }
     }
 
 

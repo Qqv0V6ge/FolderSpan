@@ -9,6 +9,12 @@
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
 - docs / Local/Device/Share/Network 任务传输与状态提示文本说明（含目录创建路径与扫描速度/并发提示）：docs/transfer-task-status-texts.md
 - docs / 文件任务两阶段队列执行模型说明（含 Copy/Move/Delete/继续任务时序）：docs/file-task-queued-runtime-flow.md
+- update-http-transfer-stability-speed / HTTP 传输稳定与提速变更提案：openspec/changes/update-http-transfer-stability-speed/proposal.md
+- update-http-transfer-stability-speed / HTTP 传输稳定与提速技术设计：openspec/changes/update-http-transfer-stability-speed/design.md
+- update-http-transfer-stability-speed / HTTP 传输稳定与提速实施任务清单：openspec/changes/update-http-transfer-stability-speed/tasks.md
+- http-file-transfer-status / 自适应 HTTP 文件传输状态规格增量：openspec/changes/update-http-transfer-stability-speed/specs/http-file-transfer-status/spec.md
+- http-socket-tls-transport / Raw HTTP 控制与数据容量隔离规格增量：openspec/changes/update-http-transfer-stability-speed/specs/http-socket-tls-transport/spec.md
+- manage-file-operation-tasks / 文件任务自适应 HTTP 传输语义规格增量：openspec/changes/update-http-transfer-stability-speed/specs/manage-file-operation-tasks/spec.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与 Raw HTTP 路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md

@@ -2,7 +2,10 @@ package app.filemanager.ui.state.main
 
 import app.filemanager.data.StatusEnum
 import app.filemanager.service.operation.TraversalScanProgress
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import app.filemanager.test.runSuspendTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -145,6 +148,58 @@ class TaskProgressSupportTest {
         )
         val fileTask = taskState.tasks.first { it.key == task.key }
         assertEquals(1, fileTask.activeParallelCount())
+    }
+
+    @Test
+    fun fileExecutionParallelCountUsesExplicitRuntimeParallelValue() {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.EXECUTING,
+            stage = TaskRuntimeStage.COPY,
+            category = TaskRuntimeQueueCategory.FILES,
+        )
+
+        taskState.putRuntimeParallelCount(task, 12)
+
+        val storedTask = taskState.tasks.first { it.key == task.key }
+        assertEquals(12, storedTask.activeParallelCount())
+    }
+
+    @Test
+    fun runtimeProgressUpdatesAreSafeFromWorkerThread() = runSuspendTest {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+        taskState.putRuntimeStatus(
+            task = task,
+            phase = TaskRuntimePhase.EXECUTING,
+            stage = TaskRuntimeStage.COPY,
+            category = TaskRuntimeQueueCategory.FILES,
+        )
+
+        coroutineScope {
+            repeat(8) { worker ->
+                launch(Dispatchers.Default) {
+                    repeat(32) { index ->
+                        taskState.putRuntimeParallelCount(task, worker + 1)
+                        taskState.putValue(task, "path", "/storage/emulated/0/_codex/$worker/$index")
+                    }
+                }
+            }
+        }
+
+        val storedTask = taskState.tasks.first { it.key == task.key }
+        assertTrue(storedTask.values["path"].orEmpty().startsWith("/storage/emulated/0/_codex/"))
+        assertTrue(storedTask.activeParallelCount() in 1..8)
     }
 
     @Test

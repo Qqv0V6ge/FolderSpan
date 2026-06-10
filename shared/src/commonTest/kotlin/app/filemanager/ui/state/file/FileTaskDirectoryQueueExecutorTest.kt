@@ -109,6 +109,55 @@ class FileTaskDirectoryQueueExecutorTest {
         assertEquals(0, activeParallelism.last())
     }
 
+    @Test
+    fun directoryCreateBatchCreatesParentDirectoriesBeforeChildren() = runSuspendTest {
+        val entries = listOf(
+            queuedDirectory("codex", "/target/.codex", 0),
+            queuedDirectory("browser", "/target/.codex/browser", 1),
+            queuedDirectory("attachments", "/target/.codex/attachments", 2),
+            queuedDirectory("tmp", "/target/.codex/.tmp", 3),
+        )
+        val stateMutex = Mutex()
+        val createdDirectories = mutableSetOf("/target")
+        val failures = mutableListOf<Pair<String, String>>()
+
+        val result = executeDirectoryCreateQueueAdaptiveBatch(
+            queuedEntries = entries,
+            operationConfig = OperationParallelismConfig(
+                initialParallelism = 4,
+                maxParallelism = 4,
+                queueCapacity = 8,
+                hardMaxParallelism = 4,
+            ),
+            dynamicMaxParallelismProvider = { 4 },
+            createDirectory = { entry ->
+                val path = entry.dest.path
+                if (path == "/target/.codex") {
+                    delay(100)
+                }
+                val parent = path.substringBeforeLast("/")
+                stateMutex.withLock {
+                    if (parent !in createdDirectories) {
+                        Result.failure(IllegalStateException("missing parent $parent"))
+                    } else {
+                        createdDirectories += path
+                        Result.success(true)
+                    }
+                }
+            },
+            onSuccess = { _, _ -> },
+            onRetryableFailure = { queuedEntry, _, message ->
+                stateMutex.withLock {
+                    failures += queuedEntry.entry.entryId to message
+                }
+            },
+        )
+
+        assertTrue(result.getOrThrow())
+        assertEquals(emptyList(), failures)
+        assertTrue(createdDirectories.containsAll(entries.map { item -> item.entry.dest.path }))
+    }
+
     private fun queuedDirectory(
         entryId: String,
         destPath: String,

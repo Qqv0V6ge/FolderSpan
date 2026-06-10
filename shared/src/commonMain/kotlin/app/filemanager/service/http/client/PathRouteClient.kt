@@ -55,6 +55,64 @@ private const val DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS = HttpRouteClientMa
 private const val DEVICE_COPY_MAX_IN_FLIGHT_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES
 private const val DEVICE_COPY_PROGRESS_BYTES = 1024 * 1024
 
+internal enum class PathTransferLogKind {
+    Upload,
+    Download,
+    DeviceTransfer,
+}
+
+internal fun shouldWritePathTransferInfoLog(kind: PathTransferLogKind): Boolean {
+    return kind != PathTransferLogKind.Download
+}
+
+internal enum class DeviceDirectReadRoute {
+    ReadBytes,
+    StreamFile,
+}
+
+internal fun selectDeviceDirectReadRoute(
+    expectedSize: Long,
+    plan: AdaptiveHttpTransferPlan,
+): DeviceDirectReadRoute {
+    return if (expectedSize <= plan.byteChunkBytes.toLong()) {
+        DeviceDirectReadRoute.ReadBytes
+    } else {
+        DeviceDirectReadRoute.StreamFile
+    }
+}
+
+internal fun shouldFallbackDeviceDirectStreamFailure(error: Throwable): Boolean {
+    return error !is CancellationException && !error.isTaskLevelTransferFailure()
+}
+
+internal fun remainingDeviceDirectFallbackRanges(
+    totalBytes: Long,
+    streamChunkBytes: Int,
+    fallbackChunkBytes: Int,
+    streamWrittenBytes: LongArray,
+): List<Pair<Long, Long>> {
+    if (totalBytes <= 0L) return emptyList()
+    val safeStreamChunkBytes = streamChunkBytes.coerceAtLeast(1).toLong()
+    val safeFallbackChunkBytes = fallbackChunkBytes.coerceAtLeast(1).toLong()
+    val totalBlocks = httpSegmentCount(totalBytes, streamChunkBytes)
+    val ranges = mutableListOf<Pair<Long, Long>>()
+    repeat(totalBlocks) { segmentIndex ->
+        val segmentStart = segmentIndex * safeStreamChunkBytes
+        val segmentEnd = minOf(segmentStart + safeStreamChunkBytes, totalBytes)
+        val writtenBytes = streamWrittenBytes
+            .getOrNull(segmentIndex)
+            ?.coerceIn(0L, segmentEnd - segmentStart)
+            ?: 0L
+        var cursor = segmentStart + writtenBytes
+        while (cursor < segmentEnd) {
+            val next = minOf(cursor + safeFallbackChunkBytes, segmentEnd)
+            ranges += cursor to next
+            cursor = next
+        }
+    }
+    return ranges
+}
+
 private fun launchPathCopyControlMonitor(block: suspend CoroutineScope.() -> Unit): Job {
     return CoroutineScope(SupervisorJob() + Dispatchers.Main).launch(block = block)
 }
@@ -1119,7 +1177,8 @@ class PathRouteClient(
         private val totalBytes: Long,
         private val totalBlocks: Long,
         private val taskState: TaskState,
-        private val onProgress: (suspend (current: Int, total: Int) -> Unit)?
+        private val onProgress: (suspend (current: Int, total: Int) -> Unit)?,
+        private val infoLogEnabled: Boolean = true,
     ) {
         private val startMs = getTimeMillis()
         private val progressMutex = Mutex()
@@ -1151,7 +1210,9 @@ class PathRouteClient(
                         if (speedBps > 0) (((totalBytes - doneBytes) / speedBps) * 1000).toLong() else -1L
                     val resultText =
                         "$progressMessage ${doneBytes.formatPercent(totalBytes)} (${doneUnits}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
-                    LogKit.i(resultText)
+                    if (infoLogEnabled) {
+                        LogKit.i(resultText)
+                    }
                     taskState.putResult(task, destPath, resultText)
                     onProgress?.invoke(doneUnits.toInt(), totalBlocks.toInt())
                     lastLogMs = now
@@ -1527,10 +1588,17 @@ class PathRouteClient(
             }
 
             val sourceFileService = manager.fileRouteClient
-            val fallbackChunkSize = transferChunkBytes(sourceFileService)
+            val downloadPlan = sourceFileService.adaptiveTransferPlan()
+            val fallbackChunkSize = minOf(
+                transferChunkBytes(sourceFileService),
+                downloadPlan.byteChunkBytes,
+            ).coerceAtLeast(DEVICE_COPY_MIN_CHUNK_BYTES)
+            val writeDownloadInfoLog = shouldWritePathTransferInfoLog(PathTransferLogKind.Download)
             if (fileSimpleInfo.size <= fallbackChunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
-                LogKit.i("开始下载: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
+                if (writeDownloadInfoLog) {
+                    LogKit.i("开始下载: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
+                }
                 taskState.putResult(task, destFileSimpleInfoPath, "开始下载")
                 val progressTracker = ProgressTracker(
                     task,
@@ -1539,9 +1607,10 @@ class PathRouteClient(
                     httpSegmentCount(totalBytes, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
                     taskState,
                     onProgress,
+                    infoLogEnabled = writeDownloadInfoLog,
                 )
                 delayForHttpTransferBackoff(sourceFileService.transferStatus())
-                val download = sourceFileService.downloadBytesToFile(
+                val download = sourceFileService.downloadRangeToFile(
                     remotePath = srcFileSimpleInfoPath,
                     startOffset = 0L,
                     endOffset = totalBytes,
@@ -1566,97 +1635,123 @@ class PathRouteClient(
                 return Result.success(true)
             }
 
-            val streamChunkSize = DEVICE_COPY_STREAM_CHUNK_BYTES
+            val streamChunkSize = minOf(
+                DEVICE_COPY_STREAM_CHUNK_BYTES,
+                downloadPlan.streamRangeBytes,
+            ).coerceAtLeast(fallbackChunkSize)
             val streamChunkCount = httpSegmentCount(fileSimpleInfo.size, streamChunkSize)
-            val streamWorkerCount = transferStreamWorkerCount(streamChunkCount, sourceFileService)
+            val streamWorkerCount = minOf(
+                transferStreamWorkerCount(streamChunkCount, sourceFileService),
+                downloadPlan.readParallelism,
+            ).coerceAtLeast(1)
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val streamConfig = TransferConfig(fileSimpleInfo.size, streamChunkCount, streamWorkerCount)
-            LogKit.i("开始长流下载: ${fileSimpleInfo.name} 大小=${streamConfig.totalBytes.formatBytes()}")
+            if (writeDownloadInfoLog) {
+                LogKit.i("开始长流下载: ${fileSimpleInfo.name} 大小=${streamConfig.totalBytes.formatBytes()}")
+            }
             taskState.putResult(task, destFileSimpleInfoPath, "开始下载")
 
             val progressTracker = ProgressTracker(
-                task, destFileSimpleInfoPath, streamConfig.totalBytes, progressUnits.toLong(), taskState, onProgress
+                task,
+                destFileSimpleInfoPath,
+                streamConfig.totalBytes,
+                progressUnits.toLong(),
+                taskState,
+                onProgress,
+                infoLogEnabled = writeDownloadInfoLog,
             )
             val streamWrittenBytes = LongArray(streamConfig.totalBlocks)
 
-            val streamOk = processHttpChunksUntilFailure(
-                chunkCount = streamConfig.totalBlocks,
-                parallelism = streamConfig.parallelism,
-                ensureActive = { ensureActive() },
-                operationConfig = adaptiveDeviceTransferConfig(
-                    streamConfig.totalBlocks,
-                    streamChunkSize,
-                    DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS,
-                    sourceFileService,
-                ),
-                dynamicMaxParallelismProvider = {
-                    adaptiveDeviceTransferRuntimeMax(
+            val streamOk = try {
+                processHttpChunksUntilFailure(
+                    chunkCount = streamConfig.totalBlocks,
+                    parallelism = streamConfig.parallelism,
+                    ensureActive = { ensureActive() },
+                    operationConfig = adaptiveDeviceTransferConfig(
                         streamConfig.totalBlocks,
                         streamChunkSize,
                         DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS,
                         sourceFileService,
-                    )
-                },
-            ) { segmentIndex ->
-                ensureActive()
-                val startOffset = segmentIndex * streamChunkSize.toLong()
-                val endOffset = minOf(startOffset + streamChunkSize.toLong(), streamConfig.totalBytes)
-                val expectedBytes = endOffset - startOffset
-                val download = sharedTransferSemaphore.withPermit {
+                    ),
+                    dynamicMaxParallelismProvider = {
+                        adaptiveDeviceTransferRuntimeMax(
+                            streamConfig.totalBlocks,
+                            streamChunkSize,
+                            DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS,
+                            sourceFileService,
+                        )
+                    },
+                ) { segmentIndex ->
                     ensureActive()
-                    delayForHttpTransferBackoff(sourceFileService.transferStatus())
-                    sourceFileService.streamFileRangeToFile(
-                        remotePath = srcFileSimpleInfoPath,
-                        startOffset = startOffset,
-                        endOffset = endOffset,
-                        localPath = destFileSimpleInfoPath,
-                        fileSize = fileSimpleInfo.size,
-                        localOffset = startOffset,
-                    ) { offset, bytesWritten ->
+                    val startOffset = segmentIndex * streamChunkSize.toLong()
+                    val endOffset = minOf(startOffset + streamChunkSize.toLong(), streamConfig.totalBytes)
+                    val expectedBytes = endOffset - startOffset
+                    val download = sharedTransferSemaphore.withPermit {
                         ensureActive()
-                        val segmentProgress = ((offset - startOffset) + bytesWritten)
-                            .coerceAtLeast(0L)
-                            .coerceAtMost(expectedBytes)
-                        val delta = segmentProgress - streamWrittenBytes[segmentIndex]
-                        if (delta > 0L) {
-                            streamWrittenBytes[segmentIndex] = segmentProgress
-                            progressTracker.updateProgress(delta, "下载进度")
+                        delayForHttpTransferBackoff(sourceFileService.transferStatus())
+                        sourceFileService.streamFileRangeToFile(
+                            remotePath = srcFileSimpleInfoPath,
+                            startOffset = startOffset,
+                            endOffset = endOffset,
+                            localPath = destFileSimpleInfoPath,
+                            fileSize = fileSimpleInfo.size,
+                            localOffset = startOffset,
+                        ) { offset, bytesWritten ->
+                            ensureActive()
+                            val segmentProgress = ((offset - startOffset) + bytesWritten)
+                                .coerceAtLeast(0L)
+                                .coerceAtMost(expectedBytes)
+                            val delta = segmentProgress - streamWrittenBytes[segmentIndex]
+                            if (delta > 0L) {
+                                streamWrittenBytes[segmentIndex] = segmentProgress
+                                progressTracker.updateProgress(delta, "下载进度")
+                            }
                         }
                     }
+                    if (download.isFailure || !download.getOrDefault(false)) {
+                        val error = download.exceptionOrNull() ?: Exception("读取失败")
+                        if (!shouldFallbackDeviceDirectStreamFailure(error)) {
+                            val message = error.toTaskFailureMessage("读取失败")
+                            LogKit.w("长流下载分段停止: $message")
+                            taskState.putResult(task, destFileSimpleInfoPath, message)
+                            throw error
+                        }
+                        LogKit.w("长流下载分段失败，准备回退补齐: ${error.message}")
+                        return@processHttpChunksUntilFailure false
+                    }
+                    val missingProgress = expectedBytes - streamWrittenBytes[segmentIndex]
+                    if (missingProgress > 0L) {
+                        streamWrittenBytes[segmentIndex] = expectedBytes
+                        progressTracker.updateProgress(missingProgress, "下载进度")
+                    }
+                    true
                 }
-                if (download.isFailure || !download.getOrDefault(false)) {
-                    val error = download.exceptionOrNull() ?: Exception("读取失败")
-                    LogKit.w("长流下载分段失败，准备回退补齐: ${error.message}")
-                    return@processHttpChunksUntilFailure false
-                }
-                val missingProgress = expectedBytes - streamWrittenBytes[segmentIndex]
-                if (missingProgress > 0L) {
-                    streamWrittenBytes[segmentIndex] = expectedBytes
-                    progressTracker.updateProgress(missingProgress, "下载进度")
-                }
-                true
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage("读取失败"))
+                return Result.failure(error)
             }
 
             if (streamOk) {
-                LogKit.i("长流下载完成: ${fileSimpleInfo.name} 结果=true")
+                if (writeDownloadInfoLog) {
+                    LogKit.i("长流下载完成: ${fileSimpleInfo.name} 结果=true")
+                }
                 taskState.removeResult(task, destFileSimpleInfoPath)
                 return Result.success(true)
             }
 
-            val fallbackRanges = mutableListOf<Pair<Long, Long>>()
-            repeat(streamConfig.totalBlocks) { segmentIndex ->
-                val segmentStart = segmentIndex * streamChunkSize.toLong()
-                val segmentEnd = minOf(segmentStart + streamChunkSize.toLong(), streamConfig.totalBytes)
-                var cursor = segmentStart + streamWrittenBytes[segmentIndex].coerceIn(0L, segmentEnd - segmentStart)
-                while (cursor < segmentEnd) {
-                    val next = minOf(cursor + fallbackChunkSize.toLong(), segmentEnd)
-                    fallbackRanges += cursor to next
-                    cursor = next
-                }
-            }
+            val fallbackRanges = remainingDeviceDirectFallbackRanges(
+                totalBytes = streamConfig.totalBytes,
+                streamChunkBytes = streamChunkSize,
+                fallbackChunkBytes = fallbackChunkSize,
+                streamWrittenBytes = streamWrittenBytes,
+            )
 
             if (fallbackRanges.isEmpty()) {
-                LogKit.i("长流下载完成: ${fileSimpleInfo.name} 结果=true")
+                if (writeDownloadInfoLog) {
+                    LogKit.i("长流下载完成: ${fileSimpleInfo.name} 结果=true")
+                }
                 taskState.removeResult(task, destFileSimpleInfoPath)
                 return Result.success(true)
             }
@@ -1720,7 +1815,9 @@ class PathRouteClient(
                 )
             }
 
-            LogKit.i("下载完成: ${fileSimpleInfo.name} 结果=${allOk}")
+            if (writeDownloadInfoLog) {
+                LogKit.i("下载完成: ${fileSimpleInfo.name} 结果=${allOk}")
+            }
             if (allOk) {
                 taskState.removeResult(task, destFileSimpleInfoPath)
             }
@@ -1770,7 +1867,13 @@ class PathRouteClient(
             }
 
             val sourceFileService = manager.fileRouteClient
-            val chunkSize = transferChunkBytes(sourceFileService, destFileService)
+            val sourcePlan = sourceFileService.adaptiveTransferPlan()
+            val destPlan = destFileService.adaptiveTransferPlan()
+            val chunkSize = minOf(
+                transferChunkBytes(sourceFileService, destFileService),
+                sourcePlan.byteChunkBytes,
+                destPlan.byteChunkBytes,
+            ).coerceAtLeast(DEVICE_COPY_MIN_CHUNK_BYTES)
             if (fileSimpleInfo.size <= chunkSize.toLong()) {
                 val totalBytes = fileSimpleInfo.size
                 LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${totalBytes.formatBytes()}")
@@ -1826,7 +1929,11 @@ class PathRouteClient(
             }
 
             val chunkCount = httpSegmentCount(fileSimpleInfo.size, chunkSize)
-            val workerCount = transferWorkerCount(chunkCount, chunkSize, sourceFileService, destFileService)
+            val workerCount = minOf(
+                transferWorkerCount(chunkCount, chunkSize, sourceFileService, destFileService),
+                sourcePlan.readParallelism,
+                destPlan.writeParallelism,
+            ).coerceAtLeast(1)
             val progressUnits = httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1)
             val config = TransferConfig(fileSimpleInfo.size, chunkCount, workerCount)
             LogKit.i("开始传输: ${fileSimpleInfo.name} 大小=${config.totalBytes.formatBytes()}")
@@ -1838,7 +1945,9 @@ class PathRouteClient(
 
             val readTransferSemaphore =
                 if (allowDuplexDeviceTransfer) Semaphore(config.parallelism) else sharedTransferSemaphore
-            val writeParallelism = sameTargetFileWriteParallelism(config.parallelism)
+            val writeParallelism = sameTargetFileWriteParallelism(
+                minOf(config.parallelism, destPlan.writeParallelism).coerceAtLeast(1)
+            )
             val writeTransferSemaphore =
                 if (allowDuplexDeviceTransfer) Semaphore(writeParallelism) else sharedTransferSemaphore
             var committedBytes = 0L
@@ -1851,6 +1960,8 @@ class PathRouteClient(
                     queueDepth = minOf(
                         HttpRouteClientManager.DEVICE_DIRECT_PREFETCH_QUEUE_DEPTH,
                         config.parallelism,
+                        sourcePlan.queueDepth,
+                        destPlan.queueDepth,
                     ).coerceAtLeast(1),
                 ),
                 readChunk = { _, startOffset, endOffset ->

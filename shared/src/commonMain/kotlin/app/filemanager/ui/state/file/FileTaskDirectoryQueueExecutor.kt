@@ -31,33 +31,42 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
         onActiveParallelismChanged(activeCount)
     }
     return try {
-        processItemsAdaptive(
-            items = queuedEntries,
-            config = operationConfig,
-            ensureRunning = ensureRunning,
-            dynamicMaxParallelismProvider = dynamicMaxParallelismProvider,
-        ) { queuedEntry ->
-            val entryPath = queuedEntry.entry.directoryCreateDisplayPath()
-            onStarted(queuedEntry, entryPath)
-            updateActiveCreates(1)
-            try {
-                val result = createDirectory(queuedEntry.entry)
-                val failure = result.exceptionOrNull()
-                if (failure is CancellationException) {
-                    throw failure
+        val layeredEntries = queuedEntries
+            .sortedWith(
+                compareBy<TaskRuntimeQueuedEntry> { item -> item.entry.directoryCreateDepth() }
+                    .thenBy { item -> item.entry.order }
+            )
+            .groupBy { item -> item.entry.directoryCreateDepth() }
+            .values
+        layeredEntries.forEach { layerEntries ->
+            processItemsAdaptive(
+                items = layerEntries,
+                config = operationConfig,
+                ensureRunning = ensureRunning,
+                dynamicMaxParallelismProvider = dynamicMaxParallelismProvider,
+            ) { queuedEntry ->
+                val entryPath = queuedEntry.entry.directoryCreateDisplayPath()
+                onStarted(queuedEntry, entryPath)
+                updateActiveCreates(1)
+                try {
+                    val result = createDirectory(queuedEntry.entry)
+                    val failure = result.exceptionOrNull()
+                    if (failure is CancellationException) {
+                        throw failure
+                    }
+                    if (result.getOrNull() == true) {
+                        onSuccess(queuedEntry, entryPath)
+                        return@processItemsAdaptive
+                    }
+                    val message = failure?.message ?: "文件夹创建失败"
+                    if (!failure.isTaskLevelTransferFailure()) {
+                        onRetryableFailure(queuedEntry, entryPath, message)
+                        return@processItemsAdaptive
+                    }
+                    throw failure ?: Exception(message)
+                } finally {
+                    updateActiveCreates(-1)
                 }
-                if (result.getOrNull() == true) {
-                    onSuccess(queuedEntry, entryPath)
-                    return@processItemsAdaptive
-                }
-                val message = failure?.message ?: "文件夹创建失败"
-                if (!failure.isTaskLevelTransferFailure()) {
-                    onRetryableFailure(queuedEntry, entryPath, message)
-                    return@processItemsAdaptive
-                }
-                throw failure ?: Exception(message)
-            } finally {
-                updateActiveCreates(-1)
             }
         }
         onActiveParallelismChanged(0)
@@ -72,4 +81,10 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
 
 private fun TaskRuntimeQueueEntry.directoryCreateDisplayPath(): String {
     return dest.path.ifBlank { src.path }
+}
+
+private fun TaskRuntimeQueueEntry.directoryCreateDepth(): Int {
+    val path = directoryCreateDisplayPath().trim().trimEnd('/', '\\')
+    if (path.isBlank()) return 0
+    return path.split('/', '\\').count { segment -> segment.isNotBlank() }
 }

@@ -2,6 +2,8 @@ package app.filemanager.service.http.client
 
 import app.filemanager.createSettings
 import app.filemanager.service.data.toSerializableResult
+import app.filemanager.service.operation.HttpTransferRuntimeMemoryStatus
+import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.service.operation.HttpTransferStatus
 import app.filemanager.service.operation.HttpTransferStatusHeaders
 import app.filemanager.utils.FileUtils
@@ -169,12 +171,100 @@ class FileRouteClientTest {
         }
     }
 
+    @Test
+    fun downloadRangeToFileKeepsSmallRangesOnReadBytesRoute() = runBlocking {
+        SettingsUtils.init(createSettings())
+        withStableRuntimeMemory {
+            withTempDir("file-route-client-range-small-") { tempDir ->
+                val payload = ByteArray(1024) { index -> (index % 127).toByte() }
+                val target = File(tempDir, "small.bin")
+                var captured = null as HttpRequestData?
+                val engine = MockEngine { request ->
+                    captured = request
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString())
+                    )
+                }
+                val httpClient = HttpClient(engine) {
+                    defaultRequest {
+                        url("http://localhost")
+                    }
+                }
+                val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+                val result = client.downloadRangeToFile(
+                    remotePath = "/remote-small.bin",
+                    startOffset = 0L,
+                    endOffset = payload.size.toLong(),
+                    localPath = target.absolutePath,
+                    fileSize = payload.size.toLong(),
+                ) { _, _ -> }
+
+                assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+                assertEquals("/api/files/read-bytes", captured?.url?.encodedPath)
+            }
+        }
+    }
+
+    @Test
+    fun downloadRangeToFilePrefersStreamFileForLargeRanges() = runBlocking {
+        SettingsUtils.init(createSettings())
+        withStableRuntimeMemory {
+            withTempDir("file-route-client-range-large-") { tempDir ->
+                val payload = ByteArray(4 * 1024 * 1024 + 1) { index -> (index % 193).toByte() }
+                val target = File(tempDir, "large.bin")
+                var captured = null as HttpRequestData?
+                val engine = MockEngine { request ->
+                    captured = request
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString())
+                    )
+                }
+                val httpClient = HttpClient(engine) {
+                    defaultRequest {
+                        url("http://localhost")
+                    }
+                }
+                val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+                val result = client.downloadRangeToFile(
+                    remotePath = "/remote-large.bin",
+                    startOffset = 0L,
+                    endOffset = payload.size.toLong(),
+                    localPath = target.absolutePath,
+                    fileSize = payload.size.toLong(),
+                ) { _, _ -> }
+
+                assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+                assertEquals("/api/files/stream-file", captured?.url?.encodedPath)
+            }
+        }
+    }
+
     private inline fun withTempDir(prefix: String, block: (File) -> Unit) {
         val tempDir = Files.createTempDirectory(prefix).toFile()
         try {
             block(tempDir)
         } finally {
             tempDir.deleteRecursively()
+        }
+    }
+
+    private inline fun withStableRuntimeMemory(block: () -> Unit) {
+        try {
+            HttpTransferRuntimeTuning.setMemoryStatusOverrideForTests(
+                HttpTransferRuntimeMemoryStatus(
+                    availableHeapBytes = 512L * 1024L * 1024L,
+                    maxHeapBytes = 1024L * 1024L * 1024L,
+                )
+            )
+            block()
+        } finally {
+            HttpTransferRuntimeTuning.setMemoryStatusOverrideForTests(null)
         }
     }
 }

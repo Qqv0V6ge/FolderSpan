@@ -287,11 +287,25 @@ class OperationParallelTraversalTest {
                 initialParallelism = 3,
                 maxParallelism = 3,
                 queueCapacity = 12,
-                hardMaxParallelism = 32,
+                hardMaxParallelism = 12,
             ),
             resolveTraversalParallelism(
                 endpointKind = TraversalEndpointKind.Device,
                 remoteRecommendedParallelism = 3,
+                runtimeRecommendedParallelism = 12,
+                runtimeBusy = false,
+            ),
+        )
+        assertEquals(
+            TraversalParallelismConfig(
+                initialParallelism = 4,
+                maxParallelism = 12,
+                queueCapacity = 48,
+                hardMaxParallelism = 12,
+            ),
+            resolveTraversalParallelism(
+                endpointKind = TraversalEndpointKind.Device,
+                remoteRecommendedParallelism = null,
                 runtimeRecommendedParallelism = 32,
                 runtimeBusy = false,
             ),
@@ -382,7 +396,7 @@ class OperationParallelTraversalTest {
                 initialParallelism = 3,
                 maxParallelism = 3,
                 queueCapacity = 12,
-                hardMaxParallelism = 16,
+                hardMaxParallelism = 24,
             ),
             resolveOperationParallelism(
                 endpointKind = TraversalEndpointKind.Device,
@@ -403,6 +417,33 @@ class OperationParallelTraversalTest {
                 remoteRecommendedParallelism = null,
                 runtimeRecommendedParallelism = 1,
                 runtimeBusy = true,
+            ),
+        )
+    }
+
+    @Test
+    fun deviceSmallFileOperationsStartWideAndCanScaleToTwentyFour() {
+        assertEquals(
+            OperationParallelismConfig(
+                initialParallelism = 8,
+                maxParallelism = 24,
+                queueCapacity = 96,
+                hardMaxParallelism = 24,
+            ),
+            resolveOperationParallelism(
+                endpointKind = TraversalEndpointKind.Device,
+                remoteRecommendedParallelism = null,
+                runtimeRecommendedParallelism = 24,
+                runtimeBusy = false,
+            ),
+        )
+        assertEquals(
+            24,
+            resolveOperationRuntimeMaxParallelism(
+                endpointKind = TraversalEndpointKind.Device,
+                remoteRecommendedParallelism = null,
+                runtimeRecommendedParallelism = 24,
+                runtimeBusy = false,
             ),
         )
     }

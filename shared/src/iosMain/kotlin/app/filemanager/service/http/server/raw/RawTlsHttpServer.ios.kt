@@ -26,6 +26,11 @@ class RawTlsHttpServer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val dispatcher = RawHttpApiDispatcher()
     private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
+    private val routeCapacity = RawHttpRouteCapacity(
+        maxControlRequests = MAX_CONCURRENT_CONTROL_REQUESTS,
+        maxDataRequests = MAX_CONCURRENT_DATA_REQUESTS,
+        maxIdleDataKeepAliveConnections = MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS,
+    )
     private var serverFd: Int = INVALID_FD
     private var acceptJob: kotlinx.coroutines.Job? = null
     private var serverContext: DeviceTlsIdentity.ServerContext? = null
@@ -102,6 +107,7 @@ class RawTlsHttpServer {
             return
         }
         var connection: RawHttpConnection? = null
+        var idleDataKeepAlivePermit: RawHttpCapacityPermit? = null
         try {
             if (ssl != null && (SSL_set_fd(ssl, clientFd) != 1 || SSL_accept(ssl) != 1)) {
                 return
@@ -114,6 +120,8 @@ class RawTlsHttpServer {
                 } catch (_: RawTlsEofException) {
                     break
                 }
+                idleDataKeepAlivePermit?.release()
+                idleDataKeepAlivePermit = null
                 var keepAlive = request.shouldKeepAliveConnection()
                 val dispatchRequest = if (requestScheme.equals("http", ignoreCase = true)) {
                     request.copy(
@@ -122,11 +130,27 @@ class RawTlsHttpServer {
                 } else {
                     request
                 }
-                val response = dispatcher.dispatch(dispatchRequest)
-                if (keepAlive) {
-                    keepAlive = request.discardUnreadBody()
+                val routeClass = dispatchRequest.routeClass()
+                val admitted = routeCapacity.withAdmittedRequestOrNull(routeClass) {
+                    val response = dispatcher.dispatch(dispatchRequest)
+                    if (keepAlive) {
+                        keepAlive = request.discardUnreadBody()
+                    }
+                    if (keepAlive && routeClass == RawHttpRouteClass.Data) {
+                        val permit = routeCapacity.tryAcquireIdleDataKeepAlive()
+                        if (permit == null) {
+                            keepAlive = false
+                        } else {
+                            idleDataKeepAlivePermit = permit
+                        }
+                    }
+                    writeResponse(activeConnection, response, keepAlive)
+                    true
+                } ?: false
+                if (!admitted) {
+                    keepAlive = false
+                    writeResponse(activeConnection, RawHttpResponse.bytes(503, body = byteArrayOf()), keepAlive = false)
                 }
-                writeResponse(activeConnection, response, keepAlive)
                 if (!keepAlive) break
             }
         } catch (error: Throwable) {
@@ -143,6 +167,7 @@ class RawTlsHttpServer {
                 }
             }
         } finally {
+            idleDataKeepAlivePermit?.release()
             if (ssl != null) SSL_free(ssl)
             close(clientFd)
         }
@@ -544,7 +569,10 @@ class RawTlsHttpServer {
     companion object {
         private const val INVALID_FD = -1
         private const val BACKLOG = 64
-        private const val MAX_CONCURRENT_CLIENTS = 64
+        private const val MAX_CONCURRENT_CLIENTS = 96
+        private const val MAX_CONCURRENT_CONTROL_REQUESTS = 32
+        private const val MAX_CONCURRENT_DATA_REQUESTS = 64
+        private const val MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS = 64
         private const val MAX_HEADER_LINE_BYTES = 16 * 1024
         private const val MAX_HEADER_COUNT = 96
         private const val MAX_HEADER_BYTES = 64 * 1024

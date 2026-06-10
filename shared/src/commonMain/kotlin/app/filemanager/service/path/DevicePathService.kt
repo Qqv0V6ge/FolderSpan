@@ -168,7 +168,7 @@ class DevicePathService internal constructor(
     }
 
     companion object {
-        private const val DEVICE_PATH_LIST_MAX_CONCURRENT_REQUESTS = 24
+        private const val DEVICE_PATH_LIST_MAX_CONCURRENT_REQUESTS = 12
     }
 }
 

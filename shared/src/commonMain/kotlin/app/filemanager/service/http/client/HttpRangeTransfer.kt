@@ -3,6 +3,7 @@ package app.filemanager.service.http.client
 import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.service.operation.OperationParallelismConfig
 import app.filemanager.service.operation.processItemsAdaptive
+import app.filemanager.ui.state.main.isTaskLevelTransferFailure
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import io.ktor.client.*
@@ -104,6 +105,10 @@ internal suspend fun processHttpChunksUntilFailure(
     stateMutex.withLock { allOk }
 }
 
+internal fun shouldLogHttpRangeTransferFailureAsError(error: Throwable): Boolean {
+    return !error.isTaskLevelTransferFailure()
+}
+
 internal suspend fun streamHttpRangeToFile(
     httpClient: HttpClient,
     endpoint: String,
@@ -189,7 +194,12 @@ internal suspend fun streamHttpRangeToFile(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        LogKit.e(exceptionLogMessage(e), e)
+        val message = exceptionLogMessage(e)
+        if (shouldLogHttpRangeTransferFailureAsError(e)) {
+            LogKit.e(message, e)
+        } else {
+            LogKit.w(message)
+        }
         Result.failure(e)
     }
 }

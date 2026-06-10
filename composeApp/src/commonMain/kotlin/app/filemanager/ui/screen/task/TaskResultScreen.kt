@@ -47,7 +47,7 @@ class TaskResultScreen(
             key2 = revision,
         ) {
             value = withContext(Dispatchers.Default) {
-                taskState.loadTaskDisplayResults(displayTask)
+                taskState.loadTaskDisplayResultsSnapshot(displayTask)
             }
         }
         // 搜索输入草稿

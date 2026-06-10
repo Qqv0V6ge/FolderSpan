@@ -22,8 +22,11 @@ import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
+import io.ktor.util.date.getTimeMillis
 import io.ktor.utils.io.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.io.EOFException
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -52,6 +55,8 @@ class FileRouteClient(
     private val manager: HttpRouteClientManager
 ) : DeviceFileClient {
     private val transferStatusCache = HttpTransferStatusCache()
+    private val transferPlanner = AdaptiveHttpTransferPlanner()
+    private val transferPlannerMutex = Mutex()
 
     override fun transferStatus(): HttpTransferStatus = transferStatusCache.current()
 
@@ -66,6 +71,29 @@ class FileRouteClient(
         val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
         if (contentLength != null && contentLength != expectedPlainLength) {
             throw Exception("读取长度不匹配: expect=$expectedPlainLength, header=$contentLength")
+        }
+    }
+
+    private suspend fun currentTransferPlan(): AdaptiveHttpTransferPlan =
+        transferPlannerMutex.withLock {
+            transferPlanner.plan(transferStatus())
+        }
+
+    internal suspend fun adaptiveTransferPlan(): AdaptiveHttpTransferPlan =
+        currentTransferPlan()
+
+    private suspend fun recordTransferSuccess(bytesTransferred: Long, durationMillis: Long) {
+        transferPlannerMutex.withLock {
+            transferPlanner.recordSuccess(bytesTransferred, durationMillis)
+        }
+    }
+
+    private suspend fun recordTransferFailure(error: Throwable) {
+        transferPlannerMutex.withLock {
+            if (transferStatus().busy) {
+                transferPlanner.recordBusy()
+            }
+            transferPlanner.recordFailure(error)
         }
     }
 
@@ -435,11 +463,13 @@ class FileRouteClient(
                 if (expectedSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
                     throw Exception("读取范围超过设备直连单块限制: $DEVICE_DIRECT_MAX_LENGTH")
                 }
+                val plan = currentTransferPlan()
+                val startedAt = getTimeMillis()
                 val response = httpClient.post("/api/files/read-bytes") {
                     timeout {
-                        requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        requestTimeoutMillis = plan.requestTimeoutMillis
+                        connectTimeoutMillis = plan.requestTimeoutMillis
+                        socketTimeoutMillis = plan.requestTimeoutMillis
                     }
                     accept(ContentType.Application.OctetStream)
                     setFileManagerRequestBody(
@@ -470,8 +500,10 @@ class FileRouteClient(
                         endOfStreamMessage = "文件字节流提前结束",
                     )
                 }
+                recordTransferSuccess(expectedSize, getTimeMillis() - startedAt)
                 Result.success(data)
             } catch (e: Exception) {
+                recordTransferFailure(e)
                 LogKit.e("读取范围异常: ${e.message}", e)
                 Result.failure(e)
             }
@@ -498,11 +530,13 @@ class FileRouteClient(
                 if (expectedSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
                     throw Exception("读取范围超过设备直连单块限制: $DEVICE_DIRECT_MAX_LENGTH")
                 }
+                val plan = currentTransferPlan()
+                val startedAt = getTimeMillis()
                 val response = httpClient.post("/api/files/read-bytes") {
                     timeout {
-                        requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        requestTimeoutMillis = plan.requestTimeoutMillis
+                        connectTimeoutMillis = plan.requestTimeoutMillis
+                        socketTimeoutMillis = plan.requestTimeoutMillis
                     }
                     accept(ContentType.Application.OctetStream)
                     setFileManagerRequestBody(
@@ -538,8 +572,10 @@ class FileRouteClient(
                         offset += chunk.size
                     }
                 }
+                recordTransferSuccess(expectedSize, getTimeMillis() - startedAt)
                 Result.success(true)
             } catch (e: Exception) {
+                recordTransferFailure(e)
                 LogKit.e("读取范围流异常: ${e.message}", e)
                 Result.failure(e)
             }
@@ -569,11 +605,13 @@ class FileRouteClient(
                 if (expectedSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
                     throw Exception("读取范围超过设备直连单块限制: $DEVICE_DIRECT_MAX_LENGTH")
                 }
+                val plan = currentTransferPlan()
+                val startedAt = getTimeMillis()
                 val response = httpClient.post("/api/files/read-bytes") {
                     timeout {
-                        requestTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
-                        socketTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        requestTimeoutMillis = plan.requestTimeoutMillis
+                        connectTimeoutMillis = plan.requestTimeoutMillis
+                        socketTimeoutMillis = plan.requestTimeoutMillis
                     }
                     accept(ContentType.Application.OctetStream)
                     setFileManagerRequestBody(
@@ -614,8 +652,10 @@ class FileRouteClient(
                     throw write.exceptionOrNull() ?: Exception("写入失败")
                 }
                 onBytesWritten(localOffset, data.size)
+                recordTransferSuccess(expectedSize, getTimeMillis() - startedAt)
                 Result.success(true)
             } catch (e: Exception) {
+                recordTransferFailure(e)
                 LogKit.e("下载范围流写异常: ${e.message}", e)
                 Result.failure(e)
             }
@@ -625,6 +665,45 @@ class FileRouteClient(
         }
         return manager.requestRegistry.trackResult(requestId, batchId) {
             execute()
+        }
+    }
+
+    suspend fun downloadRangeToFile(
+        remotePath: String,
+        startOffset: Long,
+        endOffset: Long,
+        localPath: String,
+        fileSize: Long,
+        localOffset: Long = startOffset,
+        requestId: String? = null,
+        batchId: String? = null,
+        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
+    ): Result<Boolean> {
+        val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
+        val plan = currentTransferPlan()
+        return when (selectDeviceDirectReadRoute(expectedSize, plan)) {
+            DeviceDirectReadRoute.ReadBytes -> downloadBytesToFile(
+                remotePath = remotePath,
+                startOffset = startOffset,
+                endOffset = endOffset,
+                localPath = localPath,
+                fileSize = fileSize,
+                localOffset = localOffset,
+                requestId = requestId,
+                batchId = batchId,
+                onBytesWritten = onBytesWritten,
+            )
+            DeviceDirectReadRoute.StreamFile -> streamFileRangeToFile(
+                remotePath = remotePath,
+                startOffset = startOffset,
+                endOffset = endOffset,
+                localPath = localPath,
+                fileSize = fileSize,
+                localOffset = localOffset,
+                requestId = requestId,
+                batchId = batchId,
+                onBytesWritten = onBytesWritten,
+            )
         }
     }
 
@@ -639,21 +718,24 @@ class FileRouteClient(
         batchId: String? = null,
         onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> {
-        suspend fun execute(): Result<Boolean> =
-            streamHttpRangeToFile(
+        suspend fun execute(): Result<Boolean> {
+            val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
+            val plan = currentTransferPlan()
+            val startedAt = getTimeMillis()
+            val result = streamHttpRangeToFile(
                 httpClient = httpClient,
                 endpoint = "/api/files/stream-file",
                 requestBody = ProtoBufCodec.encode(DeviceStreamFileRequest(remotePath, startOffset, endOffset)),
-                expectedSize = (endOffset - startOffset).coerceAtLeast(0L),
+                expectedSize = expectedSize,
                 maxExpectedSize = DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong(),
                 maxExpectedSizeError = "流式读取范围超过设备直连长流限制: $DEVICE_DIRECT_STREAM_RANGE_BYTES",
                 localPath = localPath,
                 fileSize = fileSize,
                 localOffset = localOffset,
                 bufferSize = DEVICE_DIRECT_STREAM_BUFFER_BYTES,
-                requestTimeoutMs = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS,
+                requestTimeoutMs = maxOf(DEVICE_COPY_LONG_STREAM_TIMEOUT_MS, plan.requestTimeoutMillis),
                 connectTimeoutMs = DEVICE_COPY_BLOCK_TIMEOUT_MS,
-                socketTimeoutMs = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS,
+                socketTimeoutMs = maxOf(DEVICE_COPY_LONG_STREAM_TIMEOUT_MS, plan.requestTimeoutMillis),
                 updateTransferStatus = ::updateTransferStatus,
                 verifyByteStream = ::verifyPlainByteStream,
                 encryptedTransport = manager.encryptedHttpTransport,
@@ -663,6 +745,13 @@ class FileRouteClient(
                 exceptionLogMessage = { error -> "长流下载范围异常: ${error.message}" },
                 onBytesWritten = onBytesWritten,
             )
+            if (result.isSuccess && result.getOrDefault(false)) {
+                recordTransferSuccess(expectedSize, getTimeMillis() - startedAt)
+            } else {
+                result.exceptionOrNull()?.let { error -> recordTransferFailure(error) }
+            }
+            return result
+        }
 
         if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
             return execute()

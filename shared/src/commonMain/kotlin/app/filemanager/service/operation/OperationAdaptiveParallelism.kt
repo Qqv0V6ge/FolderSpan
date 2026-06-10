@@ -17,10 +17,10 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val LOCAL_OPERATION_INITIAL_PARALLELISM = 6
-private const val DEVICE_OPERATION_INITIAL_PARALLELISM = 4
+private const val DEVICE_OPERATION_INITIAL_PARALLELISM = 8
 private const val REMOTE_OPERATION_INITIAL_PARALLELISM = 4
 private const val LOCAL_OPERATION_MAX_PARALLELISM = 24
-private const val DEVICE_OPERATION_MAX_PARALLELISM = 16
+private const val DEVICE_OPERATION_MAX_PARALLELISM = 24
 private const val SHARE_OPERATION_MAX_PARALLELISM = 16
 private const val NETWORK_OPERATION_MAX_PARALLELISM = 12
 private const val OPERATION_BUSY_MAX_PARALLELISM = 2

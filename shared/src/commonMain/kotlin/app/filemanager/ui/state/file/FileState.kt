@@ -1407,6 +1407,22 @@ class FileState : KoinComponent {
             }
         val copyByteTotal = copyFileEntries.totalFileBytes
         val shouldRestoreCopyByteMetrics = shouldUseCopyByteRuntimeMetrics(copyFileEntries)
+        var lastReportedParallelCount = -1
+        var lastParallelCountUpdatedAt = 0L
+
+        fun reportRuntimeParallelCount(activeCount: Int, force: Boolean = false) {
+            val normalizedCount = activeCount.coerceAtLeast(0)
+            val now = Clock.System.now().toEpochMilliseconds()
+            if (!force && normalizedCount == lastReportedParallelCount) return
+            val shouldReport = force ||
+                normalizedCount == 0 ||
+                normalizedCount > lastReportedParallelCount ||
+                now - lastParallelCountUpdatedAt >= 250L
+            if (!shouldReport) return
+            lastReportedParallelCount = normalizedCount
+            lastParallelCountUpdatedAt = now
+            taskState.putRuntimeParallelCount(task, normalizedCount)
+        }
 
         fun flushRuntimeState(force: Boolean = false) {
             val queueChanged = runState.currentStage != lastFlushedStage ||
@@ -1476,12 +1492,6 @@ class FileState : KoinComponent {
                 currentEntryPath = entryPath,
                 lastAckedAt = ackAt,
             )
-            if (taskState.usesRuntimeItemMetrics(task) ||
-                currentStage == TaskRuntimeStage.DELETE_SOURCE ||
-                currentStage == TaskRuntimeStage.DELETE
-            ) {
-                taskState.putRuntimeItemProgress(task, processedEntries.coerceAtMost(totalEntries), totalEntries)
-            }
             ackedSinceLastStateFlush++
             flushRuntimeState()
         }
@@ -1549,20 +1559,12 @@ class FileState : KoinComponent {
                                 lastError = "",
                                 updatedAt = startAt,
                             )
-                            taskState.putValue(task, "path", entryPath)
                             flushRuntimeState()
                         }
                     },
                     onActiveParallelismChanged = { activeCount ->
                         stateMutex.withLock {
-                            taskState.putRuntimeParallelCount(task, activeCount)
-                            if (taskState.usesRuntimeItemMetrics(task)) {
-                                taskState.putRuntimeItemProgress(
-                                    task,
-                                    processedEntries.coerceAtMost(totalEntries),
-                                    totalEntries,
-                                )
-                            }
+                            reportRuntimeParallelCount(activeCount)
                         }
                     },
                     onSuccess = { queuedEntry, entryPath ->
@@ -1643,6 +1645,11 @@ class FileState : KoinComponent {
                                 remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
                             )
                         },
+                        onActiveParallelismChanged = { activeCount ->
+                            stateMutex.withLock {
+                                reportRuntimeParallelCount(activeCount)
+                            }
+                        },
                     ) { queuedEntry ->
                         val entry = queuedEntry.entry
                         val entryPath = entry.displayPath()
@@ -1662,7 +1669,6 @@ class FileState : KoinComponent {
                                 lastError = "",
                                 updatedAt = startAt,
                             )
-                            taskState.putValue(task, "path", entryPath)
                             flushRuntimeState()
                         }
 
@@ -1763,12 +1769,7 @@ class FileState : KoinComponent {
                         },
                         onActiveParallelismChanged = { activeCount ->
                             stateMutex.withLock {
-                                taskState.putRuntimeParallelCount(task, activeCount)
-                                taskState.putRuntimeItemProgress(
-                                    task,
-                                    processedEntries.coerceAtMost(totalEntries),
-                                    totalEntries,
-                                )
+                                reportRuntimeParallelCount(activeCount)
                             }
                         },
                     ) { queuedEntry ->
@@ -1790,7 +1791,6 @@ class FileState : KoinComponent {
                                 lastError = "",
                                 updatedAt = startAt,
                             )
-                            taskState.putValue(task, "path", entryPath)
                             flushRuntimeState()
                         }
 
