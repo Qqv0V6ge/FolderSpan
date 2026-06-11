@@ -12,10 +12,10 @@ import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.network.buildProtocolId
-import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.utils.*
+import app.filemanager.utils.FileUtils
+import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.EncodeDefault
@@ -26,7 +26,6 @@ import org.koin.core.component.inject
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
-import app.filemanager.db.SyncTask as DbSyncTask
 
 enum class SyncEndpointType {
     Local,
@@ -348,7 +347,7 @@ private data class SyncExecutionSummary(
 )
 
 class SyncState(
-    private val database: FileManagerDatabase,
+    private val taskStore: SyncTaskStore,
 ) : KoinComponent {
     private val fileState by inject<FileState>()
     private val deviceState by inject<DeviceState>()
@@ -533,16 +532,7 @@ class SyncState(
             nextRunAt = computeNextRun(task.copy(updatedAt = now), now),
         )
 
-        val saved = if (normalized.id > 0L) {
-            updateTaskToDatabase(normalized)
-            normalized
-        } else {
-            val insertedId = insertTaskToDatabase(normalized)
-            if (insertedId <= 0L) {
-                return Result.failure(IllegalStateException("任务保存失败"))
-            }
-            normalized.copy(id = insertedId)
-        }
+        val saved = saveTaskToStore(normalized)
 
         replaceOrAddTask(saved)
         notifyChanged()
@@ -594,7 +584,7 @@ class SyncState(
         runHistory.remove(taskId)
         runLocks.remove(taskId)
         runningOperationTasks.remove(taskId)
-        deleteTaskFromDatabaseAsync(taskId)
+        deleteTaskFromStoreAsync(taskId)
         notifyChanged()
     }
 
@@ -609,7 +599,7 @@ class SyncState(
             updatedAt = now,
             nextRunAt = computeNextRun(current.copy(enabled = enabled), now)
         )
-        updateTaskToDatabaseAsync(tasks[index])
+        saveTaskToStoreAsync(tasks[index])
         notifyChanged()
     }
 
@@ -640,7 +630,7 @@ class SyncState(
                 now
             )
         )
-        updateTaskToDatabaseAsync(tasks[index])
+        saveTaskToStoreAsync(tasks[index])
         notifyChanged()
     }
 
@@ -662,6 +652,7 @@ class SyncState(
     fun clearRunRecords(taskId: Long) {
         if (!runHistory.containsKey(taskId)) return
         runHistory.remove(taskId)
+        deleteRunsFromStoreAsync(taskId)
         notifyChanged()
     }
 
@@ -699,7 +690,7 @@ class SyncState(
                 updatedAt = nowMillis(),
                 nextRunAt = computeNextRun(task),
             )
-            updateTaskToDatabaseAsync(tasks[index])
+            saveTaskToStoreAsync(tasks[index])
             notifyChanged()
         }
     }
@@ -779,7 +770,7 @@ class SyncState(
         }
 
         updatedTask?.let { task ->
-            updateTaskToDatabase(task)
+            saveTaskToStore(task)
         }
     }
 
@@ -2010,8 +2001,11 @@ class SyncState(
             notifyChanged()
         }
 
-        updatedTask?.let { taskItem ->
-            updateTaskToDatabase(taskItem)
+        withContext(Dispatchers.Default) {
+            taskStore.appendRun(record)
+            updatedTask?.let { taskItem ->
+                taskStore.saveTask(taskItem)
+            }
         }
     }
 
@@ -2051,47 +2045,6 @@ class SyncState(
         }
     }
 
-    private fun protocolToEndpointType(protocol: FileProtocol): SyncEndpointType? {
-        return when (protocol) {
-            FileProtocol.Local -> SyncEndpointType.Local
-            FileProtocol.Device -> SyncEndpointType.Device
-            FileProtocol.Network -> SyncEndpointType.Network
-            FileProtocol.Share -> null
-        }
-    }
-
-    private fun dbTaskToUiTask(item: DbSyncTask): SyncTask? {
-        val sourceType = protocolToEndpointType(item.sourceProtocol) ?: return null
-        val targetType = protocolToEndpointType(item.targetProtocol) ?: return null
-        return SyncTask(
-            id = item.id,
-            name = item.name,
-            enabled = item.enabled,
-            sourceType = sourceType,
-            sourceRef = item.sourceProtocolId,
-            sourcePath = item.sourcePath,
-            targetType = targetType,
-            targetRef = item.targetProtocolId,
-            targetPath = item.targetPath,
-            includeSubdirectories = item.includeSubdirectories,
-            includeEmptyDirectories = item.includeEmptyDirectories,
-            filterRaw = item.filterRaw,
-            conflictPolicy = item.conflictPolicy,
-            retryLimit = item.retryLimit.toInt(),
-            timeoutSeconds = item.timeoutSeconds.toInt(),
-            concurrency = item.concurrency.toInt(),
-            scheduleType = item.scheduleType,
-            intervalMinutes = item.intervalMinutes,
-            cron = item.cron,
-            lastRunAt = item.lastRunAt,
-            nextRunAt = item.nextRunAt,
-            lastStatus = item.lastStatus,
-            lastMessage = item.lastMessage,
-            createdAt = item.createdAt,
-            updatedAt = item.updatedAt,
-        )
-    }
-
     private fun replaceOrAddTask(task: SyncTask) {
         val index = tasks.indexOfFirst { item -> item.id == task.id }
         if (index >= 0) {
@@ -2101,115 +2054,56 @@ class SyncState(
         }
     }
 
-    private suspend fun insertTaskToDatabase(task: SyncTask): Long {
+    private suspend fun saveTaskToStore(task: SyncTask): SyncTask {
         return withContext(Dispatchers.Default) {
-            database.syncTaskQueries.insert(
-                name = task.name,
-                enabled = task.enabled,
-                sourceProtocol = toProtocol(task.sourceType),
-                sourceProtocolId = task.sourceRef,
-                sourcePath = task.sourcePath,
-                targetProtocol = toProtocol(task.targetType),
-                targetProtocolId = task.targetRef,
-                targetPath = task.targetPath,
-                includeSubdirectories = task.includeSubdirectories,
-                includeEmptyDirectories = task.includeEmptyDirectories,
-                filterRaw = task.filterRaw,
-                conflictPolicy = task.conflictPolicy,
-                retryLimit = task.retryLimit.toLong(),
-                timeoutSeconds = task.timeoutSeconds.toLong(),
-                concurrency = task.concurrency.toLong(),
-                scheduleType = task.scheduleType,
-                intervalMinutes = task.intervalMinutes,
-                cron = task.cron,
-                lastRunAt = task.lastRunAt,
-                nextRunAt = task.nextRunAt,
-                lastStatus = task.lastStatus,
-                lastMessage = task.lastMessage,
-                createdAt = task.createdAt,
-                updatedAt = task.updatedAt,
-            ).awaitDatabaseReady()
-
-            val insertedId = database.syncTaskQueries.lastInsertRowId().executeAsOneAwait()
-            if (insertedId > 0L) {
-                insertedId
-            } else {
-                database.syncTaskQueries.selectInsertedIdFallback(
-                    createdAt = task.createdAt,
-                    updatedAt = task.updatedAt,
-                    name = task.name,
-                    sourceProtocol = toProtocol(task.sourceType),
-                    sourceProtocolId = task.sourceRef,
-                    sourcePath = task.sourcePath,
-                    targetProtocol = toProtocol(task.targetType),
-                    targetProtocolId = task.targetRef,
-                    targetPath = task.targetPath,
-                ).executeAsOneOrNullAwait() ?: 0L
-            }
+            taskStore.saveTask(task)
         }
     }
 
-    private suspend fun updateTaskToDatabase(task: SyncTask) {
-        if (task.id <= 0L) return
-        withContext(Dispatchers.Default) {
-            database.syncTaskQueries.updateById(
-                name = task.name,
-                enabled = task.enabled,
-                sourceProtocol = toProtocol(task.sourceType),
-                sourceProtocolId = task.sourceRef,
-                sourcePath = task.sourcePath,
-                targetProtocol = toProtocol(task.targetType),
-                targetProtocolId = task.targetRef,
-                targetPath = task.targetPath,
-                includeSubdirectories = task.includeSubdirectories,
-                includeEmptyDirectories = task.includeEmptyDirectories,
-                filterRaw = task.filterRaw,
-                conflictPolicy = task.conflictPolicy,
-                retryLimit = task.retryLimit.toLong(),
-                timeoutSeconds = task.timeoutSeconds.toLong(),
-                concurrency = task.concurrency.toLong(),
-                scheduleType = task.scheduleType,
-                intervalMinutes = task.intervalMinutes,
-                cron = task.cron,
-                lastRunAt = task.lastRunAt,
-                nextRunAt = task.nextRunAt,
-                lastStatus = task.lastStatus,
-                lastMessage = task.lastMessage,
-                createdAt = task.createdAt,
-                updatedAt = task.updatedAt,
-                id = task.id,
-            ).awaitDatabaseReady()
-        }
-    }
-
-    private fun updateTaskToDatabaseAsync(task: SyncTask) {
+    private fun saveTaskToStoreAsync(task: SyncTask) {
         scope.launch {
-            updateTaskToDatabase(task)
+            saveTaskToStore(task)
         }
     }
 
-    private suspend fun deleteTaskFromDatabase(taskId: Long) {
+    private suspend fun deleteTaskFromStore(taskId: Long) {
         if (taskId <= 0L) return
         withContext(Dispatchers.Default) {
-            database.syncTaskQueries.deleteById(taskId).awaitDatabaseReady()
+            taskStore.deleteTask(taskId)
         }
     }
 
-    private fun deleteTaskFromDatabaseAsync(taskId: Long) {
+    private fun deleteTaskFromStoreAsync(taskId: Long) {
         scope.launch {
-            deleteTaskFromDatabase(taskId)
+            deleteTaskFromStore(taskId)
+        }
+    }
+
+    private fun deleteRunsFromStoreAsync(taskId: Long) {
+        scope.launch {
+            withContext(Dispatchers.Default) {
+                taskStore.deleteRuns(taskId)
+            }
         }
     }
 
     private suspend fun loadTasks() {
         val reloaded = withContext(Dispatchers.Default) {
-            database.syncTaskQueries.selectAll().executeAsListAwait()
-                .mapNotNull(::dbTaskToUiTask)
+            taskStore.loadTasks()
+        }
+        val reloadedRunHistory = withContext(Dispatchers.Default) {
+            reloaded.associate { task -> task.id to taskStore.loadRuns(task.id) }
         }
 
         withContext(Dispatchers.Main) {
             tasks.clear()
             tasks.addAll(reloaded)
+            runHistory.clear()
+            reloadedRunHistory.forEach { (taskId, records) ->
+                if (records.isNotEmpty()) {
+                    runHistory[taskId] = records
+                }
+            }
             notifyChanged()
         }
     }

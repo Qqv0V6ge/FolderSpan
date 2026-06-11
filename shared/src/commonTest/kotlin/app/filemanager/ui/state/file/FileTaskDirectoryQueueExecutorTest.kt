@@ -3,11 +3,7 @@ package app.filemanager.ui.state.file
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.service.operation.OperationParallelismConfig
 import app.filemanager.test.runSuspendTest
-import app.filemanager.ui.state.main.TaskRuntimeEndpointRef
-import app.filemanager.ui.state.main.TaskRuntimeEntryKind
-import app.filemanager.ui.state.main.TaskRuntimeQueueEntry
-import app.filemanager.ui.state.main.TaskRuntimeQueuedEntry
-import app.filemanager.ui.state.main.TaskRuntimeStage
+import app.filemanager.ui.state.main.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -164,7 +160,7 @@ class FileTaskDirectoryQueueExecutorTest {
         order: Int,
     ): TaskRuntimeQueuedEntry {
         return TaskRuntimeQueuedEntry(
-            fileName = "000001.queue",
+            fileName = "000001.pb64l",
             entry = TaskRuntimeQueueEntry(
                 entryId = entryId,
                 stage = TaskRuntimeStage.COPY,

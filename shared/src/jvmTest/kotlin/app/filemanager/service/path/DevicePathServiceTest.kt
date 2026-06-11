@@ -28,7 +28,10 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.absolutePathString
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class DevicePathServiceTest {
     @Test
@@ -246,16 +249,6 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         ),
         DeviceReceiveShareAdapter = DeviceReceiveShare.Adapter(
             connectionTypeAdapter = deviceConnectTypeAdapter,
-        ),
-        ShareHistoryAdapter = ShareHistory.Adapter(
-            statusAdapter = fileShareStatusAdapter,
-        ),
-        SyncTaskAdapter = SyncTask.Adapter(
-            sourceProtocolAdapter = fileProtocolAdapter,
-            targetProtocolAdapter = fileProtocolAdapter,
-            conflictPolicyAdapter = syncConflictPolicyAdapter,
-            scheduleTypeAdapter = syncScheduleTypeAdapter,
-            lastStatusAdapter = syncRunStatusAdapter,
         ),
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,

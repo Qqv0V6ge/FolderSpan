@@ -12,16 +12,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileShareHistory
-import app.filemanager.db.FileManagerDatabase
-import app.filemanager.exception.EmptyDataException
-import app.filemanager.ui.components.grid.GridList
-import app.filemanager.ui.components.grid.GridListErrorState
+import app.filemanager.data.file.ShareHistoryDirection
+import app.filemanager.data.file.ShareHistoryStore
 import app.filemanager.ui.components.fileshare.FileShareHistoryDetailDialog
 import app.filemanager.ui.components.fileshare.FileShareHistoryListItem
+import app.filemanager.ui.components.grid.GridList
+import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileShareStatus
-import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.executeAsListAwait
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -34,7 +32,7 @@ class FileShareHistoryScreen : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
-        val database = koinInject<FileManagerDatabase>()
+        val historyStore = koinInject<ShareHistoryStore>()
 
         var histories by remember { mutableStateOf(emptyList<FileShareHistory>()) }
         var showDetailDialog by remember { mutableStateOf(false) }
@@ -55,33 +53,19 @@ class FileShareHistoryScreen : Screen {
             FileShareStatus.ERROR to "错误"
         )
 
-        LaunchedEffect(showOutgoingOnly, showIncomingOnly, statusFilter) {
-            histories = when {
-                showOutgoingOnly && statusFilter != null ->
-                    database.shareHistoryQueries.selectOutgoingByStatus(
-                        status = statusFilter!!,
-                        FileShareHistory::mapper
-                    ).executeAsListAwait()
-
-                showIncomingOnly && statusFilter != null ->
-                    database.shareHistoryQueries.selectIncomingByStatus(
-                        status = statusFilter!!,
-                        FileShareHistory::mapper
-                    ).executeAsListAwait()
-
-                showOutgoingOnly ->
-                    database.shareHistoryQueries.selectOutgoing(FileShareHistory::mapper).executeAsListAwait()
-
-                showIncomingOnly ->
-                    database.shareHistoryQueries.selectIncoming(FileShareHistory::mapper).executeAsListAwait()
-
-                statusFilter != null ->
-                    database.shareHistoryQueries.selectByStatus(status = statusFilter!!, FileShareHistory::mapper)
-                        .executeAsListAwait()
-
-                else ->
-                    database.shareHistoryQueries.selectAll(FileShareHistory::mapper).executeAsListAwait()
+        suspend fun reloadHistories(): List<FileShareHistory> {
+            val direction = when {
+                showOutgoingOnly -> ShareHistoryDirection.OUTGOING
+                showIncomingOnly -> ShareHistoryDirection.INCOMING
+                else -> null
             }
+            return kotlinx.coroutines.withContext(Dispatchers.Default) {
+                historyStore.query(direction = direction, status = statusFilter)
+            }
+        }
+
+        LaunchedEffect(showOutgoingOnly, showIncomingOnly, statusFilter) {
+            histories = reloadHistories()
         }
 
         AppScaffold(
@@ -102,7 +86,7 @@ class FileShareHistoryScreen : Screen {
                                 )) {
                                     SnackbarResult.Dismissed -> {}
                                     SnackbarResult.ActionPerformed -> {
-                                        database.shareHistoryQueries.deleteAll().awaitDatabaseReady()
+                                        historyStore.clear()
                                         histories = emptyList()
                                     }
                                 }
@@ -196,39 +180,8 @@ class FileShareHistoryScreen : Screen {
                                     )) {
                                     SnackbarResult.Dismissed -> {}
                                     SnackbarResult.ActionPerformed -> {
-                                            database.shareHistoryQueries.deleteById(history.id)
-                                                .awaitDatabaseReady()
-                                            histories = when {
-                                                showOutgoingOnly && statusFilter != null ->
-                                                    database.shareHistoryQueries.selectOutgoingByStatus(
-                                                        status = statusFilter!!,
-                                                        FileShareHistory::mapper
-                                                    ).executeAsListAwait()
-
-                                                showIncomingOnly && statusFilter != null ->
-                                                    database.shareHistoryQueries.selectIncomingByStatus(
-                                                        status = statusFilter!!,
-                                                        FileShareHistory::mapper
-                                                    ).executeAsListAwait()
-
-                                                showOutgoingOnly ->
-                                                    database.shareHistoryQueries.selectOutgoing(FileShareHistory::mapper)
-                                                        .executeAsListAwait()
-
-                                                showIncomingOnly ->
-                                                    database.shareHistoryQueries.selectIncoming(FileShareHistory::mapper)
-                                                        .executeAsListAwait()
-
-                                                statusFilter != null ->
-                                                    database.shareHistoryQueries.selectByStatus(
-                                                        status = statusFilter!!,
-                                                        FileShareHistory::mapper
-                                                    ).executeAsListAwait()
-
-                                                else ->
-                                                    database.shareHistoryQueries.selectAll(FileShareHistory::mapper)
-                                                        .executeAsListAwait()
-                                            }
+                                            historyStore.delete(history.id)
+                                            histories = reloadHistories()
                                         }
                                     }
                                 }

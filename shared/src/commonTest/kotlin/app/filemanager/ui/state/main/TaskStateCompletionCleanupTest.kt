@@ -1,8 +1,8 @@
 package app.filemanager.ui.state.main
 
 import app.filemanager.data.StatusEnum
-import kotlinx.coroutines.delay
 import app.filemanager.test.runSuspendTest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
@@ -51,7 +51,7 @@ class TaskStateCompletionCleanupTest {
                         "__runtime_phase" to "execute",
                         "__runtime_stage" to TaskRuntimeStage.COPY.name,
                         "__runtime_queue_category" to TaskRuntimeQueueCategory.FILES.name,
-                        "__runtime_queue_file" to "000001.queue",
+                        "__runtime_queue_file" to "000001.pb64l",
                         "__runtime_remaining" to "7",
                         "__runtime_resumed" to "true",
                         "protocolLabel" to "S3",

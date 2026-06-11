@@ -3,7 +3,10 @@ package app.filemanager.service.http.client
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.file.ShareHistoryInput
+import app.filemanager.data.file.ShareHistoryStore
 import app.filemanager.data.main.device.DeviceConnectType
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.*
 import app.filemanager.getSocketDevice
@@ -73,6 +76,7 @@ class HttpShareRouteClientManager : KoinComponent {
     private val fileState by inject<FileState>()
     private val taskState by inject<TaskState>()
     private val database by inject<FileManagerDatabase>()
+    private val shareHistoryStore by inject<ShareHistoryStore>()
     private val notificationState by inject<NotificationState>()
     private val notificationConfig = NotificationFactoryConfig()
 
@@ -979,18 +983,27 @@ class HttpShareRouteClientManager : KoinComponent {
             }
 
             suspend fun recordHistory(success: Boolean, message: String = "") {
-                database.shareHistoryQueries.insert(
-                    fileName = srcFileSimpleInfo.name,
-                    filePath = srcFileSimpleInfo.path,
-                    fileSize = srcFileSimpleInfo.size,
-                    isDirectory = srcFileSimpleInfo.isDirectory,
-                    sourceDeviceId = srcFileSimpleInfo.protocolId,
-                    targetDeviceId = "",
-                    isOutgoing = false,
-                    status = if (success) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
-                    errorMessage = message,
-                    savePath = destFileSimpleInfo.path
-                ).awaitDatabaseReady()
+                val sourceShare = deviceState.shares.firstOrNull { share -> share.id == srcFileSimpleInfo.protocolId }
+                withContext(Dispatchers.Default) {
+                    shareHistoryStore.add(
+                        ShareHistoryInput(
+                            fileName = srcFileSimpleInfo.name,
+                            filePath = srcFileSimpleInfo.path,
+                            fileSize = srcFileSimpleInfo.size,
+                            isDirectory = srcFileSimpleInfo.isDirectory,
+                            sourceDeviceId = srcFileSimpleInfo.protocolId,
+                            sourceDeviceName = sourceShare?.name ?: srcFileSimpleInfo.protocolId.ifBlank { "未知设备" },
+                            sourceDeviceType = sourceShare?.type ?: DeviceType.JS,
+                            targetDeviceId = "",
+                            targetDeviceName = "我",
+                            targetDeviceType = DeviceType.JS,
+                            isOutgoing = false,
+                            status = if (success) FileShareStatus.COMPLETED else FileShareStatus.ERROR,
+                            errorMessage = message,
+                            savePath = destFileSimpleInfo.path,
+                        )
+                    )
+                }
             }
 
             suspend fun completeDirectCopy(): Result<Boolean> {

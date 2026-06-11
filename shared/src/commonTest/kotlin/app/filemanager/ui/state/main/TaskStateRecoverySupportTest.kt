@@ -64,7 +64,7 @@ class TaskStateRecoverySupportTest {
                 currentPhase = TaskRuntimePhase.EXECUTING,
                 currentStage = TaskRuntimeStage.COPY,
                 currentQueueCategory = TaskRuntimeQueueCategory.FILES,
-                currentQueueFile = "000001.queue",
+                currentQueueFile = "000001.pb64l",
                 currentEntryPath = "/dest/root/file.txt",
                 lastStartedAt = 3L,
             )
@@ -80,7 +80,7 @@ class TaskStateRecoverySupportTest {
         assertEquals("execute", restored.values["__runtime_phase"])
         assertEquals(TaskRuntimeStage.COPY.name, restored.values["__runtime_stage"])
         assertEquals(TaskRuntimeQueueCategory.FILES.name, restored.values["__runtime_queue_category"])
-        assertEquals("000001.queue", restored.values["__runtime_queue_file"])
+        assertEquals("000001.pb64l", restored.values["__runtime_queue_file"])
         assertEquals("1", restored.values["__runtime_remaining"])
         assertEquals("true", restored.values["__runtime_resumed"])
     }
@@ -134,7 +134,7 @@ class TaskStateRecoverySupportTest {
                 currentPhase = TaskRuntimePhase.EXECUTING,
                 currentStage = TaskRuntimeStage.DELETE,
                 currentQueueCategory = TaskRuntimeQueueCategory.FILES,
-                currentQueueFile = "000001.queue",
+                currentQueueFile = "000001.pb64l",
             )
         )
         runtimeStore.saveTransferCheckpoint(

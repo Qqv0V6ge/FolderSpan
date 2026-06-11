@@ -3,12 +3,15 @@ package app.filemanager.ui.state.main
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.ProtoBufCodec
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 private const val TASK_FAILURE_RESULTS_DIR_NAME = "task-failure-results"
+private const val TASK_FAILURE_RESULTS_FILE_SUFFIX = ".pb64l"
 private const val TASK_FAILURE_RESULTS_VERSION = 1
 
 @Serializable
@@ -43,14 +46,13 @@ interface TaskFailureResultStore {
     fun deleteTask(taskKey: Long)
 }
 
-@OptIn(ExperimentalTime::class)
+@OptIn(ExperimentalTime::class, ExperimentalEncodingApi::class)
 class TempTaskFailureResultStore : TaskFailureResultStore {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
+    private companion object {
+        val operationLock = TaskRuntimeStoreLock()
     }
 
-    override fun recordFailure(taskKey: Long, entry: TaskRetryEntry, message: String) {
+    override fun recordFailure(taskKey: Long, entry: TaskRetryEntry, message: String) = withOperationLock {
         appendRecord(
             taskKey = taskKey,
             record = TaskFailurePersistedRecord(
@@ -62,7 +64,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
         )
     }
 
-    override fun recordResolved(taskKey: Long, entry: TaskRetryEntry) {
+    override fun recordResolved(taskKey: Long, entry: TaskRetryEntry) = withOperationLock {
         appendRecord(
             taskKey = taskKey,
             record = TaskFailurePersistedRecord(
@@ -74,18 +76,18 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
         )
     }
 
-    override fun loadFailures(taskKey: Long): TaskFailureLoadedResult {
+    override fun loadFailures(taskKey: Long): TaskFailureLoadedResult = withOperationLock {
         val filePath = buildTaskFailureFilePath(taskKey)
         if (!PathUtils.exists(filePath)) {
-            return TaskFailureLoadedResult(entries = emptyList(), fileAvailable = false)
+            return@withOperationLock TaskFailureLoadedResult(entries = emptyList(), fileAvailable = false)
         }
 
         val latestByEntryKey = LinkedHashMap<String, TaskFailurePersistedRecord>()
-        return runCatching {
+        runCatching {
             FileUtils.readFileLines(filePath).forEach { rawLine ->
                 val line = rawLine.trim()
                 if (line.isEmpty()) return@forEach
-                val record = json.decodeFromString<TaskFailurePersistedRecord>(line)
+                val record = decodeProtoLine<TaskFailurePersistedRecord>(line)
                 latestByEntryKey[record.entry.entryKey] = record
             }
             TaskFailureLoadedResult(
@@ -99,17 +101,17 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
         }
     }
 
-    override fun replaceFailures(taskKey: Long, entries: List<TaskRetryEntry>) {
+    override fun replaceFailures(taskKey: Long, entries: List<TaskRetryEntry>) = withOperationLock {
         deleteTask(taskKey)
-        if (entries.isEmpty()) return
+        if (entries.isEmpty()) return@withOperationLock
         entries.forEach { entry ->
             recordFailure(taskKey, entry, entry.failureMessage)
         }
     }
 
-    override fun deleteTask(taskKey: Long) {
+    override fun deleteTask(taskKey: Long) = withOperationLock {
         val filePath = buildTaskFailureFilePath(taskKey)
-        if (!PathUtils.exists(filePath)) return
+        if (!PathUtils.exists(filePath)) return@withOperationLock
         FileUtils.deleteFile(filePath).onFailure { error ->
             LogKit.e("删除任务失败项文件失败: taskKey=$taskKey, path=$filePath", error)
         }
@@ -124,7 +126,7 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
         runCatching {
             FileUtils.appendToFile(
                 filePath,
-                json.encodeToString(TaskFailurePersistedRecord.serializer(), record) + "\n"
+                encodeProtoLine(record) + "\n"
             )
         }.onFailure { error ->
             LogKit.e("追加任务失败项文件失败: taskKey=$taskKey, path=$filePath", error)
@@ -147,7 +149,24 @@ class TempTaskFailureResultStore : TaskFailureResultStore {
 
     private fun buildTaskFailureFilePath(taskKey: Long): String {
         val separator = PathUtils.getPathSeparator()
-        return buildTaskFailureBaseDir() + separator + taskKey + ".jsonl"
+        return buildTaskFailureBaseDir() + separator + taskKey + TASK_FAILURE_RESULTS_FILE_SUFFIX
+    }
+
+    private inline fun <reified T> encodeProtoLine(value: T): String {
+        return Base64.encode(ProtoBufCodec.encode(value))
+    }
+
+    private inline fun <reified T> decodeProtoLine(value: String): T {
+        return ProtoBufCodec.decode(Base64.decode(value.trim()))
+    }
+
+    private inline fun <T> withOperationLock(block: () -> T): T {
+        operationLock.lock()
+        try {
+            return block()
+        } finally {
+            operationLock.unlock()
+        }
     }
 
     private fun TaskFailurePersistedRecord.toActiveEntryOrNull(): TaskRetryEntry? {

@@ -1,6 +1,8 @@
 package app.filemanager.di
 
 import app.filemanager.createSettings
+import app.filemanager.data.file.ShareHistoryStore
+import app.filemanager.data.file.TempShareHistoryStore
 import app.filemanager.service.DriverFactory
 import app.filemanager.service.createDatabase
 import app.filemanager.ui.state.device.DeviceCertificateState
@@ -25,6 +27,8 @@ val commonScreenModule = module {
     single { MainState() }
     single<TaskFailureResultStore> { TempTaskFailureResultStore() }
     single<TaskRuntimePersistenceStore> { TempTaskRuntimePersistenceStore() }
+    single<SyncTaskStore> { TempSyncTaskStore() }
+    single<ShareHistoryStore> { TempShareHistoryStore() }
     single { TaskState(get(), get()) }
     single { NotificationState() }
     single { DrawerState(get()) }

@@ -27,7 +27,7 @@ import kotlinx.coroutines.runBlocking
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.Collections
+import java.util.*
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.absolutePathString
 import kotlin.test.*
@@ -543,16 +543,6 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         ),
         DeviceReceiveShareAdapter = DeviceReceiveShare.Adapter(
             connectionTypeAdapter = deviceConnectTypeAdapter,
-        ),
-        ShareHistoryAdapter = ShareHistory.Adapter(
-            statusAdapter = fileShareStatusAdapter,
-        ),
-        SyncTaskAdapter = SyncTask.Adapter(
-            sourceProtocolAdapter = fileProtocolAdapter,
-            targetProtocolAdapter = fileProtocolAdapter,
-            conflictPolicyAdapter = syncConflictPolicyAdapter,
-            scheduleTypeAdapter = syncScheduleTypeAdapter,
-            lastStatusAdapter = syncRunStatusAdapter,
         ),
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,

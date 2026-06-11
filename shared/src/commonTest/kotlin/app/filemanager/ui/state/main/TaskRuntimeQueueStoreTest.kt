@@ -85,7 +85,7 @@ class TaskRuntimeQueueStoreTest {
             taskKey = 605L,
             stage = TaskRuntimeStage.COPY,
             category = TaskRuntimeQueueCategory.FILES,
-            fileName = "000001.queue",
+            fileName = "000001.pb64l",
             entryId = "copy-2",
         )
 
@@ -121,7 +121,7 @@ class TaskRuntimeQueueStoreTest {
         )
 
         assertEquals(
-            listOf("000001.queue", "000002.queue"),
+            listOf("000001.pb64l", "000002.pb64l"),
             store.listPendingQueueFiles(602L, TaskRuntimeStage.DELETE, TaskRuntimeQueueCategory.FILES),
         )
         assertEquals(257, store.countPendingEntries(602L))
@@ -141,7 +141,7 @@ class TaskRuntimeQueueStoreTest {
             603L,
             TaskRuntimeStage.COPY,
             TaskRuntimeQueueCategory.FILES,
-            "000001.queue",
+            "000001.pb64l",
         )
 
         assertFailsWith<IllegalStateException> {

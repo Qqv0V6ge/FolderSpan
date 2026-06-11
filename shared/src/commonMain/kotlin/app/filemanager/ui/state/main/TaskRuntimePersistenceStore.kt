@@ -4,19 +4,21 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.ProtoBufCodec
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 private const val TASK_RUNTIME_BASE_DIR_NAME = "task-runtime"
-private const val TASK_RUNTIME_META_FILE_NAME = "meta.json"
-private const val TASK_RUNTIME_RUN_FILE_NAME = "run.json"
-private const val TASK_RUNTIME_TASK_FILE_NAME = "task.json"
+private const val TASK_RUNTIME_META_FILE_NAME = "meta.pb64"
+private const val TASK_RUNTIME_RUN_FILE_NAME = "run.pb64"
+private const val TASK_RUNTIME_TASK_FILE_NAME = "task.pb64"
 private const val TASK_RUNTIME_PENDING_DIR_NAME = "pending"
 private const val TASK_RUNTIME_TRANSFER_DIR_NAME = "transfer"
-private const val TASK_RUNTIME_QUEUE_FILE_SUFFIX = ".queue"
-private const val TASK_RUNTIME_TRANSFER_FILE_SUFFIX = ".json"
+private const val TASK_RUNTIME_QUEUE_FILE_SUFFIX = ".pb64l"
+private const val TASK_RUNTIME_TRANSFER_FILE_SUFFIX = ".pb64"
 private const val TASK_RUNTIME_QUEUE_CHUNK_SIZE = 256
 private const val TASK_RUNTIME_SCHEMA_VERSION = 3
 
@@ -197,12 +199,8 @@ internal expect class TaskRuntimeStoreLock() {
     fun unlock()
 }
 
-@OptIn(ExperimentalTime::class)
+@OptIn(ExperimentalTime::class, ExperimentalEncodingApi::class)
 class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
     private val queueLineCache = mutableMapOf<RuntimeQueueFileKey, List<String>>()
 
     private data class RuntimeQueueFileKey(
@@ -223,7 +221,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             .getOrDefault(emptyList())
             .filter { item -> item.isDirectory }
             .mapNotNull { item ->
-                loadJsonFile<Task>(
+                loadProtoFile<Task>(
                     path = item.path + PathUtils.getPathSeparator() + TASK_RUNTIME_TASK_FILE_NAME,
                     label = "任务快照",
                 )
@@ -232,13 +230,13 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     }
 
     override fun loadTaskSnapshot(taskKey: Long): Task? = withOperationLock {
-        loadJsonFile(buildTaskSnapshotPath(taskKey), "任务快照", taskKey)
+        loadProtoFile<Task>(buildTaskSnapshotPath(taskKey), "任务快照", taskKey)
     }
 
     override fun saveTaskSnapshot(task: Task) = withOperationLock {
         writeTextFile(
             path = buildTaskSnapshotPath(task.key),
-            content = json.encodeToString(Task.serializer(), task),
+            content = encodeProtoLine(task),
             label = "任务快照",
             taskKey = task.key,
         )
@@ -249,26 +247,26 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     }
 
     override fun loadMeta(taskKey: Long): TaskRuntimeMeta? = withOperationLock {
-        loadJsonFile(buildMetaFilePath(taskKey), "任务元数据", taskKey)
+        loadProtoFile<TaskRuntimeMeta>(buildMetaFilePath(taskKey), "任务元数据", taskKey)
     }
 
     override fun saveMeta(meta: TaskRuntimeMeta) = withOperationLock {
         writeTextFile(
             path = buildMetaFilePath(meta.taskKey),
-            content = json.encodeToString(TaskRuntimeMeta.serializer(), meta),
+            content = encodeProtoLine(meta),
             label = "任务元数据",
             taskKey = meta.taskKey,
         )
     }
 
     override fun loadRunState(taskKey: Long): TaskRuntimeRunState? = withOperationLock {
-        loadJsonFile(buildRunStateFilePath(taskKey), "任务运行状态", taskKey)
+        loadProtoFile<TaskRuntimeRunState>(buildRunStateFilePath(taskKey), "任务运行状态", taskKey)
     }
 
     override fun saveRunState(runState: TaskRuntimeRunState) = withOperationLock {
         writeTextFile(
             path = buildRunStateFilePath(runState.taskKey),
-            content = json.encodeToString(TaskRuntimeRunState.serializer(), runState),
+            content = encodeProtoLine(runState),
             label = "任务运行状态",
             taskKey = runState.taskKey,
         )
@@ -290,7 +288,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         entries.chunked(TASK_RUNTIME_QUEUE_CHUNK_SIZE).forEach { chunk ->
             val fileName = buildQueueFileName(nextFileIndex++)
             val lines = chunk.map { entry ->
-                json.encodeToString(TaskRuntimeQueueEntry.serializer(), entry)
+                encodeProtoLine(entry)
             }
             val content = lines.joinToString(separator = "\n", postfix = "\n")
             writeTextFile(
@@ -496,7 +494,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     }
 
     override fun loadTransferCheckpoint(taskKey: Long, entryId: String): TaskRuntimeTransferCheckpoint? = withOperationLock {
-        loadJsonFile<TaskRuntimeTransferCheckpoint>(
+        loadProtoFile<TaskRuntimeTransferCheckpoint>(
             buildTransferCheckpointPath(taskKey, entryId),
             "文件恢复检查点",
             taskKey,
@@ -507,7 +505,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     override fun saveTransferCheckpoint(checkpoint: TaskRuntimeTransferCheckpoint) = withOperationLock {
         writeTextFile(
             path = buildTransferCheckpointPath(checkpoint.taskKey, checkpoint.entryId),
-            content = json.encodeToString(TaskRuntimeTransferCheckpoint.serializer(), checkpoint),
+            content = encodeProtoLine(checkpoint),
             label = "文件恢复检查点",
             taskKey = checkpoint.taskKey,
         )
@@ -528,7 +526,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         }
     }
 
-    private inline fun <reified T> loadJsonFile(
+    private inline fun <reified T> loadProtoFile(
         path: String,
         label: String,
         taskKey: Long? = null,
@@ -537,7 +535,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         return runCatching {
             val content = FileUtils.readFile(path).getOrElse { failure -> throw failure }
                 .decodeToString()
-            json.decodeFromString<T>(content)
+            decodeProtoLine<T>(content)
         }.onFailure { error ->
             LogKit.e("读取${label}失败: path=$path, taskKey=${taskKey ?: "unknown"}", error)
         }.getOrNull()
@@ -626,7 +624,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         fileName: String,
     ): TaskRuntimeQueueEntry {
         return runCatching {
-            json.decodeFromString(TaskRuntimeQueueEntry.serializer(), line)
+            decodeProtoLine<TaskRuntimeQueueEntry>(line)
         }.getOrElse { error ->
             throw IllegalStateException(
                 "解析任务队列分片失败: taskKey=$taskKey, stage=$stage, file=$fileName",
@@ -663,6 +661,14 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
         } finally {
             operationLock.unlock()
         }
+    }
+
+    private inline fun <reified T> encodeProtoLine(value: T): String {
+        return Base64.encode(ProtoBufCodec.encode(value))
+    }
+
+    private inline fun <reified T> decodeProtoLine(value: String): T {
+        return ProtoBufCodec.decode(Base64.decode(value.trim()))
     }
 
     private fun buildRuntimeBaseDir(): String {

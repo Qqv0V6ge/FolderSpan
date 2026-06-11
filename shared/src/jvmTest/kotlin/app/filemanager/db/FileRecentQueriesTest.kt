@@ -237,16 +237,6 @@ private fun createInMemoryDatabase(): FileManagerDatabase {
         DeviceReceiveShareAdapter = DeviceReceiveShare.Adapter(
             connectionTypeAdapter = deviceConnectTypeAdapter,
         ),
-        ShareHistoryAdapter = ShareHistory.Adapter(
-            statusAdapter = fileShareStatusAdapter,
-        ),
-        SyncTaskAdapter = SyncTask.Adapter(
-            sourceProtocolAdapter = fileProtocolAdapter,
-            targetProtocolAdapter = fileProtocolAdapter,
-            conflictPolicyAdapter = syncConflictPolicyAdapter,
-            scheduleTypeAdapter = syncScheduleTypeAdapter,
-            lastStatusAdapter = syncRunStatusAdapter,
-        ),
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,
             sortAdapter = fileFilterSortAdapter,

@@ -1,6 +1,7 @@
 package app.filemanager.ui.state.main
 
 import app.filemanager.data.file.FileProtocol
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -83,6 +84,40 @@ class TaskFailureResultStoreTest {
 
         assertTrue(loaded.entries.isEmpty())
         assertFalse(loaded.fileAvailable)
+    }
+
+    @Test
+    fun recordFailurePersistsProtobufPayloadLinesInsteadOfJsonLines() {
+        val taskKey = nextTaskKey()
+        val entry = TaskRetryEntry(
+            entryKey = "copy|protobuf",
+            taskType = TaskType.Copy,
+            stage = TaskRetryStage.COPY,
+            srcPath = "/src/protobuf.txt",
+            srcProtocol = FileProtocol.Local,
+            destPath = "/dest/protobuf.txt",
+            destProtocol = FileProtocol.Local,
+            isDirectory = false,
+            size = 34L,
+        )
+
+        try {
+            store.deleteTask(taskKey)
+            store.recordFailure(taskKey, entry, "protobuf failure")
+
+            val root = File(File(System.getProperty("java.io.tmpdir")), "task-failure-results")
+            val protoFile = File(root, "$taskKey.pb64l")
+
+            assertFalse(File(root, "$taskKey.jsonl").exists())
+            assertTrue(protoFile.exists())
+            assertFalse(protoFile.readText().trimStart().startsWith("{"))
+            assertEquals(
+                listOf(entry.withState(TaskRetryState.FAILURE).withFailureMessage("protobuf failure")),
+                store.loadFailures(taskKey).entries,
+            )
+        } finally {
+            store.deleteTask(taskKey)
+        }
     }
 
     private fun nextTaskKey(): Long = System.nanoTime()

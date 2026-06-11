@@ -10,7 +10,6 @@ import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.webrtc.WebRtcRoomInput
 import app.filemanager.db.*
-import app.filemanager.db.SyncTask
 import app.filemanager.service.webrtc.generateRoomId
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
@@ -256,16 +255,6 @@ private fun createInMemoryDatabase(settings: PreferencesSettings): FileManagerDa
         ),
         DeviceReceiveShareAdapter = DeviceReceiveShare.Adapter(
             connectionTypeAdapter = deviceConnectTypeAdapter,
-        ),
-        ShareHistoryAdapter = ShareHistory.Adapter(
-            statusAdapter = fileShareStatusAdapter,
-        ),
-        SyncTaskAdapter = SyncTask.Adapter(
-            sourceProtocolAdapter = fileProtocolAdapter,
-            targetProtocolAdapter = fileProtocolAdapter,
-            conflictPolicyAdapter = syncConflictPolicyAdapter,
-            scheduleTypeAdapter = syncScheduleTypeAdapter,
-            lastStatusAdapter = syncRunStatusAdapter,
         ),
         FilePathPreferenceAdapter = FilePathPreference.Adapter(
             protocolAdapter = fileProtocolAdapter,

@@ -156,7 +156,7 @@ class TaskFailureSupportTest {
                 runId = "run-701",
                 currentStage = TaskRuntimeStage.COPY,
                 currentQueueCategory = TaskRuntimeQueueCategory.FILES,
-                currentQueueFile = "000001.queue",
+                currentQueueFile = "000001.pb64l",
                 currentEntryPath = "/target/a.txt",
             )
         )

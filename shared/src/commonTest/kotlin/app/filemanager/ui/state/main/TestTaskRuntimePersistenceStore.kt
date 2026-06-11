@@ -52,7 +52,7 @@ class TestTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
             ?.plus(1)
             ?: 1
         entries.chunked(256).forEach { chunk ->
-            val fileName = nextFileIndex.toString().padStart(6, '0') + ".queue"
+            val fileName = nextFileIndex.toString().padStart(6, '0') + ".pb64l"
             categoryQueues[fileName] = chunk.toMutableList()
             nextFileIndex++
         }

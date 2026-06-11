@@ -4,6 +4,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.file.ShareHistoryInput
+import app.filemanager.data.file.ShareHistoryStore
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.device.DeviceCategory
@@ -70,6 +72,7 @@ data class HttpDeviceConnectionFailure(
 
 class DeviceState : KoinComponent {
     private val database by inject<FileManagerDatabase>()
+    private val shareHistoryStore by inject<ShareHistoryStore>()
     private val deviceCertificateState by inject<DeviceCertificateState>()
     private val fileShareState = inject<FileShareState>()
     private val notificationState by inject<NotificationState>()
@@ -1247,19 +1250,27 @@ class DeviceState : KoinComponent {
                             allowDeviceShareConnection(device, shareConnectNonce)
                             if (!recordedWaiting) {
                                 recordedWaiting = true
-                                fileShareState.value.shareToDevices[device.id]?.second?.forEach { fileSimpleInfo ->
-                                    database.shareHistoryQueries.insert(
-                                        fileName = fileSimpleInfo.name,
-                                        filePath = fileSimpleInfo.path,
-                                        fileSize = fileSimpleInfo.size,
-                                        isDirectory = fileSimpleInfo.isDirectory,
-                                        sourceDeviceId = "",
-                                        targetDeviceId = device.id,
-                                        isOutgoing = true,
-                                        status = fileShareStatus,
-                                        errorMessage = "",
-                                        savePath = ""
-                                    ).awaitDatabaseReady()
+                                withContext(Dispatchers.Default) {
+                                    fileShareState.value.shareToDevices[device.id]?.second?.forEach { fileSimpleInfo ->
+                                        shareHistoryStore.add(
+                                            ShareHistoryInput(
+                                                fileName = fileSimpleInfo.name,
+                                                filePath = fileSimpleInfo.path,
+                                                fileSize = fileSimpleInfo.size,
+                                                isDirectory = fileSimpleInfo.isDirectory,
+                                                sourceDeviceId = "",
+                                                sourceDeviceName = "我",
+                                                sourceDeviceType = DeviceType.JS,
+                                                targetDeviceId = device.id,
+                                                targetDeviceName = device.name,
+                                                targetDeviceType = device.type,
+                                                isOutgoing = true,
+                                                status = fileShareStatus,
+                                                errorMessage = "",
+                                                savePath = "",
+                                            )
+                                        )
+                                    }
                                 }
                             }
                         }
