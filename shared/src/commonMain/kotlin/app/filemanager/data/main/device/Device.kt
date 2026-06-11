@@ -480,6 +480,7 @@ data class Device(
             if (sourceWebRtcClient != null && targetDevice == null && file.size >= webRtcStreamFileThreshold) {
                 ensureRunning()
                 val startMs = Clock.System.now().toEpochMilliseconds()
+                val rateSampler = TaskProgressRateSampler(initialAt = startMs)
                 val streamRequestId = "webrtc-stream:${task.key}:${sourcePath.hashCode()}:${targetPath.hashCode()}"
                 val controlMonitor = launchDeviceControlMonitor {
                     var lastPaused: Boolean? = null
@@ -531,10 +532,13 @@ data class Device(
                         file.withCopy(path = sourcePath),
                         targetPath,
                         onProgress = { transferredBytes, totalBytes ->
-                            val elapsed = maxOf(1L, Clock.System.now().toEpochMilliseconds() - startMs)
-                            val speedBps = (transferredBytes * 1000.0) / elapsed
-                            val remainingBytes = (totalBytes - transferredBytes).coerceAtLeast(0L)
-                            val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                            val now = Clock.System.now().toEpochMilliseconds()
+                            val rateSample = rateSampler.update(
+                                completed = transferredBytes,
+                                total = totalBytes,
+                                now = now,
+                                force = totalBytes > 0L && transferredBytes >= totalBytes,
+                            )
                             val chunkCount = calculateDeviceTransportChunkCount(totalBytes, resolveWebRtcRpcCopyChunkSize())
                             val completedChunks = if (transferredBytes <= 0L) 0 else
                                 calculateDeviceTransportChunkCount(transferredBytes, resolveWebRtcRpcCopyChunkSize())
@@ -547,7 +551,7 @@ data class Device(
                             taskState.putResult(
                                 task,
                                 targetPath,
-                                "下载进度 ${transferredBytes.formatPercent(totalBytes)} (${completedChunks}/${chunkCount}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                                "下载进度 ${transferredBytes.formatPercent(totalBytes)} (${completedChunks}/${chunkCount}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
                             )
                         },
                         requestId = streamRequestId,
@@ -559,6 +563,7 @@ data class Device(
             if (targetWebRtcClient != null && sourceDevice == null && file.size >= webRtcStreamFileThreshold) {
                 ensureRunning()
                 val startMs = Clock.System.now().toEpochMilliseconds()
+                val rateSampler = TaskProgressRateSampler(initialAt = startMs)
                 val streamRequestId = "webrtc-stream:${task.key}:${sourcePath.hashCode()}:${targetPath.hashCode()}"
                 val controlMonitor = launchDeviceControlMonitor {
                     var lastPaused: Boolean? = null
@@ -610,10 +615,13 @@ data class Device(
                         file.withCopy(path = sourcePath),
                         targetPath,
                         onProgress = { transferredBytes, totalBytes ->
-                            val elapsed = maxOf(1L, Clock.System.now().toEpochMilliseconds() - startMs)
-                            val speedBps = (transferredBytes * 1000.0) / elapsed
-                            val remainingBytes = (totalBytes - transferredBytes).coerceAtLeast(0L)
-                            val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                            val now = Clock.System.now().toEpochMilliseconds()
+                            val rateSample = rateSampler.update(
+                                completed = transferredBytes,
+                                total = totalBytes,
+                                now = now,
+                                force = totalBytes > 0L && transferredBytes >= totalBytes,
+                            )
                             val chunkCount = calculateDeviceTransportChunkCount(totalBytes, resolveWebRtcRpcCopyChunkSize())
                             val completedChunks = if (transferredBytes <= 0L) 0 else
                                 calculateDeviceTransportChunkCount(transferredBytes, resolveWebRtcRpcCopyChunkSize())
@@ -626,7 +634,7 @@ data class Device(
                             taskState.putResult(
                                 task,
                                 targetPath,
-                                "上传进度 ${transferredBytes.formatPercent(totalBytes)} (${completedChunks}/${chunkCount}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                                "上传进度 ${transferredBytes.formatPercent(totalBytes)} (${completedChunks}/${chunkCount}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
                             )
                         },
                         requestId = streamRequestId,
@@ -639,6 +647,7 @@ data class Device(
             val pipelineConfig = resolveTransportPipelineConfig(sourceDevice, targetDevice)
             val chunkCount = calculateDeviceTransportChunkCount(file.size, pipelineConfig.chunkSize)
             val startMs = Clock.System.now().toEpochMilliseconds()
+            val rateSampler = TaskProgressRateSampler(initialAt = startMs)
             taskState.putResult(task, targetPath, startText)
             updateTaskChunkProgress(progressMax = chunkCount.toString())
             return runDeviceTransportPipeline(
@@ -690,10 +699,12 @@ data class Device(
                 },
                 onChunkCommitted = { progress ->
                     val now = Clock.System.now().toEpochMilliseconds()
-                    val elapsed = maxOf(1L, now - startMs)
-                    val speedBps = (progress.transferredBytes * 1000.0) / elapsed
-                    val remainingBytes = (file.size - progress.transferredBytes).coerceAtLeast(0L)
-                    val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                    val rateSample = rateSampler.update(
+                        completed = progress.transferredBytes,
+                        total = file.size,
+                        now = now,
+                        force = file.size > 0L && progress.transferredBytes >= file.size,
+                    )
                     val doneBlocks = progress.completedChunks.toLong()
                     val totalBlocks = progress.totalChunks.toLong().coerceAtLeast(1L)
                     taskState.putValue(task, "path", targetPath)
@@ -701,7 +712,7 @@ data class Device(
                     taskState.putResult(
                         task,
                         targetPath,
-                        "${progressLabel}进度 ${progress.transferredBytes.formatPercent(file.size)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                        "${progressLabel}进度 ${progress.transferredBytes.formatPercent(file.size)} (${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
                     )
                 },
             ).map { true }

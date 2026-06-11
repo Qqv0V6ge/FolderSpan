@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -95,7 +96,7 @@ class TaskRuntimeMetricModeTest {
         assertEquals("1", directoryTask.values["__runtime_metric_completed"])
         assertEquals("4", directoryTask.values["__runtime_metric_total"])
         assertTrue(directoryTask.runtimeMetricSpeedText()?.endsWith(" 项/s") == true)
-        assertNotNull(directoryTask.runtimeMetricRemainingText())
+        assertNull(directoryTask.runtimeMetricRemainingText())
         assertEquals(taskStartedAt.toString(), directoryTask.values["__runtime_metric_started_at"])
 
         delay(250.milliseconds)

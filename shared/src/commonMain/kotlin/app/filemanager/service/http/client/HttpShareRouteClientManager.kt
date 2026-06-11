@@ -1505,6 +1505,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
             val progressMutex = Mutex()
             val startMs = getTimeMillis()
+            val rateSampler = TaskProgressRateSampler(initialAt = startMs)
             var lastLogMs = startMs
             var doneBytes = 0L
 
@@ -1521,12 +1522,14 @@ class HttpShareRouteClientManager : KoinComponent {
                     val now = getTimeMillis()
                     val isComplete = doneBytes >= totalBytes
                     if (force || isComplete || now - lastLogMs >= 1000) {
-                        val elapsed = max(1L, now - startMs)
-                        val speedBps = if (elapsed > 0) (doneBytes * 1000.0) / elapsed else 0.0
-                        val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
-                        val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                        val rateSample = rateSampler.update(
+                            completed = doneBytes,
+                            total = totalBytes,
+                            now = now,
+                            force = force || isComplete,
+                        )
                         val resultText =
-                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBytes.formatBytes()}/${totalBytes.formatBytes()}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${doneBytes.formatBytes()}/${totalBytes.formatBytes()}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
                         LogKit.i(resultText)
                         taskState.putResult(task, visibleDestPath, resultText)
                         taskState.putRuntimeByteProgress(task, visibleDestPath, doneBytes)

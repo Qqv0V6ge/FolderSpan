@@ -66,7 +66,7 @@ class TaskProgressSupportTest {
             storedTask.transientResultMessage(),
         )
         assertEquals("24.4 项/s", storedTask.runtimeMetricSpeedText())
-        assertEquals("00:00", storedTask.runtimeMetricRemainingText())
+        assertNull(storedTask.runtimeMetricRemainingText())
         assertEquals(6, storedTask.activeParallelCount())
         assertNull(storedTask.result[""])
 
@@ -79,7 +79,7 @@ class TaskProgressSupportTest {
         )
 
         val updatedScanTask = taskState.tasks.first { it.key == task.key }
-        assertNotEquals("00:00", updatedScanTask.runtimeMetricRemainingText())
+        assertNull(updatedScanTask.runtimeMetricRemainingText())
 
         taskState.putRuntimeStatus(
             task = task,
@@ -88,7 +88,7 @@ class TaskProgressSupportTest {
         taskState.beginRuntimeItemMetrics(task, completed = 0, total = 10)
 
         val executingTask = taskState.tasks.first { it.key == task.key }
-        assertEquals("00:00", executingTask.runtimeMetricRemainingText())
+        assertNull(executingTask.runtimeMetricRemainingText())
         assertEquals(0, executingTask.activeParallelCount())
     }
 
@@ -115,7 +115,7 @@ class TaskProgressSupportTest {
         val storedTask = taskState.tasks.first { it.key == task.key }
         assertEquals("正在获取需要删除的数据：已发现 64 项", storedTask.transientResultMessage())
         assertEquals("10.5 项/s", storedTask.runtimeMetricSpeedText())
-        assertEquals("00:00", storedTask.runtimeMetricRemainingText())
+        assertNull(storedTask.runtimeMetricRemainingText())
         assertEquals(4, storedTask.activeParallelCount())
         assertNull(storedTask.result[""])
     }
@@ -277,12 +277,12 @@ class TaskProgressSupportTest {
 
         val storedTask = taskState.tasks.first { it.key == task.key }
         assertNotNull(storedTask.runtimeMetricSpeedText())
-        assertNotNull(storedTask.runtimeMetricRemainingText())
+        assertNull(storedTask.runtimeMetricRemainingText())
         assertEquals(1, storedTask.activeParallelCount())
     }
 
     @Test
-    fun byteRuntimeMetricsEstimateEtaBeforeSamplingWindowForSmallFiles() {
+    fun byteRuntimeMetricsKeepEtaUnknownBeforeSamplingWindowForSmallFiles() {
         val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val task = Task(
             taskType = TaskType.Copy,
@@ -297,8 +297,8 @@ class TaskProgressSupportTest {
 
         val storedTask = taskState.tasks.first { it.key == task.key }
         val speed = storedTask.values["__runtime_metric_speed"]?.toDoubleOrNull() ?: -1.0
-        assertTrue(speed > 0.0, "小文件早期进度也应该有有效速度")
-        assertNotNull(storedTask.runtimeMetricRemainingText())
+        assertEquals(0.0, speed)
+        assertNull(storedTask.runtimeMetricRemainingText())
     }
 
     @Test
@@ -329,11 +329,111 @@ class TaskProgressSupportTest {
         taskState.addOrUpdate(task)
 
         taskState.beginRuntimeItemMetrics(task, completed = 0, total = 4)
-        delay(250.milliseconds)
+        delay(1_100.milliseconds)
         taskState.putRuntimeItemProgress(task, completed = 1, total = 4)
 
         val storedTask = taskState.tasks.first { it.key == task.key }
         assertNotNull(storedTask.runtimeMetricSpeedText())
         assertNotNull(storedTask.runtimeMetricRemainingText())
+    }
+
+    @Test
+    fun itemRuntimeMetricsSampleSpeedAndEtaOncePerSecondFromDelta() = runSuspendTest {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        taskState.beginRuntimeItemMetrics(task, completed = 0, total = 10)
+        taskState.putRuntimeItemProgress(task, completed = 2, total = 10)
+
+        val earlyTask = taskState.tasks.first { it.key == task.key }
+        assertEquals("0.0", earlyTask.values["__runtime_metric_speed"])
+        assertEquals("-1", earlyTask.values["__runtime_metric_eta_ms"])
+        assertNull(earlyTask.runtimeMetricRemainingText())
+
+        delay(1_100.milliseconds)
+        taskState.putRuntimeItemProgress(task, completed = 4, total = 10)
+
+        val sampledTask = taskState.tasks.first { it.key == task.key }
+        val sampledSpeed = sampledTask.values["__runtime_metric_speed"]?.toDoubleOrNull()
+        val sampledEta = sampledTask.values["__runtime_metric_eta_ms"]?.toLongOrNull()
+        assertNotNull(sampledSpeed)
+        assertNotNull(sampledEta)
+        assertTrue(sampledSpeed in 3.0..4.5)
+        assertTrue(sampledEta in 1_000L..3_000L)
+    }
+
+    @Test
+    fun itemRuntimeMetricsShowUnknownEtaWhenLastSecondHasNoProgress() = runSuspendTest {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        taskState.beginRuntimeItemMetrics(task, completed = 0, total = 10)
+        delay(1_100.milliseconds)
+        taskState.putRuntimeItemProgress(task, completed = 4, total = 10)
+        delay(1_100.milliseconds)
+        taskState.putRuntimeItemProgress(task, completed = 4, total = 10)
+
+        val stalledTask = taskState.tasks.first { it.key == task.key }
+        assertEquals("0.0", stalledTask.values["__runtime_metric_speed"])
+        assertEquals("-1", stalledTask.values["__runtime_metric_eta_ms"])
+        assertNull(stalledTask.runtimeMetricRemainingText())
+    }
+
+    @Test
+    fun byteRuntimeMetricsSampleSpeedAndEtaOncePerSecondFromDelta() = runSuspendTest {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        taskState.beginRuntimeByteMetrics(task, 1_000L)
+        taskState.putRuntimeByteProgress(task, "/target/a.bin", 250L)
+
+        val earlyTask = taskState.tasks.first { it.key == task.key }
+        assertEquals("0.0", earlyTask.values["__runtime_metric_speed"])
+        assertEquals("-1", earlyTask.values["__runtime_metric_eta_ms"])
+
+        delay(1_100.milliseconds)
+        taskState.putRuntimeByteProgress(task, "/target/a.bin", 500L)
+
+        val sampledTask = taskState.tasks.first { it.key == task.key }
+        val sampledSpeed = sampledTask.values["__runtime_metric_speed"]?.toDoubleOrNull()
+        val sampledEta = sampledTask.values["__runtime_metric_eta_ms"]?.toLongOrNull()
+        assertNotNull(sampledSpeed)
+        assertNotNull(sampledEta)
+        assertTrue(sampledSpeed in 350.0..600.0)
+        assertTrue(sampledEta in 500L..2_500L)
+    }
+
+    @Test
+    fun byteRuntimeMetricsKeepCompletedBaselineWhenTotalChanges() = runSuspendTest {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        taskState.beginRuntimeByteMetrics(task, 1_000L)
+        taskState.putRuntimeByteProgress(task, "/target/a.bin", 500L)
+        taskState.updateRuntimeByteMetrics(task, 2_000L)
+
+        delay(1_100.milliseconds)
+        taskState.putRuntimeByteProgress(task, "/target/a.bin", 700L)
+
+        val sampledTask = taskState.tasks.first { it.key == task.key }
+        val sampledSpeed = sampledTask.values["__runtime_metric_speed"]?.toDoubleOrNull()
+        assertNotNull(sampledSpeed)
+        assertTrue(sampledSpeed in 140.0..260.0)
     }
 }

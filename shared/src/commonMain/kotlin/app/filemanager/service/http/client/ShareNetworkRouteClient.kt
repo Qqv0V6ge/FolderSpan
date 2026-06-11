@@ -33,7 +33,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import kotlin.math.max
 
 internal fun calculateCompletedBlocks(doneBytes: Long, totalBytes: Long, maxChunkSize: Int, totalBlocks: Long): Long {
     if (totalBlocks <= 0L) return 0L
@@ -302,6 +301,7 @@ class ShareNetworkRouteClient(
                         val totalBytes = entry.info.size
                         val totalBlocks = maxOf(1, entry.info.getChunkCount(HttpRouteClientManager.MAX_LENGTH)).toLong()
                         val startMs = getTimeMillis()
+                        val rateSampler = TaskProgressRateSampler(initialAt = startMs)
                         var lastLogMs = startMs
                         var doneBytes = 0L
                         taskState.startRuntimeByteItem(task, destPath, totalBytes)
@@ -331,12 +331,14 @@ class ShareNetworkRouteClient(
                                     )
                                     val now = getTimeMillis()
                                     if (now - lastLogMs >= 1000 || doneBytes >= totalBytes) {
-                                        val elapsed = max(1L, now - startMs)
-                                        val speedBps = (doneBytes * 1000.0) / elapsed
-                                        val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
-                                        val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                                        val rateSample = rateSampler.update(
+                                            completed = doneBytes,
+                                            total = totalBytes,
+                                            now = now,
+                                            force = totalBytes > 0L && doneBytes >= totalBytes,
+                                        )
                                         val resultText =
-                                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
                                         taskState.putResult(task, destPath, resultText)
                                         taskState.putRuntimeByteProgress(task, destPath, doneBytes)
                                         lastLogMs = now
@@ -528,6 +530,7 @@ class ShareNetworkRouteClient(
         taskState.putValue(task, "progressCur", "0")
         val totalBytes = srcFileSimpleInfo.size
         val startMs = getTimeMillis()
+        val rateSampler = TaskProgressRateSampler(initialAt = startMs)
         var lastLogMs = startMs
         var doneBytes = 0L
         var lastChunk = 0
@@ -555,13 +558,14 @@ class ShareNetworkRouteClient(
                     )
                     val now = getTimeMillis()
                     if (now - lastLogMs >= 1000 || doneBytes >= totalBytes) {
-                        val elapsed = max(1L, now - startMs)
-                        val speedBps = (doneBytes * 1000.0) / elapsed
-                        val remainingBytes = (totalBytes - doneBytes).coerceAtLeast(0L)
-                        val etaMs =
-                            if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                        val rateSample = rateSampler.update(
+                            completed = doneBytes,
+                            total = totalBytes,
+                            now = now,
+                            force = totalBytes > 0L && doneBytes >= totalBytes,
+                        )
                         val resultText =
-                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalChunks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                            "下载进度 ${doneBytes.formatPercent(totalBytes)} (${completedBlocks}/${totalChunks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
                         taskState.putResult(task, destFileSimpleInfo.path, resultText)
                         lastLogMs = now
                     }

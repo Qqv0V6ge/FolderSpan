@@ -562,6 +562,7 @@ class TaskState(
         private set
 
     private val byteMetricTrackers = mutableMapOf<Long, RuntimeByteMetricTracker>()
+    private val rateMetricTrackers = mutableMapOf<Long, RuntimeMetricRateTracker>()
     private val snapshotLock = TaskRuntimeStoreLock()
 
     private inline fun <T> withMutableTaskSnapshot(block: () -> T): T {
@@ -640,6 +641,12 @@ class TaskState(
         }
     }
 
+    private data class RuntimeMetricRateTracker(
+        val kind: String,
+        val total: Long,
+        val sampler: TaskProgressRateSampler,
+    )
+
     init {
         restorePersistedTasks()
     }
@@ -690,6 +697,7 @@ class TaskState(
             val removed = tasks.removeAll { item ->  item.key == key }
             clearSignals(key)
             if (removed) {
+                clearRuntimeMetricTrackers(key)
                 failureResultStore.deleteTask(key)
                 runtimeStore.deleteTaskSnapshot(key)
                 runtimeStore.clearTaskRuntime(key)
@@ -704,6 +712,7 @@ class TaskState(
             val removed = tasks.removeAll { item ->  item.key == task.key }
             if (removed) {
                 clearSignals(task.key)
+                clearRuntimeMetricTrackers(task.key)
                 failureResultStore.deleteTask(task.key)
                 runtimeStore.deleteTaskSnapshot(task.key)
                 runtimeStore.clearTaskRuntime(task.key)
@@ -951,7 +960,7 @@ class TaskState(
     }
 
     fun clearRuntime(taskKey: Long) {
-        byteMetricTrackers.remove(taskKey)
+        clearRuntimeMetricTrackers(taskKey)
         runtimeStore.clearTaskRuntime(taskKey)
     }
 
@@ -967,13 +976,20 @@ class TaskState(
             totalBytes = normalizedTotal,
             startedAt = normalizedStartedAt,
         )
+        resetRuntimeMetricRateTracker(
+            taskKey = task.key,
+            kind = TASK_RUNTIME_METRIC_KIND_BYTES,
+            total = normalizedTotal,
+            completed = 0L,
+            sampleAt = normalizedStartedAt,
+        )
         return putRuntimeMetricValues(
             task = task,
             kind = TASK_RUNTIME_METRIC_KIND_BYTES,
             completed = 0L,
             total = normalizedTotal,
             speed = 0.0,
-            etaMs = 0L,
+            etaMs = -1L,
             startedAt = normalizedStartedAt,
             updatedAt = now,
         )
@@ -1027,13 +1043,24 @@ class TaskState(
         val now = Clock.System.now().toEpochMilliseconds()
         val normalizedTotal = total.coerceAtLeast(0).toLong()
         val normalizedCompleted = completed.coerceAtLeast(0).toLong().coerceAtMost(normalizedTotal)
+        val normalizedStartedAt = startedAt.takeIf { item -> item > 0L } ?: now
+        resetRuntimeMetricRateTracker(
+            taskKey = task.key,
+            kind = TASK_RUNTIME_METRIC_KIND_ITEMS,
+            total = normalizedTotal,
+            completed = normalizedCompleted,
+            sampleAt = normalizedStartedAt,
+        )
+        val etaMs = if (normalizedCompleted >= normalizedTotal) 0L else -1L
         return putRuntimeMetricProgress(
             task = task,
             kind = TASK_RUNTIME_METRIC_KIND_ITEMS,
             completed = normalizedCompleted,
             total = normalizedTotal,
             now = now,
-            startedAtOverride = startedAt.takeIf { item -> item > 0L } ?: now,
+            startedAtOverride = normalizedStartedAt,
+            presetSpeed = 0.0,
+            presetEtaMs = etaMs,
         )
     }
 
@@ -1082,14 +1109,13 @@ class TaskState(
             } else {
                 0.0
             }
-        val elapsedMillis = (now - startedAt).coerceAtLeast(0L)
         val metricsUpdated = putRuntimeMetricValues(
             task = task,
             kind = TASK_RUNTIME_METRIC_KIND_ITEMS,
             completed = normalizedCount,
             total = normalizedCount,
             speed = normalizedSpeed,
-            etaMs = elapsedMillis,
+            etaMs = -1L,
             startedAt = startedAt,
             updatedAt = now,
         )
@@ -1224,6 +1250,8 @@ class TaskState(
         now: Long,
         startedAtOverride: Long? = null,
         forceResetStart: Boolean = false,
+        presetSpeed: Double? = null,
+        presetEtaMs: Long? = null,
     ): Boolean {
         val currentTask = getTask(task.key) ?: task
         val normalizedTotal = total.coerceAtLeast(0L)
@@ -1240,29 +1268,93 @@ class TaskState(
                 ?.takeIf { item -> item > 0L }
                 ?: now
         }
-        val elapsed = (now - startedAt).coerceAtLeast(1L)
-        val speed = if (normalizedCompleted > 0L) {
-            (normalizedCompleted * 1000.0) / elapsed
+        val rateSample = if (presetSpeed != null && presetEtaMs != null) {
+            TaskProgressRateSample(presetSpeed, presetEtaMs)
         } else {
-            0.0
-        }
-        val remaining = (normalizedTotal - normalizedCompleted).coerceAtLeast(0L)
-        val etaMs = when {
-            normalizedCompleted == 0L -> 0L
-            remaining == 0L -> 0L
-            speed > 0.0 -> ((remaining / speed) * 1000).toLong()
-            else -> -1L
+            val rateTracker = runtimeMetricRateTracker(
+                task = currentTask,
+                kind = kind,
+                total = normalizedTotal,
+                startedAt = startedAt,
+                forceResetStart = forceResetStart,
+            )
+            rateTracker.sampler.update(
+                completed = normalizedCompleted,
+                total = normalizedTotal,
+                now = now,
+                force = normalizedTotal > 0L && normalizedCompleted >= normalizedTotal,
+            )
         }
         return putRuntimeMetricValues(
             task = task,
             kind = kind,
             completed = normalizedCompleted,
             total = normalizedTotal,
-            speed = speed,
-            etaMs = etaMs,
+            speed = rateSample.speedPerSecond,
+            etaMs = rateSample.etaMs,
             startedAt = startedAt,
             updatedAt = now,
         )
+    }
+
+    private fun runtimeMetricRateTracker(
+        task: Task,
+        kind: String,
+        total: Long,
+        startedAt: Long,
+        forceResetStart: Boolean,
+    ): RuntimeMetricRateTracker {
+        val current = rateMetricTrackers[task.key]
+        if (!forceResetStart && current != null && current.kind == kind && current.total == total) {
+            return current
+        }
+        val baselineCompleted = if (task.values[TASK_RUNTIME_METRIC_KIND_VALUE_KEY] == kind) {
+            task.values[TASK_RUNTIME_METRIC_COMPLETED_VALUE_KEY]
+                ?.toLongOrNull()
+                ?.coerceIn(0L, total)
+                ?: 0L
+        } else {
+            0L
+        }
+        val baselineAt = if (forceResetStart) {
+            startedAt
+        } else {
+            task.values[TASK_RUNTIME_METRIC_UPDATED_AT_VALUE_KEY]
+                ?.toLongOrNull()
+                ?.takeIf { item -> item > 0L }
+                ?: startedAt
+        }
+        return resetRuntimeMetricRateTracker(
+            taskKey = task.key,
+            kind = kind,
+            total = total,
+            completed = baselineCompleted,
+            sampleAt = baselineAt,
+        )
+    }
+
+    private fun resetRuntimeMetricRateTracker(
+        taskKey: Long,
+        kind: String,
+        total: Long,
+        completed: Long,
+        sampleAt: Long,
+    ): RuntimeMetricRateTracker {
+        val tracker = RuntimeMetricRateTracker(
+            kind = kind,
+            total = total.coerceAtLeast(0L),
+            sampler = TaskProgressRateSampler(
+                initialCompleted = completed.coerceAtLeast(0L),
+                initialAt = sampleAt,
+            ),
+        )
+        rateMetricTrackers[taskKey] = tracker
+        return tracker
+    }
+
+    private fun clearRuntimeMetricTrackers(taskKey: Long) {
+        byteMetricTrackers.remove(taskKey)
+        rateMetricTrackers.remove(taskKey)
     }
 
     private fun putRuntimeMetricValues(
@@ -2020,7 +2112,7 @@ class TaskState(
             scheduledTasks.remove(taskKey)
             val currentTask = getTask(taskKey)
             if (currentTask?.status == StatusEnum.SUCCESS) {
-                byteMetricTrackers.remove(taskKey)
+                clearRuntimeMetricTrackers(taskKey)
                 runtimeStore.clearTaskRuntime(taskKey)
                 update(currentTask.clearCompletedRuntimeState())
             }

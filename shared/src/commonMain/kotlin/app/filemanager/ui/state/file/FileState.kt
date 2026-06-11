@@ -3715,6 +3715,7 @@ class FileState : KoinComponent {
         var writtenBytes = 0L
         val startMs = Clock.System.now().toEpochMilliseconds()
         var lastLogMs = startMs
+        val rateSampler = TaskProgressRateSampler(initialAt = startMs)
         val relayBuffer = ByteArray(pipelineConfig.chunkSize)
         val writeSemaphore = kotlinx.coroutines.sync.Semaphore(pipelineConfig.writeParallelism)
         val writeProgressMutex = kotlinx.coroutines.sync.Mutex()
@@ -3728,15 +3729,17 @@ class FileState : KoinComponent {
             if (!force && now - lastLogMs < 1000L && writtenBytes < resolvedSize) {
                 return
             }
-            val elapsed = maxOf(1L, now - startMs)
-            val speedBps = (writtenBytes * 1000.0) / elapsed
-            val remainingBytes = (resolvedSize - writtenBytes).coerceAtLeast(0L)
-            val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+            val rateSample = rateSampler.update(
+                completed = writtenBytes,
+                total = resolvedSize,
+                now = now,
+                force = force || writtenBytes >= resolvedSize,
+            )
             val totalBlocks = totalRelayBlocks(resolvedSize, pipelineConfig.chunkSize)
             val doneBlocks = ((writtenBytes + pipelineConfig.chunkSize - 1L) / pipelineConfig.chunkSize)
                 .coerceIn(0L, totalBlocks.toLong())
             val resultText =
-                "传输进度 ${writtenBytes.formatPercent(resolvedSize)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                "传输进度 ${writtenBytes.formatPercent(resolvedSize)} (${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
             taskState.putResult(task, destination.path, resultText)
             lastLogMs = now
         }
@@ -3880,6 +3883,7 @@ class FileState : KoinComponent {
         if (webRtcClient != null) {
             ensureRunning()
             val startMs = Clock.System.now().toEpochMilliseconds()
+            val rateSampler = TaskProgressRateSampler(initialAt = startMs)
             val streamRequestId = "webrtc-stream:${task.key}:${source.path.hashCode()}:${tempInfo.path.hashCode()}"
             val controlMonitor = launchFileTaskControlMonitor {
                 var lastPaused: Boolean? = null
@@ -3931,10 +3935,13 @@ class FileState : KoinComponent {
                     source,
                     tempInfo.path,
                     onProgress = { transferredBytes, totalBytes ->
-                        val elapsed = maxOf(1L, Clock.System.now().toEpochMilliseconds() - startMs)
-                        val speedBps = (transferredBytes * 1000.0) / elapsed
-                        val remainingBytes = (totalBytes - transferredBytes).coerceAtLeast(0L)
-                        val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+                        val now = Clock.System.now().toEpochMilliseconds()
+                        val rateSample = rateSampler.update(
+                            completed = transferredBytes,
+                            total = totalBytes,
+                            now = now,
+                            force = totalBytes > 0L && transferredBytes >= totalBytes,
+                        )
                         val totalBlocks = totalRelayBlocks(totalBytes, resolveWebRtcRpcCopyPipelineConfig().chunkSize)
                         val doneBlocks = if (transferredBytes <= 0L) 0 else
                             (((transferredBytes + resolveWebRtcRpcCopyPipelineConfig().chunkSize - 1L) /
@@ -3944,7 +3951,7 @@ class FileState : KoinComponent {
                         taskState.putResult(
                             task,
                             displayPath,
-                            "传输进度 ${transferredBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                            "传输进度 ${transferredBytes.formatPercent(totalBytes)} (${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
                         )
                     },
                     requestId = streamRequestId,
@@ -3965,6 +3972,7 @@ class FileState : KoinComponent {
         val totalBlocks = totalRelayBlocks(declaredSize, pipelineConfig.chunkSize)
         val startMs = Clock.System.now().toEpochMilliseconds()
         var lastLogMs = startMs
+        val rateSampler = TaskProgressRateSampler(initialAt = startMs)
         taskState.putValue(task, "progressCur", "0")
         taskState.putValue(task, "progressMax", totalBlocks.toString())
         taskState.putResult(task, displayPath, "开始传输")
@@ -3974,14 +3982,16 @@ class FileState : KoinComponent {
             if (!force && now - lastLogMs < 1000L && transferredBytes < declaredSize) {
                 return
             }
-            val elapsed = maxOf(1L, now - startMs)
-            val speedBps = (transferredBytes * 1000.0) / elapsed
-            val remainingBytes = (declaredSize - transferredBytes).coerceAtLeast(0L)
-            val etaMs = if (speedBps > 0) ((remainingBytes / speedBps) * 1000).toLong() else -1L
+            val rateSample = rateSampler.update(
+                completed = transferredBytes,
+                total = declaredSize,
+                now = now,
+                force = force || transferredBytes >= declaredSize,
+            )
             val doneBlocks = completedChunks.toLong().coerceIn(0L, totalBlocks.toLong())
                 .coerceIn(0L, totalBlocks.toLong())
             val resultText =
-                "传输进度 ${transferredBytes.formatPercent(declaredSize)} (${doneBlocks}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                "传输进度 ${transferredBytes.formatPercent(declaredSize)} (${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
             taskState.putResult(task, displayPath, resultText)
             lastLogMs = now
         }

@@ -33,7 +33,6 @@ import kotlinx.coroutines.sync.withLock
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.math.ceil
-import kotlin.math.max
 
 private const val NETWORK_PROGRESS_BLOCK_SIZE = 1024 * 1024L
 private const val NETWORK_PROGRESS_INTERVAL_MS = 1000L
@@ -962,6 +961,7 @@ private class NetworkProgressTracker(
     private val startMs = getTimeMillis()
     private var lastLogMs = startMs
     private var doneBytes = 0L
+    private val rateSampler = TaskProgressRateSampler(initialAt = startMs)
 
     fun update(doneBytes: Long, message: String) {
         this.doneBytes = doneBytes.coerceAtLeast(0L)
@@ -969,19 +969,18 @@ private class NetworkProgressTracker(
         if (now - lastLogMs < NETWORK_PROGRESS_INTERVAL_MS && doneBytes < totalBytes) {
             return
         }
-        val elapsed = max(1L, now - startMs)
-        val speedBps = (this.doneBytes * 1000.0) / elapsed
-        val etaMs = if (totalBytes > 0 && speedBps > 0) {
-            (((totalBytes - this.doneBytes).coerceAtLeast(0L) / speedBps) * 1000).toLong()
-        } else {
-            -1L
-        }
+        val rateSample = rateSampler.update(
+            completed = this.doneBytes,
+            total = totalBytes,
+            now = now,
+            force = totalBytes > 0L && this.doneBytes >= totalBytes,
+        )
         val text = if (totalBytes > 0) {
             val doneBlocks = ((this.doneBytes + NETWORK_PROGRESS_BLOCK_SIZE - 1) / NETWORK_PROGRESS_BLOCK_SIZE)
                 .coerceAtMost(totalBlocks.toLong())
-            "$message ${this.doneBytes.formatPercent(totalBytes)} ($doneBlocks/$totalBlocks), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+            "$message ${this.doneBytes.formatPercent(totalBytes)} ($doneBlocks/$totalBlocks), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
         } else {
-            "$message ${this.doneBytes.formatBytes()}, 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+            "$message ${this.doneBytes.formatBytes()}, 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
         }
         taskState.putResult(task, destPath, text)
         lastLogMs = now

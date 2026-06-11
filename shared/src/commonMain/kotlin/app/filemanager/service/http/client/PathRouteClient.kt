@@ -1310,9 +1310,9 @@ class PathRouteClient(
         private val infoLogEnabled: Boolean = true,
     ) {
         private val startMs = getTimeMillis()
+        private val rateSampler = TaskProgressRateSampler(initialAt = startMs)
         private val progressMutex = Mutex()
         private var lastLogMs = startMs
-        private var lastLoggedBytes = 0L
         private var doneBytes = 0L
 
         suspend fun updateProgress(bytesProcessed: Long, progressMessage: String) {
@@ -1326,26 +1326,20 @@ class PathRouteClient(
                 }
                 val now = getTimeMillis()
                 if (now - lastLogMs >= 1000 || doneBytes >= totalBytes) {
-                    val sampleElapsed = maxOf(1L, now - lastLogMs)
-                    val sampleBytes = maxOf(0L, doneBytes - lastLoggedBytes)
-                    val averageElapsed = maxOf(1L, now - startMs)
-                    val averageSpeedBps = (doneBytes * 1000.0) / averageElapsed
-                    val speedBps = if (sampleBytes > 0L) {
-                        (sampleBytes * 1000.0) / sampleElapsed
-                    } else {
-                        averageSpeedBps
-                    }
-                    val etaMs =
-                        if (speedBps > 0) (((totalBytes - doneBytes) / speedBps) * 1000).toLong() else -1L
+                    val rateSample = rateSampler.update(
+                        completed = doneBytes,
+                        total = totalBytes,
+                        now = now,
+                        force = totalBytes > 0L && doneBytes >= totalBytes,
+                    )
                     val resultText =
-                        "$progressMessage ${doneBytes.formatPercent(totalBytes)} (${doneUnits}/${totalBlocks}), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                        "$progressMessage ${doneBytes.formatPercent(totalBytes)} (${doneUnits}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
                     if (infoLogEnabled) {
                         LogKit.i(resultText)
                     }
                     taskState.putResult(task, destPath, resultText)
                     onProgress?.invoke(doneUnits.toInt(), totalBlocks.toInt())
                     lastLogMs = now
-                    lastLoggedBytes = doneBytes
                 }
             }
         }

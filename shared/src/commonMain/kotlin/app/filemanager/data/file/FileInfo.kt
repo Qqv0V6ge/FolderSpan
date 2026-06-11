@@ -186,7 +186,7 @@ data class FileSimpleInfo(
             totalBytes: Long,
         ) {
             private val startMs = Clock.System.now().toEpochMilliseconds()
-            private val samples = ArrayDeque<Pair<Long, Long>>()
+            private val rateSampler = TaskProgressRateSampler(initialAt = startMs)
             private var totalBytes = totalBytes.coerceAtLeast(0L)
             private var doneBytes = 0L
 
@@ -207,28 +207,14 @@ data class FileSimpleInfo(
 
                 val now = Clock.System.now().toEpochMilliseconds()
                 val normalizedDoneBytes = doneBytes.coerceIn(0L, totalBytes)
-                samples.addLast(now to normalizedDoneBytes)
-                while (samples.size > 1 && now - samples.first().first > 1_500L) {
-                    samples.removeFirst()
-                }
+                val rateSample = rateSampler.update(
+                    completed = normalizedDoneBytes,
+                    total = totalBytes,
+                    now = now,
+                    force = totalBytes > 0L && normalizedDoneBytes >= totalBytes,
+                )
 
-                val oldestSample = samples.firstOrNull() ?: (startMs to 0L)
-                val windowElapsed = now - oldestSample.first
-                val windowBytes = (normalizedDoneBytes - oldestSample.second).coerceAtLeast(0L)
-                val speedBps = if (windowElapsed >= 200L && windowBytes > 0L) {
-                    (windowBytes * 1000.0) / windowElapsed
-                } else {
-                    val elapsed = maxOf(1L, now - startMs)
-                    (normalizedDoneBytes * 1000.0) / elapsed
-                }
-                val remainingBytes = (totalBytes - normalizedDoneBytes).coerceAtLeast(0L)
-                val etaMs = if (speedBps > 0) {
-                    ((remainingBytes / speedBps) * 1000).toLong()
-                } else {
-                    -1L
-                }
-
-                return "$prefix ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedCurrent/$total), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                return "$prefix ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedCurrent/$total), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
             }
         }
 
@@ -542,33 +528,19 @@ data class FileSimpleInfo(
             private val defaultTotalBlocks: Int
         ) {
             private val startMs = Clock.System.now().toEpochMilliseconds()
-            private val samples = ArrayDeque<Pair<Long, Long>>()
+            private val rateSampler = TaskProgressRateSampler(initialAt = startMs)
 
             fun build(doneBytes: Long, doneBlocks: Int, totalBlocks: Int = defaultTotalBlocks): String {
                 val now = Clock.System.now().toEpochMilliseconds()
                 val normalizedDoneBytes = doneBytes.coerceIn(0L, totalBytes)
-                samples.addLast(now to normalizedDoneBytes)
-                while (samples.size > 1 && now - samples.first().first > 1_500L) {
-                    samples.removeFirst()
-                }
-
-                val oldestSample = samples.firstOrNull() ?: (startMs to 0L)
-                val windowElapsed = now - oldestSample.first
-                val windowBytes = (normalizedDoneBytes - oldestSample.second).coerceAtLeast(0L)
-                val speedBps = if (windowElapsed >= 200L && windowBytes > 0L) {
-                    (windowBytes * 1000.0) / windowElapsed
-                } else {
-                    val elapsed = maxOf(1L, now - startMs)
-                    (normalizedDoneBytes * 1000.0) / elapsed
-                }
-                val remainingBytes = (totalBytes - normalizedDoneBytes).coerceAtLeast(0L)
-                val etaMs = if (speedBps > 0) {
-                    ((remainingBytes / speedBps) * 1000).toLong()
-                } else {
-                    -1L
-                }
+                val rateSample = rateSampler.update(
+                    completed = normalizedDoneBytes,
+                    total = totalBytes,
+                    now = now,
+                    force = totalBytes > 0L && normalizedDoneBytes >= totalBytes,
+                )
                 val normalizedBlocks = doneBlocks.coerceAtMost(totalBlocks)
-                return "传输进度 ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedBlocks/$totalBlocks), 速度 ${speedBps.formatSpeed()}, 剩余 ${etaMs.formatDuration()}"
+                return "传输进度 ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedBlocks/$totalBlocks), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
             }
         }
 
