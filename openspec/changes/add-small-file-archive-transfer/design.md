@@ -51,7 +51,7 @@ Existing `/api/files/read-bytes`, `/api/files/write-bytes`, `/api/files/stream-f
 
 During folder copy, after traversal has produced normalized entries:
 
-- group only non-empty files below a small-file threshold;
+- group files at or below a small-file threshold, including zero-byte files;
 - include directory frames needed for the grouped files;
 - keep each archive batch under a bounded entry count and total bytes;
 - exclude files that need per-file checkpointing, files that changed size during local upload preparation, and entries already failed permission/path validation;
@@ -59,7 +59,9 @@ During folder copy, after traversal has produced normalized entries:
 
 Recommended initial constants:
 
-- small file threshold: `256 KiB`;
+- small file threshold: `1 MiB`;
+- target archive entries per batch: `64`;
+- target archive payload bytes per batch: `8 MiB`;
 - max archive entries per batch: `512`;
 - max archive payload bytes per batch: `32 MiB`;
 - archive stream buffer: reuse the existing raw/stream transfer buffer size.
@@ -73,6 +75,7 @@ Archive transfer is an execution optimization beneath file tasks:
 - pause/cancel checks run before starting each batch and between decoded file entries;
 - task progress advances per completed archive entry, not only per archive response;
 - byte metrics update as file payload bytes are written;
+- archive download and upload extraction writes file payloads through bounded streaming buffers instead of materializing each file payload as a whole `ByteArray`;
 - if an archive batch fails, the task records retry metadata for entries not confirmed complete and falls back to existing per-file transfer for remaining entries when the failure is recoverable;
 - successful sibling entries are not retried.
 

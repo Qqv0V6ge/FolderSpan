@@ -3,7 +3,7 @@
 - [x] 1.1 Add common archive codec tests for magic bytes, frame round trip, end marker, invalid path rejection, declared-size mismatch, duplicate file rejection, and truncated payload failure.
 - [x] 1.2 Add Raw HTTP route tests proving `/api/files/archive-download`, `/api/files/archive-upload`, and `/api/share/archive-download` are data routes and archive upload bodies are streamed.
 - [x] 1.3 Add client route-selection tests proving eligible small-file folder batches use archive transfer while large files and unsupported peers stay on existing byte/stream routes.
-- [ ] 1.4 Add task behavior tests proving pause/cancel checks, per-entry progress, retry metadata, and recoverable fallback remain item-based.
+- [x] 1.4 Add task behavior tests proving pause/cancel checks, per-entry progress, retry metadata, and recoverable fallback remain item-based.
 
 ## 2. Archive Stream Protocol
 
@@ -27,7 +27,7 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Run targeted JVM tests for archive codec, Raw HTTP route classification, FileRouteClient, PathRouteClient, and HttpShareRouteClientManager.
+- [x] 5.1 Run targeted JVM tests for archive codec, Raw HTTP route classification, FileRouteClient, PathRouteClient, and HttpShareRouteClientManager.
 - [x] 5.2 Run `./gradlew :shared:jvmTest`.
 - [x] 5.3 Run `./gradlew :shared:compileDebugKotlinAndroid`.
-- [ ] 5.4 Validate the OpenSpec change with `openspec validate add-small-file-archive-transfer --strict` when the OpenSpec CLI is available.
+- [x] 5.4 Validate the OpenSpec change with `openspec validate add-small-file-archive-transfer --strict` when the OpenSpec CLI is available.

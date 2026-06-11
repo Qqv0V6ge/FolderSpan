@@ -303,6 +303,105 @@ class FileRouteClientTest {
     }
 
     @Test
+    fun downloadArchiveToLocalAcceptsOneMiBEntriesAndReportsEachCompletedEntry() = runBlocking {
+        SettingsUtils.init(createSettings())
+        withTempDir("file-route-client-archive-download-large-small-") { tempDir ->
+            val payload = ByteArray(1024 * 1024) { index -> (index % 251).toByte() }
+            val archive = FileManagerArchiveCodec.encodeForTests(
+                listOf(
+                    FileManagerArchiveEntry.file("one-mib.bin", payload),
+                    FileManagerArchiveEntry.file("tiny.bin", byteArrayOf(1, 2, 3)),
+                )
+            )
+            val engine = MockEngine {
+                respond(
+                    content = ByteReadChannel(archive),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentLength, archive.size.toString())
+                )
+            }
+            val httpClient = HttpClient(engine) {
+                defaultRequest {
+                    url("http://localhost")
+                }
+            }
+            val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+            val result = client.downloadArchiveToLocal(
+                requestEntries = listOf(
+                    FileManagerArchiveEntryRequest(
+                        sourcePath = "/remote/one-mib.bin",
+                        relativePath = "one-mib.bin",
+                        size = payload.size.toLong(),
+                    ),
+                    FileManagerArchiveEntryRequest(
+                        sourcePath = "/remote/tiny.bin",
+                        relativePath = "tiny.bin",
+                        size = 3L,
+                    )
+                ),
+                destinationRootPath = tempDir.absolutePath,
+            )
+
+            assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertEquals(setOf("one-mib.bin", "tiny.bin"), result.getOrThrow())
+            assertContentEquals(
+                payload,
+                FileUtils.readFileRange(File(tempDir, "one-mib.bin").absolutePath, 0L, payload.size.toLong()).getOrThrow()
+            )
+        }
+    }
+
+    @Test
+    fun downloadArchiveToLocalFailureCarriesCompletedEntriesForFallback() = runBlocking {
+        SettingsUtils.init(createSettings())
+        withTempDir("file-route-client-archive-partial-failure-") { tempDir ->
+            val firstPayload = byteArrayOf(1, 2, 3)
+            val archive = buildArchiveBytesForTest {
+                addFile("done.bin", firstPayload)
+                addFileHeader("truncated.bin", declaredSize = 4L)
+                addBytes(byteArrayOf(9, 8))
+            }
+            val engine = MockEngine {
+                respond(
+                    content = ByteReadChannel(archive),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentLength, archive.size.toString())
+                )
+            }
+            val httpClient = HttpClient(engine) {
+                defaultRequest {
+                    url("http://localhost")
+                }
+            }
+            val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+            val result = client.downloadArchiveToLocal(
+                requestEntries = listOf(
+                    FileManagerArchiveEntryRequest(
+                        sourcePath = "/remote/done.bin",
+                        relativePath = "done.bin",
+                        size = firstPayload.size.toLong(),
+                    ),
+                    FileManagerArchiveEntryRequest(
+                        sourcePath = "/remote/truncated.bin",
+                        relativePath = "truncated.bin",
+                        size = 4L,
+                    )
+                ),
+                destinationRootPath = tempDir.absolutePath,
+            )
+
+            assertTrue(result.isFailure)
+            assertEquals(setOf("done.bin"), result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty())
+            assertContentEquals(
+                firstPayload,
+                FileUtils.readFileRange(File(tempDir, "done.bin").absolutePath, 0L, firstPayload.size.toLong()).getOrThrow()
+            )
+        }
+    }
+
+    @Test
     fun uploadArchiveFromLocalUsesArchiveUploadRoute() = runBlocking {
         SettingsUtils.init(createSettings())
         withTempDir("file-route-client-archive-upload-") { tempDir ->
@@ -337,9 +436,10 @@ class FileRouteClientTest {
             )
 
             assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
-            assertEquals("/api/files/archive-upload", captured?.url?.encodedPath)
-            assertNotNull(captured?.headers?.get(FILE_MANAGER_ARCHIVE_UPLOAD_REQUEST_HEADER))
-            assertIs<OutgoingContent.WriteChannelContent>(captured?.body)
+            val capturedRequest = assertNotNull(captured)
+            assertEquals("/api/files/archive-upload", capturedRequest.url.encodedPath)
+            assertNotNull(capturedRequest.headers[FILE_MANAGER_ARCHIVE_UPLOAD_REQUEST_HEADER])
+            assertIs<OutgoingContent.WriteChannelContent>(capturedRequest.body)
             assertEquals(setOf("small.bin"), result.getOrThrow())
         }
     }
@@ -351,6 +451,40 @@ class FileRouteClientTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    private class ArchiveBytesBuilderForTest {
+        private val bytes = mutableListOf<Byte>()
+
+        fun addFile(relativePath: String, data: ByteArray) {
+            addFileHeader(relativePath, data.size.toLong())
+            addBytes(data)
+        }
+
+        fun addFileHeader(relativePath: String, declaredSize: Long) {
+            val headerBytes = FileManagerArchiveCodec.encodeHeader(
+                app.filemanager.service.http.archive.FileManagerArchiveEntryHeader(
+                    relativePath = relativePath,
+                    kind = app.filemanager.service.http.archive.FileManagerArchiveEntryKind.File,
+                    size = declaredSize,
+                )
+            )
+            addBytes(FileManagerArchiveCodec.headerLengthBytes(headerBytes.size))
+            addBytes(headerBytes)
+        }
+
+        fun addBytes(data: ByteArray) {
+            data.forEach { item -> bytes += item }
+        }
+
+        fun build(): ByteArray = bytes.toByteArray()
+    }
+
+    private fun buildArchiveBytesForTest(block: ArchiveBytesBuilderForTest.() -> Unit): ByteArray {
+        return ArchiveBytesBuilderForTest().apply {
+            addBytes(FileManagerArchiveCodec.MAGIC)
+            block()
+        }.build()
     }
 
     private inline fun withStableRuntimeMemory(block: () -> Unit) {

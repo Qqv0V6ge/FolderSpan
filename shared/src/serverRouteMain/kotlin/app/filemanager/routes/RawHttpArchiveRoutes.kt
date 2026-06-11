@@ -11,8 +11,6 @@ import app.filemanager.service.http.archive.*
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.ProtoBufCodec
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlin.io.encoding.Base64
 
 internal suspend fun RawHttpApiDispatcher.handleDeviceArchiveDownload(
@@ -201,15 +199,13 @@ private suspend fun RawHttpApiDispatcher.extractArchiveUpload(
                         blockStartOffset = 0L,
                     )
                 ).getOrElse { error -> throw error }
-                val data = reader.readExactBytes(prepared.blockLength.toInt())
-                val writeResult = withContext(Dispatchers.Default) {
-                    FileUtils.writeBytes(
-                        path = prepared.path,
-                        fileSize = prepared.fileSize,
-                        data = data,
-                        offset = prepared.blockOffset,
-                    )
-                }
+                val writeResult = reader.writeArchivePayloadToFile(
+                    path = prepared.path,
+                    fileSize = prepared.fileSize,
+                    startOffset = prepared.blockOffset,
+                    expectedBytes = prepared.blockLength,
+                    bufferSize = rawRequestBodyBufferBytes(prepared.blockLength),
+                )
                 if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                     throw writeResult.exceptionOrNull() ?: IllegalStateException("归档文件写入失败")
                 }
@@ -223,6 +219,25 @@ private suspend fun RawHttpResponseBodyWriter.writeArchiveHeader(header: FileMan
     write(FileManagerArchiveCodec.headerLengthBytes(headerBytes.size))
     write(headerBytes)
 }
+
+internal suspend fun RawHttpRequestBodyReader.writeArchivePayloadToFile(
+    path: String,
+    fileSize: Long,
+    startOffset: Long,
+    expectedBytes: Long,
+    bufferSize: Int,
+): Result<Boolean> =
+    FileUtils.writeByteStream(
+        path = path,
+        fileSize = fileSize,
+        startOffset = startOffset,
+        expectedBytes = expectedBytes,
+        bufferSize = bufferSize,
+        readNext = { buffer, length ->
+            read(buffer, 0, length)
+        },
+        onBytesWritten = { _, _ -> },
+    )
 
 private suspend fun RawHttpResponseBodyWriter.writeFileRangeToArchive(path: String, startOffset: Long, endOffset: Long) {
     FileUtils.readFileRangeChunks(

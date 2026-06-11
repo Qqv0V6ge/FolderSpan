@@ -899,23 +899,21 @@ class PathRouteClient(
                 destinationRootPath = destFileSimpleInfo.path,
                 batchId = "path-copy-archive-download:${task.key}",
             )
-            val completed = result.getOrDefault(emptySet())
-            if (result.isSuccess) {
-                batch.items.forEach { file ->
-                    ensureActive()
-                    val relativePath = archiveRelativePath(file.path)
-                    val targetPath = destFileSimpleInfo.path + file.path
-                    if (relativePath in completed) {
-                        recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
-                    } else {
-                        copyFileEntry(file)
-                    }
-                }
-                return
+            if (result.isFailure) {
+                LogKit.w("小文件归档下载失败，回退未完成条目逐文件复制: ${result.exceptionOrNull()?.message.orEmpty()}")
             }
-
-            LogKit.w("小文件归档下载失败，回退逐文件复制: ${result.exceptionOrNull()?.message.orEmpty()}")
-            batch.items.forEach { file -> copyFileEntry(file) }
+            val completed = result.getOrDefault(emptySet()) +
+                result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()
+            batch.items.forEach { file ->
+                ensureActive()
+                val relativePath = archiveRelativePath(file.path)
+                val targetPath = destFileSimpleInfo.path + file.path
+                if (relativePath in completed) {
+                    recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
+                } else {
+                    copyFileEntry(file)
+                }
+            }
         }
 
         suspend fun copyLocalArchiveBatchToDevice(batch: SmallFileArchiveBatch<FileSimpleInfo>) {

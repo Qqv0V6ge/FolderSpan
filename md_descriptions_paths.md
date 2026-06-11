@@ -16,7 +16,7 @@
 - http-socket-tls-transport / Raw HTTP 控制与数据容量隔离规格增量：openspec/changes/update-http-transfer-stability-speed/specs/http-socket-tls-transport/spec.md
 - manage-file-operation-tasks / 文件任务自适应 HTTP 传输语义规格增量：openspec/changes/update-http-transfer-stability-speed/specs/manage-file-operation-tasks/spec.md
 - add-small-file-archive-transfer / 批量小文件归档流传输变更提案：openspec/changes/add-small-file-archive-transfer/proposal.md
-- add-small-file-archive-transfer / 批量小文件归档流传输技术设计：openspec/changes/add-small-file-archive-transfer/design.md
+- add-small-file-archive-transfer / 批量小文件归档流传输技术设计（含 1MiB 阈值与流式解包）：openspec/changes/add-small-file-archive-transfer/design.md
 - add-small-file-archive-transfer / 批量小文件归档流传输实施任务清单：openspec/changes/add-small-file-archive-transfer/tasks.md
 - http-file-transfer-status / 批量小文件归档流传输规格增量：openspec/changes/add-small-file-archive-transfer/specs/http-file-transfer-status/spec.md
 - http-socket-tls-transport / 归档流 Raw HTTP 数据路由与请求体流式处理规格增量：openspec/changes/add-small-file-archive-transfer/specs/http-socket-tls-transport/spec.md

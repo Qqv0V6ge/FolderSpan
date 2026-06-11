@@ -55,7 +55,26 @@ class SmallFileArchiveBatchPlannerTest {
     }
 
     @Test
-    fun leavesZeroByteFilesOnOriginalPath() {
+    fun includesFilesUpToOneMiBInArchiveBatch() {
+        val oneMiB = 1024L * 1024L
+        assertEquals(oneMiB, FILE_MANAGER_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES)
+
+        val selection = selectSmallFileArchiveBatches(
+            items = listOf(
+                TestItem("/src/a.bin", "a.bin", oneMiB),
+                TestItem("/src/b.bin", "b.bin", 1L),
+            ),
+            sourcePath = { it.sourcePath },
+            relativePath = { it.relativePath },
+            size = { it.size },
+        )
+
+        assertTrue(selection.remainingItems.isEmpty())
+        assertEquals(listOf("a.bin", "b.bin"), selection.batches.single().requestEntries.map { it.relativePath })
+    }
+
+    @Test
+    fun includesZeroByteFilesInArchiveBatch() {
         val selection = selectSmallFileArchiveBatches(
             items = listOf(
                 TestItem("/src/empty.txt", "empty.txt", 0L),
@@ -67,7 +86,24 @@ class SmallFileArchiveBatchPlannerTest {
             size = { it.size },
         )
 
-        assertEquals(listOf("empty.txt"), selection.remainingItems.map { it.relativePath })
+        assertTrue(selection.remainingItems.isEmpty())
+        assertEquals(listOf("empty.txt", "a.txt", "b.txt"), selection.batches.single().requestEntries.map { it.relativePath })
+    }
+
+    @Test
+    fun leavesNegativeSizeFilesOnOriginalPath() {
+        val selection = selectSmallFileArchiveBatches(
+            items = listOf(
+                TestItem("/src/unknown.txt", "unknown.txt", -1L),
+                TestItem("/src/a.txt", "a.txt", 12L),
+                TestItem("/src/b.txt", "b.txt", 32L),
+            ),
+            sourcePath = { it.sourcePath },
+            relativePath = { it.relativePath },
+            size = { it.size },
+        )
+
+        assertEquals(listOf("unknown.txt"), selection.remainingItems.map { it.relativePath })
         assertEquals(listOf("a.txt", "b.txt"), selection.batches.single().requestEntries.map { it.relativePath })
     }
 
@@ -82,10 +118,51 @@ class SmallFileArchiveBatchPlannerTest {
             sourcePath = { it.sourcePath },
             relativePath = { it.relativePath },
             size = { it.size },
+            maxBatchEntries = FILE_MANAGER_ARCHIVE_MAX_ENTRIES,
         )
 
         assertEquals(2, selection.batches.size)
         assertEquals(FILE_MANAGER_ARCHIVE_MAX_ENTRIES, selection.batches.first().items.size)
+        assertEquals(2, selection.batches.last().items.size)
+        assertTrue(selection.remainingItems.isEmpty())
+    }
+
+    @Test
+    fun splitsBatchesByTargetEntryLimitForParallelArchiveStreams() {
+        val items = List(FILE_MANAGER_ARCHIVE_TARGET_BATCH_ENTRIES + 2) { index ->
+            TestItem("/src/$index.txt", "$index.txt", 1L)
+        }
+
+        val selection = selectSmallFileArchiveBatches(
+            items = items,
+            sourcePath = { it.sourcePath },
+            relativePath = { it.relativePath },
+            size = { it.size },
+        )
+
+        assertEquals(2, selection.batches.size)
+        assertEquals(FILE_MANAGER_ARCHIVE_TARGET_BATCH_ENTRIES, selection.batches.first().items.size)
+        assertEquals(2, selection.batches.last().items.size)
+        assertTrue(selection.remainingItems.isEmpty())
+    }
+
+    @Test
+    fun splitsBatchesByTargetPayloadForParallelArchiveStreams() {
+        val fileSize = FILE_MANAGER_ARCHIVE_SMALL_FILE_THRESHOLD_BYTES
+        val entriesPerBatch = (FILE_MANAGER_ARCHIVE_TARGET_BATCH_PAYLOAD_BYTES / fileSize).toInt()
+        val items = List(entriesPerBatch + 2) { index ->
+            TestItem("/src/$index.txt", "$index.txt", fileSize)
+        }
+
+        val selection = selectSmallFileArchiveBatches(
+            items = items,
+            sourcePath = { it.sourcePath },
+            relativePath = { it.relativePath },
+            size = { it.size },
+        )
+
+        assertEquals(2, selection.batches.size)
+        assertEquals(entriesPerBatch, selection.batches.first().items.size)
         assertEquals(2, selection.batches.last().items.size)
         assertTrue(selection.remainingItems.isEmpty())
     }
