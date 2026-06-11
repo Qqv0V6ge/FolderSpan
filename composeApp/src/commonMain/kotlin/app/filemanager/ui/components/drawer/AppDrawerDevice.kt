@@ -333,11 +333,11 @@ fun DeviceConnectNewDialog(
 
     val onConnect: (Boolean) -> Unit = { isAuto ->
         scope.launch {
-            database.deviceConnectQueries.insert(
+            database.deviceConnectQueries.upsert(
                 id = socketDevice.id,
                 connectionType = if (isAuto) DeviceConnectType.AUTO_CONNECT else DeviceConnectType.WAITING,
                 category = DeviceCategory.CLIENT,
-                -1
+                roleId = -1L
             ).awaitDatabaseReady()
             // 连接设备并更新状态
             updateDeviceStateAndConnect(fileState, deviceState, scope, socketDevice, Loading, shouldConnect = true)

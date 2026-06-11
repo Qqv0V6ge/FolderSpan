@@ -144,11 +144,11 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         val resolvedRoleId = resolveAutoAuthorizeRoleId(autoAuthorizeRoleId)
         if (resolvedRoleId != null) {
             insertUnknownDeviceIfNeeded(device, app.filemanager.service.data.ConnectType.UnConnect)
-            database.deviceConnectQueries.insert(
-                device.id,
-                AUTO_CONNECT,
-                DeviceCategory.SERVER,
-                resolvedRoleId
+            database.deviceConnectQueries.upsert(
+                id = device.id,
+                connectionType = AUTO_CONNECT,
+                category = DeviceCategory.SERVER,
+                roleId = resolvedRoleId
             ).awaitDatabaseReady()
             issueDeviceToken(device, token, resolvedRoleId, requestFingerprint)
             return protobuf(DeviceConnectResponse(APPROVED, token))

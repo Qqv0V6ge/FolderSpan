@@ -34,11 +34,11 @@ suspend fun handleDeviceConnectRequest(
 
     if (deviceConnect == null || deviceConnect.roleId == -1L) {
         if (connectionType == DeviceConnectType.PERMANENTLY_BANNED) {
-            database.deviceConnectQueries.insert(
-                socketDevice.id,
-                connectionType,
-                DeviceCategory.SERVER,
-                -1L
+            database.deviceConnectQueries.upsert(
+                id = socketDevice.id,
+                connectionType = connectionType,
+                category = DeviceCategory.SERVER,
+                roleId = -1L
             ).awaitDatabaseReady()
             deviceState.updateConnectionRequest(
                 deviceId = socketDevice.id,
@@ -51,11 +51,11 @@ suspend fun handleDeviceConnectRequest(
         if (roleId == null) {
             return DeviceConnectActionResult.RequiresRoleSelection(connectionType)
         }
-        database.deviceConnectQueries.insert(
-            socketDevice.id,
-            connectionType,
-            DeviceCategory.SERVER,
-            roleId
+        database.deviceConnectQueries.upsert(
+            id = socketDevice.id,
+            connectionType = connectionType,
+            category = DeviceCategory.SERVER,
+            roleId = roleId
         ).awaitDatabaseReady()
         deviceState.updateConnectionRequest(
             deviceId = socketDevice.id,

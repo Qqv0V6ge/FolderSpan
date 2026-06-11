@@ -18,6 +18,25 @@ insert:
 INSERT INTO DeviceConnect (id, connectionType, firstConnection, lastConnection, category, roleId)
 VALUES (?, ?, strftime('%s', 'now'), strftime('%s', 'now'), ?, COALESCE(?, -1));
 
+-- 插入或更新设备连接记录，保留首次连接时间
+upsert:
+INSERT OR REPLACE INTO DeviceConnect (id, connectionType, firstConnection, lastConnection, category, roleId)
+VALUES (
+    :id,
+    :connectionType,
+    COALESCE(
+        (
+            SELECT firstConnection
+            FROM DeviceConnect
+            WHERE id = :id AND category = :category
+        ),
+        strftime('%s', 'now')
+    ),
+    strftime('%s', 'now'),
+    :category,
+    COALESCE(:roleId, -1)
+);
+
 -- 根据设备ID和类别更新连接类型
 updateConnectionTypeByIdAndCategory:
 UPDATE DeviceConnect

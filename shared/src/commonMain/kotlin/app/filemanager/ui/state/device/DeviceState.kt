@@ -159,11 +159,11 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
         ).executeAsOneOrNullAwait()
 
         if (existingDevice == null) {
-            database.deviceConnectQueries.insert(
-                deviceId,
-                connectionType,
-                category,
-                roleId
+            database.deviceConnectQueries.upsert(
+                id = deviceId,
+                connectionType = connectionType,
+                category = category,
+                roleId = roleId
             ).awaitDatabaseReady()
         } else {
             database.deviceConnectQueries.updateNameConnectTypeRoleIdByIdAndCategory(
