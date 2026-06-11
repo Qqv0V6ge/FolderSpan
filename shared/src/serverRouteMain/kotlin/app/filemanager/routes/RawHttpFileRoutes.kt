@@ -15,8 +15,8 @@ import app.filemanager.utils.ProtoBufCodec
 import kotlin.io.encoding.Base64
 
 internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): RawHttpResponse {
-    val isRawWrite = request.path == "/api/files/write-bytes"
-    requireProtobuf(request, allowOctetStream = isRawWrite)?.let { return it }
+    val isRawStreamBody = request.path == "/api/files/write-bytes" || request.path == "/api/files/archive-upload"
+    requireProtobuf(request, allowOctetStream = isRawStreamBody)?.let { return it }
     requireAuth(request)?.let { return it }
     val token = request.authToken().orEmpty()
     return when (request.path) {
@@ -38,6 +38,8 @@ internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): R
         "/api/files/write-bytes" -> handleWriteBytes(request, token)
         "/api/files/read-bytes" -> handleReadBytes(request, token)
         "/api/files/stream-file" -> handleDeviceStreamFile(request, token)
+        "/api/files/archive-download" -> handleDeviceArchiveDownload(request, token)
+        "/api/files/archive-upload" -> handleDeviceArchiveUpload(request, token)
         "/api/files/get-file-by-path" -> fileSimple(fileService.getFileByPath(token, request.decodeProtobuf()), "文件不存在")
         "/api/files/get-file-info-by-path" -> fileInfo(fileService.getFileInfoByPath(token, request.decodeProtobuf()), "文件不存在")
         "/api/files/get-file-by-path-and-name" -> fileSimple(fileService.getFileByPathAndName(token, request.decodeProtobuf()), "文件不存在")

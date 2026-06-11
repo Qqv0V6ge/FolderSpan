@@ -13,11 +13,7 @@ import kotlinx.coroutines.sync.Semaphore
 import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.ServerSocket
-import java.net.Socket
-import java.net.SocketException
-import java.net.SocketTimeoutException
-import java.net.URLDecoder
+import java.net.*
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
@@ -246,7 +242,7 @@ class RawTlsHttpServer {
             headers[name] = value
         }
         val contentLength = headers["content-length"]?.toLongOrNull() ?: 0L
-        val maxRequestBodyBytes = if (path == RAW_WRITE_BYTES_PATH) {
+        val maxRequestBodyBytes = if (shouldUseLargeRawHttpRequestBodyLimit(path)) {
             MAX_REQUEST_BODY_BYTES
         } else {
             bufferedRequestBodyLimitBytes()
@@ -255,7 +251,7 @@ class RawTlsHttpServer {
             throw IllegalArgumentException("请求体过大")
         }
         val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
-        val bodyReader = if (path == RAW_WRITE_BYTES_PATH && contentLength > 0L && !isEncryptedPayload) {
+        val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked = false, isEncryptedPayload)) {
             InputStreamRawHttpRequestBodyReader(input, contentLength)
         } else {
             null
@@ -471,6 +467,5 @@ class RawTlsHttpServer {
         private const val MAX_REQUEST_BODY_BYTES = 128L * 1024L * 1024L
         private const val MAX_BUFFERED_REQUEST_BODY_BYTES = 8 * 1024 * 1024
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024
-        private const val RAW_WRITE_BYTES_PATH = "/api/files/write-bytes"
     }
 }

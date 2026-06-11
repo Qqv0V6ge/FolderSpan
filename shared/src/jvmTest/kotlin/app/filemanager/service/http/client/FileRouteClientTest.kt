@@ -2,6 +2,10 @@ package app.filemanager.service.http.client
 
 import app.filemanager.createSettings
 import app.filemanager.service.data.toSerializableResult
+import app.filemanager.service.http.archive.FILE_MANAGER_ARCHIVE_UPLOAD_REQUEST_HEADER
+import app.filemanager.service.http.archive.FileManagerArchiveCodec
+import app.filemanager.service.http.archive.FileManagerArchiveEntry
+import app.filemanager.service.http.archive.FileManagerArchiveEntryRequest
 import app.filemanager.service.operation.HttpTransferRuntimeMemoryStatus
 import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.service.operation.HttpTransferStatus
@@ -14,6 +18,7 @@ import io.ktor.client.engine.mock.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.http.*
+import io.ktor.http.content.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -242,6 +247,100 @@ class FileRouteClientTest {
                 assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
                 assertEquals("/api/files/stream-file", captured?.url?.encodedPath)
             }
+        }
+    }
+
+    @Test
+    fun downloadArchiveToLocalUsesArchiveDownloadRoute() = runBlocking {
+        SettingsUtils.init(createSettings())
+        withTempDir("file-route-client-archive-download-") { tempDir ->
+            val payload = byteArrayOf(7, 8, 9)
+            val archive = FileManagerArchiveCodec.encodeForTests(
+                listOf(
+                    FileManagerArchiveEntry.directory("nested"),
+                    FileManagerArchiveEntry.file("nested/small.bin", payload),
+                )
+            )
+            var captured = null as HttpRequestData?
+            val engine = MockEngine { request ->
+                captured = request
+                respond(
+                    content = ByteReadChannel(archive),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentLength, archive.size.toString())
+                )
+            }
+            val httpClient = HttpClient(engine) {
+                defaultRequest {
+                    url("http://localhost")
+                }
+            }
+            val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+            val result = client.downloadArchiveToLocal(
+                requestEntries = listOf(
+                    FileManagerArchiveEntryRequest(
+                        sourcePath = "/remote/small.bin",
+                        relativePath = "nested/small.bin",
+                        size = payload.size.toLong(),
+                    )
+                ),
+                destinationRootPath = tempDir.absolutePath,
+            )
+
+            assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertEquals("/api/files/archive-download", captured?.url?.encodedPath)
+            assertContentEquals(
+                payload,
+                FileUtils.readFileRange(
+                    File(tempDir, "nested/small.bin").absolutePath,
+                    0L,
+                    payload.size.toLong(),
+                ).getOrThrow()
+            )
+            assertEquals(setOf("nested", "nested/small.bin"), result.getOrThrow())
+        }
+    }
+
+    @Test
+    fun uploadArchiveFromLocalUsesArchiveUploadRoute() = runBlocking {
+        SettingsUtils.init(createSettings())
+        withTempDir("file-route-client-archive-upload-") { tempDir ->
+            val payload = byteArrayOf(3, 2, 1)
+            val source = File(tempDir, "small.bin")
+            source.writeBytes(payload)
+            var captured = null as HttpRequestData?
+            val engine = MockEngine { request ->
+                captured = request
+                respond(
+                    content = ByteReadChannel(ProtoBufCodec.encode(Result.success(true).toSerializableResult())),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/protobuf")
+                )
+            }
+            val httpClient = HttpClient(engine) {
+                defaultRequest {
+                    url("http://localhost")
+                }
+            }
+            val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+            val result = client.uploadArchiveFromLocal(
+                destinationRootPath = "/remote/target",
+                requestEntries = listOf(
+                    FileManagerArchiveEntryRequest(
+                        sourcePath = source.absolutePath,
+                        relativePath = "small.bin",
+                        size = payload.size.toLong(),
+                    )
+                ),
+            )
+
+            assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+            assertEquals("/api/files/archive-upload", captured?.url?.encodedPath)
+            assertNotNull(captured?.headers?.get(FILE_MANAGER_ARCHIVE_UPLOAD_REQUEST_HEADER))
+            assertIs<OutgoingContent.WriteChannelContent>(captured?.body)
+            assertEquals(setOf("small.bin"), result.getOrThrow())
         }
     }
 

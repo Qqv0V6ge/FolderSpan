@@ -1,6 +1,5 @@
 package app.filemanager.service.http
 
-import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.NetworkInterface
 
@@ -14,11 +13,11 @@ actual fun getNetworkInterfacesInfo(): List<NetworkInterfaceInfo> {
         val ips = mutableListOf<IpAddressInfo>()
         nif.inetAddresses.iterator().forEach { inetAddress ->
             when (inetAddress) {
-                is Inet4Address -> ips.add(IpAddressInfo(inetAddress.hostAddress, isIPv6 = false))
                 is Inet6Address -> {
                     val pure = inetAddress.hostAddress.replace("%.*$".toRegex(), "")
                     ips.add(IpAddressInfo(pure, isIPv6 = true))
                 }
+                else -> ips.add(IpAddressInfo(inetAddress.hostAddress, isIPv6 = false))
             }
         }
         if (ips.isNotEmpty()) {

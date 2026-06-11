@@ -38,6 +38,11 @@ class RawHttpKeepAliveTest {
             "/api/files/read-bytes",
             "/api/files/write-bytes",
             "/api/files/stream-file",
+            "/api/files/archive-download",
+            "/api/files/archive-upload",
+            "/api/share/read-bytes",
+            "/api/share/stream-file",
+            "/api/share/archive-download",
         )
 
         transferPaths.forEach { path ->
@@ -157,6 +162,50 @@ class RawHttpKeepAliveTest {
         )
 
         assertFalse(request.discardUnreadBody())
+    }
+
+    @Test
+    fun archiveUploadRouteSupportsStreamingRequestBody() {
+        assertTrue(
+            shouldStreamRawHttpRequestBody(
+                path = "/api/files/archive-upload",
+                contentLength = 4096L,
+                isChunked = false,
+                isEncryptedPayload = false,
+            )
+        )
+        assertTrue(
+            shouldStreamRawHttpRequestBody(
+                path = "/api/files/write-bytes",
+                contentLength = 4096L,
+                isChunked = false,
+                isEncryptedPayload = false,
+            )
+        )
+        assertFalse(
+            shouldStreamRawHttpRequestBody(
+                path = "/api/files/archive-download",
+                contentLength = 4096L,
+                isChunked = false,
+                isEncryptedPayload = false,
+            )
+        )
+        assertFalse(
+            shouldStreamRawHttpRequestBody(
+                path = "/api/files/archive-upload",
+                contentLength = 4096L,
+                isChunked = true,
+                isEncryptedPayload = false,
+            )
+        )
+        assertFalse(
+            shouldStreamRawHttpRequestBody(
+                path = "/api/files/archive-upload",
+                contentLength = 4096L,
+                isChunked = false,
+                isEncryptedPayload = true,
+            )
+        )
     }
 
     private class TestBodyReader(

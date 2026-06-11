@@ -2,58 +2,31 @@
 
 package app.filemanager.routes
 
-import app.filemanager.createSettings
-import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType.*
-import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.ParameterErrorException
 import app.filemanager.extensions.getFileAndFolder
 import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
-import app.filemanager.getSocketDevice
 import app.filemanager.notification.DeviceShareRequestAction
-import app.filemanager.service.bookmark.DeviceBookmarkService
 import app.filemanager.service.data.*
-import app.filemanager.service.http.client.normalizedTlsFingerprint
-import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
-import app.filemanager.service.file.DeviceFileCopyService
-import app.filemanager.service.file.DeviceFileService
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.operation.HttpTransferStatusHeaders
-import app.filemanager.service.operation.HttpTransferStatusProvider
-import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.service.path.DevicePathEntries
-import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.path.buildProtocolPathEntries
 import app.filemanager.service.path.defaultDirectoryListLimiter
-import app.filemanager.ui.state.device.DeviceCertificateState
-import app.filemanager.ui.state.device.DeviceTokenFingerprint
-import app.filemanager.ui.state.file.*
-import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.MainState
-import app.filemanager.ui.theme.getDefaultColorScheme
-import app.filemanager.ui.theme.toSerializable
-import app.filemanager.utils.*
-import app.filemanager.utils.serializer.SocketDeviceSerializer
-import kotlinx.coroutines.*
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.protobuf.ProtoBuf
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
+import app.filemanager.ui.state.file.FileShareStatus
+import app.filemanager.ui.state.file.ShareDeviceToken
+import app.filemanager.ui.state.file.ShareTokenFingerprint
+import app.filemanager.utils.FileUtils
+import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils
+import app.filemanager.utils.executeAsOneOrNullAwait
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.ExperimentalTime
 
 private const val SHARE_PATH_LIST_MAX_CONCURRENT_REQUESTS = 24
 private val sharePathListLimiter = defaultDirectoryListLimiter(
@@ -66,6 +39,7 @@ internal suspend fun RawHttpApiDispatcher.handleShare(request: RawHttpRequest): 
         "/api/share/list" -> handleShareList(request)
         "/api/share/read-bytes" -> handleShareReadBytes(request)
         "/api/share/stream-file" -> handleShareStreamFile(request)
+        "/api/share/archive-download" -> handleShareArchiveDownload(request)
         "/api/share/disconnect" -> handleShareDisconnect(request)
         "/api/share/heartbeat" -> handleShareHeartbeat(request)
         "/api/share/connect" -> handleShareConnect(request)

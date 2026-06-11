@@ -12,23 +12,13 @@ import app.filemanager.notification.NotificationFactoryConfig
 import app.filemanager.notification.RequestNotificationDispatcher
 import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.service.data.*
+import app.filemanager.service.http.archive.*
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_AUTHORIZATION_HEADER
 import app.filemanager.service.http.crypto.encryptHttpHeaderValue
 import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
-import app.filemanager.service.operation.HttpTransferStatusCache
-import app.filemanager.service.operation.HttpTransferStatusHeaders
-import app.filemanager.service.operation.delayForHttpTransferBackoff
+import app.filemanager.service.operation.*
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.service.operation.OperationParallelismConfig
-import app.filemanager.service.operation.TraversalEndpointKind
-import app.filemanager.service.operation.TraversalScanProgress
-import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
-import app.filemanager.service.operation.processItemsAdaptive
-import app.filemanager.service.operation.resolveOperationParallelism
-import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
-import app.filemanager.service.operation.resolveTraversalParallelism
-import app.filemanager.service.operation.resolveTraversalRuntimeMaxParallelism
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.*
 import io.ktor.client.*
@@ -56,6 +46,8 @@ private val SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS = HttpRouteClientManager.DEV
 private const val SHARE_COPY_STREAM_TIMEOUT_MS = 120_000L
 private const val SHARE_COPY_BLOCK_TIMEOUT_MS = 20_000L
 private const val SHARE_COPY_PROGRESS_BYTES = 1024 * 1024
+
+private fun shareArchiveRelativePath(path: String): String = path.trimStart('/', '\\')
 
 
 //基于 HTTP 的共享路由客户端管理器（对应服务端 ShareRoutes）。
@@ -877,6 +869,57 @@ class HttpShareRouteClientManager : KoinComponent {
         )
     }
 
+    private suspend fun downloadShareArchiveToLocal(
+        requestEntries: List<FileManagerArchiveEntryRequest>,
+        destinationRootPath: String,
+        batchId: String? = null,
+    ): Result<Set<String>> {
+        suspend fun execute(): Result<Set<String>> =
+            try {
+                val request = FileManagerArchiveDownloadRequest(requestEntries)
+                FileManagerArchiveCodec.validateDownloadRequest(request)
+                val response = httpClient.post("/api/share/archive-download") {
+                    timeout {
+                        requestTimeoutMillis = SHARE_COPY_STREAM_TIMEOUT_MS
+                        connectTimeoutMillis = SHARE_COPY_BLOCK_TIMEOUT_MS
+                        socketTimeoutMillis = SHARE_COPY_STREAM_TIMEOUT_MS
+                    }
+                    accept(ContentType.Application.OctetStream)
+                    setFileManagerRequestBody(
+                        ProtoBufCodec.encode(request),
+                        encryptedHttpTransport,
+                    )
+                }
+
+                if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("共享小文件归档下载失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
+                updateTransferStatus(response)
+                Result.success(
+                    extractFileManagerArchiveToLocal(
+                        channel = response.bodyAsChannel(),
+                        destinationRootPath = destinationRootPath,
+                    )
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LogKit.e("共享小文件归档下载异常: ${e.message}", e)
+                Result.failure(e)
+            }
+
+        if (batchId.isNullOrBlank()) {
+            return execute()
+        }
+        return requestRegistry.trackResult(batchId = batchId) {
+            execute()
+        }
+    }
+
     /**
      * 从共享源复制文件或文件夹到本地目标
      *
@@ -1192,6 +1235,46 @@ class HttpShareRouteClientManager : KoinComponent {
                 updateProgress(success, destPath, message)
             }
 
+            suspend fun copyArchiveBatchToLocal(batch: SmallFileArchiveBatch<FileSimpleInfo>) {
+                ensureActive()
+                val result = downloadShareArchiveToLocal(
+                    requestEntries = batch.requestEntries,
+                    destinationRootPath = destFileSimpleInfo.path,
+                    batchId = "share-copy-archive-download:${task.key}",
+                )
+                val completed = result.getOrDefault(emptySet())
+                if (result.isSuccess) {
+                    batch.items.forEach { entry ->
+                        ensureActive()
+                        val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                        val relativePath = shareArchiveRelativePath(normalizedEntry.path)
+                        val destPath = destFileSimpleInfo.path + normalizedEntry.path
+                        if (relativePath in completed) {
+                            markCopySuccess(
+                                src = normalizedEntry.copy(
+                                    path = srcFileSimpleInfo.path + normalizedEntry.path,
+                                    protocol = srcFileSimpleInfo.protocol,
+                                    protocolId = srcFileSimpleInfo.protocolId,
+                                ),
+                                dest = buildRetryFileSimpleInfo(
+                                    path = destPath,
+                                    protocol = destFileSimpleInfo.protocol,
+                                    protocolId = destFileSimpleInfo.protocolId,
+                                    isDirectory = false,
+                                ),
+                            )
+                            updateProgress(true, destPath)
+                        } else {
+                            copyFileEntry(entry)
+                        }
+                    }
+                    return
+                }
+
+                LogKit.w("共享小文件归档下载失败，回退逐文件复制: ${result.exceptionOrNull()?.message.orEmpty()}")
+                batch.items.forEach { entry -> copyFileEntry(entry) }
+            }
+
             suspend fun enqueueTraversalBatch(
                 entries: List<FileSimpleInfo>,
             ) {
@@ -1211,9 +1294,66 @@ class HttpShareRouteClientManager : KoinComponent {
                     taskState.updateRuntimeByteMetrics(task, plannedBytes)
                 }
                 taskState.removeResult(task, "")
+                val archiveSelection = if (shouldUseShareArchiveTransfer(encryptedHttpTransport)) {
+                    selectSmallFileArchiveBatches(
+                        items = files,
+                        sourcePath = { entry ->
+                            val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                            srcFileSimpleInfo.path + normalizedEntry.path
+                        },
+                        relativePath = { entry ->
+                            val normalizedEntry = entry.withCopy(path = entry.path.replaceFirst(srcFileSimpleInfo.path, ""))
+                            shareArchiveRelativePath(normalizedEntry.path)
+                        },
+                        size = { entry -> entry.size },
+                        hidden = { entry -> entry.isHidden },
+                        mimeType = { entry -> entry.mineType },
+                        modifiedTimeMillis = { entry -> entry.updatedDate },
+                    )
+                } else {
+                    null
+                }
+                val baseOperationConfig = resolveOperationParallelism(TraversalEndpointKind.Share)
+                archiveSelection?.let { selection ->
+                    val batchCount = selection.batches.size
+                    if (batchCount > 0) {
+                        val archivedFileCount = selection.batches.sumOf { batch -> batch.items.size }
+                        val archivedBytes = selection.batches.sumOf { batch ->
+                            batch.items.sumOf { entry -> entry.size.coerceAtLeast(0L) }
+                        }
+                        val batchConfig = archiveTransferBatchOperationConfig(baseOperationConfig, batchCount)
+                        LogKit.i(
+                            "共享小文件归档批次计划: files=${files.size}, archived=$archivedFileCount, " +
+                                "remaining=${selection.remainingItems.size}, batches=$batchCount, bytes=$archivedBytes, " +
+                                "parallel=${batchConfig.initialParallelism}/${batchConfig.hardMaxParallelism}, encrypted=$encryptedHttpTransport"
+                        )
+                        processItemsAdaptive(
+                            items = selection.batches,
+                            config = batchConfig,
+                            ensureRunning = { ensureActive() },
+                            dynamicMaxParallelismProvider = {
+                                archiveTransferBatchRuntimeMax(
+                                    runtimeMaxParallelism = resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Share),
+                                    batchCount = batchCount,
+                                )
+                            },
+                        ) { batch ->
+                            copyArchiveBatchToLocal(batch)
+                        }
+                    } else if (files.size >= 2) {
+                        LogKit.i(
+                            "共享小文件归档未命中: files=${files.size}, remaining=${selection.remainingItems.size}, " +
+                                "encrypted=$encryptedHttpTransport"
+                        )
+                    }
+                } ?: run {
+                    if (files.size >= 2) {
+                        LogKit.i("共享小文件归档未启用: files=${files.size}, encrypted=$encryptedHttpTransport")
+                    }
+                }
                 processItemsAdaptive(
-                    items = files,
-                    config = resolveOperationParallelism(TraversalEndpointKind.Share),
+                    items = archiveSelection?.remainingItems ?: files,
+                    config = baseOperationConfig,
                     ensureRunning = { ensureActive() },
                     dynamicMaxParallelismProvider = {
                         resolveOperationRuntimeMaxParallelism(TraversalEndpointKind.Share)

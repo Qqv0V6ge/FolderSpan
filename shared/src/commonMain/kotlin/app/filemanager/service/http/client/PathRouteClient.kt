@@ -8,19 +8,9 @@ import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceTransportPipelineConfig
 import app.filemanager.service.file.runDeviceTransportPipeline
 import app.filemanager.service.file.sameTargetFileWriteParallelism
-import app.filemanager.service.operation.HttpTransferStatus
-import app.filemanager.service.operation.HttpTransferStatusCache
-import app.filemanager.service.operation.HttpTransferStatusHeaders
-import app.filemanager.service.operation.HttpTransferRuntimeTuning
-import app.filemanager.service.operation.OperationParallelismConfig
-import app.filemanager.service.operation.TraversalEndpointKind
-import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
-import app.filemanager.service.operation.delayForHttpTransferBackoff
-import app.filemanager.service.operation.processItemsAdaptive
-import app.filemanager.service.operation.resolveOperationParallelism
-import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
-import app.filemanager.service.operation.resolveTraversalParallelism
-import app.filemanager.service.operation.resolveTraversalRuntimeMaxParallelism
+import app.filemanager.service.http.archive.SmallFileArchiveBatch
+import app.filemanager.service.http.archive.selectSmallFileArchiveBatches
+import app.filemanager.service.operation.*
 import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.path.normalizeDeviceTraversePath
 import app.filemanager.ui.state.main.*
@@ -54,6 +44,8 @@ private const val DEVICE_COPY_MAX_CONCURRENT_REQUESTS = HttpRouteClientManager.D
 private const val DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS = HttpRouteClientManager.DEVICE_DIRECT_STREAM_PARALLEL_REQUESTS
 private const val DEVICE_COPY_MAX_IN_FLIGHT_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_IN_FLIGHT_BYTES
 private const val DEVICE_COPY_PROGRESS_BYTES = 1024 * 1024
+
+private fun archiveRelativePath(path: String): String = path.trimStart('/', '\\')
 
 internal enum class PathTransferLogKind {
     Upload,
@@ -900,6 +892,58 @@ class PathRouteClient(
             }
         }
 
+        suspend fun copyDeviceArchiveBatchToLocal(batch: SmallFileArchiveBatch<FileSimpleInfo>) {
+            ensureActive()
+            val result = manager.fileRouteClient.downloadArchiveToLocal(
+                requestEntries = batch.requestEntries,
+                destinationRootPath = destFileSimpleInfo.path,
+                batchId = "path-copy-archive-download:${task.key}",
+            )
+            val completed = result.getOrDefault(emptySet())
+            if (result.isSuccess) {
+                batch.items.forEach { file ->
+                    ensureActive()
+                    val relativePath = archiveRelativePath(file.path)
+                    val targetPath = destFileSimpleInfo.path + file.path
+                    if (relativePath in completed) {
+                        recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
+                    } else {
+                        copyFileEntry(file)
+                    }
+                }
+                return
+            }
+
+            LogKit.w("小文件归档下载失败，回退逐文件复制: ${result.exceptionOrNull()?.message.orEmpty()}")
+            batch.items.forEach { file -> copyFileEntry(file) }
+        }
+
+        suspend fun copyLocalArchiveBatchToDevice(batch: SmallFileArchiveBatch<FileSimpleInfo>) {
+            ensureActive()
+            val result = manager.fileRouteClient.uploadArchiveFromLocal(
+                destinationRootPath = destFileSimpleInfo.path,
+                requestEntries = batch.requestEntries,
+                batchId = "path-copy-archive-upload:${task.key}",
+            )
+            val completed = result.getOrDefault(emptySet())
+            if (result.isSuccess) {
+                batch.items.forEach { file ->
+                    ensureActive()
+                    val relativePath = archiveRelativePath(file.path)
+                    val targetPath = destFileSimpleInfo.path + file.path
+                    if (relativePath in completed) {
+                        recordEntrySuccess(srcFileSimpleInfo.path + file.path, targetPath, false)
+                    } else {
+                        copyFileEntry(file)
+                    }
+                }
+                return
+            }
+
+            LogKit.w("小文件归档上传失败，回退逐文件复制: ${result.exceptionOrNull()?.message.orEmpty()}")
+            batch.items.forEach { file -> copyFileEntry(file) }
+        }
+
         suspend fun enqueueTraversalBatch(
             rawEntries: List<FileSimpleInfo>,
         ) {
@@ -918,13 +962,100 @@ class PathRouteClient(
             val files = normalizedEntries.filter { item -> !item.isDirectory }
 
             createDirectories(directories)
+            val shouldUseArchiveTransfer = shouldUseDevicePathArchiveTransfer(
+                sourceProtocol = srcFileSimpleInfo.protocol,
+                destinationProtocol = destFileSimpleInfo.protocol,
+                encryptedHttpTransport = manager.encryptedHttpTransport,
+            )
+            val archiveSelection = when {
+                shouldUseArchiveTransfer &&
+                    srcFileSimpleInfo.protocol == FileProtocol.Device &&
+                    destFileSimpleInfo.protocol == FileProtocol.Local ->
+                    selectSmallFileArchiveBatches(
+                        items = files,
+                        sourcePath = { file -> srcFileSimpleInfo.path + file.path },
+                        relativePath = { file -> archiveRelativePath(file.path) },
+                        size = { file -> file.size },
+                        hidden = { file -> file.isHidden },
+                        mimeType = { file -> file.mineType },
+                        modifiedTimeMillis = { file -> file.updatedDate },
+                    )
+
+                shouldUseArchiveTransfer &&
+                    srcFileSimpleInfo.protocol == FileProtocol.Local &&
+                    destFileSimpleInfo.protocol == FileProtocol.Device ->
+                    selectSmallFileArchiveBatches(
+                        items = files,
+                        sourcePath = { file -> srcFileSimpleInfo.path + file.path },
+                        relativePath = { file -> archiveRelativePath(file.path) },
+                        size = { file -> file.size },
+                        hidden = { file -> file.isHidden },
+                        mimeType = { file -> file.mineType },
+                        modifiedTimeMillis = { file -> file.updatedDate },
+                    )
+
+                else -> null
+            }
+            val baseOperationConfig = resolveOperationParallelism(
+                endpointKind = TraversalEndpointKind.Device,
+                remoteRecommendedParallelism = currentOperationRemoteRecommended(),
+                remoteBusy = currentOperationRemoteBusy(),
+            )
+            archiveSelection?.let { selection ->
+                val batchCount = selection.batches.size
+                if (batchCount > 0) {
+                    val archivedFileCount = selection.batches.sumOf { batch -> batch.items.size }
+                    val archivedBytes = selection.batches.sumOf { batch ->
+                        batch.items.sumOf { file -> file.size.coerceAtLeast(0L) }
+                    }
+                    val batchConfig = archiveTransferBatchOperationConfig(baseOperationConfig, batchCount)
+                    LogKit.i(
+                        "小文件归档批次计划: direction=${srcFileSimpleInfo.protocol}->${destFileSimpleInfo.protocol}, " +
+                            "files=${files.size}, archived=$archivedFileCount, remaining=${selection.remainingItems.size}, " +
+                            "batches=$batchCount, bytes=$archivedBytes, parallel=${batchConfig.initialParallelism}/${batchConfig.hardMaxParallelism}, " +
+                            "encrypted=${manager.encryptedHttpTransport}"
+                    )
+                    processItemsAdaptive(
+                        items = selection.batches,
+                        config = batchConfig,
+                        ensureRunning = { ensureActive() },
+                        dynamicMaxParallelismProvider = {
+                            archiveTransferBatchRuntimeMax(
+                                runtimeMaxParallelism = resolveOperationRuntimeMaxParallelism(
+                                    endpointKind = TraversalEndpointKind.Device,
+                                    remoteRecommendedParallelism = currentOperationRemoteRecommended(),
+                                    remoteBusy = currentOperationRemoteBusy(),
+                                ),
+                                batchCount = batchCount,
+                            )
+                        },
+                    ) { batch ->
+                        when {
+                            srcFileSimpleInfo.protocol == FileProtocol.Device && destFileSimpleInfo.protocol == FileProtocol.Local ->
+                                copyDeviceArchiveBatchToLocal(batch)
+
+                            srcFileSimpleInfo.protocol == FileProtocol.Local && destFileSimpleInfo.protocol == FileProtocol.Device ->
+                                copyLocalArchiveBatchToDevice(batch)
+                        }
+                    }
+                } else if (files.size >= 2) {
+                    LogKit.i(
+                        "小文件归档未命中: direction=${srcFileSimpleInfo.protocol}->${destFileSimpleInfo.protocol}, " +
+                            "files=${files.size}, remaining=${selection.remainingItems.size}, encrypted=${manager.encryptedHttpTransport}"
+                    )
+                }
+            } ?: run {
+                if (files.size >= 2) {
+                    LogKit.i(
+                        "小文件归档未启用: direction=${srcFileSimpleInfo.protocol}->${destFileSimpleInfo.protocol}, " +
+                            "files=${files.size}, encrypted=${manager.encryptedHttpTransport}"
+                    )
+                }
+            }
+            val remainingFiles = archiveSelection?.remainingItems ?: files
             processItemsAdaptive(
-                items = files,
-                config = resolveOperationParallelism(
-                    endpointKind = TraversalEndpointKind.Device,
-                    remoteRecommendedParallelism = currentOperationRemoteRecommended(),
-                    remoteBusy = currentOperationRemoteBusy(),
-                ),
+                items = remainingFiles,
+                config = baseOperationConfig,
                 ensureRunning = { ensureActive() },
                 dynamicMaxParallelismProvider = {
                     resolveOperationRuntimeMaxParallelism(

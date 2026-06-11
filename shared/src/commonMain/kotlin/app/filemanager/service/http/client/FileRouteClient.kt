@@ -4,6 +4,7 @@ import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileClient
+import app.filemanager.service.http.archive.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
@@ -22,7 +23,8 @@ import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import io.ktor.util.date.getTimeMillis
+import io.ktor.http.content.*
+import io.ktor.util.date.*
 import io.ktor.utils.io.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -47,6 +49,83 @@ private fun Throwable.isRetryableWriteBlockError(): Boolean {
         current = current.cause
     }
     return false
+}
+
+private data class ArchiveUploadStreamItem(
+    val entry: FileManagerArchiveEntryRequest,
+    val headerBytes: ByteArray,
+)
+
+private data class ArchiveUploadStreamPlan(
+    val items: List<ArchiveUploadStreamItem>,
+    val contentLength: Long,
+    val completedRelativePaths: Set<String>,
+) {
+    fun toOutgoingContent(): OutgoingContent.WriteChannelContent {
+        return object : OutgoingContent.WriteChannelContent() {
+            override val contentLength: Long? = this@ArchiveUploadStreamPlan.contentLength
+
+            override suspend fun writeTo(channel: ByteWriteChannel) {
+                channel.writeFully(FileManagerArchiveCodec.MAGIC)
+                items.forEach { item ->
+                    channel.writeFully(FileManagerArchiveCodec.headerLengthBytes(item.headerBytes.size))
+                    channel.writeFully(item.headerBytes)
+                    if (!item.entry.directory) {
+                        var writtenBytes = 0L
+                        FileUtils.readFileRangeChunks(
+                            path = item.entry.sourcePath,
+                            start = 0L,
+                            end = item.entry.size,
+                            chunkSize = FILE_MANAGER_ARCHIVE_BUFFER_BYTES.toLong(),
+                        ).collect { result ->
+                            val (_, chunk) = result.getOrElse { error -> throw error }
+                            if (chunk.isEmpty()) return@collect
+                            channel.writeFully(chunk)
+                            writtenBytes += chunk.size
+                        }
+                        if (writtenBytes != item.entry.size) {
+                            throw IllegalStateException(
+                                "本地文件读取长度不匹配: path=${item.entry.sourcePath}, " +
+                                    "expect=${item.entry.size}, actual=$writtenBytes"
+                            )
+                        }
+                    }
+                }
+                channel.writeFully(FileManagerArchiveCodec.headerLengthBytes(0))
+            }
+        }
+    }
+
+    companion object {
+        fun from(entries: List<FileManagerArchiveEntryRequest>): ArchiveUploadStreamPlan {
+            var contentLength = FileManagerArchiveCodec.MAGIC.size.toLong() + 4L
+            val completed = linkedSetOf<String>()
+            val items = entries.map { entry ->
+                val relativePath = FileManagerArchiveCodec.normalizeRelativePath(entry.relativePath)
+                val headerBytes = FileManagerArchiveCodec.encodeHeader(
+                    FileManagerArchiveEntryHeader(
+                        relativePath = relativePath,
+                        kind = if (entry.directory) FileManagerArchiveEntryKind.Directory else FileManagerArchiveEntryKind.File,
+                        size = if (entry.directory) 0L else entry.size,
+                        modifiedTimeMillis = entry.modifiedTimeMillis,
+                        hidden = entry.hidden,
+                        mimeType = entry.mimeType,
+                    )
+                )
+                contentLength += 4L + headerBytes.size + if (entry.directory) 0L else entry.size
+                completed += relativePath
+                ArchiveUploadStreamItem(
+                    entry = entry.copy(relativePath = relativePath),
+                    headerBytes = headerBytes,
+                )
+            }
+            return ArchiveUploadStreamPlan(
+                items = items,
+                contentLength = contentLength,
+                completedRelativePaths = completed,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalEncodingApi::class)
@@ -752,6 +831,117 @@ class FileRouteClient(
             }
             return result
         }
+
+        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
+            return execute()
+        }
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            execute()
+        }
+    }
+
+    internal suspend fun downloadArchiveToLocal(
+        requestEntries: List<FileManagerArchiveEntryRequest>,
+        destinationRootPath: String,
+        requestId: String? = null,
+        batchId: String? = null,
+        onEntryWritten: suspend (String) -> Unit = {},
+    ): Result<Set<String>> {
+        suspend fun execute(): Result<Set<String>> =
+            try {
+                val request = FileManagerArchiveDownloadRequest(requestEntries)
+                FileManagerArchiveCodec.validateDownloadRequest(request)
+                val startedAt = getTimeMillis()
+                val expectedBytes = request.entries.sumOf { entry -> if (entry.directory) 0L else entry.size }
+                val response = httpClient.post("/api/files/archive-download") {
+                    timeout {
+                        requestTimeoutMillis = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS
+                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        socketTimeoutMillis = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS
+                    }
+                    accept(ContentType.Application.OctetStream)
+                    setFileManagerRequestBody(
+                        ProtoBufCodec.encode(request),
+                        manager.encryptedHttpTransport,
+                    )
+                }
+
+                if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("批量小文件归档下载失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
+                updateTransferStatus(response)
+                val completed = extractFileManagerArchiveToLocal(
+                    channel = response.bodyAsChannel(),
+                    destinationRootPath = destinationRootPath,
+                    onEntryWritten = onEntryWritten,
+                )
+                recordTransferSuccess(expectedBytes, getTimeMillis() - startedAt)
+                Result.success(completed)
+            } catch (e: Exception) {
+                recordTransferFailure(e)
+                LogKit.e("批量小文件归档下载异常: ${e.message}", e)
+                Result.failure(e)
+            }
+
+        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
+            return execute()
+        }
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            execute()
+        }
+    }
+
+    internal suspend fun uploadArchiveFromLocal(
+        destinationRootPath: String,
+        requestEntries: List<FileManagerArchiveEntryRequest>,
+        requestId: String? = null,
+        batchId: String? = null,
+    ): Result<Set<String>> {
+        suspend fun execute(): Result<Set<String>> =
+            try {
+                val request = FileManagerArchiveDownloadRequest(requestEntries)
+                FileManagerArchiveCodec.validateDownloadRequest(request)
+                val uploadPlan = ArchiveUploadStreamPlan.from(request.entries)
+                val metadata = Base64.encode(
+                    ProtoBufCodec.encode(FileManagerArchiveUploadRequest(destinationRootPath))
+                )
+                val startedAt = getTimeMillis()
+                val response = httpClient.post("/api/files/archive-upload") {
+                    timeout {
+                        requestTimeoutMillis = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS
+                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        socketTimeoutMillis = DEVICE_COPY_LONG_STREAM_TIMEOUT_MS
+                    }
+                    contentType(ContentType.Application.OctetStream)
+                    accept(ContentType.Application.ProtoBuf)
+                    header(FILE_MANAGER_ARCHIVE_UPLOAD_REQUEST_HEADER, metadata)
+                    setBody(uploadPlan.toOutgoingContent())
+                }
+
+                if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("批量小文件归档上传失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
+                updateTransferStatus(response)
+                val ok = decodeHttpSuccessBody<Boolean>(response.fileManagerBodyBytes())
+                if (!ok) throw Exception("批量小文件归档上传返回失败")
+                recordTransferSuccess(
+                    bytesTransferred = request.entries.sumOf { entry -> if (entry.directory) 0L else entry.size },
+                    durationMillis = getTimeMillis() - startedAt,
+                )
+                Result.success(uploadPlan.completedRelativePaths)
+            } catch (e: Exception) {
+                recordTransferFailure(e)
+                LogKit.e("批量小文件归档上传异常: ${e.message}", e)
+                Result.failure(e)
+            }
 
         if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
             return execute()

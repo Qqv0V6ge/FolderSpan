@@ -206,7 +206,7 @@ class RawTlsHttpServer {
             ?.map { item -> item.trim().lowercase() }
             .orEmpty()
         val isChunked = "chunked" in transferEncodings
-        val maxRequestBodyBytes = if (path == RAW_WRITE_BYTES_PATH) {
+        val maxRequestBodyBytes = if (shouldUseLargeRawHttpRequestBodyLimit(path)) {
             MAX_REQUEST_BODY_BYTES
         } else {
             bufferedRequestBodyLimitBytes()
@@ -215,7 +215,7 @@ class RawTlsHttpServer {
             throw IllegalArgumentException("请求体过大")
         }
         val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
-        val bodyReader = if (path == RAW_WRITE_BYTES_PATH && contentLength > 0L && !isChunked && !isEncryptedPayload) {
+        val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked, isEncryptedPayload)) {
             ConnectionRawHttpRequestBodyReader(connection, contentLength)
         } else {
             null
@@ -579,7 +579,6 @@ class RawTlsHttpServer {
         private const val MAX_REQUEST_BODY_BYTES = 128L * 1024L * 1024L
         private const val MAX_BUFFERED_REQUEST_BODY_BYTES = 8 * 1024 * 1024
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024
-        private const val RAW_WRITE_BYTES_PATH = "/api/files/write-bytes"
         private const val SOCKET_BUFFER_BYTES = 4 * 1024 * 1024
         private const val INITIAL_BYTES = 8
         private val HTTP_METHOD_PREFIXES = listOf("GET ", "POST ", "HEAD ", "PUT ", "DELETE ", "OPTIONS ", "PATCH ")

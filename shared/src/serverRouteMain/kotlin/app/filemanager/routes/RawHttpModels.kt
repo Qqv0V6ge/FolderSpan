@@ -42,6 +42,22 @@ internal fun classifyRawHttpRoute(path: String): RawHttpRouteClass {
     return if (path in DATA_ROUTES) RawHttpRouteClass.Data else RawHttpRouteClass.Control
 }
 
+internal fun shouldUseLargeRawHttpRequestBodyLimit(path: String): Boolean {
+    return path in STREAMING_REQUEST_BODY_ROUTES
+}
+
+internal fun shouldStreamRawHttpRequestBody(
+    path: String,
+    contentLength: Long,
+    isChunked: Boolean,
+    isEncryptedPayload: Boolean,
+): Boolean {
+    return path in STREAMING_REQUEST_BODY_ROUTES &&
+        contentLength > 0L &&
+        !isChunked &&
+        !isEncryptedPayload
+}
+
 internal fun RawHttpRequest.shouldKeepAliveConnection(
     dataKeepAliveEnabled: Boolean = true,
 ): Boolean {
@@ -143,6 +159,17 @@ private val DATA_ROUTES = setOf(
     "/api/files/read-bytes",
     "/api/files/write-bytes",
     "/api/files/stream-file",
+    "/api/files/archive-download",
+    "/api/files/archive-upload",
+    "/api/share/list",
+    "/api/share/read-bytes",
+    "/api/share/stream-file",
+    "/api/share/archive-download",
+)
+
+private val STREAMING_REQUEST_BODY_ROUTES = setOf(
+    "/api/files/write-bytes",
+    "/api/files/archive-upload",
 )
 
 data class RawHttpResponse(
