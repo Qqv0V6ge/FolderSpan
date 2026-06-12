@@ -1,7 +1,5 @@
 package app.filemanager.service.http.client
 
-import app.filemanager.PlatformType
-import app.filemanager.data.main.device.DeviceType
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 
@@ -22,11 +20,11 @@ fun SocketDevice.httpBaseUrl(): String {
 }
 
 fun usePlainHttpDeviceTransport(): Boolean {
-    return PlatformType == DeviceType.JS
+    return false
 }
 
 fun SocketDevice.deviceApiBaseUrl(): String {
-    return if (usePlainHttpDeviceTransport()) httpBaseUrl() else httpsBaseUrl()
+    return httpsBaseUrl()
 }
 
 fun SocketDevice.normalizedTlsFingerprint(): String {

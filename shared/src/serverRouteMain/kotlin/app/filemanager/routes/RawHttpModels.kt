@@ -54,8 +54,7 @@ internal fun shouldStreamRawHttpRequestBody(
 ): Boolean {
     return path in STREAMING_REQUEST_BODY_ROUTES &&
         contentLength > 0L &&
-        !isChunked &&
-        !isEncryptedPayload
+        !isChunked
 }
 
 internal fun RawHttpRequest.shouldKeepAliveConnection(

@@ -207,7 +207,7 @@ class RawHttpKeepAliveTest {
                 isEncryptedPayload = false,
             )
         )
-        assertFalse(
+        assertTrue(
             shouldStreamRawHttpRequestBody(
                 path = "/api/files/archive-upload",
                 contentLength = 4096L,

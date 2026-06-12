@@ -4,20 +4,19 @@
 TBD - created by archiving change replace-http-transport-with-socket-tls. Update Purpose after archive.
 ## Requirements
 ### Requirement: Device Transport Security
-The system SHALL expose device HTTP APIs over HTTPS with per-device certificate pinning for native clients, and SHALL allow JS/Wasm clients to use HTTP only when every request and response body is protected by the application-level encrypted HTTP payload envelope.
+The system SHALL expose device HTTP APIs only over HTTPS with per-device certificate pinning, and SHALL NOT provide a plaintext HTTP compatibility path on the device API port.
 
 #### Scenario: HTTPS request succeeds
 - **WHEN** a client connects to the device API over HTTPS and the certificate fingerprint matches the expected device fingerprint
 - **THEN** the server processes the HTTP/1.1 request and returns the matching API response
 
-#### Scenario: Unencrypted plain HTTP request rejected
-- **WHEN** a client sends a plaintext HTTP request to the device API listener without the encrypted payload marker
+#### Scenario: Plain HTTP request is not accepted
+- **WHEN** a client sends a plaintext HTTP request to the device API listener
 - **THEN** the request SHALL NOT reach the business dispatcher
 
-#### Scenario: JS/Wasm HTTP encrypted request succeeds
-- **WHEN** a JS or Wasm client sends a device API request over HTTP with `X-FileManager-Encrypted: v1`
-- **THEN** the server decrypts the body before business handling
-- **AND** encrypts the response body with the same payload envelope
+#### Scenario: Legacy encrypted HTTP payload rejected
+- **WHEN** a client sends a device API request with `X-FileManager-Encrypted: v1`
+- **THEN** the server rejects the request without decrypting or forwarding it to business handlers
 
 ### Requirement: Device Certificate Pinning
 The system SHALL include `httpsPort` and certificate SHA-256 fingerprint in discovered device information and SHALL persist the fingerprint after a connection is approved.
@@ -31,7 +30,7 @@ The system SHALL include `httpsPort` and certificate SHA-256 fingerprint in disc
 - **THEN** the client fails the connection without HTTP fallback
 
 ### Requirement: Protected File Byte Bodies
-Successful native file byte transfer bodies SHALL be plain `application/octet-stream` bytes inside TLS and SHALL NOT use the old encrypted stream frame headers. JS/Wasm HTTP file byte transfer bodies SHALL be carried inside the encrypted HTTP payload envelope.
+Successful file byte transfer bodies SHALL be plain `application/octet-stream` bytes inside TLS and SHALL NOT use encrypted stream frame headers or encrypted HTTP payload envelopes.
 
 #### Scenario: Read bytes
 - **WHEN** `/api/files/read-bytes` succeeds
@@ -42,7 +41,7 @@ Successful native file byte transfer bodies SHALL be plain `application/octet-st
 - **THEN** the request body is written as raw bytes protected by TLS and the response remains a protobuf boolean
 
 ### Requirement: Protected Protobuf API Bodies
-Native device HTTP API request and response bodies with `application/x-protobuf` SHALL be plain ProtoBuf bytes inside TLS and SHALL NOT be wrapped in application-level symmetric encryption. JS/Wasm HTTP request and response bodies SHALL wrap the ProtoBuf bytes in the encrypted HTTP payload envelope.
+Device HTTP API request and response bodies with `application/x-protobuf` SHALL be plain ProtoBuf bytes inside TLS and SHALL NOT be wrapped in application-level symmetric encryption.
 
 #### Scenario: Request protobuf body
 - **WHEN** a client sends a device HTTP API request with `application/x-protobuf`
@@ -51,11 +50,6 @@ Native device HTTP API request and response bodies with `application/x-protobuf`
 #### Scenario: Response protobuf body
 - **WHEN** the server returns a device HTTP API response with `application/x-protobuf`
 - **THEN** the client decodes the response body directly as ProtoBuf after TLS has protected the transport
-
-#### Scenario: JS/Wasm HTTP protobuf body
-- **WHEN** a JS or Wasm client sends a device HTTP API request over HTTP
-- **THEN** the body is an encrypted envelope containing the original ProtoBuf bytes
-- **AND** the client decrypts the encrypted response envelope before ProtoBuf decoding
 
 ### Requirement: File-backed TLS identity storage
 The system SHALL persist the local device HTTPS certificate/private-key identity in a dedicated app-private directory instead of app settings.
@@ -194,4 +188,3 @@ The Raw HTTP device server SHALL allow HTTP/1.1 keep-alive for data routes only 
 - **WHEN** a control route completes successfully over HTTP/1.1
 - **THEN** the server SHALL continue to allow keep-alive unless the client or server explicitly requests close
 - **AND** later control requests SHALL NOT wait behind idle data keep-alive sockets.
-

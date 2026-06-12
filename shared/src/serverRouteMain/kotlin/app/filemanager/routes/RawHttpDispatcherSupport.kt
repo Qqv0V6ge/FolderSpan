@@ -12,7 +12,8 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVI
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_CONCURRENT_FILE_CHUNKS
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.http.crypto.*
+import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
+import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import app.filemanager.service.operation.HttpTransferStatusHeaders
 import app.filemanager.service.operation.HttpTransferStatusProvider
 import app.filemanager.service.operation.HttpTransferRuntimeTuning
@@ -92,51 +93,17 @@ internal fun rawRequestBodyBufferBytes(expectedBytes: Long): Int {
 internal inline fun <reified T> RawHttpRequest.decodeProtobuf(): T = ProtoBufCodec.decode(body)
 
 internal fun RawHttpRequest.authToken(): String? {
-    val encryptedAuthorization = header(HTTP_ENCRYPTED_AUTHORIZATION_HEADER)
-    if (!encryptedAuthorization.isNullOrBlank()) {
-        return runCatching { decryptHttpHeaderValue(encryptedAuthorization) }
-            .getOrNull()
-            ?.trim()
-            ?.takeIf { item -> item.startsWith("Bearer ", ignoreCase = true) }
-            ?.substringAfter(' ')
-            ?.trim()
-            ?.takeIf { item -> item.isNotEmpty() }
-    }
     val authorization = header("authorization")?.trim() ?: return null
     if (!authorization.startsWith("Bearer ", ignoreCase = true)) return null
     return authorization.substringAfter(' ').trim().takeIf { item -> item.isNotEmpty() }
 }
 
 internal fun RawHttpRequest.writeBytesMetadataHeader(): String? {
-    val encryptedMetadata = header(HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER)
-    if (!encryptedMetadata.isNullOrBlank()) {
-        return runCatching { decryptHttpHeaderValue(encryptedMetadata) }.getOrNull()
-    }
     return header(WRITE_BYTES_STREAM_REQUEST_HEADER)
 }
 
 internal fun RawHttpRequest.isEncryptedHttpPayload(): Boolean {
     return header(HTTP_ENCRYPTED_PAYLOAD_HEADER) == HTTP_ENCRYPTED_PAYLOAD_VERSION
-}
-
-internal fun RawHttpRequest.isPlainHttpTransport(): Boolean {
-    return header(HTTP_PLAINTEXT_TRANSPORT_HEADER) == "true"
-}
-
-internal fun RawHttpRequest.withDecryptedHttpPayload(): RawHttpRequest {
-    if (!isEncryptedHttpPayload()) return this
-    return copy(body = decryptHttpBody(body), bodyReader = null)
-}
-
-internal suspend fun RawHttpResponse.withEncryptedHttpPayload(): RawHttpResponse {
-    val plainBody = when (val currentBody = body) {
-        is RawHttpBody.Bytes -> currentBody.bytes
-        is RawHttpBody.Stream -> currentBody.collectBytes()
-    }
-    return copy(
-        headers = headers + (HTTP_ENCRYPTED_PAYLOAD_HEADER to HTTP_ENCRYPTED_PAYLOAD_VERSION),
-        body = RawHttpBody.Bytes(encryptHttpBody(plainBody))
-    )
 }
 
 internal fun RawHttpRequest.buildDeviceFingerprint(deviceId: String): DeviceTokenFingerprint {
@@ -205,14 +172,10 @@ private val DEVICE_API_CORS_ALLOWED_HEADERS = listOf(
     "Content-Type",
     DISCOVERY_PING_HEADER,
     WRITE_BYTES_STREAM_REQUEST_HEADER,
-    HTTP_ENCRYPTED_PAYLOAD_HEADER,
-    HTTP_ENCRYPTED_AUTHORIZATION_HEADER,
-    HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER,
 )
 
 private val DEVICE_API_CORS_EXPOSED_HEADERS = listOf(
     "Content-Length",
-    HTTP_ENCRYPTED_PAYLOAD_HEADER,
     HttpTransferStatusHeaders.VERSION,
     HttpTransferStatusHeaders.RECOMMENDED_CHUNK_BYTES,
     HttpTransferStatusHeaders.RECOMMENDED_PARALLEL_REQUESTS,
@@ -223,36 +186,6 @@ private val DEVICE_API_CORS_EXPOSED_HEADERS = listOf(
     HttpTransferStatusHeaders.RETRY_AFTER_MILLIS,
     HttpTransferStatusHeaders.SAMPLED_AT_MILLIS,
 )
-
-private suspend fun RawHttpBody.Stream.collectBytes(): ByteArray {
-    val collector = CollectingRawHttpResponseBodyWriter()
-    writer.invoke(collector)
-    return collector.toByteArray()
-}
-
-private class CollectingRawHttpResponseBodyWriter : RawHttpResponseBodyWriter {
-    private val chunks = mutableListOf<ByteArray>()
-    private var totalBytes = 0
-
-    override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
-        if (length <= 0) return
-        val chunk = bytes.copyOfRange(offset, offset + length)
-        chunks += chunk
-        totalBytes += chunk.size
-    }
-
-    override suspend fun flush() = Unit
-
-    fun toByteArray(): ByteArray {
-        val result = ByteArray(totalBytes)
-        var offset = 0
-        for (chunk in chunks) {
-            chunk.copyInto(result, destinationOffset = offset)
-            offset += chunk.size
-        }
-        return result
-    }
-}
 
 internal fun ByteArray.toIntBytes(): ByteArray {
     val value = size

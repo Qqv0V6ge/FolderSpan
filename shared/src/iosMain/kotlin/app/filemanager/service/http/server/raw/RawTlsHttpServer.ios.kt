@@ -3,7 +3,6 @@ package app.filemanager.service.http.server.raw
 import app.filemanager.routes.*
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
-import app.filemanager.service.http.crypto.HTTP_PLAINTEXT_TRANSPORT_HEADER
 import app.filemanager.service.http.tls.DeviceTlsIdentity
 import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.utils.LogKit
@@ -37,7 +36,7 @@ class RawTlsHttpServer {
 
     fun start(port: Int) {
         if (acceptJob?.isActive == true || serverFd >= 0) {
-            LogKit.i("iOS Raw HTTP/TLS 文件共享服务已在运行，跳过重复启动")
+            LogKit.i("iOS Raw TLS 文件共享服务已在运行，跳过重复启动")
             return
         }
         val context = DeviceTlsIdentity.createServerContext()
@@ -51,7 +50,7 @@ class RawTlsHttpServer {
         serverFd = fd
         acceptJob = scope.launch {
             try {
-                LogKit.i("iOS Raw HTTP/TLS 文件共享服务开始监听: $port")
+                LogKit.i("iOS Raw TLS 文件共享服务开始监听: $port")
                 while (isActive) {
                     val client = withContext(Dispatchers.Default) { acceptClient(fd) }
                     if (client.fd < 0) {
@@ -59,7 +58,7 @@ class RawTlsHttpServer {
                         break
                     }
                     if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w("iOS Raw HTTP/TLS 连接数已达上限，拒绝新连接")
+                        LogKit.w("iOS Raw TLS 连接数已达上限，拒绝新连接")
                         close(client.fd)
                         continue
                     }
@@ -72,10 +71,10 @@ class RawTlsHttpServer {
                     }
                 }
             } catch (_: CancellationException) {
-                throw CancellationException("iOS Raw HTTP/TLS 文件共享服务已停止")
+                throw CancellationException("iOS Raw TLS 文件共享服务已停止")
             } catch (error: Throwable) {
                 if (isActive) {
-                    LogKit.e("iOS Raw HTTP/TLS 文件共享服务 accept 异常: ${error.message}", error)
+                    LogKit.e("iOS Raw TLS 文件共享服务 accept 异常: ${error.message}", error)
                 }
             } finally {
                 closeServerSocket(fd, context)
@@ -96,23 +95,18 @@ class RawTlsHttpServer {
     fun isRunning(): Boolean = serverFd >= 0 && acceptJob?.isActive == true
 
     private suspend fun handleClient(ctx: CPointer<SSL_CTX>, clientFd: Int, remoteHost: String?) {
-        val requestScheme = resolveConnectionScheme(clientFd)
-        if (requestScheme == null) {
-            close(clientFd)
-            return
-        }
-        val ssl = if (requestScheme.equals("https", ignoreCase = true)) SSL_new(ctx) else null
-        if (requestScheme.equals("https", ignoreCase = true) && ssl == null) {
+        val ssl = SSL_new(ctx)
+        if (ssl == null) {
             close(clientFd)
             return
         }
         var connection: RawHttpConnection? = null
         var idleDataKeepAlivePermit: RawHttpCapacityPermit? = null
         try {
-            if (ssl != null && (SSL_set_fd(ssl, clientFd) != 1 || SSL_accept(ssl) != 1)) {
+            if (SSL_set_fd(ssl, clientFd) != 1 || SSL_accept(ssl) != 1) {
                 return
             }
-            val activeConnection = if (ssl != null) SslRawHttpConnection(ssl) else FdRawHttpConnection(clientFd)
+            val activeConnection = SslRawHttpConnection(ssl)
             connection = activeConnection
             while (coroutineContext.isActive) {
                 val request = try {
@@ -123,16 +117,9 @@ class RawTlsHttpServer {
                 idleDataKeepAlivePermit?.release()
                 idleDataKeepAlivePermit = null
                 var keepAlive = request.shouldKeepAliveConnection()
-                val dispatchRequest = if (requestScheme.equals("http", ignoreCase = true)) {
-                    request.copy(
-                        headers = request.headers + (HTTP_PLAINTEXT_TRANSPORT_HEADER.lowercase() to "true")
-                    )
-                } else {
-                    request
-                }
-                val routeClass = dispatchRequest.routeClass()
+                val routeClass = request.routeClass()
                 val admitted = routeCapacity.withAdmittedRequestOrNull(routeClass) {
-                    val response = dispatcher.dispatch(dispatchRequest)
+                    val response = dispatcher.dispatch(request)
                     if (keepAlive) {
                         keepAlive = request.discardUnreadBody()
                     }
@@ -168,7 +155,7 @@ class RawTlsHttpServer {
             }
         } finally {
             idleDataKeepAlivePermit?.release()
-            if (ssl != null) SSL_free(ssl)
+            SSL_free(ssl)
             close(clientFd)
         }
     }
@@ -417,26 +404,6 @@ class RawTlsHttpServer {
         }
     }
 
-    private fun resolveConnectionScheme(clientFd: Int): String? {
-        val firstBytes = peekInitialBytes(clientFd)
-        if (firstBytes.isEmpty()) return null
-        return if (isHttpRequest(firstBytes)) "http" else "https"
-    }
-
-    private fun peekInitialBytes(fd: Int): ByteArray {
-        val buffer = ByteArray(INITIAL_BYTES)
-        buffer.usePinned { pinned ->
-            val count = recv(fd, pinned.addressOf(0), buffer.size.convert(), MSG_PEEK)
-            if (count <= 0) return byteArrayOf()
-            return buffer.copyOf(count.toInt())
-        }
-    }
-
-    private fun isHttpRequest(bytes: ByteArray): Boolean {
-        val prefix = bytes.decodeToString().uppercase()
-        return HTTP_METHOD_PREFIXES.any { method -> method.startsWith(prefix) || prefix.startsWith(method) }
-    }
-
     private fun readHttpLine(connection: RawHttpConnection): String {
         val bytes = mutableListOf<Byte>()
         val one = ByteArray(1)
@@ -580,8 +547,6 @@ class RawTlsHttpServer {
         private const val MAX_BUFFERED_REQUEST_BODY_BYTES = 8 * 1024 * 1024
         private const val REQUEST_BODY_DISCARD_BUFFER_BYTES = 64 * 1024
         private const val SOCKET_BUFFER_BYTES = 4 * 1024 * 1024
-        private const val INITIAL_BYTES = 8
-        private val HTTP_METHOD_PREFIXES = listOf("GET ", "POST ", "HEAD ", "PUT ", "DELETE ", "OPTIONS ", "PATCH ")
     }
 }
 
@@ -596,16 +561,6 @@ private interface RawHttpConnection {
     }
 }
 
-private class FdRawHttpConnection(private val fd: Int) : RawHttpConnection {
-    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-        return fdRead(fd, buffer, offset, length)
-    }
-
-    override fun writeFully(bytes: ByteArray, offset: Int, length: Int) {
-        fdWriteFully(fd, bytes, offset, length)
-    }
-}
-
 @OptIn(ExperimentalForeignApi::class)
 private class SslRawHttpConnection(private val ssl: CPointer<SSL>) : RawHttpConnection {
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
@@ -614,27 +569,6 @@ private class SslRawHttpConnection(private val ssl: CPointer<SSL>) : RawHttpConn
 
     override fun writeFully(bytes: ByteArray, offset: Int, length: Int) {
         sslWriteFully(ssl, bytes, offset, length)
-    }
-}
-
-@OptIn(ExperimentalForeignApi::class)
-private fun fdRead(fd: Int, buffer: ByteArray, offset: Int, length: Int): Int {
-    if (length <= 0) return 0
-    buffer.usePinned { pinned ->
-        return read(fd, pinned.addressOf(offset), length.convert()).toInt()
-    }
-}
-
-@OptIn(ExperimentalForeignApi::class)
-private fun fdWriteFully(fd: Int, bytes: ByteArray, offset: Int, length: Int) {
-    if (length <= 0) return
-    bytes.usePinned { pinned ->
-        var writtenTotal = 0
-        while (writtenTotal < length) {
-            val written = write(fd, pinned.addressOf(offset + writtenTotal), (length - writtenTotal).convert()).toInt()
-            if (written <= 0) throw Exception("socket 写入失败")
-            writtenTotal += written
-        }
     }
 }
 

@@ -157,35 +157,18 @@ internal suspend fun streamHttpRangeToFile(
                 maxChunkBytes = bufferSize,
                 maxParallelRequests = 1,
             ).recommendedChunkBytes.coerceIn(1, bufferSize.coerceAtLeast(1))
-            val write = if (response.headers.isFileManagerEncryptedPayload()) {
-                val bytes = response.fileManagerBodyBytes()
-                if (bytes.size.toLong() != expectedSize) {
-                    throw Exception("读取长度不匹配: expect=$expectedSize, actual=${bytes.size}")
-                }
-                FileUtils.writeBytes(
-                    path = localPath,
-                    fileSize = fileSize,
-                    data = bytes,
-                    offset = localOffset,
-                ).also { result ->
-                    if (result.isSuccess && result.getOrDefault(false)) {
-                        onBytesWritten(localOffset, bytes.size)
-                    }
-                }
-            } else {
-                val channel = response.bodyAsChannel()
-                FileUtils.writeByteStream(
-                    path = localPath,
-                    fileSize = fileSize,
-                    startOffset = localOffset,
-                    expectedBytes = expectedSize,
-                    bufferSize = safeBufferSize,
-                    readNext = { buffer, length ->
-                        channel.readAvailable(buffer, 0, length)
-                    },
-                    onBytesWritten = onBytesWritten,
-                )
-            }
+            val channel = response.bodyAsChannel()
+            val write = FileUtils.writeByteStream(
+                path = localPath,
+                fileSize = fileSize,
+                startOffset = localOffset,
+                expectedBytes = expectedSize,
+                bufferSize = safeBufferSize,
+                readNext = { buffer, length ->
+                    channel.readAvailable(buffer, 0, length)
+                },
+                onBytesWritten = onBytesWritten,
+            )
             if (write.isFailure || !write.getOrDefault(false)) {
                 throw write.exceptionOrNull() ?: Exception("写入失败")
             }

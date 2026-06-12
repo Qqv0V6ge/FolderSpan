@@ -6,8 +6,6 @@ import app.filemanager.getSocketDevice
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.DeviceConnectRequest
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_AUTHORIZATION_HEADER
-import app.filemanager.service.http.crypto.encryptHttpHeaderValue
 import app.filemanager.service.http.plugins.CloseOnUnauthorized
 import app.filemanager.service.http.tls.DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
@@ -73,11 +71,7 @@ class HttpRouteClientManager : KoinComponent {
                 contentType(ContentType.Application.ProtoBuf)
                 accept(ContentType.Application.ProtoBuf)
                 if (token.isNotEmpty()) {
-                    if (encryptedHttpTransport) {
-                        header(HTTP_ENCRYPTED_AUTHORIZATION_HEADER, encryptHttpHeaderValue("Bearer $token"))
-                    } else {
-                        header("Authorization", "Bearer $token")
-                    }
+                    header("Authorization", "Bearer $token")
                 }
             }
         }

@@ -3,8 +3,6 @@ package app.filemanager.service.http.server.raw
 import app.filemanager.routes.*
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
-import app.filemanager.service.http.crypto.HTTP_PLAINTEXT_TRANSPORT_HEADER
-import app.filemanager.service.http.server.HttpPortSchemeSwitchingProxy
 import app.filemanager.service.http.tls.DeviceTlsIdentity
 import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.utils.LogKit
@@ -27,10 +25,7 @@ class RawTlsHttpServer {
         maxDataRequests = MAX_CONCURRENT_DATA_REQUESTS,
         maxIdleDataKeepAliveConnections = MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS,
     )
-    private val schemeSwitchingHttpProxy = HttpPortSchemeSwitchingProxy()
-    private var httpServerSocket: ServerSocket? = null
     private var tlsServerSocket: SSLServerSocket? = null
-    private var httpAcceptJob: Job? = null
     private var tlsAcceptJob: Job? = null
 
     fun start(port: Int) {
@@ -38,56 +33,12 @@ class RawTlsHttpServer {
             LogKit.i("Raw TLS 文件共享服务已在运行，跳过重复启动")
             return
         }
-        val internalHttpPort = allocateInternalServerPort(port)
-        val internalTlsPort = allocateInternalServerPort(port, internalHttpPort)
         try {
-            schemeSwitchingHttpProxy.start(
-                publicHttpPort = port,
-                internalHttpPort = internalHttpPort,
-                internalTlsPort = internalTlsPort
-            )
-            startPlainHttpServer(internalHttpPort)
-            startTlsHttpServer(internalTlsPort)
-            LogKit.i(
-                "Raw HTTP/TLS 文件共享服务开始监听: $port, " +
-                    "内部HTTP端口: $internalHttpPort, 内部TLS端口: $internalTlsPort"
-            )
+            startTlsHttpServer(port)
+            LogKit.i("Raw TLS 文件共享服务开始监听: $port")
         } catch (error: Throwable) {
             runBlocking { stop() }
             throw error
-        }
-    }
-
-    private fun startPlainHttpServer(port: Int) {
-        val socket = ServerSocket(port)
-        httpServerSocket = socket
-        httpAcceptJob = scope.launch {
-            try {
-                while (isActive) {
-                    val client = withContext(Dispatchers.IO) { socket.accept() }
-                    if (!clientSemaphore.tryAcquire()) {
-                        LogKit.w("Raw HTTP 连接数已达上限，拒绝新连接")
-                        runCatching { client.close() }
-                        continue
-                    }
-                    launch {
-                        try {
-                            handleClient(client, plainHttpTransport = true)
-                        } finally {
-                            clientSemaphore.release()
-                        }
-                    }
-                }
-            } catch (_: CancellationException) {
-                throw CancellationException("Raw HTTP 文件共享服务已停止")
-            } catch (error: Throwable) {
-                if (isActive) {
-                    LogKit.e("Raw HTTP 文件共享服务 accept 异常: ${error.message}", error)
-                }
-            } finally {
-                runCatching { socket.close() }
-                if (httpServerSocket === socket) httpServerSocket = null
-            }
         }
     }
 
@@ -108,7 +59,7 @@ class RawTlsHttpServer {
                     }
                     launch {
                         try {
-                            handleClient(client, plainHttpTransport = false)
+                            handleClient(client)
                         } finally {
                             clientSemaphore.release()
                         }
@@ -128,24 +79,16 @@ class RawTlsHttpServer {
     }
 
     suspend fun stop() {
-        val httpSocket = httpServerSocket
         val tlsSocket = tlsServerSocket
-        httpServerSocket = null
         tlsServerSocket = null
-        runCatching { schemeSwitchingHttpProxy.stop() }
-        runCatching { httpSocket?.close() }
         runCatching { tlsSocket?.close() }
-        httpAcceptJob?.cancelAndJoin()
         tlsAcceptJob?.cancelAndJoin()
-        httpAcceptJob = null
         tlsAcceptJob = null
     }
 
-    fun isRunning(): Boolean =
-        httpServerSocket != null && httpAcceptJob?.isActive == true &&
-            tlsServerSocket != null && tlsAcceptJob?.isActive == true
+    fun isRunning(): Boolean = tlsServerSocket != null && tlsAcceptJob?.isActive == true
 
-    private suspend fun handleClient(socket: Socket, plainHttpTransport: Boolean) {
+    private suspend fun handleClient(socket: Socket) {
         socket.use { client ->
             var idleDataKeepAlivePermit: RawHttpCapacityPermit? = null
             try {
@@ -163,16 +106,9 @@ class RawTlsHttpServer {
                     idleDataKeepAlivePermit?.release()
                     idleDataKeepAlivePermit = null
                     var keepAlive = request.shouldKeepAliveConnection()
-                    val dispatchRequest = if (plainHttpTransport) {
-                        request.copy(
-                            headers = request.headers + (HTTP_PLAINTEXT_TRANSPORT_HEADER.lowercase() to "true")
-                        )
-                    } else {
-                        request
-                    }
-                    val routeClass = dispatchRequest.routeClass()
+                    val routeClass = request.routeClass()
                     val admitted = routeCapacity.withAdmittedRequestOrNull(routeClass) {
-                        val response = dispatcher.dispatch(dispatchRequest)
+                        val response = dispatcher.dispatch(request)
                         if (keepAlive) {
                             keepAlive = request.discardUnreadBody()
                         }
@@ -271,14 +207,6 @@ class RawTlsHttpServer {
             bodyReader = bodyReader,
             remoteHost = socket.inetAddress?.hostAddress,
         )
-    }
-
-    private fun allocateInternalServerPort(vararg reservedPorts: Int): Int {
-        var candidate: Int
-        do {
-            candidate = ServerSocket(0).use { socket -> socket.localPort }
-        } while (reservedPorts.contains(candidate))
-        return candidate
     }
 
     private suspend fun writeResponse(output: OutputStream, response: RawHttpResponse, keepAlive: Boolean) {

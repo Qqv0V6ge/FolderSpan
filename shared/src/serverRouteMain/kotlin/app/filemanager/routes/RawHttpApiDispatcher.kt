@@ -55,37 +55,25 @@ class RawHttpApiDispatcher : KoinComponent {
         if (!request.method.equals("POST", ignoreCase = true)) {
             return protobufFailure(405, IllegalArgumentException("Method Not Allowed"))
         }
-        if (request.isPlainHttpTransport() && !request.isEncryptedHttpPayload()) {
-            return protobufFailure(403, AuthorityException("HTTP 请求必须使用加密载荷"))
-        }
-        val encryptedRequest = request.isEncryptedHttpPayload()
-        val businessRequest = if (encryptedRequest) {
-            runCatching { request.withDecryptedHttpPayload() }.getOrElse { error ->
-                return protobufFailure(
-                    400,
-                    ParameterErrorException("HTTP 加密载荷无效: ${error.message.orEmpty()}")
-                ).withEncryptedHttpPayload()
-            }
-        } else {
-            request
+        if (request.isEncryptedHttpPayload()) {
+            return protobufFailure(400, ParameterErrorException("设备 API 不再支持 HTTP 加密载荷"))
         }
         return try {
             val response = when {
-                businessRequest.path == "/ping" -> handlePing(businessRequest)
-                businessRequest.path.startsWith("/api/devices/") -> handleDevice(businessRequest)
-                businessRequest.path.startsWith("/api/paths/") -> handlePath(businessRequest)
-                businessRequest.path.startsWith("/api/bookmarks") -> handleBookmark(businessRequest)
-                businessRequest.path.startsWith("/api/files/") -> handleFile(businessRequest)
-                businessRequest.path.startsWith("/api/share/") -> handleShare(businessRequest)
+                request.path == "/ping" -> handlePing(request)
+                request.path.startsWith("/api/devices/") -> handleDevice(request)
+                request.path.startsWith("/api/paths/") -> handlePath(request)
+                request.path.startsWith("/api/bookmarks") -> handleBookmark(request)
+                request.path.startsWith("/api/files/") -> handleFile(request)
+                request.path.startsWith("/api/share/") -> handleShare(request)
                 else -> protobufFailure(404, EmptyDataException())
             }
-            if (encryptedRequest) response.withEncryptedHttpPayload() else response
+            response
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             LogKit.e("Raw HTTP API 处理异常: ${error.message}", error)
-            val failure = protobufFailure(500, error)
-            if (encryptedRequest) failure.withEncryptedHttpPayload() else failure
+            protobufFailure(500, error)
         }
     }
 }

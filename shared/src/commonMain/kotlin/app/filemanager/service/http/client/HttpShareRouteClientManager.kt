@@ -16,10 +16,8 @@ import app.filemanager.notification.RequestNotificationDispatcher
 import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.service.data.*
 import app.filemanager.service.http.archive.*
-import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_AUTHORIZATION_HEADER
-import app.filemanager.service.http.crypto.encryptHttpHeaderValue
-import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
 import app.filemanager.service.http.tls.SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
+import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
 import app.filemanager.service.operation.*
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
@@ -93,7 +91,6 @@ class HttpShareRouteClientManager : KoinComponent {
     private fun transferStatus() = transferStatusCache.current()
 
     private fun verifyPlainByteStream(response: HttpResponse, expectedPlainLength: Long) {
-        if (response.headers.isFileManagerEncryptedPayload()) return
         val contentLength = response.headers[HttpHeaders.ContentLength]?.toLongOrNull()
         if (contentLength != null && contentLength != expectedPlainLength) {
             throw Exception("共享读取长度不匹配: expect=$expectedPlainLength, header=$contentLength")
@@ -135,11 +132,7 @@ class HttpShareRouteClientManager : KoinComponent {
                 contentType(ContentType.Application.ProtoBuf)
                 accept(ContentType.Application.ProtoBuf)
                 if (token.isNotEmpty()) {
-                    if (encryptedHttpTransport) {
-                        header(HTTP_ENCRYPTED_AUTHORIZATION_HEADER, encryptHttpHeaderValue("Bearer $token"))
-                    } else {
-                        header("Authorization", "Bearer $token")
-                    }
+                    header("Authorization", "Bearer $token")
                 }
             }
         }
@@ -758,21 +751,15 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
                 verifyPlainByteStream(response, expectedSize)
                 val data = ByteArray(expectedSize.toInt())
-                if (response.headers.isFileManagerEncryptedPayload()) {
-                    val bytes = response.fileManagerBodyBytes()
-                    if (bytes.size != data.size) throw Exception("共享读取长度不匹配: expect=$expectedSize, actual=${bytes.size}")
-                    bytes.copyInto(data)
-                } else {
-                    val channel = response.bodyAsChannel()
-                    var writeOffset = 0
-                    channel.readHttpRawByteRange(
-                        expectedLength = expectedSize,
-                        bufferBytes = HttpRouteClientManager.RAW_BYTE_READ_BUFFER_BYTES,
-                        endOfStreamMessage = "共享字节流提前结束",
-                    ) { chunk ->
-                        chunk.copyInto(data, destinationOffset = writeOffset)
-                        writeOffset += chunk.size
-                    }
+                val channel = response.bodyAsChannel()
+                var writeOffset = 0
+                channel.readHttpRawByteRange(
+                    expectedLength = expectedSize,
+                    bufferBytes = HttpRouteClientManager.RAW_BYTE_READ_BUFFER_BYTES,
+                    endOfStreamMessage = "共享字节流提前结束",
+                ) { chunk ->
+                    chunk.copyInto(data, destinationOffset = writeOffset)
+                    writeOffset += chunk.size
                 }
                 Result.success(data)
             } catch (e: Exception) {
@@ -816,22 +803,14 @@ class HttpShareRouteClientManager : KoinComponent {
                 updateTransferStatus(response)
                 verifyPlainByteStream(response, expectedSize)
                 var offset = startOffset
-                if (response.headers.isFileManagerEncryptedPayload()) {
-                    val bytes = response.fileManagerBodyBytes()
-                    if (bytes.size.toLong() != expectedSize) {
-                        throw Exception("共享读取长度不匹配: expect=$expectedSize, actual=${bytes.size}")
-                    }
-                    onChunk(offset, bytes)
-                } else {
-                    val channel = response.bodyAsChannel()
-                    channel.readHttpRawByteRange(
-                        expectedLength = expectedSize,
-                        bufferBytes = HttpRouteClientManager.RAW_BYTE_READ_BUFFER_BYTES,
-                        endOfStreamMessage = "共享字节流提前结束",
-                    ) { chunk ->
-                        onChunk(offset, chunk)
-                        offset += chunk.size
-                    }
+                val channel = response.bodyAsChannel()
+                channel.readHttpRawByteRange(
+                    expectedLength = expectedSize,
+                    bufferBytes = HttpRouteClientManager.RAW_BYTE_READ_BUFFER_BYTES,
+                    endOfStreamMessage = "共享字节流提前结束",
+                ) { chunk ->
+                    onChunk(offset, chunk)
+                    offset += chunk.size
                 }
                 Result.success(true)
             } catch (e: CancellationException) {
