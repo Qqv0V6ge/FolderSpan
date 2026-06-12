@@ -32,10 +32,21 @@ fun TaskInfoDialog(
 ) {
     val taskState = koinInject<TaskState>()
     val fileState = koinInject<FileState>()
-    val latestTask = rememberRefreshingTask(task, taskState)
+    val latestTask = rememberRefreshingTask(
+        task = task,
+        taskState = taskState,
+        onTaskMissing = onDismiss,
+    )
+    val openedAsActiveTask = remember(task.key) { task.status.isTaskDialogActiveStatus() }
     val needsContinueState = latestTask.status == StatusEnum.FAILURE
     val canContinueTask = remember(latestTask, taskState.revision) {
         needsContinueState && taskState.canContinueTask(latestTask)
+    }
+
+    LaunchedEffect(openedAsActiveTask, latestTask.status) {
+        if (openedAsActiveTask && latestTask.status.isTaskDialogSuccessfulStatus()) {
+            onDismiss()
+        }
     }
 
     AlertDialog(
@@ -113,8 +124,13 @@ fun TaskInfoDialog(
 }
 
 @Composable
-private fun rememberRefreshingTask(task: Task, taskState: TaskState): Task {
+private fun rememberRefreshingTask(
+    task: Task,
+    taskState: TaskState,
+    onTaskMissing: () -> Unit,
+): Task {
     var latestTask by remember(task.key) { mutableStateOf(task) }
+    val currentOnTaskMissing by rememberUpdatedState(onTaskMissing)
 
     LaunchedEffect(task) {
         latestTask = task
@@ -122,7 +138,11 @@ private fun rememberRefreshingTask(task: Task, taskState: TaskState): Task {
 
     LaunchedEffect(task.key) {
         while (true) {
-            val refreshedTask = taskState.tasks.firstOrNull { item -> item.key == task.key } ?: break
+            val refreshedTask = taskState.tasks.firstOrNull { item -> item.key == task.key }
+            if (refreshedTask == null) {
+                currentOnTaskMissing()
+                break
+            }
             latestTask = refreshedTask
             delay(500.milliseconds)
         }
@@ -130,6 +150,12 @@ private fun rememberRefreshingTask(task: Task, taskState: TaskState): Task {
 
     return latestTask
 }
+
+private fun StatusEnum.isTaskDialogActiveStatus(): Boolean =
+    this == StatusEnum.LOADING || this == StatusEnum.PAUSE
+
+private fun StatusEnum.isTaskDialogSuccessfulStatus(): Boolean =
+    this == StatusEnum.SUCCESS
 
 @Composable
 private fun FileOperation(task: Task) {
