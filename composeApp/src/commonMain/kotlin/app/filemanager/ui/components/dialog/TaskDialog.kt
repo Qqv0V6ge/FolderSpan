@@ -32,22 +32,10 @@ fun TaskInfoDialog(
 ) {
     val taskState = koinInject<TaskState>()
     val fileState = koinInject<FileState>()
-    val revision = taskState.revision
-    val latestTask = remember(revision, task) {
-        taskState.tasks.firstOrNull { item ->  item.key == task.key } ?: task
-    }
+    val latestTask = rememberRefreshingTask(task, taskState)
     val needsContinueState = latestTask.status == StatusEnum.FAILURE
-    val canContinueTask by produceState(
-        initialValue = false,
-        key1 = latestTask.key,
-        key2 = latestTask.status,
-        key3 = if (needsContinueState) revision else 0,
-    ) {
-        value = if (needsContinueState) {
-            taskState.canContinueTask(latestTask)
-        } else {
-            false
-        }
+    val canContinueTask = remember(latestTask, taskState.revision) {
+        needsContinueState && taskState.canContinueTask(latestTask)
     }
 
     AlertDialog(
@@ -55,7 +43,7 @@ fun TaskInfoDialog(
             latestTask.ToTitle(style = MaterialTheme.typography.titleLarge)
         },
         text = {
-            FileOperation(task)
+            FileOperation(latestTask)
         },
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -125,12 +113,29 @@ fun TaskInfoDialog(
 }
 
 @Composable
+private fun rememberRefreshingTask(task: Task, taskState: TaskState): Task {
+    var latestTask by remember(task.key) { mutableStateOf(task) }
+
+    LaunchedEffect(task) {
+        latestTask = task
+    }
+
+    LaunchedEffect(task.key) {
+        while (true) {
+            val refreshedTask = taskState.tasks.firstOrNull { item -> item.key == task.key } ?: break
+            latestTask = refreshedTask
+            delay(500.milliseconds)
+        }
+    }
+
+    return latestTask
+}
+
+@Composable
 private fun FileOperation(task: Task) {
     val scrollState = rememberScrollState()
 
     val taskState = koinInject<TaskState>()
-
-    var currentTask by remember(task.key) { mutableStateOf(task) }
 
     LaunchedEffect(task.key) {
         while (true) {
@@ -139,38 +144,31 @@ private fun FileOperation(task: Task) {
             if (scrollState.value != scrollState.maxValue) {
                 scrollState.scrollToAfterFrame(scrollState.maxValue)
             }
-            val tempTask = taskState.tasks.firstOrNull { item ->  item.key == task.key }
-
-            if (tempTask == null) {
-                break
-            }
-
-            currentTask = tempTask
         }
     }
 
-    val currentIndex = currentTask.currentProgressCur()
-    val total = currentTask.currentProgressMax()
+    val currentIndex = task.currentProgressCur()
+    val total = task.currentProgressMax()
     val progress = if (total > 0) (currentIndex.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-    val transientMessage = currentTask.transientResultMessage()
-    val transientPath = currentTask.transientResultPath().orEmpty()
-    val failureCount = remember(currentTask, taskState.revision) { taskState.getFailureCount(currentTask) }
-    val failureSummary = remember(currentTask, taskState.revision) { taskState.getFailureSummary(currentTask) }
-    val queueResults = remember(currentTask, taskState.revision) {
-        when (currentTask.status) {
+    val transientMessage = task.transientResultMessage()
+    val transientPath = task.transientResultPath().orEmpty()
+    val failureCount = remember(task, taskState.revision) { taskState.getFailureCount(task) }
+    val failureSummary = remember(task, taskState.revision) { taskState.getFailureSummary(task) }
+    val queueResults = remember(task, taskState.revision) {
+        when (task.status) {
             StatusEnum.LOADING,
-            StatusEnum.PAUSE -> taskState.loadTaskDisplayResultsSnapshot(currentTask)
+            StatusEnum.PAUSE -> taskState.loadTaskDisplayResultsSnapshot(task)
                 .takeLast(1)
 
             else -> emptyList()
         }
     }
-    val summaryResults = remember(currentTask.result) {
-        currentTask.result.entries.take(1).map { entry ->
+    val summaryResults = remember(task.result) {
+        task.result.entries.take(1).map { entry ->
             normalizeTaskResultDisplay(entry.key, entry.value)
         }
     }
-    val isActiveTask = currentTask.status == StatusEnum.LOADING || currentTask.status == StatusEnum.PAUSE
+    val isActiveTask = task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE
     val shouldShowTransientMessage = !transientMessage.isNullOrBlank() &&
         (queueResults.isEmpty() || !isActiveTask)
     Column {
@@ -210,17 +208,17 @@ private fun FileOperation(task: Task) {
                 Text("${(total - currentIndex).coerceAtLeast(0)} 剩余")
             }
         }
-        if (currentTask.status == StatusEnum.LOADING || currentTask.status == StatusEnum.PAUSE) {
+        if (task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE) {
             Spacer(Modifier.height(8.dp))
             Row(
                 horizontalArrangement = Arrangement.Center,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("速度 ${currentTask.runtimeMetricSpeedText() ?: "--"}")
+                Text("速度 ${task.runtimeMetricSpeedText() ?: "--"}")
                 Spacer(Modifier.width(8.dp))
-                Text("预计剩余 ${currentTask.runtimeMetricRemainingText() ?: "--"}")
+                Text("预计剩余 ${task.runtimeMetricRemainingText() ?: "--"}")
                 Spacer(Modifier.width(8.dp))
-                Text("并行 ${currentTask.activeParallelCount()}")
+                Text("并行 ${task.activeParallelCount()}")
             }
         }
         Spacer(Modifier.height(16.dp))

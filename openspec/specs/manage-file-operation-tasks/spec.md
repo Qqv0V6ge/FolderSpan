@@ -54,7 +54,7 @@ The system SHALL propagate file task pause, resume, and cancel actions to active
 - **AND** the task SHALL finish with a cancellation reason instead of hanging until transfer completion or disconnect
 
 ### Requirement: File operation tasks SHALL persist execution manifests and checkpoints
-The system SHALL persist a structured manifest before executing copy, move, and delete tasks, and SHALL persist checkpoints while consuming that manifest. Directory traversal used by copy, move, delete, property summary, and device traverse operations SHALL use endpoint-adaptive, bounded parallel traversal across local, device, share, and network sources, SHALL adjust traversal concurrency during scanning based on observed list request performance, and SHALL preserve deterministic persisted entry ordering where manifests are persisted. Batch directory-create workers, batch file copy workers, and resumable chunk transfer workers SHALL also use endpoint-adaptive, bounded operation concurrency while preserving the existing manifest execution order, retry semantics, and delete ordering semantics.
+The system SHALL persist a structured manifest before executing copy, move, and delete tasks, and SHALL persist checkpoints while consuming that manifest. Directory traversal used by copy, move, delete, property summary, and device traverse operations SHALL use endpoint-adaptive, bounded parallel traversal across local, device, share, and network sources, SHALL adjust traversal concurrency during scanning based on observed list request performance, and SHALL preserve deterministic persisted entry ordering where manifests are persisted. Copy-stage manifests SHALL execute directory creation entries first, including empty directories, then 0-byte file creation entries, then non-empty file copy entries. Batch directory-create workers, batch empty-file-create workers, batch file copy workers, and resumable chunk transfer workers SHALL also use endpoint-adaptive, bounded operation concurrency while preserving the existing manifest execution order, retry semantics, and delete ordering semantics.
 
 #### Scenario: Persist copy task manifest before execution
 - **GIVEN** the user starts a copy task
@@ -80,6 +80,13 @@ The system SHALL persist a structured manifest before executing copy, move, and 
 - **THEN** the system SHALL list multiple directories concurrently up to the endpoint-adaptive limit
 - **AND** duplicate directory paths SHALL NOT be scanned more than once
 - **AND** the persisted copy and delete queues SHALL keep their existing deterministic order
+
+#### Scenario: Copy manifest separates empty entries
+- **GIVEN** a copy or move task scans a directory tree containing directories, empty directories, 0-byte files, and non-empty files
+- **WHEN** the task builds and executes its copy-stage manifest
+- **THEN** all directory entries SHALL be created before file entries, including empty directories
+- **AND** all 0-byte file entries SHALL be created after directory creation and before non-empty file copies
+- **AND** non-task-level empty-file creation failures SHALL be recorded as retryable item failures while other empty-file entries continue
 
 #### Scenario: Traversal concurrency adapts to endpoint performance
 - **GIVEN** a file operation task is scanning a directory tree

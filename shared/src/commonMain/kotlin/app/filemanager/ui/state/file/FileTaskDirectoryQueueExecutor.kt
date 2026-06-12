@@ -15,6 +15,7 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
     ensureRunning: suspend () -> Unit = {},
     dynamicMaxParallelismProvider: () -> Int,
     createDirectory: suspend (TaskRuntimeQueueEntry) -> Result<Boolean>,
+    retryableFailureFallback: String = "文件夹创建失败",
     onStarted: suspend (TaskRuntimeQueuedEntry, String) -> Unit = { _, _ -> },
     onActiveParallelismChanged: suspend (Int) -> Unit = {},
     onSuccess: suspend (TaskRuntimeQueuedEntry, String) -> Unit,
@@ -58,7 +59,7 @@ internal suspend fun executeDirectoryCreateQueueAdaptiveBatch(
                         onSuccess(queuedEntry, entryPath)
                         return@processItemsAdaptive
                     }
-                    val message = failure?.message ?: "文件夹创建失败"
+                    val message = failure?.message ?: retryableFailureFallback
                     if (!failure.isTaskLevelTransferFailure()) {
                         onRetryableFailure(queuedEntry, entryPath, message)
                         return@processItemsAdaptive

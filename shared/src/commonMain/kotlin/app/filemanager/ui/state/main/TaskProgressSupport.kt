@@ -23,6 +23,15 @@ internal fun buildCreatingFolderMessage(path: String): String {
     }
 }
 
+internal fun buildCreatingEmptyFileMessage(path: String): String {
+    val normalizedPath = path.trim()
+    return if (normalizedPath.isEmpty()) {
+        "正在创建空文件中..."
+    } else {
+        "正在创建空文件：$normalizedPath"
+    }
+}
+
 internal fun buildCopyScanMessage(
     discoveredEntries: Int = 0,
 ): String {
@@ -122,6 +131,13 @@ internal fun TaskState.putCreatingFolderProgress(task: Task, path: String): Bool
         putValue(task, "path", path)
     }
     return putResult(task, "", buildCreatingFolderMessage(path))
+}
+
+internal fun TaskState.putCreatingEmptyFileProgress(task: Task, path: String): Boolean {
+    if (path.isNotBlank()) {
+        putValue(task, "path", path)
+    }
+    return putResult(task, "", buildCreatingEmptyFileMessage(path))
 }
 
 private fun TaskState.putScanRuntimeStatusIfNeeded(task: Task) {

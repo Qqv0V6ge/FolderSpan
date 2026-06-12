@@ -180,14 +180,16 @@ internal data class RuntimeSmallFileArchiveSelection(
 
 internal data class TaskRuntimeQueueEntriesByCategory(
     val directories: List<TaskRuntimeQueueEntry> = emptyList(),
+    val emptyFiles: List<TaskRuntimeQueueEntry> = emptyList(),
     val files: List<TaskRuntimeQueueEntry> = emptyList(),
 ) {
     val byCategory: Map<TaskRuntimeQueueCategory, List<TaskRuntimeQueueEntry>> = linkedMapOf(
         TaskRuntimeQueueCategory.DIRECTORIES to directories,
+        TaskRuntimeQueueCategory.EMPTY_FILES to emptyFiles,
         TaskRuntimeQueueCategory.FILES to files,
     )
 
-    val totalSize: Int = directories.size + files.size
+    val totalSize: Int = directories.size + emptyFiles.size + files.size
     val totalFileBytes: Long = files
         .filter { entry -> entry.kind == TaskRuntimeEntryKind.FILE_COPY }
         .sumOf { entry -> entry.size.coerceAtLeast(0L) }
@@ -208,6 +210,15 @@ internal fun selectRuntimeSmallFileArchiveBatches(
     destinationRootPath: String,
     destinationSeparator: String,
 ): RuntimeSmallFileArchiveSelection {
+    val archiveCandidates = queuedEntries.filter { queuedEntry ->
+        queuedEntry.entry.kind == TaskRuntimeEntryKind.FILE_COPY && queuedEntry.entry.size > 0L
+    }
+    val nonArchiveEntries = queuedEntries.filterNot { queuedEntry ->
+        queuedEntry.entry.kind == TaskRuntimeEntryKind.FILE_COPY && queuedEntry.entry.size > 0L
+    }
+    if (archiveCandidates.isEmpty()) {
+        return RuntimeSmallFileArchiveSelection(batches = emptyList(), remainingEntries = queuedEntries)
+    }
     val safeSeparator = destinationSeparator.ifBlank { "/" }
     val trimmedRoot = destinationRootPath.trim()
     val rootPrefix = when {
@@ -229,7 +240,7 @@ internal fun selectRuntimeSmallFileArchiveBatches(
     }
 
     val archiveSelection = selectSmallFileArchiveBatches(
-        items = queuedEntries,
+        items = archiveCandidates,
         sourcePath = { queuedEntry -> queuedEntry.entry.src.path },
         relativePath = { queuedEntry -> relativePathFor(queuedEntry) },
         size = { queuedEntry -> queuedEntry.entry.size },
@@ -241,7 +252,7 @@ internal fun selectRuntimeSmallFileArchiveBatches(
                 requestEntries = batch.requestEntries,
             )
         },
-        remainingEntries = archiveSelection.remainingItems,
+        remainingEntries = nonArchiveEntries + archiveSelection.remainingItems,
     )
 }
 
@@ -274,16 +285,17 @@ internal fun buildCopyQueueEntriesForOperation(
     }
 
     if (!src.isDirectory) {
+        val entry = buildTaskRuntimeCopyQueueEntry(
+            order = 0,
+            src = src,
+            dest = dest,
+        )
         return CopyQueueBuildResult(
-            entries = TaskRuntimeQueueEntriesByCategory(
-                files = listOf(
-                    buildTaskRuntimeCopyQueueEntry(
-                        order = 0,
-                        src = src,
-                        dest = dest,
-                    )
-                ),
-            ),
+            entries = if (src.size == 0L) {
+                TaskRuntimeQueueEntriesByCategory(emptyFiles = listOf(entry))
+            } else {
+                TaskRuntimeQueueEntriesByCategory(files = listOf(entry))
+            },
             sourceSeparator = sourceSeparator,
         )
     }
@@ -303,7 +315,16 @@ internal fun buildCopyQueueEntriesForOperation(
             buildTaskRuntimeCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest))
         }
     val files = filteredChildren.entries
-        .filterNot { entry -> entry.isDirectory }
+        .filter { entry -> !entry.isDirectory && entry.size != 0L }
+        .sortedWith(
+            compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
+                .thenBy { entry -> entry.path }
+        )
+        .mapIndexed { index, entry ->
+            buildTaskRuntimeCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest))
+        }
+    val emptyFiles = filteredChildren.entries
+        .filter { entry -> !entry.isDirectory && entry.size == 0L }
         .sortedWith(
             compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }
                 .thenBy { entry -> entry.path }
@@ -312,7 +333,11 @@ internal fun buildCopyQueueEntriesForOperation(
             buildTaskRuntimeCopyQueueEntry(index, entry, entry.toCopyDestination(src, dest))
         }
     return CopyQueueBuildResult(
-        entries = TaskRuntimeQueueEntriesByCategory(directories = directories, files = files),
+        entries = TaskRuntimeQueueEntriesByCategory(
+            directories = directories,
+            emptyFiles = emptyFiles,
+            files = files,
+        ),
         protectedSourceDirectories = filteredChildren.protectedSourceDirectories,
         skippedCount = filteredChildren.skippedCount,
         sourceSeparator = sourceSeparator,
@@ -323,7 +348,7 @@ internal fun buildDeleteQueueEntriesFromCopyPlan(
     copyPlan: CopyQueueBuildResult,
     stage: TaskRuntimeStage,
 ): TaskRuntimeQueueEntriesByCategory {
-    val sourceEntries = (copyPlan.entries.files + copyPlan.entries.directories)
+    val sourceEntries = (copyPlan.entries.files + copyPlan.entries.emptyFiles + copyPlan.entries.directories)
         .map { entry -> entry.toOperationSourceFileSimpleInfo() }
     val files = sourceEntries
         .filterNot { entry -> entry.isDirectory }
@@ -375,6 +400,8 @@ private fun buildTaskRuntimeCopyQueueEntry(
         stage = TaskRuntimeStage.COPY,
         kind = if (src.isDirectory) {
             TaskRuntimeEntryKind.DIRECTORY_CREATE
+        } else if (src.size == 0L) {
+            TaskRuntimeEntryKind.EMPTY_FILE_CREATE
         } else {
             TaskRuntimeEntryKind.FILE_COPY
         },
@@ -447,6 +474,7 @@ private fun TaskRuntimeStage.orderedQueueCategories(): List<TaskRuntimeQueueCate
     return when (this) {
         TaskRuntimeStage.COPY -> listOf(
             TaskRuntimeQueueCategory.DIRECTORIES,
+            TaskRuntimeQueueCategory.EMPTY_FILES,
             TaskRuntimeQueueCategory.FILES,
         )
 
@@ -1661,6 +1689,118 @@ class FileState : KoinComponent {
             }
         }
 
+        suspend fun executeCopyEmptyFileQueueAdaptive(currentQueue: PendingRuntimeQueue): Result<Boolean> {
+            val stateMutex = Mutex()
+            stateMutex.withLock {
+                taskState.beginRuntimeItemMetrics(
+                    task,
+                    completed = processedEntries.coerceAtMost(totalEntries),
+                    total = totalEntries,
+                    startedAt = runtimeMeta.createdAt,
+                )
+            }
+            while (true) {
+                ensureQueuedTaskRunning(task)
+                val queuedEntries = taskState.loadPendingRuntimeQueueEntries(
+                    taskKey = task.key,
+                    stage = currentQueue.stage,
+                    category = currentQueue.category,
+                    limit = TASK_RUNTIME_ADAPTIVE_COPY_QUEUE_BATCH_SIZE,
+                )
+                if (queuedEntries.isEmpty()) {
+                    return Result.success(true)
+                }
+                val queueEntries = queuedEntries.map { item -> item.entry }
+                val endpointKind = resolveCopyQueueOperationEndpointKind(queueEntries)
+                val operationConfig = resolveOperationParallelism(
+                    endpointKind = endpointKind,
+                    remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(queueEntries),
+                    remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
+                )
+                val result = executeDirectoryCreateQueueAdaptiveBatch(
+                    queuedEntries = queuedEntries,
+                    operationConfig = operationConfig,
+                    ensureRunning = { ensureQueuedTaskRunning(task) },
+                    dynamicMaxParallelismProvider = {
+                        resolveOperationRuntimeMaxParallelism(
+                            endpointKind = endpointKind,
+                            remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(queueEntries),
+                            remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
+                        )
+                    },
+                    createDirectory = { entry ->
+                        val result = executeCopyQueueEntry(task, entry)
+                        if (taskState.isTaskCancelled(task.key)) {
+                            throw CancellationException("任务已取消")
+                        }
+                        result
+                    },
+                    retryableFailureFallback = "创建空文件失败",
+                    onStarted = { queuedEntry, entryPath ->
+                        stateMutex.withLock {
+                            val startAt = Clock.System.now().toEpochMilliseconds()
+                            runState = runState.copy(
+                                currentPhase = TaskRuntimePhase.EXECUTING,
+                                currentStage = currentQueue.stage,
+                                currentQueueCategory = currentQueue.category,
+                                currentQueueFile = queuedEntry.fileName,
+                                currentEntryPath = entryPath,
+                                lastStartedAt = startAt,
+                            )
+                            runtimeMeta = runtimeMeta.copy(
+                                currentPhase = TaskRuntimePhase.EXECUTING,
+                                resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                                lastError = "",
+                                updatedAt = startAt,
+                            )
+                            flushRuntimeState()
+                        }
+                    },
+                    onActiveParallelismChanged = { activeCount ->
+                        stateMutex.withLock {
+                            reportRuntimeParallelCount(activeCount)
+                        }
+                    },
+                    onSuccess = { queuedEntry, entryPath ->
+                        stateMutex.withLock {
+                            ackQueuedEntry(
+                                currentStage = currentQueue.stage,
+                                currentCategory = currentQueue.category,
+                                queuedEntry = queuedEntry,
+                                entryPath = entryPath,
+                                entryId = queuedEntry.entry.entryId,
+                            )
+                        }
+                    },
+                    onRetryableFailure = { queuedEntry, entryPath, message ->
+                        LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                        stateMutex.withLock {
+                            ackQueuedEntry(
+                                currentStage = currentQueue.stage,
+                                currentCategory = currentQueue.category,
+                                queuedEntry = queuedEntry,
+                                entryPath = entryPath,
+                                lastError = message,
+                                entryId = queuedEntry.entry.entryId,
+                            )
+                        }
+                    },
+                )
+                if (result.isFailure) {
+                    stateMutex.withLock {
+                        runtimeMeta = runtimeMeta.copy(
+                            currentPhase = TaskRuntimePhase.EXECUTING,
+                            resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                            lastError = result.exceptionOrNull()?.message.orEmpty(),
+                            updatedAt = Clock.System.now().toEpochMilliseconds(),
+                        )
+                        flushRuntimeState(force = true)
+                    }
+                    return result
+                }
+            }
+        }
+
         suspend fun executeCopyFileQueueAdaptive(currentQueue: PendingRuntimeQueue): Result<Boolean> {
             val stateMutex = Mutex()
             stateMutex.withLock {
@@ -1975,6 +2115,16 @@ class FileState : KoinComponent {
                     currentCategory == TaskRuntimeQueueCategory.DIRECTORIES
                 ) {
                     val parallelResult = executeCopyDirectoryQueueAdaptive(currentQueue)
+                    if (parallelResult.isFailure) {
+                        return parallelResult
+                    }
+                    activeQueue = null
+                    continue
+                }
+                if (currentStage == TaskRuntimeStage.COPY &&
+                    currentCategory == TaskRuntimeQueueCategory.EMPTY_FILES
+                ) {
+                    val parallelResult = executeCopyEmptyFileQueueAdaptive(currentQueue)
                     if (parallelResult.isFailure) {
                         return parallelResult
                     }
@@ -3208,6 +3358,25 @@ class FileState : KoinComponent {
             }
             return result
         }
+        if (entry.kind == TaskRuntimeEntryKind.EMPTY_FILE_CREATE) {
+            taskState.putCreatingEmptyFileProgress(task, entry.destPath)
+            val result = createEmptyFileForQueueEntry(entry)
+            if (result.isSuccess && result.getOrDefault(false)) {
+                resolveSuccessfulMainQueueEntry(task, trackedEntry)
+            }
+            val failure = result.exceptionOrNull()
+            if ((result.isFailure || !result.getOrDefault(false)) && !failure.isTaskLevelTransferFailure()) {
+                if (taskState.getFailedRetryEntries(task).none { item -> item.entryKey == trackedEntry.entryKey }) {
+                    taskState.recordRetryFailure(
+                        task = task,
+                        entry = trackedEntry,
+                        message = failure?.message.orEmpty(),
+                        fallback = "创建空文件失败",
+                    )
+                }
+            }
+            return result
+        }
         val src = entry.toSourceFileSimpleInfo()
         val dest = entry.toTargetFileSimpleInfo()
         val sourceDesk = resolveDeskForProtocol(entry.srcProtocol, entry.srcProtocolId)
@@ -3493,6 +3662,31 @@ class FileState : KoinComponent {
         }
     }
 
+    private suspend fun createEmptyFileForQueueEntry(entry: TaskRuntimeQueueEntry): Result<Boolean> {
+        return when (entry.destProtocol) {
+            FileProtocol.Local -> FileUtils.createFile(entry.destPath)
+
+            FileProtocol.Device -> {
+                val device = resolveDevice(_deskType.value, entry.destProtocolId)
+                    ?: return Result.failure(DeviceEndpointUnavailableException("目标设备已断开连接"))
+                device.files.createFiles(listOf(entry.destPath)).fold(
+                    onSuccess = { results -> results.firstOrNull() ?: Result.failure(Exception("创建空文件失败")) },
+                    onFailure = { failure -> Result.failure(failure) }
+                )
+            }
+
+            FileProtocol.Network -> {
+                val networkAccess = resolveNetworkAccess(_deskType.value, entry.destProtocolId)
+                    ?: return Result.failure(TaskEndpointUnavailableException("目标网络已断开连接"))
+                val separator = resolveProtocolPathSeparator(entry.destProtocol, entry.destProtocolId)
+                val (parentPath, name) = splitParentAndName(entry.destPath, separator)
+                networkAccess.createFile(parentPath, name)
+            }
+
+            FileProtocol.Share -> Result.failure(Exception("共享目标不支持创建空文件"))
+        }
+    }
+
     private fun buildDeleteQueueEntry(
         order: Int,
         stage: TaskRuntimeStage,
@@ -3572,6 +3766,7 @@ class FileState : KoinComponent {
     private fun TaskRuntimeQueueEntry.displayPath(): String {
         return when (kind) {
             TaskRuntimeEntryKind.DIRECTORY_CREATE,
+            TaskRuntimeEntryKind.EMPTY_FILE_CREATE,
             TaskRuntimeEntryKind.FILE_COPY -> destPath.ifBlank { srcPath }
 
             TaskRuntimeEntryKind.SOURCE_DELETE,

@@ -32,7 +32,9 @@ import app.filemanager.ui.state.main.TaskType
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
+import kotlin.time.Duration.Companion.milliseconds
 
 object TaskListScreen : Screen {
     @OptIn(ExperimentalMaterial3Api::class)
@@ -269,26 +271,26 @@ object TaskListScreen : Screen {
                     items(filteredTasks, key = { item -> item.key }) { task ->
                         TaskListItem(
                             task = task,
-                            onClick = {
+                            onClick = { clickedTask ->
                                 if (selectionMode) {
-                                    selectedTasks = if (task.key in selectedTasks) {
-                                        selectedTasks - task.key
+                                    selectedTasks = if (clickedTask.key in selectedTasks) {
+                                        selectedTasks - clickedTask.key
                                     } else {
-                                        selectedTasks + task.key
+                                        selectedTasks + clickedTask.key
                                     }
                                 } else {
-                                    checkedTask = task
+                                    checkedTask = clickedTask
                                 }
                             },
                             selected = task.key in selectedTasks,
                             selectionMode = selectionMode,
-                            onPause = { taskState.requestPause(task) },
-                            onResume = { taskState.requestResume(task) },
-                            onContinue = { fileState.continueTask(task) },
-                            onDelete = {
-                                when (task.status) {
-                                    StatusEnum.LOADING, StatusEnum.PAUSE -> taskState.requestCancel(task)
-                                    else -> taskState.delete(task)
+                            onPause = { item -> taskState.requestPause(item) },
+                            onResume = { item -> taskState.requestResume(item) },
+                            onContinue = { item -> fileState.continueTask(item) },
+                            onDelete = { item ->
+                                when (item.status) {
+                                    StatusEnum.LOADING, StatusEnum.PAUSE -> taskState.requestCancel(item)
+                                    else -> taskState.delete(item)
                                 }
                             },
                             modifier = Modifier.padding(4.dp)
@@ -316,19 +318,33 @@ object TaskListScreen : Screen {
 @Composable
 private fun TaskListItem(
     task: Task,
-    onClick: () -> Unit,
+    onClick: (Task) -> Unit,
     selected: Boolean,
     selectionMode: Boolean,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onContinue: () -> Unit,
-    onDelete: () -> Unit,
+    onPause: (Task) -> Unit,
+    onResume: (Task) -> Unit,
+    onContinue: (Task) -> Unit,
+    onDelete: (Task) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val taskState = koinInject<TaskState>()
-    val canContinueTask = remember(task, taskState.revision) { taskState.canContinueTask(task) }
-    val currentIndex = task.currentProgressCur()
-    val total = task.currentProgressMax()
+    var currentTask by remember(task.key) { mutableStateOf(task) }
+
+    LaunchedEffect(task) {
+        currentTask = task
+    }
+
+    LaunchedEffect(task.key) {
+        while (true) {
+            val refreshedTask = taskState.tasks.firstOrNull { item -> item.key == task.key } ?: break
+            currentTask = refreshedTask
+            delay(500.milliseconds)
+        }
+    }
+
+    val canContinueTask = remember(currentTask, taskState.revision) { taskState.canContinueTask(currentTask) }
+    val currentIndex = currentTask.currentProgressCur()
+    val total = currentTask.currentProgressMax()
     val progress = if (total > 0) (currentIndex.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
 
     val containerColor = when {
@@ -349,7 +365,7 @@ private fun TaskListItem(
     ) {
         Box(
             Modifier.combinedClickable(
-                onClick = onClick,
+                onClick = { onClick(currentTask) },
             )
         ) {
             Column(
@@ -366,7 +382,7 @@ private fun TaskListItem(
                     if (selectionMode) {
                         Checkbox(
                             checked = selected,
-                            onCheckedChange = { onClick() },
+                            onCheckedChange = { onClick(currentTask) },
                             modifier = Modifier.padding(end = 8.dp)
                         )
                     } else {
@@ -375,7 +391,7 @@ private fun TaskListItem(
                                 .padding(end = 8.dp)
                                 .size(48.dp),
                             shape = RoundedCornerShape(12.dp),
-                            color = when (task.taskType) {
+                            color = when (currentTask.taskType) {
                                 TaskType.Copy -> colorScheme.primaryContainer
                                 TaskType.Move -> colorScheme.tertiaryContainer
                                 TaskType.Delete -> colorScheme.errorContainer.copy(alpha = 0.7f)
@@ -387,13 +403,13 @@ private fun TaskListItem(
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 CompositionLocalProvider(
-                                    LocalContentColor provides when (task.taskType) {
+                                    LocalContentColor provides when (currentTask.taskType) {
                                         TaskType.Copy -> colorScheme.onPrimaryContainer
                                         TaskType.Move -> colorScheme.onTertiaryContainer
                                         TaskType.Delete -> colorScheme.onErrorContainer
                                     }
                                 ) {
-                                    task.ToIcon()
+                                    currentTask.ToIcon()
                                 }
                             }
                         }
@@ -401,13 +417,13 @@ private fun TaskListItem(
 
                     // 中间：任务信息
                     Column(modifier = Modifier.weight(1f)) {
-                        task.ToTitle(style = typography.titleMedium)
+                        currentTask.ToTitle(style = typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            task.protocol.toIcon()
+                            currentTask.protocol.toIcon()
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                text = task.values["path"] ?: "",
+                                text = currentTask.values["path"] ?: "",
                                 style = typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -417,7 +433,7 @@ private fun TaskListItem(
                     }
 
                     // 右侧：状态图标
-                    task.ToStatusIcon()
+                    currentTask.ToStatusIcon()
                 }
 
                 // 操作按钮行（非选择模式时显示）
@@ -428,10 +444,10 @@ private fun TaskListItem(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // 暂停/继续按钮
-                        when (task.status) {
+                        when (currentTask.status) {
                             StatusEnum.LOADING -> {
                                 FilledTonalButton(
-                                    onClick = onPause,
+                                    onClick = { onPause(currentTask) },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = colorScheme.secondaryContainer,
@@ -450,7 +466,7 @@ private fun TaskListItem(
 
                             StatusEnum.PAUSE -> {
                                 FilledTonalButton(
-                                    onClick = onResume,
+                                    onClick = { onResume(currentTask) },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = colorScheme.primaryContainer,
@@ -469,7 +485,7 @@ private fun TaskListItem(
 
                             StatusEnum.FAILURE if canContinueTask -> {
                                 FilledTonalButton(
-                                    onClick = onContinue,
+                                    onClick = { onContinue(currentTask) },
                                     modifier = Modifier.weight(1f),
                                     colors = ButtonDefaults.filledTonalButtonColors(
                                         containerColor = colorScheme.primaryContainer,
@@ -493,13 +509,13 @@ private fun TaskListItem(
                         }
 
                         // 删除按钮
-                        val deleteLabel = if (task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE) {
+                        val deleteLabel = if (currentTask.status == StatusEnum.LOADING || currentTask.status == StatusEnum.PAUSE) {
                             "取消任务"
                         } else {
                             "删除任务"
                         }
                         FilledTonalButton(
-                            onClick = onDelete,
+                            onClick = { onDelete(currentTask) },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.filledTonalButtonColors(
                                 containerColor = colorScheme.errorContainer,
@@ -518,7 +534,7 @@ private fun TaskListItem(
                 }
 
                 // 进度条
-                if (task.status == StatusEnum.LOADING || task.status == StatusEnum.PAUSE) {
+                if (currentTask.status == StatusEnum.LOADING || currentTask.status == StatusEnum.PAUSE) {
                     Spacer(Modifier.height(12.dp))
                     Column {
                         LinearProgressIndicator(
@@ -527,7 +543,7 @@ private fun TaskListItem(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(4.dp))
                                 .height(8.dp),
-                            color = when (task.status) {
+                            color = when (currentTask.status) {
                                 StatusEnum.PAUSE -> colorScheme.secondary
                                 else -> colorScheme.primary
                             },
@@ -555,7 +571,7 @@ private fun TaskListItem(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "速度 ${task.runtimeMetricSpeedText() ?: "--"}",
+                                text = "速度 ${currentTask.runtimeMetricSpeedText() ?: "--"}",
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -563,7 +579,7 @@ private fun TaskListItem(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "剩余 ${task.runtimeMetricRemainingText() ?: "--"}",
+                                text = "剩余 ${currentTask.runtimeMetricRemainingText() ?: "--"}",
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -571,7 +587,7 @@ private fun TaskListItem(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "并行 ${task.activeParallelCount()}",
+                                text = "并行 ${currentTask.activeParallelCount()}",
                                 style = typography.bodySmall,
                                 color = colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -582,7 +598,7 @@ private fun TaskListItem(
                 }
 
                 // 错误信息
-                val failedResultCount = remember(task, taskState.revision) { taskState.getFailureCount(task) }
+                val failedResultCount = remember(currentTask, taskState.revision) { taskState.getFailureCount(currentTask) }
                 if (failedResultCount > 0) {
                     Spacer(Modifier.height(8.dp))
                     Surface(
@@ -611,10 +627,10 @@ private fun TaskListItem(
                 }
 
                 // 成功信息
-                if (task.status == StatusEnum.SUCCESS && task.result.isNotEmpty()) {
+                if (currentTask.status == StatusEnum.SUCCESS && currentTask.result.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = task.result.values.firstOrNull() ?: "完成",
+                        text = currentTask.result.values.firstOrNull() ?: "完成",
                         style = typography.bodySmall,
                         color = colorScheme.primary
                     )

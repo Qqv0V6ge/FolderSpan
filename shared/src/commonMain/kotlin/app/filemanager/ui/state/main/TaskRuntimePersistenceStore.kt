@@ -39,6 +39,7 @@ enum class TaskRuntimeStage {
 enum class TaskRuntimeQueueCategory {
     DIRECTORIES,
     FILES,
+    EMPTY_FILES,
 }
 
 @Serializable
@@ -47,6 +48,7 @@ enum class TaskRuntimeEntryKind {
     FILE_COPY,
     SOURCE_DELETE,
     TARGET_DELETE,
+    EMPTY_FILE_CREATE,
 }
 
 @Serializable
@@ -778,6 +780,7 @@ class TempTaskRuntimePersistenceStore : TaskRuntimePersistenceStore {
     private fun TaskRuntimeQueueCategory.toDirectoryName(): String {
         return when (this) {
             TaskRuntimeQueueCategory.DIRECTORIES -> "directories"
+            TaskRuntimeQueueCategory.EMPTY_FILES -> "empty-files"
             TaskRuntimeQueueCategory.FILES -> "files"
         }
     }

@@ -147,6 +147,7 @@ data class Task(
     fun runtimeQueueCategoryText(): String? {
         return when (values[TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY]) {
             TaskRuntimeQueueCategory.DIRECTORIES.name -> "目录"
+            TaskRuntimeQueueCategory.EMPTY_FILES.name -> "空文件"
             TaskRuntimeQueueCategory.FILES.name -> "文件"
             else -> null
         }
@@ -2167,6 +2168,7 @@ class TaskState(
 private fun TaskRuntimeQueueEntry.queueDisplayPath(): String {
     return when (kind) {
         TaskRuntimeEntryKind.DIRECTORY_CREATE,
+        TaskRuntimeEntryKind.EMPTY_FILE_CREATE,
         TaskRuntimeEntryKind.FILE_COPY -> dest.path.ifBlank { src.path }
 
         TaskRuntimeEntryKind.SOURCE_DELETE,
@@ -2197,10 +2199,12 @@ private fun TaskRuntimeQueueEntry.queueDisplayMessage(
 private fun TaskRuntimeQueueEntry.queueActionText(category: TaskRuntimeQueueCategory): String {
     val targetType = when (category) {
         TaskRuntimeQueueCategory.DIRECTORIES -> "目录"
+        TaskRuntimeQueueCategory.EMPTY_FILES -> "空文件"
         TaskRuntimeQueueCategory.FILES -> "文件"
     }
     return when (kind) {
         TaskRuntimeEntryKind.DIRECTORY_CREATE -> "创建目录"
+        TaskRuntimeEntryKind.EMPTY_FILE_CREATE -> "创建空文件"
         TaskRuntimeEntryKind.FILE_COPY -> "复制$targetType"
         TaskRuntimeEntryKind.SOURCE_DELETE -> "删除源$targetType"
         TaskRuntimeEntryKind.TARGET_DELETE -> "删除$targetType"
@@ -2239,6 +2243,7 @@ private fun TaskRuntimeStage.orderedQueueCategories(): List<TaskRuntimeQueueCate
     return when (this) {
         TaskRuntimeStage.COPY -> listOf(
             TaskRuntimeQueueCategory.DIRECTORIES,
+            TaskRuntimeQueueCategory.EMPTY_FILES,
             TaskRuntimeQueueCategory.FILES,
         )
 

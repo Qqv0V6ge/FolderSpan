@@ -5,12 +5,62 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.ignore.IgnoreMatcher
 import app.filemanager.ignore.IgnorePreferenceScope
 import app.filemanager.ignore.ResolvedIgnoreMatcher
+import app.filemanager.ui.state.main.TaskRuntimeEntryKind
+import app.filemanager.ui.state.main.TaskRuntimeQueueCategory
 import app.filemanager.ui.state.main.TaskRuntimeStage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class FileOperationIgnoreManifestTest {
+    @Test
+    fun copyManifestSeparatesDirectoriesEmptyFilesAndNonEmptyFiles() {
+        val source = file("/source", isDirectory = true)
+        val destination = file("/target/source", isDirectory = true)
+        val plan = buildCopyQueueEntriesForOperation(
+            src = source,
+            dest = destination,
+            sourceSeparator = "/",
+            ignoreMatcher = null,
+            children = listOf(
+                file("/source/empty-folder", isDirectory = true),
+                file("/source/empty-folder/.keep", size = 0L),
+                file("/source/content.txt", size = 12L),
+            ),
+        )
+
+        assertEquals(
+            listOf("/source", "/source/empty-folder"),
+            plan.entries.directories.map { entry -> entry.src.path },
+        )
+        assertEquals(
+            listOf("/source/empty-folder/.keep"),
+            plan.entries.emptyFiles.map { entry -> entry.src.path },
+        )
+        assertEquals(
+            listOf("/source/content.txt"),
+            plan.entries.files.map { entry -> entry.src.path },
+        )
+        assertEquals(
+            listOf(TaskRuntimeEntryKind.EMPTY_FILE_CREATE),
+            plan.entries.emptyFiles.map { entry -> entry.kind },
+        )
+        assertEquals(4, plan.entries.totalSize)
+        assertEquals(12L, plan.entries.totalFileBytes)
+    }
+
+    @Test
+    fun copyStageOrdersDirectoryEmptyFileAndFileQueues() {
+        assertEquals(
+            listOf(
+                TaskRuntimeQueueCategory.DIRECTORIES,
+                TaskRuntimeQueueCategory.EMPTY_FILES,
+                TaskRuntimeQueueCategory.FILES,
+            ),
+            TaskRuntimeQueueEntriesByCategory().byCategory.keys.toList(),
+        )
+    }
+
     @Test
     fun localCopyManifestOmitsIgnoredEntriesAndTotals() {
         val source = file("/source", isDirectory = true)

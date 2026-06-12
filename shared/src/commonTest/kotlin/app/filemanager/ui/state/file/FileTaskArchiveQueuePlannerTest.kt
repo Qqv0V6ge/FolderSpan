@@ -102,6 +102,44 @@ class FileTaskArchiveQueuePlannerTest {
         assertEquals(listOf("a.txt", "nested/b.txt"), selection.batches.single().requestEntries.map { entry -> entry.relativePath })
     }
 
+    @Test
+    fun emptyFileCreateEntriesStayOutOfArchiveBatches() {
+        val selection = selectRuntimeSmallFileArchiveBatches(
+            queuedEntries = listOf(
+                queuedFile(
+                    entryId = "empty",
+                    sourceProtocol = FileProtocol.Device,
+                    sourcePath = "/device/root/empty.txt",
+                    destinationProtocol = FileProtocol.Local,
+                    destinationPath = "/local/root/empty.txt",
+                    size = 0L,
+                    kind = TaskRuntimeEntryKind.EMPTY_FILE_CREATE,
+                ),
+                queuedFile(
+                    entryId = "a",
+                    sourceProtocol = FileProtocol.Device,
+                    sourcePath = "/device/root/a.txt",
+                    destinationProtocol = FileProtocol.Local,
+                    destinationPath = "/local/root/a.txt",
+                    size = 12L,
+                ),
+                queuedFile(
+                    entryId = "b",
+                    sourceProtocol = FileProtocol.Device,
+                    sourcePath = "/device/root/b.txt",
+                    destinationProtocol = FileProtocol.Local,
+                    destinationPath = "/local/root/b.txt",
+                    size = 24L,
+                ),
+            ),
+            destinationRootPath = "/local/root",
+            destinationSeparator = "/",
+        )
+
+        assertEquals(listOf("a", "b"), selection.batches.single().queuedEntries.map { entry -> entry.entry.entryId })
+        assertEquals(listOf("empty"), selection.remainingEntries.map { entry -> entry.entry.entryId })
+    }
+
     private fun queuedFile(
         entryId: String,
         sourceProtocol: FileProtocol,
@@ -109,13 +147,14 @@ class FileTaskArchiveQueuePlannerTest {
         destinationProtocol: FileProtocol,
         destinationPath: String,
         size: Long,
+        kind: TaskRuntimeEntryKind = TaskRuntimeEntryKind.FILE_COPY,
     ): TaskRuntimeQueuedEntry {
         return TaskRuntimeQueuedEntry(
             fileName = "000001.pb64l",
             entry = TaskRuntimeQueueEntry(
                 entryId = entryId,
                 stage = TaskRuntimeStage.COPY,
-                kind = TaskRuntimeEntryKind.FILE_COPY,
+                kind = kind,
                 src = TaskRuntimeEndpointRef(
                     protocol = sourceProtocol,
                     path = sourcePath,
