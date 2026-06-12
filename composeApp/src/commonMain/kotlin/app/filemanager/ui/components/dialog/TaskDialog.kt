@@ -156,10 +156,10 @@ private fun FileOperation(task: Task) {
     val transientPath = currentTask.transientResultPath().orEmpty()
     val failureCount = remember(currentTask, taskState.revision) { taskState.getFailureCount(currentTask) }
     val failureSummary = remember(currentTask, taskState.revision) { taskState.getFailureSummary(currentTask) }
-    val queueResults = remember(currentTask.status, currentTask.activeResults) {
+    val queueResults = remember(currentTask, taskState.revision) {
         when (currentTask.status) {
             StatusEnum.LOADING,
-            StatusEnum.PAUSE -> taskState.loadActiveDisplayResultsSnapshot(currentTask)
+            StatusEnum.PAUSE -> taskState.loadTaskDisplayResultsSnapshot(currentTask)
                 .takeLast(1)
 
             else -> emptyList()

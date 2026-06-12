@@ -58,7 +58,7 @@ internal fun TaskState.putCopyScanProgress(
     putValue(task, "progressMax", normalizedCount.toString())
     return putResult(
         task,
-        "",
+        taskProgressDisplayPath(task),
         buildCopyScanMessage(
             discoveredEntries = normalizedCount,
         )
@@ -82,7 +82,7 @@ internal fun TaskState.putDeleteScanProgress(
     putValue(task, "progressMax", normalizedCount.toString())
     return putResult(
         task,
-        "",
+        taskProgressDisplayPath(task),
         buildDeleteScanMessage(
             discoveredEntries = normalizedCount,
         )
@@ -187,4 +187,10 @@ private fun buildScanMessage(
     } else {
         "$prefix：${details.joinToString("，")}"
     }
+}
+
+private fun TaskState.taskProgressDisplayPath(task: Task): String {
+    return (getTask(task.key) ?: task).values["path"]
+        ?.takeIf { item -> item.isNotBlank() }
+        .orEmpty()
 }

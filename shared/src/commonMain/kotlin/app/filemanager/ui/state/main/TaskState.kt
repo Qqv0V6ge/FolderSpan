@@ -344,7 +344,17 @@ data class Task(
     }
 
     fun withTransientResult(path: String, message: String): Task {
-        return withValues(
+        val previousTransientPath = transientResultPath()
+        val withoutStaleTaskLevelResult = if (
+            previousTransientPath != null &&
+            previousTransientPath.isBlank() &&
+            previousTransientPath != path
+        ) {
+            withoutActiveResult(previousTransientPath)
+        } else {
+            this
+        }
+        return withoutStaleTaskLevelResult.withValues(
             listOf(
                 TRANSIENT_RESULT_PATH_VALUE_KEY to path,
                 TRANSIENT_RESULT_MESSAGE_VALUE_KEY to message,
@@ -1882,7 +1892,9 @@ class TaskState(
         return when (currentTask.status) {
             StatusEnum.LOADING,
             StatusEnum.PAUSE -> {
-                loadActiveDisplayResultsSnapshot(currentTask).takeLast(1)
+                loadActiveDisplayResultsSnapshot(currentTask)
+                    .takeLast(1)
+                    .ifEmpty { loadTaskQueueDisplayResults(currentTask, limit = 1) }
             }
 
             else -> loadFailureDisplayResultsSnapshot(currentTask)

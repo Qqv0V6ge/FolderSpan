@@ -171,6 +171,51 @@ class TaskFailureSupportTest {
     }
 
     @Test
+    fun runningDeleteTaskDisplayResultsFallBackToRuntimeQueueWhenOnlyScanMessageIsActive() {
+        val runtimeStore = TestTaskRuntimePersistenceStore()
+        val taskState = TaskState(TestTaskFailureResultStore(), runtimeStore)
+        val task = Task(
+            taskType = TaskType.Delete,
+            key = 702L,
+            status = StatusEnum.LOADING,
+            values = mapOf("path" to "/target/delete.txt"),
+        )
+        taskState.addOrUpdate(task)
+        runtimeStore.appendQueueEntries(
+            taskKey = task.key,
+            stage = TaskRuntimeStage.DELETE,
+            category = TaskRuntimeQueueCategory.FILES,
+            listOf(
+                TaskRuntimeQueueEntry(
+                    entryId = "delete-a",
+                    stage = TaskRuntimeStage.DELETE,
+                    kind = TaskRuntimeEntryKind.TARGET_DELETE,
+                    src = TaskRuntimeEndpointRef(path = "/target/delete.txt"),
+                    order = 0,
+                ),
+            ),
+        )
+        runtimeStore.saveRunState(
+            TaskRuntimeRunState(
+                taskKey = task.key,
+                runId = "run-702",
+                currentStage = TaskRuntimeStage.DELETE,
+                currentQueueCategory = TaskRuntimeQueueCategory.FILES,
+                currentQueueFile = "000001.pb64l",
+                currentEntryPath = "/target/delete.txt",
+            )
+        )
+        taskState.putDeleteScanProgress(task)
+
+        assertEquals(
+            listOf(
+                "/target/delete.txt" to "执行中 · 删除文件",
+            ),
+            taskState.loadTaskDisplayResults(task),
+        )
+    }
+
+    @Test
     fun runningTaskDisplayResultsShowLatestActiveTransientMessage() {
         val taskState = TaskState(TestTaskFailureResultStore(), TestTaskRuntimePersistenceStore())
         val task = Task(

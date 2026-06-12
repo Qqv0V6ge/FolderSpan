@@ -40,6 +40,29 @@ class TaskProgressSupportTest {
     }
 
     @Test
+    fun concreteTransferProgressClearsTaskLevelCreatingFolderProgress() {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        taskState.addOrUpdate(task)
+
+        taskState.putCreatingFolderProgress(task, "/target/new-folder")
+        taskState.putResult(task, "/target/file.txt", "开始传输")
+
+        val storedTask = taskState.tasks.first { it.key == task.key }
+        assertEquals("/target/file.txt", storedTask.transientResultPath())
+        assertEquals("开始传输", storedTask.transientResultMessage())
+        assertNull(storedTask.activeResults[""])
+        assertEquals("开始传输", storedTask.activeResults["/target/file.txt"])
+        assertEquals(
+            listOf("/target/file.txt" to "开始传输"),
+            taskState.loadTaskDisplayResults(task),
+        )
+    }
+
+    @Test
     fun copyScanProgressWritesRuntimeMetricsOutsideResultText() = runSuspendTest {
         val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val task = Task(
@@ -118,6 +141,25 @@ class TaskProgressSupportTest {
         assertNull(storedTask.runtimeMetricRemainingText())
         assertEquals(4, storedTask.activeParallelCount())
         assertNull(storedTask.result[""])
+    }
+
+    @Test
+    fun deleteScanProgressUsesTaskPathForTransientDisplay() {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Delete,
+            status = StatusEnum.LOADING,
+            values = mapOf("path" to "/target/old-folder"),
+        )
+        taskState.addOrUpdate(task)
+
+        taskState.putDeleteScanProgress(task)
+
+        val storedTask = taskState.tasks.first { it.key == task.key }
+        assertEquals("/target/old-folder", storedTask.transientResultPath())
+        assertEquals("正在获取需要删除的数据", storedTask.transientResultMessage())
+        assertEquals("正在获取需要删除的数据", storedTask.activeResults["/target/old-folder"])
+        assertNull(storedTask.activeResults[""])
     }
 
     @Test
