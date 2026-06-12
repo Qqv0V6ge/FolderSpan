@@ -159,6 +159,7 @@ private val DATA_ROUTES = setOf(
     "/api/files/read-bytes",
     "/api/files/write-bytes",
     "/api/files/stream-file",
+    "/api/files/stream-upload",
     "/api/files/archive-download",
     "/api/files/archive-upload",
     "/api/share/list",
@@ -169,6 +170,7 @@ private val DATA_ROUTES = setOf(
 
 private val STREAMING_REQUEST_BODY_ROUTES = setOf(
     "/api/files/write-bytes",
+    "/api/files/stream-upload",
     "/api/files/archive-upload",
 )
 

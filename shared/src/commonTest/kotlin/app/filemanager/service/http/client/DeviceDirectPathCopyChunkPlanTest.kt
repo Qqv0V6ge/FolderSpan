@@ -4,11 +4,7 @@ import app.filemanager.service.operation.HttpTransferRuntimeMemoryStatus
 import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.ui.state.main.DeviceEndpointUnavailableException
 import kotlinx.coroutines.CancellationException
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class DeviceDirectPathCopyChunkPlanTest {
     private inline fun withStableRuntimeMemory(block: () -> Unit) {
@@ -117,6 +113,18 @@ class DeviceDirectPathCopyChunkPlanTest {
             selectDeviceDirectReadRoute(plan.byteChunkBytes.toLong() + 1L, plan),
         )
         assertNotEquals(DeviceDirectReadRoute.ReadBytes, DeviceDirectReadRoute.StreamFile)
+    }
+
+    @Test
+    fun deviceDirectDownloadToFileKeepsOnlySmallRangesOnReadBytesRoute() {
+        assertEquals(
+            DeviceDirectReadRoute.ReadBytes,
+            selectDeviceDirectDownloadToFileRoute(4L * 1024L * 1024L),
+        )
+        assertEquals(
+            DeviceDirectReadRoute.StreamFile,
+            selectDeviceDirectDownloadToFileRoute(4L * 1024L * 1024L + 1L),
+        )
     }
 
     @Test

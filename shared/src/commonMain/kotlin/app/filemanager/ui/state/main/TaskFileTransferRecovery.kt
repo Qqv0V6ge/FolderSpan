@@ -59,6 +59,7 @@ internal suspend fun copyFileWithTransferCheckpoint(
     onProgress: suspend (TaskFileTransferRecoveryProgress) -> Unit = {},
     operationConfig: OperationParallelismConfig? = null,
     dynamicMaxParallelismProvider: (() -> Int)? = null,
+    copyChunkDirectly: (suspend (chunkIndex: Int, startOffset: Long, endOffset: Long) -> Result<Boolean>)? = null,
 ): Result<Boolean> {
     if (fileSize < 0L) {
         return Result.failure(IllegalArgumentException("文件大小无效"))
@@ -115,13 +116,14 @@ internal suspend fun copyFileWithTransferCheckpoint(
     return try {
         if (operationConfig == null) {
             while (completedChunks < totalChunks) {
-                copyTransferChunk(
+                copyTransferChunkDirectly(
                     chunkIndex = completedChunks,
                     fileSize = fileSize,
                     chunkSize = chunkSize,
                     readChunk = readChunk,
                     writeChunk = writeChunk,
                     ensureRunning = ensureRunning,
+                    copyChunkDirectly = copyChunkDirectly,
                 )
                 completedChunks++
                 val committedAt = Clock.System.now().toEpochMilliseconds()
@@ -154,13 +156,14 @@ internal suspend fun copyFileWithTransferCheckpoint(
                 ensureRunning = ensureRunning,
                 dynamicMaxParallelismProvider = dynamicMaxParallelismProvider,
             ) { chunkIndex ->
-                copyTransferChunk(
+                copyTransferChunkDirectly(
                     chunkIndex = chunkIndex,
                     fileSize = fileSize,
                     chunkSize = chunkSize,
                     readChunk = readChunk,
                     writeChunk = writeChunk,
                     ensureRunning = ensureRunning,
+                    copyChunkDirectly = copyChunkDirectly,
                 )
                 checkpointMutex.withLock {
                     completedByIndex[chunkIndex] = true
@@ -202,13 +205,14 @@ internal suspend fun copyFileWithTransferCheckpoint(
     }
 }
 
-private suspend fun copyTransferChunk(
+private suspend fun copyTransferChunkDirectly(
     chunkIndex: Int,
     fileSize: Long,
     chunkSize: Int,
     readChunk: suspend (startOffset: Long, endOffset: Long) -> Result<ByteArray>,
     writeChunk: suspend (chunkIndex: Int, startOffset: Long, bytes: ByteArray) -> Result<Boolean>,
     ensureRunning: suspend () -> Unit,
+    copyChunkDirectly: (suspend (chunkIndex: Int, startOffset: Long, endOffset: Long) -> Result<Boolean>)?,
 ) {
     ensureRunning()
     val (startOffset, endOffset) = calculateDeviceTransportRange(
@@ -216,6 +220,13 @@ private suspend fun copyTransferChunk(
         totalBytes = fileSize,
         chunkSize = chunkSize,
     )
+    if (copyChunkDirectly != null) {
+        val directSuccess = copyChunkDirectly(chunkIndex, startOffset, endOffset).getOrElse { error -> throw error }
+        if (!directSuccess) {
+            throw IllegalStateException("写入失败")
+        }
+        return
+    }
     val bytes = readChunk(startOffset, endOffset).getOrElse { error -> throw error }
     val expectedBytes = (endOffset - startOffset).coerceAtLeast(0L)
     if (bytes.size.toLong() != expectedBytes) {

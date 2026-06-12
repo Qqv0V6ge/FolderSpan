@@ -41,3 +41,32 @@ The system SHALL prefer `/api/files/stream-file` for large device-direct file re
 - **WHEN** retry or fallback is attempted
 - **THEN** the client SHALL retry only unfinished ranges according to the existing checkpoint and task retry behavior
 - **AND** it SHALL NOT restart already completed file ranges solely because the stream route failed.
+
+### Requirement: Large device-direct writes SHALL prefer stream-upload
+The system SHALL prefer `/api/files/stream-upload` for large local-to-device file writes and SHALL keep `/api/files/write-bytes` for small writes or fallback.
+
+#### Scenario: Large local write uses stream upload
+- **GIVEN** a local-to-device copy needs to write a large file range
+- **WHEN** the adaptive planner selects a stream write range
+- **THEN** the client SHALL request `/api/files/stream-upload`
+- **AND** the request body SHALL be written from local file chunks using bounded buffers.
+
+#### Scenario: Stream upload preserves write validation
+- **WHEN** `/api/files/stream-upload` receives a request
+- **THEN** the server SHALL enforce the same authorization, destination path validation, and range validation used by `/api/files/write-bytes`
+- **AND** it MAY allow larger request bodies within the device-direct stream range limit.
+
+#### Scenario: Stream upload failure falls back safely
+- **GIVEN** a stream-upload range fails before the copy completes
+- **WHEN** fallback is attempted
+- **THEN** the client SHALL use `/api/files/write-bytes` without changing the existing protobuf payload semantics
+- **AND** pause, cancel, request tracking, progress, retry metadata, and task result reporting remain enforced.
+
+### Requirement: Web local stream writes SHALL coalesce fragments
+The JS and Wasm local file writers SHALL aggregate small incoming byte-stream fragments into bounded local writes when streaming a known byte range to browser-backed storage.
+
+#### Scenario: Small stream fragments become bounded writes
+- **GIVEN** a JS or Wasm target receives many small stream fragments for a known file range
+- **WHEN** `writeByteStream` writes the range
+- **THEN** it SHALL buffer fragments up to the configured buffer size before committing local chunks
+- **AND** it SHALL still report progress using the committed chunk offsets and sizes.

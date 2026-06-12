@@ -466,7 +466,6 @@ class FileRouteClient(
                             }
                             contentType(ContentType.Application.OctetStream)
                             accept(ContentType.Application.ProtoBuf)
-                            header(HttpHeaders.Connection, "close")
                             val encodedMetadata = Base64.encode(ProtoBufCodec.encode(metadata))
                             if (manager.encryptedHttpTransport) {
                                 header(HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER, encryptHttpHeaderValue(encodedMetadata))
@@ -508,6 +507,116 @@ class FileRouteClient(
                     LogKit.w("写入块中止: ${e.message}")
                 } else {
                     LogKit.e("写入块异常: ${e.message}", e)
+                }
+                Result.failure(e)
+            }
+        }
+
+        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
+            return execute()
+        }
+        return manager.requestRegistry.trackResult(requestId, batchId) {
+            execute()
+        }
+    }
+
+    suspend fun streamUploadRangeFromLocal(
+        sourcePath: String,
+        destinationPath: String,
+        fileSize: Long,
+        sourceOffset: Long,
+        destinationOffset: Long,
+        expectedBytes: Long,
+        requestId: String? = null,
+        batchId: String? = null,
+        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
+    ): Result<Boolean> {
+        suspend fun execute(): Result<Boolean> {
+            return try {
+                if (sourceOffset < 0L || destinationOffset < 0L || expectedBytes < 0L) {
+                    throw IllegalArgumentException("上传范围无效")
+                }
+                if (destinationOffset + expectedBytes > fileSize) {
+                    throw IllegalArgumentException("上传范围超过文件大小")
+                }
+                if (expectedBytes > DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong()) {
+                    throw IllegalArgumentException("流式写入范围超过设备直连长流限制: $DEVICE_DIRECT_STREAM_RANGE_BYTES")
+                }
+                val encodedFileSize = when {
+                    fileSize <= Int.MAX_VALUE.toLong() -> fileSize
+                    else -> Int.MAX_VALUE.toLong()
+                }
+                val metadata = WriteBytesStreamRequest(
+                    fileSize = encodedFileSize,
+                    blockIndex = 0L,
+                    blockLength = expectedBytes,
+                    path = destinationPath,
+                    actualFileSizeText = fileSize.toString(),
+                    blockStartOffset = destinationOffset,
+                )
+                val encodedMetadata = Base64.encode(ProtoBufCodec.encode(metadata))
+                val uploadContent = object : OutgoingContent.WriteChannelContent() {
+                    override val contentLength: Long? = expectedBytes
+
+                    override suspend fun writeTo(channel: ByteWriteChannel) {
+                        var writtenBytes = 0L
+                        FileUtils.readFileRangeChunks(
+                            path = sourcePath,
+                            start = sourceOffset,
+                            end = sourceOffset + expectedBytes,
+                            chunkSize = DEVICE_DIRECT_STREAM_BUFFER_BYTES.toLong(),
+                        ).collect { result ->
+                            val (offset, chunk) = result.getOrElse { error -> throw error }
+                            val expectedOffset = sourceOffset + writtenBytes
+                            if (offset != expectedOffset) {
+                                throw IllegalStateException("上传读取范围偏移不连续")
+                            }
+                            if (chunk.isEmpty()) return@collect
+                            channel.writeFully(chunk)
+                            onBytesWritten(destinationOffset + writtenBytes, chunk.size)
+                            writtenBytes += chunk.size
+                        }
+                        if (writtenBytes != expectedBytes) {
+                            throw IllegalStateException("上传读取长度不匹配: expect=$expectedBytes, actual=$writtenBytes")
+                        }
+                    }
+                }
+                val plan = currentTransferPlan()
+                val startedAt = getTimeMillis()
+                val response = httpClient.post("/api/files/stream-upload") {
+                    timeout {
+                        requestTimeoutMillis = maxOf(DEVICE_COPY_LONG_STREAM_TIMEOUT_MS, plan.requestTimeoutMillis)
+                        connectTimeoutMillis = DEVICE_COPY_BLOCK_TIMEOUT_MS
+                        socketTimeoutMillis = maxOf(DEVICE_COPY_LONG_STREAM_TIMEOUT_MS, plan.requestTimeoutMillis)
+                    }
+                    contentType(ContentType.Application.OctetStream)
+                    accept(ContentType.Application.ProtoBuf)
+                    if (manager.encryptedHttpTransport) {
+                        header(HTTP_ENCRYPTED_WRITE_BYTES_REQUEST_HEADER, encryptHttpHeaderValue(encodedMetadata))
+                    } else {
+                        header(WRITE_BYTES_STREAM_REQUEST_HEADER, encodedMetadata)
+                    }
+                    setBody(uploadContent)
+                }
+
+                if (!response.status.isSuccess()) {
+                    updateTransferStatus(response)
+                    val error = readHttpResponseException(response)
+                    LogKit.w("长流上传范围失败: HTTP ${response.status.value} ${error.message}")
+                    throw error
+                }
+
+                updateTransferStatus(response)
+                val ok = decodeHttpSuccessBody<Boolean>(response.fileManagerBodyBytes())
+                if (!ok) LogKit.w("长流上传范围返回失败: path=$destinationPath, offset=$destinationOffset")
+                if (ok) recordTransferSuccess(expectedBytes, getTimeMillis() - startedAt)
+                Result.success(ok)
+            } catch (e: Exception) {
+                recordTransferFailure(e)
+                if (e.isTaskLevelTransferFailure()) {
+                    LogKit.w("长流上传范围中止: ${e.message}")
+                } else {
+                    LogKit.e("长流上传范围异常: ${e.message}", e)
                 }
                 Result.failure(e)
             }
@@ -673,7 +782,7 @@ class FileRouteClient(
         endOffset: Long,
         localPath: String,
         fileSize: Long,
-        localOffset: Long = startOffset,
+        localOffset: Long,
         requestId: String? = null,
         batchId: String? = null,
         onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
@@ -747,6 +856,26 @@ class FileRouteClient(
         }
     }
 
+    override suspend fun downloadRangeToFile(
+        remotePath: String,
+        startOffset: Long,
+        endOffset: Long,
+        localPath: String,
+        fileSize: Long,
+        localOffset: Long,
+        onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
+    ): Result<Boolean> = downloadRangeToFile(
+        remotePath = remotePath,
+        startOffset = startOffset,
+        endOffset = endOffset,
+        localPath = localPath,
+        fileSize = fileSize,
+        localOffset = localOffset,
+        requestId = null,
+        batchId = null,
+        onBytesWritten = onBytesWritten,
+    )
+
     suspend fun downloadRangeToFile(
         remotePath: String,
         startOffset: Long,
@@ -759,8 +888,7 @@ class FileRouteClient(
         onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit,
     ): Result<Boolean> {
         val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
-        val plan = currentTransferPlan()
-        return when (selectDeviceDirectReadRoute(expectedSize, plan)) {
+        return when (selectDeviceDirectDownloadToFileRoute(expectedSize)) {
             DeviceDirectReadRoute.ReadBytes -> downloadBytesToFile(
                 remotePath = remotePath,
                 startOffset = startOffset,

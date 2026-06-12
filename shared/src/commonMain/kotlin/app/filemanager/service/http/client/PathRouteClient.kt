@@ -39,6 +39,7 @@ private val DEVICE_COPY_CHUNK_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_L
 private const val DEVICE_COPY_MIN_CHUNK_BYTES = 64 * 1024
 private const val DEVICE_COPY_CHUNK_ALIGNMENT_BYTES = 1024 * 1024
 private val DEVICE_COPY_MAX_CHUNK_BYTES = HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH
+private const val DEVICE_COPY_DOWNLOAD_READ_BYTES_MAX = 4 * 1024 * 1024
 private val DEVICE_COPY_STREAM_CHUNK_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_TARGET_RANGE_BYTES
 private const val DEVICE_COPY_MAX_CONCURRENT_REQUESTS = HttpRouteClientManager.DEVICE_DIRECT_MAX_PARALLEL_REQUESTS
 private const val DEVICE_COPY_STREAM_MAX_CONCURRENT_REQUESTS = HttpRouteClientManager.DEVICE_DIRECT_STREAM_PARALLEL_REQUESTS
@@ -67,6 +68,14 @@ internal fun selectDeviceDirectReadRoute(
     plan: AdaptiveHttpTransferPlan,
 ): DeviceDirectReadRoute {
     return if (expectedSize <= plan.byteChunkBytes.toLong()) {
+        DeviceDirectReadRoute.ReadBytes
+    } else {
+        DeviceDirectReadRoute.StreamFile
+    }
+}
+
+internal fun selectDeviceDirectDownloadToFileRoute(expectedSize: Long): DeviceDirectReadRoute {
+    return if (expectedSize <= DEVICE_COPY_DOWNLOAD_READ_BYTES_MAX.toLong()) {
         DeviceDirectReadRoute.ReadBytes
     } else {
         DeviceDirectReadRoute.StreamFile
@@ -1560,6 +1569,92 @@ class PathRouteClient(
                 taskState.removeResult(task, destFileSimpleInfoPath)
                 return Result.success(true)
             }
+
+            val uploadPlan = manager.fileRouteClient.adaptiveTransferPlan()
+            val streamChunkSize = minOf(
+                DEVICE_COPY_STREAM_CHUNK_BYTES,
+                uploadPlan.streamRangeBytes,
+            ).coerceAtLeast(chunkSize)
+            val streamChunkCount = httpSegmentCount(fileSimpleInfo.size, streamChunkSize)
+            val streamWrittenBytes = LongArray(streamChunkCount)
+            LogKit.i("开始长流上传: ${fileSimpleInfo.name} 大小=${fileSimpleInfo.size.formatBytes()}")
+            taskState.putResult(task, destFileSimpleInfoPath, "开始上传")
+            val streamProgressTracker = ProgressTracker(
+                task,
+                destFileSimpleInfoPath,
+                fileSimpleInfo.size,
+                httpSegmentCount(fileSimpleInfo.size, DEVICE_COPY_PROGRESS_BYTES).coerceAtLeast(1).toLong(),
+                taskState,
+                onProgress,
+            )
+            val streamOk = try {
+                processHttpChunksUntilFailure(
+                    chunkCount = streamChunkCount,
+                    parallelism = 1,
+                    ensureActive = { ensureActive() },
+                    operationConfig = adaptiveDeviceTransferConfig(
+                        streamChunkCount,
+                        streamChunkSize,
+                        1,
+                        manager.fileRouteClient,
+                    ),
+                    dynamicMaxParallelismProvider = { 1 },
+                ) { segmentIndex ->
+                    ensureActive()
+                    val startOffset = segmentIndex * streamChunkSize.toLong()
+                    val endOffset = minOf(startOffset + streamChunkSize.toLong(), fileSimpleInfo.size)
+                    val expectedBytes = endOffset - startOffset
+                    val upload = sharedTransferSemaphore.withPermit {
+                        ensureActive()
+                        delayForHttpTransferBackoff(manager.fileRouteClient.transferStatus())
+                        manager.fileRouteClient.streamUploadRangeFromLocal(
+                            sourcePath = srcFileSimpleInfoPath,
+                            destinationPath = destFileSimpleInfoPath,
+                            fileSize = fileSimpleInfo.size,
+                            sourceOffset = startOffset,
+                            destinationOffset = startOffset,
+                            expectedBytes = expectedBytes,
+                        ) { offset, bytesWritten ->
+                            ensureActive()
+                            val segmentProgress = ((offset - startOffset) + bytesWritten)
+                                .coerceAtLeast(0L)
+                                .coerceAtMost(expectedBytes)
+                            val delta = segmentProgress - streamWrittenBytes[segmentIndex]
+                            if (delta > 0L) {
+                                streamWrittenBytes[segmentIndex] = segmentProgress
+                                streamProgressTracker.updateProgress(delta, "上传进度")
+                            }
+                        }
+                    }
+                    if (upload.isFailure || !upload.getOrDefault(false)) {
+                        val error = upload.exceptionOrNull() ?: Exception("写入失败")
+                        if (!shouldFallbackDeviceDirectStreamFailure(error)) {
+                            val message = error.toTaskFailureMessage("写入失败")
+                            taskState.putResult(task, destFileSimpleInfoPath, message)
+                            throw error
+                        }
+                        LogKit.w("长流上传分段失败，准备回退分片补齐: ${error.message}")
+                        return@processHttpChunksUntilFailure false
+                    }
+                    val missingProgress = expectedBytes - streamWrittenBytes[segmentIndex]
+                    if (missingProgress > 0L) {
+                        streamWrittenBytes[segmentIndex] = expectedBytes
+                        streamProgressTracker.updateProgress(missingProgress, "上传进度")
+                    }
+                    true
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                taskState.putResult(task, destFileSimpleInfoPath, error.toTaskFailureMessage("写入失败"))
+                return Result.failure(error)
+            }
+            if (streamOk) {
+                LogKit.i("长流上传完成: ${fileSimpleInfo.name} 结果=true")
+                taskState.removeResult(task, destFileSimpleInfoPath)
+                return Result.success(true)
+            }
+            LogKit.w("长流上传未完成，回退分片上传: ${fileSimpleInfo.name}")
 
             val chunkCount = httpSegmentCount(fileSimpleInfo.size, chunkSize)
             val workerCount = sameTargetFileWriteParallelism(

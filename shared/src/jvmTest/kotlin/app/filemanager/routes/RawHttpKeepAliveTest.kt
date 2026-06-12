@@ -38,6 +38,7 @@ class RawHttpKeepAliveTest {
             "/api/files/read-bytes",
             "/api/files/write-bytes",
             "/api/files/stream-file",
+            "/api/files/stream-upload",
             "/api/files/archive-download",
             "/api/files/archive-upload",
             "/api/share/read-bytes",
@@ -169,6 +170,14 @@ class RawHttpKeepAliveTest {
         assertTrue(
             shouldStreamRawHttpRequestBody(
                 path = "/api/files/archive-upload",
+                contentLength = 4096L,
+                isChunked = false,
+                isEncryptedPayload = false,
+            )
+        )
+        assertTrue(
+            shouldStreamRawHttpRequestBody(
+                path = "/api/files/stream-upload",
                 contentLength = 4096L,
                 isChunked = false,
                 isEncryptedPayload = false,

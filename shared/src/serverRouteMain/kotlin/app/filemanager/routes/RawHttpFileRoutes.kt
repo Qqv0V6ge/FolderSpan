@@ -15,7 +15,9 @@ import app.filemanager.utils.ProtoBufCodec
 import kotlin.io.encoding.Base64
 
 internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): RawHttpResponse {
-    val isRawStreamBody = request.path == "/api/files/write-bytes" || request.path == "/api/files/archive-upload"
+    val isRawStreamBody = request.path == "/api/files/write-bytes" ||
+        request.path == "/api/files/stream-upload" ||
+        request.path == "/api/files/archive-upload"
     requireProtobuf(request, allowOctetStream = isRawStreamBody)?.let { return it }
     requireAuth(request)?.let { return it }
     val token = request.authToken().orEmpty()
@@ -38,6 +40,7 @@ internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): R
         "/api/files/write-bytes" -> handleWriteBytes(request, token)
         "/api/files/read-bytes" -> handleReadBytes(request, token)
         "/api/files/stream-file" -> handleDeviceStreamFile(request, token)
+        "/api/files/stream-upload" -> handleDeviceStreamUpload(request, token)
         "/api/files/archive-download" -> handleDeviceArchiveDownload(request, token)
         "/api/files/archive-upload" -> handleDeviceArchiveUpload(request, token)
         "/api/files/get-file-by-path" -> fileSimple(fileService.getFileByPath(token, request.decodeProtobuf()), "文件不存在")
@@ -86,6 +89,26 @@ internal suspend fun RawHttpApiDispatcher.handleCopyPath(request: RawHttpRequest
 }
 
 internal suspend fun RawHttpApiDispatcher.handleWriteBytes(request: RawHttpRequest, token: String): RawHttpResponse {
+    return handleWriteBytesBody(
+        request = request,
+        token = token,
+        maxBlockLength = null,
+    )
+}
+
+internal suspend fun RawHttpApiDispatcher.handleDeviceStreamUpload(request: RawHttpRequest, token: String): RawHttpResponse {
+    return handleWriteBytesBody(
+        request = request,
+        token = token,
+        maxBlockLength = DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong(),
+    )
+}
+
+private suspend fun RawHttpApiDispatcher.handleWriteBytesBody(
+    request: RawHttpRequest,
+    token: String,
+    maxBlockLength: Long?,
+): RawHttpResponse {
     return withTransferStatus {
         val metadata = request.writeBytesMetadataHeader()
             ?: return@withTransferStatus fileFailure(
@@ -100,7 +123,16 @@ internal suspend fun RawHttpApiDispatcher.handleWriteBytes(request: RawHttpReque
                 extraHeaders = deviceTransferStatusHeaders()
             )
         }
-        val prepared = fileService.prepareWriteBytes(token, streamRequest).getOrElse { error ->
+        val preparedResult = if (maxBlockLength == null) {
+            fileService.prepareWriteBytes(token, streamRequest)
+        } else {
+            fileService.prepareWriteBytes(
+                authToken = token,
+                request = streamRequest,
+                maxBlockLength = maxBlockLength,
+            )
+        }
+        val prepared = preparedResult.getOrElse { error ->
             return@withTransferStatus fileFailure(
                 Result.failure<Boolean>(error),
                 extraHeaders = deviceTransferStatusHeaders()

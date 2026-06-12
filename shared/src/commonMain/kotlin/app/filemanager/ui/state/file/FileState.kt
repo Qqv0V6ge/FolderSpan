@@ -27,7 +27,9 @@ import app.filemanager.ignore.filterIgnoredOperationEntries
 import app.filemanager.ignore.loadOperationIgnoreMatcher
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
-import app.filemanager.service.http.client.HttpRouteClientManager
+import app.filemanager.service.http.archive.FileManagerArchiveEntryRequest
+import app.filemanager.service.http.archive.selectSmallFileArchiveBatches
+import app.filemanager.service.http.client.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.operation.*
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
@@ -166,6 +168,16 @@ private const val IGNORE_FILE_OPERATION_MAX_BYTES = 256 * 1024
 private const val TASK_IGNORED_SKIP_COUNT_VALUE_KEY = "__ignored_skip_count"
 private const val TASK_SMALL_FILE_METRIC_MAX_AVERAGE_BYTES = 256L * 1024L
 
+internal data class RuntimeSmallFileArchiveBatch(
+    val queuedEntries: List<TaskRuntimeQueuedEntry>,
+    val requestEntries: List<FileManagerArchiveEntryRequest>,
+)
+
+internal data class RuntimeSmallFileArchiveSelection(
+    val batches: List<RuntimeSmallFileArchiveBatch>,
+    val remainingEntries: List<TaskRuntimeQueuedEntry>,
+)
+
 internal data class TaskRuntimeQueueEntriesByCategory(
     val directories: List<TaskRuntimeQueueEntry> = emptyList(),
     val files: List<TaskRuntimeQueueEntry> = emptyList(),
@@ -189,6 +201,48 @@ internal fun shouldUseCopyByteRuntimeMetrics(entries: TaskRuntimeQueueEntriesByC
     if (totalFileBytes <= 0L) return false
     val averageFileBytes = totalFileBytes / fileCopyCount
     return entries.totalSize <= 1 || averageFileBytes > TASK_SMALL_FILE_METRIC_MAX_AVERAGE_BYTES
+}
+
+internal fun selectRuntimeSmallFileArchiveBatches(
+    queuedEntries: List<TaskRuntimeQueuedEntry>,
+    destinationRootPath: String,
+    destinationSeparator: String,
+): RuntimeSmallFileArchiveSelection {
+    val safeSeparator = destinationSeparator.ifBlank { "/" }
+    val trimmedRoot = destinationRootPath.trim()
+    val rootPrefix = when {
+        trimmedRoot == "/" || trimmedRoot == "\\" -> safeSeparator
+        else -> trimmedRoot.trimEnd('/', '\\')
+    }
+    if (rootPrefix.isBlank()) {
+        return RuntimeSmallFileArchiveSelection(batches = emptyList(), remainingEntries = queuedEntries)
+    }
+
+    fun relativePathFor(entry: TaskRuntimeQueuedEntry): String {
+        val destinationPath = entry.entry.dest.path
+        if (destinationPath == rootPrefix) return ""
+        val rootWithSeparator = if (rootPrefix.endsWith(safeSeparator)) rootPrefix else rootPrefix + safeSeparator
+        if (!destinationPath.startsWith(rootWithSeparator)) return ""
+        return destinationPath
+            .removePrefix(rootWithSeparator)
+            .replace('\\', '/')
+    }
+
+    val archiveSelection = selectSmallFileArchiveBatches(
+        items = queuedEntries,
+        sourcePath = { queuedEntry -> queuedEntry.entry.src.path },
+        relativePath = { queuedEntry -> relativePathFor(queuedEntry) },
+        size = { queuedEntry -> queuedEntry.entry.size },
+    )
+    return RuntimeSmallFileArchiveSelection(
+        batches = archiveSelection.batches.map { batch ->
+            RuntimeSmallFileArchiveBatch(
+                queuedEntries = batch.items,
+                requestEntries = batch.requestEntries,
+            )
+        },
+        remainingEntries = archiveSelection.remainingItems,
+    )
 }
 
 private data class PendingFileOperation(
@@ -1634,89 +1688,124 @@ class FileState : KoinComponent {
                     remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
                 )
                 try {
-                    processItemsAdaptive(
-                        items = queuedEntries,
-                        config = operationConfig,
-                        ensureRunning = { ensureQueuedTaskRunning(task) },
-                        dynamicMaxParallelismProvider = {
-                            resolveOperationRuntimeMaxParallelism(
-                                endpointKind = endpointKind,
-                                remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(queueEntries),
-                                remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
-                            )
-                        },
-                        onActiveParallelismChanged = { activeCount ->
-                            stateMutex.withLock {
-                                reportRuntimeParallelCount(activeCount)
-                            }
-                        },
-                    ) { queuedEntry ->
-                        val entry = queuedEntry.entry
-                        val entryPath = entry.displayPath()
-                        stateMutex.withLock {
-                            val startAt = Clock.System.now().toEpochMilliseconds()
-                            runState = runState.copy(
-                                currentPhase = TaskRuntimePhase.EXECUTING,
-                                currentStage = currentQueue.stage,
-                                currentQueueCategory = currentQueue.category,
-                                currentQueueFile = queuedEntry.fileName,
-                                currentEntryPath = entryPath,
-                                lastStartedAt = startAt,
-                            )
-                            runtimeMeta = runtimeMeta.copy(
-                                currentPhase = TaskRuntimePhase.EXECUTING,
-                                resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
-                                lastError = "",
-                                updatedAt = startAt,
-                            )
-                            flushRuntimeState()
-                        }
-
-                        val result = executeCopyQueueEntry(task, entry)
-                        val failure = result.exceptionOrNull()
-                        if (failure is CancellationException) {
-                            throw failure
-                        }
-                        if (taskState.isTaskCancelled(task.key)) {
-                            throw CancellationException("任务已取消")
-                        }
-                        if (result.getOrNull() != true) {
-                            val message = failure?.message ?: "任务执行失败"
-                            if (!failure.isTaskLevelTransferFailure()) {
-                                LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                    suspend fun processCopyFileQueueEntries(entriesToProcess: List<TaskRuntimeQueuedEntry>) {
+                        processItemsAdaptive(
+                            items = entriesToProcess,
+                            config = operationConfig,
+                            ensureRunning = { ensureQueuedTaskRunning(task) },
+                            dynamicMaxParallelismProvider = {
+                                resolveOperationRuntimeMaxParallelism(
+                                    endpointKind = endpointKind,
+                                    remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(queueEntries),
+                                    remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
+                                )
+                            },
+                            onActiveParallelismChanged = { activeCount ->
                                 stateMutex.withLock {
-                                    ackQueuedEntry(
-                                        currentStage = currentQueue.stage,
-                                        currentCategory = currentQueue.category,
-                                        queuedEntry = queuedEntry,
-                                        entryPath = entryPath,
-                                        lastError = message,
-                                        entryId = entry.entryId,
-                                    )
+                                    reportRuntimeParallelCount(activeCount)
                                 }
-                                return@processItemsAdaptive
-                            }
+                            },
+                        ) { queuedEntry ->
+                            val entry = queuedEntry.entry
+                            val entryPath = entry.displayPath()
                             stateMutex.withLock {
+                                val startAt = Clock.System.now().toEpochMilliseconds()
+                                runState = runState.copy(
+                                    currentPhase = TaskRuntimePhase.EXECUTING,
+                                    currentStage = currentQueue.stage,
+                                    currentQueueCategory = currentQueue.category,
+                                    currentQueueFile = queuedEntry.fileName,
+                                    currentEntryPath = entryPath,
+                                    lastStartedAt = startAt,
+                                )
                                 runtimeMeta = runtimeMeta.copy(
                                     currentPhase = TaskRuntimePhase.EXECUTING,
                                     resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
-                                    lastError = message,
-                                    updatedAt = Clock.System.now().toEpochMilliseconds(),
+                                    lastError = "",
+                                    updatedAt = startAt,
                                 )
-                                flushRuntimeState(force = true)
+                                flushRuntimeState()
                             }
-                            throw failure ?: Exception(message)
-                        }
 
-                        stateMutex.withLock {
-                            ackQueuedEntry(
-                                currentStage = currentQueue.stage,
-                                currentCategory = currentQueue.category,
-                                queuedEntry = queuedEntry,
-                                entryPath = entryPath,
-                                entryId = entry.entryId,
-                            )
+                            val result = executeCopyQueueEntry(task, entry)
+                            val failure = result.exceptionOrNull()
+                            if (failure is CancellationException) {
+                                throw failure
+                            }
+                            if (taskState.isTaskCancelled(task.key)) {
+                                throw CancellationException("任务已取消")
+                            }
+                            if (result.getOrNull() != true) {
+                                val message = failure?.message ?: "任务执行失败"
+                                if (!failure.isTaskLevelTransferFailure()) {
+                                    LogKit.w("队列条目失败，已记录并继续: path=$entryPath, error=$message")
+                                    stateMutex.withLock {
+                                        ackQueuedEntry(
+                                            currentStage = currentQueue.stage,
+                                            currentCategory = currentQueue.category,
+                                            queuedEntry = queuedEntry,
+                                            entryPath = entryPath,
+                                            lastError = message,
+                                            entryId = entry.entryId,
+                                        )
+                                    }
+                                    return@processItemsAdaptive
+                                }
+                                stateMutex.withLock {
+                                    runtimeMeta = runtimeMeta.copy(
+                                        currentPhase = TaskRuntimePhase.EXECUTING,
+                                        resumedFromRecovery = resumedFromRecovery || runtimeMeta.resumedFromRecovery,
+                                        lastError = message,
+                                        updatedAt = Clock.System.now().toEpochMilliseconds(),
+                                    )
+                                    flushRuntimeState(force = true)
+                                }
+                                throw failure ?: Exception(message)
+                            }
+
+                            stateMutex.withLock {
+                                ackQueuedEntry(
+                                    currentStage = currentQueue.stage,
+                                    currentCategory = currentQueue.category,
+                                    queuedEntry = queuedEntry,
+                                    entryPath = entryPath,
+                                    entryId = entry.entryId,
+                                )
+                            }
                         }
+                    }
+
+                    val archiveSelection = planRuntimeCopyArchiveSelection(
+                        task = task,
+                        queuedEntries = queuedEntries,
+                        queueEntries = queueEntries,
+                    )
+                    val archiveCompletedEntryIds = if (archiveSelection != null && archiveSelection.batches.isNotEmpty()) {
+                        processRuntimeCopyArchiveBatches(
+                            task = task,
+                            currentQueue = currentQueue,
+                            selection = archiveSelection,
+                            operationConfig = operationConfig,
+                            stateMutex = stateMutex,
+                            updateActiveParallelism = { activeCount -> reportRuntimeParallelCount(activeCount) },
+                            ackQueuedEntry = ::ackQueuedEntry,
+                            ensureRunning = { ensureQueuedTaskRunning(task) },
+                            currentRuntimeMaxParallelism = {
+                                resolveOperationRuntimeMaxParallelism(
+                                    endpointKind = endpointKind,
+                                    remoteRecommendedParallelism = resolveCopyQueueRemoteRecommendedParallelism(queueEntries),
+                                    remoteBusy = resolveCopyQueueRemoteBusy(queueEntries),
+                                )
+                            },
+                        )
+                    } else {
+                        emptySet()
+                    }
+                    val fallbackEntries = queuedEntries.filterNot { queuedEntry ->
+                        queuedEntry.entry.entryId in archiveCompletedEntryIds
+                    }
+                    if (fallbackEntries.isNotEmpty()) {
+                        processCopyFileQueueEntries(fallbackEntries)
                     }
                 } catch (cancel: CancellationException) {
                     throw cancel
@@ -2258,6 +2347,170 @@ class FileState : KoinComponent {
             FileProtocol.Share in protocols -> TraversalEndpointKind.Share
             else -> TraversalEndpointKind.Local
         }
+    }
+
+    private fun planRuntimeCopyArchiveSelection(
+        task: Task,
+        queuedEntries: List<TaskRuntimeQueuedEntry>,
+        queueEntries: List<TaskRuntimeQueueEntry>,
+    ): RuntimeSmallFileArchiveSelection? {
+        if (queuedEntries.size < 2) return null
+        val sourceProtocol = queueEntries.map { entry -> entry.srcProtocol }.distinct().singleOrNull() ?: return null
+        val destinationProtocol = queueEntries.map { entry -> entry.destProtocol }.distinct().singleOrNull() ?: return null
+        if (!shouldUseDevicePathArchiveTransfer(
+                sourceProtocol = sourceProtocol,
+                destinationProtocol = destinationProtocol,
+                encryptedHttpTransport = isRuntimeDeviceArchiveTransportEncrypted(sourceProtocol, destinationProtocol, queueEntries),
+            )
+        ) {
+            return null
+        }
+        val destinationRootPath = taskState.loadRuntimeMeta(task.key)
+            ?.target
+            ?.path
+            ?.takeIf { path -> path.isNotBlank() }
+            ?: return null
+        val destinationProtocolId = when (destinationProtocol) {
+            FileProtocol.Device -> queueEntries.map { entry -> entry.destProtocolId }.distinct().singleOrNull().orEmpty()
+            else -> ""
+        }
+        return selectRuntimeSmallFileArchiveBatches(
+            queuedEntries = queuedEntries,
+            destinationRootPath = destinationRootPath,
+            destinationSeparator = resolveProtocolPathSeparator(destinationProtocol, destinationProtocolId),
+        )
+    }
+
+    private fun isRuntimeDeviceArchiveTransportEncrypted(
+        sourceProtocol: FileProtocol,
+        destinationProtocol: FileProtocol,
+        entries: List<TaskRuntimeQueueEntry>,
+    ): Boolean {
+        val deviceId = when {
+            sourceProtocol == FileProtocol.Device -> entries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull()
+            destinationProtocol == FileProtocol.Device -> entries.map { entry -> entry.destProtocolId }.distinct().singleOrNull()
+            else -> null
+        } ?: return true
+        return resolveDevice(_deskType.value, deviceId)
+            ?.host
+            ?.values
+            ?.firstOrNull()
+            ?.encryptedHttpTransport
+            ?: true
+    }
+
+    private fun resolveRuntimeArchiveFileClient(
+        sourceProtocol: FileProtocol,
+        destinationProtocol: FileProtocol,
+        entries: List<TaskRuntimeQueueEntry>,
+    ): FileRouteClient? {
+        val deviceId = when {
+            sourceProtocol == FileProtocol.Device -> entries.map { entry -> entry.srcProtocolId }.distinct().singleOrNull()
+            destinationProtocol == FileProtocol.Device -> entries.map { entry -> entry.destProtocolId }.distinct().singleOrNull()
+            else -> null
+        } ?: return null
+        return resolveDevice(_deskType.value, deviceId)
+            ?.host
+            ?.values
+            ?.firstOrNull()
+            ?.fileRouteClient
+    }
+
+    private suspend fun processRuntimeCopyArchiveBatches(
+        task: Task,
+        currentQueue: PendingRuntimeQueue,
+        selection: RuntimeSmallFileArchiveSelection,
+        operationConfig: OperationParallelismConfig,
+        stateMutex: Mutex,
+        updateActiveParallelism: suspend (Int) -> Unit,
+        ackQueuedEntry: (
+            currentStage: TaskRuntimeStage,
+            currentCategory: TaskRuntimeQueueCategory,
+            queuedEntry: TaskRuntimeQueuedEntry,
+            entryPath: String,
+            lastError: String,
+            entryId: String?,
+        ) -> Unit,
+        ensureRunning: suspend () -> Unit,
+        currentRuntimeMaxParallelism: () -> Int,
+    ): Set<String> {
+        val queueEntries = selection.batches.flatMap { batch -> batch.queuedEntries.map { item -> item.entry } }
+        val sourceProtocol = queueEntries.map { entry -> entry.srcProtocol }.distinct().singleOrNull() ?: return emptySet()
+        val destinationProtocol = queueEntries.map { entry -> entry.destProtocol }.distinct().singleOrNull() ?: return emptySet()
+        val fileClient = resolveRuntimeArchiveFileClient(sourceProtocol, destinationProtocol, queueEntries) ?: return emptySet()
+        val destinationRootPath = taskState.loadRuntimeMeta(task.key)
+            ?.target
+            ?.path
+            ?.takeIf { path -> path.isNotBlank() }
+            ?: return emptySet()
+        val batchCount = selection.batches.size
+        val batchConfig = archiveTransferBatchOperationConfig(operationConfig, batchCount)
+        val completedEntryIds = mutableSetOf<String>()
+        val completedMutex = Mutex()
+        processItemsAdaptive(
+            items = selection.batches,
+            config = batchConfig,
+            ensureRunning = ensureRunning,
+            dynamicMaxParallelismProvider = {
+                archiveTransferBatchRuntimeMax(
+                    runtimeMaxParallelism = currentRuntimeMaxParallelism(),
+                    batchCount = batchCount,
+                )
+            },
+            onActiveParallelismChanged = { activeCount ->
+                stateMutex.withLock {
+                    updateActiveParallelism(activeCount)
+                }
+            },
+        ) { batch ->
+            ensureRunning()
+            val result = when {
+                sourceProtocol == FileProtocol.Device && destinationProtocol == FileProtocol.Local ->
+                    fileClient.downloadArchiveToLocal(
+                        requestEntries = batch.requestEntries,
+                        destinationRootPath = destinationRootPath,
+                        batchId = "runtime-copy-archive-download:${task.key}",
+                    )
+
+                sourceProtocol == FileProtocol.Local && destinationProtocol == FileProtocol.Device ->
+                    fileClient.uploadArchiveFromLocal(
+                        destinationRootPath = destinationRootPath,
+                        requestEntries = batch.requestEntries,
+                        batchId = "runtime-copy-archive-upload:${task.key}",
+                    )
+
+                else -> Result.success(emptySet())
+            }
+            if (result.isFailure) {
+                LogKit.w("运行时队列小文件归档失败，回退未完成条目逐文件复制: ${result.exceptionOrNull()?.message.orEmpty()}")
+            }
+            val completed = result.getOrDefault(emptySet()) +
+                result.exceptionOrNull()?.completedArchiveRelativePaths().orEmpty()
+            batch.queuedEntries.forEachIndexed { index, queuedEntry ->
+                ensureRunning()
+                val requestEntry = batch.requestEntries.getOrNull(index) ?: return@forEachIndexed
+                if (requestEntry.relativePath !in completed) return@forEachIndexed
+                val entry = queuedEntry.entry
+                val entryPath = entry.displayPath()
+                taskState.startRuntimeByteItem(task, entry.destPath, entry.size)
+                taskState.finishRuntimeByteItem(task, entry.destPath, entry.size)
+                resolveSuccessfulMainQueueEntry(task, entry.toCopyRetryEntry(task.taskType))
+                stateMutex.withLock {
+                    ackQueuedEntry(
+                        currentQueue.stage,
+                        currentQueue.category,
+                        queuedEntry,
+                        entryPath,
+                        "",
+                        entry.entryId,
+                    )
+                }
+                completedMutex.withLock {
+                    completedEntryIds += entry.entryId
+                }
+            }
+        }
+        return completedMutex.withLock { completedEntryIds.toSet() }
     }
 
     private fun resolveDeleteQueueRemoteRecommendedParallelism(entries: List<TaskRuntimeQueueEntry>): Int? {
@@ -3105,6 +3358,22 @@ class FileState : KoinComponent {
             }
         }
 
+        val copyChunkDirectly: (suspend (chunkIndex: Int, startOffset: Long, endOffset: Long) -> Result<Boolean>)? =
+            if (entry.srcProtocol == FileProtocol.Device && entry.destProtocol == FileProtocol.Local && sourceClient != null) {
+                { _, startOffset, endOffset ->
+                    sourceClient.downloadRangeToFile(
+                        remotePath = entry.srcPath,
+                        startOffset = startOffset,
+                        endOffset = endOffset,
+                        localPath = entry.destPath,
+                        fileSize = entry.size,
+                        localOffset = startOffset,
+                    ) { _, _ -> }
+                }
+            } else {
+                null
+            }
+
         return copyFileWithTransferCheckpoint(
             taskKey = task.key,
             entryId = entry.entryId,
@@ -3132,6 +3401,7 @@ class FileState : KoinComponent {
                     remoteBusy = resolveCopyQueueRemoteBusy(listOf(entry)),
                 ).coerceAtMost(totalChunks.coerceAtLeast(1))
             },
+            copyChunkDirectly = copyChunkDirectly,
             onProgress = { progress ->
                 val now = Clock.System.now().toEpochMilliseconds()
                 if (useChunkOverallProgress) {

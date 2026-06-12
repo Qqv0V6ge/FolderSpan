@@ -32,3 +32,16 @@
 - [x] 5.2 Run `./gradlew :shared:jvmTest`.
 - [x] 5.3 Run `./gradlew :shared:compileDebugKotlinAndroid`.
 - [x] 5.4 Validate the OpenSpec change with `openspec validate update-http-transfer-stability-speed --strict`.
+
+## 6. Stream-First Large Writes and Web Fragment Coalescing
+
+- [x] 6.1 Add Raw HTTP and client tests for `/api/files/stream-upload`.
+- [x] 6.2 Implement `/api/files/stream-upload` with streaming request-body classification and existing write validation.
+- [x] 6.3 Route large local-to-device copies through stream upload before falling back to `/api/files/write-bytes`.
+- [x] 6.4 Coalesce JS and Wasm `writeByteStream` fragments through a shared bounded buffer helper.
+
+## 7. Runtime Queue Small File Archive Batching
+
+- [x] 7.1 Add runtime queue planner tests for device-to-local archive batch selection and target-root relative path safety.
+- [x] 7.2 Route runtime copy queue small-file batches through existing device/local archive download and upload APIs before falling back to per-file copy.
+- [x] 7.3 Preserve runtime queue ack, retry cleanup, byte metrics, pause/cancel checks, and fallback behavior for archive-completed and unfinished entries.

@@ -169,31 +169,27 @@ actual object FileUtils {
         readNext: suspend (buffer: ByteArray, length: Int) -> Int,
         onBytesWritten: suspend (offset: Long, bytesWritten: Int) -> Unit
     ): Result<Boolean> {
-        return runCatching {
-            if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
-                throw IllegalArgumentException("写入范围无效")
-            }
-            val buffer = ByteArray(bufferSize.coerceAtLeast(1))
-            var remaining = expectedBytes
-            var offset = startOffset
-            while (remaining > 0L) {
-                val read = readNext(buffer, minOf(buffer.size.toLong(), remaining).toInt())
-                if (read < 0) {
-                    throw IllegalStateException("文件字节流提前结束")
-                }
-                if (read == 0) continue
-                val result = writeBytes(path, fileSize, buffer.copyOf(read), offset)
+        if (startOffset < 0L || expectedBytes < 0L || startOffset + expectedBytes > fileSize) {
+            return Result.failure(IllegalArgumentException("写入范围无效"))
+        }
+        return writeBufferedByteStream(
+            startOffset = startOffset,
+            expectedBytes = expectedBytes,
+            bufferSize = bufferSize,
+            readNext = readNext,
+            writeChunk = { offset, data ->
+                val result = WebInMemoryFileStore.writeBytesMetadataOnly(path, fileSize, data.size, offset)
                 if (result.isFailure || !result.getOrDefault(false)) {
                     throw (result.exceptionOrNull() ?: Exception("写入失败"))
                 }
-                onBytesWritten(offset, read)
-                offset += read
-                remaining -= read
-            }
-            true
-        }.fold(
-            onSuccess = { Result.success(it) },
-            onFailure = { Result.failure(it) }
+                WebFileSystemApiStore.persistLocalFile(
+                    path = path,
+                    fileSize = fileSize,
+                    data = data,
+                    offset = offset,
+                )
+            },
+            onBytesWritten = onBytesWritten,
         )
     }
 

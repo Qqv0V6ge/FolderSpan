@@ -8,11 +8,7 @@ import app.filemanager.exception.AuthorityException
 import app.filemanager.extensions.parentPath
 import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.operation.OperationParallelismConfig
-import app.filemanager.service.operation.TraversalEndpointKind
-import app.filemanager.service.operation.processItemsAdaptive
-import app.filemanager.service.operation.resolveOperationParallelism
-import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
+import app.filemanager.service.operation.*
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
@@ -198,6 +194,7 @@ class DeviceFileService(
     suspend fun prepareWriteBytes(
         authToken: String,
         request: WriteBytesStreamRequest,
+        maxBlockLength: Long = maxByteRangeLength.toLong(),
     ): Result<PreparedWriteBytesRequest> {
         val authResult = ensureAuthorized(authToken)
         if (authResult.isFailure) return Result.failure(authResult.exceptionOrNull()!!)
@@ -209,7 +206,7 @@ class DeviceFileService(
         if (request.blockIndex < 0L || request.blockLength < 0L || request.path.isEmpty()) {
             return Result.failure(IllegalArgumentException("写入参数无效"))
         }
-        val maxBlockSize = maxByteRangeLength.toLong()
+        val maxBlockSize = maxBlockLength.coerceAtLeast(0L)
         if (request.blockLength > maxBlockSize) {
             return Result.failure(IllegalArgumentException("单次写入数据过大"))
         }

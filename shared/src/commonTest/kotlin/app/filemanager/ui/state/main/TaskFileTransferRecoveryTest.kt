@@ -5,11 +5,7 @@ import app.filemanager.test.runSuspendTest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.test.Test
-import kotlin.test.assertContentEquals
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class TaskFileTransferRecoveryTest {
     @Test
@@ -190,5 +186,48 @@ class TaskFileTransferRecoveryTest {
         assertTrue(maxActiveReads > 1)
         assertContentEquals(sourceBytes, targetBytes)
         assertEquals(4, savedCheckpoints.last().completedChunks)
+    }
+
+    @Test
+    fun copyFileWithTransferCheckpointCanCopyChunkDirectlyWithoutByteArrayRead() = runSuspendTest {
+        val sourceBytes = ByteArray(12) { index -> (index + 1).toByte() }
+        val targetBytes = ByteArray(12) { 0 }
+        val copiedRanges = mutableListOf<Pair<Long, Long>>()
+        var readChunkCalls = 0
+
+        val result = copyFileWithTransferCheckpoint(
+            taskKey = 704L,
+            entryId = "copy-entry",
+            destPath = "/dest/file.bin",
+            fileSize = sourceBytes.size.toLong(),
+            chunkSize = 4,
+            loadCheckpoint = { null },
+            saveCheckpoint = {},
+            deleteCheckpoint = {},
+            targetSize = { 0L },
+            readChunk = { _, _ ->
+                readChunkCalls++
+                Result.failure(AssertionError("readChunk should not be called when direct copy is available"))
+            },
+            writeChunk = { _, _, _ ->
+                Result.failure(AssertionError("writeChunk should not be called when direct copy is available"))
+            },
+            copyChunkDirectly = { _, startOffset, endOffset ->
+                copiedRanges += startOffset to endOffset
+                sourceBytes.copyInto(
+                    destination = targetBytes,
+                    destinationOffset = startOffset.toInt(),
+                    startIndex = startOffset.toInt(),
+                    endIndex = endOffset.toInt(),
+                )
+                Result.success(true)
+            },
+            ensureRunning = {},
+        )
+
+        assertTrue(result.getOrThrow())
+        assertEquals(0, readChunkCalls)
+        assertEquals(listOf(0L to 4L, 4L to 8L, 8L to 12L), copiedRanges)
+        assertContentEquals(sourceBytes, targetBytes)
     }
 }

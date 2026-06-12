@@ -2,6 +2,7 @@ package app.filemanager.service.http.client
 
 import app.filemanager.createSettings
 import app.filemanager.service.data.toSerializableResult
+import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.http.archive.FILE_MANAGER_ARCHIVE_UPLOAD_REQUEST_HEADER
 import app.filemanager.service.http.archive.FileManagerArchiveCodec
 import app.filemanager.service.http.archive.FileManagerArchiveEntry
@@ -247,6 +248,179 @@ class FileRouteClientTest {
                 assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
                 assertEquals("/api/files/stream-file", captured?.url?.encodedPath)
             }
+        }
+    }
+
+    @Test
+    fun downloadRangeToFileKeepsDeviceToLocalRangesOnStreamFileAfterPlannerGrowth() = runBlocking {
+        SettingsUtils.init(createSettings())
+        withStableRuntimeMemory {
+            withTempDir("file-route-client-range-grown-") { tempDir ->
+                val payload = ByteArray(4 * 1024 * 1024 + 1) { index -> (index % 197).toByte() }
+                val target = File(tempDir, "grown.bin")
+                val capturedPaths = mutableListOf<String>()
+                val engine = MockEngine { request ->
+                    capturedPaths += request.url.encodedPath
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString())
+                    )
+                }
+                val httpClient = HttpClient(engine) {
+                    defaultRequest {
+                        url("http://localhost")
+                    }
+                }
+                val client = FileRouteClient(httpClient, HttpRouteClientManager())
+                repeat(4) {
+                    client.adaptiveTransferPlan()
+                    client.downloadRangeToFile(
+                        remotePath = "/remote-grown.bin",
+                        startOffset = 0L,
+                        endOffset = payload.size.toLong(),
+                        localPath = target.absolutePath,
+                        fileSize = payload.size.toLong(),
+                    ) { _, _ -> }
+                }
+
+                val result = client.downloadRangeToFile(
+                    remotePath = "/remote-grown.bin",
+                    startOffset = 0L,
+                    endOffset = payload.size.toLong(),
+                    localPath = target.absolutePath,
+                    fileSize = payload.size.toLong(),
+                ) { _, _ -> }
+
+                assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+                assertTrue(capturedPaths.isNotEmpty())
+                assertTrue(
+                    capturedPaths.all { path -> path == "/api/files/stream-file" },
+                    "Device->Local range downloads must stay on stream-file after planner growth: $capturedPaths"
+                )
+            }
+        }
+    }
+
+    @Test
+    fun deviceFileClientDownloadRangeToFilePrefersStreamFileForLargeRanges() = runBlocking {
+        SettingsUtils.init(createSettings())
+        withStableRuntimeMemory {
+            withTempDir("file-route-client-interface-range-large-") { tempDir ->
+                val payload = ByteArray(4 * 1024 * 1024 + 1) { index -> (index % 181).toByte() }
+                val target = File(tempDir, "large-interface.bin")
+                val progressEvents = mutableListOf<Pair<Long, Int>>()
+                var captured = null as HttpRequestData?
+                val engine = MockEngine { request ->
+                    captured = request
+                    respond(
+                        content = ByteReadChannel(payload),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentLength, payload.size.toString())
+                    )
+                }
+                val httpClient = HttpClient(engine) {
+                    defaultRequest {
+                        url("http://localhost")
+                    }
+                }
+                val client: DeviceFileClient = FileRouteClient(httpClient, HttpRouteClientManager())
+
+                val result = client.downloadRangeToFile(
+                    remotePath = "/remote-large.bin",
+                    startOffset = 0L,
+                    endOffset = payload.size.toLong(),
+                    localPath = target.absolutePath,
+                    fileSize = payload.size.toLong(),
+                ) { offset, bytesWritten ->
+                    progressEvents += offset to bytesWritten
+                }
+
+                assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+                assertEquals("/api/files/stream-file", captured?.url?.encodedPath)
+                assertEquals(payload.size, progressEvents.sumOf { it.second })
+                assertContentEquals(
+                    payload,
+                    FileUtils.readFileRange(target.absolutePath, 0L, payload.size.toLong()).getOrThrow()
+                )
+            }
+        }
+    }
+
+    @Test
+    fun writeBytesKeepsConnectionReusableForByteRoute() = runBlocking {
+        val payload = byteArrayOf(1, 2, 3, 4)
+        var captured = null as HttpRequestData?
+        val engine = MockEngine { request ->
+            captured = request
+            respond(
+                content = ByteReadChannel(ProtoBufCodec.encode(Result.success(true).toSerializableResult())),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/protobuf")
+            )
+        }
+        val httpClient = HttpClient(engine) {
+            defaultRequest {
+                url("http://localhost")
+            }
+        }
+        val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+        val result = client.writeBytes(
+            fileSize = payload.size.toLong(),
+            blockIndex = 0L,
+            blockLength = payload.size.toLong(),
+            path = "/remote.bin",
+            byteArray = payload,
+            startOffset = 0L,
+        )
+
+        assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+        val capturedRequest = assertNotNull(captured)
+        assertEquals("/api/files/write-bytes", capturedRequest.url.encodedPath)
+        assertNull(capturedRequest.headers[HttpHeaders.Connection])
+    }
+
+    @Test
+    fun streamUploadRangeFromLocalUsesStreamUploadRouteAndStreamingBody() = runBlocking {
+        SettingsUtils.init(createSettings())
+        withTempDir("file-route-client-stream-upload-") { tempDir ->
+            val payload = ByteArray(1024 * 1024 + 17) { index -> (index % 241).toByte() }
+            val source = File(tempDir, "source.bin")
+            source.writeBytes(payload)
+            val progressEvents = mutableListOf<Pair<Long, Int>>()
+            var captured = null as HttpRequestData?
+            val engine = MockEngine { request ->
+                captured = request
+                respond(
+                    content = ByteReadChannel(ProtoBufCodec.encode(Result.success(true).toSerializableResult())),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/protobuf")
+                )
+            }
+            val httpClient = HttpClient(engine) {
+                defaultRequest {
+                    url("http://localhost")
+                }
+            }
+            val client = FileRouteClient(httpClient, HttpRouteClientManager())
+
+            val result = client.streamUploadRangeFromLocal(
+                sourcePath = source.absolutePath,
+                destinationPath = "/remote/target.bin",
+                fileSize = payload.size.toLong(),
+                sourceOffset = 0L,
+                destinationOffset = 0L,
+                expectedBytes = payload.size.toLong(),
+            ) { offset, bytesWritten ->
+                progressEvents += offset to bytesWritten
+            }
+
+            assertTrue(result.isSuccess, result.exceptionOrNull()?.stackTraceToString().orEmpty())
+            val capturedRequest = assertNotNull(captured)
+            assertEquals("/api/files/stream-upload", capturedRequest.url.encodedPath)
+            val body = assertIs<OutgoingContent.WriteChannelContent>(capturedRequest.body)
+            assertEquals(payload.size.toLong(), body.contentLength)
         }
     }
 
