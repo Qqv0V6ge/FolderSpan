@@ -1,5 +1,6 @@
 package app.filemanager.service.http.client
 
+import app.filemanager.service.http.tls.SERVER_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 import io.ktor.client.*
 import io.ktor.client.engine.cio.*
@@ -79,7 +80,7 @@ private class FingerprintTrustManager(
         val certificate = chain?.firstOrNull()
             ?: throw CertificateException("服务端证书为空")
         if (!matches(certificate)) {
-            throw CertificateException("服务端证书指纹不匹配")
+            throw CertificateException(SERVER_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
     }
 

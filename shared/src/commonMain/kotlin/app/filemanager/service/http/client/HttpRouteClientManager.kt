@@ -9,6 +9,7 @@ import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_AUTHORIZATION_HEADER
 import app.filemanager.service.http.crypto.encryptHttpHeaderValue
 import app.filemanager.service.http.plugins.CloseOnUnauthorized
+import app.filemanager.service.http.tls.DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
 import app.filemanager.ui.state.main.DeviceState
 import io.ktor.client.*
@@ -165,15 +166,21 @@ class HttpRouteClientManager : KoinComponent {
      * @throws Exception 当连接失败或认证失败时抛出异常
      */
     @OptIn(ExperimentalSerializationApi::class)
-    suspend fun connect(connectDevice: SocketDevice) {
+    suspend fun connect(
+        connectDevice: SocketDevice,
+        allowChangedTrustedCertificate: Boolean = false,
+    ) {
         val tlsFingerprint = connectDevice.normalizedTlsFingerprint()
         if (tlsFingerprint.isBlank()) {
             throw IllegalStateException("设备缺少 TLS 证书指纹，无法建立 HTTPS 连接")
         }
-        if (TrustedDeviceCertificateStore.has(connectDevice.id) &&
-            !TrustedDeviceCertificateStore.verify(connectDevice.id, tlsFingerprint)
+        if (shouldBlockChangedTrustedDeviceCertificate(
+                deviceId = connectDevice.id,
+                tlsFingerprint = tlsFingerprint,
+                allowChangedTrustedCertificate = allowChangedTrustedCertificate,
+            )
         ) {
-            throw IllegalStateException("设备 TLS 证书指纹不匹配")
+            throw IllegalStateException(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
         encryptedHttpTransport = usePlainHttpDeviceTransport()
         val baseUrl = connectDevice.deviceApiBaseUrl()
@@ -365,4 +372,14 @@ class HttpRouteClientManager : KoinComponent {
          */
         const val DEVICE_TRANSPORT_PIPELINE_DEPTH = 64
     }
+}
+
+internal fun shouldBlockChangedTrustedDeviceCertificate(
+    deviceId: String,
+    tlsFingerprint: String,
+    allowChangedTrustedCertificate: Boolean,
+): Boolean {
+    return !allowChangedTrustedCertificate &&
+        TrustedDeviceCertificateStore.has(deviceId) &&
+        !TrustedDeviceCertificateStore.verify(deviceId, tlsFingerprint)
 }

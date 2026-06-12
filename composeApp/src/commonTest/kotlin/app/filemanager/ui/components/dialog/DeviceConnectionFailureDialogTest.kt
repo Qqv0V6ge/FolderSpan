@@ -10,6 +10,19 @@ import kotlin.test.assertNull
 
 class DeviceConnectionFailureDialogTest {
     @Test
+    fun savedFingerprintMismatchOffersTrustNewCertificateAction() {
+        val dialog = buildHttpDeviceConnectionFailureDialogOrNull(
+            testDevice(),
+            IllegalStateException("设备 TLS 证书指纹不匹配")
+        )
+
+        assertNotNull(dialog)
+        assertEquals("信任并连接", dialog.confirmText)
+        assertContains(dialog.message, "证书指纹已变更")
+        assertContains(dialog.message, "确认这是同一台可信设备")
+    }
+
+    @Test
     fun fingerprintMismatchBuildsUserVisibleDialog() {
         val dialog = buildHttpDeviceConnectionFailureDialogOrNull(
             testDevice(),

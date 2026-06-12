@@ -19,6 +19,7 @@ import app.filemanager.service.http.archive.*
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_AUTHORIZATION_HEADER
 import app.filemanager.service.http.crypto.encryptHttpHeaderValue
 import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
+import app.filemanager.service.http.tls.SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import app.filemanager.service.operation.*
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.ui.state.file.FileState
@@ -185,7 +186,7 @@ class HttpShareRouteClientManager : KoinComponent {
         if (TrustedDeviceCertificateStore.has(connectDevice.id) &&
             !TrustedDeviceCertificateStore.verify(connectDevice.id, tlsFingerprint)
         ) {
-            throw IllegalStateException("共享设备 TLS 证书指纹不匹配")
+            throw IllegalStateException(SHARE_DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)
         }
         encryptedHttpTransport = usePlainHttpDeviceTransport()
         val baseUrl = connectDevice.deviceApiBaseUrl()

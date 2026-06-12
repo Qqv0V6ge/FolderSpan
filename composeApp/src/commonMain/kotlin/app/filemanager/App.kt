@@ -173,7 +173,8 @@ fun App(
             httpDeviceConnectionFailure?.let { failure ->
                 HttpDeviceConnectionFailureDialog(
                     failure = failure,
-                    onDismiss = deviceState::consumeHttpDeviceConnectionFailure
+                    onDismiss = deviceState::consumeHttpDeviceConnectionFailure,
+                    onTrustNewCertificate = deviceState::trustHttpDeviceConnectionFailureNewCertificateAndConnect,
                 )
             }
         }

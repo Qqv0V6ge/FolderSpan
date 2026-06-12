@@ -28,6 +28,8 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONN
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
+import app.filemanager.service.http.tls.DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
+import app.filemanager.service.http.tls.containsMessage
 import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.webrtc.SignalingDevice
@@ -123,6 +125,24 @@ class DeviceState : KoinComponent {
 
     fun consumeHttpDeviceConnectionFailure() {
         _httpDeviceConnectionFailure.value = null
+    }
+
+    fun trustHttpDeviceConnectionFailureNewCertificateAndConnect() {
+        val failure = _httpDeviceConnectionFailure.value ?: return
+        if (!failure.error.containsMessage(DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE)) return
+        val device = failure.device
+        if (device.normalizedTlsFingerprint().isBlank()) return
+
+        _httpDeviceConnectionFailure.value = null
+        updateSocketDeviceConnectType(device, ConnectType.Loading)
+        mainScope.launch {
+            try {
+                connectHttpDevice(device, allowChangedTrustedCertificate = true)
+            } catch (error: Throwable) {
+                if (error is CancellationException) throw error
+                updateSocketDeviceConnectType(device, Fail)
+            }
+        }
     }
 
     fun requestConnectNewDevice(device: SocketDevice) {
@@ -607,7 +627,10 @@ class DeviceState : KoinComponent {
         webRtcController.requestPeerConnection(connectDevice.id)
     }
 
-    private suspend fun connectHttpDevice(connectDevice: SocketDevice) {
+    private suspend fun connectHttpDevice(
+        connectDevice: SocketDevice,
+        allowChangedTrustedCertificate: Boolean = false,
+    ) {
         val fileState = inject<FileState>().value
         val connection = mainScope.async(Dispatchers.Default) {
             val httpRouteClientManager = HttpRouteClientManager()
@@ -624,7 +647,10 @@ class DeviceState : KoinComponent {
             }
 
             try {
-                httpRouteClientManager.connect(connectDevice)
+                httpRouteClientManager.connect(
+                    connectDevice = connectDevice,
+                    allowChangedTrustedCertificate = allowChangedTrustedCertificate,
+                )
                 startHttpHeartbeat(connectDevice.id, httpRouteClientManager, fileState)
             } catch (error: Throwable) {
                 if (error !is CancellationException) {
