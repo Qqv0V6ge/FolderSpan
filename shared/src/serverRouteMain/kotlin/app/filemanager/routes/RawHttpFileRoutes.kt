@@ -251,7 +251,7 @@ internal fun RawHttpApiDispatcher.fileSimple(result: Result<FileSimpleInfo>, not
     return if (result.isSuccess) protobuf(result.toSerializableResult()) else when (val error = result.exceptionOrNull()) {
         is AuthorityException -> protobufFailure(403, error)
         is IllegalArgumentException -> protobufFailure(400, error)
-        else -> protobufFailure(404, error ?: Exception(notFoundMessage))
+        else -> protobufFailure(404, error.toMissingFileException(notFoundMessage))
     }
 }
 
@@ -259,7 +259,7 @@ internal fun RawHttpApiDispatcher.fileInfo(result: Result<FileInfo>, notFoundMes
     return if (result.isSuccess) protobuf(result.toSerializableResult()) else when (val error = result.exceptionOrNull()) {
         is AuthorityException -> protobufFailure(403, error)
         is IllegalArgumentException -> protobufFailure(400, error)
-        else -> protobufFailure(404, error ?: Exception(notFoundMessage))
+        else -> protobufFailure(404, error.toMissingFileException(notFoundMessage))
     }
 }
 
@@ -270,6 +270,43 @@ internal fun RawHttpApiDispatcher.fileFailure(
     return when (val error = result.exceptionOrNull()) {
         is AuthorityException -> protobufFailure(403, error, extraHeaders)
         is IllegalArgumentException -> protobufFailure(400, error, extraHeaders)
-        else -> protobufFailure(500, error ?: Exception("文件操作失败"), extraHeaders)
+        is EmptyDataException -> protobufFailure(404, error, extraHeaders)
+        else -> {
+            val missingFileError = error.toMissingFileExceptionOrNull()
+            if (missingFileError != null) {
+                protobufFailure(404, missingFileError, extraHeaders)
+            } else {
+                protobufFailure(500, error ?: Exception("文件操作失败"), extraHeaders)
+            }
+        }
     }
+}
+
+private fun Throwable?.toMissingFileException(fallbackMessage: String): EmptyDataException {
+    return this.toMissingFileExceptionOrNull()
+        ?: EmptyDataException(this?.message?.takeIf { it.isNotBlank() } ?: fallbackMessage)
+}
+
+private fun Throwable?.toMissingFileExceptionOrNull(): EmptyDataException? {
+    var current = this
+    while (current != null) {
+        if (current is EmptyDataException) return current
+        val message = current.message.orEmpty()
+        if (message.isMissingFileMessage()) {
+            return EmptyDataException(message)
+        }
+        current = current.cause
+    }
+    return null
+}
+
+private fun String.isMissingFileMessage(): Boolean {
+    if (isBlank()) return false
+    val text = lowercase()
+    return text.contains("文件不存在") ||
+        text.contains("找不到文件") ||
+        text.contains("路径不存在") ||
+        text.contains("no such file") ||
+        text.contains("not found") ||
+        text.contains("enoent")
 }
