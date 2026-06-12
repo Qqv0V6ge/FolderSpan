@@ -510,15 +510,7 @@ class RawTlsHttpServer {
     private fun Throwable.isExpectedClientDisconnect(): Boolean {
         var current: Throwable? = this
         while (current != null) {
-            val message = current.message.orEmpty().lowercase()
-            if (
-                current is RawTlsEofException ||
-                message.contains("connection reset") ||
-                message.contains("broken pipe") ||
-                message.contains("socket closed") ||
-                message.contains("close_notify") ||
-                message.contains("连接已关闭")
-            ) {
+            if (current is RawTlsEofException || isExpectedRawTlsClientDisconnectMessage(current.message.orEmpty())) {
                 return true
             }
             current = current.cause

@@ -11,7 +11,10 @@ import kotlinx.coroutines.sync.Semaphore
 import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.*
+import java.net.Socket
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.net.URLDecoder
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
@@ -367,14 +370,7 @@ class RawTlsHttpServer {
             if (current is EOFException) return true
             if (current is SocketTimeoutException) return true
             if (current is SocketException || current is SSLException) {
-                val message = current.message.orEmpty().lowercase()
-                if (
-                    message.contains("connection reset") ||
-                    message.contains("broken pipe") ||
-                    message.contains("socket closed") ||
-                    message.contains("closed inbound") ||
-                    message.contains("close_notify")
-                ) {
+                if (isExpectedRawTlsClientDisconnectMessage(current.message.orEmpty())) {
                     return true
                 }
             }
