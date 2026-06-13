@@ -1,4 +1,3 @@
-import org.gradle.api.tasks.JavaExec
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
@@ -534,6 +533,18 @@ tasks.matching { item ->  item.name.startsWith("copyTestComposeResourcesForIos")
 
 tasks.matching { item ->
     item.name.startsWith("process") && item.name.endsWith("NavigationResources")
+}.configureEach {
+    dependsOn("libresGenerateImages")
+}
+
+tasks.matching { item ->
+    item.name.startsWith("generate") && item.name.endsWith("Resources")
+}.configureEach {
+    dependsOn("libresGenerateImages")
+}
+
+tasks.matching { item ->
+    item.name.startsWith("map") && item.name.endsWith("SourceSetPaths")
 }.configureEach {
     dependsOn("libresGenerateImages")
 }
