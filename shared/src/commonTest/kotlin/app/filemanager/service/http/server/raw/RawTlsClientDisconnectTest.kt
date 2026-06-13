@@ -24,6 +24,19 @@ class RawTlsClientDisconnectTest {
     }
 
     @Test
+    fun recognizesAndroidSslProtocolReadFailures() {
+        val message = """
+            Read error: ssl=0xb400007102767b58: Failure in SSL library, usually a protocol error
+            error:10000416:SSL
+        """.trimIndent()
+
+        assertTrue(
+            isExpectedRawTlsClientDisconnectMessage(message),
+            "Expected Android SSL protocol read failure to be ignored",
+        )
+    }
+
+    @Test
     fun ignoresUnrelatedErrors() {
         assertFalse(isExpectedRawTlsClientDisconnectMessage("Content-Type must be application/protobuf"))
     }
