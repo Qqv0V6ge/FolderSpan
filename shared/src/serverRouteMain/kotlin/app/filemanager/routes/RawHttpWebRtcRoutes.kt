@@ -5,12 +5,11 @@ import app.filemanager.utils.LogKit
 import kotlinx.serialization.json.Json
 
 private val rawHttpWebRtcJson = Json { ignoreUnknownKeys = true }
-private val rawHttpWebRtcSignalingHub = HttpWebRtcSignalingHub()
 
 internal suspend fun RawHttpApiDispatcher.handleWebRtcSignaling(request: RawHttpRequest): RawHttpResponse {
     return when {
         request.method.equals("GET", ignoreCase = true) && request.path == "/api/webrtc/signaling/discover" ->
-            handleWebRtcSignalingDiscover()
+            handleWebRtcSignalingDiscover(request)
 
         request.method.equals("POST", ignoreCase = true) && request.path == "/api/webrtc/signaling/join" ->
             handleWebRtcSignalingJoin(request)
@@ -30,25 +29,41 @@ internal suspend fun RawHttpApiDispatcher.handleWebRtcSignaling(request: RawHttp
                 code = "NOT_FOUND",
                 message = "WebRTC signaling endpoint not found"
             ),
+            request = request,
             statusCode = 404
         )
     }
 }
 
-private suspend fun handleWebRtcSignalingDiscover(): RawHttpResponse {
+private suspend fun RawHttpApiDispatcher.handleWebRtcSignalingDiscover(request: RawHttpRequest? = null): RawHttpResponse {
     val response = rawHttpWebRtcSignalingHub.discoverHostLocked()
-    return rawJsonResponse(response)
+    return rawJsonResponse(response, request = request)
 }
 
-private suspend fun handleWebRtcSignalingJoin(request: RawHttpRequest): RawHttpResponse {
+private suspend fun RawHttpApiDispatcher.handleWebRtcSignalingJoin(request: RawHttpRequest): RawHttpResponse {
     return runCatching {
         val joinRequest = rawHttpWebRtcJson.decodeFromString(
             HttpWebRtcJoinRequest.serializer(),
             request.body.decodeToString()
         )
-        rawHttpWebRtcSignalingHub.joinLocked(joinRequest.role, joinRequest.device)
+        if (joinRequest.role == HttpWebRtcSignalingRole.Host) {
+            val requestSecret = request.header(HTTP_WEBRTC_HOST_SECRET_HEADER).orEmpty()
+            if (!HttpWebRtcHostAuth.verify(requestSecret)) {
+                return@runCatching HttpWebRtcJoinResponse(
+                    clientId = "",
+                    peers = emptyList(),
+                    code = "HOST_JOIN_FORBIDDEN",
+                    message = "Host can only be registered by the local app"
+                )
+            }
+            rawHttpWebRtcSignalingHub.registerHostLocked(joinRequest.device)
+        } else {
+            rawHttpWebRtcSignalingHub.joinLocked(joinRequest.role, joinRequest.device)
+        }
     }.fold(
-        onSuccess = { response -> rawJsonResponse(response) },
+        onSuccess = { response ->
+            rawJsonResponse(response, request = request, statusCode = joinStatusCode(response.code))
+        },
         onFailure = { error ->
             LogKit.w("HTTP WebRTC join 失败: ${error.message}")
             rawJsonResponse(
@@ -57,22 +72,27 @@ private suspend fun handleWebRtcSignalingJoin(request: RawHttpRequest): RawHttpR
                     code = "INVALID_MESSAGE",
                     message = error.message ?: "Invalid join request"
                 ),
+                request = request,
                 statusCode = 400
             )
         }
     )
 }
 
-private suspend fun handleWebRtcSignalingSend(request: RawHttpRequest): RawHttpResponse {
+private suspend fun RawHttpApiDispatcher.handleWebRtcSignalingSend(request: RawHttpRequest): RawHttpResponse {
     return runCatching {
         val signalRequest = rawHttpWebRtcJson.decodeFromString(
             HttpWebRtcSignalRequest.serializer(),
             request.body.decodeToString()
         )
-        rawHttpWebRtcSignalingHub.sendLocked(signalRequest.message)
+        rawHttpWebRtcSignalingHub.sendLocked(
+            clientId = signalRequest.clientId,
+            clientToken = signalRequest.clientToken,
+            message = signalRequest.message
+        )
     }.fold(
         onSuccess = { response ->
-            rawJsonResponse(response, statusCode = if (response.accepted) 200 else 409)
+            rawJsonResponse(response, request = request, statusCode = signalStatusCode(response))
         },
         onFailure = { error ->
             LogKit.w("HTTP WebRTC send 失败: ${error.message}")
@@ -82,28 +102,33 @@ private suspend fun handleWebRtcSignalingSend(request: RawHttpRequest): RawHttpR
                     code = "INVALID_MESSAGE",
                     message = error.message ?: "Invalid signaling message"
                 ),
+                request = request,
                 statusCode = 400
             )
         }
     )
 }
 
-private suspend fun handleWebRtcSignalingPoll(request: RawHttpRequest): RawHttpResponse {
+private suspend fun RawHttpApiDispatcher.handleWebRtcSignalingPoll(request: RawHttpRequest): RawHttpResponse {
     val clientId = request.queryParameters["clientId"].orEmpty()
+    val clientToken = request.header(HTTP_WEBRTC_CLIENT_TOKEN_HEADER)
+        ?: request.queryParameters["clientToken"].orEmpty()
     val cursor = request.queryParameters["cursor"]?.toLongOrNull() ?: 0L
-    val response = rawHttpWebRtcSignalingHub.pollLocked(clientId, cursor)
-    return rawJsonResponse(response)
+    val response = rawHttpWebRtcSignalingHub.pollLocked(clientId, clientToken, cursor)
+    return rawJsonResponse(response, request = request)
 }
 
-private suspend fun handleWebRtcSignalingLeave(request: RawHttpRequest): RawHttpResponse {
+private suspend fun RawHttpApiDispatcher.handleWebRtcSignalingLeave(request: RawHttpRequest): RawHttpResponse {
     return runCatching {
         val leaveRequest = rawHttpWebRtcJson.decodeFromString(
             HttpWebRtcLeaveRequest.serializer(),
             request.body.decodeToString()
         )
-        rawHttpWebRtcSignalingHub.leaveLocked(leaveRequest.clientId)
+        rawHttpWebRtcSignalingHub.leaveLocked(leaveRequest.clientId, leaveRequest.clientToken)
     }.fold(
-        onSuccess = { response -> rawJsonResponse(response) },
+        onSuccess = { response ->
+            rawJsonResponse(response, request = request, statusCode = if (response.accepted) 200 else 409)
+        },
         onFailure = { error ->
             LogKit.w("HTTP WebRTC leave 失败: ${error.message}")
             rawJsonResponse(
@@ -112,16 +137,39 @@ private suspend fun handleWebRtcSignalingLeave(request: RawHttpRequest): RawHttp
                     code = "INVALID_MESSAGE",
                     message = error.message ?: "Invalid leave request"
                 ),
+                request = request,
                 statusCode = 400
             )
         }
     )
 }
 
-private inline fun <reified T> rawJsonResponse(value: T, statusCode: Int = 200): RawHttpResponse {
+private inline fun <reified T> rawJsonResponse(
+    value: T,
+    request: RawHttpRequest? = null,
+    statusCode: Int = 200,
+): RawHttpResponse {
     return rawBytes(
         rawHttpWebRtcJson.encodeToString(value).encodeToByteArray(),
         contentType = "application/json; charset=UTF-8",
-        headers = commonHeaders()
+        headers = webRtcSignalingHeaders(request)
     ).copy(statusCode = statusCode, reasonPhrase = reasonPhrase(statusCode))
+}
+
+private fun joinStatusCode(code: String?): Int {
+    return when (code) {
+        null -> 200
+        "INVALID_DEVICE" -> 400
+        "PEER_LIMIT_EXCEEDED" -> 429
+        else -> 403
+    }
+}
+
+private fun signalStatusCode(response: HttpWebRtcSignalResponse): Int {
+    return when {
+        response.accepted -> 200
+        response.code == "RATE_LIMITED" -> 429
+        response.code == "INVALID_MESSAGE" -> 400
+        else -> 409
+    }
 }

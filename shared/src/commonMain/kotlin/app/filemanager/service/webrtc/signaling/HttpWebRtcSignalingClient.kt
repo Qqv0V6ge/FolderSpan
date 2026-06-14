@@ -26,6 +26,7 @@ class HttpWebRtcSignalingClient(
     private var job: Job? = null
     private var cursor: Long = 0L
     private var clientId: String = ""
+    private var clientToken: String = ""
 
     override val messages: Flow<SignalingMessage> = _messages.asSharedFlow()
     override val openedEvents: Flow<Unit> = _openedEvents.asSharedFlow()
@@ -50,13 +51,14 @@ class HttpWebRtcSignalingClient(
                     throw IllegalStateException(joinResponse.message ?: joinResponse.code)
                 }
                 clientId = joinResponse.clientId
+                clientToken = joinResponse.clientToken
                 cursor = joinResponse.nextCursor
                 joinResponse.messages.forEach { message -> _messages.tryEmit(message) }
                 _openedEvents.tryEmit(Unit)
                 LogKit.i("HTTP WebRTC 信令已连接: $baseUrl client=$clientId role=$role")
 
                 while (isActive) {
-                    val pollResponse = getPoll(clientId, cursor)
+                    val pollResponse = getPoll(clientId, clientToken, cursor)
                     cursor = pollResponse.nextCursor
                     pollResponse.messages.forEach { message ->
                         _messages.tryEmit(message)
@@ -87,6 +89,7 @@ class HttpWebRtcSignalingClient(
             body = json.encodeToString(
                 HttpWebRtcSignalRequest(
                     clientId = currentClientId,
+                    clientToken = clientToken,
                     message = message
                 )
             )
@@ -104,7 +107,7 @@ class HttpWebRtcSignalingClient(
             runCatching {
                 postJson<HttpWebRtcSignalResponse>(
                     path = "leave",
-                    body = json.encodeToString(HttpWebRtcLeaveRequest(currentClientId))
+                    body = json.encodeToString(HttpWebRtcLeaveRequest(currentClientId, clientToken))
                 )
             }
         }
@@ -117,15 +120,19 @@ class HttpWebRtcSignalingClient(
             contentType(ContentType.Application.Json)
             accept(ContentType.Application.Json)
             headers.append(HttpHeaders.UserAgent, "FileManager-WebRTC")
+            if (role == HttpWebRtcSignalingRole.Host) {
+                headers.append(HTTP_WEBRTC_HOST_SECRET_HEADER, HttpWebRtcHostAuth.secret)
+            }
             setBody(body)
         }
         return json.decodeFromString(response.bodyAsText())
     }
 
-    private suspend fun getPoll(clientId: String, cursor: Long): HttpWebRtcPollResponse {
+    private suspend fun getPoll(clientId: String, clientToken: String, cursor: Long): HttpWebRtcPollResponse {
         val response = client.get("${endpoint("poll")}?clientId=$clientId&cursor=$cursor") {
             accept(ContentType.Application.Json)
             headers.append(HttpHeaders.UserAgent, "FileManager-WebRTC")
+            headers.append(HTTP_WEBRTC_CLIENT_TOKEN_HEADER, clientToken)
         }
         return json.decodeFromString(response.bodyAsText())
     }

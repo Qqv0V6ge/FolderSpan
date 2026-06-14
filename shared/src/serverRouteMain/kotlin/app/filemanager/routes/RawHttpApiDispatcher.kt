@@ -9,6 +9,7 @@ import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.path.DevicePathService
+import app.filemanager.service.webrtc.HttpWebRtcSignalingHub
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileState
@@ -32,6 +33,7 @@ class RawHttpApiDispatcher : KoinComponent {
     internal val fileState by inject<FileState>()
     internal val fileShareState by inject<FileShareState>()
     internal val fileBookmarkState by inject<app.filemanager.ui.state.file.FileBookmarkState>()
+    internal val rawHttpWebRtcSignalingHub = HttpWebRtcSignalingHub()
 
     internal val fileService by lazy {
         DeviceFileService(
@@ -49,9 +51,20 @@ class RawHttpApiDispatcher : KoinComponent {
 
     suspend fun dispatch(request: RawHttpRequest): RawHttpResponse {
         if (request.method.equals("OPTIONS", ignoreCase = true)) {
-            return RawHttpResponse.bytes(204, commonHeaders())
+            val headers = if (request.path.startsWith("/api/webrtc/signaling/")) {
+                if (isRejectedWebRtcSignalingCorsOrigin(request)) {
+                    return RawHttpResponse.bytes(403, headers = webRtcSignalingHeaders())
+                }
+                webRtcSignalingHeaders(request)
+            } else {
+                commonHeaders()
+            }
+            return RawHttpResponse.bytes(204, headers)
         }
         if (request.path.startsWith("/api/webrtc/signaling/")) {
+            if (isRejectedWebRtcSignalingCorsOrigin(request)) {
+                return RawHttpResponse.bytes(403, headers = webRtcSignalingHeaders())
+            }
             return handleWebRtcSignaling(request)
         }
         if (!request.method.equals("POST", ignoreCase = true)) {

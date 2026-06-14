@@ -5,6 +5,8 @@ import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import app.filemanager.service.operation.HttpTransferStatusHeaders
+import app.filemanager.service.webrtc.HTTP_WEBRTC_CLIENT_TOKEN_HEADER
+import app.filemanager.service.webrtc.HTTP_WEBRTC_HOST_SECRET_HEADER
 import app.filemanager.test.createInMemorySettings
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.runBlocking
@@ -43,6 +45,8 @@ class RawHttpEncryptedPayloadTest {
 
         val allowedHeaders = headers.getValue("Access-Control-Allow-Headers").splitHeaderList()
         assertContains(allowedHeaders, "Content-Type")
+        assertContains(allowedHeaders, HTTP_WEBRTC_CLIENT_TOKEN_HEADER)
+        assertContains(allowedHeaders, HTTP_WEBRTC_HOST_SECRET_HEADER)
         assertContains(allowedHeaders, WRITE_BYTES_STREAM_REQUEST_HEADER)
         assertFalse(HTTP_ENCRYPTED_PAYLOAD_HEADER in allowedHeaders)
 

@@ -1,4 +1,4 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class, kotlin.io.encoding.ExperimentalEncodingApi::class)
 
 package app.filemanager.ui.effects
 
@@ -7,6 +7,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.WebExternalFileSource
 import app.filemanager.utils.WebInMemoryFileStore
 import kotlinx.browser.document
 import kotlinx.coroutines.CoroutineStart
@@ -15,17 +16,15 @@ import kotlinx.coroutines.launch
 import org.w3c.dom.DataTransfer
 import org.w3c.dom.DragEvent
 import org.w3c.dom.events.Event
-import kotlin.js.JsAny
-import kotlin.js.JsArray
+import kotlin.io.encoding.Base64
 import kotlin.js.Promise
-import kotlin.js.toArray
-import kotlin.js.unsafeCast
 
 private external interface DroppedWebItem : JsAny {
     val relativePath: String?
     val isDirectory: Boolean?
     val size: Double?
     val lastModified: Double?
+    val source: JsAny?
 }
 
 @Composable
@@ -114,7 +113,8 @@ private suspend fun applyDroppedItems(fileState: FileState, droppedItems: List<D
         val relativePath = normalizeRelativePath(item.relativePath) ?: return@forEach
         val size = item.size?.toLong()?.coerceAtLeast(0L) ?: 0L
         val lastModified = item.lastModified?.toLong()?.takeIf { value -> value > 0L }
-        WebInMemoryFileStore.putFile(basePath, relativePath, size, lastModified)
+        val source = item.source?.let { source -> BrowserFileSource(source) }
+        WebInMemoryFileStore.putFile(basePath, relativePath, size, lastModified, source)
     }
 
     fileState.updateFileAndFolder()
@@ -136,16 +136,58 @@ private fun droppedItemsFromJs(value: JsAny?): Array<DroppedWebItem> {
     return jsArray.toArray()
 }
 
+private class BrowserFileSource(
+    private val source: JsAny,
+) : WebExternalFileSource {
+    override suspend fun readRange(start: Long, endExclusive: Long): Result<ByteArray> {
+        if (start < 0L || endExclusive < start) return Result.failure(Exception("无效的范围"))
+        val base64 = try {
+            readBrowserFileRangeBase64(source, start.toDouble(), endExclusive.toDouble()).await<JsAny?>().toString()
+        } catch (error: Throwable) {
+            return Result.failure(error)
+        }
+        return runCatching { Base64.decode(base64) }
+    }
+}
+
+@JsFun(
+    """
+    (source, start, endExclusive) => {
+      const bytesToBase64 = (bytes) => {
+        if (!bytes || bytes.length === 0) return "";
+        let binary = "";
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          const chunk = bytes.subarray(i, i + chunkSize);
+          binary += String.fromCharCode.apply(null, chunk);
+        }
+        return btoa(binary);
+      };
+
+      const safeStart = Math.max(0, Math.floor(Number(start) || 0));
+      const safeEnd = Math.max(safeStart, Math.floor(Number(endExclusive) || safeStart));
+      if (!source || !source.slice || !source.arrayBuffer) {
+        return Promise.reject(new Error("文件对象不可读"));
+      }
+      return source.slice(safeStart, safeEnd)
+        .arrayBuffer()
+        .then((buffer) => bytesToBase64(new Uint8Array(buffer)));
+    }
+    """
+)
+private external fun readBrowserFileRangeBase64(source: JsAny, start: Double, endExclusive: Double): Promise<JsAny?>
+
 @JsFun(
     """
     (dataTransfer) => {
       const joinRelativePath = (parent, child) => parent ? parent + "/" + child : child;
-      const filePayload = (file) => ({
-        relativePath: (file && (file.webkitRelativePath || file.name)) || "",
-        isDirectory: false,
-        size: file && typeof file.size === "number" ? file.size : 0,
-        lastModified: file && typeof file.lastModified === "number" ? file.lastModified : null
-      });
+      const filePayload = (file, relativePath) => ({
+          relativePath: relativePath || (file && (file.webkitRelativePath || file.name)) || "",
+          isDirectory: false,
+          size: file && typeof file.size === "number" ? file.size : 0,
+          lastModified: file && typeof file.lastModified === "number" ? file.lastModified : null,
+          source: file || null
+        });
 
       const readAllEntries = (reader) => new Promise((resolve) => {
         const entries = [];
@@ -171,12 +213,7 @@ private fun droppedItemsFromJs(value: JsAny?): Array<DroppedWebItem> {
           return new Promise((resolve) => {
             entry.file(
               (file) => {
-                output.push({
-                  relativePath: joinRelativePath(parentPath, entry.name || (file && file.name) || ""),
-                  isDirectory: false,
-                  size: file && typeof file.size === "number" ? file.size : 0,
-                  lastModified: file && typeof file.lastModified === "number" ? file.lastModified : null
-                });
+                output.push(filePayload(file, joinRelativePath(parentPath, entry.name || (file && file.name) || "")));
                 resolve();
               },
               () => resolve()
@@ -207,12 +244,7 @@ private fun droppedItemsFromJs(value: JsAny?): Array<DroppedWebItem> {
         if (handle.kind === "file") {
           if (!handle.getFile) return Promise.resolve();
           return handle.getFile().then((file) => {
-            output.push({
-              relativePath: joinRelativePath(parentPath, handle.name || (file && file.name) || ""),
-              isDirectory: false,
-              size: file && typeof file.size === "number" ? file.size : 0,
-              lastModified: file && typeof file.lastModified === "number" ? file.lastModified : null
-            });
+            output.push(filePayload(file, joinRelativePath(parentPath, handle.name || (file && file.name) || "")));
           }).catch(() => {});
         }
         if (handle.kind === "directory") {
@@ -245,7 +277,7 @@ private fun droppedItemsFromJs(value: JsAny?): Array<DroppedWebItem> {
         const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
         if (entry) return traverseEntry(entry, "", output);
         const file = item.getAsFile ? item.getAsFile() : null;
-        if (file) output.push(filePayload(file));
+        if (file) output.push(filePayload(file, (file && (file.webkitRelativePath || file.name)) || ""));
         return Promise.resolve();
       };
 
@@ -270,12 +302,12 @@ private fun droppedItemsFromJs(value: JsAny?): Array<DroppedWebItem> {
         return Promise.all(tasks).then(() => {
           if (output.length > 0) return output;
           const files = dataTransfer.files ? Array.from(dataTransfer.files) : [];
-          return files.map(filePayload);
+          return files.map((file) => filePayload(file, (file && (file.webkitRelativePath || file.name)) || ""));
         });
       }
 
       const files = dataTransfer.files ? Array.from(dataTransfer.files) : [];
-      return Promise.resolve(files.map(filePayload));
+      return Promise.resolve(files.map((file) => filePayload(file, (file && (file.webkitRelativePath || file.name)) || "")));
     }
     """
 )

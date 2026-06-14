@@ -17,6 +17,8 @@ import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.service.operation.HttpTransferStatusHeaders
 import app.filemanager.service.operation.HttpTransferStatusProvider
+import app.filemanager.service.webrtc.HTTP_WEBRTC_CLIENT_TOKEN_HEADER
+import app.filemanager.service.webrtc.HTTP_WEBRTC_HOST_SECRET_HEADER
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
 import app.filemanager.ui.state.file.ShareTokenFingerprint
 import app.filemanager.utils.ProtoBufCodec
@@ -166,12 +168,106 @@ internal fun commonHeaders(): Map<String, String> {
     )
 }
 
+internal fun webRtcSignalingHeaders(request: RawHttpRequest? = null): Map<String, String> {
+    val allowedOrigin = request
+        ?.header("origin")
+        ?.trim()
+        ?.takeIf { origin -> isAllowedWebRtcSignalingCorsOrigin(origin) }
+    return buildMap {
+        put("Server", "FileManager-RawTLS")
+        put("Access-Control-Allow-Headers", WEBRTC_SIGNALING_CORS_ALLOWED_HEADERS.joinToString(", "))
+        put("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        put("Access-Control-Max-Age", "600")
+        if (allowedOrigin != null) {
+            put("Access-Control-Allow-Origin", allowedOrigin)
+            if (request.header("access-control-request-private-network").equals("true", ignoreCase = true)) {
+                put("Access-Control-Allow-Private-Network", "true")
+                put("Vary", "Origin, Access-Control-Request-Private-Network")
+            } else {
+                put("Vary", "Origin")
+            }
+        }
+    }
+}
+
+internal fun isRejectedWebRtcSignalingCorsOrigin(request: RawHttpRequest): Boolean {
+    val origin = request.header("origin")?.trim()?.takeIf { item -> item.isNotEmpty() } ?: return false
+    return !isAllowedWebRtcSignalingCorsOrigin(origin)
+}
+
+private fun isAllowedWebRtcSignalingCorsOrigin(origin: String): Boolean {
+    val parsed = RawHttpCorsOrigin.parse(origin) ?: return false
+    return parsed.scheme in setOf("http", "https") && parsed.host.isLoopbackWebOriginHost()
+}
+
+private fun String.isLoopbackWebOriginHost(): Boolean {
+    val normalized = trim().removeSurrounding("[", "]").lowercase()
+    return normalized == "localhost" ||
+        normalized == "::1" ||
+        normalized == "0:0:0:0:0:0:0:1" ||
+        normalized.isIpv4Loopback()
+}
+
+private fun String.isIpv4Loopback(): Boolean {
+    val parts = split(".")
+    if (parts.size != 4) return false
+    val numbers = parts.map { part ->
+        if (part.isBlank() || part.length > 3 || part.any { char -> !char.isDigit() }) return false
+        part.toIntOrNull() ?: return false
+    }
+    return numbers.all { value -> value in 0..255 } && numbers.first() == 127
+}
+
+private data class RawHttpCorsOrigin(
+    val scheme: String,
+    val host: String,
+) {
+    companion object {
+        fun parse(origin: String): RawHttpCorsOrigin? {
+            val trimmed = origin.trim()
+            val schemeSeparator = trimmed.indexOf("://")
+            if (schemeSeparator <= 0) return null
+            val scheme = trimmed.substring(0, schemeSeparator).lowercase()
+            val authority = trimmed
+                .substring(schemeSeparator + 3)
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+            if (authority.isBlank()) return null
+
+            val host = if (authority.startsWith("[")) {
+                val close = authority.indexOf(']')
+                if (close <= 1) return null
+                authority.substring(1, close)
+            } else {
+                val separator = authority.lastIndexOf(':')
+                if (separator >= 0 && authority.indexOf(':') == separator) {
+                    authority.substring(0, separator)
+                } else {
+                    authority
+                }
+            }
+            if (host.isBlank()) return null
+            return RawHttpCorsOrigin(scheme = scheme, host = host)
+        }
+    }
+}
+
 private val DEVICE_API_CORS_ALLOWED_HEADERS = listOf(
     "Accept",
     "Authorization",
     "Content-Type",
+    HTTP_WEBRTC_CLIENT_TOKEN_HEADER,
+    HTTP_WEBRTC_HOST_SECRET_HEADER,
     DISCOVERY_PING_HEADER,
     WRITE_BYTES_STREAM_REQUEST_HEADER,
+)
+
+private val WEBRTC_SIGNALING_CORS_ALLOWED_HEADERS = listOf(
+    "Accept",
+    "Content-Type",
+    HTTP_WEBRTC_CLIENT_TOKEN_HEADER,
+    HTTP_WEBRTC_HOST_SECRET_HEADER,
 )
 
 private val DEVICE_API_CORS_EXPOSED_HEADERS = listOf(
@@ -224,6 +320,7 @@ internal fun reasonPhrase(statusCode: Int): String = when (statusCode) {
     404 -> "Not Found"
     405 -> "Method Not Allowed"
     415 -> "Unsupported Media Type"
+    429 -> "Too Many Requests"
     500 -> "Internal Server Error"
     else -> "Status"
 }

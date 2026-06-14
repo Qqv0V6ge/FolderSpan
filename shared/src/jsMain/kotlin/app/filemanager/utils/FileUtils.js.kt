@@ -80,6 +80,29 @@ actual object FileUtils {
             emit(Result.failure(Exception("无效的块大小")))
             return@flow
         }
+        val info = WebInMemoryFileStore.get(path).getOrNull()
+        if (info != null && !info.isDirectory && WebInMemoryFileStore.hasExternalFileSource(path)) {
+            if (info.size == 0L) {
+                emit(Result.success(0L to byteArrayOf()))
+                return@flow
+            }
+            var index = 0L
+            var offset = 0L
+            while (offset < info.size) {
+                val nextOffset = minOf(offset + chunkSize, info.size)
+                val data = WebInMemoryFileStore.readExternalFileRange(path, offset, nextOffset).getOrElse { error ->
+                    if (index == 0L) {
+                        emit(Result.failure(error))
+                        return@flow
+                    }
+                    throw error
+                }
+                emit(Result.success(index to data))
+                offset = nextOffset
+                index++
+            }
+            return@flow
+        }
         val allBytes = readFile(path).getOrElse { item ->
             emit(Result.failure(item))
             return@flow
@@ -107,6 +130,27 @@ actual object FileUtils {
     ): Flow<Result<Pair<Long, ByteArray>>> = flow {
         if (chunkSize <= 0L || chunkSize > Int.MAX_VALUE.toLong() || start < 0L || end < start) {
             emit(Result.failure(Exception("无效的范围")))
+            return@flow
+        }
+        val info = WebInMemoryFileStore.get(path).getOrNull()
+        if (info != null && !info.isDirectory && WebInMemoryFileStore.hasExternalFileSource(path)) {
+            if (end > info.size) {
+                emit(Result.failure(Exception("无效的范围")))
+                return@flow
+            }
+            var offset = start
+            while (offset < end) {
+                val nextOffset = minOf(offset + chunkSize, end)
+                val data = WebInMemoryFileStore.readExternalFileRange(path, offset, nextOffset).getOrElse { error ->
+                    if (offset == start) {
+                        emit(Result.failure(error))
+                        return@flow
+                    }
+                    throw error
+                }
+                emit(Result.success(offset to data))
+                offset = nextOffset
+            }
             return@flow
         }
         val allBytes = readFile(path).getOrElse { item ->

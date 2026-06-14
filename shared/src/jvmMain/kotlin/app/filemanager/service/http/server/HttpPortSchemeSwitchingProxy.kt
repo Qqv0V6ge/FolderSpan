@@ -7,7 +7,7 @@ import java.io.SequenceInputStream
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
-import java.util.Locale
+import java.util.*
 
 internal class HttpPortSchemeSwitchingProxy {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -58,7 +58,8 @@ internal class HttpPortSchemeSwitchingProxy {
                     val firstBytes = readInitialBytes(input)
                     if (firstBytes.isEmpty()) return@use
                     val combinedInput = SequenceInputStream(ByteArrayInputStream(firstBytes), input)
-                    val upstreamPort = if (isHttpRequest(firstBytes)) internalHttpPort else internalTlsPort
+                    val httpRequest = isHttpRequest(firstBytes)
+                    val upstreamPort = if (httpRequest) internalHttpPort else internalTlsPort
                     proxyTcp(clientSocket, combinedInput, upstreamPort)
                 }
             }

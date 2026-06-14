@@ -5,10 +5,13 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.exception.AuthorityException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlin.math.min
 import kotlin.time.Clock
+
+interface WebExternalFileSource {
+    suspend fun readRange(start: Long, endExclusive: Long): Result<ByteArray>
+}
 
 object WebInMemoryFileStore {
     private const val ROOT_PATH = "/"
@@ -33,6 +36,7 @@ object WebInMemoryFileStore {
         var size: Long,
         var mineType: String,
         var content: ByteArray? = null,
+        var source: WebExternalFileSource? = null,
     ) : Node
 
     private val root = DirectoryNode(name = "", createdAt = now(), updatedAt = now())
@@ -219,6 +223,11 @@ object WebInMemoryFileStore {
         return getFileContent(fileNode)
     }
 
+    fun hasExternalFileSource(path: String): Boolean {
+        val normalized = normalizePath(path)
+        return getFileNode(normalized)?.source != null
+    }
+
     fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
         if (start < 0 || end < start) return Result.failure(Exception("无效的范围"))
         val normalized = normalizePath(path)
@@ -378,7 +387,13 @@ object WebInMemoryFileStore {
         return Result.success(true)
     }
 
-    fun putFile(basePath: String, relativePath: String, size: Long, lastModified: Long?) {
+    fun putFile(
+        basePath: String,
+        relativePath: String,
+        size: Long,
+        lastModified: Long?,
+        source: WebExternalFileSource? = null,
+    ) {
         val normalizedBase = normalizePath(basePath)
         val normalizedRelative = normalizeRelativePath(relativePath)
         if (normalizedRelative.isEmpty()) return
@@ -394,8 +409,26 @@ object WebInMemoryFileStore {
             size = size,
             mineType = mineTypeFromName(name),
             content = null,
+            source = source,
         )
         parent.updatedAt = now()
+    }
+
+    suspend fun readExternalFileRange(path: String, start: Long, endExclusive: Long): Result<ByteArray> {
+        if (start < 0 || endExclusive < start) return Result.failure(Exception("无效的范围"))
+        val normalized = normalizePath(path)
+        val fileNode = getFileNode(normalized)
+            ?: return Result.failure(Exception("文件不存在"))
+        if (endExclusive > fileNode.size) return Result.failure(Exception("无效的范围"))
+        val source = fileNode.source
+            ?: return Result.failure(Exception("当前 Web 文件仅有元数据，无法读取内容"))
+        return source.readRange(start, endExclusive).mapCatching { data ->
+            val expectedSize = endExclusive - start
+            if (data.size.toLong() != expectedSize) {
+                throw IllegalStateException("读取的数据长度与请求范围不匹配")
+            }
+            data
+        }
     }
 
     fun overwriteDirectory(basePath: String, relativePath: String) {

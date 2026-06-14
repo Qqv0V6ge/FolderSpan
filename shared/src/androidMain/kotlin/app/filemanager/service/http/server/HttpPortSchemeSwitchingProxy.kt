@@ -58,7 +58,8 @@ internal class HttpPortSchemeSwitchingProxy {
                     val firstBytes = readInitialBytes(input)
                     if (firstBytes.isEmpty()) return@use
                     val combinedInput = SequenceInputStream(ByteArrayInputStream(firstBytes), input)
-                    val upstreamPort = if (isHttpRequest(firstBytes)) internalHttpPort else internalTlsPort
+                    val httpRequest = isHttpRequest(firstBytes)
+                    val upstreamPort = if (httpRequest) internalHttpPort else internalTlsPort
                     proxyTcp(clientSocket, combinedInput, upstreamPort)
                 }
             }

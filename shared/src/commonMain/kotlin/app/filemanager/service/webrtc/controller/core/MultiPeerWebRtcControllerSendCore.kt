@@ -25,6 +25,15 @@ import kotlin.math.min
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
+internal fun formatWebRtcFileReadFailure(error: Throwable?): String {
+    val reason = error?.message.orEmpty()
+    return if (reason.isBlank()) {
+        "读取文件失败"
+    } else {
+        "读取文件失败: $reason"
+    }
+}
+
 @OptIn(ExperimentalSerializationApi::class)
 abstract class MultiPeerWebRtcControllerSendCore(
     scope: CoroutineScope,
@@ -255,7 +264,8 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 FileUtils.readFileChunks(file.path, chunkSize.toLong()).collect { result ->
                     awaitFileStreamTransferRunning(controlState)
                     if (result.isFailure) {
-                        throw IllegalStateException("读取文件失败")
+                        val cause = result.exceptionOrNull()
+                        throw IllegalStateException(formatWebRtcFileReadFailure(cause), cause)
                     }
                     val (index, data) = result.getOrNull() ?: return@collect
                     val offset = index * chunkSize.toLong()
@@ -419,14 +429,19 @@ abstract class MultiPeerWebRtcControllerSendCore(
         ) { emit ->
             splitWebRtcFileStreamMissingRanges(missingRanges, framePayloadCapacity).forEach { range ->
                 awaitFileStreamTransferRunning(controlState)
-                val data = FileUtils.readFileRange(
+                FileUtils.readFileRangeChunks(
                     path = file.path,
                     start = range.startOffset,
-                    end = range.endOffsetExclusive
-                ).getOrElse { error ->
-                    throw IllegalStateException(error.message ?: "读取缺块失败")
+                    end = range.endOffsetExclusive,
+                    chunkSize = framePayloadCapacity.toLong(),
+                ).collect { result ->
+                    awaitFileStreamTransferRunning(controlState)
+                    if (result.isFailure) {
+                        throw IllegalStateException(result.exceptionOrNull()?.message ?: "读取缺块失败")
+                    }
+                    val (offset, data) = result.getOrNull() ?: return@collect
+                    emit(OutgoingChunk.Payload(offset = offset, data = data))
                 }
-                emit(OutgoingChunk.Payload(offset = range.startOffset, data = data))
             }
         }
     }

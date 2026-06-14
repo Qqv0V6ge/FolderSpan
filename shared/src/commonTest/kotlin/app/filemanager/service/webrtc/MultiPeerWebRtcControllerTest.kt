@@ -6,10 +6,10 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.extensions.normalizeWebRtcRemoteProtocolId
 import app.filemanager.service.path.buildDevicePathEntries
 import app.filemanager.service.path.restoreDevicePathEntries
-import app.filemanager.test.createInMemorySettings
-import app.filemanager.test.runSuspendTest
 import app.filemanager.service.webrtc.controller.MultiPeerWebRtcController
 import app.filemanager.service.webrtc.controller.core.*
+import app.filemanager.test.createInMemorySettings
+import app.filemanager.test.runSuspendTest
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.*
 import kotlin.test.*
@@ -163,6 +163,22 @@ class MultiPeerWebRtcControllerTest {
             WebRtcFileStreamControlType.CancelTransferResult,
             WebRtcFileStreamTransferControlAction.Cancel.toControlType().resultTypeForControl()
         )
+    }
+
+    @Test
+    fun fileReadFailureKeepsUnderlyingReason() {
+        val error = IllegalStateException("文件仅保存在本地，不在内存中")
+
+        val formatted = formatWebRtcFileReadFailure(error)
+
+        assertEquals("读取文件失败: 文件仅保存在本地，不在内存中", formatted)
+    }
+
+    @Test
+    fun fileReadFailureFallsBackToGenericReason() {
+        val formatted = formatWebRtcFileReadFailure(null)
+
+        assertEquals("读取文件失败", formatted)
     }
 
     @Test
