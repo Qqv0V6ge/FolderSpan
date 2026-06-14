@@ -2,7 +2,6 @@ package app.filemanager.routes
 
 import app.filemanager.createSettings
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.ParameterErrorException
 import app.filemanager.service.bookmark.DeviceBookmarkService
@@ -51,6 +50,9 @@ class RawHttpApiDispatcher : KoinComponent {
     suspend fun dispatch(request: RawHttpRequest): RawHttpResponse {
         if (request.method.equals("OPTIONS", ignoreCase = true)) {
             return RawHttpResponse.bytes(204, commonHeaders())
+        }
+        if (request.path.startsWith("/api/webrtc/signaling/")) {
+            return handleWebRtcSignaling(request)
         }
         if (!request.method.equals("POST", ignoreCase = true)) {
             return protobufFailure(405, IllegalArgumentException("Method Not Allowed"))

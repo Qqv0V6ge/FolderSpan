@@ -2,10 +2,12 @@ package app.filemanager.service.http.server
 
 import app.filemanager.createSettings
 import app.filemanager.service.http.server.raw.RawTlsHttpServer
+import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.awaitCancellation
+import org.koin.core.context.GlobalContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 private val fileShareServiceStartingOrRunning = AtomicBoolean(false)
@@ -29,6 +31,11 @@ actual suspend fun startFileShareService() {
         try {
             LogKit.i("启动文件共享 Raw TLS 服务端口 $port")
             fileShareRawTlsServer.start(port)
+            runCatching {
+                GlobalContext.get().get<DeviceState>().startBrowserWebRtcHostForPort(port)
+            }.onFailure { error ->
+                LogKit.w("启动浏览器 WebRTC HTTP 信令 Host 失败: ${error.message}")
+            }
             awaitCancellation()
         } catch (error: CancellationException) {
             throw error

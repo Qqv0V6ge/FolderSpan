@@ -2,13 +2,16 @@ package app.filemanager.routes
 
 import app.filemanager.service.data.WRITE_BYTES_STREAM_REQUEST_HEADER
 import app.filemanager.service.http.client.HttpRouteClientManager
-import app.filemanager.service.operation.HttpTransferStatusHeaders
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
+import app.filemanager.service.operation.HttpTransferStatusHeaders
 import app.filemanager.test.createInMemorySettings
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.runBlocking
-import kotlin.test.*
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class RawHttpEncryptedPayloadTest {
     @Test
@@ -34,7 +37,7 @@ class RawHttpEncryptedPayloadTest {
         val headers = commonHeaders()
 
         assertEquals("*", headers["Access-Control-Allow-Origin"])
-        assertEquals("POST, OPTIONS", headers["Access-Control-Allow-Methods"])
+        assertEquals("GET, POST, OPTIONS", headers["Access-Control-Allow-Methods"])
         assertEquals("true", headers["Access-Control-Allow-Private-Network"])
         assertEquals("86400", headers["Access-Control-Max-Age"])
 

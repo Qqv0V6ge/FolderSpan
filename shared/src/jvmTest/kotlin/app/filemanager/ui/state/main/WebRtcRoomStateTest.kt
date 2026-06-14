@@ -113,6 +113,28 @@ class WebRtcRoomStateTest {
     }
 
     @Test
+    fun httpSignalingRoomCannotOmitRoomId() = runBlocking {
+        val settings = createIsolatedSettings()
+        val database = createInMemoryDatabase(settings)
+        val state = WebRtcRoomState(database)
+
+        val result = state.addRoom(
+            WebRtcRoomInput(
+                name = "HTTP 信令",
+                wssUrl = "http://127.0.0.1:12040",
+                roomId = "",
+                stunUrl = "",
+                turnUrl = "",
+                turnUsername = "",
+                turnPassword = ""
+            )
+        )
+
+        assertNull(result)
+        assertEquals(0, database.webRtcRoomQueries.countAll().executeAsOneAwait())
+    }
+
+    @Test
     fun togglePinnedPersistsAndSortsPinnedRoomsFirst() = runBlocking {
         val settings = createIsolatedSettings()
         val database = createInMemoryDatabase(settings)

@@ -13,6 +13,7 @@ import io.ktor.client.*
 import io.ktor.client.plugins.*
 import io.ktor.client.request.*
 import io.ktor.http.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
 
@@ -25,8 +26,9 @@ import kotlinx.serialization.protobuf.ProtoBuf
  */
 internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
     val targetHost = host
-    val targetPort = httpsPortOrFallback()
     val encryptedTransport = usePlainHttpDeviceTransport()
+    val requestProtocol = deviceApiProtocol(plainHttpTransport = encryptedTransport)
+    val targetPort = if (requestProtocol == URLProtocol.HTTP) httpPortOrFallback() else httpsPortOrFallback()
     if (targetHost.isBlank()) return false
 
     val selfDevice = getSocketDevice()
@@ -44,7 +46,7 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
     }
 
     val probeClient = normalizedTlsFingerprint()
-        .takeIf { item -> item.isNotBlank() }
+        .takeIf { item -> item.isNotBlank() && requestProtocol == URLProtocol.HTTPS }
         ?.let { fingerprint ->
             createPinnedNoProxyHttpClient(fingerprint) {
                 expectSuccess = false
@@ -54,20 +56,12 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
                     socketTimeoutMillis = 1000
                 }
             }
-        }
-        ?: createDiscoveryNoProxyHttpClient {
-            expectSuccess = false
-            install(HttpTimeout) {
-                requestTimeoutMillis = 1000
-                connectTimeoutMillis = 1000
-                socketTimeoutMillis = 1000
-            }
-        }
+        } ?: client
 
     return try {
         val response = probeClient.post {
             url {
-                protocol = if (encryptedTransport) URLProtocol.HTTP else URLProtocol.HTTPS
+                protocol = requestProtocol
                 host = targetHost
                 path("/ping")
                 port = targetPort
@@ -84,9 +78,12 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
         val bytes = response.fileManagerBodyBytes()
         if (bytes.isEmpty()) return false
         runCatching { ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), bytes) }.isSuccess
-    } catch (_: Exception) {
+    } catch (error: Throwable) {
+        if (error is CancellationException) throw error
         false
     } finally {
-        runCatching { probeClient.close() }
+        if (probeClient !== client) {
+            runCatching { probeClient.close() }
+        }
     }
 }

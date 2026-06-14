@@ -306,7 +306,7 @@ abstract class MultiPeerWebRtcControllerCore(
     protected val pendingPeerAccessTokenRequests = mutableMapOf<String, CompletableDeferred<Result<String>>>()
     protected val pendingPeerAccessTokenRequestMutex = Mutex()
 
-    protected var signalingClient: WebRtcSignalingClient? = null
+    protected var signalingClient: WebRtcRoomConnectionProbeClient? = null
     private var signalingJob: Job? = null
     private var signalingClosedJob: Job? = null
     private var sendJob: Job? = null
@@ -454,6 +454,69 @@ abstract class MultiPeerWebRtcControllerCore(
                 )
             )
         }
+    }
+
+    fun connectBrowserHttpSignalingHost(baseUrl: String) {
+        connectBrowserHttpSignaling(
+            baseUrl = baseUrl,
+            role = HttpWebRtcSignalingRole.Host,
+            incompleteMessage = "浏览器 WebRTC 连接参数不完整"
+        )
+    }
+
+    fun connectBrowserHttpSignalingClient(baseUrl: String) {
+        connectBrowserHttpSignaling(
+            baseUrl = baseUrl,
+            role = HttpWebRtcSignalingRole.Browser,
+            incompleteMessage = "浏览器 WebRTC 服务器地址不能为空"
+        )
+    }
+
+    private fun connectBrowserHttpSignaling(
+        baseUrl: String,
+        role: HttpWebRtcSignalingRole,
+        incompleteMessage: String
+    ) {
+        val normalizedBaseUrl = baseUrl.trim()
+        val localDeviceId = resolveLocalDeviceId()
+        disconnectInternal(clearConfig = true, clearTransfers = true)
+        resetSendScope()
+        if (normalizedBaseUrl.isBlank() || localDeviceId.isBlank()) {
+            _lastError.value = incompleteMessage
+            _connectionStatus.value = WebRtcConnectionStatus.Error
+            return
+        }
+
+        val config = buildBrowserWebRtcConfig(normalizedBaseUrl)
+        currentConfig = config
+        currentLocalDeviceId = localDeviceId
+        _activeRoomConfig.value = null
+        _connectionStatus.value = WebRtcConnectionStatus.Connecting
+        connectBrowserHttpSignaling(config, role)
+    }
+
+    private fun connectBrowserHttpSignaling(
+        config: WebRtcConfig,
+        role: HttpWebRtcSignalingRole
+    ) {
+        closeCurrentSignalingConnection()
+        val signaling = HttpWebRtcSignalingClient(
+            baseUrl = config.wssUrl,
+            role = role
+        )
+        signalingClient = signaling
+        signaling.connect(scope)
+        signalingJob = signaling.messages.onEach { message ->
+            handleSignal(message)
+        }.launchIn(scope)
+        signalingClosedJob = signaling.closedEvents.onEach {
+            if (signalingClient !== signaling) return@onEach
+            signalingClient = null
+            signalingJob?.cancel()
+            signalingJob = null
+            if (currentConfig == null) return@onEach
+            handleUnexpectedRoomDisconnect("HTTP WebRTC signaling disconnected")
+        }.launchIn(scope)
     }
 
     private fun closeCurrentSignalingConnection() {

@@ -14,9 +14,9 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
+import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.service.operation.HttpTransferStatusHeaders
 import app.filemanager.service.operation.HttpTransferStatusProvider
-import app.filemanager.service.operation.HttpTransferRuntimeTuning
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
 import app.filemanager.ui.state.file.ShareTokenFingerprint
 import app.filemanager.utils.ProtoBufCodec
@@ -159,7 +159,7 @@ internal fun commonHeaders(): Map<String, String> {
         "Server" to "FileManager-RawTLS",
         "Access-Control-Allow-Origin" to "*",
         "Access-Control-Allow-Headers" to DEVICE_API_CORS_ALLOWED_HEADERS.joinToString(", "),
-        "Access-Control-Allow-Methods" to "POST, OPTIONS",
+        "Access-Control-Allow-Methods" to "GET, POST, OPTIONS",
         "Access-Control-Expose-Headers" to DEVICE_API_CORS_EXPOSED_HEADERS.joinToString(", "),
         "Access-Control-Allow-Private-Network" to "true",
         "Access-Control-Max-Age" to "86400",
