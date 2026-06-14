@@ -1,8 +1,10 @@
 package app.filemanager.service.webrtc.download
 
 import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriter
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
+
+private const val WEB_RTC_BROWSER_ZIP_PENDING_CHUNK_LIMIT = 256
+private const val WEB_RTC_BROWSER_ZIP_PENDING_BYTE_LIMIT = 32L * 1024L * 1024L
+private const val WEB_RTC_BROWSER_ZIP_PENDING_OFFSET_WINDOW = 64L * 1024L * 1024L
 
 interface WebRtcBrowserDownloadProvider {
     fun isSecureContext(): Boolean
@@ -78,6 +80,7 @@ class WebRtcBrowserZipFileWriter(
     private val relativePath: String,
 ) : IncomingFileChunkWriter {
     private val pendingChunks = mutableMapOf<Long, ByteArray>()
+    private var pendingBytes = 0L
     private var nextOffset = 0L
     private var begun = false
     private var completed = false
@@ -92,7 +95,35 @@ class WebRtcBrowserZipFileWriter(
         if (offset < nextOffset) {
             return Result.success(true)
         }
+        if (offset == nextOffset) {
+            val next = nextOffset + data.size.toLong()
+            val result = session.writeFileChunk(
+                fileKey = relativePath,
+                bytes = data,
+                isLast = next >= fileSize,
+            )
+            if (result.isFailure || !result.getOrDefault(false)) {
+                return result
+            }
+            nextOffset = next
+            if (nextOffset >= fileSize) {
+                completed = true
+                pendingChunks.clear()
+                pendingBytes = 0L
+                return Result.success(true)
+            }
+            return flushAvailable(fileSize)
+        }
+        validatePendingChunkWindow(data, offset)?.let { error ->
+            pendingChunks.clear()
+            pendingBytes = 0L
+            return Result.failure(error)
+        }
+        pendingChunks[offset]?.let { previous ->
+            pendingBytes -= previous.size.toLong()
+        }
         pendingChunks[offset] = data.copyOf()
+        pendingBytes += data.size.toLong()
         return flushAvailable(fileSize)
     }
 
@@ -118,30 +149,47 @@ class WebRtcBrowserZipFileWriter(
 
     override fun cleanup(path: String) {
         pendingChunks.clear()
+        pendingBytes = 0L
     }
 
     private suspend fun flushAvailable(fileSize: Long): Result<Boolean> {
         while (true) {
             val bytes = pendingChunks.remove(nextOffset) ?: return Result.success(true)
-            nextOffset += bytes.size.toLong()
-            val isLast = nextOffset >= fileSize
+            pendingBytes -= bytes.size.toLong()
+            val next = nextOffset + bytes.size.toLong()
+            val isLast = next >= fileSize
             val result = session.writeFileChunk(
                 fileKey = relativePath,
                 bytes = bytes,
                 isLast = isLast,
             )
             if (result.isFailure || !result.getOrDefault(false)) {
+                pendingChunks[nextOffset] = bytes
+                pendingBytes += bytes.size.toLong()
                 return result
             }
+            nextOffset = next
             if (isLast) {
                 completed = true
                 pendingChunks.clear()
+                pendingBytes = 0L
                 return Result.success(true)
             }
         }
     }
-}
 
-@OptIn(ExperimentalEncodingApi::class)
-internal fun encodeWebRtcBrowserDownloadBase64(bytes: ByteArray): String =
-    if (bytes.isEmpty()) "" else Base64.encode(bytes)
+    private fun validatePendingChunkWindow(data: ByteArray, offset: Long): IllegalStateException? {
+        if (offset - nextOffset > WEB_RTC_BROWSER_ZIP_PENDING_OFFSET_WINDOW) {
+            return IllegalStateException("ZIP 文件分片缓存窗口超限: $relativePath")
+        }
+        val previousSize = pendingChunks[offset]?.size?.toLong() ?: 0L
+        val nextPendingBytes = pendingBytes - previousSize + data.size.toLong()
+        if (pendingChunks.size >= WEB_RTC_BROWSER_ZIP_PENDING_CHUNK_LIMIT && !pendingChunks.containsKey(offset)) {
+            return IllegalStateException("ZIP 文件分片缓存窗口超限: $relativePath")
+        }
+        if (nextPendingBytes > WEB_RTC_BROWSER_ZIP_PENDING_BYTE_LIMIT) {
+            return IllegalStateException("ZIP 文件分片缓存窗口超限: $relativePath")
+        }
+        return null
+    }
+}

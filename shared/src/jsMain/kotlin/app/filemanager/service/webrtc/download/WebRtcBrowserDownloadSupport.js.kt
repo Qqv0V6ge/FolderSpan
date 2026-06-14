@@ -1,10 +1,7 @@
-@file:OptIn(ExperimentalEncodingApi::class)
-
 package app.filemanager.service.webrtc.download
 
 import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriter
 import kotlinx.coroutines.await
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.js.Promise
 import kotlin.random.Random
 
@@ -21,6 +18,23 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
           var fileQueues = {};
           var zipSeq = 1;
           var zipSessions = {};
+
+          function normalizeIncomingBytes(raw) {
+            if (!raw) return new Uint8Array(0);
+            if (raw instanceof Uint8Array) return raw;
+            if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
+            if (raw.buffer instanceof ArrayBuffer) {
+              try {
+                return new Uint8Array(raw.buffer, raw.byteOffset || 0, raw.byteLength);
+              } catch (_) {}
+            }
+            if (typeof raw === "string") return base64ToBytes(raw);
+            try {
+              return new Uint8Array(raw);
+            } catch (_) {
+              return new Uint8Array(0);
+            }
+          }
 
           function base64ToBytes(base64) {
             if (!base64) return new Uint8Array(0);
@@ -83,8 +97,8 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
             });
           }
 
-          function writeFileChunk(key, fileName, mimeType, fileSize, offset, base64) {
-            var bytes = base64ToBytes(base64);
+          function writeFileChunk(key, fileName, mimeType, fileSize, offset, rawBytes) {
+            var bytes = normalizeIncomingBytes(rawBytes);
             return pickFile(key, fileName, mimeType).then(function (handle) {
               return enqueue(fileQueues, key, function () {
                 var writer = fileWriters[key];
@@ -93,12 +107,11 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
                   : Promise.resolve(handle.createWritable({ keepExistingData: true })).then(function (created) {
                       writer = created;
                       fileWriters[key] = writer;
+                    }).then(function () {
+                      var targetSize = Math.max(Number(fileSize) || 0, (Number(offset) || 0) + bytes.length);
+                      return Promise.resolve(writer.truncate(targetSize));
                     });
                 return prepare
-                  .then(function () {
-                    var targetSize = Math.max(Number(fileSize) || 0, (Number(offset) || 0) + bytes.length);
-                    return Promise.resolve(writer.truncate(targetSize));
-                  })
                   .then(function () {
                     return Promise.resolve(writer.write({
                       type: "write",
@@ -238,10 +251,10 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
             return Promise.resolve(true);
           }
 
-          function postZipChunk(key, fileKey, base64, isLast) {
+          function postZipChunk(key, fileKey, rawBytes, isLast) {
             var session = zipSessions[key];
             if (!session) return Promise.resolve(false);
-            var bytes = base64ToBytes(base64);
+            var bytes = normalizeIncomingBytes(rawBytes);
             var buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
             session.worker.postMessage({
               type: "FOLDER_FILE_CHUNK",
@@ -368,8 +381,7 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
 
         override suspend fun writeChunk(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> =
             runCatching {
-                val base64 = encodeWebRtcBrowserDownloadBase64(data)
-                (api.writeFileChunk(key, fileName, mimeType ?: "", fileSize, offset, base64) as Promise<Boolean>)
+                (api.writeFileChunk(key, fileName, mimeType ?: "", fileSize, offset, data.asDynamic()) as Promise<Boolean>)
                     .await()
             }
 
@@ -392,8 +404,7 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
 
         override suspend fun writeFileChunk(fileKey: String, bytes: ByteArray, isLast: Boolean): Result<Boolean> =
             runCatching {
-                val base64 = encodeWebRtcBrowserDownloadBase64(bytes)
-                (api.writeZipFileChunk(key, fileKey, base64, isLast) as Promise<Boolean>).await()
+                (api.writeZipFileChunk(key, fileKey, bytes.asDynamic(), isLast) as Promise<Boolean>).await()
             }
 
         override suspend fun finalize(): Result<Boolean> =

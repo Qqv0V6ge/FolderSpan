@@ -1,12 +1,9 @@
-@file:OptIn(ExperimentalEncodingApi::class, ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package app.filemanager.service.webrtc.download
 
 import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriter
 import kotlinx.coroutines.await
-import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.js.ExperimentalWasmJsInterop
-import kotlin.js.JsAny
 import kotlin.js.Promise
 
 object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
@@ -42,8 +39,14 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         override suspend fun writeChunk(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                val base64 = encodeWebRtcBrowserDownloadBase64(data)
-                webRtcBrowserWriteFileChunk(key, fileName, mimeType ?: "", fileSize, offset, base64).await<JsAny?>()
+                webRtcBrowserWriteFileChunk(
+                    key = key,
+                    fileName = fileName,
+                    mimeType = mimeType ?: "",
+                    fileSize = fileSize,
+                    offset = offset,
+                    bytes = data.toJsByteArray(),
+                ).await<JsAny?>()
                 true
             }
 
@@ -85,8 +88,7 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         override suspend fun writeFileChunk(fileKey: String, bytes: ByteArray, isLast: Boolean): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                val base64 = encodeWebRtcBrowserDownloadBase64(bytes)
-                webRtcBrowserWriteZipFileChunk(key, fileKey, base64, isLast).await<JsAny?>()
+                webRtcBrowserWriteZipFileChunk(key, fileKey, bytes.toJsByteArray(), isLast).await<JsAny?>()
                 true
             }
 
@@ -116,6 +118,23 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
       const fileQueues = {};
       let zipSeq = 1;
       const zipSessions = {};
+
+      const normalizeIncomingBytes = (raw) => {
+        if (!raw) return new Uint8Array(0);
+        if (raw instanceof Uint8Array) return raw;
+        if (raw instanceof ArrayBuffer) return new Uint8Array(raw);
+        if (raw.buffer instanceof ArrayBuffer) {
+          try {
+            return new Uint8Array(raw.buffer, raw.byteOffset || 0, raw.byteLength);
+          } catch (_) {}
+        }
+        if (typeof raw === "string") return base64ToBytes(raw);
+        try {
+          return new Uint8Array(raw);
+        } catch (_) {
+          return new Uint8Array(0);
+        }
+      };
 
       const base64ToBytes = (base64) => {
         if (!base64) return new Uint8Array(0);
@@ -170,17 +189,17 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         return handle;
       };
 
-      const writeFileChunk = async (key, fileName, mimeType, fileSize, offset, base64) => {
-        const bytes = base64ToBytes(base64);
+      const writeFileChunk = async (key, fileName, mimeType, fileSize, offset, rawBytes) => {
+        const bytes = normalizeIncomingBytes(rawBytes);
         const handle = await pickFile(key, fileName, mimeType);
         return enqueue(fileQueues, key, async () => {
           let writer = fileWriters[key];
           if (!writer) {
             writer = await handle.createWritable({ keepExistingData: true });
             fileWriters[key] = writer;
+            const targetSize = Math.max(Number(fileSize) || 0, (Number(offset) || 0) + bytes.length);
+            await writer.truncate(targetSize);
           }
-          const targetSize = Math.max(Number(fileSize) || 0, (Number(offset) || 0) + bytes.length);
-          await writer.truncate(targetSize);
           await writer.write({
             type: "write",
             position: Number(offset) || 0,
@@ -306,10 +325,10 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         return Promise.resolve(true);
       };
 
-      const postZipChunk = (key, fileKey, base64, isLast) => {
+      const postZipChunk = (key, fileKey, rawBytes, isLast) => {
         const session = zipSessions[key];
         if (!session) return Promise.resolve(false);
-        const bytes = base64ToBytes(base64);
+        const bytes = normalizeIncomingBytes(rawBytes);
         const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         session.worker.postMessage({
           type: "FOLDER_FILE_CHUNK",
@@ -411,14 +430,14 @@ private external fun webRtcBrowserLocationProtocol(): String
 )
 private external fun webRtcBrowserOpenCertificateTrustPage(url: String): Boolean
 
-@JsFun("(key, fileName, mimeType, fileSize, offset, base64) => globalThis.__fileManagerWebRtcBrowserDownloadApi.writeFileChunk(key, fileName, mimeType, fileSize, offset, base64)")
+@JsFun("(key, fileName, mimeType, fileSize, offset, bytes) => globalThis.__fileManagerWebRtcBrowserDownloadApi.writeFileChunk(key, fileName, mimeType, fileSize, offset, bytes)")
 private external fun webRtcBrowserWriteFileChunk(
     key: String,
     fileName: String,
     mimeType: String,
     fileSize: Long,
     offset: Long,
-    base64: String,
+    bytes: JsAny,
 ): Promise<JsAny?>
 
 @JsFun("(key, fileName, mimeType) => globalThis.__fileManagerWebRtcBrowserDownloadApi.prepareFile(key, fileName, mimeType)")
@@ -443,11 +462,11 @@ private external fun webRtcBrowserRegisterZipDirectory(key: String, relativePath
 @JsFun("(key, relativePath) => globalThis.__fileManagerWebRtcBrowserDownloadApi.beginZipFile(key, relativePath)")
 private external fun webRtcBrowserBeginZipFile(key: String, relativePath: String): Promise<JsAny?>
 
-@JsFun("(key, fileKey, base64, isLast) => globalThis.__fileManagerWebRtcBrowserDownloadApi.writeZipFileChunk(key, fileKey, base64, isLast)")
+@JsFun("(key, fileKey, bytes, isLast) => globalThis.__fileManagerWebRtcBrowserDownloadApi.writeZipFileChunk(key, fileKey, bytes, isLast)")
 private external fun webRtcBrowserWriteZipFileChunk(
     key: String,
     fileKey: String,
-    base64: String,
+    bytes: JsAny,
     isLast: Boolean,
 ): Promise<JsAny?>
 
@@ -456,3 +475,20 @@ private external fun webRtcBrowserFinalizeZip(key: String): Promise<JsAny?>
 
 @JsFun("(key, reason) => globalThis.__fileManagerWebRtcBrowserDownloadApi.abortZip(key, reason)")
 private external fun webRtcBrowserAbortZip(key: String, reason: String): Boolean
+
+@JsFun(
+    """
+    (size, byteAt) => {
+      size = Math.max(0, Number(size) || 0);
+      const out = new Uint8Array(size);
+      for (let index = 0; index < size; index += 1) {
+        out[index] = Number(byteAt(index) || 0) & 255;
+      }
+      return out;
+    }
+    """
+)
+private external fun byteArrayToJsUint8Array(size: Int, byteAt: (Int) -> Int): JsAny
+
+private fun ByteArray.toJsByteArray(): JsAny =
+    byteArrayToJsUint8Array(size) { index -> this[index].toInt() and 0xFF }
