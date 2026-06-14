@@ -8,6 +8,9 @@ import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.webrtc.*
+import app.filemanager.service.webrtc.controller.core.FileSystemIncomingFileChunkWriter
+import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriterFactory
+import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriter
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +25,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
     fileService: DeviceFileService? = null,
     fileCopyService: DeviceFileCopyService? = null,
     themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
+    incomingFileChunkWriterFactory: IncomingFileChunkWriterFactory? = null,
 ) : MultiPeerWebRtcControllerTransferSend(
     scope = scope,
     pathService = pathService,
@@ -29,6 +33,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
     fileService = fileService,
     fileCopyService = fileCopyService,
     themeProvider = themeProvider,
+    incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
     suspend fun pauseFileStreamTransfer(transferId: String): Result<Boolean> {
         return requestFileStreamTransferControl(
@@ -61,6 +66,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
         destPath: String,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
         requestId: String = "",
+        writer: IncomingFileChunkWriter? = null,
     ): Result<Boolean> {
         if (source.isDirectory) {
             return Result.failure(IllegalArgumentException("暂不支持目录流传输"))
@@ -86,6 +92,7 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
             transferId = transferId,
             onProgress = onProgress,
             localResult = localResult,
+            writer = writer ?: FileSystemIncomingFileChunkWriter,
         )
         session.receiveMutex.withLock {
             session.pendingIncomingFileTargets[transferId] = target

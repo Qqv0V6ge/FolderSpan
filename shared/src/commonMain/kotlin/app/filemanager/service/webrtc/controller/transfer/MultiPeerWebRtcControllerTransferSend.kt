@@ -11,6 +11,7 @@ import app.filemanager.service.webrtc.TransferDirection
 import app.filemanager.service.webrtc.WebRtcFileStreamControlEnvelope
 import app.filemanager.service.webrtc.WebRtcFileStreamControlType
 import app.filemanager.service.webrtc.controller.MultiPeerWebRtcControllerConnection
+import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriterFactory
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,7 @@ abstract class MultiPeerWebRtcControllerTransferSend(
     fileService: DeviceFileService? = null,
     fileCopyService: DeviceFileCopyService? = null,
     themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
+    incomingFileChunkWriterFactory: IncomingFileChunkWriterFactory? = null,
 ) : MultiPeerWebRtcControllerConnection(
     scope = scope,
     pathService = pathService,
@@ -32,6 +34,7 @@ abstract class MultiPeerWebRtcControllerTransferSend(
     fileService = fileService,
     fileCopyService = fileCopyService,
     themeProvider = themeProvider,
+    incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
     fun sendFiles(files: List<FileSimpleInfo>) {
         if (files.isEmpty()) return

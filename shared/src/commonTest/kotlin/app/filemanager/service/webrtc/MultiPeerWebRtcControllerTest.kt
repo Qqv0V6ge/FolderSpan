@@ -8,6 +8,10 @@ import app.filemanager.service.path.buildDevicePathEntries
 import app.filemanager.service.path.restoreDevicePathEntries
 import app.filemanager.service.webrtc.controller.MultiPeerWebRtcController
 import app.filemanager.service.webrtc.controller.core.*
+import app.filemanager.service.webrtc.download.WebRtcBrowserZipFileWriter
+import app.filemanager.service.webrtc.download.WebRtcBrowserZipSession
+import app.filemanager.service.webrtc.download.isAllowedWebRtcBrowserDownloadContext
+import app.filemanager.service.webrtc.download.webRtcBrowserZipExpectedEntryCount
 import app.filemanager.test.createInMemorySettings
 import app.filemanager.test.runSuspendTest
 import app.filemanager.utils.SettingsUtils
@@ -89,6 +93,23 @@ class MultiPeerWebRtcControllerTest {
     fun outboundConnectRequestReusesConnectedSession() {
         assertTrue(shouldReuseConnectedSessionForConnectRequest(isConnected = true))
         assertTrue(!shouldReuseConnectedSessionForConnectRequest(isConnected = false))
+    }
+
+    @Test
+    fun httpSignalingOpenedMarksCurrentRoomConnected() {
+        val config = buildBrowserWebRtcConfig("http://127.0.0.1:12040")
+        val staleConfig = buildBrowserWebRtcConfig("http://127.0.0.1:12041")
+
+        val state = resolveHttpSignalingOpenedRoomState(
+            currentConfig = config,
+            openedConfig = config,
+        )
+
+        assertNotNull(state)
+        assertEquals(WebRtcConnectionStatus.Connected, state.connectionStatus)
+        assertEquals(config, state.activeRoomConfig)
+        assertNull(resolveHttpSignalingOpenedRoomState(currentConfig = null, openedConfig = config))
+        assertNull(resolveHttpSignalingOpenedRoomState(currentConfig = staleConfig, openedConfig = config))
     }
 
     @Test
@@ -179,6 +200,157 @@ class MultiPeerWebRtcControllerTest {
         val formatted = formatWebRtcFileReadFailure(null)
 
         assertEquals("读取文件失败", formatted)
+    }
+
+    @Test
+    fun incomingFileTargetCanUseCustomChunkWriter() = runSuspendTest {
+        val scope = CoroutineScope(SupervisorJob())
+        val controller = MultiPeerWebRtcController(scope)
+        val writes = mutableListOf<Pair<Long, ByteArray>>()
+        val writer = object : IncomingFileChunkWriter {
+            override suspend fun writeChunk(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> {
+                writes += offset to data.copyOf()
+                return Result.success(true)
+            }
+
+            override suspend fun commit(path: String, fileSize: Long): Result<Boolean> = Result.success(true)
+
+            override fun cleanup(path: String) {
+                writes += -1L to byteArrayOf()
+            }
+        }
+        try {
+            val target = controller.prepareIncomingFileTarget(
+                finalPath = "/downloads/demo.bin",
+                totalBytes = 3L,
+                transferId = "transfer-writer",
+                writer = writer,
+            )
+
+            val writeResult = target.writeChunk(byteArrayOf(1, 2, 3), offset = 0L)
+            val commitResult = target.commit()
+
+            assertTrue(writeResult.isSuccess && writeResult.getOrDefault(false))
+            assertTrue(commitResult.isSuccess && commitResult.getOrDefault(false))
+            assertEquals(1, writes.size)
+            assertEquals(0L, writes.single().first)
+            assertContentEquals(byteArrayOf(1, 2, 3), writes.single().second)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun incomingFileTargetUsesConfiguredWriterFactoryWhenWriterIsNotExplicit() = runSuspendTest {
+        val scope = CoroutineScope(SupervisorJob())
+        val writes = mutableListOf<Pair<Long, ByteArray>>()
+        val writer = object : IncomingFileChunkWriter {
+            override suspend fun writeChunk(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean> {
+                writes += offset to data.copyOf()
+                return Result.success(true)
+            }
+        }
+        val controller = MultiPeerWebRtcController(
+            scope = scope,
+            incomingFileChunkWriterFactory = { _, _, _, _ -> writer },
+        )
+        try {
+            val target = controller.prepareIncomingFileTarget(
+                finalPath = "/downloads/factory.bin",
+                totalBytes = 2L,
+                transferId = "transfer-factory",
+            )
+
+            val writeResult = target.writeChunk(byteArrayOf(4, 5), offset = 0L)
+
+            assertTrue(writeResult.isSuccess && writeResult.getOrDefault(false))
+            assertEquals(1, writes.size)
+            assertContentEquals(byteArrayOf(4, 5), writes.single().second)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun browserZipFileWriterFlushesOutOfOrderChunksInFileOrder() = runSuspendTest {
+        val events = mutableListOf<Pair<String, ByteArray>>()
+        val session = object : WebRtcBrowserZipSession {
+            override suspend fun registerDirectory(relativePath: String): Result<Boolean> = Result.success(true)
+
+            override suspend fun beginFile(relativePath: String): Result<Boolean> {
+                events += "begin:$relativePath" to ByteArray(0)
+                return Result.success(true)
+            }
+
+            override suspend fun writeFileChunk(fileKey: String, bytes: ByteArray, isLast: Boolean): Result<Boolean> {
+                events += (if (isLast) "last:$fileKey" else "chunk:$fileKey") to bytes.copyOf()
+                return Result.success(true)
+            }
+
+            override suspend fun finalize(): Result<Boolean> = Result.success(true)
+
+            override fun abort(reason: String) = Unit
+        }
+        val writer = WebRtcBrowserZipFileWriter(session, "folder/file.bin")
+
+        assertTrue(writer.writeChunk("ignored", 6L, byteArrayOf(4, 5), 4L).getOrThrow())
+        assertTrue(writer.writeChunk("ignored", 6L, byteArrayOf(0, 1), 0L).getOrThrow())
+        assertTrue(writer.writeChunk("ignored", 6L, byteArrayOf(2, 3), 2L).getOrThrow())
+        assertTrue(writer.commit("ignored", 6L).getOrThrow())
+
+        assertEquals("begin:folder/file.bin", events[0].first)
+        assertEquals("chunk:folder/file.bin", events[1].first)
+        assertContentEquals(byteArrayOf(0, 1), events[1].second)
+        assertEquals("chunk:folder/file.bin", events[2].first)
+        assertContentEquals(byteArrayOf(2, 3), events[2].second)
+        assertEquals("last:folder/file.bin", events[3].first)
+        assertContentEquals(byteArrayOf(4, 5), events[3].second)
+    }
+
+    @Test
+    fun browserZipExpectedEntryCountKeepsWorkerOpenForDirectoryOnlyFolders() {
+        assertEquals(1, webRtcBrowserZipExpectedEntryCount(directoryCount = 0, fileCount = 0))
+        assertEquals(3, webRtcBrowserZipExpectedEntryCount(directoryCount = 2, fileCount = 0))
+        assertEquals(4, webRtcBrowserZipExpectedEntryCount(directoryCount = 1, fileCount = 2))
+    }
+
+    @Test
+    fun browserDownloadSecureContextRequiresHttpsExceptLocalhost() {
+        assertTrue(
+            isAllowedWebRtcBrowserDownloadContext(
+                protocol = "https:",
+                hostname = "192.168.1.20",
+                isSecureContext = true,
+            )
+        )
+        assertTrue(
+            isAllowedWebRtcBrowserDownloadContext(
+                protocol = "http:",
+                hostname = "localhost",
+                isSecureContext = true,
+            )
+        )
+        assertTrue(
+            isAllowedWebRtcBrowserDownloadContext(
+                protocol = "http:",
+                hostname = "127.0.0.1",
+                isSecureContext = true,
+            )
+        )
+        assertFalse(
+            isAllowedWebRtcBrowserDownloadContext(
+                protocol = "http:",
+                hostname = "192.168.1.20",
+                isSecureContext = false,
+            )
+        )
+        assertFalse(
+            isAllowedWebRtcBrowserDownloadContext(
+                protocol = "https:",
+                hostname = "192.168.1.20",
+                isSecureContext = false,
+            )
+        )
     }
 
     @Test

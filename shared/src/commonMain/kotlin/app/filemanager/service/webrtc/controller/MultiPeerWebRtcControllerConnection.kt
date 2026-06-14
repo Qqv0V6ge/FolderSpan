@@ -9,6 +9,7 @@ import app.filemanager.service.webrtc.SignalingMessage
 import app.filemanager.service.webrtc.WebRtcConfig
 import app.filemanager.service.webrtc.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.asTargetDevice
+import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriterFactory
 import app.filemanager.service.webrtc.controller.core.MultiPeerWebRtcControllerReceiveCore
 import app.filemanager.service.webrtc.controller.core.shouldReuseConnectedSessionForConnectRequest
 import app.filemanager.service.webrtc.isValidRoomId
@@ -23,6 +24,7 @@ abstract class MultiPeerWebRtcControllerConnection(
     fileService: DeviceFileService? = null,
     fileCopyService: DeviceFileCopyService? = null,
     themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
+    incomingFileChunkWriterFactory: IncomingFileChunkWriterFactory? = null,
 ) : MultiPeerWebRtcControllerReceiveCore(
     scope = scope,
     pathService = pathService,
@@ -30,6 +32,7 @@ abstract class MultiPeerWebRtcControllerConnection(
     fileService = fileService,
     fileCopyService = fileCopyService,
     themeProvider = themeProvider,
+    incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
     fun requestPeerConnection(remoteId: String) {
         val config = currentConfig ?: run {

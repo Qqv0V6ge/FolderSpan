@@ -197,25 +197,58 @@ internal fun isRejectedWebRtcSignalingCorsOrigin(request: RawHttpRequest): Boole
 
 private fun isAllowedWebRtcSignalingCorsOrigin(origin: String): Boolean {
     val parsed = RawHttpCorsOrigin.parse(origin) ?: return false
-    return parsed.scheme in setOf("http", "https") && parsed.host.isLoopbackWebOriginHost()
+    return parsed.scheme in setOf("http", "https") && parsed.host.isPrivateWebOriginHost()
+}
+
+private fun String.isPrivateWebOriginHost(): Boolean {
+    val normalized = trim().removeSurrounding("[", "]").lowercase()
+    return normalized.isLoopbackWebOriginHost() ||
+        normalized.isPrivateIpv4() ||
+        normalized.isUniqueLocalIpv6() ||
+        normalized.isLinkLocalIpv6()
 }
 
 private fun String.isLoopbackWebOriginHost(): Boolean {
-    val normalized = trim().removeSurrounding("[", "]").lowercase()
-    return normalized == "localhost" ||
-        normalized == "::1" ||
-        normalized == "0:0:0:0:0:0:0:1" ||
-        normalized.isIpv4Loopback()
+    return this == "localhost" ||
+        this == "::1" ||
+        this == "0:0:0:0:0:0:0:1" ||
+        isIpv4Loopback()
 }
 
 private fun String.isIpv4Loopback(): Boolean {
+    val numbers = toIpv4Numbers() ?: return false
+    return numbers.first() == 127
+}
+
+private fun String.isPrivateIpv4(): Boolean {
+    val numbers = toIpv4Numbers() ?: return false
+    val first = numbers[0]
+    val second = numbers[1]
+    return first == 10 ||
+        (first == 172 && second in 16..31) ||
+        (first == 192 && second == 168) ||
+        (first == 169 && second == 254) ||
+        first == 127
+}
+
+private fun String.toIpv4Numbers(): List<Int>? {
     val parts = split(".")
-    if (parts.size != 4) return false
+    if (parts.size != 4) return null
     val numbers = parts.map { part ->
-        if (part.isBlank() || part.length > 3 || part.any { char -> !char.isDigit() }) return false
-        part.toIntOrNull() ?: return false
+        if (part.isBlank() || part.length > 3 || part.any { char -> !char.isDigit() }) return null
+        part.toIntOrNull() ?: return null
     }
-    return numbers.all { value -> value in 0..255 } && numbers.first() == 127
+    return numbers.takeIf { values -> values.all { value -> value in 0..255 } }
+}
+
+private fun String.isUniqueLocalIpv6(): Boolean {
+    val firstGroup = substringBefore(":").toIntOrNull(16) ?: return false
+    return firstGroup and 0xfe00 == 0xfc00
+}
+
+private fun String.isLinkLocalIpv6(): Boolean {
+    val firstGroup = substringBefore(":").toIntOrNull(16) ?: return false
+    return firstGroup and 0xffc0 == 0xfe80
 }
 
 private data class RawHttpCorsOrigin(

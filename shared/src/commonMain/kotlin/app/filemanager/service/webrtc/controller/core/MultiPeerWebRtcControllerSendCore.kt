@@ -42,6 +42,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
     fileService: DeviceFileService? = null,
     fileCopyService: DeviceFileCopyService? = null,
     themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
+    incomingFileChunkWriterFactory: IncomingFileChunkWriterFactory? = null,
 ) : MultiPeerWebRtcControllerCore(
     scope = scope,
     pathService = pathService,
@@ -49,6 +50,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
     fileService = fileService,
     fileCopyService = fileCopyService,
     themeProvider = themeProvider,
+    incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
     internal fun resolveActiveTransferSession(): PeerSession? {
         val preferred = _suggestedRemoteId.value

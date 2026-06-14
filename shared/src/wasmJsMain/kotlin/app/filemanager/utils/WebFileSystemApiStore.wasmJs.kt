@@ -16,6 +16,7 @@ internal object WebFileSystemApiStore {
     private val scope = MainScope()
     private val bytesCache = mutableMapOf<String, ByteArray>()
     private val loadingPaths = mutableSetOf<String>()
+    private val opfsPersistJobs = mutableMapOf<String, Job>()
     private val localPersistJobs = mutableMapOf<String, Job>()
 
     init {
@@ -56,13 +57,24 @@ internal object WebFileSystemApiStore {
         val normalized = normalizePath(path)
         val snapshot = bytes.copyOf()
         bytesCache[normalized] = snapshot
-        scope.launch {
+        if (!shouldPersistWebFileSystemApiPath(normalized, PathUtils.getCachePath())) {
+            return
+        }
+        val previous = opfsPersistJobs[normalized]
+        val current = scope.launch {
+            previous?.join()
             try {
                 ensureOpfsApi()
                 val base64 = Base64.encode(snapshot)
                 opfsWriteBase64(normalized, base64).await<JsAny?>()
             } catch (error: Throwable) {
                 LogKit.e("Web File System API 写入失败: $normalized", error)
+            }
+        }
+        opfsPersistJobs[normalized] = current
+        current.invokeOnCompletion {
+            if (opfsPersistJobs[normalized] === current) {
+                opfsPersistJobs.remove(normalized)
             }
         }
     }

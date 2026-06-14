@@ -28,6 +28,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
     fileService: DeviceFileService? = null,
     fileCopyService: DeviceFileCopyService? = null,
     themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
+    incomingFileChunkWriterFactory: IncomingFileChunkWriterFactory? = null,
 ) : MultiPeerWebRtcControllerSendCore(
     scope = scope,
     pathService = pathService,
@@ -35,6 +36,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
     fileService = fileService,
     fileCopyService = fileCopyService,
     themeProvider = themeProvider,
+    incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
     internal override suspend fun handleIncomingData(
         session: PeerSession,
@@ -856,6 +858,29 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             "接收文件元信息: remote=${session.remoteId} transferId=${meta.id} striped=${state.striped} " +
                 "target=${state.incomingFileTarget?.finalPath ?: "<memory>"} pending=$receivedBytes/${meta.size}"
         )
+        val prepareResult = state.incomingFileTarget?.prepare()
+        if (prepareResult != null && (prepareResult.isFailure || !prepareResult.getOrDefault(false))) {
+            val message = prepareResult.exceptionOrNull()?.message ?: "准备接收失败"
+            finalizeIncomingFileTransfer(
+                session = session,
+                state = state,
+                success = false,
+                errorMessage = message,
+                closeStreams = true,
+            )
+            if (state.striped) {
+                sendFileStreamControlEnvelope(
+                    session,
+                    WebRtcFileStreamControlEnvelope(
+                        type = WebRtcFileStreamControlType.PayloadReady,
+                        transferId = meta.id,
+                        success = false,
+                        errorMessage = message,
+                    )
+                )
+            }
+            return
+        }
         if (state.striped) {
             sendFileStreamControlEnvelope(
                 session,
@@ -974,12 +999,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         if (incomingFileTarget != null) {
             val chunkBytes = frame.copyOfRange(chunk.payloadOffset, chunk.payloadOffset + chunk.payloadSize)
             val writeResult = incomingFileTarget.writeMutex.withLock {
-                FileUtils.writeBytes(
-                    path = incomingFileTarget.finalPath,
-                    fileSize = state.totalBytes,
-                    data = chunkBytes,
-                    offset = chunk.offset
-                )
+                incomingFileTarget.writeChunk(chunkBytes, chunk.offset)
             }
             if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                 val message = writeResult.exceptionOrNull()?.message ?: "写入接收文件失败"
@@ -1066,12 +1086,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
             val currentOffset = state.mutex.withLock { state.receivedBytes }
             val chunkBytes = payload.copyOfRange(1, payload.size)
             val writeResult = incomingFileTarget.writeMutex.withLock {
-                FileUtils.writeBytes(
-                    path = incomingFileTarget.finalPath,
-                    fileSize = state.totalBytes,
-                    data = chunkBytes,
-                    offset = currentOffset,
-                )
+                incomingFileTarget.writeChunk(chunkBytes, currentOffset)
             }
             if (writeResult.isFailure || !writeResult.getOrDefault(false)) {
                 val message = writeResult.exceptionOrNull()?.message ?: "写入接收文件失败"
@@ -1236,9 +1251,8 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         return true
     }
 
-    private fun commitIncomingFileTarget(target: IncomingFileTarget): Result<Boolean> {
-        return Result.success(true)
-    }
+    private suspend fun commitIncomingFileTarget(target: IncomingFileTarget): Result<Boolean> =
+        target.commit()
 
     internal override suspend fun handleStreamClosed(
         session: PeerSession,
@@ -1396,13 +1410,21 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         transferId: String,
         onProgress: (suspend (Long, Long) -> Unit)?,
         localResult: CompletableDeferred<Result<Boolean>>?,
+        writer: IncomingFileChunkWriter,
     ): IncomingFileTarget {
+        val resolvedWriter = if (writer === FileSystemIncomingFileChunkWriter) {
+            incomingFileChunkWriterFactory?.invoke(finalPath, totalBytes, transferId, onProgress)
+                ?: writer
+        } else {
+            writer
+        }
         return IncomingFileTarget(
             transferId = transferId,
             finalPath = finalPath,
             totalBytes = totalBytes,
             onProgress = onProgress,
             localResult = localResult,
+            writer = resolvedWriter,
         )
     }
 
@@ -1417,6 +1439,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
     }
 
     internal override fun cleanupIncomingFileTarget(target: IncomingFileTarget) {
+        target.cleanup()
         runCatching { cleanupPath(target.finalPath) }
     }
 

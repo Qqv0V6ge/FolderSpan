@@ -184,11 +184,10 @@ fun AppDrawer() {
 
             scope.launch(Dispatchers.Default) {
                 try {
-                    val socketDevice =
-                        deviceState.pingDevice(ip, (port ?: SettingsUtils.fileShare.getPort()).toString().toInt())
-                    socketDevice?.let { device ->
-                        deviceState.connect(device)
-                    }
+                    deviceState.connectDeviceByAddress(
+                        ip = ip,
+                        port = (port ?: SettingsUtils.fileShare.getPort()).toString().toInt(),
+                    )
                 } catch (t: Throwable) {
                     if (t is CancellationException) throw t
                 }

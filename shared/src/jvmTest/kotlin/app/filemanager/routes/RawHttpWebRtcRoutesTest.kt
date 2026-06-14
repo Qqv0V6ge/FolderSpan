@@ -1,8 +1,14 @@
 package app.filemanager.routes
 
 import app.filemanager.service.webrtc.*
+import app.filemanager.service.http.server.raw.RawTlsHttpServer
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.serialization.json.Json
+import java.net.ServerSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -193,6 +199,29 @@ class RawHttpWebRtcRoutesTest {
     }
 
     @Test
+    fun httpWebRtcPreflightAllowsPrivateHttpsOriginOnRawApi() = runBlocking {
+        val dispatcher = RawHttpApiDispatcher()
+        val origin = "https://10.0.0.122:8080"
+
+        val response = dispatcher.dispatch(httpWebRtcPreflightRequest(origin, privateNetwork = true))
+
+        assertEquals(204, response.statusCode)
+        assertEquals(origin, response.headers["Access-Control-Allow-Origin"])
+        assertEquals("true", response.headers["Access-Control-Allow-Private-Network"])
+    }
+
+    @Test
+    fun httpWebRtcSignalingEchoesPrivateHttpsOriginOnRawApi() = runBlocking {
+        val dispatcher = RawHttpApiDispatcher()
+        val origin = "https://192.168.1.20:8080"
+
+        val response = dispatcher.dispatch(httpWebRtcDiscoverRequest(origin = origin))
+
+        assertEquals(200, response.statusCode)
+        assertEquals(origin, response.headers["Access-Control-Allow-Origin"])
+    }
+
+    @Test
     fun httpWebRtcPreflightRejectsPublicOriginOnRawApi() = runBlocking {
         val dispatcher = RawHttpApiDispatcher()
 
@@ -215,6 +244,21 @@ class RawHttpWebRtcRoutesTest {
     }
 
     @Test
+    fun httpWebRtcTrustPageIsServedAsHtmlOnRawApi() = runBlocking {
+        val dispatcher = RawHttpApiDispatcher()
+        val origin = "https://localhost:8080"
+
+        val response = dispatcher.dispatch(httpWebRtcTrustPageRequest(origin))
+        val html = bodyText(response)
+
+        assertEquals(200, response.statusCode, html)
+        assertEquals(origin, response.headers["Access-Control-Allow-Origin"])
+        assertTrue(response.headers.getValue("Content-Type").startsWith("text/html"))
+        assertTrue(html.contains("FileManager WebRTC"))
+        assertTrue(html.contains("证书"))
+    }
+
+    @Test
     fun httpWebRtcSignalingHubStateIsScopedToDispatcher() = runBlocking {
         val firstDispatcher = RawHttpApiDispatcher()
         val secondDispatcher = RawHttpApiDispatcher()
@@ -224,6 +268,37 @@ class RawHttpWebRtcRoutesTest {
         val secondDiscover = secondDispatcher.dispatch(httpWebRtcDiscoverRequest())
 
         assertEquals(null, decodeDiscover(secondDiscover).host)
+    }
+
+    @Test
+    fun rawTlsHttpServerRegistersBrowserWebRtcHostThroughPublicHttpPort() = runBlocking {
+        val port = allocateLocalPort()
+        val server = RawTlsHttpServer()
+        val hostClient = HttpWebRtcSignalingClient(
+            baseUrl = "http://127.0.0.1:$port",
+            role = HttpWebRtcSignalingRole.Host,
+        )
+
+        try {
+            server.start(port)
+            val failure = launch {
+                hostClient.failureEvents.first().let { error ->
+                    throw AssertionError("Host signaling failed: ${error.message}", error)
+                }
+            }
+            hostClient.connect(this)
+            withTimeout(3_000) {
+                hostClient.openedEvents.first()
+            }
+            failure.cancelAndJoin()
+
+            val discover = HttpWebRtcDiscoveryClient().discoverHost("http://127.0.0.1:$port").getOrThrow()
+
+            assertEquals(app.filemanager.getSocketDevice().id, discover?.id)
+        } finally {
+            hostClient.close()
+            server.stop()
+        }
     }
 
     @Test
@@ -365,6 +440,20 @@ class RawHttpWebRtcRoutesTest {
         )
     }
 
+    private fun httpWebRtcTrustPageRequest(origin: String? = null): RawHttpRequest {
+        return RawHttpRequest(
+            method = "GET",
+            path = "/api/webrtc/signaling/trust",
+            headers = buildMap {
+                put("user-agent", USER_AGENT)
+                if (origin != null) {
+                    put("origin", origin)
+                }
+            },
+            remoteHost = CLIENT_IP,
+        )
+    }
+
     private fun decodeJoin(response: RawHttpResponse): HttpWebRtcJoinResponse {
         return json.decodeFromString(HttpWebRtcJoinResponse.serializer(), bodyText(response))
     }
@@ -386,6 +475,10 @@ class RawHttpWebRtcRoutesTest {
 
     private fun bodyText(response: RawHttpResponse): String {
         return (response.body as RawHttpBody.Bytes).bytes.decodeToString()
+    }
+
+    private fun allocateLocalPort(): Int {
+        return ServerSocket(0).use { socket -> socket.localPort }
     }
 
     private companion object {

@@ -13,6 +13,7 @@ import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.webrtc.*
+import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.SettingsUtils.KEY_DEVICE_ID
@@ -94,6 +95,53 @@ internal fun shouldReuseConnectedSessionForConnectRequest(isConnected: Boolean):
     return isConnected
 }
 
+internal data class HttpSignalingOpenedRoomState(
+    val connectionStatus: WebRtcConnectionStatus,
+    val activeRoomConfig: WebRtcConfig,
+)
+
+internal fun resolveHttpSignalingOpenedRoomState(
+    currentConfig: WebRtcConfig?,
+    openedConfig: WebRtcConfig,
+): HttpSignalingOpenedRoomState? {
+    if (currentConfig != openedConfig) return null
+    return HttpSignalingOpenedRoomState(
+        connectionStatus = WebRtcConnectionStatus.Connected,
+        activeRoomConfig = openedConfig,
+    )
+}
+
+interface IncomingFileChunkWriter {
+    suspend fun prepare(path: String, fileSize: Long): Result<Boolean> = Result.success(true)
+
+    suspend fun writeChunk(path: String, fileSize: Long, data: ByteArray, offset: Long): Result<Boolean>
+
+    suspend fun commit(path: String, fileSize: Long): Result<Boolean> = Result.success(true)
+
+    fun cleanup(path: String) {}
+}
+
+typealias IncomingFileChunkWriterFactory = (
+    finalPath: String,
+    totalBytes: Long,
+    transferId: String,
+    onProgress: (suspend (Long, Long) -> Unit)?,
+) -> IncomingFileChunkWriter?
+
+object FileSystemIncomingFileChunkWriter : IncomingFileChunkWriter {
+    override suspend fun writeChunk(
+        path: String,
+        fileSize: Long,
+        data: ByteArray,
+        offset: Long,
+    ): Result<Boolean> = FileUtils.writeBytes(
+        path = path,
+        fileSize = fileSize,
+        data = data,
+        offset = offset,
+    )
+}
+
 @OptIn(ExperimentalSerializationApi::class)
 abstract class MultiPeerWebRtcControllerCore(
     protected val scope: CoroutineScope,
@@ -102,6 +150,7 @@ abstract class MultiPeerWebRtcControllerCore(
     protected val fileService: DeviceFileService? = null,
     protected val fileCopyService: DeviceFileCopyService? = null,
     protected val themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
+    protected val incomingFileChunkWriterFactory: IncomingFileChunkWriterFactory? = null,
 ) {
     @Serializable
     internal data class FileMeta(
@@ -151,8 +200,25 @@ abstract class MultiPeerWebRtcControllerCore(
         val totalBytes: Long,
         val onProgress: (suspend (Long, Long) -> Unit)? = null,
         val localResult: CompletableDeferred<Result<Boolean>>? = null,
+        val writer: IncomingFileChunkWriter = FileSystemIncomingFileChunkWriter,
         val writeMutex: Mutex = Mutex(),
-    )
+    ) {
+        suspend fun prepare(): Result<Boolean> = writer.prepare(finalPath, totalBytes)
+
+        suspend fun writeChunk(data: ByteArray, offset: Long): Result<Boolean> =
+            writer.writeChunk(
+                path = finalPath,
+                fileSize = totalBytes,
+                data = data,
+                offset = offset,
+            )
+
+        suspend fun commit(): Result<Boolean> = writer.commit(finalPath, totalBytes)
+
+        fun cleanup() {
+            writer.cleanup(finalPath)
+        }
+    }
 
     internal data class ReceiveProgressDecision(
         val receivedBytes: Long,
@@ -308,6 +374,8 @@ abstract class MultiPeerWebRtcControllerCore(
 
     protected var signalingClient: WebRtcRoomConnectionProbeClient? = null
     private var signalingJob: Job? = null
+    private var signalingOpenedJob: Job? = null
+    private var signalingFailureJob: Job? = null
     private var signalingClosedJob: Job? = null
     private var sendJob: Job? = null
     protected var sendScope: CoroutineScope? = null
@@ -435,6 +503,11 @@ abstract class MultiPeerWebRtcControllerCore(
         signalingJob = signaling.messages.onEach { message ->
             handleSignal(message)
         }.launchIn(scope)
+        signalingFailureJob = signaling.failureEvents.onEach { error ->
+            if (signalingClient !== signaling) return@onEach
+            _lastError.value = error.message ?: "HTTP WebRTC 信令连接失败"
+            _connectionStatus.value = WebRtcConnectionStatus.Error
+        }.launchIn(scope)
         signalingClosedJob = signaling.closedEvents.onEach {
             if (signalingClient !== signaling) return@onEach
             signalingClient = null
@@ -472,6 +545,11 @@ abstract class MultiPeerWebRtcControllerCore(
         )
     }
 
+    fun setConnectionError(message: String) {
+        _lastError.value = message
+        _connectionStatus.value = WebRtcConnectionStatus.Error
+    }
+
     private fun connectBrowserHttpSignaling(
         baseUrl: String,
         role: HttpWebRtcSignalingRole,
@@ -505,23 +583,45 @@ abstract class MultiPeerWebRtcControllerCore(
             role = role
         )
         signalingClient = signaling
-        signaling.connect(scope)
         signalingJob = signaling.messages.onEach { message ->
             handleSignal(message)
+        }.launchIn(scope)
+        signalingOpenedJob = signaling.openedEvents.onEach {
+            if (signalingClient !== signaling) return@onEach
+            val state = resolveHttpSignalingOpenedRoomState(
+                currentConfig = currentConfig,
+                openedConfig = config,
+            ) ?: return@onEach
+            _activeRoomConfig.value = state.activeRoomConfig
+            _connectionStatus.value = state.connectionStatus
+        }.launchIn(scope)
+        signalingFailureJob = signaling.failureEvents.onEach { error ->
+            if (signalingClient !== signaling) return@onEach
+            _lastError.value = error.message ?: "HTTP WebRTC 信令连接失败"
+            _connectionStatus.value = WebRtcConnectionStatus.Error
         }.launchIn(scope)
         signalingClosedJob = signaling.closedEvents.onEach {
             if (signalingClient !== signaling) return@onEach
             signalingClient = null
             signalingJob?.cancel()
             signalingJob = null
+            signalingOpenedJob?.cancel()
+            signalingOpenedJob = null
+            signalingFailureJob?.cancel()
+            signalingFailureJob = null
             if (currentConfig == null) return@onEach
             handleUnexpectedRoomDisconnect("HTTP WebRTC signaling disconnected")
         }.launchIn(scope)
+        signaling.connect(scope)
     }
 
     private fun closeCurrentSignalingConnection() {
         signalingClosedJob?.cancel()
         signalingClosedJob = null
+        signalingOpenedJob?.cancel()
+        signalingOpenedJob = null
+        signalingFailureJob?.cancel()
+        signalingFailureJob = null
         signalingJob?.cancel()
         signalingJob = null
         val client = signalingClient
@@ -1186,6 +1286,7 @@ abstract class MultiPeerWebRtcControllerCore(
         transferId: String,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
         localResult: CompletableDeferred<Result<Boolean>>? = null,
+        writer: IncomingFileChunkWriter = FileSystemIncomingFileChunkWriter,
     ): IncomingFileTarget
 
     internal abstract fun cleanupIncomingFileTarget(target: IncomingFileTarget)

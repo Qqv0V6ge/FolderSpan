@@ -29,6 +29,7 @@ import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.path.restoreDevicePathEntries
 import app.filemanager.service.webrtc.controller.transfer.MultiPeerWebRtcControllerTransferReceive
 import app.filemanager.service.webrtc.WebRtcDeviceRpcMethod
+import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriterFactory
 import app.filemanager.service.webrtc.controller.core.normalizeWebRtcRemoteProtocolId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -44,6 +45,7 @@ abstract class MultiPeerWebRtcControllerDeviceRpcFile(
     fileService: DeviceFileService? = null,
     fileCopyService: DeviceFileCopyService? = null,
     themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
+    incomingFileChunkWriterFactory: IncomingFileChunkWriterFactory? = null,
 ) : MultiPeerWebRtcControllerTransferReceive(
     scope = scope,
     pathService = pathService,
@@ -51,6 +53,7 @@ abstract class MultiPeerWebRtcControllerDeviceRpcFile(
     fileService = fileService,
     fileCopyService = fileCopyService,
     themeProvider = themeProvider,
+    incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
     suspend fun getPeerRootPaths(remoteId: String): Result<List<PathInfo>> {
         return requestDeviceRpc(

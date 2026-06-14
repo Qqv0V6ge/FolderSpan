@@ -10,6 +10,7 @@ import app.filemanager.data.file.PathInfo
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
+import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.network.ChunkReadableNetworkAccess
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkAccess
@@ -22,6 +23,7 @@ import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.NetworkUnsupportedException
 import app.filemanager.extensions.*
+import app.filemanager.PlatformType
 import app.filemanager.ignore.ResolvedIgnoreMatcher
 import app.filemanager.ignore.filterIgnoredOperationEntries
 import app.filemanager.ignore.loadOperationIgnoreMatcher
@@ -33,6 +35,9 @@ import app.filemanager.service.http.client.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.operation.*
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
+import app.filemanager.service.webrtc.download.WebRtcBrowserDownloadRegistry
+import app.filemanager.service.webrtc.download.WebRtcBrowserZipFileWriter
+import app.filemanager.service.webrtc.download.webRtcBrowserZipExpectedEntryCount
 import app.filemanager.ui.state.file.FileOperationType.*
 import app.filemanager.ui.state.main.*
 import app.filemanager.ui.theme.toColorScheme
@@ -94,6 +99,50 @@ internal suspend fun recordTransferDestinationIfNeeded(
     if (result.isFailure || !result.getOrDefault(false)) return
     if (!supportsRecentTracking(destination)) return
     record(destination)
+}
+
+internal data class WebRtcBrowserMultiZipRoot(
+    val source: FileSimpleInfo,
+    val zipRootName: String,
+)
+
+internal data class WebRtcBrowserMultiZipPlan(
+    val fileName: String,
+    val roots: List<WebRtcBrowserMultiZipRoot>,
+)
+
+internal fun buildWebRtcBrowserMultiZipPlan(sources: List<FileSimpleInfo>): WebRtcBrowserMultiZipPlan {
+    val usedNames = mutableSetOf<String>()
+    val roots = sources.map { source ->
+        WebRtcBrowserMultiZipRoot(
+            source = source,
+            zipRootName = uniqueZipRootName(source.name.ifBlank { "item" }, usedNames),
+        )
+    }
+    return WebRtcBrowserMultiZipPlan(fileName = "downloads.zip", roots = roots)
+}
+
+private fun uniqueZipRootName(rawName: String, usedNames: MutableSet<String>): String {
+    val normalized = rawName.replace('\\', '/').substringAfterLast('/').trim('/').ifBlank { "item" }
+    if (normalized !in usedNames) {
+        usedNames += normalized
+        return normalized
+    }
+    val dotIndex = normalized.lastIndexOf('.')
+    val (baseName, extension) = if (dotIndex > 0 && dotIndex < normalized.lastIndex) {
+        normalized.substring(0, dotIndex) to normalized.substring(dotIndex)
+    } else {
+        normalized to ""
+    }
+    var index = 2
+    while (true) {
+        val candidate = "$baseName($index)$extension"
+        if (candidate !in usedNames) {
+            usedNames += candidate
+            return candidate
+        }
+        index++
+    }
 }
 
 private fun Device.usesWebRtcFileTransport(): Boolean {
@@ -167,6 +216,7 @@ private const val TASK_RUNTIME_ADAPTIVE_DELETE_QUEUE_BATCH_SIZE = 512
 private const val IGNORE_FILE_OPERATION_MAX_BYTES = 256 * 1024
 private const val TASK_IGNORED_SKIP_COUNT_VALUE_KEY = "__ignored_skip_count"
 private const val TASK_SMALL_FILE_METRIC_MAX_AVERAGE_BYTES = 256L * 1024L
+private const val TASK_WEBRTC_BROWSER_ZIP_DEST_KEY = "__webrtc_browser_zip_dest"
 
 internal data class RuntimeSmallFileArchiveBatch(
     val queuedEntries: List<TaskRuntimeQueuedEntry>,
@@ -3334,6 +3384,333 @@ class FileState : KoinComponent {
         }
     }
 
+    private fun findWebRtcDeviceForDownload(file: FileSimpleInfo): Device? {
+        if (file.protocol != FileProtocol.Device || file.protocolId.isBlank()) return null
+        return resolveDevice(_deskType.value, file.protocolId)
+            ?.takeIf { device -> device.fileClient is WebRtcDeviceFileClient }
+    }
+
+    private fun shouldUseBrowserZipDownload(file: FileSimpleInfo): Boolean =
+        PlatformType == DeviceType.JS && file.isDirectory && findWebRtcDeviceForDownload(file) != null
+
+    private fun shouldUseBrowserZipDownloadForPaste(destFileInfo: FileSimpleInfo, srcFiles: List<FileSimpleInfo>): Boolean {
+        if (PlatformType != DeviceType.JS || destFileInfo.protocol != FileProtocol.Local || srcFiles.isEmpty()) return false
+        if (srcFiles.size == 1 && !srcFiles.single().isDirectory) return false
+        val protocolId = srcFiles.first().protocolId
+        return srcFiles.all { file ->
+            file.protocol == FileProtocol.Device &&
+                file.protocolId == protocolId &&
+                findWebRtcDeviceForDownload(file) != null
+        }
+    }
+
+    private fun zipDownloadFileName(file: FileSimpleInfo): String {
+        val base = file.name.ifBlank {
+            file.path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\').ifBlank { "download" }
+        }
+        return if (base.endsWith(".zip", ignoreCase = true)) base else "$base.zip"
+    }
+
+    private fun webRtcZipRelativePath(root: FileSimpleInfo, entry: FileSimpleInfo, separator: String): String {
+        val safeSeparator = separator.ifBlank { "/" }
+        val normalizedRoot = root.path.trimEnd('/', '\\')
+        val normalizedEntry = entry.path.trimEnd('/', '\\')
+        val rootWithSeparator = if (normalizedRoot.endsWith(safeSeparator)) {
+            normalizedRoot
+        } else {
+            normalizedRoot + safeSeparator
+        }
+        val relative = when {
+            normalizedEntry == normalizedRoot -> ""
+            normalizedEntry.startsWith(rootWithSeparator) -> normalizedEntry.removePrefix(rootWithSeparator)
+            else -> entry.name
+        }
+        return relative
+            .replace('\\', '/')
+            .trim('/')
+    }
+
+    private fun startWebRtcBrowserFolderZipDownload(file: FileSimpleInfo, destDirectory: String) {
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            values = mapOf(
+                "path" to file.path,
+                TASK_WEBRTC_BROWSER_ZIP_DEST_KEY to zipDownloadFileName(file),
+            ),
+            protocol = file.protocol,
+            protocolId = file.protocolId,
+        )
+        taskState.addOrUpdate(task)
+        taskState.registerTaskHandler(task) {
+            try {
+                val result = downloadWebRtcFolderAsBrowserZip(task, file)
+                if (result.isSuccess && result.getOrDefault(false)) {
+                    finishSuccessfulTask(task)
+                } else {
+                    val message = taskState.resolveTaskFailureMessage(
+                        task = task,
+                        preferredPath = destDirectory,
+                        error = result.exceptionOrNull(),
+                        fallback = "文件夹下载失败",
+                    )
+                    taskState.updateStatus(task, StatusEnum.FAILURE)
+                    taskState.putResult(task, destDirectory, message)
+                }
+            } finally {
+                taskState.clearSignals(task.key)
+            }
+        }
+    }
+
+    private fun startWebRtcBrowserMultiZipDownload(files: List<FileSimpleInfo>, destDirectory: String) {
+        if (files.isEmpty()) return
+        val plan = buildWebRtcBrowserMultiZipPlan(files)
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+            values = mapOf(
+                "path" to files.joinToString(", ") { file -> file.path },
+                TASK_WEBRTC_BROWSER_ZIP_DEST_KEY to plan.fileName,
+            ),
+            protocol = files.first().protocol,
+            protocolId = files.first().protocolId,
+        )
+        taskState.addOrUpdate(task)
+        taskState.registerTaskHandler(task) {
+            try {
+                val result = downloadWebRtcSelectionAsBrowserZip(task, plan)
+                if (result.isSuccess && result.getOrDefault(false)) {
+                    finishSuccessfulTask(task)
+                } else {
+                    val message = taskState.resolveTaskFailureMessage(
+                        task = task,
+                        preferredPath = destDirectory,
+                        error = result.exceptionOrNull(),
+                        fallback = "文件下载失败",
+                    )
+                    taskState.updateStatus(task, StatusEnum.FAILURE)
+                    taskState.putResult(task, destDirectory, message)
+                }
+            } finally {
+                taskState.clearSignals(task.key)
+            }
+        }
+    }
+
+    private suspend fun downloadWebRtcFolderAsBrowserZip(
+        task: Task,
+        root: FileSimpleInfo,
+    ): Result<Boolean> {
+        val device = findWebRtcDeviceForDownload(root)
+            ?: return Result.failure(DeviceEndpointUnavailableException("源设备已断开连接"))
+        val webRtcClient = device.fileClient as? WebRtcDeviceFileClient
+            ?: return Result.failure(DeviceEndpointUnavailableException("源设备未启用 WebRTC 文件传输"))
+        return try {
+            taskState.putResult(task, root.path, "正在扫描文件夹")
+            val entries = collectDirectoryEntries(
+                root = root,
+                ensureRunning = { ensureQueuedTaskRunning(task) },
+                requestBatchId = buildTaskScanRequestBatchId(task),
+                onScanProgress = { progress ->
+                    taskState.putCopyScanProgress(task, progress.discoveredEntries)
+                },
+            )
+            ensureQueuedTaskRunning(task)
+            val separator = device.pathSeparator.ifBlank { "/" }
+            val directories = entries
+                .filter { entry -> entry.isDirectory }
+                .sortedWith(compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }.thenBy { entry -> entry.path })
+            val files = entries
+                .filterNot { entry -> entry.isDirectory }
+                .sortedWith(compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }.thenBy { entry -> entry.path })
+            val zipName = zipDownloadFileName(root)
+            val zipSession = WebRtcBrowserDownloadRegistry.createZipSession(
+                fileName = zipName,
+                rootName = root.name.ifBlank { zipName.removeSuffix(".zip") },
+                fileCount = webRtcBrowserZipExpectedEntryCount(
+                    directoryCount = directories.size,
+                    fileCount = files.size,
+                ),
+            ) ?: return Result.failure(IllegalStateException("当前浏览器不支持 ZIP 下载"))
+            var transferredFiles = 0
+            taskState.putValue(task, "progressCur", "0")
+            taskState.putValue(task, "progressMax", files.size.coerceAtLeast(1).toString())
+            try {
+                val rootRegisterResult = zipSession.registerDirectory("")
+                if (rootRegisterResult.isFailure || !rootRegisterResult.getOrDefault(false)) {
+                    return rootRegisterResult
+                }
+                directories.forEach { directory ->
+                    ensureQueuedTaskRunning(task)
+                    val relativePath = webRtcZipRelativePath(root, directory, separator)
+                    if (relativePath.isNotBlank()) {
+                        val registerResult = zipSession.registerDirectory(relativePath)
+                        if (registerResult.isFailure || !registerResult.getOrDefault(false)) {
+                            return registerResult
+                        }
+                    }
+                }
+                files.forEach { source ->
+                    ensureQueuedTaskRunning(task)
+                    val relativePath = webRtcZipRelativePath(root, source, separator).ifBlank { source.name }
+                    taskState.putResult(task, source.path, "正在打包 $relativePath")
+                    val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}"
+                    val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
+                    val result = webRtcClient.downloadRemoteFile(
+                        source = source,
+                        destPath = relativePath,
+                        onProgress = { transferredBytes, totalBytes ->
+                            taskState.putResult(
+                                task,
+                                source.path,
+                                "正在打包 $relativePath ${transferredBytes.formatPercent(totalBytes)}"
+                            )
+                        },
+                        requestId = streamRequestId,
+                        writer = writer,
+                    )
+                    if (result.isFailure || !result.getOrDefault(false)) {
+                        return result
+                    }
+                    transferredFiles += 1
+                    taskState.putValue(task, "progressCur", transferredFiles.toString())
+                    taskState.removeResult(task, source.path)
+                }
+                val finalizeResult = zipSession.finalize()
+                if (finalizeResult.isFailure || !finalizeResult.getOrDefault(false)) {
+                    return finalizeResult
+                }
+                taskState.removeResult(task, root.path)
+                Result.success(true)
+            } catch (error: Throwable) {
+                zipSession.abort(error.message ?: "任务已取消")
+                Result.failure(error)
+            }
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
+    private suspend fun downloadWebRtcSelectionAsBrowserZip(
+        task: Task,
+        plan: WebRtcBrowserMultiZipPlan,
+    ): Result<Boolean> {
+        if (plan.roots.isEmpty()) return Result.success(true)
+        val device = findWebRtcDeviceForDownload(plan.roots.first().source)
+            ?: return Result.failure(DeviceEndpointUnavailableException("源设备已断开连接"))
+        val webRtcClient = device.fileClient as? WebRtcDeviceFileClient
+            ?: return Result.failure(DeviceEndpointUnavailableException("源设备未启用 WebRTC 文件传输"))
+        return try {
+            taskState.putResult(task, plan.fileName, "正在扫描文件")
+            val separator = device.pathSeparator.ifBlank { "/" }
+            val directoryEntriesByRoot = mutableMapOf<String, List<FileSimpleInfo>>()
+            var scannedEntries = 0
+            plan.roots.forEach { root ->
+                ensureQueuedTaskRunning(task)
+                if (root.source.isDirectory) {
+                    val entries = collectDirectoryEntries(
+                        root = root.source,
+                        ensureRunning = { ensureQueuedTaskRunning(task) },
+                        requestBatchId = buildTaskScanRequestBatchId(task),
+                        onScanProgress = { progress ->
+                            taskState.putCopyScanProgress(task, scannedEntries + progress.discoveredEntries)
+                        },
+                    )
+                    directoryEntriesByRoot[root.source.path] = entries
+                    scannedEntries += entries.size + 1
+                } else {
+                    scannedEntries += 1
+                    taskState.putCopyScanProgress(task, scannedEntries)
+                }
+            }
+            ensureQueuedTaskRunning(task)
+            val directoryEntries = mutableListOf<String>()
+            val fileEntries = mutableListOf<Pair<FileSimpleInfo, String>>()
+            plan.roots.forEach { root ->
+                val rootName = root.zipRootName
+                if (root.source.isDirectory) {
+                    directoryEntries += rootName
+                    val entries = directoryEntriesByRoot[root.source.path].orEmpty()
+                    entries
+                        .filter { entry -> entry.isDirectory }
+                        .sortedWith(compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }.thenBy { entry -> entry.path })
+                        .forEach { directory ->
+                            val relativePath = webRtcZipRelativePath(root.source, directory, separator)
+                            if (relativePath.isNotBlank()) {
+                                directoryEntries += "$rootName/$relativePath"
+                            }
+                        }
+                    entries
+                        .filterNot { entry -> entry.isDirectory }
+                        .sortedWith(compareBy<FileSimpleInfo> { entry -> entry.path.pathLevel() }.thenBy { entry -> entry.path })
+                        .forEach { file ->
+                            val relativePath = webRtcZipRelativePath(root.source, file, separator).ifBlank { file.name }
+                            fileEntries += file to "$rootName/$relativePath"
+                        }
+                } else {
+                    fileEntries += root.source to rootName
+                }
+            }
+            val zipSession = WebRtcBrowserDownloadRegistry.createZipSession(
+                fileName = plan.fileName,
+                rootName = "",
+                fileCount = webRtcBrowserZipExpectedEntryCount(
+                    directoryCount = directoryEntries.size,
+                    fileCount = fileEntries.size,
+                ),
+            ) ?: return Result.failure(IllegalStateException("当前浏览器不支持 ZIP 下载"))
+            var transferredFiles = 0
+            taskState.putValue(task, "progressCur", "0")
+            taskState.putValue(task, "progressMax", fileEntries.size.coerceAtLeast(1).toString())
+            try {
+                directoryEntries.distinct().forEach { directoryPath ->
+                    ensureQueuedTaskRunning(task)
+                    val registerResult = zipSession.registerDirectory(directoryPath)
+                    if (registerResult.isFailure || !registerResult.getOrDefault(false)) {
+                        return registerResult
+                    }
+                }
+                fileEntries.forEach { (source, relativePath) ->
+                    ensureQueuedTaskRunning(task)
+                    taskState.putResult(task, source.path, "正在打包 $relativePath")
+                    val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}:${relativePath.hashCode()}"
+                    val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
+                    val result = webRtcClient.downloadRemoteFile(
+                        source = source,
+                        destPath = relativePath,
+                        onProgress = { transferredBytes, totalBytes ->
+                            taskState.putResult(
+                                task,
+                                source.path,
+                                "正在打包 $relativePath ${transferredBytes.formatPercent(totalBytes)}",
+                            )
+                        },
+                        requestId = streamRequestId,
+                        writer = writer,
+                    )
+                    if (result.isFailure || !result.getOrDefault(false)) {
+                        return result
+                    }
+                    transferredFiles += 1
+                    taskState.putValue(task, "progressCur", transferredFiles.toString())
+                    taskState.removeResult(task, source.path)
+                }
+                val finalizeResult = zipSession.finalize()
+                if (finalizeResult.isFailure || !finalizeResult.getOrDefault(false)) {
+                    return finalizeResult
+                }
+                taskState.removeResult(task, plan.fileName)
+                Result.success(true)
+            } catch (error: Throwable) {
+                zipSession.abort(error.message ?: "任务已取消")
+                Result.failure(error)
+            }
+        } catch (error: Throwable) {
+            Result.failure(error)
+        }
+    }
+
     private suspend fun executeCopyQueueEntry(
         task: Task,
         entry: TaskRuntimeQueueEntry,
@@ -4547,6 +4924,15 @@ class FileState : KoinComponent {
         srcFiles: List<FileSimpleInfo>,
         fileOperationState: FileOperationState
     ) {
+        if (shouldUseBrowserZipDownloadForPaste(destFileInfo, srcFiles)) {
+            val destDirectory = if (destFileInfo.isDirectory) destFileInfo.path else destFileInfo.path.parentPath(PathUtils.getPathSeparator())
+            if (srcFiles.size == 1 && srcFiles.single().isDirectory) {
+                startWebRtcBrowserFolderZipDownload(srcFiles.single(), destDirectory)
+            } else {
+                startWebRtcBrowserMultiZipDownload(srcFiles, destDirectory)
+            }
+            return
+        }
         val fileAndFolders = getFileAndFolder(destFileInfo.path).getOrDefault(listOf())
 
         fileOperationState.updateWarningOperationDialog(
@@ -4922,6 +5308,10 @@ class FileState : KoinComponent {
 
     // 下载远程文件到目标目录并在完成后打开
     fun downloadRemoteFile(file: FileSimpleInfo, destDirectory: String) {
+        if (shouldUseBrowserZipDownload(file)) {
+            startWebRtcBrowserFolderZipDownload(file, destDirectory)
+            return
+        }
         val separator = PathUtils.getPathSeparator()
         val targetDirectory = if (destDirectory.endsWith(separator)) destDirectory else destDirectory + separator
         val targetPath = targetDirectory + file.name
@@ -4930,7 +5320,7 @@ class FileState : KoinComponent {
         val destFileInfo = FileSimpleInfo.nullFileSimpleInfo().copy(
             name = file.name,
             description = file.description,
-            isDirectory = false,
+            isDirectory = file.isDirectory,
             isHidden = file.isHidden,
             path = targetPath,
             mineType = file.mineType,

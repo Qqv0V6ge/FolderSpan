@@ -4,6 +4,8 @@ package app.filemanager
 
 import androidx.compose.ui.window.ComposeViewport
 import app.filemanager.di.initKoin
+import app.filemanager.service.webrtc.download.WebRtcBrowserDownloadRegistry
+import app.filemanager.service.webrtc.download.WebRtcBrowserDownloadSupport
 import app.filemanager.ui.effects.ExternalFileDropEffect
 import app.filemanager.ui.state.file.FileState
 import io.github.aakira.napier.DebugAntilog
@@ -54,6 +56,7 @@ actual fun openUrl(url: String?) {
 fun main() {
     initLoggingOnce()
     installWebGlDebugRendererInfoGuard()
+    WebRtcBrowserDownloadRegistry.install(WebRtcBrowserDownloadSupport)
     initKoin()
     val body = document.body
     if (body != null) {

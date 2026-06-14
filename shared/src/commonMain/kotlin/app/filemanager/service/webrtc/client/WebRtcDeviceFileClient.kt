@@ -19,6 +19,7 @@ import app.filemanager.service.data.RenameRequest
 import app.filemanager.service.data.WriteBytesRequest
 import app.filemanager.service.file.DeviceFileClient
 import app.filemanager.service.webrtc.controller.MultiPeerWebRtcController
+import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriter
 
 class WebRtcDeviceFileClient(
     private val controller: MultiPeerWebRtcController,
@@ -38,8 +39,9 @@ class WebRtcDeviceFileClient(
         destPath: String,
         onProgress: (suspend (Long, Long) -> Unit)? = null,
         requestId: String = "",
+        writer: IncomingFileChunkWriter? = null,
     ): Result<Boolean> {
-        return controller.downloadPeerFileToLocal(remoteId, source, destPath, onProgress, requestId)
+        return controller.downloadPeerFileToLocal(remoteId, source, destPath, onProgress, requestId, writer)
     }
 
     suspend fun pauseTransfer(requestId: String): Result<Boolean> {

@@ -244,6 +244,7 @@ kotlin {
         iosArm64Main.dependsOn(iosMain)
         iosSimulatorArm64Main.dependsOn(iosMain)
         webMain.dependsOn(commonMain)
+        webMain.resources.srcDir(rootProject.file("shared/src/commonMain/composeResources/files/share-file"))
         jsMain.dependsOn(webMain)
         wasmJsMain.dependsOn(webMain)
 
@@ -334,6 +335,26 @@ val copyIosSimulatorWebRtcFrameworkForTests by tasks.registering(Sync::class) {
 
 tasks.matching { it.name == "iosSimulatorArm64Test" }.configureEach {
     dependsOn(copyIosSimulatorWebRtcFrameworkForTests)
+}
+
+val linkShareStaticResourcesDir = rootProject.file("shared/src/commonMain/composeResources/files/share-file/static")
+
+tasks.register<Copy>("copyLinkShareStaticToJsResources") {
+    from(linkShareStaticResourcesDir)
+    into(layout.buildDirectory.dir("processedResources/js/main/static"))
+}
+
+tasks.register<Copy>("copyLinkShareStaticToWasmJsResources") {
+    from(linkShareStaticResourcesDir)
+    into(layout.buildDirectory.dir("processedResources/wasmJs/main/static"))
+}
+
+tasks.matching { it.name == "jsProcessResources" }.configureEach {
+    dependsOn("copyLinkShareStaticToJsResources")
+}
+
+tasks.matching { it.name == "wasmJsProcessResources" }.configureEach {
+    dependsOn("copyLinkShareStaticToWasmJsResources")
 }
 
 android {

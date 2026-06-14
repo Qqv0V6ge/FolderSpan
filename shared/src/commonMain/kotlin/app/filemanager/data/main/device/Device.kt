@@ -1,5 +1,6 @@
 package app.filemanager.data.main.device
 
+import app.filemanager.PlatformType
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
@@ -474,9 +475,13 @@ data class Device(
             // For small files, skip stream-channel transfer and fall through to the RPC
             // pipeline.  Creating / destroying dedicated SCTP streams for every small file
             // in a folder copy causes delivery failures on some WebRTC stacks.
-            val webRtcStreamFileThreshold = 256L * 1024L
             val sourceWebRtcClient = sourceDevice?.resolveTransferFileClient() as? WebRtcDeviceFileClient
             val targetWebRtcClient = targetDevice?.resolveTransferFileClient() as? WebRtcDeviceFileClient
+            val webRtcStreamFileThreshold = if (PlatformType == DeviceType.JS && sourceWebRtcClient != null && targetDevice == null) {
+                1L
+            } else {
+                256L * 1024L
+            }
             if (sourceWebRtcClient != null && targetDevice == null && file.size >= webRtcStreamFileThreshold) {
                 ensureRunning()
                 val startMs = Clock.System.now().toEpochMilliseconds()

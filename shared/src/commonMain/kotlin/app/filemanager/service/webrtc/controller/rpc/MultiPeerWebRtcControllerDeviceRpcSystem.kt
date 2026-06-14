@@ -11,6 +11,7 @@ import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.webrtc.WebRtcDeviceRpcMethod
+import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriterFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.withLock
@@ -27,6 +28,7 @@ abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
     fileService: DeviceFileService? = null,
     fileCopyService: DeviceFileCopyService? = null,
     themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
+    incomingFileChunkWriterFactory: IncomingFileChunkWriterFactory? = null,
 ) : MultiPeerWebRtcControllerDeviceRpcBookmark(
     scope = scope,
     pathService = pathService,
@@ -34,6 +36,7 @@ abstract class MultiPeerWebRtcControllerDeviceRpcSystem(
     fileService = fileService,
     fileCopyService = fileCopyService,
     themeProvider = themeProvider,
+    incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
     suspend fun copyPeerPath(
         remoteId: String,

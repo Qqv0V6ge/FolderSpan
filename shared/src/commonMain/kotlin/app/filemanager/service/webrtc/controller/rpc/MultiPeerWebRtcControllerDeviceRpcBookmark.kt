@@ -9,6 +9,7 @@ import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
 import app.filemanager.service.webrtc.WebRtcDeviceRpcMethod
+import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriterFactory
 import app.filemanager.ui.state.file.DrawerBookmark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -24,6 +25,7 @@ abstract class MultiPeerWebRtcControllerDeviceRpcBookmark(
     fileService: DeviceFileService? = null,
     fileCopyService: DeviceFileCopyService? = null,
     themeProvider: ((Boolean) -> DeviceThemeResponse)? = null,
+    incomingFileChunkWriterFactory: IncomingFileChunkWriterFactory? = null,
 ) : MultiPeerWebRtcControllerDeviceRpcFile(
     scope = scope,
     pathService = pathService,
@@ -31,6 +33,7 @@ abstract class MultiPeerWebRtcControllerDeviceRpcBookmark(
     fileService = fileService,
     fileCopyService = fileCopyService,
     themeProvider = themeProvider,
+    incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
     suspend fun getPeerBookmarks(remoteId: String): Result<List<DrawerBookmark>> {
         return requestDeviceRpc(
