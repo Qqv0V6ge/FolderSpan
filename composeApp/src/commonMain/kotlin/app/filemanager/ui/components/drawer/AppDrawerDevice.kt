@@ -51,6 +51,10 @@ internal fun appDrawerSocketDevicesInDisplayOrder(devices: List<SocketDevice>): 
         sortedDevices.filter { item -> item.transportType == DeviceTransportType.WebRtc }
 }
 
+internal fun appDrawerDeviceNetworkActionsVisible(ipAddresses: List<String>): Boolean {
+    return ipAddresses.any { item -> item.isNotBlank() }
+}
+
 // 通用的设备状态更新函数
 private fun updateDeviceStateAndConnect(
     fileState: FileState,
@@ -86,6 +90,8 @@ fun AppDrawerDevice() {
     val deviceState = koinInject<DeviceState>()
     val networkState = koinInject<NetworkState>()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
+    val scanIpAddresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+    val showNetworkActions = appDrawerDeviceNetworkActionsVisible(scanIpAddresses)
 
     val infiniteTransition = rememberInfiniteTransition()
     val rotation by infiniteTransition.animateFloat(
@@ -132,33 +138,35 @@ fun AppDrawerDevice() {
                         deviceState.updateDeviceAdd(true)
                     }
                 )
-                Spacer(Modifier.width(8.dp))
-                Icon(
-                    if (loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
-                    if (loadingDevices) "暂停扫描" else "扫描设备",
-                    Modifier
-                        .clip(RoundedCornerShape(25.dp))
-                        .graphicsLayer {
-                            rotationZ = if (loadingDevices) 0f else rotation
-                            scaleX = scannerScale
-                            scaleY = scannerScale
-                        }
-                        .clickable {
-                            if (loadingDevices) {
-                                deviceState.pauseScanner()
-                                return@clickable
+                if (showNetworkActions) {
+                    Spacer(Modifier.width(8.dp))
+                    Icon(
+                        if (loadingDevices) Icons.Default.Pause else Icons.Default.Sync,
+                        if (loadingDevices) "暂停扫描" else "扫描设备",
+                        Modifier
+                            .clip(RoundedCornerShape(25.dp))
+                            .graphicsLayer {
+                                rotationZ = if (loadingDevices) 0f else rotation
+                                scaleX = scannerScale
+                                scaleY = scannerScale
                             }
-                            scope.launch(Dispatchers.Default) {
-                                deviceState.scanner(
-                                    getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
-                                    SettingsUtils.fileShare.getPort(),
-                                    resumeIfPaused = true
-                                )
+                            .clickable {
+                                if (loadingDevices) {
+                                    deviceState.pauseScanner()
+                                    return@clickable
+                                }
+                                scope.launch(Dispatchers.Default) {
+                                    deviceState.scanner(
+                                        scanIpAddresses,
+                                        SettingsUtils.fileShare.getPort(),
+                                        resumeIfPaused = true
+                                    )
+                                }
                             }
-                        }
-                )
-                Spacer(Modifier.width(8.dp))
-                IpsButton()
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    IpsButton(scanIpAddresses)
+                }
                 Spacer(Modifier.width(8.dp))
                 Icon(
                     Icons.Default.Settings,

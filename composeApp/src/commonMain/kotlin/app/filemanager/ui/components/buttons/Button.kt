@@ -242,7 +242,9 @@ fun SortButton(
 }
 
 @Composable
-fun IpsButton() {
+fun IpsButton(
+    ipAddresses: List<String> = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
+) {
     val deviceState = koinInject<DeviceState>()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
 
@@ -264,7 +266,7 @@ fun IpsButton() {
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            for (ip in getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)) {
+            for (ip in ipAddresses) {
                 DropdownMenuItem(
                     text = { Text(ip) },
                     onClick = {
