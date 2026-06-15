@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.models
 
 private const val DEFAULT_WEBRTC_ICE_HOST = "119.91.209.238"
 

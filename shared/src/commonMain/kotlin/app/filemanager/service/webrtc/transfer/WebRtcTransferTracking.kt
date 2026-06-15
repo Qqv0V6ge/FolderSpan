@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.transfer
 
 internal class ReceivedByteRangeTracker {
     private data class ByteRange(

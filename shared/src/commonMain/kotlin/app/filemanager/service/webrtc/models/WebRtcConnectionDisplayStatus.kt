@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.models
 
 enum class WebRtcPeerSessionDisplayStatus {
     Idle,

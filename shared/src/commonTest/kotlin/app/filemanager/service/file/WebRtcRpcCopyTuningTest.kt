@@ -1,6 +1,6 @@
 package app.filemanager.service.file
 
-import app.filemanager.service.webrtc.WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES
+import app.filemanager.service.webrtc.transfer.WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

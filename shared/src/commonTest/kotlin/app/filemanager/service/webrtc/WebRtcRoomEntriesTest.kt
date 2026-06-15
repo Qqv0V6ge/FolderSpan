@@ -1,5 +1,6 @@
 package app.filemanager.service.webrtc
 
+import app.filemanager.service.webrtc.signaling.parseWebRtcRoomEntries
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull

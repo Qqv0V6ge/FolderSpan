@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.signaling
 
 import app.filemanager.service.http.client.createNoProxyHttpClient
 import io.ktor.client.*

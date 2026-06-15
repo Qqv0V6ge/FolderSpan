@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.signaling
 
 import app.filemanager.extensions.randomString
 import kotlinx.coroutines.sync.Mutex

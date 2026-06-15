@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.models
 
 data class WebRtcConfig(
     val wssUrl: String,

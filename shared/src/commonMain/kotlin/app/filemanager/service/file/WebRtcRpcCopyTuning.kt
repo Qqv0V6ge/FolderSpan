@@ -1,6 +1,6 @@
 package app.filemanager.service.file
 
-import app.filemanager.service.webrtc.WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES
+import app.filemanager.service.webrtc.transfer.WEB_RTC_MAX_DATA_CHANNEL_FRAME_BYTES
 
 internal const val WEB_RTC_RPC_COPY_FRAME_HEADROOM_BYTES = 64 * 1024
 internal const val WEB_RTC_RPC_COPY_PIPELINE_DEPTH = 1

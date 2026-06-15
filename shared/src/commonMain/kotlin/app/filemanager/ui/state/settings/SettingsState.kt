@@ -1,10 +1,10 @@
 package app.filemanager.ui.state.settings
 
 import app.filemanager.PlatformType
-import app.filemanager.service.webrtc.DEFAULT_WEBRTC_STUN_URL
-import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_PASSWORD
-import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_URL
-import app.filemanager.service.webrtc.DEFAULT_WEBRTC_TURN_USERNAME
+import app.filemanager.service.webrtc.models.DEFAULT_WEBRTC_STUN_URL
+import app.filemanager.service.webrtc.models.DEFAULT_WEBRTC_TURN_PASSWORD
+import app.filemanager.service.webrtc.models.DEFAULT_WEBRTC_TURN_URL
+import app.filemanager.service.webrtc.models.DEFAULT_WEBRTC_TURN_USERNAME
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_COLOR_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_PRIMARY
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR

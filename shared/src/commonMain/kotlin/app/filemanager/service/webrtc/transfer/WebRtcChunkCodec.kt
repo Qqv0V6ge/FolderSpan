@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.transfer
 
 internal object WebRtcChunkCodec {
     private const val VERSION: Byte = 1

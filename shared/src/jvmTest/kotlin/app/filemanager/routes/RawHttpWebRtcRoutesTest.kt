@@ -1,7 +1,7 @@
 package app.filemanager.routes
 
 import app.filemanager.service.http.server.raw.RawTlsHttpServer
-import app.filemanager.service.webrtc.*
+import app.filemanager.service.webrtc.signaling.*
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -454,9 +454,9 @@ class RawHttpWebRtcRoutesTest {
         return json.decodeFromString(HttpWebRtcJoinResponse.serializer(), bodyText(response))
     }
 
-    private fun decodePoll(response: RawHttpResponse): app.filemanager.service.webrtc.HttpWebRtcPollResponse {
+    private fun decodePoll(response: RawHttpResponse): app.filemanager.service.webrtc.signaling.HttpWebRtcPollResponse {
         return json.decodeFromString(
-            app.filemanager.service.webrtc.HttpWebRtcPollResponse.serializer(),
+            app.filemanager.service.webrtc.signaling.HttpWebRtcPollResponse.serializer(),
             bodyText(response)
         )
     }

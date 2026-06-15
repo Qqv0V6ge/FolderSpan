@@ -1,10 +1,10 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.transfer
 
 import app.filemanager.service.file.calculateDeviceTransportChunkCount
-import kotlin.math.min
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import kotlin.math.min
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable

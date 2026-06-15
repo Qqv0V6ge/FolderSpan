@@ -1,5 +1,7 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.transfer
 
+import app.filemanager.service.webrtc.models.WebRtcDataChannel
+import app.filemanager.service.webrtc.models.WebRtcDataChannelState
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable

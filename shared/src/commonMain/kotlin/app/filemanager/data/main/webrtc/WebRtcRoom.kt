@@ -1,9 +1,9 @@
 package app.filemanager.data.main.webrtc
 
-import app.filemanager.service.webrtc.WebRtcConfig
-import app.filemanager.service.webrtc.WebRtcConnectionStatus
-import app.filemanager.service.webrtc.buildWebRtcIceServers
-import app.filemanager.service.webrtc.isValidRoomId
+import app.filemanager.service.webrtc.models.WebRtcConfig
+import app.filemanager.service.webrtc.models.WebRtcConnectionStatus
+import app.filemanager.service.webrtc.models.buildWebRtcIceServers
+import app.filemanager.service.webrtc.signaling.isValidRoomId
 
 data class WebRtcRoomInput(
     val name: String,

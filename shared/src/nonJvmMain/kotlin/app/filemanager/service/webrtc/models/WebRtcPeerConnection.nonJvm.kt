@@ -1,18 +1,6 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.models
 
-import com.shepeliev.webrtckmp.DataChannel
-import com.shepeliev.webrtckmp.DataChannelState
-import com.shepeliev.webrtckmp.IceCandidate
-import com.shepeliev.webrtckmp.IceServer
-import com.shepeliev.webrtckmp.OfferAnswerOptions
-import com.shepeliev.webrtckmp.PeerConnection
-import com.shepeliev.webrtckmp.PeerConnectionState
-import com.shepeliev.webrtckmp.RtcConfiguration
-import com.shepeliev.webrtckmp.SessionDescription
-import com.shepeliev.webrtckmp.SessionDescriptionType
-import com.shepeliev.webrtckmp.onConnectionStateChange
-import com.shepeliev.webrtckmp.onDataChannel
-import com.shepeliev.webrtckmp.onIceCandidate
+import com.shepeliev.webrtckmp.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 

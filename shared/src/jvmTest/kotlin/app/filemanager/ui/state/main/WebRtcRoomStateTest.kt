@@ -10,7 +10,7 @@ import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.webrtc.WebRtcRoomInput
 import app.filemanager.db.*
-import app.filemanager.service.webrtc.generateRoomId
+import app.filemanager.service.webrtc.signaling.generateRoomId
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.FileShareStatus
 import app.filemanager.utils.*

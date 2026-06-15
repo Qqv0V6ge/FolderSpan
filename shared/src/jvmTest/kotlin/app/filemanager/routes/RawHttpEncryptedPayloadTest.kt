@@ -5,8 +5,8 @@ import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_HEADER
 import app.filemanager.service.http.crypto.HTTP_ENCRYPTED_PAYLOAD_VERSION
 import app.filemanager.service.operation.HttpTransferStatusHeaders
-import app.filemanager.service.webrtc.HTTP_WEBRTC_CLIENT_TOKEN_HEADER
-import app.filemanager.service.webrtc.HTTP_WEBRTC_HOST_SECRET_HEADER
+import app.filemanager.service.webrtc.signaling.HTTP_WEBRTC_CLIENT_TOKEN_HEADER
+import app.filemanager.service.webrtc.signaling.HTTP_WEBRTC_HOST_SECRET_HEADER
 import app.filemanager.test.createInMemorySettings
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.runBlocking

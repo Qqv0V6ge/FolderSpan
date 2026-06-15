@@ -9,7 +9,7 @@ import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.path.DevicePathService
-import app.filemanager.service.webrtc.HttpWebRtcSignalingHub
+import app.filemanager.service.webrtc.signaling.HttpWebRtcSignalingHub
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileState

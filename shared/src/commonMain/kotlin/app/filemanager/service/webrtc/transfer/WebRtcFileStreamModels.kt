@@ -1,4 +1,4 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.transfer
 
 import app.filemanager.utils.ProtoBufCodec
 import kotlinx.serialization.ExperimentalSerializationApi

@@ -1,34 +1,12 @@
-package app.filemanager.service.webrtc
+package app.filemanager.service.webrtc.models
 
-import dev.onvoid.webrtc.CreateSessionDescriptionObserver
-import dev.onvoid.webrtc.PeerConnectionFactory
-import dev.onvoid.webrtc.PeerConnectionObserver
-import dev.onvoid.webrtc.RTCAnswerOptions
-import dev.onvoid.webrtc.RTCConfiguration
-import dev.onvoid.webrtc.RTCDataChannel
-import dev.onvoid.webrtc.RTCDataChannelBuffer
-import dev.onvoid.webrtc.RTCDataChannelInit
-import dev.onvoid.webrtc.RTCDataChannelObserver
-import dev.onvoid.webrtc.RTCDataChannelState
-import dev.onvoid.webrtc.RTCIceCandidate
-import dev.onvoid.webrtc.RTCOfferOptions
-import dev.onvoid.webrtc.RTCPeerConnection
-import dev.onvoid.webrtc.RTCPeerConnectionState
-import dev.onvoid.webrtc.RTCSdpType
-import dev.onvoid.webrtc.RTCSessionDescription
-import dev.onvoid.webrtc.SetSessionDescriptionObserver
+import dev.onvoid.webrtc.*
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.nio.ByteBuffer
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlin.jvm.Volatile
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 private class JvmDataChannel(private val channel: RTCDataChannel) : WebRtcDataChannel {
     private val _onOpen = MutableSharedFlow<Unit>(extraBufferCapacity = 1)

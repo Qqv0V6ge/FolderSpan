@@ -8,8 +8,8 @@ import app.filemanager.service.data.UpdateBookmarkRequest
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
-import app.filemanager.service.webrtc.WebRtcDeviceRpcMethod
 import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriterFactory
+import app.filemanager.service.webrtc.models.WebRtcDeviceRpcMethod
 import app.filemanager.ui.state.file.DrawerBookmark
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.serialization.ExperimentalSerializationApi

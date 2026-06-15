@@ -2,16 +2,12 @@ package app.filemanager.service.webrtc.controller.rpc
 
 import app.filemanager.extensions.randomString
 import app.filemanager.service.bookmark.DeviceBookmarkService
-import app.filemanager.service.data.CopyPathControlRequest
-import app.filemanager.service.data.CopyPathProgress
-import app.filemanager.service.data.CopyPathRequest
-import app.filemanager.service.data.DeviceThemeRequest
-import app.filemanager.service.data.DeviceThemeResponse
+import app.filemanager.service.data.*
 import app.filemanager.service.file.DeviceFileCopyService
 import app.filemanager.service.file.DeviceFileService
 import app.filemanager.service.path.DevicePathService
-import app.filemanager.service.webrtc.WebRtcDeviceRpcMethod
 import app.filemanager.service.webrtc.controller.core.IncomingFileChunkWriterFactory
+import app.filemanager.service.webrtc.models.WebRtcDeviceRpcMethod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.sync.withLock
