@@ -3051,6 +3051,7 @@ class FileState : KoinComponent {
                     taskState.putValue(task, "progressCur", transferredFiles.toString())
                     taskState.removeResult(task, source.path)
                 }
+                taskState.putResult(task, root.path, buildWebRtcZipFinalizeMessage())
                 val finalizeResult = zipSession.finalize()
                 if (finalizeResult.isFailure || !finalizeResult.getOrDefault(false)) {
                     return finalizeResult
@@ -3200,6 +3201,7 @@ class FileState : KoinComponent {
                     taskState.putValue(task, "progressCur", transferredFiles.toString())
                     taskState.removeResult(task, source.path)
                 }
+                taskState.putResult(task, plan.fileName, buildWebRtcZipFinalizeMessage())
                 val finalizeResult = zipSession.finalize()
                 if (finalizeResult.isFailure || !finalizeResult.getOrDefault(false)) {
                     return finalizeResult

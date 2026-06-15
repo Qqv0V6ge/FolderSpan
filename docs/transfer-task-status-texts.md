@@ -193,6 +193,7 @@
 - JS / wasmJs 浏览器 WebRTC ZIP 下载
   - 单个文件写入 ZIP 时先显示 `正在打包 {relativePath}`
   - 随后复用传输模板：`传输进度 {percent} ({doneBlocks}/{totalBlocks}), 速度 {speed}, 剩余 {eta}`
+  - 所有文件写入 ZIP 后，浏览器 ZIP Worker 只提供完成/失败事件，不提供可靠百分比进度，因此收尾阶段显示固定文本：`正在完成 ZIP 打包`
   - ZIP 写入当前为串行文件流，传输阶段指标区并发显示为 `1`，结束后回到 `0`。
 
 #### 常见错误

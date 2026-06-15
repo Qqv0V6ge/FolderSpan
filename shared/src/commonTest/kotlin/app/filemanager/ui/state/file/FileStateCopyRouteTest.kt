@@ -114,6 +114,11 @@ class FileStateCopyRouteTest {
         assertEquals(512L, webRtcZipTotalFileBytes(files))
     }
 
+    @Test
+    fun webRtcZipFinalizeTextUsesFixedMessageBecauseWorkerHasNoProgress() {
+        assertEquals("正在完成 ZIP 打包", buildWebRtcZipFinalizeMessage())
+    }
+
     private fun file(path: String, name: String): FileSimpleInfo =
         FileSimpleInfo(
             name = name,
