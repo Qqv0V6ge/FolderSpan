@@ -176,5 +176,3 @@ internal fun webRtcZipTotalFileBytes(files: Iterable<FileSimpleInfo>): Long {
         .filterNot { file -> file.isDirectory }
         .sumOf { file -> file.size.coerceAtLeast(0L) }
 }
-
-internal fun buildWebRtcZipFinalizeMessage(): String = "正在完成 ZIP 打包"

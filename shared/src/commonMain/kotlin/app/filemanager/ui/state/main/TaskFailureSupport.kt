@@ -108,12 +108,19 @@ fun shouldHideTaskResultPath(message: String): Boolean {
 
 fun normalizeTaskResultDisplay(path: String, message: String): Pair<String, String> {
     val normalizedPath = path.trim()
-    val normalizedMessage = message.trim()
+    val normalizedMessage = normalizeRepeatedTaskResultMessage(normalizedPath, message.trim())
     return if (normalizedPath.isNotEmpty() && shouldHideTaskResultPath(normalizedMessage)) {
         "" to normalizedMessage
     } else {
         normalizedPath to normalizedMessage
     }
+}
+
+private fun normalizeRepeatedTaskResultMessage(path: String, message: String): String {
+    val packingPrefix = "正在打包"
+    if (!message.startsWith(packingPrefix)) return message
+    val packedPath = message.removePrefix(packingPrefix).trim()
+    return if (packedPath.isNotEmpty()) packingPrefix else message
 }
 
 fun formatTaskResultDisplay(path: String, message: String): String {

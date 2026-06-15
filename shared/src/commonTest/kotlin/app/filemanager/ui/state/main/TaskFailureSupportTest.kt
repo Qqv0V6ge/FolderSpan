@@ -424,4 +424,22 @@ class TaskFailureSupportTest {
             formatTaskResultDisplay("/storage/emulated/0/node_modules", "写入失败")
         )
     }
+
+    @Test
+    fun formatTaskResultDisplayOmitsPackingPath() {
+        assertEquals(
+            "/storage/emulated/0/Download/file.txt: 正在打包",
+            formatTaskResultDisplay(
+                "/storage/emulated/0/Download/file.txt",
+                "正在打包 /storage/emulated/0/Download/file.txt",
+            )
+        )
+        assertEquals(
+            "/storage/emulated/0/Download/file.txt: 正在打包",
+            formatTaskResultDisplay(
+                "/storage/emulated/0/Download/file.txt",
+                "正在打包 folder/file.txt",
+            )
+        )
+    }
 }

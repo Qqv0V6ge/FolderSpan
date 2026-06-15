@@ -197,7 +197,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                 files.forEach { source ->
                     ensureTaskRunning(task)
                     val relativePath = webRtcZipRelativePath(root, source, separator).ifBlank { source.name }
-                    taskState.putResult(task, source.path, "正在打包 $relativePath")
+                    taskState.putResult(task, source.path, "正在打包")
                     taskState.startRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
                     val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}"
                     val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
@@ -239,7 +239,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                     taskState.putValue(task, "progressCur", transferredFiles.toString())
                     taskState.removeResult(task, source.path)
                 }
-                taskState.putResult(task, root.path, buildWebRtcZipFinalizeMessage())
+                taskState.putResult(task, root.path, "正在完成 ZIP 打包")
                 val finalizeResult = zipSession.finalize()
                 if (finalizeResult.isFailure || !finalizeResult.getOrDefault(false)) {
                     return finalizeResult
@@ -342,7 +342,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                 }
                 fileEntries.forEach { (source, relativePath) ->
                     ensureTaskRunning(task)
-                    taskState.putResult(task, source.path, "正在打包 $relativePath")
+                    taskState.putResult(task, source.path, "正在打包")
                     taskState.startRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
                     val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}:${relativePath.hashCode()}"
                     val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
@@ -384,7 +384,7 @@ internal class FileStateWebRtcBrowserZipDownloader(
                     taskState.putValue(task, "progressCur", transferredFiles.toString())
                     taskState.removeResult(task, source.path)
                 }
-                taskState.putResult(task, plan.fileName, buildWebRtcZipFinalizeMessage())
+                taskState.putResult(task, plan.fileName, "正在完成 ZIP 打包")
                 val finalizeResult = zipSession.finalize()
                 if (finalizeResult.isFailure || !finalizeResult.getOrDefault(false)) {
                     return finalizeResult
