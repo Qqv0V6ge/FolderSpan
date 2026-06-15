@@ -7,7 +7,7 @@
 - docs / 网络协议新增/维护需求清单（含 S3 Ktor 实现、iOS/Web 与断点续传）：docs/network-protocol-requirements.md
 - docs / iOS 原生网络依赖（FTP/SFTP/SMB）：docs/ios-native-libs.md
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
-- docs / Local/Device/Share/Network 任务传输与状态提示文本说明（含目录创建路径与扫描速度/并发提示）：docs/transfer-task-status-texts.md
+- docs / Local/Device/Share/Network/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）：docs/transfer-task-status-texts.md
 - docs / 文件任务两阶段队列执行模型说明（含 Copy/Move/Delete/继续任务时序）：docs/file-task-queued-runtime-flow.md
 - update-copy-empty-entry-precreate / OpenSpec 变更提案（复制任务预创建目录和空文件）：openspec/changes/update-copy-empty-entry-precreate/proposal.md
 - update-copy-empty-entry-precreate / OpenSpec 技术设计（空文件队列与目录预创建顺序）：openspec/changes/update-copy-empty-entry-precreate/design.md

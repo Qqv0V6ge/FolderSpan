@@ -2,12 +2,13 @@ package app.filemanager.ui.state.file
 
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
+import app.filemanager.extensions.formatDuration
+import app.filemanager.extensions.formatPercent
+import app.filemanager.extensions.formatSpeed
 import app.filemanager.service.file.calculateDeviceTransportChunkCount
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.operation.TraversalEndpointKind
 import app.filemanager.ui.state.main.*
-import app.filemanager.utils.PathUtils
-import kotlin.time.Clock
 
 internal fun FileProtocol.toTraversalEndpointKind(): TraversalEndpointKind = when (this) {
     FileProtocol.Local -> TraversalEndpointKind.Local
@@ -151,3 +152,27 @@ internal fun totalRelayBlocks(totalBytes: Long, chunkSize: Int = DEVICE_DIRECT_M
     return calculateDeviceTransportChunkCount(totalBytes, chunkSize)
 }
 
+internal fun buildWebRtcTransferProgressText(
+    transferredBytes: Long,
+    totalBytes: Long,
+    chunkSize: Int = DEVICE_DIRECT_MAX_LENGTH,
+    rateSample: TaskProgressRateSample,
+): String {
+    val safeChunkSize = chunkSize.coerceAtLeast(1)
+    val totalBlocks = totalRelayBlocks(totalBytes, safeChunkSize)
+    val doneBlocks = if (transferredBytes <= 0L) {
+        0L
+    } else {
+        ((transferredBytes + safeChunkSize - 1L) / safeChunkSize)
+            .coerceIn(0L, totalBlocks.toLong())
+    }
+    return "传输进度 ${transferredBytes.formatPercent(totalBytes)} " +
+        "(${doneBlocks}/${totalBlocks}), 速度 ${rateSample.speedPerSecond.formatSpeed()}, " +
+        "剩余 ${rateSample.etaMs.formatDuration()}"
+}
+
+internal fun webRtcZipTotalFileBytes(files: Iterable<FileSimpleInfo>): Long {
+    return files
+        .filterNot { file -> file.isDirectory }
+        .sumOf { file -> file.size.coerceAtLeast(0L) }
+}

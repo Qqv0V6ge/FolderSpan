@@ -2,17 +2,12 @@ package app.filemanager.ui.state.main
 
 import app.filemanager.data.StatusEnum
 import app.filemanager.service.operation.TraversalScanProgress
+import app.filemanager.test.runSuspendTest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import app.filemanager.test.runSuspendTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlin.test.*
 import kotlin.time.Duration.Companion.milliseconds
 
 class TaskProgressSupportTest {
@@ -341,6 +336,31 @@ class TaskProgressSupportTest {
         val speed = storedTask.values["__runtime_metric_speed"]?.toDoubleOrNull() ?: -1.0
         assertEquals(0.0, speed)
         assertNull(storedTask.runtimeMetricRemainingText())
+    }
+
+    @Test
+    fun byteRuntimeMetricsExposeEtaAfterSamplingWindow() = runSuspendTest {
+        val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
+        val task = Task(
+            taskType = TaskType.Copy,
+            status = StatusEnum.LOADING,
+        )
+        val path = "/target/large.bin"
+        taskState.addOrUpdate(task)
+
+        taskState.beginRuntimeByteMetrics(task, 1_000L)
+        taskState.startRuntimeByteItem(task, path, 1_000L)
+        delay(1_100.milliseconds)
+        taskState.putRuntimeByteProgress(task, path, 250L)
+
+        val storedTask = taskState.tasks.first { it.key == task.key }
+        val speed = storedTask.values["__runtime_metric_speed"]?.toDoubleOrNull()
+        val eta = storedTask.values["__runtime_metric_eta_ms"]?.toLongOrNull()
+        assertNotNull(speed)
+        assertNotNull(eta)
+        assertTrue(speed > 0.0)
+        assertTrue(eta > 0L)
+        assertNotNull(storedTask.runtimeMetricRemainingText())
     }
 
     @Test

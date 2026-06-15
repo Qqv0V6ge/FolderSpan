@@ -2,6 +2,7 @@ package app.filemanager.ui.state.file
 
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import app.filemanager.PlatformType
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileProtocol
@@ -14,7 +15,6 @@ import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.network.ChunkReadableNetworkAccess
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkAccess
-import app.filemanager.data.main.network.buildProtocolId
 import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.data.main.share.Share
 import app.filemanager.data.main.share.ShareProtocol
@@ -23,14 +23,10 @@ import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.exception.NetworkUnsupportedException
 import app.filemanager.extensions.*
-import app.filemanager.PlatformType
 import app.filemanager.ignore.ResolvedIgnoreMatcher
-import app.filemanager.ignore.filterIgnoredOperationEntries
 import app.filemanager.ignore.loadOperationIgnoreMatcher
 import app.filemanager.service.data.RenameInfo
 import app.filemanager.service.file.*
-import app.filemanager.service.http.archive.FileManagerArchiveEntryRequest
-import app.filemanager.service.http.archive.selectSmallFileArchiveBatches
 import app.filemanager.service.http.client.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.operation.*
@@ -2962,12 +2958,13 @@ class FileState : KoinComponent {
             ?: return Result.failure(DeviceEndpointUnavailableException("源设备未启用 WebRTC 文件传输"))
         return try {
             taskState.putResult(task, root.path, "正在扫描文件夹")
+            val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
             val entries = collectDirectoryEntries(
                 root = root,
                 ensureRunning = { ensureQueuedTaskRunning(task) },
                 requestBatchId = buildTaskScanRequestBatchId(task),
                 onScanProgress = { progress ->
-                    taskState.putCopyScanProgress(task, progress.discoveredEntries)
+                    scanProgressPublisher(progress)
                 },
             )
             ensureQueuedTaskRunning(task)
@@ -2988,6 +2985,10 @@ class FileState : KoinComponent {
                 ),
             ) ?: return Result.failure(IllegalStateException("当前浏览器不支持 ZIP 下载"))
             var transferredFiles = 0
+            val zipTotalBytes = webRtcZipTotalFileBytes(files)
+            val transferChunkSize = resolveWebRtcRpcCopyPipelineConfig().chunkSize
+            taskState.beginRuntimeByteMetrics(task, zipTotalBytes)
+            taskState.putRuntimeParallelCount(task, 1)
             taskState.putValue(task, "progressCur", "0")
             taskState.putValue(task, "progressMax", files.size.coerceAtLeast(1).toString())
             try {
@@ -3009,16 +3010,34 @@ class FileState : KoinComponent {
                     ensureQueuedTaskRunning(task)
                     val relativePath = webRtcZipRelativePath(root, source, separator).ifBlank { source.name }
                     taskState.putResult(task, source.path, "正在打包 $relativePath")
+                    taskState.startRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
                     val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}"
                     val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
+                    val startMs = Clock.System.now().toEpochMilliseconds()
+                    val rateSampler = TaskProgressRateSampler(initialAt = startMs)
                     val result = webRtcClient.downloadRemoteFile(
                         source = source,
                         destPath = relativePath,
                         onProgress = { transferredBytes, totalBytes ->
+                            val normalizedTotal = totalBytes.takeIf { bytes -> bytes > 0L }
+                                ?: source.size.coerceAtLeast(0L)
+                            val now = Clock.System.now().toEpochMilliseconds()
+                            val rateSample = rateSampler.update(
+                                completed = transferredBytes,
+                                total = normalizedTotal,
+                                now = now,
+                                force = normalizedTotal > 0L && transferredBytes >= normalizedTotal,
+                            )
+                            taskState.putRuntimeByteProgress(task, source.path, transferredBytes)
                             taskState.putResult(
                                 task,
                                 source.path,
-                                "正在打包 $relativePath ${transferredBytes.formatPercent(totalBytes)}"
+                                buildWebRtcTransferProgressText(
+                                    transferredBytes = transferredBytes,
+                                    totalBytes = normalizedTotal,
+                                    chunkSize = transferChunkSize,
+                                    rateSample = rateSample,
+                                )
                             )
                         },
                         requestId = streamRequestId,
@@ -3027,6 +3046,7 @@ class FileState : KoinComponent {
                     if (result.isFailure || !result.getOrDefault(false)) {
                         return result
                     }
+                    taskState.finishRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
                     transferredFiles += 1
                     taskState.putValue(task, "progressCur", transferredFiles.toString())
                     taskState.removeResult(task, source.path)
@@ -3040,6 +3060,8 @@ class FileState : KoinComponent {
             } catch (error: Throwable) {
                 zipSession.abort(error.message ?: "任务已取消")
                 Result.failure(error)
+            } finally {
+                taskState.putRuntimeParallelCount(task, 0)
             }
         } catch (error: Throwable) {
             Result.failure(error)
@@ -3060,6 +3082,7 @@ class FileState : KoinComponent {
             val separator = device.pathSeparator.ifBlank { "/" }
             val directoryEntriesByRoot = mutableMapOf<String, List<FileSimpleInfo>>()
             var scannedEntries = 0
+            val scanProgressPublisher = taskState.buildCopyScanProgressPublisher(task)
             plan.roots.forEach { root ->
                 ensureQueuedTaskRunning(task)
                 if (root.source.isDirectory) {
@@ -3068,14 +3091,18 @@ class FileState : KoinComponent {
                         ensureRunning = { ensureQueuedTaskRunning(task) },
                         requestBatchId = buildTaskScanRequestBatchId(task),
                         onScanProgress = { progress ->
-                            taskState.putCopyScanProgress(task, scannedEntries + progress.discoveredEntries)
+                            scanProgressPublisher(
+                                progress.copy(
+                                    discoveredEntries = scannedEntries + progress.discoveredEntries,
+                                )
+                            )
                         },
                     )
                     directoryEntriesByRoot[root.source.path] = entries
                     scannedEntries += entries.size + 1
                 } else {
                     scannedEntries += 1
-                    taskState.putCopyScanProgress(task, scannedEntries)
+                    taskState.putCopyScanProgress(task, scannedEntries, currentParallelism = 1)
                 }
             }
             ensureQueuedTaskRunning(task)
@@ -3115,6 +3142,10 @@ class FileState : KoinComponent {
                 ),
             ) ?: return Result.failure(IllegalStateException("当前浏览器不支持 ZIP 下载"))
             var transferredFiles = 0
+            val zipTotalBytes = webRtcZipTotalFileBytes(fileEntries.map { (source, _) -> source })
+            val transferChunkSize = resolveWebRtcRpcCopyPipelineConfig().chunkSize
+            taskState.beginRuntimeByteMetrics(task, zipTotalBytes)
+            taskState.putRuntimeParallelCount(task, 1)
             taskState.putValue(task, "progressCur", "0")
             taskState.putValue(task, "progressMax", fileEntries.size.coerceAtLeast(1).toString())
             try {
@@ -3128,16 +3159,34 @@ class FileState : KoinComponent {
                 fileEntries.forEach { (source, relativePath) ->
                     ensureQueuedTaskRunning(task)
                     taskState.putResult(task, source.path, "正在打包 $relativePath")
+                    taskState.startRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
                     val streamRequestId = "webrtc-zip:${task.key}:${source.path.hashCode()}:${relativePath.hashCode()}"
                     val writer = WebRtcBrowserZipFileWriter(zipSession, relativePath)
+                    val startMs = Clock.System.now().toEpochMilliseconds()
+                    val rateSampler = TaskProgressRateSampler(initialAt = startMs)
                     val result = webRtcClient.downloadRemoteFile(
                         source = source,
                         destPath = relativePath,
                         onProgress = { transferredBytes, totalBytes ->
+                            val normalizedTotal = totalBytes.takeIf { bytes -> bytes > 0L }
+                                ?: source.size.coerceAtLeast(0L)
+                            val now = Clock.System.now().toEpochMilliseconds()
+                            val rateSample = rateSampler.update(
+                                completed = transferredBytes,
+                                total = normalizedTotal,
+                                now = now,
+                                force = normalizedTotal > 0L && transferredBytes >= normalizedTotal,
+                            )
+                            taskState.putRuntimeByteProgress(task, source.path, transferredBytes)
                             taskState.putResult(
                                 task,
                                 source.path,
-                                "正在打包 $relativePath ${transferredBytes.formatPercent(totalBytes)}",
+                                buildWebRtcTransferProgressText(
+                                    transferredBytes = transferredBytes,
+                                    totalBytes = normalizedTotal,
+                                    chunkSize = transferChunkSize,
+                                    rateSample = rateSample,
+                                ),
                             )
                         },
                         requestId = streamRequestId,
@@ -3146,6 +3195,7 @@ class FileState : KoinComponent {
                     if (result.isFailure || !result.getOrDefault(false)) {
                         return result
                     }
+                    taskState.finishRuntimeByteItem(task, source.path, source.size.coerceAtLeast(0L))
                     transferredFiles += 1
                     taskState.putValue(task, "progressCur", transferredFiles.toString())
                     taskState.removeResult(task, source.path)
@@ -3159,6 +3209,8 @@ class FileState : KoinComponent {
             } catch (error: Throwable) {
                 zipSession.abort(error.message ?: "任务已取消")
                 Result.failure(error)
+            } finally {
+                taskState.putRuntimeParallelCount(task, 0)
             }
         } catch (error: Throwable) {
             Result.failure(error)
@@ -3313,6 +3365,10 @@ class FileState : KoinComponent {
         }
         val useChunkOverallProgress = shouldUseChunkOverallProgress(task, entry)
         var lastProgressAt = 0L
+        val progressRateSampler = TaskProgressRateSampler(
+            initialCompleted = 0L,
+            initialAt = Clock.System.now().toEpochMilliseconds(),
+        )
         taskState.putValue(task, "path", entry.destPath)
         if (useChunkOverallProgress) {
             taskState.putOverallProgress(task, 0, totalChunks)
@@ -3411,11 +3467,21 @@ class FileState : KoinComponent {
                 }
                 taskState.putRuntimeByteProgress(task, entry.destPath, progress.transferredBytes)
                 if (now - lastProgressAt >= 1000L || progress.completedChunks == progress.totalChunks) {
+                    val rateSample = progressRateSampler.update(
+                        completed = progress.transferredBytes,
+                        total = entry.size,
+                        now = now,
+                        force = progress.completedChunks == progress.totalChunks,
+                    )
                     taskState.putResult(
                         task,
                         entry.destPath,
-                        "传输进度 ${progress.transferredBytes.formatPercent(entry.size)} " +
-                            "(${progress.completedChunks}/${progress.totalChunks})"
+                        buildWebRtcTransferProgressText(
+                            transferredBytes = progress.transferredBytes,
+                            totalBytes = entry.size,
+                            chunkSize = chunkSize,
+                            rateSample = rateSample,
+                        )
                     )
                     lastProgressAt = now
                 }
