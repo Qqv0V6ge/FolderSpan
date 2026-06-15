@@ -7,10 +7,41 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SyncStateTest {
+    private val emptyTaskStore = object : SyncTaskStore {
+        override fun loadTasks(): List<SyncTask> = emptyList()
+
+        override fun saveTask(task: SyncTask): SyncTask = task
+
+        override fun deleteTask(taskId: Long) = Unit
+
+        override fun appendRun(record: SyncRunRecord) = Unit
+
+        override fun loadRuns(taskId: Long): List<SyncRunRecord> = emptyList()
+
+        override fun deleteRuns(taskId: Long) = Unit
+    }
+
     @Test
     fun parseSyncFilterPatternsSplitsAndTrims() {
         val patterns = parseSyncFilterPatterns("*.tmp, *.log;cache/*\n  .DS_Store  ")
         assertEquals(listOf("*.tmp", "*.log", "cache/*", ".DS_Store"), patterns)
+    }
+
+    @Test
+    fun validateTaskRejectsSameLocalSourceAndTargetPath() {
+        val syncState = SyncState(emptyTaskStore)
+
+        val error = syncState.validateTask(
+            name = "Local mirror",
+            sourceType = SyncEndpointType.Local,
+            sourceRef = "",
+            sourcePath = "/remote/source",
+            targetType = SyncEndpointType.Local,
+            targetRef = "",
+            targetPath = "/remote/source",
+        )
+
+        assertEquals("来源与目标不能相同", error)
     }
 
     @Test
