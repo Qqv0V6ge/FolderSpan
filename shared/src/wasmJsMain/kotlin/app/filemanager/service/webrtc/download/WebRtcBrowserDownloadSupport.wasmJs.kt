@@ -14,12 +14,6 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
     override fun isSecureContext(): Boolean =
         isWebRtcBrowserSecureContext()
 
-    override fun locationProtocol(): String =
-        webRtcBrowserLocationProtocol()
-
-    override fun openCertificateTrustPage(url: String): Boolean =
-        webRtcBrowserOpenCertificateTrustPage(url)
-
     override fun createFileWriter(fileName: String, mimeType: String?): IncomingFileChunkWriter? =
         BrowserFileWriter(fileName, mimeType)
 
@@ -396,39 +390,6 @@ private external fun ensureWebRtcBrowserDownloadApi(): Boolean
     """
 )
 private external fun isWebRtcBrowserSecureContext(): Boolean
-
-@JsFun(
-    """
-    () => {
-      const locationValue = globalThis.location || {};
-      return String(locationValue.protocol || "").toLowerCase();
-    }
-    """
-)
-private external fun webRtcBrowserLocationProtocol(): String
-
-@JsFun(
-    """
-    (url) => {
-      const target = String(url || "");
-      if (!target) return false;
-      let opened = null;
-      try {
-        opened = globalThis.open(target, "_blank", "noopener,noreferrer");
-      } catch (_) {
-        opened = null;
-      }
-      if (opened) return true;
-      try {
-        globalThis.location.href = target;
-        return true;
-      } catch (_) {
-        return false;
-      }
-    }
-    """
-)
-private external fun webRtcBrowserOpenCertificateTrustPage(url: String): Boolean
 
 @JsFun("(key, fileName, mimeType, fileSize, offset, bytes) => globalThis.__fileManagerWebRtcBrowserDownloadApi.writeFileChunk(key, fileName, mimeType, fileSize, offset, bytes)")
 private external fun webRtcBrowserWriteFileChunk(

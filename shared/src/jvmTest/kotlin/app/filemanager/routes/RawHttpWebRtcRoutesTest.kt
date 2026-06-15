@@ -1,12 +1,12 @@
 package app.filemanager.routes
 
-import app.filemanager.service.webrtc.*
 import app.filemanager.service.http.server.raw.RawTlsHttpServer
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import app.filemanager.service.webrtc.*
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import java.net.ServerSocket
 import kotlin.test.Test
@@ -244,18 +244,14 @@ class RawHttpWebRtcRoutesTest {
     }
 
     @Test
-    fun httpWebRtcTrustPageIsServedAsHtmlOnRawApi() = runBlocking {
+    fun httpWebRtcUnknownEndpointReturnsNotFoundOnRawApi() = runBlocking {
         val dispatcher = RawHttpApiDispatcher()
         val origin = "https://localhost:8080"
 
-        val response = dispatcher.dispatch(httpWebRtcTrustPageRequest(origin))
-        val html = bodyText(response)
+        val response = dispatcher.dispatch(httpWebRtcUnknownEndpointRequest(origin))
 
-        assertEquals(200, response.statusCode, html)
+        assertEquals(404, response.statusCode, bodyText(response))
         assertEquals(origin, response.headers["Access-Control-Allow-Origin"])
-        assertTrue(response.headers.getValue("Content-Type").startsWith("text/html"))
-        assertTrue(html.contains("FileManager WebRTC"))
-        assertTrue(html.contains("证书"))
     }
 
     @Test
@@ -440,10 +436,10 @@ class RawHttpWebRtcRoutesTest {
         )
     }
 
-    private fun httpWebRtcTrustPageRequest(origin: String? = null): RawHttpRequest {
+    private fun httpWebRtcUnknownEndpointRequest(origin: String? = null): RawHttpRequest {
         return RawHttpRequest(
             method = "GET",
-            path = "/api/webrtc/signaling/trust",
+            path = "/api/webrtc/signaling/unknown",
             headers = buildMap {
                 put("user-agent", USER_AGENT)
                 if (origin != null) {

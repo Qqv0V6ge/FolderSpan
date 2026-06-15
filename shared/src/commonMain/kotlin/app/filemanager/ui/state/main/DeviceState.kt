@@ -33,15 +33,7 @@ import app.filemanager.service.http.tls.DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_
 import app.filemanager.service.http.tls.containsMessage
 import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
 import app.filemanager.service.path.DevicePathService
-import app.filemanager.service.webrtc.HttpWebRtcDiscoveryClient
-import app.filemanager.service.webrtc.SignalingDevice
-import app.filemanager.service.webrtc.WebRtcConfig
-import app.filemanager.service.webrtc.WebRtcConnectionStatus
-import app.filemanager.service.webrtc.buildBrowserWebRtcCertificateTrustUrl
-import app.filemanager.service.webrtc.buildBrowserWebRtcDeviceBaseUrl
-import app.filemanager.service.webrtc.canEnableBrowserWebRtcSignaling
-import app.filemanager.service.webrtc.shouldOpenBrowserWebRtcCertificateTrustPage
-import app.filemanager.service.webrtc.shouldRememberBrowserWebRtcCertificateTrust
+import app.filemanager.service.webrtc.*
 import app.filemanager.service.webrtc.client.WebRtcDeviceBookmarkClient
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.service.webrtc.client.WebRtcDevicePathClient
@@ -133,7 +125,6 @@ class DeviceState : KoinComponent {
         }
     }
     private val httpWebRtcDiscoveryClient = HttpWebRtcDiscoveryClient(client)
-    private val browserWebRtcCertificateTrustOpenedBaseUrls = mutableSetOf<String>()
     private val webRtcController = MultiPeerWebRtcController(
         scope = mainScope,
         pathService = DevicePathService(deviceCertificateState),
@@ -420,7 +411,7 @@ class DeviceState : KoinComponent {
                                 return@async null
                             }
                             if (PlatformType == DeviceType.JS) {
-                                return@async if (discoverBrowserWebRtcDevice(ip, port, openTrustPageOnFailure = false) != null) ip else null
+                                return@async if (discoverBrowserWebRtcDevice(ip, port) != null) ip else null
                             }
                             val device = try {
                                 pingDevice(ip, port, localIpSet)
@@ -476,12 +467,8 @@ class DeviceState : KoinComponent {
         }
     }
 
-    private suspend fun discoverBrowserWebRtcDevice(
-        ip: String,
-        port: Int,
-        openTrustPageOnFailure: Boolean = false,
-    ): SocketDevice? {
-        val baseUrl = buildBrowserWebRtcDeviceBaseUrl(ip, port, WebRtcBrowserDownloadRegistry.locationProtocol())
+    private suspend fun discoverBrowserWebRtcDevice(ip: String, port: Int): SocketDevice? {
+        val baseUrl = buildBrowserWebRtcDeviceBaseUrl(ip, port)
         if (!canEnableBrowserWebRtc(baseUrl)) {
             return null
         }
@@ -494,12 +481,8 @@ class DeviceState : KoinComponent {
         }
         val host = hostResult?.getOrNull()
         if (host == null) {
-            if (openTrustPageOnFailure) {
-                openBrowserWebRtcCertificateTrustPage(baseUrl)
-            }
             return null
         }
-        rememberBrowserWebRtcCertificateTrust(baseUrl)
 
         val device = host.toWebRtcSocketDevice(ConnectType.UnConnect).withCopy(
             host = ip,
@@ -540,9 +523,6 @@ class DeviceState : KoinComponent {
             browserWebRtcController.disconnect()
             return
         }
-        if (openBrowserWebRtcCertificateTrustPage(normalizedBaseUrl)) {
-            return
-        }
         browserWebRtcController.connectBrowserHttpSignalingHost(normalizedBaseUrl)
     }
 
@@ -555,7 +535,6 @@ class DeviceState : KoinComponent {
         pendingWebRtcConnectRequests.entries.removeAll { item ->
             item.value.controller === browserWebRtcController
         }
-        browserWebRtcCertificateTrustOpenedBaseUrls.clear()
         browserWebRtcController.disconnect()
     }
 
@@ -566,9 +545,6 @@ class DeviceState : KoinComponent {
         }
         if (!canEnableBrowserWebRtc(normalizedBaseUrl)) {
             browserWebRtcController.disconnect()
-            return
-        }
-        if (openBrowserWebRtcCertificateTrustPage(normalizedBaseUrl)) {
             return
         }
         browserWebRtcController.connectBrowserHttpSignalingClient(normalizedBaseUrl)
@@ -657,7 +633,7 @@ class DeviceState : KoinComponent {
     suspend fun connectDeviceByAddress(ip: String, port: Int): SocketDevice? {
         return when (resolveDeviceAddressConnectMode(PlatformType)) {
             DeviceAddressConnectMode.BrowserWebRtc -> {
-                val device = discoverBrowserWebRtcDevice(ip, port, openTrustPageOnFailure = true) ?: return null
+                val device = discoverBrowserWebRtcDevice(ip, port) ?: return null
                 connectBrowserWebRtcDevice(device)
                 device
             }
@@ -787,10 +763,7 @@ class DeviceState : KoinComponent {
             throw IllegalStateException("浏览器 WebRTC 连接地址不完整")
         }
         if (!canEnableBrowserWebRtc(baseUrl)) {
-            throw IllegalStateException("浏览器 WebRTC 页面必须是安全上下文，设备信令地址必须使用 HTTP 或 HTTPS")
-        }
-        if (openBrowserWebRtcCertificateTrustPage(baseUrl)) {
-            return
+            throw IllegalStateException("浏览器 WebRTC 页面必须是安全上下文，设备信令地址必须使用 HTTP")
         }
         if (
             browserWebRtcConnectionStatus.value == WebRtcConnectionStatus.Idle ||
@@ -835,14 +808,7 @@ class DeviceState : KoinComponent {
 
     private fun SocketDevice.browserWebRtcBaseUrl(): String {
         val port = httpsPortOrFallback()
-        return buildBrowserWebRtcDeviceBaseUrl(host, port, WebRtcBrowserDownloadRegistry.locationProtocol())
-    }
-
-    private fun rememberBrowserWebRtcCertificateTrust(baseUrl: String) {
-        val normalizedBaseUrl = baseUrl.trim().trimEnd('/')
-        if (shouldRememberBrowserWebRtcCertificateTrust(normalizedBaseUrl)) {
-            browserWebRtcCertificateTrustOpenedBaseUrls += normalizedBaseUrl
-        }
+        return buildBrowserWebRtcDeviceBaseUrl(host, port)
     }
 
     private fun canEnableBrowserWebRtc(baseUrl: String): Boolean =
@@ -851,28 +817,6 @@ class DeviceState : KoinComponent {
             platformType = PlatformType,
             browserSecureContext = WebRtcBrowserDownloadRegistry.isSecureContext(),
         )
-
-    private fun openBrowserWebRtcCertificateTrustPage(baseUrl: String): Boolean {
-        if (PlatformType != DeviceType.JS) return false
-        val normalizedBaseUrl = baseUrl.trim().trimEnd('/')
-        if (
-            !shouldOpenBrowserWebRtcCertificateTrustPage(
-                baseUrl = normalizedBaseUrl,
-                openedBaseUrls = browserWebRtcCertificateTrustOpenedBaseUrls,
-            )
-        ) {
-            return false
-        }
-        val trustUrl = buildBrowserWebRtcCertificateTrustUrl(normalizedBaseUrl)
-        if (trustUrl.isBlank()) return false
-        val opened = WebRtcBrowserDownloadRegistry.openCertificateTrustPage(trustUrl)
-        if (opened) {
-            browserWebRtcCertificateTrustOpenedBaseUrls += normalizedBaseUrl
-            browserWebRtcController.disconnect()
-            browserWebRtcController.setConnectionError("请在新打开的页面确认 HTTPS 证书后，返回并重新连接浏览器 WebRTC")
-        }
-        return opened
-    }
 
     fun resolveConnectedDevice(
         deviceId: String,

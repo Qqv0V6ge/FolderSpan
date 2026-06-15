@@ -327,39 +327,6 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
             """
         ) as Boolean
 
-    override fun locationProtocol(): String =
-        js(
-            """
-            (function () {
-              var locationValue = globalThis.location || {};
-              return String(locationValue.protocol || "").toLowerCase();
-            })()
-            """
-        ) as String
-
-    override fun openCertificateTrustPage(url: String): Boolean =
-        js(
-            """
-            (function (url) {
-              var target = String(url || "");
-              if (!target) return false;
-              var opened = null;
-              try {
-                opened = globalThis.open(target, "_blank", "noopener,noreferrer");
-              } catch (_) {
-                opened = null;
-              }
-              if (opened) return true;
-              try {
-                globalThis.location.href = target;
-                return true;
-              } catch (_) {
-                return false;
-              }
-            })
-            """
-        ).unsafeCast<(String) -> Boolean>()(url)
-
     override fun createFileWriter(fileName: String, mimeType: String?): IncomingFileChunkWriter? =
         BrowserFileWriter(fileName, mimeType)
 

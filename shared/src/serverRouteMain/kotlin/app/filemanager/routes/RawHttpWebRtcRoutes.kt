@@ -8,9 +8,6 @@ private val rawHttpWebRtcJson = Json { ignoreUnknownKeys = true }
 
 internal suspend fun RawHttpApiDispatcher.handleWebRtcSignaling(request: RawHttpRequest): RawHttpResponse {
     return when {
-        request.method.equals("GET", ignoreCase = true) && request.path == "/api/webrtc/signaling/trust" ->
-            handleWebRtcSignalingTrustPage(request)
-
         request.method.equals("GET", ignoreCase = true) && request.path == "/api/webrtc/signaling/discover" ->
             handleWebRtcSignalingDiscover(request)
 
@@ -36,65 +33,6 @@ internal suspend fun RawHttpApiDispatcher.handleWebRtcSignaling(request: RawHttp
             statusCode = 404
         )
     }
-}
-
-private fun RawHttpApiDispatcher.handleWebRtcSignalingTrustPage(request: RawHttpRequest): RawHttpResponse {
-    val html = """
-        <!doctype html>
-        <html lang="zh-CN">
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <title>FileManager WebRTC 证书确认</title>
-          <style>
-            body {
-              margin: 0;
-              min-height: 100vh;
-              display: grid;
-              place-items: center;
-              font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-              color: #17212b;
-              background: #f6f8fb;
-            }
-            main {
-              width: min(560px, calc(100vw - 32px));
-              padding: 28px;
-              border: 1px solid #d9e1ea;
-              border-radius: 8px;
-              background: #ffffff;
-              box-shadow: 0 16px 40px rgba(20, 33, 45, 0.08);
-            }
-            h1 {
-              margin: 0 0 12px;
-              font-size: 22px;
-              line-height: 1.3;
-            }
-            p {
-              margin: 0 0 12px;
-              line-height: 1.7;
-            }
-            .hint {
-              color: #5f6d7a;
-              font-size: 14px;
-            }
-          </style>
-        </head>
-        <body>
-          <main>
-            <h1>FileManager WebRTC 证书已可访问</h1>
-            <p>如果浏览器刚才提示证书风险，并且你已经选择继续访问，则此设备的 WebRTC HTTPS 信令可以被当前浏览器访问。</p>
-            <p class="hint">请回到 FileManager 页面，重新连接浏览器 WebRTC。此页面只用于让浏览器确认本机自签名证书，不传输文件内容。</p>
-          </main>
-        </body>
-        </html>
-    """.trimIndent()
-    return RawHttpResponse.bytes(
-        statusCode = 200,
-        headers = webRtcSignalingHeaders(request) + (
-            "Content-Type" to "text/html; charset=utf-8"
-            ),
-        body = html.encodeToByteArray()
-    )
 }
 
 private suspend fun RawHttpApiDispatcher.handleWebRtcSignalingDiscover(request: RawHttpRequest? = null): RawHttpResponse {

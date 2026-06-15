@@ -9,10 +9,6 @@ private const val WEB_RTC_BROWSER_ZIP_PENDING_OFFSET_WINDOW = 64L * 1024L * 1024
 interface WebRtcBrowserDownloadProvider {
     fun isSecureContext(): Boolean
 
-    fun locationProtocol(): String
-
-    fun openCertificateTrustPage(url: String): Boolean
-
     fun createFileWriter(fileName: String, mimeType: String?): IncomingFileChunkWriter?
 
     suspend fun createZipSession(fileName: String, rootName: String, fileCount: Int): WebRtcBrowserZipSession?
@@ -30,12 +26,6 @@ object WebRtcBrowserDownloadRegistry {
 
     fun isSecureContext(): Boolean =
         provider?.isSecureContext() == true
-
-    fun locationProtocol(): String =
-        provider?.locationProtocol().orEmpty()
-
-    fun openCertificateTrustPage(url: String): Boolean =
-        provider?.openCertificateTrustPage(url) == true
 
     suspend fun createZipSession(fileName: String, rootName: String, fileCount: Int): WebRtcBrowserZipSession? =
         provider?.createZipSession(fileName, rootName, fileCount)
