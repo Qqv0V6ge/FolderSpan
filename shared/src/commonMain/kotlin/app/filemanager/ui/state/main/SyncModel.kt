@@ -246,6 +246,14 @@ internal fun sanitizeSyncMessage(rawMessage: String?): String {
     return message
 }
 
+internal fun toProtocol(type: SyncEndpointType): FileProtocol {
+    return when (type) {
+        SyncEndpointType.Local -> FileProtocol.Local
+        SyncEndpointType.Device -> FileProtocol.Device
+        SyncEndpointType.Network -> FileProtocol.Network
+    }
+}
+
 internal fun isNotFoundMessage(message: String?): Boolean {
     if (message.isNullOrBlank()) return false
     val text = message.lowercase()
@@ -345,4 +353,3 @@ internal data class SyncExecutionSummary(
     val message: String,
     val items: List<SyncRunItem>,
 )
-

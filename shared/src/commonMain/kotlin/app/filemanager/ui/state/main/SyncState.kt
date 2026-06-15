@@ -9,12 +9,8 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.DiskBase
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
-import app.filemanager.data.main.network.Network
-import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.network.buildProtocolId
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -34,6 +30,7 @@ class SyncState(
     private val deviceState by inject<DeviceState>()
     private val networkState by inject<NetworkState>()
     private val taskState by inject<TaskState>()
+    private val endpointFiles = SyncEndpointFileOperations()
 
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val mainScope = MainScope()
@@ -464,268 +461,6 @@ class SyncState(
         }
     }
 
-    private fun endpointSeparator(type: SyncEndpointType, desk: DiskBase): String {
-        return when (type) {
-            SyncEndpointType.Local -> PathUtils.getPathSeparator()
-            SyncEndpointType.Device -> (desk as? Device)?.pathSeparator ?: PathUtils.getPathSeparator()
-            SyncEndpointType.Network -> (desk as? Network)?.pathSeparator ?: "/"
-        }
-    }
-
-    private fun wrapReadResult(
-        result: Result<FileSimpleInfo>,
-        protocol: FileProtocol,
-        protocolId: String,
-    ): Result<FileSimpleInfo?> {
-        if (result.isSuccess) {
-            val info = result.getOrThrow().withCopy(protocol = protocol, protocolId = protocolId)
-            return Result.success(info)
-        }
-
-        val error = result.exceptionOrNull()
-        if (isNotFoundMessage(error?.message)) {
-            return Result.success(null)
-        }
-
-        return Result.failure(error ?: IllegalStateException("读取路径失败"))
-    }
-
-    private suspend fun readNetworkPathInfo(
-        access: NetworkAccess,
-        protocolId: String,
-        path: String,
-        separator: String,
-    ): Result<FileSimpleInfo?> {
-        if (isRootPath(path, separator)) {
-            return Result.success(
-                FileSimpleInfo.pathFileSimpleInfo(path).withCopy(
-                    isDirectory = true,
-                    protocol = FileProtocol.Network,
-                    protocolId = protocolId,
-                )
-            )
-        }
-
-        val parent = parentPathOf(path, separator)
-        val name = fileNameOf(path, separator)
-        val listResult = access.getList(parent)
-        if (listResult.isFailure) {
-            val error = listResult.exceptionOrNull()
-            if (isNotFoundMessage(error?.message)) {
-                return Result.success(null)
-            }
-            return Result.failure(error ?: IllegalStateException("读取网络路径失败"))
-        }
-
-        val list = listResult.getOrDefault(emptyList())
-        val match = list.firstOrNull { item ->
-            normalizePathForCompare(item.path, separator) == path || item.name == name
-        }
-
-        return Result.success(match?.withCopy(protocol = FileProtocol.Network, protocolId = protocolId))
-    }
-
-    private suspend fun readPathInfo(
-        type: SyncEndpointType,
-        ref: String,
-        desk: DiskBase,
-        path: String,
-    ): Result<FileSimpleInfo?> {
-        val separator = endpointSeparator(type, desk)
-        val normalized = normalizePathForCompare(path, separator)
-
-        return when (type) {
-            SyncEndpointType.Local -> {
-                wrapReadResult(FileUtils.getFile(normalized), FileProtocol.Local, "")
-            }
-
-            SyncEndpointType.Device -> {
-                val device = desk as? Device
-                    ?: return Result.failure(IllegalStateException("设备端点不可用"))
-                wrapReadResult(device.files.get(normalized), FileProtocol.Device, ref)
-            }
-
-            SyncEndpointType.Network -> {
-                val network = desk as? NetworkAccess
-                    ?: return Result.failure(IllegalStateException("网络端点不可用"))
-                readNetworkPathInfo(network, ref, normalized, separator)
-            }
-        }
-    }
-
-    private suspend fun listChildren(
-        type: SyncEndpointType,
-        ref: String,
-        desk: DiskBase,
-        path: String,
-    ): Result<List<FileSimpleInfo>> {
-        val result = when (type) {
-            SyncEndpointType.Local -> PathUtils.getFileAndFolder(path)
-            SyncEndpointType.Device -> {
-                val device = desk as? Device
-                    ?: return Result.failure(IllegalStateException("设备端点不可用"))
-                device.paths.getList(path)
-            }
-
-            SyncEndpointType.Network -> {
-                val network = desk as? NetworkAccess
-                    ?: return Result.failure(IllegalStateException("网络端点不可用"))
-                network.getList(path)
-            }
-        }
-
-        if (result.isFailure) {
-            val error = result.exceptionOrNull() ?: IllegalStateException("读取目录失败")
-            if (error is EmptyDataException) {
-                return Result.success(emptyList())
-            }
-            return Result.failure(error)
-        }
-
-        val protocol = toProtocol(type)
-        val list = result.getOrDefault(emptyList()).map { item ->
-            item.withCopy(
-                protocol = protocol,
-                protocolId = ref,
-            )
-        }
-        return Result.success(list)
-    }
-
-    private suspend fun createDirectory(
-        type: SyncEndpointType,
-        desk: DiskBase,
-        path: String,
-    ): Result<Boolean> {
-        val separator = endpointSeparator(type, desk)
-        val normalized = normalizePathForCompare(path, separator)
-
-        return when (type) {
-            SyncEndpointType.Local -> FileUtils.createFolder(normalized)
-            SyncEndpointType.Device -> {
-                val device = desk as? Device
-                    ?: return Result.failure(IllegalStateException("设备端点不可用"))
-                device.paths.createDirectory(normalized)
-            }
-
-            SyncEndpointType.Network -> {
-                val network = desk as? NetworkAccess
-                    ?: return Result.failure(IllegalStateException("网络端点不可用"))
-                if (isRootPath(normalized, separator)) {
-                    Result.success(true)
-                } else {
-                    val parent = parentPathOf(normalized, separator)
-                    val name = fileNameOf(normalized, separator)
-                    if (name.isBlank()) {
-                        Result.success(true)
-                    } else {
-                        network.createFolder(parent, name)
-                    }
-                }
-            }
-        }
-    }
-
-    private suspend fun deletePath(
-        type: SyncEndpointType,
-        desk: DiskBase,
-        path: String,
-        isDirectory: Boolean,
-    ): Result<Boolean> {
-        return when (type) {
-            SyncEndpointType.Local -> FileUtils.deleteFile(path)
-            SyncEndpointType.Device -> {
-                val device = desk as? Device
-                    ?: return Result.failure(IllegalStateException("设备端点不可用"))
-                if (isDirectory) {
-                    device.paths.deleteDirectory(path)
-                } else {
-                    val result = device.files.delete(listOf(path))
-                    if (result.isFailure) {
-                        Result.failure(result.exceptionOrNull() ?: IllegalStateException("删除失败"))
-                    } else {
-                        val value = result.getOrDefault(emptyList()).firstOrNull()?.getOrDefault(false) ?: true
-                        Result.success(value)
-                    }
-                }
-            }
-
-            SyncEndpointType.Network -> {
-                val network = desk as? NetworkAccess
-                    ?: return Result.failure(IllegalStateException("网络端点不可用"))
-                network.delete(path, isDirectory)
-            }
-        }
-    }
-
-    private suspend fun ensureDirectoryExists(
-        type: SyncEndpointType,
-        ref: String,
-        desk: DiskBase,
-        path: String,
-        knownDirectories: MutableSet<String>,
-        occupiedPaths: MutableSet<String>,
-    ): Result<Boolean> {
-        val separator = endpointSeparator(type, desk)
-        val normalized = normalizePathForCompare(path, separator)
-
-        if (normalized.isBlank()) return Result.success(true)
-        if (isRootPath(normalized, separator)) {
-            knownDirectories.add(normalized)
-            occupiedPaths.add(normalized)
-            return Result.success(true)
-        }
-
-        if (knownDirectories.contains(normalized)) {
-            occupiedPaths.add(normalized)
-            return Result.success(true)
-        }
-
-        val existsResult = readPathInfo(type, ref, desk, normalized)
-        if (existsResult.isFailure) {
-            return Result.failure(existsResult.exceptionOrNull() ?: IllegalStateException("读取目录失败"))
-        }
-
-        val existing = existsResult.getOrNull()
-        if (existing?.isDirectory == true) {
-            knownDirectories.add(normalized)
-            occupiedPaths.add(normalized)
-            return Result.success(true)
-        }
-
-        if (existing != null && !existing.isDirectory) {
-            val deleteResult = deletePath(type, desk, normalized, false)
-            if (deleteResult.isFailure || !deleteResult.getOrDefault(false)) {
-                val error = deleteResult.exceptionOrNull() ?: IllegalStateException("目标路径与目录冲突")
-                return Result.failure(error)
-            }
-        }
-
-        val parent = parentPathOf(normalized, separator)
-        if (parent != normalized) {
-            val parentResult = ensureDirectoryExists(
-                type = type,
-                ref = ref,
-                desk = desk,
-                path = parent,
-                knownDirectories = knownDirectories,
-                occupiedPaths = occupiedPaths,
-            )
-            if (parentResult.isFailure) {
-                return parentResult
-            }
-        }
-
-        val createResult = createDirectory(type, desk, normalized)
-        if (createResult.isFailure) {
-            return Result.failure(createResult.exceptionOrNull() ?: IllegalStateException("创建目录失败"))
-        }
-
-        knownDirectories.add(normalized)
-        occupiedPaths.add(normalized)
-        return Result.success(createResult.getOrDefault(true))
-    }
-
     private fun appendRunItem(
         items: MutableList<SyncRunItem>,
         path: String,
@@ -813,7 +548,7 @@ class SyncState(
         if (!sourceRoot.isDirectory) {
             val relative = fileNameOf(
                 sourceRoot.path,
-                endpointSeparator(task.sourceType, sourceDesk),
+                endpointFiles.endpointSeparator(task.sourceType, sourceDesk),
             )
             return if (syncFilterMatches(relative, sourceRoot.name, filters)) {
                 Result.success(SyncSourceSnapshot(files = emptyList(), directories = emptyList()))
@@ -835,7 +570,7 @@ class SyncState(
 
         while (queue.isNotEmpty()) {
             val (currentPath, relativePrefix) = queue.removeFirst()
-            val listResult = listChildren(
+            val listResult = endpointFiles.listChildren(
                 type = task.sourceType,
                 ref = task.sourceRef,
                 desk = sourceDesk,
@@ -900,8 +635,8 @@ class SyncState(
         val directoryPaths = mutableSetOf<String>()
         val occupiedPaths = mutableSetOf<String>()
 
-        val targetSeparator = endpointSeparator(task.targetType, targetDesk)
-        val rootResult = readPathInfo(task.targetType, task.targetRef, targetDesk, targetRootPath)
+        val targetSeparator = endpointFiles.endpointSeparator(task.targetType, targetDesk)
+        val rootResult = endpointFiles.readPathInfo(task.targetType, task.targetRef, targetDesk, targetRootPath)
         if (rootResult.isFailure) {
             return Result.failure(rootResult.exceptionOrNull() ?: IllegalStateException("读取目标路径失败"))
         }
@@ -934,7 +669,7 @@ class SyncState(
 
         while (queue.isNotEmpty()) {
             val (currentPath, relativePrefix) = queue.removeFirst()
-            val listResult = listChildren(
+            val listResult = endpointFiles.listChildren(
                 type = task.targetType,
                 ref = task.targetRef,
                 desk = targetDesk,
@@ -985,7 +720,7 @@ class SyncState(
         sourceSnapshot: SyncSourceSnapshot,
         operationTask: Task,
     ): SyncExecutionSummary {
-        val targetSeparator = endpointSeparator(task.targetType, targetDesk)
+        val targetSeparator = endpointFiles.endpointSeparator(task.targetType, targetDesk)
         var targetRootPath = normalizePathForCompare(task.targetPath, targetSeparator)
 
         val snapshotResult = collectTargetSnapshot(task, targetDesk, targetRootPath)
@@ -1032,7 +767,7 @@ class SyncState(
 
                 SyncConflictPolicy.Replace -> {
                     val rootAbsolute = normalizePathForCompare(targetSnapshot.rootInfo.path, targetSeparator)
-                    val deleteResult = deletePath(
+                    val deleteResult = endpointFiles.deletePath(
                         type = task.targetType,
                         desk = targetDesk,
                         path = rootAbsolute,
@@ -1057,7 +792,7 @@ class SyncState(
             }
         }
 
-        val ensureRootResult = ensureDirectoryExists(
+        val ensureRootResult = endpointFiles.ensureDirectoryExists(
             type = task.targetType,
             ref = task.targetRef,
             desk = targetDesk,
@@ -1093,7 +828,7 @@ class SyncState(
 
                 val targetRelative = relativeDir.replace('/', targetSeparator.first())
                 val directoryPath = joinPath(targetRootPath, targetRelative, targetSeparator)
-                val ensureDirectoryResult = ensureDirectoryExists(
+                val ensureDirectoryResult = endpointFiles.ensureDirectoryExists(
                     type = task.targetType,
                     ref = task.targetRef,
                     desk = targetDesk,
@@ -1162,7 +897,7 @@ class SyncState(
 
                         SyncConflictPolicy.Replace -> {
                             if (existingDirectory) {
-                                val deleteResult = deletePath(
+                                val deleteResult = endpointFiles.deletePath(
                                     type = task.targetType,
                                     desk = targetDesk,
                                     path = preferredAbsolute,
@@ -1184,7 +919,7 @@ class SyncState(
                 }
 
                 val parentPath = parentPathOf(finalTargetPath, targetSeparator)
-                val ensureParentResult = ensureDirectoryExists(
+                val ensureParentResult = endpointFiles.ensureDirectoryExists(
                     type = task.targetType,
                     ref = task.targetRef,
                     desk = targetDesk,
@@ -1272,10 +1007,10 @@ class SyncState(
         operationTask: Task,
     ): SyncExecutionSummary {
         val items = mutableListOf<SyncRunItem>()
-        val targetSeparator = endpointSeparator(task.targetType, targetDesk)
+        val targetSeparator = endpointFiles.endpointSeparator(task.targetType, targetDesk)
         val targetRootPath = normalizePathForCompare(task.targetPath, targetSeparator)
 
-        val targetRootResult = readPathInfo(task.targetType, task.targetRef, targetDesk, targetRootPath)
+        val targetRootResult = endpointFiles.readPathInfo(task.targetType, task.targetRef, targetDesk, targetRootPath)
         if (targetRootResult.isFailure) {
             val msg = targetRootResult.exceptionOrNull()?.message ?: "读取目标路径失败"
             appendRunItem(items, targetRootPath, false, msg)
@@ -1298,7 +1033,7 @@ class SyncState(
             if (targetRootInfo.isDirectory) {
                 knownDirectories.add(absolute)
 
-                val listResult = listChildren(
+                val listResult = endpointFiles.listChildren(
                     type = task.targetType,
                     ref = task.targetRef,
                     desk = targetDesk,
@@ -1318,7 +1053,7 @@ class SyncState(
             targetRootPath
         }
 
-        val preferredResult = readPathInfo(task.targetType, task.targetRef, targetDesk, preferredTargetPath)
+        val preferredResult = endpointFiles.readPathInfo(task.targetType, task.targetRef, targetDesk, preferredTargetPath)
         if (preferredResult.isFailure) {
             val msg = preferredResult.exceptionOrNull()?.message ?: "读取目标文件失败"
             appendRunItem(items, preferredTargetPath, false, msg)
@@ -1369,7 +1104,7 @@ class SyncState(
 
                 SyncConflictPolicy.Replace -> {
                     if (existing.isDirectory) {
-                        val deleteResult = deletePath(
+                        val deleteResult = endpointFiles.deletePath(
                             type = task.targetType,
                             desk = targetDesk,
                             path = preferredTargetPath,
@@ -1395,7 +1130,7 @@ class SyncState(
         taskState.putValue(operationTask, "progressCur", "0")
 
         val parent = parentPathOf(finalTargetPath, targetSeparator)
-        val ensureParentResult = ensureDirectoryExists(
+        val ensureParentResult = endpointFiles.ensureDirectoryExists(
             type = task.targetType,
             ref = task.targetRef,
             desk = targetDesk,
@@ -1491,7 +1226,7 @@ class SyncState(
         return try {
             ensureOperationRunning(operationTask.key)
 
-            val sourceInfoResult = readPathInfo(
+            val sourceInfoResult = endpointFiles.readPathInfo(
                 type = task.sourceType,
                 ref = task.sourceRef,
                 desk = sourceDesk,
@@ -1537,7 +1272,7 @@ class SyncState(
                 )
             }
             if (sourceRoot.isDirectory && task.sourceType == task.targetType && task.sourceRef == task.targetRef) {
-                val separator = endpointSeparator(task.sourceType, sourceDesk)
+                val separator = endpointFiles.endpointSeparator(task.sourceType, sourceDesk)
                 if (syncTargetInsideSourcePath(task.sourcePath, task.targetPath, separator)) {
                     return SyncRunRecord(
                         runId = startedAt,
@@ -1687,14 +1422,6 @@ class SyncState(
             updatedTask?.let { taskItem ->
                 taskStore.saveTask(taskItem)
             }
-        }
-    }
-
-    private fun toProtocol(type: SyncEndpointType): FileProtocol {
-        return when (type) {
-            SyncEndpointType.Local -> FileProtocol.Local
-            SyncEndpointType.Device -> FileProtocol.Device
-            SyncEndpointType.Network -> FileProtocol.Network
         }
     }
 

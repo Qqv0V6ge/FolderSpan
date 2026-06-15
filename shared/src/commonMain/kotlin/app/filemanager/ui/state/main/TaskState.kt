@@ -24,10 +24,6 @@ import app.filemanager.extensions.formatDuration
 import app.filemanager.extensions.formatSpeed
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
@@ -41,14 +37,29 @@ class TaskState(
     private val runtimeStore: TaskRuntimePersistenceStore = TempTaskRuntimePersistenceStore(),
 ) {
     val tasks = mutableStateListOf<Task>()
-    private val cancelKeys = MutableStateFlow<Set<Long>>(emptySet())
-    private val pauseKeys = MutableStateFlow<Set<Long>>(emptySet())
     var revision by mutableIntStateOf(0)
         private set
 
     private val byteMetricTrackers = mutableMapOf<Long, RuntimeByteMetricTracker>()
     private val rateMetricTrackers = mutableMapOf<Long, RuntimeMetricRateTracker>()
     private val snapshotLock = TaskRuntimeStoreLock()
+    private val taskScheduler = TaskSerialScheduler(
+        updateStatus = { task, status -> updateStatus(task, status) },
+        deleteTask = { task -> delete(task) },
+        getTask = { taskKey -> getTask(taskKey) },
+        onCancelRequested = { task, reason ->
+            runtimeStore.clearTaskRuntime(task.key)
+            if (reason.isNotEmpty()) {
+                putResult(task, "cancel_reason", reason)
+            }
+        },
+        onTaskExecutionFailure = { taskKey, latestTask, error ->
+            handleTaskExecutionFailure(taskKey, latestTask, error)
+        },
+        onTaskFinalized = { taskKey ->
+            finalizeCompletedTask(taskKey)
+        },
+    )
 
     private inline fun <T> withMutableTaskSnapshot(block: () -> T): T {
         snapshotLock.lock()
@@ -228,129 +239,27 @@ class TaskState(
     }
 
     fun requestPause(task: Task) {
-        if (task.status == StatusEnum.LOADING) {
-            pauseKeys.update { item ->  item + task.key }
-            updateStatus(task, StatusEnum.PAUSE)
-            taskScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                queueMutex.withLock {
-                    removeQueuedTaskLocked(task.key)
-                    if (runningTaskKey == null) {
-                        dispatchNextLocked()
-                    }
-                }
-            }
-        }
+        taskScheduler.requestPause(task)
     }
 
     fun requestResume(task: Task) {
-        if (pauseKeys.value.contains(task.key)) {
-            pauseKeys.update { item ->  item - task.key }
-            updateStatus(task, StatusEnum.LOADING)
-            taskScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                queueMutex.withLock {
-                    if (!scheduledTasks.containsKey(task.key)) {
-                        return@withLock
-                    }
-                    if (runningTaskKey != task.key && !cancelKeys.value.contains(task.key)) {
-                        enqueueResumedTaskLocked(task.key)
-                    }
-                    dispatchNextLocked()
-                }
-            }
-        }
+        taskScheduler.requestResume(task)
     }
 
     fun requestCancel(task: Task, reason: String = "用户取消任务") {
-        cancelKeys.update { item ->  item + task.key }
-        pauseKeys.update { item ->  item - task.key }
-        runtimeStore.clearTaskRuntime(task.key)
-        if (reason.isNotEmpty()) {
-            putResult(task, "cancel_reason", reason)
-        }
-        taskScope.launch {
-            var deleteImmediately = false
-            var pauseWaiter: CompletableDeferred<TaskResumeSignal>? = null
-            queueMutex.withLock {
-                val removed = removeQueuedTaskLocked(task.key)
-                val scheduled = scheduledTasks[task.key]
-                when {
-                    scheduled == null -> {
-                        deleteImmediately = removed
-                    }
-
-                    runningTaskKey == task.key -> {
-                        deleteImmediately = false
-                    }
-
-                    scheduled.pauseWaiter != null -> {
-                        pauseWaiter = scheduled.pauseWaiter
-                        scheduled.pauseWaiter = null
-                    }
-
-                    !scheduled.started -> {
-                        scheduledTasks.remove(task.key)
-                        deleteImmediately = true
-                    }
-
-                    else -> {
-                        deleteImmediately = removed
-                    }
-                }
-            }
-            pauseWaiter?.complete(TaskResumeSignal.Cancel)
-            if (deleteImmediately) {
-                delete(task)
-            }
-        }
+        taskScheduler.requestCancel(task, reason)
     }
 
-    fun isTaskCancelled(taskKey: Long): Boolean = cancelKeys.value.contains(taskKey)
+    fun isTaskCancelled(taskKey: Long): Boolean = taskScheduler.isTaskCancelled(taskKey)
 
-    fun isTaskPaused(taskKey: Long): Boolean = pauseKeys.value.contains(taskKey)
+    fun isTaskPaused(taskKey: Long): Boolean = taskScheduler.isTaskPaused(taskKey)
 
     suspend fun awaitIfPaused(taskKey: Long): Boolean {
-        while (true) {
-            var pauseWaiter: CompletableDeferred<TaskResumeSignal>? = null
-            var shouldContinue = false
-            var shouldCancel = false
-            queueMutex.withLock {
-                when {
-                    isTaskCancelled(taskKey) -> shouldCancel = true
-                    !isTaskPaused(taskKey) -> shouldContinue = true
-                    else -> {
-                        val scheduled = scheduledTasks[taskKey]
-                        if (scheduled == null) {
-                            shouldCancel = isTaskCancelled(taskKey)
-                            shouldContinue = !shouldCancel
-                        } else {
-                            pauseWaiter = scheduled.pauseWaiter ?: CompletableDeferred<TaskResumeSignal>().also { waiter ->
-                                scheduled.pauseWaiter = waiter
-                            }
-                            if (runningTaskKey == taskKey) {
-                                runningTaskKey = null
-                                dispatchNextLocked()
-                            }
-                        }
-                    }
-                }
-            }
-            if (shouldCancel) {
-                return false
-            }
-            if (shouldContinue) {
-                return true
-            }
-            when (pauseWaiter?.await()) {
-                TaskResumeSignal.Resume -> Unit
-                TaskResumeSignal.Cancel -> return false
-                null -> return !isTaskCancelled(taskKey)
-            }
-        }
+        return taskScheduler.awaitIfPaused(taskKey)
     }
 
     fun clearSignals(taskKey: Long) {
-        cancelKeys.update { item ->  item - taskKey }
-        pauseKeys.update { item ->  item - taskKey }
+        taskScheduler.clearSignals(taskKey)
     }
 
     fun loadRuntimeMeta(taskKey: Long): TaskRuntimeMeta? = runtimeStore.loadMeta(taskKey)
@@ -1466,26 +1375,6 @@ class TaskState(
     }
 
 
-    // 全局串行任务队列，确保一次仅执行一个后台文件任务（复制、删除等）
-    private val queueMutex = Mutex()
-    private val taskScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val runnableTasks = ArrayDeque<Long>()
-    // 恢复任务优先于普通排队任务，但仍必须等待当前执行任务先完成。
-    private val resumedTasks = ArrayDeque<Long>()
-    private val scheduledTasks = mutableMapOf<Long, ScheduledTask>()
-    private var runningTaskKey: Long? = null
-
-    private data class ScheduledTask(
-        val work: suspend () -> Unit,
-        var started: Boolean = false,
-        var pauseWaiter: CompletableDeferred<TaskResumeSignal>? = null,
-    )
-
-    private enum class TaskResumeSignal {
-        Resume,
-        Cancel,
-    }
-
     /**
      * 注册任务执行逻辑，按队列串行运行。
      *
@@ -1494,40 +1383,7 @@ class TaskState(
      * @return 无返回值
      */
     fun registerTaskHandler(task: Task, work: suspend () -> Unit) {
-        taskScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            queueMutex.withLock {
-                if (scheduledTasks.containsKey(task.key)) {
-                    return@withLock
-                }
-                scheduledTasks[task.key] = ScheduledTask(work = work)
-                if (!pauseKeys.value.contains(task.key) && !cancelKeys.value.contains(task.key)) {
-                    enqueueRunnableTaskLocked(task.key)
-                }
-                dispatchNextLocked()
-            }
-        }
-    }
-
-    private fun launchTask(taskKey: Long, task: ScheduledTask) {
-        task.started = true
-        taskScope.launch {
-            try {
-                if (isTaskCancelled(taskKey)) {
-                    val latestTask = getTask(taskKey)
-                    if (latestTask != null) {
-                        delete(latestTask)
-                    } else {
-                        clearSignals(taskKey)
-                    }
-                    return@launch
-                }
-                task.work()
-            } catch (error: Exception) {
-                handleTaskExecutionFailure(taskKey, getTask(taskKey), error)
-            } finally {
-                finalizeTask(taskKey)
-            }
-        }
+        taskScheduler.registerTaskHandler(task, work)
     }
 
     private fun handleTaskExecutionFailure(
@@ -1557,85 +1413,17 @@ class TaskState(
         clearSignals(taskKey)
     }
 
-    private fun dispatchNextLocked() {
-        if (runningTaskKey != null) return
-
-        while (true) {
-            val nextTaskKey = resumedTasks.removeFirstOrNull() ?: runnableTasks.removeFirstOrNull() ?: return
-            val scheduled = scheduledTasks[nextTaskKey] ?: continue
-            if (cancelKeys.value.contains(nextTaskKey)) {
-                scheduledTasks.remove(nextTaskKey)
-                getTask(nextTaskKey)?.let(::delete) ?: clearSignals(nextTaskKey)
-                continue
-            }
-            if (pauseKeys.value.contains(nextTaskKey)) {
-                continue
-            }
-
-            runningTaskKey = nextTaskKey
-            if (scheduled.started) {
-                val pauseWaiter = scheduled.pauseWaiter
-                scheduled.pauseWaiter = null
-                if (pauseWaiter != null) {
-                    pauseWaiter.complete(TaskResumeSignal.Resume)
-                    return
-                }
-                runningTaskKey = null
-                continue
-            }
-
-            launchTask(nextTaskKey, scheduled)
-            return
-        }
-    }
-
     /**
      * 当前任务结束后的收尾逻辑，触发下一个排队任务。
      *
      * @return 无返回值
      */
-    private suspend fun finalizeTask(taskKey: Long) {
-        queueMutex.withLock {
-            scheduledTasks.remove(taskKey)
-            val currentTask = getTask(taskKey)
-            if (currentTask?.status == StatusEnum.SUCCESS) {
-                clearRuntimeMetricTrackers(taskKey)
-                runtimeStore.clearTaskRuntime(taskKey)
-                update(currentTask.clearCompletedRuntimeState())
-            }
-            if (runningTaskKey == taskKey) {
-                runningTaskKey = null
-            }
-            dispatchNextLocked()
+    private fun finalizeCompletedTask(taskKey: Long) {
+        val currentTask = getTask(taskKey)
+        if (currentTask?.status == StatusEnum.SUCCESS) {
+            clearRuntimeMetricTrackers(taskKey)
+            runtimeStore.clearTaskRuntime(taskKey)
+            update(currentTask.clearCompletedRuntimeState())
         }
-    }
-
-    private fun enqueueRunnableTaskLocked(taskKey: Long) {
-        if (runningTaskKey == taskKey) return
-        removeQueuedTaskLocked(taskKey)
-        runnableTasks.addLast(taskKey)
-    }
-
-    private fun enqueueResumedTaskLocked(taskKey: Long) {
-        if (runningTaskKey == taskKey) return
-        removeQueuedTaskLocked(taskKey)
-        resumedTasks.addLast(taskKey)
-    }
-
-    private fun removeQueuedTaskLocked(taskKey: Long): Boolean {
-        return removeFromQueueLocked(runnableTasks, taskKey) || removeFromQueueLocked(resumedTasks, taskKey)
-    }
-
-    private fun removeFromQueueLocked(queue: ArrayDeque<Long>, taskKey: Long): Boolean {
-        var removed = false
-        val iterator = queue.iterator()
-        while (iterator.hasNext()) {
-            if (iterator.next() == taskKey) {
-                iterator.remove()
-                removed = true
-            }
-        }
-        return removed
     }
 }
-
