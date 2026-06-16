@@ -59,7 +59,6 @@ object SettingsUtils {
     const val KEY_DRAWER_SHOW_NETWORK = "drawer.show.network"
     const val KEY_DRAWER_SHOW_SYNC = "drawer.show.sync"
     const val KEY_BOOKMARK_DEFAULT_INITIALIZED = "bookmark.defaultInitialized"
-    const val KEY_ONBOARDING_GUIDE_SHOWN = "app.onboardingGuideShown"
     const val KEY_STARTUP_PERMISSION_REMINDER_HANDLED = "notification.startupPermissionReminderHandled"
 
     private lateinit var settings: Settings
@@ -150,20 +149,6 @@ object SettingsUtils {
      */
     fun putBoolean(key: String, value: Boolean) {
         settings.putBoolean(key, value)
-    }
-
-    /**
-     * 引导页是否已展示
-     */
-    fun isOnboardingGuideShown(): Boolean {
-        return settings.getBoolean(KEY_ONBOARDING_GUIDE_SHOWN, false)
-    }
-
-    /**
-     * 更新引导页展示状态
-     */
-    fun setOnboardingGuideShown(shown: Boolean) {
-        settings.putBoolean(KEY_ONBOARDING_GUIDE_SHOWN, shown)
     }
 
     /**

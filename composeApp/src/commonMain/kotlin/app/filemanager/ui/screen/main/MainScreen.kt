@@ -20,11 +20,9 @@ import org.koin.compose.koinInject
 fun MainScreen(screenType: WindowSizeClass) {
     val mainState = koinInject<MainState>()
     val expandDrawer by mainState.isExpandDrawer.collectAsState()
-    val onboardingDrawer by mainState.isOnboardingGuideDrawer.collectAsState()
-    val shouldOpenDrawer = expandDrawer && !onboardingDrawer
     val homeNavigator = remember { movableContentOf { HomeNavigator() } }
     val compactDrawerState = rememberDrawerState(
-        initialValue = if (shouldOpenDrawer) DrawerValue.Open else DrawerValue.Closed,
+        initialValue = if (expandDrawer) DrawerValue.Open else DrawerValue.Closed,
         confirmStateChange = { true },
     )
 
@@ -38,20 +36,19 @@ fun MainScreen(screenType: WindowSizeClass) {
             .collect { currentValue ->
                 val isOpen = currentValue == DrawerValue.Open
                 val currentExpandDrawer = mainState.isExpandDrawer.value
-                val currentOnboardingDrawer = mainState.isOnboardingGuideDrawer.value
 
-                if (!currentOnboardingDrawer && currentExpandDrawer != isOpen) {
+                if (currentExpandDrawer != isOpen) {
                     mainState.updateExpandDrawer(isOpen)
                 }
             }
     }
 
-    LaunchedEffect(screenType, shouldOpenDrawer) {
+    LaunchedEffect(screenType, expandDrawer) {
         if (screenType != WindowSizeClass.Compact) {
             return@LaunchedEffect
         }
 
-        val targetValue = if (shouldOpenDrawer) DrawerValue.Open else DrawerValue.Closed
+        val targetValue = if (expandDrawer) DrawerValue.Open else DrawerValue.Closed
         if (compactDrawerState.targetValue == targetValue) {
             return@LaunchedEffect
         }
@@ -76,7 +73,7 @@ fun MainScreen(screenType: WindowSizeClass) {
     } else {
         Row(Modifier.background(colorScheme.background)) {
             AnimatedVisibility(
-                visible = shouldOpenDrawer,
+                visible = expandDrawer,
                 enter = expandHorizontally() + fadeIn(),
                 exit = shrinkHorizontally() + fadeOut(),
             ) {
