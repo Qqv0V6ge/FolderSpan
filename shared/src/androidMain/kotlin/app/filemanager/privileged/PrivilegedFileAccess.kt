@@ -17,6 +17,10 @@ object PrivilegedFileAccess {
         backends: List<PrivilegedFileBackend>,
         operation: (PrivilegedFileClient) -> Result<T>
     ): Result<T> {
+        backends.firstOrNull { item -> item.usesBeforeLocalIo() && item.isAuthorized() }?.let { backend ->
+            return backend.withClient(operation)
+        }
+
         val primaryResult = primary()
         if (primaryResult.isSuccess) return primaryResult
 

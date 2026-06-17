@@ -7,6 +7,7 @@ import app.filemanager.exception.AuthorityException
 import app.filemanager.extensions.toFileSimpleInfo
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.privileged.PrivilegedFileAccess
+import app.filemanager.privileged.PrivilegedFileBackends
 import app.filemanager.privileged.PrivilegedFileClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -21,7 +22,7 @@ import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 
 private val fileSystem = FileSystem.SYSTEM
-internal const val MAX_IN_MEMORY_READ_BYTES = 64L * 1024 * 1024
+internal const val MAX_IN_MEMORY_READ_BYTES = 4L * 1024 * 1024
 
 private fun String.toOkioPath() = toPath()
 
@@ -201,6 +202,19 @@ fun BufferedSource.readChunkOrNull(chunkSize: Int): ByteArray? {
     }
 }
 
+fun BufferedSource.readChunksOrEmpty(chunkSize: Int): Sequence<Pair<Long, ByteArray>> = sequence {
+    if (chunkSize <= 0) return@sequence
+    var currentIndex = 0L
+    while (true) {
+        val chunk = readChunkOrNull(chunkSize) ?: break
+        yield(currentIndex to chunk)
+        currentIndex++
+    }
+    if (currentIndex == 0L) {
+        yield(0L to byteArrayOf())
+    }
+}
+
 fun localReadFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
     return try {
         val file = File(path)
@@ -230,13 +244,32 @@ fun readFileChunksWithFallback(
     path: String,
     chunkSize: Long
 ): Flow<Result<Pair<Long, ByteArray>>> = flow {
+    if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE) {
+        emit(Result.failure(Exception("无效的块大小")))
+        return@flow
+    }
+
+    PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
+        val openResult = backend.withClient { client ->
+            client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        if (openResult.isFailure) {
+            emit(Result.failure(openResult.exceptionOrNull() ?: AuthorityException("Root 服务未就绪")))
+            return@flow
+        }
+        openResult.getOrNull()!!.use { descriptor ->
+            ParcelFileDescriptor.AutoCloseInputStream(descriptor).source().buffer().use { source ->
+                source.readChunksOrEmpty(chunkSize.toInt()).forEach { chunk ->
+                    emit(Result.success(chunk))
+                }
+            }
+        }
+        return@flow
+    }
+
     val file = File(path)
     if (!file.exists()) {
         emit(Result.failure(Exception("文件不存在")))
-        return@flow
-    }
-    if (chunkSize <= 0 || chunkSize > Int.MAX_VALUE) {
-        emit(Result.failure(Exception("无效的块大小")))
         return@flow
     }
     if (file.canRead()) {
@@ -245,12 +278,8 @@ fun readFileChunksWithFallback(
             return@flow
         }
         fileSystem.source(path.toOkioPath()).buffer().use { source ->
-            val bufferSize = chunkSize.toInt()
-            var currentIndex = 0L
-            while (true) {
-                val chunk = source.readChunkOrNull(bufferSize) ?: break
-                emit(Result.success(currentIndex to chunk))
-                currentIndex++
+            source.readChunksOrEmpty(chunkSize.toInt()).forEach { chunk ->
+                emit(Result.success(chunk))
             }
         }
         return@flow
@@ -270,12 +299,8 @@ fun readFileChunksWithFallback(
     }
     openResult.getOrNull()!!.use { descriptor ->
         ParcelFileDescriptor.AutoCloseInputStream(descriptor).source().buffer().use { source ->
-            val bufferSize = chunkSize.toInt()
-            var currentIndex = 0L
-            while (true) {
-                val chunk = source.readChunkOrNull(bufferSize) ?: break
-                emit(Result.success(currentIndex to chunk))
-                currentIndex++
+            source.readChunksOrEmpty(chunkSize.toInt()).forEach { chunk ->
+                emit(Result.success(chunk))
             }
         }
     }
@@ -310,6 +335,22 @@ fun readFileRangeChunksWithFallback(
             emit(Result.success(offset to bytes))
             offset += bytes.size
         }
+    }
+
+    PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
+        val openResult = backend.withClient { client ->
+            client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        if (openResult.isFailure) {
+            emit(Result.failure(openResult.exceptionOrNull() ?: AuthorityException("Root 服务未就绪")))
+            return@flow
+        }
+        openResult.getOrNull()!!.use { descriptor ->
+            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                emitChunks(input.channel, input.channel.size())
+            }
+        }
+        return@flow
     }
 
     val file = File(path)

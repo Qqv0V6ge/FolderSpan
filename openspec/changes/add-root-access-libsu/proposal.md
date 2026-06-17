@@ -6,8 +6,8 @@ Android file management currently relies on normal app storage permissions with 
 
 - Add topjohnwu/libsu as the Android root shell integration.
 - Introduce a root privileged file access backend that mirrors the Shizuku-backed operations used by local file browsing, metadata, creation, deletion, rename, space queries, reads, and writes.
-- Extend Android privileged fallback selection so permission failures can use one authorized privileged backend: Root when granted, otherwise Shizuku when granted.
-- Add a Root permission entry to the permissions settings page with status, request action, and startup reminder behavior consistent with Shizuku.
+- Use root-backed access directly for ordinary filesystem operations when Root permission is already granted; otherwise use one authorized privileged backend after local permission failures.
+- Add a Root permission entry to the permissions settings page with status, request action, startup request opt-in, and startup reminder behavior consistent with Shizuku.
 - Keep content URI handling read-only and unaffected by root access.
 
 ## Capabilities

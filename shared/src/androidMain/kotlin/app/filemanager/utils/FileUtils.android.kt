@@ -110,15 +110,21 @@ actual object FileUtils {
     }
 
     actual fun totalSpace(path: String): Long {
-        return localTotalSpace(path) ?: PrivilegedFileAccess.withFallback(
-            primary = { Result.failure(AuthorityException("没有权限读取空间信息")) },
+        return PrivilegedFileAccess.withFallback(
+            primary = {
+                localTotalSpace(path)?.let { value -> Result.success(value) }
+                    ?: Result.failure(AuthorityException("没有权限读取空间信息"))
+            },
             operation = { client -> client.totalSpace(path) }
         ).getOrElse { 0L }
     }
 
     actual fun freeSpace(path: String): Long {
-        return localFreeSpace(path) ?: PrivilegedFileAccess.withFallback(
-            primary = { Result.failure(AuthorityException("没有权限读取空间信息")) },
+        return PrivilegedFileAccess.withFallback(
+            primary = {
+                localFreeSpace(path)?.let { value -> Result.success(value) }
+                    ?: Result.failure(AuthorityException("没有权限读取空间信息"))
+            },
             operation = { client -> client.freeSpace(path) }
         ).getOrElse { 0L }
     }
@@ -397,6 +403,11 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
         } else {
+            PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
+                val client = backend.withClient { item -> Result.success(item) }.getOrNull()
+                    ?: return@withContext Result.failure(AuthorityException("Root 服务未就绪"))
+                return@withContext remoteWriteByteRanges(client, path, fileSize, ranges, onRangeWritten)
+            }
             val primary = localWriteByteRanges(path, fileSize, ranges, onRangeWritten)
             if (primary.isSuccess || !primary.exceptionOrNull().isPermissionError()) {
                 return@withContext primary
@@ -422,6 +433,20 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
         } else {
+            PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
+                val client = backend.withClient { item -> Result.success(item) }.getOrNull()
+                    ?: return@withContext Result.failure(AuthorityException("Root 服务未就绪"))
+                return@withContext remoteWriteByteStream(
+                    client = client,
+                    path = path,
+                    fileSize = fileSize,
+                    startOffset = startOffset,
+                    expectedBytes = expectedBytes,
+                    bufferSize = bufferSize,
+                    readNext = readNext,
+                    onBytesWritten = onBytesWritten,
+                )
+            }
             val primary = localWriteByteStream(
                 path = path,
                 fileSize = fileSize,
@@ -468,48 +493,53 @@ actual object FileUtils {
                 source.readAllLines()
             } ?: throw IllegalStateException("无法读取分享文件")
         }
-        return runCatching { localReadFileLines(path) }.getOrElse { original ->
-            if (!original.isPermissionError()) throw original
-            PrivilegedFileAccess.withFallback(
-                primary = { Result.failure(original) },
-                operation = { client ->
-                    client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { pfd ->
-                        pfd.use { item ->
-                            ParcelFileDescriptor.AutoCloseInputStream(item).source().buffer().use { source ->
-                                source.readAllLines()
-                            }
+        return PrivilegedFileAccess.withFallback(
+            primary = {
+                runCatching { localReadFileLines(path) }.fold(
+                    onSuccess = { lines -> Result.success(lines) },
+                    onFailure = { error -> Result.failure(error) }
+                )
+            },
+            operation = { client ->
+                client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { pfd ->
+                    pfd.use { item ->
+                        ParcelFileDescriptor.AutoCloseInputStream(item).source().buffer().use { source ->
+                            source.readAllLines()
                         }
                     }
                 }
-            ).getOrElse { throw original }
-        }
+            }
+        ).getOrElse { error -> throw error }
     }
 
     actual fun appendToFile(path: String, content: String) {
         if (path.startsWith("content://")) {
             throw contentUriReadOnlyException()
         }
-        try {
-            localAppendToFile(path, content)
-        } catch (t: Throwable) {
-            if (!t.isPermissionError()) throw t
-            PrivilegedFileAccess.withFallback(
-                primary = { Result.failure(t) },
-                operation = { client ->
-                    client.openFile(
-                        path,
-                        ParcelFileDescriptor.MODE_APPEND or ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE
-                    ).mapCatching { pfd ->
-                        pfd.use { item ->
-                            ParcelFileDescriptor.AutoCloseOutputStream(item).sink().buffer().use { sink ->
-                                sink.writeUtf8(content)
-                            }
-                            true
+        PrivilegedFileAccess.withFallback(
+            primary = {
+                runCatching {
+                    localAppendToFile(path, content)
+                    true
+                }.fold(
+                    onSuccess = { success -> Result.success(success) },
+                    onFailure = { error -> Result.failure(error) }
+                )
+            },
+            operation = { client ->
+                client.openFile(
+                    path,
+                    ParcelFileDescriptor.MODE_APPEND or ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE
+                ).mapCatching { pfd ->
+                    pfd.use { item ->
+                        ParcelFileDescriptor.AutoCloseOutputStream(item).sink().buffer().use { sink ->
+                            sink.writeUtf8(content)
                         }
+                        true
                     }
                 }
-            ).getOrElse { throw t }
-        }
+            }
+        ).getOrElse { error -> throw error }
         Unit
     }
 

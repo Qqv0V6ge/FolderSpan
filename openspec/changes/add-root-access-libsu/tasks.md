@@ -18,6 +18,7 @@
 - [x] 3.2 Update Android `FileUtils` reads, writes, metadata, creation, deletion, rename, space, line-read, and append paths to use the privileged fallback helper.
 - [x] 3.3 Update Android `PathUtils` directory listing/traversal/create/delete/existence paths to use the privileged fallback helper.
 - [x] 3.4 Preserve existing read-only `content://` URI behavior without privileged escalation.
+- [x] 3.5 Use root-backed access before normal Android file IO when Root permission is already granted.
 
 ## 4. Permission Settings Integration
 
@@ -25,6 +26,7 @@
 - [x] 4.2 Map root manager states to `PermissionStatus` values, including `Unsupported` when root is unavailable.
 - [x] 4.3 Route the Root permission request action through the libsu authorization flow and refresh status after completion.
 - [x] 4.4 Verify startup permission reminder evaluation does not request root and omits Root when status is `Unsupported`.
+- [x] 4.5 Add a permissions-page setting that lets users opt in to requesting Root during app startup.
 
 ## 5. Verification
 
@@ -32,3 +34,4 @@
 - [x] 5.2 Add tests for Android root permission status/request mapping where the platform seams allow fakes.
 - [x] 5.3 Run `./gradlew :shared:jvmTest` and any Android unit tests covering the new Android source set behavior.
 - [x] 5.4 Run `openspec validate add-root-access-libsu --strict` after implementation updates.
+- [x] 5.5 Add tests for root direct-mode backend selection and startup Root request setting persistence.

@@ -35,6 +35,7 @@ import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_PORT
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
+import app.filemanager.utils.SettingsUtils.KEY_ROOT_REQUEST_ON_STARTUP
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_ROOM_ID
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_STUN_URL
 import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_PASSWORD
@@ -103,6 +104,10 @@ class SettingsState(private val settings: Settings) {
     private val _remoteOpenDownloadDirectory =
         MutableStateFlow(settings.getString(KEY_REMOTE_OPEN_DOWNLOAD_DIR, ""))
     val remoteOpenDownloadDirectory = _remoteOpenDownloadDirectory.asStateFlow()
+
+    private val _rootStartupRequestEnabled =
+        MutableStateFlow(settings.getBoolean(KEY_ROOT_REQUEST_ON_STARTUP, false))
+    val rootStartupRequestEnabled = _rootStartupRequestEnabled.asStateFlow()
 
     // EasyFileShare 设置状态
     private val _easyFileSharePort = MutableStateFlow(settings.getInt(KEY_EASY_FILE_SHARE_PORT, 1204))
@@ -262,6 +267,11 @@ class SettingsState(private val settings: Settings) {
     fun setRemoteOpenDownloadDirectory(path: String) {
         settings.putString(KEY_REMOTE_OPEN_DOWNLOAD_DIR, path)
         _remoteOpenDownloadDirectory.value = path
+    }
+
+    fun setRootStartupRequestEnabled(enabled: Boolean) {
+        settings.putBoolean(KEY_ROOT_REQUEST_ON_STARTUP, enabled)
+        _rootStartupRequestEnabled.value = enabled
     }
 
     // EasyFileShare 设置方法

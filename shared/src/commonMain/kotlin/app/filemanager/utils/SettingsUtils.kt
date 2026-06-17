@@ -61,6 +61,7 @@ object SettingsUtils {
     const val KEY_BOOKMARK_DEFAULT_INITIALIZED = "bookmark.defaultInitialized"
     const val KEY_ONBOARDING_GUIDE_SHOWN = "app.onboardingGuideShown"
     const val KEY_STARTUP_PERMISSION_REMINDER_HANDLED = "notification.startupPermissionReminderHandled"
+    const val KEY_ROOT_REQUEST_ON_STARTUP = "root.requestOnStartup"
 
     private lateinit var settings: Settings
 
@@ -178,6 +179,14 @@ object SettingsUtils {
      */
     fun setStartupPermissionReminderHandled(handled: Boolean) {
         settings.putBoolean(KEY_STARTUP_PERMISSION_REMINDER_HANDLED, handled)
+    }
+
+    fun isRootRequestOnStartupEnabled(): Boolean {
+        return settings.getBoolean(KEY_ROOT_REQUEST_ON_STARTUP, false)
+    }
+
+    fun setRootRequestOnStartupEnabled(enabled: Boolean) {
+        settings.putBoolean(KEY_ROOT_REQUEST_ON_STARTUP, enabled)
     }
 }
 

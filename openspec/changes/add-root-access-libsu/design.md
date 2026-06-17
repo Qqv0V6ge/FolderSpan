@@ -2,20 +2,21 @@
 
 The Android implementation already has a Shizuku-backed privileged file service. `ShizukuManager` owns authorization and service binding, `ShizukuFileServiceClient` exposes file operations over Binder, and Android `FileUtils`/`PathUtils` use `withShizukuFallback` when normal app IO fails with a permission error.
 
-Root support needs the same user-facing behavior: explicit authorization from Settings, no surprise prompts on startup or passive browsing, and file operations that behave like the current Shizuku path. The change also introduces a new external Android dependency, topjohnwu/libsu, so root access should be isolated to Android source sets and keep common code unchanged.
+Root support needs explicit authorization controls from Settings, no surprise prompts unless the user opts in, and file operations that behave like the current Shizuku path when root is not active. The change also introduces a new external Android dependency, topjohnwu/libsu, so root access should be isolated to Android source sets and keep common code unchanged.
 
 ## Goals / Non-Goals
 
 **Goals:**
 - Add libsu-based root authorization and status reporting for Android.
 - Provide a root-backed file operation client with the same operation surface currently used through Shizuku.
-- Replace Shizuku-only fallback helpers with a privileged access abstraction that chooses one authorized backend, using Root when granted and Shizuku when Root is not granted.
+- Replace Shizuku-only fallback helpers with a privileged access abstraction that uses Root directly when granted, otherwise chooses one authorized backend after local permission failures.
 - Surface Root in the existing permissions settings page and startup reminder flow.
+- Add a user-controlled permissions setting for requesting Root during app startup.
 - Preserve existing content URI read-only behavior.
 
 **Non-Goals:**
 - Do not add root-only UI flows beyond the existing permissions settings page.
-- Do not prompt for root automatically during app startup, file browsing, or background startup permission checks.
+- Do not prompt for root automatically during app startup unless the user has enabled the startup Root request setting.
 - Do not change iOS, desktop JVM, JS, or Wasm behavior.
 - Do not make root access a requirement for normal file management when standard Android permissions are sufficient.
 
@@ -33,13 +34,21 @@ Root support needs the same user-facing behavior: explicit authorization from Se
   - Rationale: Root and Shizuku are alternative privileged channels, not cumulative requirements. When normal IO fails with a permission error, the app should use Root if it is already granted; otherwise it should use Shizuku if Shizuku is already granted. The app never requests Root or Shizuku from passive file operations.
   - Alternatives considered: Try Shizuku and then root as a chain. That is more forgiving when a backend is temporarily unavailable, but it obscures which privileged channel is active and can run the same operation through multiple elevated contexts.
 
+- Decision: When Root is already granted, use root-backed access before normal Android app file IO.
+  - Rationale: A user who has granted Root expects protected and ordinary filesystem operations to use the same elevated backend consistently. This avoids mixed local/root semantics and makes Root a clear global file operation mode.
+  - Alternatives considered: Keep local IO first even when Root is granted. That is less privileged for ordinary paths, but it conflicts with the requested Root mode and can produce inconsistent behavior across paths.
+
+- Decision: Gate startup Root authorization prompts behind a setting on the permissions page.
+  - Rationale: Startup prompts are disruptive, so they must be opt-in. If enabled, startup may invoke libsu authorization when Root is not already granted; otherwise startup only performs passive checks.
+  - Alternatives considered: Always request Root at startup. That is convenient on rooted devices but surprising and too aggressive for users who only want manual Root authorization.
+
 - Decision: Model Root as a platform permission.
   - Rationale: The permissions settings page and startup reminder already provide title, description, status, request action, and refresh behavior. Adding `PermissionIds.Root` keeps root authorization consistent with Shizuku while reporting `Unsupported` when no root provider is available.
   - Alternatives considered: Add a separate Root settings page. That would duplicate permission UI with no extra workflow benefit for the first implementation.
 
 ## Risks / Trade-offs
 
-- Root prompts can be disruptive if triggered from passive operations -> root request MUST only happen from the permissions settings request action.
+- Root prompts can be disruptive if triggered from passive operations -> root request MUST only happen from the permissions settings request action or the explicit startup request setting.
 - Root shell availability varies by device and su implementation -> map missing su or bind failures to `Unsupported` or `Denied`, keep normal file behavior when unavailable, and preserve the original permission error when no privileged backend succeeds.
 - Root file operations can modify protected paths -> keep the same operation surface as Shizuku, avoid new destructive capabilities, and surface failures through existing task/error UI.
 - Root process lifecycle can be killed or revoked -> treat the root client as transient, re-check status before use, and fall back to the original error if the client is unavailable.

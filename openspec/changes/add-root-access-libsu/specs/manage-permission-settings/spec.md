@@ -5,6 +5,7 @@ The Android platform permission provider SHALL expose a Root permission item whe
 The Root permission item SHALL include a title, description, current status, and request action consistent with other permissions on the permissions settings page.
 The Root permission request action SHALL invoke the libsu root authorization flow and refresh the displayed permission status after completion.
 The Root permission item SHALL report `Unsupported` instead of requesting authorization when root is not available on the current device or runtime.
+The Root permission item SHALL include a startup request setting that allows the user to opt in to requesting Root during app startup.
 
 #### Scenario: Root permission item is shown on Android
 - **WHEN** the permissions settings page is opened on Android
@@ -15,6 +16,11 @@ The Root permission item SHALL report `Unsupported` instead of requesting author
 - **WHEN** the user triggers the Root permission request action
 - **THEN** the Android platform permission provider invokes the libsu authorization flow
 - **AND** the permissions settings page refreshes the Root permission status after the request completes
+
+#### Scenario: Enable startup Root request
+- **WHEN** the user enables the startup Root request setting from the Root permission item
+- **THEN** the setting is persisted
+- **AND** subsequent app startup may invoke the libsu authorization flow when Root is not already granted
 
 #### Scenario: Root unavailable shows unsupported status
 - **WHEN** root is not available on the current Android device or runtime

@@ -11,6 +11,33 @@ import kotlin.test.assertTrue
 
 class PrivilegedFileAccessTest {
     @Test
+    fun rootDirectModeUsesRootBackendBeforeLocalIo() {
+        var primaryCalled = false
+        val attempts = mutableListOf<String>()
+        val root = FakePrivilegedBackend(
+            name = "root",
+            attempts = attempts,
+            result = Result.success("root"),
+            authorized = true,
+            usesBeforeLocalIo = true
+        )
+        val shizuku = FakePrivilegedBackend("shizuku", attempts, Result.success("shizuku"), authorized = true)
+
+        val result = PrivilegedFileAccess.withFallback(
+            primary = {
+                primaryCalled = true
+                Result.success("local")
+            },
+            backends = listOf(root, shizuku),
+            operation = { client -> Result.success(client.backendName) }
+        )
+
+        assertEquals("root", result.getOrThrow())
+        assertEquals(listOf("root"), attempts)
+        assertEquals(false, primaryCalled)
+    }
+
+    @Test
     fun nonPermissionFailureDoesNotAttemptPrivilegedBackends() {
         val original = IllegalStateException("broken")
         val attempts = mutableListOf<String>()
@@ -101,9 +128,12 @@ private class FakePrivilegedBackend(
     private val name: String,
     private val attempts: MutableList<String>,
     private val result: Result<String>,
-    private val authorized: Boolean = true
+    private val authorized: Boolean = true,
+    private val usesBeforeLocalIo: Boolean = false
 ) : PrivilegedFileBackend {
     override fun isAuthorized(): Boolean = authorized
+
+    override fun usesBeforeLocalIo(): Boolean = usesBeforeLocalIo
 
     override fun <T> withClient(operation: (PrivilegedFileClient) -> Result<T>): Result<T> {
         attempts += name

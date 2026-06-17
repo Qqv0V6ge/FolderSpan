@@ -60,6 +60,16 @@ actual object PathUtils {
     }
 
     actual fun traverse(path: String): Flow<Result<List<FileSimpleInfo>>> = flow {
+        PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
+            val client = backend.withClient { item -> Result.success(item) }.getOrNull()
+            if (client == null) {
+                emit(Result.failure(AuthorityException("Root 服务未就绪")))
+                return@flow
+            }
+            traverseWithPrivilegedClient(path, client, this)
+            return@flow
+        }
+
         val localResult = runCatching {
             traverseLocally(path, this)
         }
@@ -81,18 +91,25 @@ actual object PathUtils {
     }.flowOn(Dispatchers.IO)
 
     actual fun exists(path: String): Boolean {
-        return try {
-            File(path).exists()
-        } catch (t: Throwable) {
-            if (!t.isPermissionError()) throw t
-            PrivilegedFileAccess.withFallback(
-                primary = { Result.failure(t) },
-                operation = { client -> client.exists(path) }
-            ).getOrElse { false }
-        }
+        return PrivilegedFileAccess.withFallback(
+            primary = {
+                runCatching { File(path).exists() }.fold(
+                    onSuccess = { exists -> Result.success(exists) },
+                    onFailure = { error -> Result.failure(error) }
+                )
+            },
+            operation = { client -> client.exists(path) }
+        ).getOrElse { false }
     }
 
     actual fun createDirectoryIfNotExists(path: String) {
+        PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
+            val created = backend.withClient { client -> client.createDirectory(path) }
+                .getOrElse { item -> throw item }
+            if (!created) throw Exception("创建目录失败")
+            return
+        }
+
         val dir = File(path)
         if (dir.exists()) return
         try {
@@ -115,6 +132,13 @@ actual object PathUtils {
     }
 
     actual fun deleteDirectory(path: String) {
+        PrivilegedFileBackends.beforeLocalIo()?.let { backend ->
+            val deleted = backend.withClient { client -> client.deleteDirectory(path) }
+                .getOrElse { item -> throw item }
+            if (!deleted) throw Exception("删除目录失败")
+            return
+        }
+
         val dir = File(path)
         if (!dir.exists()) return
         try {

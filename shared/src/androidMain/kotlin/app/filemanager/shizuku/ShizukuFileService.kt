@@ -5,11 +5,24 @@ import android.util.Log
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.exception.AuthorityException
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.toFileSimpleInfo
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileNotFoundException
+
+internal fun listFileChildrenForPrivilegedService(path: String): List<FileSimpleInfo> {
+    val directory = File(path)
+    if (!directory.exists()) {
+        throw FileNotFoundException("目录不存在: $path")
+    }
+    if (!directory.isDirectory) {
+        throw IllegalArgumentException("目标不是目录: $path")
+    }
+    val files = directory.listFiles() ?: throw AuthorityException("无法访问目录: $path")
+    return files.mapNotNull { file ->
+        file.toFileSimpleInfo().getOrNull()
+    }
+}
 
 /**
  * Binder 端实现，获得 Shizuku 授权后代表 UI 进程执行受权限保护的文件系统操作。
@@ -191,20 +204,7 @@ class ShizukuFileService : Binder(), IInterface {
     }
 
     private fun listChildren(path: String): List<FileSimpleInfo> {
-        val directory = File(path)
-        if (!directory.exists()) {
-            throw FileNotFoundException("目录不存在: $path")
-        }
-        if (!directory.isDirectory) {
-            throw IllegalArgumentException("目标不是目录: $path")
-        }
-        val files = directory.listFiles() ?: throw AuthorityException("无法访问目录: $path")
-        if (files.isEmpty()) {
-            throw EmptyDataException()
-        }
-        return files.mapNotNull { file ->
-            file.toFileSimpleInfo().getOrNull()
-        }
+        return listFileChildrenForPrivilegedService(path)
     }
 
     private fun getFileSimple(path: String): FileSimpleInfo {

@@ -27,6 +27,7 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils
 import app.filemanager.widget.DeviceWidgetCommandExecutor
 import app.filemanager.widget.device.DeviceWidgetSupport
 import app.filemanager.widget.parseDeviceWidgetCommand
@@ -42,8 +43,14 @@ class AndroidApp : Application() {
         super.onCreate()
         AndroidContextHolder.initialize(this)
         initKoin()
+        SettingsUtils.init(createSettings())
         ShizukuManager.initialize(this)
         RootManager.initialize(this)
+        if (SettingsUtils.isRootRequestOnStartupEnabled() && !RootManager.hasPermission()) {
+            GlobalScope.launch(Dispatchers.IO) {
+                RootManager.requestPermission()
+            }
+        }
     }
 }
 
