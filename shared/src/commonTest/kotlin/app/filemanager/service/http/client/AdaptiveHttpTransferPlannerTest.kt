@@ -44,6 +44,22 @@ class AdaptiveHttpTransferPlannerTest {
     }
 
     @Test
+    fun smallHeapsDoNotPromoteByteChunksToSixteenMegabytes() = withMemory(
+        availableHeapBytes = 96L * 1024L * 1024L,
+        maxHeapBytes = 192L * 1024L * 1024L,
+    ) {
+        val planner = AdaptiveHttpTransferPlanner()
+
+        repeat(4) {
+            planner.recordSuccess(bytesTransferred = 16L * 1024L * 1024L, durationMillis = 500L)
+        }
+        val plan = planner.plan(HttpTransferStatus.default())
+
+        assertEquals(4 * 1024 * 1024, plan.byteChunkBytes)
+        assertTrue(plan.byteChunkBytes < HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH)
+    }
+
+    @Test
     fun timeoutAndBusyReducePressureBeforeMoreRangesAreScheduled() = withMemory(
         availableHeapBytes = 512L * 1024L * 1024L,
     ) {

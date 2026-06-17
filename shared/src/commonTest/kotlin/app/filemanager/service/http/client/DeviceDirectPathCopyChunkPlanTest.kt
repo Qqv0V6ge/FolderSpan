@@ -64,6 +64,25 @@ class DeviceDirectPathCopyChunkPlanTest {
     }
 
     @Test
+    fun pathCopyCapsChunksForSmallAndroidHeapEvenBeforeLowMemory() {
+        try {
+            HttpTransferRuntimeTuning.setMemoryStatusOverrideForTests(
+                HttpTransferRuntimeMemoryStatus(
+                    availableHeapBytes = 96L * 1024L * 1024L,
+                    maxHeapBytes = 192L * 1024L * 1024L,
+                )
+            )
+
+            assertEquals(
+                4 * 1024 * 1024,
+                deviceDirectPathCopyChunkBytes(HttpRouteClientManager.DEVICE_DIRECT_MAX_LENGTH),
+            )
+        } finally {
+            HttpTransferRuntimeTuning.setMemoryStatusOverrideForTests(null)
+        }
+    }
+
+    @Test
     fun streamWorkerCountUsesLocalMemoryPressure() {
         try {
             HttpTransferRuntimeTuning.setMemoryStatusOverrideForTests(
