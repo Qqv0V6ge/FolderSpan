@@ -6,8 +6,8 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.exception.AuthorityException
 import app.filemanager.extensions.toFileSimpleInfo
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
-import app.filemanager.shizuku.ShizukuFileServiceClient
-import app.filemanager.shizuku.ShizukuManager
+import app.filemanager.privileged.PrivilegedFileAccess
+import app.filemanager.privileged.PrivilegedFileClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import okio.BufferedSource
@@ -256,7 +256,10 @@ fun readFileChunksWithFallback(
         return@flow
     }
 
-    val openResult = ShizukuManager.withClient { client -> client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY) }
+    val openResult = PrivilegedFileAccess.withFallback(
+        primary = { Result.failure(AuthorityException("没有权限读取该文件")) },
+        operation = { client -> client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY) }
+    )
     if (openResult.isFailure) {
         emit(
             Result.failure(
@@ -321,7 +324,10 @@ fun readFileRangeChunksWithFallback(
         return@flow
     }
 
-    val openResult = ShizukuManager.withClient { client -> client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY) }
+    val openResult = PrivilegedFileAccess.withFallback(
+        primary = { Result.failure(AuthorityException("没有权限读取该文件")) },
+        operation = { client -> client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY) }
+    )
     if (openResult.isFailure) {
         emit(
             Result.failure(
@@ -414,7 +420,7 @@ suspend fun localWriteByteRanges(
 }
 
 fun remoteWriteBytes(
-    client: ShizukuFileServiceClient,
+    client: PrivilegedFileClient,
     path: String,
     fileSize: Long,
     data: ByteArray,
@@ -436,7 +442,7 @@ fun remoteWriteBytes(
 }
 
 suspend fun remoteWriteByteRanges(
-    client: ShizukuFileServiceClient,
+    client: PrivilegedFileClient,
     path: String,
     fileSize: Long,
     ranges: Flow<Pair<Long, ByteArray>>,
@@ -527,7 +533,7 @@ suspend fun localWriteByteStream(
 }
 
 suspend fun remoteWriteByteStream(
-    client: ShizukuFileServiceClient,
+    client: PrivilegedFileClient,
     path: String,
     fileSize: Long,
     startOffset: Long,
@@ -602,7 +608,7 @@ fun localAppendToFile(path: String, content: String) {
 }
 
 fun remoteReadFile(
-    client: ShizukuFileServiceClient,
+    client: PrivilegedFileClient,
     path: String
 ): Result<ByteArray> = client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { descriptor ->
     descriptor.use { item ->
@@ -616,7 +622,7 @@ fun remoteReadFile(
 }
 
 fun remoteReadFileRange(
-    client: ShizukuFileServiceClient,
+    client: PrivilegedFileClient,
     path: String,
     start: Long,
     end: Long
@@ -702,16 +708,11 @@ fun Throwable.messageWithType(): String {
     }
 }
 
-inline fun <T> withShizukuFallback(
+fun <T> withPrivilegedFallback(
     primary: () -> Result<T>,
-    fallback: (ShizukuFileServiceClient) -> Result<T>
+    fallback: (PrivilegedFileClient) -> Result<T>
 ): Result<T> {
-    val primaryResult = primary()
-    if (primaryResult.isSuccess) return primaryResult
-    val error = primaryResult.exceptionOrNull()
-    if (!error.isPermissionError()) return primaryResult
-    val fallbackResult = ShizukuManager.withClient { client -> fallback(client) }
-    return if (fallbackResult.isSuccess) fallbackResult else primaryResult
+    return PrivilegedFileAccess.withFallback(primary, fallback)
 }
 
 fun Throwable?.isPermissionError(): Boolean {

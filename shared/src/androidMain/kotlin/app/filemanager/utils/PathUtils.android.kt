@@ -4,7 +4,9 @@ import android.os.Environment
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.file.PathInfo
 import app.filemanager.androidContext
-import app.filemanager.shizuku.ShizukuManager
+import app.filemanager.exception.AuthorityException
+import app.filemanager.privileged.PrivilegedFileAccess
+import app.filemanager.privileged.PrivilegedFileBackends
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -14,7 +16,7 @@ import java.io.File.separator
 
 actual object PathUtils {
 
-    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> = withShizukuFallback(
+    actual fun getFileAndFolder(path: String): Result<List<FileSimpleInfo>> = withPrivilegedFallback(
         primary = { localGetFileAndFolder(path) },
         fallback = { client -> client.list(path) }
     )
@@ -37,12 +39,21 @@ actual object PathUtils {
         val localRootPathInfo = resolveSystemRootPathInfo()
         pathInfoMap.putIfAbsent(SYSTEM_ROOT_PATH, localRootPathInfo)
 
-        val shizukuClient = ShizukuManager.ensureClient()
-        shizukuClient?.let { client ->
+        PrivilegedFileAccess.withFallback(
+            primary = { Result.failure(AuthorityException("没有权限读取空间信息")) },
+            operation = { client ->
+                val currentRoot = pathInfoMap[SYSTEM_ROOT_PATH] ?: localRootPathInfo
+                val total = client.totalSpace(SYSTEM_ROOT_PATH).getOrDefault(currentRoot.totalSpace)
+                val free = client.freeSpace(SYSTEM_ROOT_PATH).getOrDefault(currentRoot.freeSpace)
+                Result.success(PathInfo(SYSTEM_ROOT_PATH, total, free))
+            }
+        ).getOrNull()?.let { pathInfo ->
             val currentRoot = pathInfoMap[SYSTEM_ROOT_PATH] ?: localRootPathInfo
-            val total = client.totalSpace(SYSTEM_ROOT_PATH).getOrDefault(currentRoot.totalSpace)
-            val free = client.freeSpace(SYSTEM_ROOT_PATH).getOrDefault(currentRoot.freeSpace)
-            pathInfoMap[SYSTEM_ROOT_PATH] = PathInfo(SYSTEM_ROOT_PATH, total, free)
+            pathInfoMap[SYSTEM_ROOT_PATH] = PathInfo(
+                SYSTEM_ROOT_PATH,
+                pathInfo.totalSpace.takeIf { item -> item > 0 } ?: currentRoot.totalSpace,
+                pathInfo.freeSpace.takeIf { item -> item >= 0 } ?: currentRoot.freeSpace
+            )
         }
 
         return Result.success(pathInfoMap.values.toList())
@@ -58,12 +69,14 @@ actual object PathUtils {
                 emit(Result.failure(error))
                 return@flow
             }
-            val client = ShizukuManager.ensureClient()
+            val client = PrivilegedFileBackends.preferredAuthorized()
+                ?.withClient { item -> Result.success(item) }
+                ?.getOrNull()
             if (client == null) {
                 emit(Result.failure(error))
                 return@flow
             }
-            traverseWithShizuku(path, client, this)
+            traverseWithPrivilegedClient(path, client, this)
         }
     }.flowOn(Dispatchers.IO)
 
@@ -72,7 +85,10 @@ actual object PathUtils {
             File(path).exists()
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
-            ShizukuManager.withClient { client -> client.exists(path) }.getOrElse { false }
+            PrivilegedFileAccess.withFallback(
+                primary = { Result.failure(t) },
+                operation = { client -> client.exists(path) }
+            ).getOrElse { false }
         }
     }
 
@@ -81,12 +97,18 @@ actual object PathUtils {
         if (dir.exists()) return
         try {
             if (dir.mkdirs() || dir.exists()) return
-            val created = ShizukuManager.withClient { client -> client.createDirectory(path) }
+            val created = PrivilegedFileAccess.withFallback(
+                primary = { Result.failure(AuthorityException("没有权限创建目录")) },
+                operation = { client -> client.createDirectory(path) }
+            )
                 .getOrElse { item -> throw item }
             if (!created) throw Exception("创建目录失败")
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
-            val created = ShizukuManager.withClient { client -> client.createDirectory(path) }
+            val created = PrivilegedFileAccess.withFallback(
+                primary = { Result.failure(t) },
+                operation = { client -> client.createDirectory(path) }
+            )
                 .getOrElse { item -> throw item }
             if (!created) throw Exception("创建目录失败")
         }
@@ -97,12 +119,18 @@ actual object PathUtils {
         if (!dir.exists()) return
         try {
             if (dir.deleteRecursively() || !dir.exists()) return
-            val deleted = ShizukuManager.withClient { client -> client.deleteDirectory(path) }
+            val deleted = PrivilegedFileAccess.withFallback(
+                primary = { Result.failure(AuthorityException("没有权限删除目录")) },
+                operation = { client -> client.deleteDirectory(path) }
+            )
                 .getOrElse { item -> throw item }
             if (!deleted) throw Exception("删除目录失败")
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
-            val deleted = ShizukuManager.withClient { client -> client.deleteDirectory(path) }
+            val deleted = PrivilegedFileAccess.withFallback(
+                primary = { Result.failure(t) },
+                operation = { client -> client.deleteDirectory(path) }
+            )
                 .getOrElse { item -> throw item }
             if (!deleted) throw Exception("删除目录失败")
         }

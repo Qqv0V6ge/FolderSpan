@@ -262,6 +262,8 @@ kotlin {
             implementation(libs.tink.android)
             implementation(libs.shizuku.api)
             implementation(libs.shizuku.provider)
+            implementation(libs.libsu.core)
+            implementation(libs.libsu.service)
             implementation(libs.koin.android)
             implementation(libs.kotlinx.coroutines.android)
             implementation(libs.compose.settings.ui)

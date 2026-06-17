@@ -17,6 +17,7 @@ import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.di.initKoin
 import app.filemanager.notification.LocalNotifier
 import app.filemanager.permission.PlatformPermissionProvider
+import app.filemanager.root.RootManager
 import app.filemanager.service.BackgroundService
 import app.filemanager.share.ShareIntentHandler
 import app.filemanager.shizuku.ShizukuManager
@@ -42,6 +43,7 @@ class AndroidApp : Application() {
         AndroidContextHolder.initialize(this)
         initKoin()
         ShizukuManager.initialize(this)
+        RootManager.initialize(this)
     }
 }
 

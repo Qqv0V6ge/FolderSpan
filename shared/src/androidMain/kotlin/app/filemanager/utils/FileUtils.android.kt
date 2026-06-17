@@ -13,8 +13,9 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.exception.AuthorityException
+import app.filemanager.privileged.PrivilegedFileAccess
+import app.filemanager.privileged.PrivilegedFileBackends
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
-import app.filemanager.shizuku.ShizukuManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -35,7 +36,7 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             return contentUriToFileInfo(path)
         }
-        return withShizukuFallback(
+        return withPrivilegedFallback(
             primary = { localGetFileInfo(path) },
             fallback = { client -> client.getFileInfo(path) }
         )
@@ -45,13 +46,13 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             return contentUriToFileSimpleInfo(path)
         }
-        return withShizukuFallback(
+        return withPrivilegedFallback(
             primary = { localGetFile(path) },
             fallback = { client -> client.getFile(path) }
         )
     }
 
-    actual fun getFile(path: String, fileName: String): Result<FileSimpleInfo> = withShizukuFallback(
+    actual fun getFile(path: String, fileName: String): Result<FileSimpleInfo> = withPrivilegedFallback(
         primary = { localGetFile(path, fileName) },
         fallback = { client -> client.getFile(path, fileName) }
     )
@@ -102,27 +103,29 @@ actual object FileUtils {
 
     actual fun deleteFile(path: String): Result<Boolean> {
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        return withShizukuFallback(
+        return withPrivilegedFallback(
             primary = { localDeleteFile(path) },
             fallback = { client -> client.delete(path) }
         )
     }
 
     actual fun totalSpace(path: String): Long {
-        return localTotalSpace(path) ?: ShizukuManager.withClient { client ->
-            client.totalSpace(path)
-        }.getOrElse { 0L }
+        return localTotalSpace(path) ?: PrivilegedFileAccess.withFallback(
+            primary = { Result.failure(AuthorityException("没有权限读取空间信息")) },
+            operation = { client -> client.totalSpace(path) }
+        ).getOrElse { 0L }
     }
 
     actual fun freeSpace(path: String): Long {
-        return localFreeSpace(path) ?: ShizukuManager.withClient { client ->
-            client.freeSpace(path)
-        }.getOrElse { 0L }
+        return localFreeSpace(path) ?: PrivilegedFileAccess.withFallback(
+            primary = { Result.failure(AuthorityException("没有权限读取空间信息")) },
+            operation = { client -> client.freeSpace(path) }
+        ).getOrElse { 0L }
     }
 
     actual fun createFolder(path: String): Result<Boolean> {
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        return withShizukuFallback(
+        return withPrivilegedFallback(
             primary = { localCreateFolder(path) },
             fallback = { client -> client.createDirectory(path) }
         )
@@ -130,7 +133,7 @@ actual object FileUtils {
 
     actual fun rename(path: String, oldName: String, newName: String): Result<Boolean> {
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        return withShizukuFallback(
+        return withPrivilegedFallback(
             primary = { localRename(path, oldName, newName) },
             fallback = { client -> client.rename(path, oldName, newName) }
         )
@@ -155,7 +158,7 @@ actual object FileUtils {
                 onFailure = { item -> Result.failure(item) }
             )
         }
-        return withShizukuFallback(
+        return withPrivilegedFallback(
             primary = { localReadFile(path) },
             fallback = { client -> remoteReadFile(client, path) }
         )
@@ -171,7 +174,7 @@ actual object FileUtils {
                     onFailure = { item -> Result.failure(item) }
                 )
             }
-            withShizukuFallback(
+            withPrivilegedFallback(
                 primary = { localReadFileRange(path, start, end) },
                 fallback = { client -> remoteReadFileRange(client, path, start, end) }
             )
@@ -378,7 +381,7 @@ actual object FileUtils {
         if (path.startsWith("content://")) {
             contentUriReadOnlyFailure()
         } else {
-            withShizukuFallback(
+            withPrivilegedFallback(
                 primary = { localWriteBytes(path, fileSize, data, offset) },
                 fallback = { client -> remoteWriteBytes(client, path, fileSize, data, offset) }
             )
@@ -398,9 +401,12 @@ actual object FileUtils {
             if (primary.isSuccess || !primary.exceptionOrNull().isPermissionError()) {
                 return@withContext primary
             }
-            val client = ShizukuManager.withClient { item -> Result.success(item) }
-                .getOrElse { return@withContext primary }
-            remoteWriteByteRanges(client, path, fileSize, ranges, onRangeWritten)
+            PrivilegedFileBackends.preferredAuthorized()?.let { backend ->
+                val client = backend.withClient { item -> Result.success(item) }.getOrNull() ?: return@let
+                val result = remoteWriteByteRanges(client, path, fileSize, ranges, onRangeWritten)
+                if (result.isSuccess) return@withContext result
+            }
+            primary
         }
     }
 
@@ -428,24 +434,27 @@ actual object FileUtils {
             if (primary.isSuccess || !primary.exceptionOrNull().isPermissionError()) {
                 return@withContext primary
             }
-            val client = ShizukuManager.withClient { item -> Result.success(item) }
-                .getOrElse { return@withContext primary }
-            remoteWriteByteStream(
-                client = client,
-                path = path,
-                fileSize = fileSize,
-                startOffset = startOffset,
-                expectedBytes = expectedBytes,
-                bufferSize = bufferSize,
-                readNext = readNext,
-                onBytesWritten = onBytesWritten,
-            )
+            PrivilegedFileBackends.preferredAuthorized()?.let { backend ->
+                val client = backend.withClient { item -> Result.success(item) }.getOrNull() ?: return@let
+                val result = remoteWriteByteStream(
+                    client = client,
+                    path = path,
+                    fileSize = fileSize,
+                    startOffset = startOffset,
+                    expectedBytes = expectedBytes,
+                    bufferSize = bufferSize,
+                    readNext = readNext,
+                    onBytesWritten = onBytesWritten,
+                )
+                if (result.isSuccess) return@withContext result
+            }
+            primary
         }
     }
 
     actual fun createFile(path: String): Result<Boolean> {
         if (path.startsWith("content://")) return contentUriReadOnlyFailure()
-        return withShizukuFallback(
+        return withPrivilegedFallback(
             primary = { localCreateFile(path) },
             fallback = { client -> client.createFile(path) }
         )
@@ -461,15 +470,18 @@ actual object FileUtils {
         }
         return runCatching { localReadFileLines(path) }.getOrElse { original ->
             if (!original.isPermissionError()) throw original
-            ShizukuManager.withClient { client ->
-                client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { pfd ->
-                    pfd.use { item ->
-                        ParcelFileDescriptor.AutoCloseInputStream(item).source().buffer().use { source ->
-                            source.readAllLines()
+            PrivilegedFileAccess.withFallback(
+                primary = { Result.failure(original) },
+                operation = { client ->
+                    client.openFile(path, ParcelFileDescriptor.MODE_READ_ONLY).mapCatching { pfd ->
+                        pfd.use { item ->
+                            ParcelFileDescriptor.AutoCloseInputStream(item).source().buffer().use { source ->
+                                source.readAllLines()
+                            }
                         }
                     }
                 }
-            }.getOrElse { throw original }
+            ).getOrElse { throw original }
         }
     }
 
@@ -481,19 +493,22 @@ actual object FileUtils {
             localAppendToFile(path, content)
         } catch (t: Throwable) {
             if (!t.isPermissionError()) throw t
-            ShizukuManager.withClient { client ->
-                client.openFile(
-                    path,
-                    ParcelFileDescriptor.MODE_APPEND or ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE
-                ).mapCatching { pfd ->
-                    pfd.use { item ->
-                        ParcelFileDescriptor.AutoCloseOutputStream(item).sink().buffer().use { sink ->
-                            sink.writeUtf8(content)
+            PrivilegedFileAccess.withFallback(
+                primary = { Result.failure(t) },
+                operation = { client ->
+                    client.openFile(
+                        path,
+                        ParcelFileDescriptor.MODE_APPEND or ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_CREATE
+                    ).mapCatching { pfd ->
+                        pfd.use { item ->
+                            ParcelFileDescriptor.AutoCloseOutputStream(item).sink().buffer().use { sink ->
+                                sink.writeUtf8(content)
+                            }
+                            true
                         }
-                        true
                     }
                 }
-            }.getOrElse { throw t }
+            ).getOrElse { throw t }
         }
         Unit
     }

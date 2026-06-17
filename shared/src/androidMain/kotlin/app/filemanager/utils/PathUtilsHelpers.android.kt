@@ -17,7 +17,7 @@ import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.toFileSimpleInfo
-import app.filemanager.shizuku.ShizukuFileServiceClient
+import app.filemanager.privileged.PrivilegedFileClient
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.flow.FlowCollector
 import java.io.File
@@ -228,9 +228,9 @@ suspend fun traverseLocally(
     }
 }
 
-suspend fun traverseWithShizuku(
+suspend fun traverseWithPrivilegedClient(
     rootPath: String,
-    client: ShizukuFileServiceClient,
+    client: PrivilegedFileClient,
     collector: FlowCollector<Result<List<FileSimpleInfo>>>
 ) {
     val queue = ArrayDeque<String>()

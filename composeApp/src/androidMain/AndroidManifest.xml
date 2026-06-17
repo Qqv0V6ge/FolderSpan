@@ -114,6 +114,11 @@
 				android:exported="false"
 				android:foregroundServiceType="dataSync"/>
 
+		<service
+				android:name="app.filemanager.root.RootFileService"
+				android:enabled="true"
+				android:exported="false"/>
+
 		<receiver
 				android:name=".widget.device.DeviceGlanceWidgetReceiver"
 				android:enabled="true"

@@ -13,11 +13,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import app.filemanager.androidContext
+import app.filemanager.root.RootManager
 import app.filemanager.shizuku.ShizukuManager
 import app.filemanager.shizuku.ShizukuPermissionState
+import app.filemanager.root.toPermissionStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val PERMISSION_READ_EXTERNAL_STORAGE = "android.permission.READ_EXTERNAL_STORAGE"
 private const val PERMISSION_WRITE_EXTERNAL_STORAGE = "android.permission.WRITE_EXTERNAL_STORAGE"
@@ -74,6 +77,14 @@ actual object PlatformPermissionProvider {
                 description = "用于通过 Shizuku 执行受限的文件管理操作"
             )
         )
+        add(
+            PlatformPermission(
+                PermissionIds.Root,
+                PermissionAction.Request,
+                title = "Root 权限",
+                description = "用于在已 root 的设备上通过 libsu 执行受限的文件管理操作"
+            )
+        )
     }
 
     actual suspend fun status(permission: PlatformPermission): PermissionStatus {
@@ -84,6 +95,7 @@ actual object PlatformPermissionProvider {
             PermissionIds.Notifications -> notificationStatus(context)
             PermissionIds.BatteryOptimization -> batteryOptimizationStatus(context)
             PermissionIds.Shizuku -> shizukuStatus()
+            PermissionIds.Root -> rootStatus()
             else -> PermissionStatus.Unsupported
         }
     }
@@ -96,6 +108,7 @@ actual object PlatformPermissionProvider {
             PermissionIds.Notifications -> notificationStatus(context)
             PermissionIds.BatteryOptimization -> batteryOptimizationStatus(context)
             PermissionIds.Shizuku -> shizukuStatus()
+            PermissionIds.Root -> rootStatus()
             else -> PermissionStatus.Unsupported
         }
         if (currentStatus == PermissionStatus.Granted || permission.action == PermissionAction.None) {
@@ -105,6 +118,10 @@ actual object PlatformPermissionProvider {
 
         if (permission.id == PermissionIds.Shizuku) {
             requestShizukuPermission(onResult)
+            return
+        }
+        if (permission.id == PermissionIds.Root) {
+            requestRootPermission(onResult)
             return
         }
 
@@ -122,6 +139,7 @@ actual object PlatformPermissionProvider {
                 onResult(batteryOptimizationStatus(context))
             }
             PermissionIds.Shizuku -> onResult(shizukuStatus())
+            PermissionIds.Root -> onResult(rootStatus())
             else -> onResult(PermissionStatus.Unsupported)
         }
     }
@@ -134,7 +152,8 @@ actual object PlatformPermissionProvider {
             PermissionIds.Notifications -> notificationSettingsIntent(context)
             PermissionIds.BatteryOptimization -> batteryOptimizationSettingsIntent(context)
             PermissionIds.ReadExternalStorage,
-            PermissionIds.Shizuku -> appDetailsIntent(context)
+            PermissionIds.Shizuku,
+            PermissionIds.Root -> appDetailsIntent(context)
             else -> appDetailsIntent(context)
         }
         if (intent.resolveActivity(context.packageManager) == null) return
@@ -147,6 +166,15 @@ private fun requestShizukuPermission(onResult: (PermissionStatus) -> Unit) {
     CoroutineScope(Dispatchers.Main).launch {
         runCatching { ShizukuManager.requestPermission() }
         onResult(shizukuStatus())
+    }
+}
+
+private fun requestRootPermission(onResult: (PermissionStatus) -> Unit) {
+    CoroutineScope(Dispatchers.Main).launch {
+        withContext(Dispatchers.IO) {
+            runCatching { RootManager.requestPermission() }
+        }
+        onResult(rootStatus())
     }
 }
 
@@ -359,3 +387,5 @@ private fun shizukuStatus(): PermissionStatus = when (ShizukuManager.permissionS
     ShizukuPermissionState.ServiceMissing -> PermissionStatus.Unsupported
     ShizukuPermissionState.Unsupported -> PermissionStatus.Unsupported
 }
+
+private fun rootStatus(): PermissionStatus = RootManager.permissionState.value.toPermissionStatus()
