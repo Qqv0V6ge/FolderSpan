@@ -21,17 +21,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.utils.SettingsUtils
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
 
 class OnboardingScreen(
     private val forceView: Boolean = false,
     private val onCompleted: (() -> Unit)? = null,
-) : Screen {
+) : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.current
+        val navigator = LocalAppNavigator.current
         var pageIndex by rememberSaveable { mutableIntStateOf(0) }
         val pages = remember { onboardingPages }
         val lastIndex = pages.lastIndex

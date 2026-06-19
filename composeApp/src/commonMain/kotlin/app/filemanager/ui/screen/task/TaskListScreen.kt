@@ -20,7 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.toIcon
-import app.filemanager.extensions.pushSafe
+import app.filemanager.ui.navigation.pushSafe
 import app.filemanager.ui.components.dialog.TaskInfoDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListErrorState
@@ -29,18 +29,18 @@ import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
 import app.filemanager.ui.state.main.TaskType
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 import kotlin.time.Duration.Companion.milliseconds
 
-object TaskListScreen : Screen {
+object TaskListScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val taskState = koinInject<TaskState>()
         val fileState = koinInject<FileState>()
 

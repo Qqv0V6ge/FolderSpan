@@ -24,18 +24,18 @@ import app.filemanager.ui.components.dialog.TextFieldDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.utils.VerificationUtils
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
-class FileFilterScreen : Screen {
+class FileFilterScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
 
         val fileFilterState = koinInject<FileFilterState>()
 

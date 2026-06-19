@@ -22,9 +22,9 @@ import app.filemanager.ui.components.model.StringMapUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.executeAsListAwait
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -32,11 +32,11 @@ import org.koin.compose.koinInject
 
 class SyncRunDetailScreen(
     private val taskId: Long,
-) : Screen {
+) : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val syncState = koinInject<SyncState>()
         val deviceState = koinInject<DeviceState>()
         val database = koinInject<FileManagerDatabase>()

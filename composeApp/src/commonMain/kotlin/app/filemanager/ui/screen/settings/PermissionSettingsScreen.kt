@@ -17,9 +17,9 @@ import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.effects.OnAppResumeEffect
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import app.filemanager.ui.state.settings.SettingsState
@@ -27,11 +27,11 @@ import app.filemanager.ui.state.settings.SettingsState
 /**
  * 权限设置页面
  */
-class PermissionSettingsScreen : Screen {
+class PermissionSettingsScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val permissions = remember { PlatformPermissionProvider.permissions() }
         val statusMap = remember { mutableStateMapOf<String, PermissionStatus>() }
         val snackbarHostState = remember { SnackbarHostState() }

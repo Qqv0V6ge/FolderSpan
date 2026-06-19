@@ -21,8 +21,8 @@ import app.filemanager.root.RootManager
 import app.filemanager.service.BackgroundService
 import app.filemanager.share.ShareIntentHandler
 import app.filemanager.shizuku.ShizukuManager
+import app.filemanager.ui.navigation.AppRoute
 import app.filemanager.ui.screen.file.share.FileShareScreen
-import app.filemanager.ui.screen.main.HomeScreen
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
             // 若还未建立导航，或已经在首页，则将应用移至后台；否则交由通用导航返回上一页
             when {
                 navigator == null -> moveTaskToBack(true)
-                navigator.lastItem != HomeScreen -> navigator.pop()
+                navigator.canPop -> navigator.pop()
                 else -> {
                     val currentPath = fileState.path.value
                     val deskType = fileState.deskType.value
@@ -151,13 +151,13 @@ class MainActivity : ComponentActivity() {
     private fun prepareInitialScreen(intent: Intent?) {
         if (shareIntentHandler.hasShareData(intent)) {
             shareIntentHandler.prepare(intent)
-            mainState.requestOpenScreen(HomeScreen)
+            mainState.requestOpenScreen(AppRoute.Home)
         }
     }
 
     private fun handleEntryIntent(intent: Intent?) {
         if (shareIntentHandler.handle(intent)) {
-            mainState.requestOpenScreen(HomeScreen)
+            mainState.requestOpenScreen(AppRoute.Home)
             return
         }
         handleShortcutIntent(intent)

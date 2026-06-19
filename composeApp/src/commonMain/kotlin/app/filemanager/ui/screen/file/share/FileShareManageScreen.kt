@@ -93,9 +93,9 @@ import app.filemanager.ui.screen.device.toggleAllVisibleDeviceIds
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.PathUtils
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -120,11 +120,11 @@ private enum class ShareReceivePathFilter {
     Missing,
 }
 
-class FileShareManageScreen : Screen {
+class FileShareManageScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val database = koinInject<FileManagerDatabase>()
         val scope = rememberCoroutineScope()
 

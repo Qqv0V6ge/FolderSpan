@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.extensions.pushSafe
+import app.filemanager.ui.navigation.pushSafe
 import app.filemanager.extensions.timestampToAdaptiveDateTime
 import app.filemanager.extensions.timestampToLocalDateTime
 import app.filemanager.notification.*
@@ -42,19 +42,19 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.Notification
 import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.NotificationType
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-class NotificationScreen : Screen {
+class NotificationScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val notificationState = koinInject<NotificationState>()
         val deviceState = koinInject<DeviceState>()
         val fileShareState = koinInject<FileShareState>()

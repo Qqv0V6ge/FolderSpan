@@ -36,9 +36,9 @@ import app.filemanager.ui.state.main.NotificationState
 import app.filemanager.ui.state.main.NotificationType
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.executeAsOneOrNullAwait
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.time.Clock
@@ -47,11 +47,11 @@ import kotlin.time.ExperimentalTime
 // 通知详情页面
 data class NotificationDetailScreen(
     val notification: Notification
-) : Screen {
+) : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val notificationState = koinInject<NotificationState>()
         val deviceState = koinInject<DeviceState>()
         val fileShareState = koinInject<FileShareState>()

@@ -1,12 +1,14 @@
 package app.filemanager.ui.navigator
 
 import app.filemanager.shouldShowStandaloneOnboarding
+import app.filemanager.shouldRefreshFileScreenOnResume
 import app.filemanager.test.createInMemorySettings
-import app.filemanager.ui.screen.main.HomeScreen
+import app.filemanager.ui.navigation.AppRoute
+import app.filemanager.ui.navigation.toAppRoute
+import app.filemanager.ui.screen.main.ToolboxScreen
 import app.filemanager.utils.SettingsUtils
 import kotlin.test.Test
 import kotlin.test.assertFalse
-import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class HomeNavigatorTest {
@@ -14,7 +16,39 @@ class HomeNavigatorTest {
     fun homeNavigatorInitialScreenIsAlwaysHome() {
         SettingsUtils.init(createInMemorySettings())
 
-        assertSame(HomeScreen, resolveHomeInitialScreen())
+        assertTrue(resolveHomeInitialRoute() is AppRoute.Home)
+    }
+
+    @Test
+    fun resumeRefreshUsesHomeRouteInsteadOfVoyagerScreen() {
+        assertTrue(
+            shouldRefreshFileScreenOnResume(
+                ignoreFirstResume = false,
+                currentRoute = AppRoute.Home,
+                isFileLoading = false
+            )
+        )
+        assertFalse(
+            shouldRefreshFileScreenOnResume(
+                ignoreFirstResume = false,
+                currentRoute = ToolboxScreen().toAppRoute(),
+                isFileLoading = false
+            )
+        )
+        assertFalse(
+            shouldRefreshFileScreenOnResume(
+                ignoreFirstResume = true,
+                currentRoute = AppRoute.Home,
+                isFileLoading = false
+            )
+        )
+        assertFalse(
+            shouldRefreshFileScreenOnResume(
+                ignoreFirstResume = false,
+                currentRoute = AppRoute.Home,
+                isFileLoading = true
+            )
+        )
     }
 
     @Test

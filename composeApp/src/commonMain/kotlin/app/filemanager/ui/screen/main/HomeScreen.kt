@@ -33,12 +33,12 @@ import app.filemanager.ui.state.file.FileOperationState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.VerificationUtils
-import cafe.adriel.voyager.core.screen.Screen
+import app.filemanager.ui.navigation.AppScreenRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
-object HomeScreen : Screen {
+object HomeScreen : AppScreenRoute {
     @Composable
     override fun Content() {
         val scope = rememberCoroutineScope()

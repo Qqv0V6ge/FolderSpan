@@ -36,9 +36,9 @@ import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.utils.SettingsUtils
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -47,11 +47,11 @@ private val NetworkEntryIdSetSaver = listSaver<Set<Long>, Long>(
     restore = { values -> values.toSet() }
 )
 
-class NetworkManageScreen : Screen {
+class NetworkManageScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val networkState = koinInject<NetworkState>()
         val fileState = koinInject<FileState>()
         val scope = rememberCoroutineScope()

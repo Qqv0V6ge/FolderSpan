@@ -25,19 +25,19 @@ import app.filemanager.utils.parseNetworkAddress
 import app.filemanager.utils.parseShareNetworkLink
 import app.filemanager.utils.parseSmbAddress
 import app.filemanager.utils.parseWebDavBaseUrl
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
-class NetworkAddEntryScreen : Screen {
+class NetworkAddEntryScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val networkState = koinInject<NetworkState>()
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }

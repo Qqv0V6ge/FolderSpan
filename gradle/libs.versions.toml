@@ -38,7 +38,8 @@ reorderable = "3.1.0"
 libres = "1.2.4"
 
 # 导航
-voyager = "1.1.0-beta03"
+androidx-navigation3 = "1.1.1"
+androidx-navigationevent = "1.1.0"
 
 # 网络 (Ktor)
 ktor = "3.5.0"
@@ -134,7 +135,9 @@ reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reo
 libres = { module = "io.github.skeptick.libres:libres-compose", version.ref = "libres" }
 
 # 导航
-voyager-navigator = { module = "cafe.adriel.voyager:voyager-navigator", version.ref = "voyager" }
+androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "androidx-navigation3" }
+androidx-navigation3-ui = { module = "org.jetbrains.androidx.navigation3:navigation3-ui", version.ref = "androidx-navigation3" }
+androidx-navigationevent-compose = { module = "org.jetbrains.androidx.navigationevent:navigationevent-compose", version.ref = "androidx-navigationevent" }
 
 # 网络 (Ktor 客户端)
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }

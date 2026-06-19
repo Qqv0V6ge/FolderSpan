@@ -23,9 +23,9 @@ import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskType
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,11 +34,11 @@ import org.koin.compose.koinInject
 /**
  * 设置 -> 开发者设置 -> 传输测试
  */
-class TransferTestScreen : Screen {
+class TransferTestScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val deviceState = koinInject<DeviceState>()
         val fileState = koinInject<FileState>()
         val snackbarHostState = remember { SnackbarHostState() }

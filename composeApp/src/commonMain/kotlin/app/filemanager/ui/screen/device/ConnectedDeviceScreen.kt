@@ -18,9 +18,9 @@ import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.executeAsOneOrNullAwait
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,12 +37,12 @@ import app.filemanager.db.Device as DatabaseDevice
  * - 断开连接：允许手动断开特定设备的连接
  * - 实时更新：实时显示连接状态变化
  */
-class ConnectedDeviceScreen : Screen {
+class ConnectedDeviceScreen : AppScreenRoute {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val deviceState = koinInject<DeviceState>()
         val deviceCertificateState = koinInject<DeviceCertificateState>()
         val database = koinInject<FileManagerDatabase>()

@@ -25,15 +25,15 @@ import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.screen.device.DeviceListScaffold
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import org.koin.compose.koinInject
 
-class WebRtcRoomDevicesScreen : Screen {
+class WebRtcRoomDevicesScreen : AppScreenRoute {
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val deviceState = koinInject<DeviceState>()
         val fileState = koinInject<FileState>()
 

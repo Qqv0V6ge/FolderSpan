@@ -17,10 +17,11 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.share.Share
+import app.filemanager.ui.navigation.matchesScreen
+import app.filemanager.ui.navigation.popUntilRoot
 import app.filemanager.ui.screen.bookmark.BookmarkManageScreen
 import app.filemanager.ui.screen.file.FavoriteScreen
 import app.filemanager.ui.screen.file.RecentScreen
-import app.filemanager.ui.screen.main.HomeScreen
 import app.filemanager.ui.state.file.FileBookmarkState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DrawerState
@@ -35,8 +36,9 @@ fun AppDrawerBookmark() {
     val scope = rememberCoroutineScope()
 
     val mainState = koinInject<MainState>()
-    val isFavorite = mainState.navigator?.lastItem is FavoriteScreen
-    val isRecent = mainState.navigator?.lastItem is RecentScreen
+    val currentRoute = mainState.currentRoute
+    val isFavorite = currentRoute.matchesScreen(FavoriteScreen())
+    val isRecent = currentRoute.matchesScreen(RecentScreen())
 
     val fileState = koinInject<FileState>()
     val path by fileState.path.collectAsState()
@@ -107,7 +109,7 @@ fun AppDrawerBookmark() {
                             fileState.updatePath(bookmark.path)
                         }
                     }
-                    if (mainState.navigator?.lastItem !is HomeScreen) {
+                    if (mainState.navigator?.canPop == true) {
                         mainState.navigator?.popUntilRoot()
                     }
                     if (mainState.windowSize == WindowSizeClass.Compact) {

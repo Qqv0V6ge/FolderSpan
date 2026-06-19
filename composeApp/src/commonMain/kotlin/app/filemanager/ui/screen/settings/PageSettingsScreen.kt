@@ -22,19 +22,19 @@ import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.main.DrawerState
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import org.koin.compose.koinInject
 
 /**
  * 设置 -> 页面（二级页面）
  */
-class PageSettingsScreen : Screen {
+class PageSettingsScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val drawerState = koinInject<DrawerState>()
         val isShowDevice by drawerState.isShowDevice.collectAsState()
         val isShowWebRtc by drawerState.isShowWebRtc.collectAsState()

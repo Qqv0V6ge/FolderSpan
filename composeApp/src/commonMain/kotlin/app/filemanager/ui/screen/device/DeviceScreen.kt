@@ -48,9 +48,9 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -89,11 +89,11 @@ private data class DeviceDisplayItem(
         get() = drawerDeviceSortOrder != null
 }
 
-class DeviceScreen : Screen {
+class DeviceScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val deviceState = koinInject<DeviceState>()
         val fileState = koinInject<FileState>()
         val database = koinInject<FileManagerDatabase>()

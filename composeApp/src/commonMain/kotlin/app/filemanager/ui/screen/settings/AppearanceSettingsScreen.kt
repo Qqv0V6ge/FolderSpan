@@ -30,17 +30,17 @@ import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.parseHexColor
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import org.koin.compose.koinInject
 import kotlin.math.*
 
-class AppearanceSettingsScreen : Screen {
+class AppearanceSettingsScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
 
         val themeMode by settingsState.themeMode.collectAsState()

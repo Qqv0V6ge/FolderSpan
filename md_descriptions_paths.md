@@ -18,6 +18,10 @@
 - update-copy-empty-entry-precreate / OpenSpec 技术设计（空文件队列与目录预创建顺序）：openspec/changes/update-copy-empty-entry-precreate/design.md
 - update-copy-empty-entry-precreate / OpenSpec 规格增量（文件任务 manifest 执行顺序）：openspec/changes/update-copy-empty-entry-precreate/specs/manage-file-operation-tasks/spec.md
 - update-copy-empty-entry-precreate / OpenSpec 实施任务清单：openspec/changes/update-copy-empty-entry-precreate/tasks.md
+- migrate-to-androidx-navigation3 / OpenSpec 变更提案（迁移到 AndroidX Navigation 3 与 NavigationEvent）：openspec/changes/migrate-to-androidx-navigation3/proposal.md
+- migrate-to-androidx-navigation3 / OpenSpec 技术设计（Navigation 3 路由栈、导航边界与返回处理）：openspec/changes/migrate-to-androidx-navigation3/design.md
+- migrate-to-androidx-navigation3 / OpenSpec 规格增量（应用导航能力）：openspec/changes/migrate-to-androidx-navigation3/specs/app-navigation/spec.md
+- migrate-to-androidx-navigation3 / OpenSpec 实施任务清单：openspec/changes/migrate-to-androidx-navigation3/tasks.md
 - data/main / DiskMenuPermission：shared/src/commonMain/kotlin/app/filemanager/data/main/DiskMenuPermission.md
 - ui/components/drawer / 抽屉展开/收起：composeApp/src/commonMain/kotlin/app/filemanager/ui/components/drawer/README.md
 - service/http / AGENTS 指南（HTTP 客户端与 Raw HTTP 路由规范）：shared/src/commonMain/kotlin/app/filemanager/service/http/AGENTS.md

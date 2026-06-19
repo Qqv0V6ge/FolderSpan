@@ -28,6 +28,7 @@ object SettingsUtils {
     const val KEY_EASY_FILE_SHARE_ALLOW_UPLOAD = "easyFileShare.allowUpload"
     const val KEY_REMOTE_OPEN_CONFIRM = "file.remoteOpenConfirm"
     const val KEY_REMOTE_OPEN_DOWNLOAD_DIR = "file.remoteOpenDownloadDir"
+    const val KEY_ROOT_REQUEST_ON_STARTUP = "root.requestOnStartup"
     const val KEY_FILE_FILTER_SHOW_HIDDEN = "file.filter.showHidden"
     const val KEY_FILE_VIEW_GRID = "file.view.grid"
     const val KEY_APPEARANCE_THEME_MODE = "appearance.themeMode"
@@ -150,6 +151,13 @@ object SettingsUtils {
      */
     fun putBoolean(key: String, value: Boolean) {
         settings.putBoolean(key, value)
+    }
+
+    /**
+     * 启动时是否请求 Root 权限。
+     */
+    fun isRootRequestOnStartupEnabled(): Boolean {
+        return settings.getBoolean(KEY_ROOT_REQUEST_ON_STARTUP, false)
     }
 
     /**

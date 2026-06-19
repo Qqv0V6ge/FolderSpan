@@ -32,7 +32,8 @@ import app.filemanager.ui.theme.*
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.calculateWindowSizeClass
-import cafe.adriel.voyager.core.screen.Screen
+import app.filemanager.ui.navigation.AppRoute
+import app.filemanager.ui.navigation.matchesScreen
 import kotlinx.coroutines.*
 import org.koin.compose.koinInject
 import kotlin.time.Duration.Companion.milliseconds
@@ -110,11 +111,11 @@ fun FileManagerAppTheme(
 
 internal fun shouldRefreshFileScreenOnResume(
     ignoreFirstResume: Boolean,
-    currentScreen: Screen?,
+    currentRoute: AppRoute?,
     isFileLoading: Boolean
 ): Boolean {
     if (ignoreFirstResume || isFileLoading) return false
-    return currentScreen is HomeScreen
+    return currentRoute == AppRoute.Home || currentRoute.matchesScreen(HomeScreen)
 }
 
 internal fun shouldRetrySystemShareResumeRefresh(previousPaths: Set<String>, currentPaths: Set<String>): Boolean {
@@ -205,8 +206,8 @@ fun App(
             return@OnAppResumeEffect
         }
 
-        val currentScreen = mainState.navigator?.lastItem
-        if (shouldRefreshFileScreenOnResume(isFirstResume, currentScreen, isFileLoading)) {
+        val currentRoute = mainState.currentRoute
+        if (shouldRefreshFileScreenOnResume(isFirstResume, currentRoute, isFileLoading)) {
             pendingResumeRefreshJob?.cancel()
             val resumeDesk = fileState.deskType.value
             val resumePath = fileState.path.value
@@ -220,8 +221,8 @@ fun App(
                 }
 
                 repeat(SYSTEM_SHARE_RESUME_REFRESH_MAX_ATTEMPTS) { attempt ->
-                    val latestScreen = mainState.navigator?.lastItem
-                    if (!shouldRefreshFileScreenOnResume(false, latestScreen, fileState.isLoading.value)) {
+                    val latestRoute = mainState.currentRoute
+                    if (!shouldRefreshFileScreenOnResume(false, latestRoute, fileState.isLoading.value)) {
                         return@launch
                     }
                     if (fileState.deskType.value != resumeDesk || fileState.path.value != resumePath) {

@@ -39,15 +39,15 @@ import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.network.NetworkManageScreen
 import app.filemanager.ui.screen.sync.SyncManageScreen
 import app.filemanager.ui.screen.webrtc.WebRtcRoomManageScreen
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 
-internal class ToolboxScreen : Screen {
+internal class ToolboxScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val tools = listOf(
             ToolboxEntry(
                 title = "同步管理",

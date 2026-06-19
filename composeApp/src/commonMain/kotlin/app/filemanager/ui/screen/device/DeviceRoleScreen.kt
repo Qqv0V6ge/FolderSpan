@@ -36,18 +36,18 @@ import app.filemanager.utils.calculateGridColumnCount
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
-class DeviceRoleScreen : Screen {
+class DeviceRoleScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val state = koinInject<DeviceRoleState>()
 
         val scope = rememberCoroutineScope()
@@ -198,7 +198,7 @@ class DeviceRoleScreen : Screen {
 class EditRoleScreen(
     private val role: DeviceRole? = null,
     private val onSave: (DeviceRole) -> Unit
-) : Screen {
+) : AppScreenRoute {
     private val isEdit = role != null
     private val permissionIds = mutableStateListOf<Long>()
     private val oldPermissionIds = mutableStateListOf<Long>()
@@ -206,7 +206,7 @@ class EditRoleScreen(
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val database = koinInject<FileManagerDatabase>()
         val mainState = koinInject<MainState>()
         val permissionState = koinInject<DevicePermissionState>()

@@ -35,8 +35,8 @@ import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.HomeState
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -473,7 +473,7 @@ fun FileCardMenu(
     expanded: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
-    val navigator = LocalNavigator.current
+    val navigator = LocalAppNavigator.current
     val scope = rememberCoroutineScope()
 
     val homeState = koinInject<HomeState>()
@@ -570,7 +570,7 @@ fun FileBottomAppMenu(
     onRemove: (List<FileSimpleInfo>) -> Unit,
     onInfo: (List<FileSimpleInfo>) -> Unit,
 ) {
-    val navigator = LocalNavigator.currentOrThrow
+    val navigator = LocalAppNavigator.currentOrThrow
 
     val homeState = koinInject<HomeState>()
     val fileState = koinInject<FileState>()

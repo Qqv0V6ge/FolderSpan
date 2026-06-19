@@ -13,19 +13,19 @@ import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.dialog.TextFieldDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.settings.SettingsState
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import org.koin.compose.koinInject
 
 /**
  * 设置 -> 设备信息（二级页面）
  */
-class DeviceInfoScreen : Screen {
+class DeviceInfoScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
 
         val deviceName by settingsState.deviceName.collectAsState()

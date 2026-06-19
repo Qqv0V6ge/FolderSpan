@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.Dp
 import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.screen.network.NetworkAddEntryScreen
-import cafe.adriel.voyager.core.screen.Screen
+import app.filemanager.ui.navigation.AppScreenRoute
 
 data class OnboardingPage(
     val key: String,
@@ -49,7 +49,7 @@ fun resolveOnboardingContentLayout(width: Dp, height: Dp): OnboardingContentLayo
         OnboardingContentLayout.Column
     }
 
-fun OnboardingPage.targetScreen(): Screen =
+fun OnboardingPage.targetScreen(): AppScreenRoute =
     when (widgetType) {
         OnboardingWidgetType.LinkShare -> FileShareScreen
         OnboardingWidgetType.DeviceShare -> DeviceScreen()
@@ -57,7 +57,7 @@ fun OnboardingPage.targetScreen(): Screen =
         OnboardingWidgetType.CloudDrive -> NetworkAddEntryScreen()
     }
 
-fun OnboardingPage.previewScreen(): Screen = targetScreen()
+fun OnboardingPage.previewScreen(): AppScreenRoute = targetScreen()
 
 val onboardingPages = listOf(
     OnboardingPage(

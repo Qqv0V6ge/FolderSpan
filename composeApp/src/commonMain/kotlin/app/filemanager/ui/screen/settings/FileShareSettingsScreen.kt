@@ -24,20 +24,20 @@ import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.utils.PathUtils
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 /**
  * 设置 -> 文件共享（二级页面）
  */
-class FileShareSettingsScreen : Screen {
+class FileShareSettingsScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val settingsState = koinInject<SettingsState>()
         val roleState = koinInject<DeviceRoleState>()
         val snackbarHostState = remember { SnackbarHostState() }

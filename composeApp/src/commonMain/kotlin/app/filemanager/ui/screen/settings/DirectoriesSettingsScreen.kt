@@ -28,9 +28,10 @@ import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.utils.getPlatformDirectories
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
+import app.filemanager.ui.navigation.popUntilRoot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -38,11 +39,11 @@ import org.koin.compose.koinInject
 /**
  * 设置 -> 目录（二级页面）
  */
-class DirectoriesSettingsScreen : Screen {
+class DirectoriesSettingsScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
         val directories = remember { getPlatformDirectories() }
         val scope = rememberCoroutineScope()
         val fileState = koinInject<FileState>()

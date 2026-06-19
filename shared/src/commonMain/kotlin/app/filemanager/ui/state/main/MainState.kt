@@ -1,10 +1,11 @@
 package app.filemanager.ui.state.main
 
 import androidx.compose.material3.ColorScheme
-import app.filemanager.extensions.pushSafe
+import app.filemanager.ui.navigation.AppNavigator
+import app.filemanager.ui.navigation.AppRoute
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.toAppRoute
 import app.filemanager.utils.WindowSizeClass
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.Navigator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -23,11 +24,15 @@ class MainState {
         _isExpandDrawer.value = value
     }
 
-    fun pushScreen(screen: Screen) {
+    fun pushScreen(route: AppRoute) {
         if (windowSize == WindowSizeClass.Compact) {
             updateExpandDrawer(false)
         }
-        navigator?.pushSafe(screen)
+        navigator?.push(route)
+    }
+
+    fun pushScreen(screen: AppScreenRoute) {
+        pushScreen(screen.toAppRoute())
     }
 
     // 是否为编辑路径状态的状态流
@@ -65,24 +70,31 @@ class MainState {
 
     var windowSize: WindowSizeClass = WindowSizeClass.Expanded
 
-    var navigator: Navigator? = null
+    var navigator: AppNavigator? = null
 
-    private var pendingScreen: Screen? = null
+    val currentRoute: AppRoute?
+        get() = navigator?.currentRoute
 
-    fun updateNavigator(navigator: Navigator?) {
+    private var pendingRoute: AppRoute? = null
+
+    fun updateNavigator(navigator: AppNavigator?) {
         this.navigator = navigator
-        val screen = pendingScreen
-        if (navigator != null && screen != null) {
-            pendingScreen = null
-            pushScreen(screen)
+        val route = pendingRoute
+        if (navigator != null && route != null) {
+            pendingRoute = null
+            pushScreen(route)
         }
     }
 
-    fun requestOpenScreen(screen: Screen) {
+    fun requestOpenScreen(route: AppRoute) {
         if (navigator == null) {
-            pendingScreen = screen
+            pendingRoute = route
         } else {
-            pushScreen(screen)
+            pushScreen(route)
         }
+    }
+
+    fun requestOpenScreen(screen: AppScreenRoute) {
+        requestOpenScreen(screen.toAppRoute())
     }
 }

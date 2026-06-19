@@ -21,20 +21,20 @@ import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.components.text.HighlightedText
 import app.filemanager.ui.state.main.Task
 import app.filemanager.ui.state.main.TaskState
-import cafe.adriel.voyager.core.screen.Screen
-import cafe.adriel.voyager.navigator.LocalNavigator
-import cafe.adriel.voyager.navigator.currentOrThrow
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 class TaskResultScreen(
     private val task: Task
-) : Screen {
+) : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
-        val navigator = LocalNavigator.currentOrThrow
+        val navigator = LocalAppNavigator.currentOrThrow
 
         val taskState = koinInject<TaskState>()
 

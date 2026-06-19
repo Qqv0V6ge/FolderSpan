@@ -375,9 +375,10 @@ fun ApplicationScope.FileManagerTray(
         Divider()
         Item(label = "设置") {
             onOpenApp()
-            val isSettingsContext = mainState.navigator?.lastItem?.javaClass?.let { screenClass ->
-                screenClass.name.startsWith("app.filemanager.ui.screen.settings.") ||
-                    screenClass.simpleName.endsWith("SettingsScreen")
+            val isSettingsContext = mainState.currentRoute?.let { route ->
+                val routeName = route::class.qualifiedName.orEmpty()
+                routeName.startsWith("app.filemanager.ui.screen.settings.") ||
+                    route::class.simpleName.orEmpty().endsWith("SettingsScreen")
             } ?: false
             if (!isSettingsContext) {
                 mainState.requestOpenScreen(SettingsScreen())
