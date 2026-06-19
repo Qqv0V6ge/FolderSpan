@@ -473,7 +473,7 @@ fun FileCardMenu(
     expanded: Boolean? = null,
     onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
-    val navigator = LocalNavigator.currentOrThrow
+    val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
 
     val homeState = koinInject<HomeState>()
@@ -504,7 +504,7 @@ fun FileCardMenu(
         rename = basePermission.rename,
         setting = basePermission.setting,
         favorite = basePermission.favorite,
-        share = basePermission.share,
+        share = basePermission.share && navigator != null,
         info = basePermission.info,
     )
     if (!menuPermission.hasAnyPermission()) return
@@ -554,7 +554,7 @@ fun FileCardMenu(
         },
         onShare = {
             fileShareState.updateIncomingFiles(listOf(file))
-            navigator.push(FileShareScreen)
+            navigator?.push(FileShareScreen)
         },
         onInfo = {
             homeState.updateFileInfo(file)
@@ -562,6 +562,8 @@ fun FileCardMenu(
         },
     )
 }
+
+internal fun shouldRequireNavigatorForFileCardMenuComposition(): Boolean = false
 
 @Composable
 fun FileBottomAppMenu(
@@ -687,133 +689,174 @@ fun FileMenu(
             expanded = menuExpanded,
             onDismissRequest = { updateExpanded(false) }
         ) {
-            if (resolvedPermission.paste) {
-                DropdownMenuItem(
-                    text = { Text("粘贴") },
-                    onClick = {
-                        updateExpanded(false)
-                        onPaste()
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.ContentPaste, null)
-                    })
-                HorizontalDivider()
-            }
-
-            if (resolvedPermission.copy) {
-                DropdownMenuItem(
-                    text = { Text("复制") },
-                    onClick = {
-                        updateExpanded(false)
-                        onCopy()
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.FileCopy, null)
-                    })
-            }
-
-            if (resolvedPermission.move) {
-                DropdownMenuItem(
-                    text = { Text("移动") },
-                    onClick = {
-                        updateExpanded(false)
-                        onMove()
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.ContentCut, null)
-                    })
-            }
-
-            if (resolvedPermission.delete) {
-                DropdownMenuItem(
-                    text = { Text("删除") },
-                    onClick = {
-                        updateExpanded(false)
-                        onDelete()
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.Delete, null)
-                    })
-            }
-
-            if (resolvedPermission.rename || resolvedPermission.setting) {
-                HorizontalDivider()
-            }
-
-            if (resolvedPermission.rename) {
-                DropdownMenuItem(
-                    text = { Text("重命名") },
-                    onClick = {
-                        updateExpanded(false)
-                        onRename()
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.Edit, null)
-                    })
-            }
-
-            if (resolvedPermission.setting) {
-                DropdownMenuItem(
-                    text = { Text("设置") },
-                    onClick = {
-                        updateExpanded(false)
-                        onSetting()
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.Settings, null)
-                    })
-            }
-
-            if (resolvedPermission.favorite || resolvedPermission.share) {
-                HorizontalDivider()
-            }
-
-            if (resolvedPermission.favorite) {
-                DropdownMenuItem(
-                    text = { Text("收藏") },
-                    onClick = {
-                        updateExpanded(false)
-                        onFavorite()
-                    },
-                    leadingIcon = {
-                        Icon(
-                            if (isFavorite)
-                                Icons.Outlined.Favorite
-                            else
-                                Icons.Outlined.FavoriteBorder,
-                            contentDescription = null
-                        )
-                    })
-            }
-
-            if (resolvedPermission.share) {
-                DropdownMenuItem(
-                    text = { Text("分享") },
-                    onClick = {
-                        updateExpanded(false)
-                        onShare()
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.Share, null)
-                    })
-            }
-
-            if (resolvedPermission.info) {
-                HorizontalDivider()
-            }
-
-            if (resolvedPermission.info) {
-                DropdownMenuItem(
-                    text = { Text("属性") },
-                    onClick = {
-                        updateExpanded(false)
-                        onInfo()
-                    },
-                    leadingIcon = {
-                        Icon(Icons.Outlined.Info, null)
-                    })
-            }
+            FileMenuItems(
+                permission = resolvedPermission,
+                isFavorite = isFavorite,
+                onMenuDismiss = { updateExpanded(false) },
+                onPaste = onPaste,
+                onCopy = onCopy,
+                onMove = onMove,
+                onDelete = onDelete,
+                onRename = onRename,
+                onSetting = onSetting,
+                onFavorite = onFavorite,
+                onShare = onShare,
+                onInfo = onInfo
+            )
         }
+    }
+}
+
+@Composable
+internal fun FileMenuItems(
+    permission: DiskMenuPermission,
+    isFavorite: Boolean = false,
+    onMenuDismiss: () -> Unit = {},
+    onPaste: () -> Unit = {},
+    onCopy: () -> Unit = {},
+    onMove: () -> Unit = {},
+    onDelete: () -> Unit = {},
+    onRename: () -> Unit = {},
+    onSetting: () -> Unit = {},
+    onFavorite: () -> Unit = {},
+    onShare: () -> Unit = {},
+    onInfo: () -> Unit = {},
+) {
+    val hasFileOperations = permission.copy || permission.move || permission.delete
+    val hasConfigOperations = permission.rename || permission.setting
+    val hasShareOperations = permission.favorite || permission.share
+    val hasItemsBeforeConfig = permission.paste || hasFileOperations
+    val hasItemsBeforeShare = hasItemsBeforeConfig || hasConfigOperations
+    val hasItemsBeforeInfo = hasItemsBeforeShare || hasShareOperations
+
+    if (permission.paste) {
+        DropdownMenuItem(
+            text = { Text("粘贴") },
+            onClick = {
+                onMenuDismiss()
+                onPaste()
+            },
+            leadingIcon = {
+                Icon(Icons.Outlined.ContentPaste, null)
+            })
+    }
+
+    if (permission.paste && (hasFileOperations || hasConfigOperations || hasShareOperations || permission.info)) {
+        HorizontalDivider()
+    }
+
+    if (permission.copy) {
+        DropdownMenuItem(
+            text = { Text("复制") },
+            onClick = {
+                onMenuDismiss()
+                onCopy()
+            },
+            leadingIcon = {
+                Icon(Icons.Outlined.FileCopy, null)
+            })
+    }
+
+    if (permission.move) {
+        DropdownMenuItem(
+            text = { Text("移动") },
+            onClick = {
+                onMenuDismiss()
+                onMove()
+            },
+            leadingIcon = {
+                Icon(Icons.Outlined.ContentCut, null)
+            })
+    }
+
+    if (permission.delete) {
+        DropdownMenuItem(
+            text = { Text("删除") },
+            onClick = {
+                onMenuDismiss()
+                onDelete()
+            },
+            leadingIcon = {
+                Icon(Icons.Outlined.Delete, null)
+            })
+    }
+
+    if (hasItemsBeforeConfig && hasConfigOperations) {
+        HorizontalDivider()
+    }
+
+    if (permission.rename) {
+        DropdownMenuItem(
+            text = { Text("重命名") },
+            onClick = {
+                onMenuDismiss()
+                onRename()
+            },
+            leadingIcon = {
+                Icon(Icons.Outlined.Edit, null)
+            })
+    }
+
+    if (permission.setting) {
+        DropdownMenuItem(
+            text = { Text("设置") },
+            onClick = {
+                onMenuDismiss()
+                onSetting()
+            },
+            leadingIcon = {
+                Icon(Icons.Outlined.Settings, null)
+            })
+    }
+
+    if (hasItemsBeforeShare && hasShareOperations) {
+        HorizontalDivider()
+    }
+
+    if (permission.favorite) {
+        DropdownMenuItem(
+            text = { Text("收藏") },
+            onClick = {
+                onMenuDismiss()
+                onFavorite()
+            },
+            leadingIcon = {
+                Icon(
+                    if (isFavorite)
+                        Icons.Outlined.Favorite
+                    else
+                        Icons.Outlined.FavoriteBorder,
+                    contentDescription = null
+                )
+            })
+    }
+
+    if (permission.share) {
+        DropdownMenuItem(
+            text = { Text("分享") },
+            onClick = {
+                onMenuDismiss()
+                onShare()
+            },
+            leadingIcon = {
+                Icon(Icons.Outlined.Share, null)
+            })
+    }
+
+    if (hasItemsBeforeInfo && permission.info) {
+        HorizontalDivider()
+    }
+
+    if (permission.info) {
+        DropdownMenuItem(
+            text = { Text("属性") },
+            onClick = {
+                onMenuDismiss()
+                onInfo()
+            },
+            leadingIcon = {
+                Icon(Icons.Outlined.Info, null)
+            })
     }
 }
 

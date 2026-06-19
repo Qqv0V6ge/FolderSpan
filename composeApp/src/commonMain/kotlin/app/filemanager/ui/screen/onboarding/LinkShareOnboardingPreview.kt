@@ -1,0 +1,230 @@
+package app.filemanager.ui.screen.onboarding
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.data.main.DiskMenuPermission
+import app.filemanager.service.http.server.HttpShareFileServer
+import app.filemanager.ui.components.drawer.AppDrawerHeader
+import app.filemanager.ui.components.file.FileCard
+import app.filemanager.ui.components.file.FileMenu
+import app.filemanager.ui.components.file.FileMenuItems
+import app.filemanager.ui.components.fileshare.FileShareLinkCard
+import app.filemanager.ui.screen.file.share.LinkShareDeviceStatusListItem
+import app.filemanager.ui.state.file.FileShareLikeCategory.WAITING
+import app.filemanager.ui.state.file.FileShareState
+import org.koin.compose.koinInject
+
+@Composable
+internal fun LinkSharePageWidgetPreview(
+    selectedStepIndex: Int,
+    modifier: Modifier = Modifier,
+) {
+    val fileShareState = koinInject<FileShareState>()
+    val httpShareFileServer = remember(fileShareState) {
+        HttpShareFileServer.getInstance(fileShareState)
+    }
+    var fileItemMenuExpanded by remember(selectedStepIndex) {
+        mutableStateOf(shouldExpandLinkSharePreviewFileItemMenu(selectedStepIndex))
+    }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (shouldShowLinkSharePreviewCardFileItem(selectedStepIndex)) {
+            FileCard(
+                file = linkSharePreviewCardFileItem(),
+                isSelected = shouldSelectLinkSharePreviewFileItem(selectedStepIndex),
+                isSelectionMode = false,
+                modifier = Modifier.fillMaxWidth(),
+                onToggleSelect = {},
+                onClick = {},
+                onRemove = {},
+                trailingContent = {
+                    if (shouldUseLinkSharePreviewFileItemMenu() &&
+                        shouldShowLinkSharePreviewFileItemMenuButton(selectedStepIndex)
+                    ) {
+                        FileMenu(
+                            permission = linkSharePreviewFileItemMenuPermission(),
+                            expanded = fileItemMenuExpanded,
+                            onExpandedChange = { requestedExpanded ->
+                                fileItemMenuExpanded = resolveLinkSharePreviewFileItemMenuExpanded(
+                                    requestedExpanded = requestedExpanded
+                                )
+                            },
+                            onShare = {},
+                            onInfo = {}
+                        )
+                    }
+                }
+            )
+        }
+        if (shouldShowLinkSharePreviewInlineFileMenu(selectedStepIndex)) {
+            LinkSharePreviewInlineFileMenu()
+        }
+        if (shouldShowLinkSharePreviewCard(selectedStepIndex)) {
+            FileShareLinkCard(
+                fileShareState = fileShareState,
+                httpShareFileServer = httpShareFileServer,
+                onClickOpenQRCode = {},
+                runtimeSideEffectsEnabled = false,
+                serverControlsEnabled = false,
+                serverRunningOverride = linkSharePreviewCardServerRunningOverride()
+            )
+        }
+        if (shouldShowLinkSharePreviewStatusTabs()) {
+            LinkShareStatusTabs(modifier = Modifier.fillMaxWidth())
+        }
+        if (shouldShowLinkSharePreviewDeviceList()) {
+            LinkShareDeviceListPreview()
+        }
+    }
+}
+
+@Composable
+internal fun LinkSharePreviewInlineFileMenu(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.widthIn(min = 176.dp, max = 240.dp),
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp,
+        shadowElevation = 3.dp
+    ) {
+        Column {
+            FileMenuItems(
+                permission = linkSharePreviewFileItemMenuPermission(),
+                onShare = {}
+            )
+        }
+    }
+}
+
+@Composable
+private fun LinkShareDeviceListPreview(modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        AppDrawerHeader(
+            title = linkSharePreviewDeviceListHeaderTitle(),
+            actions = {}
+        )
+        LinkShareDeviceStatusListItem(
+            category = WAITING,
+            deviceName = linkSharePreviewDeviceName(),
+            uploadStatus = null,
+            onShowDeviceLog = {},
+            onApprove = {},
+            onRejectOrRemove = {},
+            onClick = {}
+        )
+    }
+}
+
+@Composable
+private fun LinkShareStatusTabs(modifier: Modifier = Modifier) {
+    SingleChoiceSegmentedButtonRow(modifier = modifier) {
+        val options = linkSharePreviewStatusOptions()
+        options.forEachIndexed { index, label ->
+            SegmentedButton(
+                selected = index == selectedLinkSharePreviewStatusIndex(),
+                onClick = {},
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+            ) {
+                Text(label)
+            }
+        }
+    }
+}
+
+internal fun shouldShowLinkSharePreviewCard(
+    selectedStepIndex: Int = initialOnboardingStepIndex(),
+): Boolean =
+    isOnboardingPreviewNodeUnlocked(
+        nodeIndex = 2,
+        selectedStepIndex = selectedStepIndex
+    )
+
+internal fun shouldUseRealLinkShareCardWidget(): Boolean = true
+
+internal fun shouldUseExtractedLinkShareCardContent(): Boolean = false
+
+internal fun shouldShowLinkSharePreviewCardFileItem(
+    selectedStepIndex: Int = initialOnboardingStepIndex(),
+): Boolean =
+    selectedStepIndex == 0
+
+internal fun shouldShowLinkSharePreviewInlineFileMenu(
+    selectedStepIndex: Int = initialOnboardingStepIndex(),
+): Boolean =
+    selectedStepIndex == 1
+
+internal fun shouldShowLinkSharePreviewFileItemOutsideCard(): Boolean = true
+
+internal fun shouldShowLinkSharePreviewFileItemInsideCard(): Boolean = false
+
+internal fun shouldSelectLinkSharePreviewFileItem(
+    selectedStepIndex: Int = initialOnboardingStepIndex(),
+): Boolean =
+    false
+
+internal fun shouldUseLinkSharePreviewFileItemMenu(): Boolean = true
+
+internal fun shouldShowLinkSharePreviewFileItemMenuButton(
+    selectedStepIndex: Int = initialOnboardingStepIndex(),
+): Boolean =
+    shouldShowLinkSharePreviewCardFileItem(selectedStepIndex)
+
+internal fun shouldExpandLinkSharePreviewFileItemMenu(
+    selectedStepIndex: Int = initialOnboardingStepIndex(),
+): Boolean =
+    false
+
+internal fun resolveLinkSharePreviewFileItemMenuExpanded(
+    requestedExpanded: Boolean,
+): Boolean =
+    requestedExpanded
+
+internal fun shouldUseRealLinkSharePreviewFileItemDropdownMenu(): Boolean = true
+
+internal fun shouldUseNavigatorBackedLinkSharePreviewFileItemMenu(): Boolean = false
+
+internal fun linkSharePreviewFileItemMenuPermission(): DiskMenuPermission =
+    DiskMenuPermission(
+        share = true
+    )
+
+internal fun linkSharePreviewCardFileItem(): FileSimpleInfo =
+    onboardingPreviewFile(
+        name = "report.pdf",
+        path = "/Documents/report.pdf",
+        isDirectory = false,
+        mineType = "application/pdf",
+        size = 2_457_600L
+    )
+
+internal fun linkSharePreviewCardServerRunningOverride(): Boolean = true
+
+internal fun shouldUseRealLinkShareDeviceWidget(): Boolean = false
+
+internal fun shouldUseRealShareToDeviceListWidget(): Boolean = false
+
+internal fun shouldShowLinkSharePreviewStatusTabs(): Boolean = false
+
+internal fun linkSharePreviewStatusOptions(): List<String> =
+    listOf("等待(1)", "允许(0)", "拒绝(0)")
+
+internal fun selectedLinkSharePreviewStatusIndex(): Int = 0
+
+internal fun shouldShowLinkSharePreviewDeviceList(): Boolean = false
+
+internal fun linkSharePreviewDeviceListHeaderTitle(): String = "链接方式分享"
+
+internal fun linkSharePreviewDeviceName(): String = "Pixel 8"

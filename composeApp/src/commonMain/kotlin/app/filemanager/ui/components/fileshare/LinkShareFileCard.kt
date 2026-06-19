@@ -37,7 +37,11 @@ fun FileShareLinkCard(
     fileShareState: FileShareState,
     httpShareFileServer: HttpShareFileServer,
     onClickOpenQRCode: (Pair<String, ImageRequest>) -> Unit,
-    onShowMessage: (String) -> Unit = {}
+    onShowMessage: (String) -> Unit = {},
+    modifier: Modifier = Modifier.padding(start = 16.dp, end = 16.dp),
+    runtimeSideEffectsEnabled: Boolean = true,
+    serverControlsEnabled: Boolean = true,
+    serverRunningOverride: Boolean? = null,
 ) {
     val allIPAddresses = getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP)
     var address by remember { mutableStateOf(allIPAddresses.first()) }
@@ -56,7 +60,9 @@ fun FileShareLinkCard(
     }
     var qrUrl by remember { mutableStateOf(url) }
 
-    var isRunning by remember { mutableStateOf(httpShareFileServer.isRunning()) }
+    var isRunning by remember(serverRunningOverride) {
+        mutableStateOf(serverRunningOverride ?: httpShareFileServer.isRunning())
+    }
 
     // 添加一个状态来跟踪是否正在关闭中
     var isClosing by remember { mutableStateOf(false) }
@@ -74,7 +80,9 @@ fun FileShareLinkCard(
     }
 
     // 自动启动服务（如果启用）
-    LaunchedEffect(Unit) {
+    LaunchedEffect(runtimeSideEffectsEnabled, serverRunningOverride) {
+        if (!runtimeSideEffectsEnabled || serverRunningOverride != null) return@LaunchedEffect
+
         // 应用保存的设置
         autoApprove = SettingsUtils.easyFileShare.getAutoApprove()
         fileShareState.updateAutoApprove(autoApprove)
@@ -104,7 +112,8 @@ fun FileShareLinkCard(
 
 
     // 同步本地状态与共享状态
-    LaunchedEffect(sharedServerRunning) {
+    LaunchedEffect(sharedServerRunning, runtimeSideEffectsEnabled, serverRunningOverride) {
+        if (!runtimeSideEffectsEnabled || serverRunningOverride != null) return@LaunchedEffect
         isRunning = sharedServerRunning
     }
 
@@ -127,7 +136,7 @@ fun FileShareLinkCard(
     }
 
     LaunchedEffect(url, password, passwordAccessEnabled, fileShareState.files.toList()) {
-        qrUrl = if (passwordAccessEnabled) {
+        qrUrl = if (passwordAccessEnabled && runtimeSideEffectsEnabled) {
             val defaults = fileShareState.resolveLinkShareDefaults()
             val ticket = fileShareState.issueLinkShareTicket(
                 allowHidden = defaults.allowHidden,
@@ -154,22 +163,22 @@ fun FileShareLinkCard(
         }
     }
 
-    Card(Modifier.padding(start = 16.dp, end = 16.dp)) {
+    Card(modifier) {
         Column {
             Row {
                 Box(
                     Modifier
                         .size(128.dp)
                         .clickable {
-                            onClickOpenQRCode(Pair(qrUrl, imageRequest!!))
+                            imageRequest?.let { request -> onClickOpenQRCode(Pair(qrUrl, request)) }
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     if (imageRequest == null) {
                         CircularProgressIndicator()
-                        return@Box
+                    } else {
+                        Image(rememberImagePainter(imageRequest!!), null, Modifier.size(128.dp))
                     }
-                    Image(rememberImagePainter(imageRequest!!), null, Modifier.size(128.dp))
                 }
                 Column(Modifier.weight(1f).padding(16.dp)) {
                     Text(
@@ -293,6 +302,7 @@ fun FileShareLinkCard(
             ) {
                 OutlinedButton(
                     onClick = {
+                        if (!serverControlsEnabled) return@OutlinedButton
                         if (!isRunning && fileShareState.files.isEmpty()) {
                             onShowMessage("请先添加要分享的文件")
                             return@OutlinedButton
@@ -318,7 +328,7 @@ fun FileShareLinkCard(
                         }
                     },
                     // 当正在关闭时禁用按钮
-                    enabled = !isClosing
+                    enabled = serverControlsEnabled && !isClosing
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -332,29 +342,37 @@ fun FileShareLinkCard(
                 }
 
                 Spacer(Modifier.width(8.dp))
-                Button({
-                    scope.launch {
-                        val copied = writeClipboardText(
-                            if (passwordAccessEnabled) {
-                                "链接：$url\n访问密码：$password"
-                            } else {
-                                url
-                            }
-                        )
-                        onShowMessage(if (copied) "已复制" else "复制失败")
+                Button(
+                    enabled = serverControlsEnabled,
+                    onClick = {
+                        if (!serverControlsEnabled) return@Button
+                        scope.launch {
+                            val copied = writeClipboardText(
+                                if (passwordAccessEnabled) {
+                                    "链接：$url\n访问密码：$password"
+                                } else {
+                                    url
+                                }
+                            )
+                            onShowMessage(if (copied) "已复制" else "复制失败")
+                        }
                     }
-                }) {
+                ) {
                     Text("复制")
                 }
                 Spacer(Modifier.weight(1f))
-                FilledIconToggleButton(checked = showAddress, onCheckedChange = { item ->
-                    showAddress = item
-                }) {
+                FilledIconToggleButton(
+                    checked = showAddress,
+                    onCheckedChange = { item -> showAddress = item },
+                    enabled = serverControlsEnabled
+                ) {
                     Icon(Icons.Default.MoreVert, null)
                 }
-                FilledIconToggleButton(checked = showSettings, onCheckedChange = { item ->
-                    showSettings = item
-                }) {
+                FilledIconToggleButton(
+                    checked = showSettings,
+                    onCheckedChange = { item -> showSettings = item },
+                    enabled = serverControlsEnabled
+                ) {
                     Icon(Icons.Default.Settings, null)
                 }
             }

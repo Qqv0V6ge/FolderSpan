@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import app.filemanager.permission.PlatformPermissionProvider
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.screen.onboarding.OnboardingScreen
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -58,6 +59,11 @@ class SettingsScreen : Screen {
                 title = "目录",
                 subtitle = "查看系统与应用目录路径",
                 onClick = { navigator.push(DirectoriesSettingsScreen()) }
+            ),
+            SettingItem(
+                title = "引导页",
+                subtitle = "重新查看快捷分享、设备分享、跨设备文件操作与第三方网盘介绍",
+                onClick = { navigator.push(OnboardingScreen(forceView = true)) }
             ),
         ).toMutableList()
 

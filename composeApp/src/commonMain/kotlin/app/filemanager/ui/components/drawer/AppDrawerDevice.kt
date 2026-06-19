@@ -194,7 +194,7 @@ fun AppDrawerDevice() {
         if (httpDevices.isNotEmpty()) {
             DeviceTransportSectionLabel("HTTP")
             for (device in httpDevices) {
-                DeviceDrawerListItem(
+                DeviceDrawerStateListItem(
                     device = device,
                     selected = isSelectedDevice(currentDesk, device),
                     fileState = fileState,
@@ -207,7 +207,7 @@ fun AppDrawerDevice() {
         if (webRtcDevices.isNotEmpty()) {
             DeviceTransportSectionLabel("WebRTC")
             for (device in webRtcDevices) {
-                DeviceDrawerListItem(
+                DeviceDrawerStateListItem(
                     device = device,
                     selected = isSelectedDevice(currentDesk, device),
                     fileState = fileState,
@@ -239,14 +239,13 @@ private fun DeviceTransportSectionLabel(
 }
 
 @Composable
-private fun DeviceDrawerListItem(
+internal fun DeviceDrawerListItem(
     device: SocketDevice,
     selected: Boolean,
-    fileState: FileState,
-    deviceState: DeviceState,
-    onRequireNewDeviceDialog: (SocketDevice) -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onCancelConnectionClick: () -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
     NavigationDrawerItem(
         icon = {
             if (device.connectType == Loading) {
@@ -263,12 +262,7 @@ private fun DeviceDrawerListItem(
                     "取消连接",
                     Modifier
                         .clip(RoundedCornerShape(25.dp))
-                        .clickable {
-                            if (deviceState.disconnectSocketDevice(device)) {
-                                updateDeviceStateAndConnect(fileState, deviceState, scope, device, UnConnect)
-                                deviceState.devices.remove(deviceState.devices.firstOrNull { item -> item.id == device.id })
-                            }
-                        }
+                        .clickable { onCancelConnectionClick() }
                 )
 
                 Fail -> Badge { Text("连接失败") }
@@ -282,6 +276,23 @@ private fun DeviceDrawerListItem(
             }
         },
         label = { Text(device.name) },
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+    )
+}
+
+@Composable
+private fun DeviceDrawerStateListItem(
+    device: SocketDevice,
+    selected: Boolean,
+    fileState: FileState,
+    deviceState: DeviceState,
+    onRequireNewDeviceDialog: (SocketDevice) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    DeviceDrawerListItem(
+        device = device,
         selected = selected,
         onClick = {
             when (device.connectType) {
@@ -312,7 +323,12 @@ private fun DeviceDrawerListItem(
                 }
             }
         },
-        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+        onCancelConnectionClick = {
+            if (deviceState.disconnectSocketDevice(device)) {
+                updateDeviceStateAndConnect(fileState, deviceState, scope, device, UnConnect)
+                deviceState.devices.remove(deviceState.devices.firstOrNull { item -> item.id == device.id })
+            }
+        }
     )
 }
 

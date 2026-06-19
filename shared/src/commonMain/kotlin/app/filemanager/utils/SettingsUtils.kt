@@ -59,9 +59,8 @@ object SettingsUtils {
     const val KEY_DRAWER_SHOW_NETWORK = "drawer.show.network"
     const val KEY_DRAWER_SHOW_SYNC = "drawer.show.sync"
     const val KEY_BOOKMARK_DEFAULT_INITIALIZED = "bookmark.defaultInitialized"
-    const val KEY_ONBOARDING_GUIDE_SHOWN = "app.onboardingGuideShown"
     const val KEY_STARTUP_PERMISSION_REMINDER_HANDLED = "notification.startupPermissionReminderHandled"
-    const val KEY_ROOT_REQUEST_ON_STARTUP = "root.requestOnStartup"
+    const val KEY_ONBOARDING_COMPLETED = "app.onboarding.completed"
 
     private lateinit var settings: Settings
 
@@ -154,20 +153,6 @@ object SettingsUtils {
     }
 
     /**
-     * 引导页是否已展示
-     */
-    fun isOnboardingGuideShown(): Boolean {
-        return settings.getBoolean(KEY_ONBOARDING_GUIDE_SHOWN, false)
-    }
-
-    /**
-     * 更新引导页展示状态
-     */
-    fun setOnboardingGuideShown(shown: Boolean) {
-        settings.putBoolean(KEY_ONBOARDING_GUIDE_SHOWN, shown)
-    }
-
-    /**
      * 启动权限提醒是否已处理
      */
     fun isStartupPermissionReminderHandled(): Boolean {
@@ -181,12 +166,18 @@ object SettingsUtils {
         settings.putBoolean(KEY_STARTUP_PERMISSION_REMINDER_HANDLED, handled)
     }
 
-    fun isRootRequestOnStartupEnabled(): Boolean {
-        return settings.getBoolean(KEY_ROOT_REQUEST_ON_STARTUP, false)
+    /**
+     * 首次引导是否已完成。
+     */
+    fun isOnboardingCompleted(): Boolean {
+        return settings.getBoolean(KEY_ONBOARDING_COMPLETED, false)
     }
 
-    fun setRootRequestOnStartupEnabled(enabled: Boolean) {
-        settings.putBoolean(KEY_ROOT_REQUEST_ON_STARTUP, enabled)
+    /**
+     * 更新首次引导完成状态。
+     */
+    fun setOnboardingCompleted(completed: Boolean) {
+        settings.putBoolean(KEY_ONBOARDING_COMPLETED, completed)
     }
 }
 

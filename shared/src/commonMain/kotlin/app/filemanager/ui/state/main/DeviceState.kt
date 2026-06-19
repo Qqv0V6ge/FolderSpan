@@ -1284,7 +1284,7 @@ class DeviceState : KoinComponent {
         clearShareRequestNotification(deviceId)
     }
 
-    // 允许远程设备连接分享服务
+    // 允许远程设备连接快捷分享服务
     val allowDeviceShareConnection = mutableStateMapOf<String, DeviceShareConnectionGrant>()
 
     private val shareRequestDevices = mutableStateMapOf<String, SocketDevice>()

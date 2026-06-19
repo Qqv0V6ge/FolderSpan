@@ -22,6 +22,7 @@ import app.filemanager.ui.effects.OnAppResumeEffect
 import app.filemanager.ui.screen.crash.CrashScreen
 import app.filemanager.ui.screen.main.HomeScreen
 import app.filemanager.ui.screen.main.MainScreen
+import app.filemanager.ui.screen.onboarding.OnboardingScreen
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.*
@@ -120,6 +121,9 @@ internal fun shouldRetrySystemShareResumeRefresh(previousPaths: Set<String>, cur
     return previousPaths == currentPaths
 }
 
+internal fun shouldShowStandaloneOnboarding(): Boolean =
+    !SettingsUtils.isOnboardingCompleted()
+
 @Composable
 fun App(
     overlayContent: @Composable () -> Unit = {}
@@ -140,6 +144,7 @@ fun App(
     val httpDeviceConnectionFailure by deviceState.httpDeviceConnectionFailure.collectAsState()
     var ignoreFirstResume by remember { mutableStateOf(true) }
     var pendingResumeRefreshJob by remember { mutableStateOf<Job?>(null) }
+    var showStandaloneOnboarding by remember { mutableStateOf(shouldShowStandaloneOnboarding()) }
 
     LaunchedEffect(Unit) {
         installPlatformCrashHandler { item ->  crashState.recordCrash(item) }
@@ -164,7 +169,15 @@ fun App(
                 key(restartToken) {
                     CrashBoundary {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            MainScreen(windowSizeClass)
+                            if (showStandaloneOnboarding) {
+                                OnboardingScreen(
+                                    onCompleted = {
+                                        showStandaloneOnboarding = false
+                                    }
+                                ).Content()
+                            } else {
+                                MainScreen(windowSizeClass)
+                            }
                             overlayContent()
                         }
                     }

@@ -24,6 +24,7 @@ import app.filemanager.ui.components.appbar.AppBarPath
 import app.filemanager.ui.components.dialog.*
 import app.filemanager.ui.components.file.FileBottomAppMenu
 import app.filemanager.ui.components.file.FileIcon
+import app.filemanager.ui.components.file.FileMenu
 import app.filemanager.ui.components.model.FileListUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.file.FileScreen
@@ -200,7 +201,39 @@ object HomeScreen : Screen {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
-    fun HomeBottomBar(snackbarHostState: SnackbarHostState) {
+    internal fun HomeBottomBar(
+        snackbarHostState: SnackbarHostState,
+        previewState: HomeBottomBarPreviewState? = null,
+    ) {
+        if (previewState != null) {
+            HomeBottomBarContent(
+                selectedFileCount = previewState.selectedFiles.size,
+                isCheckedAll = previewState.isCheckedAll,
+                isPasteCopyFile = previewState.isPasteCopyFile,
+                isPasteMoveFile = previewState.isPasteMoveFile,
+                canPasteIntoCurrent = previewState.canPasteIntoCurrent,
+                hasMenuPermission = previewState.hasMenuPermission,
+                canCreateInCurrentDesk = previewState.canCreateInCurrentDesk,
+                onToggleSelectAll = {},
+                onSelectedFilesClick = {},
+                onPasteClick = {},
+                onCancelClick = {},
+                onCreateClick = {},
+                menuContent = {
+                    FileMenu(
+                        permission = previewState.menuPermission,
+                        onCopy = {},
+                        onMove = {},
+                        onDelete = {},
+                        onFavorite = {},
+                        onShare = {},
+                        onInfo = {}
+                    )
+                }
+            )
+            return
+        }
+
         val scope = rememberCoroutineScope()
 
         val homeState = koinInject<HomeState>()
@@ -241,62 +274,6 @@ object HomeScreen : Screen {
             homeState.checkedFileSimpleInfo.size == files.count { item ->
                 homeState.checkedFileSimpleInfo.contains(item)
             } && homeState.checkedFileSimpleInfo.size == files.size
-        val SelectionRowContainer: @Composable () -> Unit = {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .toggleable(
-                            value = isCheckedAll,
-                            onValueChange = {
-                                if (isPasteCopyFile) homeState.cancelCopyFile()
-                                if (isPasteMoveFile) homeState.cancelMoveFile()
-                                homeState.clearCheckedFiles()
-                                if (!isCheckedAll) {
-                                    homeState.checkedFileSimpleInfo.addAll(files)
-                                }
-                            },
-                            role = Role.Checkbox,
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Checkbox(isCheckedAll, onCheckedChange = null)
-                        Text(
-                            text = "${homeState.checkedFileSimpleInfo.size}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        Icon(
-                            imageVector = Icons.Default.ExpandLess,
-                            modifier = Modifier.clickable(
-                                enabled = selectedFiles.isNotEmpty()
-                            ) {
-                                if (showSelectedFilesSheet) {
-                                    scope.launch {
-                                        if (sheetState.isVisible) {
-                                            sheetState.hide()
-                                        }
-                                        showSelectedFilesSheet = false
-                                    }
-                                } else {
-                                    showSelectedFilesSheet = true
-                                }
-                            },
-                            contentDescription = null
-                        )
-                    }
-                }
-            }
-        }
-
         if (showSelectedFilesSheet) {
             ModalBottomSheet(
                 onDismissRequest = {
@@ -346,43 +323,52 @@ object HomeScreen : Screen {
         }
 
 
-        BottomAppBar(
-            actions = {
-                SelectionRowContainer()
-
-                if (isPasteCopyFile || isPasteMoveFile) {
-                    if (canPasteIntoCurrent) {
-                        IconButton({
-                            scope.launch(Dispatchers.Default) {
-                                if (isPasteCopyFile) {
-                                    val fileSimpleInfo = fileState.getFile(path).getOrNull() ?: return@launch
-                                    homeState.pasteCopyFile(fileSimpleInfo)
-                                }
-                                if (isPasteMoveFile) {
-                                    homeState.pasteMoveFile(path)
-                                }
-                            }
-                        }) {
-                            Icon(Icons.Filled.ContentPaste, null)
+        HomeBottomBarContent(
+            selectedFileCount = homeState.checkedFileSimpleInfo.size,
+            isCheckedAll = isCheckedAll,
+            isPasteCopyFile = isPasteCopyFile,
+            isPasteMoveFile = isPasteMoveFile,
+            canPasteIntoCurrent = canPasteIntoCurrent,
+            hasMenuPermission = hasMenuPermission,
+            canCreateInCurrentDesk = canWriteCurrentDesk,
+            onToggleSelectAll = {
+                if (isPasteCopyFile) homeState.cancelCopyFile()
+                if (isPasteMoveFile) homeState.cancelMoveFile()
+                homeState.clearCheckedFiles()
+                if (!isCheckedAll) {
+                    homeState.checkedFileSimpleInfo.addAll(files)
+                }
+            },
+            onSelectedFilesClick = {
+                if (showSelectedFilesSheet) {
+                    scope.launch {
+                        if (sheetState.isVisible) {
+                            sheetState.hide()
                         }
+                        showSelectedFilesSheet = false
+                    }
+                } else {
+                    showSelectedFilesSheet = true
+                }
+            },
+            onPasteClick = {
+                scope.launch(Dispatchers.Default) {
+                    if (isPasteCopyFile) {
+                        val fileSimpleInfo = fileState.getFile(path).getOrNull() ?: return@launch
+                        homeState.pasteCopyFile(fileSimpleInfo)
+                    }
+                    if (isPasteMoveFile) {
+                        homeState.pasteMoveFile(path)
                     }
                 }
-
-                IconButton({
-                    if (isPasteCopyFile) homeState.cancelCopyFile()
-                    if (isPasteMoveFile) homeState.cancelMoveFile()
-                    homeState.clearCheckedFiles()
-                }) {
-                    Icon(Icons.Filled.Close, null)
-                }
-
-                Spacer(Modifier.weight(1f))
-
-                if (!hasMenuPermission) {
-                    Spacer(Modifier.width(8.dp))
-                    return@BottomAppBar
-                }
-
+            },
+            onCancelClick = {
+                if (isPasteCopyFile) homeState.cancelCopyFile()
+                if (isPasteMoveFile) homeState.cancelMoveFile()
+                homeState.clearCheckedFiles()
+            },
+            onCreateClick = { homeState.updateCreateFolder(true) },
+            menuContent = {
                 FileBottomAppMenu(
                     onRemove = { paths ->
                         val filesToDelete = paths.toList()
@@ -426,19 +412,7 @@ object HomeScreen : Screen {
                         }
                     }
                 )
-
-                Spacer(Modifier.width(8.dp))
             },
-            floatingActionButton = {
-                if (!canWriteCurrentDesk) return@BottomAppBar
-                FloatingActionButton(
-                    onClick = { homeState.updateCreateFolder(true) },
-                    containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
-                    elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
-                ) {
-                    Icon(Icons.Filled.Add, null)
-                }
-            }
         )
 
         if (batchInfoFiles.isNotEmpty()) {
@@ -449,4 +423,110 @@ object HomeScreen : Screen {
             )
         }
     }
+}
+
+internal data class HomeBottomBarPreviewState(
+    val selectedFiles: List<FileSimpleInfo>,
+    val isCheckedAll: Boolean = false,
+    val isPasteCopyFile: Boolean = false,
+    val isPasteMoveFile: Boolean = false,
+    val canPasteIntoCurrent: Boolean = false,
+    val hasMenuPermission: Boolean = false,
+    val canCreateInCurrentDesk: Boolean = false,
+    val menuPermission: DiskMenuPermission = DiskMenuPermission(
+        copy = true,
+        move = true,
+        delete = true,
+        favorite = true,
+        share = true,
+        info = true,
+    ),
+)
+
+@Composable
+internal fun HomeBottomBarContent(
+    selectedFileCount: Int,
+    isCheckedAll: Boolean,
+    isPasteCopyFile: Boolean,
+    isPasteMoveFile: Boolean,
+    canPasteIntoCurrent: Boolean,
+    hasMenuPermission: Boolean,
+    canCreateInCurrentDesk: Boolean,
+    onToggleSelectAll: () -> Unit,
+    onSelectedFilesClick: () -> Unit,
+    onPasteClick: () -> Unit,
+    onCancelClick: () -> Unit,
+    onCreateClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    menuContent: @Composable () -> Unit,
+) {
+    BottomAppBar(
+        modifier = modifier,
+        actions = {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .toggleable(
+                            value = isCheckedAll,
+                            onValueChange = { onToggleSelectAll() },
+                            role = Role.Checkbox,
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Checkbox(isCheckedAll, onCheckedChange = null)
+                        Text(
+                            text = selectedFileCount.toString(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Icon(
+                            imageVector = Icons.Default.ExpandLess,
+                            modifier = Modifier.clickable(
+                                enabled = selectedFileCount > 0,
+                                onClick = onSelectedFilesClick
+                            ),
+                            contentDescription = null
+                        )
+                    }
+                }
+            }
+
+            if ((isPasteCopyFile || isPasteMoveFile) && canPasteIntoCurrent) {
+                IconButton(onClick = onPasteClick) {
+                    Icon(Icons.Filled.ContentPaste, null)
+                }
+            }
+
+            IconButton(onClick = onCancelClick) {
+                Icon(Icons.Filled.Close, null)
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            if (hasMenuPermission) {
+                menuContent()
+            }
+
+            Spacer(Modifier.width(8.dp))
+        },
+        floatingActionButton = {
+            if (!canCreateInCurrentDesk) return@BottomAppBar
+            FloatingActionButton(
+                onClick = onCreateClick,
+                containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
+                elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
+            ) {
+                Icon(Icons.Filled.Add, null)
+            }
+        }
+    )
 }
