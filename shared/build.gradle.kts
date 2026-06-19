@@ -486,10 +486,8 @@ kotlin {
 
     sourceSets {
         val commonMain = getByName("commonMain")
-        val commonTest = getByName("commonTest")
         val androidMain = getByName("androidMain")
         val jvmMain = getByName("jvmMain")
-        val jvmTest = getByName("jvmTest")
         val jsMain = getByName("jsMain")
         val wasmJsMain = getByName("wasmJsMain")
         val iosMain = maybeCreate("iosMain")
@@ -500,32 +498,29 @@ kotlin {
         val serverRouteMain = maybeCreate("serverRouteMain").apply {
             dependsOn(commonMain)
         }
+        val proMain = maybeCreate("proMain").apply {
+            dependsOn(commonMain)
+            project.file("src/pro/kotlin").takeIf { it.exists() }?.let { kotlin.srcDir(it) }
+        }
         val nonJvmMain = maybeCreate("nonJvmMain").apply {
             dependsOn(commonMain)
         }
 
         androidMain.dependsOn(nonJvmMain)
         androidMain.dependsOn(serverRouteMain)
+        androidMain.dependsOn(proMain)
         jvmMain.dependsOn(serverRouteMain)
+        jvmMain.dependsOn(proMain)
         iosMain.dependsOn(nonJvmMain)
         iosMain.dependsOn(serverRouteMain)
+        iosMain.dependsOn(proMain)
         jsMain.dependsOn(nonJvmMain)
+        jsMain.dependsOn(proMain)
         wasmJsMain.dependsOn(nonJvmMain)
+        wasmJsMain.dependsOn(proMain)
 //        iosX64Main.dependsOn(iosMain)
         iosArm64Main.dependsOn(iosMain)
         iosSimulatorArm64Main.dependsOn(iosMain)
-
-        fun optionalProSourceDir(relativePath: String): File? =
-            project.file("src/pro/$relativePath").takeIf { it.exists() }
-
-        optionalProSourceDir("kotlin")?.let { commonMain.kotlin.srcDir(it) }
-        optionalProSourceDir("androidMain/kotlin")?.let { androidMain.kotlin.srcDir(it) }
-        optionalProSourceDir("iosMain/kotlin")?.let { iosMain.kotlin.srcDir(it) }
-        optionalProSourceDir("jvmMain/kotlin")?.let { jvmMain.kotlin.srcDir(it) }
-        optionalProSourceDir("jsMain/kotlin")?.let { jsMain.kotlin.srcDir(it) }
-        optionalProSourceDir("wasmJsMain/kotlin")?.let { wasmJsMain.kotlin.srcDir(it) }
-        optionalProSourceDir("commonTest/kotlin")?.let { commonTest.kotlin.srcDir(it) }
-        optionalProSourceDir("jvmTest/kotlin")?.let { jvmTest.kotlin.srcDir(it) }
 
         commonMain.dependencies {
             // put your Multiplatform dependencies here
@@ -575,6 +570,24 @@ kotlin {
 
             implementation(libs.okio)
 
+        }
+        proMain.dependencies {
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.material3WindowSizeClass)
+            implementation(libs.compose.material.icons.extended)
+            implementation(libs.compose.ui)
+            implementation(libs.androidx.lifecycle.viewmodel.compose)
+            implementation(libs.androidx.lifecycle.runtime.compose)
+            implementation(libs.androidx.paging.common)
+            implementation(libs.androidx.paging.compose)
+            implementation(libs.androidx.navigation3.runtime)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.client.logging)
+            implementation(libs.ktor.serialization.kotlinx.json)
+            implementation(libs.multiplatform.settings)
         }
         nonJvmMain.dependencies {
             implementation(libs.webrtc.kmp)
