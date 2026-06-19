@@ -22,3 +22,4 @@ node_modules/
 iosApp/DerivedData/
 iosApp/Pods/
 server/keystore.p12
+shared/src/pro/

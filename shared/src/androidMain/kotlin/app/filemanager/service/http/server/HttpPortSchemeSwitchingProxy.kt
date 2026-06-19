@@ -6,6 +6,7 @@ import java.io.InputStream
 import java.io.SequenceInputStream
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.util.Locale
 
@@ -76,6 +77,8 @@ internal class HttpPortSchemeSwitchingProxy {
                 input.read()
             } catch (_: SocketTimeoutException) {
                 break
+            } catch (error: SocketException) {
+                if (error.message == "Socket closed") break else throw error
             }
             if (value < 0) break
             buffer[offset] = value.toByte()

@@ -486,8 +486,10 @@ kotlin {
 
     sourceSets {
         val commonMain = getByName("commonMain")
+        val commonTest = getByName("commonTest")
         val androidMain = getByName("androidMain")
         val jvmMain = getByName("jvmMain")
+        val jvmTest = getByName("jvmTest")
         val jsMain = getByName("jsMain")
         val wasmJsMain = getByName("wasmJsMain")
         val iosMain = maybeCreate("iosMain")
@@ -513,13 +515,32 @@ kotlin {
         iosArm64Main.dependsOn(iosMain)
         iosSimulatorArm64Main.dependsOn(iosMain)
 
+        fun optionalProSourceDir(relativePath: String): File? =
+            project.file("src/pro/$relativePath").takeIf { it.exists() }
+
+        optionalProSourceDir("kotlin")?.let { commonMain.kotlin.srcDir(it) }
+        optionalProSourceDir("androidMain/kotlin")?.let { androidMain.kotlin.srcDir(it) }
+        optionalProSourceDir("iosMain/kotlin")?.let { iosMain.kotlin.srcDir(it) }
+        optionalProSourceDir("jvmMain/kotlin")?.let { jvmMain.kotlin.srcDir(it) }
+        optionalProSourceDir("jsMain/kotlin")?.let { jsMain.kotlin.srcDir(it) }
+        optionalProSourceDir("wasmJsMain/kotlin")?.let { wasmJsMain.kotlin.srcDir(it) }
+        optionalProSourceDir("commonTest/kotlin")?.let { commonTest.kotlin.srcDir(it) }
+        optionalProSourceDir("jvmTest/kotlin")?.let { jvmTest.kotlin.srcDir(it) }
+
         commonMain.dependencies {
             // put your Multiplatform dependencies here
             implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
+            implementation(libs.compose.material3WindowSizeClass)
             implementation(libs.compose.material.icons.extended)
+            implementation(libs.compose.ui)
             implementation(libs.compose.components.resources)
             implementation(libs.androidx.navigation3.runtime)
+            implementation(libs.androidx.lifecycle.viewmodel.compose)
+            implementation(libs.androidx.lifecycle.runtime.compose)
+            implementation(libs.androidx.paging.common)
+            implementation(libs.androidx.paging.compose)
 
 
             implementation(libs.compose.image.loader)
@@ -538,6 +559,8 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.auth)
             implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.client.logging)
+            implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.ktor.serialization.kotlinx.protobuf)
             implementation(libs.ktor.client.websockets)
             implementation(libs.ktor.http)
@@ -559,6 +582,8 @@ kotlin {
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
+            implementation(libs.multiplatform.settings.test)
         }
         androidMain.dependencies {
             implementation(libs.commons.net)
@@ -575,6 +600,7 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.cio)
+            implementation(libs.ktor.client.okhttp)
             implementation(libs.tink.android)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.napier)
@@ -604,6 +630,7 @@ kotlin {
             implementation(npm("crypto-js", "4.2.0"))
         }
         wasmJsMain.dependencies {
+            implementation(libs.ktor.client.js)
             implementation(npm("@cashapp/sqldelight-sqljs-worker", sqlDelightVersion))
             implementation(npm("crypto-js", "4.2.0"))
         }
@@ -617,6 +644,7 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.client.cio)
+            implementation(libs.ktor.client.java)
             implementation(libs.jasypt)
             implementation(libs.napier)
             implementation(libs.knotify)
