@@ -5,16 +5,20 @@ import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import app.filemanager.data.file.FileInfo
 import app.filemanager.data.file.FileSimpleInfo
+import app.filemanager.privileged.PrivilegedFileClient
 import kotlinx.serialization.json.Json
 
 /**
  * 轻量级 Binder 客户端，将高层文件操作转发到远端 Shizuku 服务，并把 Parcel 载荷还原为类型安全的 [Result]。
  */
-class ShizukuFileServiceClient(private val binder: IBinder) {
+class ShizukuFileServiceClient(
+    private val binder: IBinder,
+    override val backendName: String = "shizuku"
+) : PrivilegedFileClient {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun list(path: String): Result<List<FileSimpleInfo>> {
+    override fun list(path: String): Result<List<FileSimpleInfo>> {
         return transact(
             code = ShizukuTransactions.TRANSACTION_LIST_CHILDREN,
             prepare = { writeString(path) },
@@ -25,7 +29,7 @@ class ShizukuFileServiceClient(private val binder: IBinder) {
         )
     }
 
-    fun getFile(path: String): Result<FileSimpleInfo> = transact(
+    override fun getFile(path: String): Result<FileSimpleInfo> = transact(
         code = ShizukuTransactions.TRANSACTION_GET_FILE,
         prepare = { writeString(path) },
         read = {
@@ -34,7 +38,7 @@ class ShizukuFileServiceClient(private val binder: IBinder) {
         }
     )
 
-    fun getFile(directory: String, fileName: String): Result<FileSimpleInfo> = transact(
+    override fun getFile(directory: String, fileName: String): Result<FileSimpleInfo> = transact(
         code = ShizukuTransactions.TRANSACTION_GET_FILE_IN_DIRECTORY,
         prepare = {
             writeString(directory)
@@ -46,7 +50,7 @@ class ShizukuFileServiceClient(private val binder: IBinder) {
         }
     )
 
-    fun getFileInfo(path: String): Result<FileInfo> = transact(
+    override fun getFileInfo(path: String): Result<FileInfo> = transact(
         code = ShizukuTransactions.TRANSACTION_GET_FILE_INFO,
         prepare = { writeString(path) },
         read = {
@@ -55,25 +59,25 @@ class ShizukuFileServiceClient(private val binder: IBinder) {
         }
     )
 
-    fun delete(path: String): Result<Boolean> = transact(
+    override fun delete(path: String): Result<Boolean> = transact(
         code = ShizukuTransactions.TRANSACTION_DELETE_PATH,
         prepare = { writeString(path) },
         read = { Result.success(readInt() != 0) }
     )
 
-    fun createDirectory(path: String): Result<Boolean> = transact(
+    override fun createDirectory(path: String): Result<Boolean> = transact(
         code = ShizukuTransactions.TRANSACTION_CREATE_DIRECTORY,
         prepare = { writeString(path) },
         read = { Result.success(readInt() != 0) }
     )
 
-    fun createFile(path: String): Result<Boolean> = transact(
+    override fun createFile(path: String): Result<Boolean> = transact(
         code = ShizukuTransactions.TRANSACTION_CREATE_FILE,
         prepare = { writeString(path) },
         read = { Result.success(readInt() != 0) }
     )
 
-    fun rename(path: String, oldName: String, newName: String): Result<Boolean> = transact(
+    override fun rename(path: String, oldName: String, newName: String): Result<Boolean> = transact(
         code = ShizukuTransactions.TRANSACTION_RENAME,
         prepare = {
             writeString(path)
@@ -83,31 +87,31 @@ class ShizukuFileServiceClient(private val binder: IBinder) {
         read = { Result.success(readInt() != 0) }
     )
 
-    fun totalSpace(path: String): Result<Long> = transact(
+    override fun totalSpace(path: String): Result<Long> = transact(
         code = ShizukuTransactions.TRANSACTION_TOTAL_SPACE,
         prepare = { writeString(path) },
         read = { Result.success(readLong()) }
     )
 
-    fun freeSpace(path: String): Result<Long> = transact(
+    override fun freeSpace(path: String): Result<Long> = transact(
         code = ShizukuTransactions.TRANSACTION_FREE_SPACE,
         prepare = { writeString(path) },
         read = { Result.success(readLong()) }
     )
 
-    fun exists(path: String): Result<Boolean> = transact(
+    override fun exists(path: String): Result<Boolean> = transact(
         code = ShizukuTransactions.TRANSACTION_EXISTS,
         prepare = { writeString(path) },
         read = { Result.success(readInt() != 0) }
     )
 
-    fun deleteDirectory(path: String): Result<Boolean> = transact(
+    override fun deleteDirectory(path: String): Result<Boolean> = transact(
         code = ShizukuTransactions.TRANSACTION_DELETE_DIRECTORY,
         prepare = { writeString(path) },
         read = { Result.success(readInt() != 0) }
     )
 
-    fun openFile(path: String, mode: Int): Result<ParcelFileDescriptor> = transact(
+    override fun openFile(path: String, mode: Int): Result<ParcelFileDescriptor> = transact(
         code = ShizukuTransactions.TRANSACTION_OPEN_FILE_DESCRIPTOR,
         prepare = {
             writeString(path)

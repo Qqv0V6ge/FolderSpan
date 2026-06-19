@@ -26,6 +26,7 @@ object PermissionIds {
     const val Notifications = "notifications"
     const val BatteryOptimization = "battery_optimization"
     const val Shizuku = "shizuku"
+    const val Root = "root"
     const val LoginStartup = "login_startup"
 }
 

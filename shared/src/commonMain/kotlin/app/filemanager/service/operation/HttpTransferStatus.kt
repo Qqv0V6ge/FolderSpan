@@ -22,6 +22,15 @@ private const val LOW_MEMORY_CRITICAL_CHUNK_BYTES = 64 * 1024
 private const val LOW_MEMORY_SEVERE_CHUNK_BYTES = 512 * 1024
 private const val LOW_MEMORY_MODERATE_CHUNK_BYTES = 1024 * 1024
 private const val LOW_MEMORY_RECOVERY_CHUNK_BYTES = 4 * 1024 * 1024
+private const val CONSTRAINED_MAX_HEAP_BYTES = 128L * 1024L * 1024L
+private const val SMALL_MAX_HEAP_BYTES = 256L * 1024L * 1024L
+private const val MODERATE_MAX_HEAP_BYTES = 384L * 1024L * 1024L
+private const val CONSTRAINED_MAX_HEAP_CHUNK_BYTES = 1024 * 1024
+private const val SMALL_MAX_HEAP_CHUNK_BYTES = 4 * 1024 * 1024
+private const val MODERATE_MAX_HEAP_CHUNK_BYTES = 8 * 1024 * 1024
+private const val CONSTRAINED_MAX_HEAP_PARALLEL_REQUESTS = 2
+private const val SMALL_MAX_HEAP_PARALLEL_REQUESTS = 4
+private const val MODERATE_MAX_HEAP_PARALLEL_REQUESTS = 8
 
 internal data class HttpTransferRuntimeMemoryStatus(
     val availableHeapBytes: Long,
@@ -74,20 +83,39 @@ internal object HttpTransferRuntimeTuning {
         }
 
         val availableBytes = memoryStatus.availableHeapBytes.coerceAtLeast(0L)
-        val memoryLimitedChunkBytes = when {
+        val maxHeapBytes = memoryStatus.maxHeapBytes.coerceAtLeast(0L)
+        val heapLimitedChunkBytes = when {
+            !memoryStatus.isKnown -> safeMaxChunkBytes
+            maxHeapBytes <= CONSTRAINED_MAX_HEAP_BYTES -> CONSTRAINED_MAX_HEAP_CHUNK_BYTES
+            maxHeapBytes <= SMALL_MAX_HEAP_BYTES -> SMALL_MAX_HEAP_CHUNK_BYTES
+            maxHeapBytes <= MODERATE_MAX_HEAP_BYTES -> MODERATE_MAX_HEAP_CHUNK_BYTES
+            else -> safeMaxChunkBytes
+        }
+        val pressureLimitedChunkBytes = when {
             memoryStatus.lowMemory || availableBytes < LOW_MEMORY_CRITICAL_BYTES -> LOW_MEMORY_CRITICAL_CHUNK_BYTES
             availableBytes < LOW_MEMORY_SEVERE_BYTES -> LOW_MEMORY_SEVERE_CHUNK_BYTES
             availableBytes < LOW_MEMORY_MODERATE_BYTES -> LOW_MEMORY_MODERATE_CHUNK_BYTES
             availableBytes < LOW_MEMORY_RECOVERY_BYTES -> LOW_MEMORY_RECOVERY_CHUNK_BYTES
             else -> safeMaxChunkBytes
-        }.coerceIn(MIN_CHUNK_BYTES, safeMaxChunkBytes)
+        }
+        val memoryLimitedChunkBytes = minOf(pressureLimitedChunkBytes, heapLimitedChunkBytes)
+            .coerceIn(MIN_CHUNK_BYTES, safeMaxChunkBytes)
 
-        val memoryLimitedParallelRequests = when {
+        val heapLimitedParallelRequests = when {
+            !memoryStatus.isKnown -> safeMaxParallelRequests
+            maxHeapBytes <= CONSTRAINED_MAX_HEAP_BYTES -> CONSTRAINED_MAX_HEAP_PARALLEL_REQUESTS
+            maxHeapBytes <= SMALL_MAX_HEAP_BYTES -> SMALL_MAX_HEAP_PARALLEL_REQUESTS
+            maxHeapBytes <= MODERATE_MAX_HEAP_BYTES -> MODERATE_MAX_HEAP_PARALLEL_REQUESTS
+            else -> safeMaxParallelRequests
+        }
+        val pressureLimitedParallelRequests = when {
             memoryStatus.lowMemory || availableBytes < LOW_MEMORY_SEVERE_BYTES -> 1
             availableBytes < LOW_MEMORY_MODERATE_BYTES -> 2
             availableBytes < LOW_MEMORY_RECOVERY_BYTES -> 4
             else -> safeMaxParallelRequests
-        }.coerceIn(MIN_PARALLEL_REQUESTS, safeMaxParallelRequests)
+        }
+        val memoryLimitedParallelRequests = minOf(pressureLimitedParallelRequests, heapLimitedParallelRequests)
+            .coerceIn(MIN_PARALLEL_REQUESTS, safeMaxParallelRequests)
 
         return HttpTransferRuntimePlan(
             recommendedChunkBytes = memoryLimitedChunkBytes,

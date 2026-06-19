@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.permission.PermissionAction
+import app.filemanager.permission.PermissionIds
 import app.filemanager.permission.PermissionStatus
 import app.filemanager.permission.PlatformPermission
 import app.filemanager.permission.PlatformPermissionProvider
@@ -20,6 +21,8 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import app.filemanager.ui.state.settings.SettingsState
 
 /**
  * 权限设置页面
@@ -33,6 +36,8 @@ class PermissionSettingsScreen : Screen {
         val statusMap = remember { mutableStateMapOf<String, PermissionStatus>() }
         val snackbarHostState = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
+        val settingsState = koinInject<SettingsState>()
+        val rootStartupRequestEnabled by settingsState.rootStartupRequestEnabled.collectAsState()
 
         suspend fun refreshStatuses() {
             permissions.forEach { permission ->
@@ -86,7 +91,9 @@ class PermissionSettingsScreen : Screen {
                                 }
                             }
                         },
-                        onOpenSettings = { PlatformPermissionProvider.openSettings(permission) }
+                        onOpenSettings = { PlatformPermissionProvider.openSettings(permission) },
+                        rootStartupRequestEnabled = rootStartupRequestEnabled,
+                        onRootStartupRequestChange = settingsState::setRootStartupRequestEnabled
                     )
                 }
             }
@@ -99,7 +106,9 @@ private fun PermissionListItem(
     permission: PlatformPermission,
     status: PermissionStatus,
     onRequest: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    rootStartupRequestEnabled: Boolean,
+    onRootStartupRequestChange: (Boolean) -> Unit
 ) {
     val title = permission.title.ifBlank { permission.id }
     val description = permission.description.ifBlank { "未知权限" }
@@ -122,12 +131,28 @@ private fun PermissionListItem(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (permission.id == PermissionIds.Root) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "启动时请求 Root: ${if (rootStartupRequestEnabled) "已开启" else "已关闭"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         },
         trailingContent = {
-            actionConfig?.let { config ->
-                TextButton(onClick = config.onClick, enabled = config.enabled) {
-                    Text(config.label)
+            Column {
+                actionConfig?.let { config ->
+                    TextButton(onClick = config.onClick, enabled = config.enabled) {
+                        Text(config.label)
+                    }
+                }
+                if (permission.id == PermissionIds.Root) {
+                    Switch(
+                        checked = rootStartupRequestEnabled,
+                        onCheckedChange = onRootStartupRequestChange
+                    )
                 }
             }
         },
