@@ -2,8 +2,6 @@ package app.filemanager.ui.screen.network
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -27,12 +25,7 @@ import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkEntry
 import app.filemanager.data.main.network.NetworkProtocol
 import app.filemanager.data.main.network.NetworkShare
-import app.filemanager.exception.EmptyDataException
-import app.filemanager.ui.components.dialog.NetworkBatchConnectDialog
-import app.filemanager.ui.components.dialog.NetworkBatchDeleteDialog
-import app.filemanager.ui.components.dialog.NetworkBatchPinDialog
-import app.filemanager.ui.components.dialog.NetworkConnectDialog
-import app.filemanager.ui.components.dialog.NetworkDeleteDialog
+import app.filemanager.ui.components.dialog.*
 import app.filemanager.ui.components.filter.FilterOptionChip
 import app.filemanager.ui.components.filter.FilterSectionCard
 import app.filemanager.ui.components.filter.FilterSheetFrame
@@ -498,7 +491,7 @@ class NetworkManageScreen : Screen {
 }
 
 @Composable
-private fun NetworkItemListContent(
+internal fun NetworkItemListContent(
     entry: NetworkEntry,
     isSelected: Boolean,
     selectionMode: Boolean,

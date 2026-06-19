@@ -1009,7 +1009,7 @@ private fun DeviceListItemMenu(
 }
 
 @Composable
-private fun DeviceAccessBlock(
+internal fun DeviceAccessBlock(
     label: String,
     category: DeviceCategory,
     device: DeviceJoinDeviceRole?,

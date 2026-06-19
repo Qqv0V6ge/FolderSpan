@@ -29,6 +29,7 @@ import app.filemanager.data.main.device.Device
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.timestampToSyncDate
+import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.ConnectType.*
 import app.filemanager.service.data.SocketDevice
 import app.filemanager.service.http.server.HttpShareFileServer
@@ -48,6 +49,7 @@ import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.model.FileSelectionUiState
 import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.state.file.FileShareLikeCategory
 import app.filemanager.ui.state.file.FileShareLikeCategory.*
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileShareStatus
@@ -406,70 +408,52 @@ object FileShareScreen : Screen {
                         } else {
                             null
                         }
-                        val supportingContent: (@Composable () -> Unit)? = uploadStatus?.let { status ->
-                            { Text(status) }
-                        }
-                        ListItem(
-                            overlineContent = {
-                                if (category == WAITING) {
-                                    Text("是否允许访问")
+                        LinkShareDeviceStatusListItem(
+                            category = category,
+                            deviceName = device.name,
+                            uploadStatus = uploadStatus,
+                            onShowDeviceLog = {
+                                showDeviceLogDialog = true
+                                selectedDeviceForLog = device
+                            },
+                            onApprove = {
+                                fileShareState.approveLinkShareDevice(device.id)
+                            },
+                            onRejectOrRemove = {
+                                when (category) {
+                                    WAITING -> {
+                                        fileShareState.rejectLinkShareDevice(device.id)
+                                    }
+
+                                    RUNNING -> {
+                                        val removedAuthorized = fileShareState.rejectAuthorizedLinkShareDevice(device)
+                                        if (removedAuthorized) {
+                                            clearDeviceAccessLog(device)
+                                        }
+                                    }
+
+                                    REJECTED -> fileShareState.removeRejectedLinkShareDevice(device.id)
                                 }
                             },
-                            headlineContent = { Text(device.name) },
-                            supportingContent = supportingContent,
-                            trailingContent = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (category == RUNNING) {
-                                        IconButton({
-                                            showDeviceLogDialog = true
-                                            selectedDeviceForLog = device
-                                        }) {
-                                            Icon(Icons.Default.Info, null)
-                                        }
-                                    }
-                                    if (category == WAITING) {
-                                        IconButton({
-                                            fileShareState.approveLinkShareDevice(device.id)
-                                        }) {
-                                            Icon(Icons.Default.Done, null)
-                                        }
-                                    }
-                                    IconButton({
-                                        when (category) {
-                                            WAITING -> {
-                                                fileShareState.rejectLinkShareDevice(device.id)
-                                            }
+                            onClick = {
+                                if (category == RUNNING) {
+                                    curLinkDevice = device
+                                    fileShareType = FileShareType.LINK
 
-                                            RUNNING -> {
-                                                val removedAuthorized = fileShareState.rejectAuthorizedLinkShareDevice(device)
-                                                if (removedAuthorized) {
-                                                    clearDeviceAccessLog(device)
-                                                }
-                                            }
-
-                                            REJECTED -> fileShareState.removeRejectedLinkShareDevice(device.id)
+                                    val deviceFileShareInfo =
+                                        fileShareState.getAuthorizedLinkShareDevice(device.id)
+                                    if (deviceFileShareInfo != null) {
+                                        isHideFile = deviceFileShareInfo.allowHidden
+                                        isAllowUpload = deviceFileShareInfo.allowUpload
+                                        fileShareState.checkedFiles.apply {
+                                            clear()
+                                            addAll(deviceFileShareInfo.files)
                                         }
-                                    }) {
-                                        Icon(if (category == RUNNING) Icons.Default.Block else Icons.Default.Close, null)
+
+                                        showBottomSheet = true
                                     }
                                 }
-                            },
-                            modifier = Modifier.clickable(onClick = {
-                                if (category != RUNNING) return@clickable
-                                curLinkDevice = device
-                                fileShareType = FileShareType.LINK
-
-                                val deviceFileShareInfo =
-                                    fileShareState.getAuthorizedLinkShareDevice(device.id) ?: return@clickable
-                                isHideFile = deviceFileShareInfo.allowHidden
-                                isAllowUpload = deviceFileShareInfo.allowUpload
-                                fileShareState.checkedFiles.apply {
-                                    clear()
-                                    addAll(deviceFileShareInfo.files)
-                                }
-
-                                showBottomSheet = true
-                            })
+                            }
                         )
                     }
 
@@ -540,10 +524,16 @@ object FileShareScreen : Screen {
                         items = socketDevices,
                         key = { device -> device.id }
                     ) { device ->
-                        ListItem(
-                            modifier = Modifier.clickable {
+                        ShareToDeviceListItem(
+                            device = device,
+                            sendStatus = fileShareState.sendFile[device.id],
+                            sendMessage = fileShareState.sendFileMessage[device.id],
+                            onCancel = {
+                                deviceState.cancelShare(device.id)
+                            },
+                            onClick = {
                                 if (fileShareState.sendFile[device.id] == FileShareStatus.WAITING) {
-                                    return@clickable
+                                    return@ShareToDeviceListItem
                                 }
 
                                 if (SettingsUtils.easyFileShare.getTapToSendOnDevice()) {
@@ -553,7 +543,7 @@ object FileShareScreen : Screen {
                                         scope.launch {
                                             snackbarHostState.showSnackbar("请先选择要分享的文件")
                                         }
-                                        return@clickable
+                                        return@ShareToDeviceListItem
                                     }
                                     fileShareState.shareToDevices[device.id] =
                                         Pair(hideFilePreference, selectedFiles)
@@ -568,7 +558,7 @@ object FileShareScreen : Screen {
                                             )
                                         }
                                     }
-                                    return@clickable
+                                    return@ShareToDeviceListItem
                                 }
 
                                 curDevice = device
@@ -586,60 +576,7 @@ object FileShareScreen : Screen {
                                 }
 
                                 showBottomSheet = true
-                            },
-                            overlineContent = {
-                                when (device.connectType) {
-                                    Connect -> Badge(
-                                        containerColor = colorScheme.primary
-                                    ) { Text("已链接") }
-
-                                    Fail -> Badge { Text("连接失败") }
-                                    UnConnect -> Badge { Text("未连接") }
-                                    Loading -> Badge(
-                                        containerColor = colorScheme.tertiary
-                                    ) { Text("连接中") }
-
-                                    New -> Badge { Text("新-未连接") }
-                                    Rejected -> Badge { Text("拒绝连接") }
-                                }
-                            },
-                            headlineContent = {
-                                Text(device.name)
-                            },
-                            supportingContent = {
-                                when (fileShareState.sendFile[device.id]) {
-                                    FileShareStatus.COMPLETED -> Text("已连接")
-
-                                    FileShareStatus.WAITING,
-                                    FileShareStatus.SENDING -> Text("等待中")
-
-                                    FileShareStatus.REJECTED -> {
-                                        val message = fileShareState.sendFileMessage[device.id]
-                                        Text(if (!message.isNullOrBlank()) message else "已拒绝")
-                                    }
-
-                                    FileShareStatus.ERROR -> {
-                                        val message = fileShareState.sendFileMessage[device.id]
-                                        Text(if (!message.isNullOrBlank()) message else "失败")
-                                    }
-
-                                    else -> Text("未连接")
-                                }
-                            },
-                            trailingContent = {
-                                when (fileShareState.sendFile[device.id]) {
-                                    FileShareStatus.WAITING,
-                                    FileShareStatus.SENDING,
-                                    FileShareStatus.COMPLETED -> {
-                                        IconButton({
-                                            deviceState.cancelShare(device.id)
-                                        }) { Icon(Icons.Default.Close, null) }
-                                    }
-
-                                    else -> {}
-                                }
-                            },
-                            leadingContent = { device.type.DeviceIcon() },
+                            }
                         )
                     }
                 }
@@ -1046,4 +983,128 @@ object FileShareScreen : Screen {
         }
     }
 
+}
+
+@Composable
+internal fun ShareToDeviceListItem(
+    device: SocketDevice,
+    sendStatus: FileShareStatus?,
+    sendMessage: String?,
+    onCancel: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ListItem(
+        modifier = modifier.clickable(onClick = onClick),
+        overlineContent = {
+            when (device.connectType) {
+                Connect -> Badge(
+                    containerColor = colorScheme.primary
+                ) { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
+
+                Fail -> Badge { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
+                UnConnect -> Badge { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
+                Loading -> Badge(
+                    containerColor = colorScheme.tertiary
+                ) { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
+
+                New -> Badge { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
+                Rejected -> Badge { Text(shareToDeviceListItemConnectTypeLabel(device.connectType)) }
+            }
+        },
+        headlineContent = {
+            Text(device.name)
+        },
+        supportingContent = {
+            Text(shareToDeviceListItemSupportingText(sendStatus, sendMessage))
+        },
+        trailingContent = {
+            when (sendStatus) {
+                FileShareStatus.WAITING,
+                FileShareStatus.SENDING,
+                FileShareStatus.COMPLETED -> {
+                    IconButton(onClick = onCancel) {
+                        Icon(Icons.Default.Close, null)
+                    }
+                }
+
+                else -> {}
+            }
+        },
+        leadingContent = { device.type.DeviceIcon() },
+    )
+}
+
+internal fun shareToDeviceListItemConnectTypeLabel(connectType: ConnectType): String =
+    when (connectType) {
+        Connect -> "已链接"
+        Fail -> "连接失败"
+        UnConnect -> "未连接"
+        Loading -> "连接中"
+        New -> "新-未连接"
+        Rejected -> "拒绝连接"
+    }
+
+internal fun shareToDeviceListItemSupportingText(
+    sendStatus: FileShareStatus?,
+    sendMessage: String?,
+): String =
+    when (sendStatus) {
+        FileShareStatus.COMPLETED -> "已连接"
+
+        FileShareStatus.WAITING,
+        FileShareStatus.SENDING -> "等待中"
+
+        FileShareStatus.REJECTED -> {
+            if (!sendMessage.isNullOrBlank()) sendMessage else "已拒绝"
+        }
+
+        FileShareStatus.ERROR -> {
+            if (!sendMessage.isNullOrBlank()) sendMessage else "失败"
+        }
+
+        else -> "未连接"
+    }
+
+@Composable
+internal fun LinkShareDeviceStatusListItem(
+    category: FileShareLikeCategory,
+    deviceName: String,
+    uploadStatus: String?,
+    onShowDeviceLog: () -> Unit,
+    onApprove: () -> Unit,
+    onRejectOrRemove: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val supportingContent: (@Composable () -> Unit)? = uploadStatus?.let { status ->
+        { Text(status) }
+    }
+    ListItem(
+        overlineContent = {
+            if (category == WAITING) {
+                Text("是否允许访问")
+            }
+        },
+        headlineContent = { Text(deviceName) },
+        supportingContent = supportingContent,
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (category == RUNNING) {
+                    IconButton(onClick = onShowDeviceLog) {
+                        Icon(Icons.Default.Info, null)
+                    }
+                }
+                if (category == WAITING) {
+                    IconButton(onClick = onApprove) {
+                        Icon(Icons.Default.Done, null)
+                    }
+                }
+                IconButton(onClick = onRejectOrRemove) {
+                    Icon(if (category == RUNNING) Icons.Default.Block else Icons.Default.Close, null)
+                }
+            }
+        },
+        modifier = modifier.clickable(onClick = onClick)
+    )
 }

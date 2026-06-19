@@ -60,6 +60,7 @@ object SettingsUtils {
     const val KEY_DRAWER_SHOW_SYNC = "drawer.show.sync"
     const val KEY_BOOKMARK_DEFAULT_INITIALIZED = "bookmark.defaultInitialized"
     const val KEY_STARTUP_PERMISSION_REMINDER_HANDLED = "notification.startupPermissionReminderHandled"
+    const val KEY_ONBOARDING_COMPLETED = "app.onboarding.completed"
 
     private lateinit var settings: Settings
 
@@ -163,6 +164,20 @@ object SettingsUtils {
      */
     fun setStartupPermissionReminderHandled(handled: Boolean) {
         settings.putBoolean(KEY_STARTUP_PERMISSION_REMINDER_HANDLED, handled)
+    }
+
+    /**
+     * 首次引导是否已完成。
+     */
+    fun isOnboardingCompleted(): Boolean {
+        return settings.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+    }
+
+    /**
+     * 更新首次引导完成状态。
+     */
+    fun setOnboardingCompleted(completed: Boolean) {
+        settings.putBoolean(KEY_ONBOARDING_COMPLETED, completed)
     }
 }
 
