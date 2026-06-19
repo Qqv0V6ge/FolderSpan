@@ -20,12 +20,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.SettingsUtils
-import app.filemanager.utils.WindowSizeClass
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
-import org.koin.compose.koinInject
 
 class OnboardingScreen(
     private val forceView: Boolean = false,
@@ -35,7 +32,6 @@ class OnboardingScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.current
-        val mainState = koinInject<MainState>()
         var pageIndex by rememberSaveable { mutableIntStateOf(0) }
         val pages = remember { onboardingPages }
         val lastIndex = pages.lastIndex
@@ -83,7 +79,6 @@ class OnboardingScreen(
                         page = page,
                         pageNumber = pageIndex + 1,
                         pageCount = pages.size,
-                        windowSizeClass = mainState.windowSize,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -112,11 +107,8 @@ private fun OnboardingPageContent(
     page: OnboardingPage,
     pageNumber: Int,
     pageCount: Int,
-    windowSizeClass: WindowSizeClass,
     modifier: Modifier = Modifier,
 ) {
-    val contentLayout = resolveOnboardingContentLayout(windowSizeClass)
-    val horizontalPadding = if (contentLayout == OnboardingContentLayout.Row) 32.dp else 20.dp
     var selectedStepIndex by rememberSaveable(page.key) {
         mutableIntStateOf(initialOnboardingStepIndex())
     }
@@ -131,62 +123,67 @@ private fun OnboardingPageContent(
         )
     }
 
-    if (contentLayout == OnboardingContentLayout.Row) {
-        Row(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(horizontal = horizontalPadding, vertical = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(32.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OnboardingTargetPreview(
-                page = page,
-                selectedStepIndex = selectedActionIndex,
-                scrollable = true,
-                showHeader = shouldShowOnboardingActionHeader(contentLayout),
+    BoxWithConstraints(modifier = modifier) {
+        val contentLayout = resolveOnboardingContentLayout(width = maxWidth, height = maxHeight)
+        val horizontalPadding = if (contentLayout == OnboardingContentLayout.Row) 32.dp else 20.dp
+
+        if (contentLayout == OnboardingContentLayout.Row) {
+            Row(
                 modifier = Modifier
-                    .weight(1.08f)
-                    .fillMaxHeight()
-                    .heightIn(min = 420.dp)
-            )
-            OnboardingCopy(
-                page = page,
-                pageNumber = pageNumber,
-                pageCount = pageCount,
-                selectedStepIndex = selectedActionIndex,
-                onStepSelected = selectStep,
+                    .fillMaxSize()
+                    .padding(horizontal = horizontalPadding, vertical = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(32.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OnboardingTargetPreview(
+                    page = page,
+                    selectedStepIndex = selectedActionIndex,
+                    scrollable = true,
+                    showHeader = shouldShowOnboardingActionHeader(contentLayout),
+                    modifier = Modifier
+                        .weight(1.08f)
+                        .fillMaxHeight()
+                        .heightIn(min = 420.dp)
+                )
+                OnboardingCopy(
+                    page = page,
+                    pageNumber = pageNumber,
+                    pageCount = pageCount,
+                    selectedStepIndex = selectedActionIndex,
+                    onStepSelected = selectStep,
+                    modifier = Modifier
+                        .weight(0.92f)
+                        .widthIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState())
+                )
+            }
+        } else {
+            Column(
                 modifier = Modifier
-                    .weight(0.92f)
-                    .widthIn(max = 460.dp)
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-            )
-        }
-    } else {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = horizontalPadding, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
-            horizontalAlignment = Alignment.Start
-        ) {
-            OnboardingCopy(
-                page = page,
-                pageNumber = pageNumber,
-                pageCount = pageCount,
-                selectedStepIndex = selectedActionIndex,
-                onStepSelected = selectStep,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OnboardingTargetPreview(
-                page = page,
-                selectedStepIndex = selectedActionIndex,
-                scrollable = false,
-                showHeader = shouldShowOnboardingActionHeader(contentLayout),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 360.dp)
-            )
+                    .padding(horizontal = horizontalPadding, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
+                horizontalAlignment = Alignment.Start
+            ) {
+                OnboardingCopy(
+                    page = page,
+                    pageNumber = pageNumber,
+                    pageCount = pageCount,
+                    selectedStepIndex = selectedActionIndex,
+                    onStepSelected = selectStep,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OnboardingTargetPreview(
+                    page = page,
+                    selectedStepIndex = selectedActionIndex,
+                    scrollable = false,
+                    showHeader = shouldShowOnboardingActionHeader(contentLayout),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 360.dp)
+                )
+            }
         }
     }
 }

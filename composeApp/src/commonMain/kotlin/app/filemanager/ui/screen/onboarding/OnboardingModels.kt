@@ -6,10 +6,10 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.screen.network.NetworkAddEntryScreen
-import app.filemanager.utils.WindowSizeClass
 import cafe.adriel.voyager.core.screen.Screen
 
 data class OnboardingPage(
@@ -42,13 +42,11 @@ enum class OnboardingContentLayout {
     Column,
 }
 
-fun resolveOnboardingContentLayout(windowSizeClass: WindowSizeClass): OnboardingContentLayout =
-    when (windowSizeClass) {
-        WindowSizeClass.Compact -> OnboardingContentLayout.Column
-        WindowSizeClass.Medium,
-        WindowSizeClass.Expanded,
-        WindowSizeClass.Large,
-        WindowSizeClass.ExtraLarge -> OnboardingContentLayout.Row
+fun resolveOnboardingContentLayout(width: Dp, height: Dp): OnboardingContentLayout =
+    if (width > height) {
+        OnboardingContentLayout.Row
+    } else {
+        OnboardingContentLayout.Column
     }
 
 fun OnboardingPage.targetScreen(): Screen =

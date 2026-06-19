@@ -1,5 +1,6 @@
 package app.filemanager.ui.screen.onboarding
 
+import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.notification.RequestNotificationFactory
 import app.filemanager.service.data.ConnectType
@@ -8,7 +9,6 @@ import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.screen.file.share.shareToDeviceListItemConnectTypeLabel
 import app.filemanager.ui.screen.file.share.shareToDeviceListItemSupportingText
 import app.filemanager.ui.screen.network.NetworkAddEntryScreen
-import app.filemanager.utils.WindowSizeClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -84,27 +84,19 @@ class OnboardingPagesTest {
     }
 
     @Test
-    fun contentLayoutUsesColumnForCompactScreens() {
+    fun contentLayoutUsesRowWhenWidthExceedsHeight() {
         assertEquals(
-            OnboardingContentLayout.Column,
-            resolveOnboardingContentLayout(WindowSizeClass.Compact)
+            OnboardingContentLayout.Row,
+            resolveOnboardingContentLayout(width = 900.dp, height = 600.dp)
         )
     }
 
     @Test
-    fun contentLayoutUsesRowForMediumAndLargerScreens() {
-        listOf(
-            WindowSizeClass.Medium,
-            WindowSizeClass.Expanded,
-            WindowSizeClass.Large,
-            WindowSizeClass.ExtraLarge,
-        ).forEach { windowSizeClass ->
-            assertEquals(
-                OnboardingContentLayout.Row,
-                resolveOnboardingContentLayout(windowSizeClass),
-                "$windowSizeClass should use row layout"
-            )
-        }
+    fun contentLayoutUsesColumnWhenHeightExceedsWidth() {
+        assertEquals(
+            OnboardingContentLayout.Column,
+            resolveOnboardingContentLayout(width = 600.dp, height = 900.dp)
+        )
     }
 
     @Test
