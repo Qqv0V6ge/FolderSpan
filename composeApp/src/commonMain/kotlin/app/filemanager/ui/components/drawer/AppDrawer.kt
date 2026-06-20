@@ -1,19 +1,35 @@
 package app.filemanager.ui.components.drawer
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
 import app.filemanager.extensions.DeviceIcon
+import app.filemanager.pro.core.datastore.AuthSession
+import app.filemanager.pro.core.datastore.SessionManager
+import app.filemanager.pro.presentation.navigation.ProRoutes
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.ui.components.dialog.TextFieldDialog
+import app.filemanager.ui.navigation.AppScreenRoute
 import app.filemanager.ui.screen.device.DeviceScreen
 import app.filemanager.ui.screen.file.filter.FileFilterScreen
 import app.filemanager.ui.screen.file.share.FileShareManageScreen
@@ -21,17 +37,17 @@ import app.filemanager.ui.screen.main.NotificationScreen
 import app.filemanager.ui.screen.main.ToolboxScreen
 import app.filemanager.ui.screen.settings.SettingsScreen
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.DrawerState as MainDrawerState
-import app.filemanager.ui.state.main.HomeState
-import app.filemanager.ui.state.main.MainState
-import app.filemanager.ui.state.main.NotificationState
-import app.filemanager.ui.state.main.TaskState
+import app.filemanager.ui.state.main.*
 import app.filemanager.utils.SettingsUtils
+import com.seiko.imageloader.rememberImagePainter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import org.koin.compose.koinInject
+import app.filemanager.ui.state.main.DrawerState as MainDrawerState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,6 +64,8 @@ fun AppDrawer() {
     val isShowWebRtc by drawerState.isShowWebRtc.collectAsState()
     val isShowNetwork by drawerState.isShowNetwork.collectAsState()
     val isShowSync by drawerState.isShowSync.collectAsState()
+    val session by SessionManager.session.collectAsState()
+    val accountHeader = remember(session) { appDrawerAccountHeader(session) }
 
     val scope = rememberCoroutineScope()
     val revision = notificationState.revision
@@ -55,13 +73,21 @@ fun AppDrawer() {
         notificationState.notifications.count { item -> !item.isRead && item.shouldShowInBell() }
     }
     val clipboardOpenState = rememberClipboardOpenState(fileState, homeState)
+    fun navigateToAccount() {
+        mainState.pushScreen(appDrawerAccountHeaderClickRoute())
+    }
 
     ModalDrawerSheet {
         TopAppBar(
-            title = { Text("FileManager") },
+            title = {
+                AppDrawerAccountTitle(
+                    header = accountHeader,
+                    onClick = ::navigateToAccount,
+                )
+            },
             navigationIcon = {
-                IconButton({}) {
-                    PlatformType.DeviceIcon()
+                IconButton(onClick = ::navigateToAccount) {
+                    AppDrawerAccountNavigationIcon(accountHeader)
                 }
             },
             actions = {
@@ -203,6 +229,125 @@ fun AppDrawer() {
         )
     }
 }
+
+data class AppDrawerAccountHeader(
+    val title: String,
+    val subtitle: String? = null,
+    val avatarLabel: String? = null,
+    val avatarUrl: String? = null,
+)
+
+fun appDrawerAccountHeaderClickRoute(): AppScreenRoute =
+    ProRoutes.userProfileScreen()
+
+fun appDrawerAccountHeader(session: AuthSession?): AppDrawerAccountHeader {
+    if (session == null) return AppDrawerAccountHeader(title = "FileManager")
+
+    val loginData = session.loginData
+    val name = loginData.stringValue("name")
+        ?: loginData.stringValue("nickname")
+        ?: loginData.stringValue("username")
+        ?: loginData.objectValue("user").stringValue("name")
+        ?: loginData.objectValue("user").stringValue("nickname")
+        ?: loginData.objectValue("user").stringValue("username")
+    val email = session.userEmail
+        ?: loginData.stringValue("email")
+        ?: loginData.stringValue("userEmail")
+        ?: loginData.objectValue("user").stringValue("email")
+    val title = name ?: email ?: "已登录用户"
+    val avatarUrl = loginData.stringValue("avatar")
+        ?: loginData.stringValue("avatarUrl")
+        ?: loginData.objectValue("user").stringValue("avatar")
+        ?: loginData.objectValue("user").stringValue("avatarUrl")
+
+    return AppDrawerAccountHeader(
+        title = title,
+        subtitle = email?.takeIf { it != title },
+        avatarLabel = accountAvatarLabel(title),
+        avatarUrl = avatarUrl,
+    )
+}
+
+@Composable
+private fun AppDrawerAccountTitle(
+    header: AppDrawerAccountHeader,
+    onClick: () -> Unit,
+) {
+    val modifier = Modifier.clickable(onClick = onClick)
+    if (header.subtitle == null) {
+        Text(
+            text = header.title,
+            modifier = modifier,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        return
+    }
+
+    Column(modifier = modifier) {
+        Text(
+            text = header.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = header.subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AppDrawerAccountNavigationIcon(header: AppDrawerAccountHeader) {
+    val label = header.avatarLabel
+    if (label == null) {
+        PlatformType.DeviceIcon()
+        return
+    }
+
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .size(36.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val avatarUrl = header.avatarUrl
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        if (avatarUrl != null) {
+            Image(
+                painter = rememberImagePainter(avatarUrl),
+                contentDescription = "用户头像",
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .size(36.dp),
+                contentScale = ContentScale.Crop,
+            )
+        }
+    }
+}
+
+private fun accountAvatarLabel(title: String): String =
+    title.trim().firstOrNull()?.toString()?.uppercase() ?: "#"
+
+private fun JsonObject?.stringValue(name: String): String? =
+    (this?.get(name) as? JsonPrimitive)
+        ?.contentOrNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+
+private fun JsonObject?.objectValue(name: String): JsonObject? =
+    this?.get(name) as? JsonObject
 
 @Composable
 private fun MoreOptionsDropdown(

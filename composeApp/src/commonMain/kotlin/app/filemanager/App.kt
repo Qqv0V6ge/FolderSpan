@@ -11,6 +11,9 @@ import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.share.Share
 import app.filemanager.data.main.share.ShareProtocol
 import app.filemanager.notification.*
+import app.filemanager.pro.core.datastore.AuthSessionStore
+import app.filemanager.pro.core.datastore.SessionManager
+import app.filemanager.pro.core.datastore.SettingsAuthSessionStore
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
@@ -19,6 +22,8 @@ import app.filemanager.service.http.server.toServerStartFailureMessage
 import app.filemanager.ui.components.crash.CrashBoundary
 import app.filemanager.ui.components.dialog.HttpDeviceConnectionFailureDialog
 import app.filemanager.ui.effects.OnAppResumeEffect
+import app.filemanager.ui.navigation.AppRoute
+import app.filemanager.ui.navigation.matchesScreen
 import app.filemanager.ui.screen.crash.CrashScreen
 import app.filemanager.ui.screen.main.HomeScreen
 import app.filemanager.ui.screen.main.MainScreen
@@ -32,8 +37,7 @@ import app.filemanager.ui.theme.*
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.calculateWindowSizeClass
-import app.filemanager.ui.navigation.AppRoute
-import app.filemanager.ui.navigation.matchesScreen
+import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
 import org.koin.compose.koinInject
 import kotlin.time.Duration.Companion.milliseconds
@@ -125,6 +129,14 @@ internal fun shouldRetrySystemShareResumeRefresh(previousPaths: Set<String>, cur
 internal fun shouldShowStandaloneOnboarding(): Boolean =
     !SettingsUtils.isOnboardingCompleted()
 
+internal fun initializeProAuthSession(settings: Settings) {
+    initializeProAuthSession(SettingsAuthSessionStore(settings))
+}
+
+internal fun initializeProAuthSession(store: AuthSessionStore) {
+    SessionManager.initialize(store)
+}
+
 @Composable
 fun App(
     overlayContent: @Composable () -> Unit = {}
@@ -148,6 +160,7 @@ fun App(
     var showStandaloneOnboarding by remember { mutableStateOf(shouldShowStandaloneOnboarding()) }
 
     LaunchedEffect(Unit) {
+        initializeProAuthSession(settings)
         installPlatformCrashHandler { item ->  crashState.recordCrash(item) }
     }
 
