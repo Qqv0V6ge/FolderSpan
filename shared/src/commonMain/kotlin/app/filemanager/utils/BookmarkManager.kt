@@ -21,5 +21,6 @@ expect object BookmarkManager {
 
     fun deleteBookmark(id: Long): Result<Boolean>
     fun updateSort(bookmarks: List<DrawerBookmark>): Result<Boolean>
+    fun replaceBookmarks(bookmarks: List<DrawerBookmark>): Result<Boolean>
     fun resetToDefaults(): Result<Boolean>
 }

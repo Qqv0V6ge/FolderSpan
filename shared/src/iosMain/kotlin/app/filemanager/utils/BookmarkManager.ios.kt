@@ -117,6 +117,24 @@ actual object BookmarkManager : KoinComponent {
         }
     }
 
+    actual fun replaceBookmarks(bookmarks: List<DrawerBookmark>): Result<Boolean> {
+        return try {
+            database.fileBookmarkQueries.deleteAll()
+            bookmarks.forEachIndexed { index, bookmark ->
+                database.fileBookmarkQueries.insert(
+                    name = bookmark.name,
+                    type = bookmark.type,
+                    path = bookmark.path,
+                    icon = bookmark.icon?.takeIf { item -> item.isNotEmpty() },
+                    sort = bookmark.sort.takeIf { item -> item > 0L } ?: (index + 1L)
+                )
+            }
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     actual fun resetToDefaults(): Result<Boolean> {
         return try {
             database.fileBookmarkQueries.selectAll().executeAsList().forEach { bookmark ->

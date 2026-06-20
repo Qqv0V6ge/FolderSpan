@@ -36,6 +36,18 @@ queryAllByLimit:
 -- 查询 FileFavorite 表中的所有记录，按照 isFixed 字段降序排列，name 字段升序排列，限制返回的记录条数为从 :start 到 :end
 SELECT * FROM  FileFavorite ORDER BY isFixed DESC, name LIMIT :start, :end;
 
+selectAll:
+SELECT *
+FROM FileFavorite
+ORDER BY isFixed DESC, name;
+
+deleteAll:
+DELETE FROM FileFavorite;
+
+deleteAllExceptProtocol:
+DELETE FROM FileFavorite
+WHERE protocol != :protocol;
+
 queryByPathProtocol:
 -- 根据路径和协议查询 FileFavorite 表中的记录 id
 SELECT id

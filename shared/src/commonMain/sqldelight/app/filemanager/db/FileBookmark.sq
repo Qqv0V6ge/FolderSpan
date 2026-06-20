@@ -25,6 +25,9 @@ SELECT *
 FROM FileBookmark
 ORDER BY sort, id;
 
+deleteAll:
+DELETE FROM FileBookmark;
+
 updateById:
 UPDATE FileBookmark
 SET name = :name,

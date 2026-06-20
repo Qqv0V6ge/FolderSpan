@@ -442,7 +442,11 @@ class FavoriteScreen : AppScreenRoute {
                                 }
                             }
                         },
-                        onFixed = { scope.launch { fileFavoriteState.updateFixed(favorite) } },
+                        onFixed = {
+                            scope.launch {
+                                fileFavoriteState.updateFixed(favorite)
+                            }
+                        },
                         onRemove = { confirmDelete(favorite) },
                         isSelectionMode = isSelectionMode,
                         isSelected = isSelected,

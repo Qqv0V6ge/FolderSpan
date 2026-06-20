@@ -8,6 +8,7 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
+import app.filemanager.utils.SyncSnapshotChangeNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +74,7 @@ class FileFavoriteState : KoinComponent {
         }
         // 更新缓存
         _currentFavorites.value += file.path
+        SyncSnapshotChangeNotifier.onFavoritesChanged()
     }
 
     /**
@@ -91,6 +93,7 @@ class FileFavoriteState : KoinComponent {
         }
         // 更新缓存
         _currentFavorites.value -= file.path
+        SyncSnapshotChangeNotifier.onFavoritesChanged()
     }
 
     /**
@@ -121,10 +124,12 @@ class FileFavoriteState : KoinComponent {
             .awaitDatabaseReady()
         favorites[index] = favorite.copy(isFixed = !favorite.isFixed)
         favorites.sortByDescending { item ->  item.isFixed }
+        SyncSnapshotChangeNotifier.onFavoritesChanged()
     }
 
     suspend fun delete(favorite: FileFavorite) {
         database.fileFavoriteQueries.deleteById(favorite.id).awaitDatabaseReady()
         favorites.remove(favorite)
+        SyncSnapshotChangeNotifier.onFavoritesChanged()
     }
 }

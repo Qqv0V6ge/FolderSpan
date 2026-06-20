@@ -58,6 +58,17 @@ actual object BookmarkManager {
         }
     }
 
+    actual fun replaceBookmarks(bookmarks: List<DrawerBookmark>): Result<Boolean> {
+        return try {
+            this.bookmarks.clear()
+            this.bookmarks.addAll(bookmarks.mapIndexed { index, item -> item.copy(id = (index + 1).toLong()) })
+            nextId = this.bookmarks.size + 1L
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     actual fun resetToDefaults(): Result<Boolean> {
         bookmarks.clear()
         return Result.success(true)

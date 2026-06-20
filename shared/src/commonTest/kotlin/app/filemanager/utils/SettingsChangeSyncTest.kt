@@ -11,6 +11,8 @@ class SettingsChangeSyncTest {
     @AfterTest
     fun tearDown() {
         SettingsChangeSync.setHandler(null)
+        SyncSnapshotChangeNotifier.setBookmarkHandler(null)
+        SyncSnapshotChangeNotifier.setFavoriteHandler(null)
     }
 
     @Test
@@ -36,5 +38,17 @@ class SettingsChangeSyncTest {
         drawerState.updateShowDevice(false)
 
         assertEquals(listOf(SettingsUtils.KEY_DRAWER_SHOW_DEVICE), changedKeys)
+    }
+
+    @Test
+    fun syncSnapshotChangeNotifierEmitsBookmarkAndFavoriteChanges() {
+        val changes = mutableListOf<String>()
+        SyncSnapshotChangeNotifier.setBookmarkHandler { changes += "bookmarks" }
+        SyncSnapshotChangeNotifier.setFavoriteHandler { changes += "favorites" }
+
+        SyncSnapshotChangeNotifier.onBookmarksChanged()
+        SyncSnapshotChangeNotifier.onFavoritesChanged()
+
+        assertEquals(listOf("bookmarks", "favorites"), changes)
     }
 }

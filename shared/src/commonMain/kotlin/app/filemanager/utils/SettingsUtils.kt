@@ -57,6 +57,8 @@ object SettingsUtils {
     const val KEY_STARTUP_PERMISSION_REMINDER_HANDLED = "notification.startupPermissionReminderHandled"
     const val KEY_ONBOARDING_COMPLETED = "app.onboarding.completed"
     const val KEY_SETTINGS_SYNC_LAST_TIMESTAMP = "settings.sync.lastTimestamp"
+    const val KEY_BOOKMARKS_SYNC_SNAPSHOT = "app.bookmarks.snapshot"
+    const val KEY_FAVORITES_SYNC_SNAPSHOT = "app.favorites.snapshot"
 
     enum class SettingValueType {
         String,

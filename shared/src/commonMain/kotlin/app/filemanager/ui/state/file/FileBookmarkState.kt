@@ -8,6 +8,7 @@ import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.db.FileBookmark
 import app.filemanager.utils.BookmarkManager
+import app.filemanager.utils.SyncSnapshotChangeNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -51,6 +52,7 @@ class FileBookmarkState : KoinComponent {
         if (deskType is Local) {
             return withContext(Dispatchers.Default) {
                 BookmarkManager.createBookmark(name, path, type, icon ?: "")
+                    .onSuccess { SyncSnapshotChangeNotifier.onBookmarksChanged() }
             }
         }
 
@@ -77,6 +79,7 @@ class FileBookmarkState : KoinComponent {
         if (deskType is Local) {
             return withContext(Dispatchers.Default) {
                 BookmarkManager.updateBookmark(id, name, path, type, icon ?: "")
+                    .onSuccess { SyncSnapshotChangeNotifier.onBookmarksChanged() }
             }
         }
 
@@ -92,6 +95,7 @@ class FileBookmarkState : KoinComponent {
         if (deskType is Local) {
             return withContext(Dispatchers.Default) {
                 BookmarkManager.deleteBookmark(id)
+                    .onSuccess { SyncSnapshotChangeNotifier.onBookmarksChanged() }
             }
         }
 
@@ -107,6 +111,7 @@ class FileBookmarkState : KoinComponent {
         if (deskType is Local) {
             return withContext(Dispatchers.Default) {
                 BookmarkManager.updateSort(bookmarks)
+                    .onSuccess { SyncSnapshotChangeNotifier.onBookmarksChanged() }
             }
         }
 

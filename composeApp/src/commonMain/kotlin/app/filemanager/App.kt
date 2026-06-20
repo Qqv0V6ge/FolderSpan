@@ -38,6 +38,7 @@ import app.filemanager.ui.theme.*
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsChangeSync
 import app.filemanager.utils.SettingsUtils
+import app.filemanager.utils.SyncSnapshotChangeNotifier
 import app.filemanager.utils.calculateWindowSizeClass
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
@@ -46,6 +47,7 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private const val SYSTEM_SHARE_RESUME_REFRESH_RETRY_INTERVAL_MS = 500L
 private const val SYSTEM_SHARE_RESUME_REFRESH_MAX_ATTEMPTS = 10
+private const val SNAPSHOT_UPLOAD_DEBOUNCE_MS = 300L
 
 @Composable
 fun FileManagerAppTheme(
@@ -168,6 +170,40 @@ internal suspend fun pullProDeviceSettingsIfLoggedIn(
     services.close()
 }
 
+internal fun registerProSnapshotChangeSync(
+    scope: CoroutineScope,
+    servicesProvider: () -> AppServices = { AppServices() },
+) {
+    var bookmarkUploadJob: Job? = null
+    var favoriteUploadJob: Job? = null
+
+    SyncSnapshotChangeNotifier.setBookmarkHandler {
+        bookmarkUploadJob?.cancel()
+        bookmarkUploadJob = scope.launch {
+            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
+            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
+            val services = servicesProvider()
+            runCatching {
+                services.deviceSettingsSyncService.uploadBookmarkSnapshot(token)
+            }
+            services.close()
+        }
+    }
+
+    SyncSnapshotChangeNotifier.setFavoriteHandler {
+        favoriteUploadJob?.cancel()
+        favoriteUploadJob = scope.launch {
+            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
+            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
+            val services = servicesProvider()
+            runCatching {
+                services.deviceSettingsSyncService.uploadFavoriteSnapshot(token)
+            }
+            services.close()
+        }
+    }
+}
+
 @Composable
 fun App(
     overlayContent: @Composable () -> Unit = {}
@@ -193,6 +229,7 @@ fun App(
     LaunchedEffect(Unit) {
         initializeProAuthSession(settings)
         registerProDeviceSettingChangeSync(settings, scope)
+        registerProSnapshotChangeSync(scope)
         pullProDeviceSettingsIfLoggedIn(settings)
         installPlatformCrashHandler { item ->  crashState.recordCrash(item) }
     }

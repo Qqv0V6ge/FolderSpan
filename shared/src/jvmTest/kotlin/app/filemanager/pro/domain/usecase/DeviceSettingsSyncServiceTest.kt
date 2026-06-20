@@ -5,13 +5,20 @@ import app.filemanager.pro.core.common.JsonResult
 import app.filemanager.pro.core.network.DeviceIdentity
 import app.filemanager.pro.domain.model.DeviceSettingEntry
 import app.filemanager.pro.domain.model.CloneSettingTargetCommand
+import app.filemanager.pro.domain.model.SyncBookmarkSnapshotItem
+import app.filemanager.pro.domain.model.SyncFavoriteSnapshotItem
+import app.filemanager.pro.domain.model.SyncSnapshots
 import app.filemanager.pro.domain.repository.SettingRepository
+import app.filemanager.data.file.FileProtocol
+import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -119,6 +126,161 @@ class DeviceSettingsSyncServiceTest {
         assertEquals(15000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
     }
 
+    @Test
+    fun syncMergesRemoteBookmarkAndFavoriteSnapshots() = runTest {
+        val settings = MapSettings()
+        val snapshots = RecordingSyncSnapshots(
+            bookmarks = listOf(
+                SyncBookmarkSnapshotItem(
+                    name = "本地下载",
+                    type = DrawerBookmarkType.Download,
+                    path = "/local/download",
+                    icon = null,
+                    sort = 1L,
+                ),
+            ),
+            favorites = listOf(
+                SyncFavoriteSnapshotItem(
+                    name = "本地文档",
+                    isDirectory = false,
+                    isFixed = false,
+                    path = "/local/doc.txt",
+                    mineType = "text/plain",
+                    size = 12L,
+                    createdDate = 1L,
+                    updatedDate = 2L,
+                    protocol = FileProtocol.Local,
+                    protocolId = null,
+                ),
+            ),
+        )
+        val repository = RecordingSettingRepository(
+            remoteEntries = listOf(
+                DeviceSettingEntry(
+                    key = SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT,
+                    value = Json.encodeToJsonElement(
+                        listOf(
+                            SyncBookmarkSnapshotItem(
+                                name = "远端下载",
+                                type = DrawerBookmarkType.Download,
+                                path = "/local/download",
+                                icon = null,
+                                sort = 1L,
+                            ),
+                            SyncBookmarkSnapshotItem(
+                                name = "远端图片",
+                                type = DrawerBookmarkType.Image,
+                                path = "/remote/pictures",
+                                icon = null,
+                                sort = 2L,
+                            ),
+                        ),
+                    ),
+                    updatedAt = 40L,
+                ),
+                DeviceSettingEntry(
+                    key = SettingsUtils.KEY_FAVORITES_SYNC_SNAPSHOT,
+                    value = Json.encodeToJsonElement(
+                        listOf(
+                            SyncFavoriteSnapshotItem(
+                                name = "本地文档远端副本",
+                                isDirectory = false,
+                                isFixed = true,
+                                path = "/local/doc.txt",
+                                mineType = "text/plain",
+                                size = 12L,
+                                createdDate = 1L,
+                                updatedDate = 5L,
+                                protocol = FileProtocol.Local,
+                                protocolId = null,
+                            ),
+                            SyncFavoriteSnapshotItem(
+                                name = "远端目录",
+                                isDirectory = true,
+                                isFixed = false,
+                                path = "/remote/folder",
+                                mineType = "",
+                                size = 0L,
+                                createdDate = 3L,
+                                updatedDate = 4L,
+                                protocol = FileProtocol.Network,
+                                protocolId = "network-1",
+                            ),
+                        ),
+                    ),
+                    updatedAt = 45L,
+                ),
+            ),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+            syncSnapshots = snapshots,
+        )
+
+        service.sync(settings, "token-value")
+
+        assertEquals(
+            listOf("/local/download", "/remote/pictures"),
+            snapshots.appliedBookmarks.map { item -> item.path },
+        )
+        assertEquals("本地下载", snapshots.appliedBookmarks.first().name)
+        assertEquals(
+            listOf("/local/doc.txt", "/remote/folder"),
+            snapshots.appliedFavorites.map { item -> item.path },
+        )
+        assertEquals(false, snapshots.appliedFavorites.first().isFixed)
+        assertEquals(45L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
+    }
+
+    @Test
+    fun uploadBookmarkAndFavoriteSnapshotsSaveCurrentLists() = runTest {
+        val snapshots = RecordingSyncSnapshots(
+            bookmarks = listOf(
+                SyncBookmarkSnapshotItem(
+                    name = "图片",
+                    type = DrawerBookmarkType.Image,
+                    path = "/pictures",
+                    icon = null,
+                    sort = 1L,
+                ),
+            ),
+            favorites = listOf(
+                SyncFavoriteSnapshotItem(
+                    name = "日志",
+                    isDirectory = false,
+                    isFixed = true,
+                    path = "/tmp/log.txt",
+                    mineType = "text/plain",
+                    size = 24L,
+                    createdDate = 10L,
+                    updatedDate = 11L,
+                    protocol = FileProtocol.Local,
+                    protocolId = null,
+                ),
+            ),
+        )
+        val repository = RecordingSettingRepository()
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+            syncSnapshots = snapshots,
+        )
+
+        service.uploadBookmarkSnapshot("token-value")
+        service.uploadFavoriteSnapshot("token-value")
+
+        assertEquals(
+            listOf(
+                SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT,
+                SettingsUtils.KEY_FAVORITES_SYNC_SNAPSHOT,
+            ),
+            repository.savedEntries.map { item -> item.key },
+        )
+        assertEquals("device-1", repository.savedTargetId)
+        assertEquals("token-value", repository.savedToken)
+    }
+
     private class RecordingSettingRepository(
         private val remoteEntries: List<DeviceSettingEntry> = emptyList(),
     ) : SettingRepository {
@@ -126,6 +288,7 @@ class DeviceSettingsSyncServiceTest {
         var savedTargetId: String? = null
         var savedToken: String? = null
         var savedEntry: DeviceSettingEntry? = null
+        val savedEntries = mutableListOf<DeviceSettingEntry>()
         var listTimestamp: Long? = null
 
         override suspend fun listDeviceTargets(token: String): JsonResult =
@@ -152,7 +315,28 @@ class DeviceSettingsSyncServiceTest {
             savedTargetId = targetId
             savedToken = token
             savedEntry = entry
+            savedEntries += entry
             return ApiResult.Success(JsonNull)
+        }
+    }
+
+    private class RecordingSyncSnapshots(
+        private val bookmarks: List<SyncBookmarkSnapshotItem> = emptyList(),
+        private val favorites: List<SyncFavoriteSnapshotItem> = emptyList(),
+    ) : SyncSnapshots {
+        var appliedBookmarks: List<SyncBookmarkSnapshotItem> = emptyList()
+        var appliedFavorites: List<SyncFavoriteSnapshotItem> = emptyList()
+
+        override suspend fun readBookmarks(): List<SyncBookmarkSnapshotItem> = bookmarks
+
+        override suspend fun replaceBookmarks(items: List<SyncBookmarkSnapshotItem>) {
+            appliedBookmarks = items
+        }
+
+        override suspend fun readFavorites(): List<SyncFavoriteSnapshotItem> = favorites
+
+        override suspend fun replaceFavorites(items: List<SyncFavoriteSnapshotItem>) {
+            appliedFavorites = items
         }
     }
 }
