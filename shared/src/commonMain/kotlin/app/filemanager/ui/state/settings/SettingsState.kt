@@ -1,10 +1,6 @@
 package app.filemanager.ui.state.settings
 
 import app.filemanager.PlatformType
-import app.filemanager.service.webrtc.models.DEFAULT_WEBRTC_STUN_URL
-import app.filemanager.service.webrtc.models.DEFAULT_WEBRTC_TURN_PASSWORD
-import app.filemanager.service.webrtc.models.DEFAULT_WEBRTC_TURN_URL
-import app.filemanager.service.webrtc.models.DEFAULT_WEBRTC_TURN_USERNAME
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_COLOR_ENABLED
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_CUSTOM_PRIMARY
 import app.filemanager.utils.SettingsUtils.KEY_APPEARANCE_DYNAMIC_COLOR
@@ -36,12 +32,6 @@ import app.filemanager.utils.SettingsUtils.KEY_FILE_SHARE_PORT
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_CONFIRM
 import app.filemanager.utils.SettingsUtils.KEY_REMOTE_OPEN_DOWNLOAD_DIR
 import app.filemanager.utils.SettingsUtils.KEY_ROOT_REQUEST_ON_STARTUP
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_ROOM_ID
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_STUN_URL
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_PASSWORD
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_URL
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_TURN_USERNAME
-import app.filemanager.utils.SettingsUtils.KEY_WEBRTC_WSS_URL
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,26 +41,7 @@ import kotlinx.serialization.json.Json
  * 设置页状态：设备信息
  */
 class SettingsState(private val settings: Settings) {
-    private companion object {
-        const val LEGACY_WEBRTC_WSS_URL = "webrtc.test.wssUrl"
-        const val LEGACY_WEBRTC_ROOM_ID = "webrtc.test.roomId"
-        const val LEGACY_WEBRTC_STUN_URL = "webrtc.test.stunUrl"
-        const val LEGACY_WEBRTC_TURN_URL = "webrtc.test.turnUrl"
-        const val LEGACY_WEBRTC_TURN_USERNAME = "webrtc.test.turnUsername"
-        const val LEGACY_WEBRTC_TURN_PASSWORD = "webrtc.test.turnPassword"
-    }
-
     private val json = Json { ignoreUnknownKeys = true }
-
-    private fun readStringSetting(
-        key: String,
-        legacyKey: String,
-        defaultValue: String,
-    ): String {
-        return settings.getStringOrNull(key)
-            ?: settings.getStringOrNull(legacyKey)
-            ?: defaultValue
-    }
 
     private val _deviceName = MutableStateFlow(settings.getString(KEY_DEVICE_NAME, ""))
     val deviceName = _deviceName.asStateFlow()
@@ -195,37 +166,6 @@ class SettingsState(private val settings: Settings) {
 
     private val _cryptoIvSize = MutableStateFlow(settings.getInt(KEY_CRYPTO_IV_SIZE, 16))
     val cryptoIvSize = _cryptoIvSize.asStateFlow()
-
-    private val _webrtcWssUrl =
-        MutableStateFlow(readStringSetting(KEY_WEBRTC_WSS_URL, LEGACY_WEBRTC_WSS_URL, "ws://119.91.209.238:8443/ws"))
-    val webrtcWssUrl = _webrtcWssUrl.asStateFlow()
-
-    private val _webrtcRoomId = MutableStateFlow(
-        readStringSetting(
-            KEY_WEBRTC_ROOM_ID,
-            LEGACY_WEBRTC_ROOM_ID,
-            "3gTeBGjLq8USYYOhcnXoagm0_vJ7pf5iuMmYS25e-RE"
-        )
-    )
-    val webrtcRoomId = _webrtcRoomId.asStateFlow()
-
-    private val _webrtcStunUrl =
-        MutableStateFlow(readStringSetting(KEY_WEBRTC_STUN_URL, LEGACY_WEBRTC_STUN_URL, DEFAULT_WEBRTC_STUN_URL))
-    val webrtcStunUrl = _webrtcStunUrl.asStateFlow()
-
-    private val _webrtcTurnUrl =
-        MutableStateFlow(readStringSetting(KEY_WEBRTC_TURN_URL, LEGACY_WEBRTC_TURN_URL, DEFAULT_WEBRTC_TURN_URL))
-    val webrtcTurnUrl = _webrtcTurnUrl.asStateFlow()
-
-    private val _webrtcTurnUsername = MutableStateFlow(
-        readStringSetting(KEY_WEBRTC_TURN_USERNAME, LEGACY_WEBRTC_TURN_USERNAME, DEFAULT_WEBRTC_TURN_USERNAME)
-    )
-    val webrtcTurnUsername = _webrtcTurnUsername.asStateFlow()
-
-    private val _webrtcTurnPassword = MutableStateFlow(
-        readStringSetting(KEY_WEBRTC_TURN_PASSWORD, LEGACY_WEBRTC_TURN_PASSWORD, DEFAULT_WEBRTC_TURN_PASSWORD)
-    )
-    val webrtcTurnPassword = _webrtcTurnPassword.asStateFlow()
 
     // 保存设备名称
     fun setDeviceName(value: String) {
@@ -416,36 +356,6 @@ class SettingsState(private val settings: Settings) {
     fun setCryptoIvSize(ivSize: Int) {
         settings.putInt(KEY_CRYPTO_IV_SIZE, ivSize)
         _cryptoIvSize.value = ivSize
-    }
-
-    fun setWebRtcWssUrl(value: String) {
-        settings.putString(KEY_WEBRTC_WSS_URL, value)
-        _webrtcWssUrl.value = value
-    }
-
-    fun setWebRtcRoomId(value: String) {
-        settings.putString(KEY_WEBRTC_ROOM_ID, value)
-        _webrtcRoomId.value = value
-    }
-
-    fun setWebRtcStunUrl(value: String) {
-        settings.putString(KEY_WEBRTC_STUN_URL, value)
-        _webrtcStunUrl.value = value
-    }
-
-    fun setWebRtcTurnUrl(value: String) {
-        settings.putString(KEY_WEBRTC_TURN_URL, value)
-        _webrtcTurnUrl.value = value
-    }
-
-    fun setWebRtcTurnUsername(value: String) {
-        settings.putString(KEY_WEBRTC_TURN_USERNAME, value)
-        _webrtcTurnUsername.value = value
-    }
-
-    fun setWebRtcTurnPassword(value: String) {
-        settings.putString(KEY_WEBRTC_TURN_PASSWORD, value)
-        _webrtcTurnPassword.value = value
     }
 
     // 解析分享路径配置
