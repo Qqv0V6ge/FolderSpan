@@ -7,6 +7,7 @@ import app.filemanager.pro.core.datastore.InMemoryAuthSessionStore
 import app.filemanager.pro.core.datastore.SessionManager
 import app.filemanager.pro.core.network.DeviceIdentity
 import app.filemanager.pro.domain.model.CloneSettingTargetCommand
+import app.filemanager.pro.domain.model.DeviceSettingEntry
 import app.filemanager.pro.domain.repository.SettingRepository
 import app.filemanager.pro.domain.repository.UserRepository
 import kotlinx.coroutines.Dispatchers
@@ -124,6 +125,20 @@ class PersonalSettingsViewModelCloneTest {
         var lastCloneCommand: CloneSettingTargetCommand? = null
 
         override suspend fun listDeviceTargets(token: String): JsonResult =
+            ApiResult.Success(JsonNull)
+
+        override suspend fun listDeviceSettings(
+            targetId: String,
+            timestamp: Long,
+            token: String,
+        ): ApiResult<List<DeviceSettingEntry>> =
+            ApiResult.Success(emptyList())
+
+        override suspend fun saveDeviceSetting(
+            targetId: String,
+            entry: DeviceSettingEntry,
+            token: String,
+        ): JsonResult =
             ApiResult.Success(JsonNull)
 
         override suspend fun cloneTargetSettings(command: CloneSettingTargetCommand, token: String): JsonResult {

@@ -51,7 +51,7 @@ class AppearanceSettingsScreen : AppScreenRoute {
 
         LaunchedEffect(isAndroid, dynamicColorEnabled) {
             if (!isAndroid && dynamicColorEnabled) {
-                settingsState.setDynamicColorEnabled(false)
+                settingsState.setDynamicColorEnabled(false, sync = false)
             }
         }
 

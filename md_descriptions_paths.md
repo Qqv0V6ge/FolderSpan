@@ -9,6 +9,7 @@
 - docs / HTTP 客户端请求取消说明：docs/http-client-request-cancel.md
 - docs / Local/Device/Share/Network/WebRTC 任务传输与状态提示文本说明（含目录创建路径、扫描速度/并发与传输剩余时间）：docs/transfer-task-status-texts.md
 - docs / 文件任务两阶段队列执行模型说明（含 Copy/Move/Delete/继续任务时序）：docs/file-task-queued-runtime-flow.md
+- docs / 设置同步白名单（含单项上传策略、允许上传的设置 key、类型、默认值与排除项）：docs/settings-sync-whitelist.md
 - add-root-access-libsu / OpenSpec 变更提案（基于 libsu 的 Android Root 权限与特权文件访问）：openspec/changes/add-root-access-libsu/proposal.md
 - add-root-access-libsu / OpenSpec 技术设计（Root 授权、特权文件客户端与 Shizuku/root fallback）：openspec/changes/add-root-access-libsu/design.md
 - add-root-access-libsu / OpenSpec 规格增量（Android Root 文件访问）：openspec/changes/add-root-access-libsu/specs/android-root-file-access/spec.md

@@ -56,6 +56,69 @@ object SettingsUtils {
     const val KEY_BOOKMARK_DEFAULT_INITIALIZED = "bookmark.defaultInitialized"
     const val KEY_STARTUP_PERMISSION_REMINDER_HANDLED = "notification.startupPermissionReminderHandled"
     const val KEY_ONBOARDING_COMPLETED = "app.onboarding.completed"
+    const val KEY_SETTINGS_SYNC_LAST_TIMESTAMP = "settings.sync.lastTimestamp"
+
+    enum class SettingValueType {
+        String,
+        Boolean,
+        Int,
+        Long,
+        StringList,
+    }
+
+    data class SyncableSetting(
+        val key: String,
+        val valueType: SettingValueType,
+        val defaultValue: String,
+    )
+
+    val syncableSettings: List<SyncableSetting> = listOf(
+        SyncableSetting(KEY_DEVICE_NAME, SettingValueType.String, ""),
+        SyncableSetting(KEY_FILE_SHARE_ENABLED, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_FILE_SHARE_PORT, SettingValueType.Int, "12040"),
+        SyncableSetting(KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, SettingValueType.Long, "2"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_PORT, SettingValueType.Int, "1204"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_START, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_SHARE_PATHS, SettingValueType.StringList, "[]"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_AUTO_APPROVE, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_PASSWORD_ACCESS, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_ENCRYPTION, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_HIDE_FILE, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_TAP_TO_SEND, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_REMOTE_OPEN_CONFIRM, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_ROOT_REQUEST_ON_STARTUP, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_FILE_FILTER_SHOW_HIDDEN, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_FILE_VIEW_GRID, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_APPEARANCE_THEME_MODE, SettingValueType.String, "System"),
+        SyncableSetting(KEY_APPEARANCE_DYNAMIC_COLOR, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_APPEARANCE_CUSTOM_COLOR_ENABLED, SettingValueType.Boolean, "false"),
+        SyncableSetting(KEY_APPEARANCE_CUSTOM_PRIMARY, SettingValueType.String, "#6750A4"),
+        SyncableSetting(KEY_NETWORK_FILTER_PROTOCOL, SettingValueType.String, "ALL"),
+        SyncableSetting(KEY_DRAWER_EXPAND_BOOKMARK, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_DRAWER_EXPAND_DEVICE, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_DRAWER_EXPAND_SHARE, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_DRAWER_EXPAND_NETWORK, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_DRAWER_EXPAND_SYNC, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_DRAWER_SHOW_DEVICE, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_DRAWER_SHOW_NETWORK, SettingValueType.Boolean, "true"),
+        SyncableSetting(KEY_DRAWER_SHOW_SYNC, SettingValueType.Boolean, "true"),
+    )
+
+    private val syncableSettingsByKey: Map<String, SyncableSetting> =
+        syncableSettings.associateBy { it.key }
+
+    fun syncableSettingOrNull(key: String): SyncableSetting? =
+        syncableSettingsByKey[key]
+
+    fun notifySettingChanged(key: String) {
+        SettingsChangeSync.onSettingChanged(key)
+    }
 
     private lateinit var settings: Settings
 
@@ -145,6 +208,7 @@ object SettingsUtils {
      */
     fun putBoolean(key: String, value: Boolean) {
         settings.putBoolean(key, value)
+        notifySettingChanged(key)
     }
 
     /**

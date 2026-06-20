@@ -167,6 +167,7 @@ class NetworkManageScreen : AppScreenRoute {
         fun updateProtocolFilter(value: NetworkProtocolFilter) {
             protocolFilter = value
             settings.putString(SettingsUtils.KEY_NETWORK_FILTER_PROTOCOL, value.name)
+            SettingsUtils.notifySettingChanged(SettingsUtils.KEY_NETWORK_FILTER_PROTOCOL)
         }
 
         AppScaffold(

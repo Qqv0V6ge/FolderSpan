@@ -14,6 +14,7 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         if (_isExpandBookmark.value == value) return
         _isExpandBookmark.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_BOOKMARK, value)
+        SettingsUtils.notifySettingChanged(SettingsUtils.KEY_DRAWER_EXPAND_BOOKMARK)
     }
 
     private val _isExpandDevice: MutableStateFlow<Boolean> =
@@ -23,6 +24,7 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         if (_isExpandDevice.value == value) return
         _isExpandDevice.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_DEVICE, value)
+        SettingsUtils.notifySettingChanged(SettingsUtils.KEY_DRAWER_EXPAND_DEVICE)
     }
 
     private val _isExpandWebRtc: MutableStateFlow<Boolean> =
@@ -41,6 +43,7 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         if (_isExpandShare.value == value) return
         _isExpandShare.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_SHARE, value)
+        SettingsUtils.notifySettingChanged(SettingsUtils.KEY_DRAWER_EXPAND_SHARE)
     }
 
     private val _isExpandNetwork: MutableStateFlow<Boolean> =
@@ -50,6 +53,7 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         if (_isExpandNetwork.value == value) return
         _isExpandNetwork.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_NETWORK, value)
+        SettingsUtils.notifySettingChanged(SettingsUtils.KEY_DRAWER_EXPAND_NETWORK)
     }
 
     private val _isExpandSync: MutableStateFlow<Boolean> =
@@ -59,6 +63,7 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         if (_isExpandSync.value == value) return
         _isExpandSync.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_EXPAND_SYNC, value)
+        SettingsUtils.notifySettingChanged(SettingsUtils.KEY_DRAWER_EXPAND_SYNC)
     }
 
     private val _isShowDevice: MutableStateFlow<Boolean> =
@@ -68,6 +73,7 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         if (_isShowDevice.value == value) return
         _isShowDevice.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_SHOW_DEVICE, value)
+        SettingsUtils.notifySettingChanged(SettingsUtils.KEY_DRAWER_SHOW_DEVICE)
     }
 
     private val _isShowWebRtc: MutableStateFlow<Boolean> =
@@ -86,6 +92,7 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         if (_isShowNetwork.value == value) return
         _isShowNetwork.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_SHOW_NETWORK, value)
+        SettingsUtils.notifySettingChanged(SettingsUtils.KEY_DRAWER_SHOW_NETWORK)
     }
 
     private val _isShowSync: MutableStateFlow<Boolean> =
@@ -95,6 +102,7 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         if (_isShowSync.value == value) return
         _isShowSync.value = value
         settings.putBoolean(SettingsUtils.KEY_DRAWER_SHOW_SYNC, value)
+        SettingsUtils.notifySettingChanged(SettingsUtils.KEY_DRAWER_SHOW_SYNC)
     }
 
     private val _isFileGridView: MutableStateFlow<Boolean> =
@@ -104,5 +112,6 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         if (_isFileGridView.value == value) return
         _isFileGridView.value = value
         settings.putBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, value)
+        SettingsUtils.notifySettingChanged(SettingsUtils.KEY_FILE_VIEW_GRID)
     }
 }

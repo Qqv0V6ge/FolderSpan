@@ -14,6 +14,7 @@ import app.filemanager.notification.*
 import app.filemanager.pro.core.datastore.AuthSessionStore
 import app.filemanager.pro.core.datastore.SessionManager
 import app.filemanager.pro.core.datastore.SettingsAuthSessionStore
+import app.filemanager.pro.di.AppServices
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
@@ -35,6 +36,7 @@ import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.*
 import app.filemanager.utils.LogKit
+import app.filemanager.utils.SettingsChangeSync
 import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.calculateWindowSizeClass
 import com.russhwolf.settings.Settings
@@ -137,6 +139,35 @@ internal fun initializeProAuthSession(store: AuthSessionStore) {
     SessionManager.initialize(store)
 }
 
+internal fun registerProDeviceSettingChangeSync(
+    settings: Settings,
+    scope: CoroutineScope,
+    servicesProvider: () -> AppServices = { AppServices() },
+) {
+    SettingsChangeSync.setHandler { key ->
+        val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@setHandler
+        scope.launch {
+            val services = servicesProvider()
+            runCatching {
+                services.deviceSettingsSyncService.uploadSetting(settings, key, token)
+            }
+            services.close()
+        }
+    }
+}
+
+internal suspend fun pullProDeviceSettingsIfLoggedIn(
+    settings: Settings,
+    servicesProvider: () -> AppServices = { AppServices() },
+) {
+    val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return
+    val services = servicesProvider()
+    runCatching {
+        services.deviceSettingsSyncService.sync(settings, token)
+    }
+    services.close()
+}
+
 @Composable
 fun App(
     overlayContent: @Composable () -> Unit = {}
@@ -161,6 +192,8 @@ fun App(
 
     LaunchedEffect(Unit) {
         initializeProAuthSession(settings)
+        registerProDeviceSettingChangeSync(settings, scope)
+        pullProDeviceSettingsIfLoggedIn(settings)
         installPlatformCrashHandler { item ->  crashState.recordCrash(item) }
     }
 
