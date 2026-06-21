@@ -5,9 +5,7 @@ import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.*
 
 class ProNetworkHeadersTest {
     @Test
@@ -35,6 +33,7 @@ class ProNetworkHeadersTest {
 
         assertEquals("application/json", headers[HttpHeaders.ContentType])
         assertEquals("application/json", headers[HttpHeaders.Accept])
+        assertEquals("127.0.0.1:8888", headers[HttpHeaders.Host])
         assertEquals("desktop-app", headers["X-App-Key"])
         assertEquals("1000", headers["X-Timestamp"])
         assertEquals("nonce", headers["X-Nonce"])
@@ -77,5 +76,17 @@ class ProNetworkHeadersTest {
         assertEquals("https://example.test/api/v1/plugins/simple/", routes.pluginSimple())
         assertEquals("https://example.test/api/v1/orders/ping", routes.order("/ping"))
         assertEquals("https://example.test/api/v1/settings/entries", routes.settings("/entries"))
+    }
+
+    @Test
+    fun defaultGatewayBaseUrlUsesValidHttpUrlHost() {
+        val url = Url(DEFAULT_GATEWAY_BASE_URL)
+        val host = url.host
+
+        assertTrue(url.protocol == URLProtocol.HTTP || url.protocol == URLProtocol.HTTPS)
+        assertNotNull(host)
+        if (host.firstOrNull()?.isDigit() == true) {
+            assertTrue(host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")))
+        }
     }
 }
