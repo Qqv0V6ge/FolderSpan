@@ -549,6 +549,7 @@ data class FileSimpleInfo(
             val targetFilePath = path.replaceFirst(path, destPath)
             val totalBlocks = getChunkCount()
             val progressTracker = UploadProgressTracker(size, totalBlocks)
+            val progressGate = TaskProgressUpdateGate()
             beginRuntimeByteMetrics(size)
             startRuntimeByteItem(targetFilePath, size)
             taskState.putResult(task, targetFilePath, "开始传输")
@@ -559,18 +560,21 @@ data class FileSimpleInfo(
                     onProgress = { current, total, doneBytes ->
                         ensureRunning()
                         val actualTotalBlocks = maxOf(totalBlocks, total)
-                        taskState.putValue(task, "progressMax", actualTotalBlocks.toString())
-                        taskState.putValue(task, "progressCur", current.toString())
-                        updateRuntimeByteItem(targetFilePath, doneBytes)
-                        taskState.putResult(
-                            task,
-                            targetFilePath,
-                            progressTracker.build(
-                                doneBytes = doneBytes,
-                                doneBlocks = current,
-                                totalBlocks = actualTotalBlocks
+                        val forceProgressUpdate = current >= actualTotalBlocks || doneBytes >= size
+                        if (progressGate.shouldPublish(force = forceProgressUpdate)) {
+                            taskState.putValue(task, "progressMax", actualTotalBlocks.toString())
+                            taskState.putValue(task, "progressCur", current.toString())
+                            updateRuntimeByteItem(targetFilePath, doneBytes)
+                            taskState.putResult(
+                                task,
+                                targetFilePath,
+                                progressTracker.build(
+                                    doneBytes = doneBytes,
+                                    doneBlocks = current,
+                                    totalBlocks = actualTotalBlocks
+                                )
                             )
-                        )
+                        }
                     },
                     shouldContinue = {
                         ensureRunning()
@@ -668,22 +672,27 @@ data class FileSimpleInfo(
             val targetPath = entry.path.replaceFirst(path, destPath)
             val totalBlocks = entry.getChunkCount()
             val progressTracker = UploadProgressTracker(entry.size, totalBlocks)
+            val progressGate = TaskProgressUpdateGate()
             startRuntimeByteItem(targetPath, entry.size)
             taskState.putResult(task, targetPath, "开始传输")
             val write = entry.writeToFile(
                 targetPath,
                 onProgress = { current, total, doneBytes ->
                     ensureRunning()
-                    updateRuntimeByteItem(targetPath, doneBytes)
-                    taskState.putResult(
-                        task,
-                        targetPath,
-                        progressTracker.build(
-                            doneBytes = doneBytes,
-                            doneBlocks = current,
-                            totalBlocks = maxOf(totalBlocks, total)
+                    val actualTotalBlocks = maxOf(totalBlocks, total)
+                    val forceProgressUpdate = current >= actualTotalBlocks || doneBytes >= entry.size
+                    if (progressGate.shouldPublish(force = forceProgressUpdate)) {
+                        updateRuntimeByteItem(targetPath, doneBytes)
+                        taskState.putResult(
+                            task,
+                            targetPath,
+                            progressTracker.build(
+                                doneBytes = doneBytes,
+                                doneBlocks = current,
+                                totalBlocks = actualTotalBlocks
+                            )
                         )
-                    )
+                    }
                 },
                 shouldContinue = {
                     ensureRunning()

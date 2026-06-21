@@ -1761,6 +1761,7 @@ internal class FileRuntimeTaskExecutor(
         }
         val useChunkOverallProgress = shouldUseChunkOverallProgress(task, entry)
         var lastProgressAt = 0L
+        val progressGate = TaskProgressUpdateGate()
         val progressRateSampler = TaskProgressRateSampler(
             initialCompleted = 0L,
             initialAt = Clock.System.now().toEpochMilliseconds(),
@@ -1856,12 +1857,15 @@ internal class FileRuntimeTaskExecutor(
             copyChunkDirectly = copyChunkDirectly,
             onProgress = { progress ->
                 val now = Clock.System.now().toEpochMilliseconds()
-                if (useChunkOverallProgress) {
-                    taskState.putOverallProgress(task, progress.completedChunks, progress.totalChunks)
-                } else {
-                    taskState.putValue(task, "progressCur", progress.completedChunks.toString())
+                val forceProgressUpdate = progress.completedChunks == progress.totalChunks
+                if (progressGate.shouldPublish(force = forceProgressUpdate)) {
+                    if (useChunkOverallProgress) {
+                        taskState.putOverallProgress(task, progress.completedChunks, progress.totalChunks)
+                    } else {
+                        taskState.putValue(task, "progressCur", progress.completedChunks.toString())
+                    }
+                    taskState.putRuntimeByteProgress(task, entry.destPath, progress.transferredBytes)
                 }
-                taskState.putRuntimeByteProgress(task, entry.destPath, progress.transferredBytes)
                 if (now - lastProgressAt >= 1000L || progress.completedChunks == progress.totalChunks) {
                     val rateSample = progressRateSampler.update(
                         completed = progress.transferredBytes,

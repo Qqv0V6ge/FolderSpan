@@ -12,6 +12,26 @@ import kotlin.time.Duration.Companion.milliseconds
 
 class TaskProgressSupportTest {
     @Test
+    fun progressUpdateGateThrottlesIntermediateUpdatesAndAllowsForcedCompletion() {
+        var now = 1_000L
+        val gate = TaskProgressUpdateGate(
+            minIntervalMs = 250L,
+            nowMs = { now },
+        )
+
+        assertTrue(gate.shouldPublish())
+
+        now += 100L
+        assertFalse(gate.shouldPublish())
+
+        now += 150L
+        assertTrue(gate.shouldPublish())
+
+        now += 1L
+        assertTrue(gate.shouldPublish(force = true))
+    }
+
+    @Test
     fun putCreatingFolderProgressRecordsConcretePath() {
         val taskState = TaskState(runtimeStore = TestTaskRuntimePersistenceStore())
         val task = Task(
