@@ -119,6 +119,14 @@ class OnboardingPagesTest {
     }
 
     @Test
+    fun targetPreviewOnlyCentersContentInWideRowLayout() {
+        assertEquals(true, shouldCenterOnboardingTargetPreviewContent(OnboardingContentLayout.Row))
+        assertEquals(false, shouldCenterOnboardingTargetPreviewContent(OnboardingContentLayout.Column))
+        assertEquals(420.dp, onboardingTargetPreviewMinHeight(OnboardingContentLayout.Row))
+        assertEquals(0.dp, onboardingTargetPreviewMinHeight(OnboardingContentLayout.Column))
+    }
+
+    @Test
     fun actionGuideDoesNotShowStandaloneOpenAction() {
         assertEquals(false, shouldShowOnboardingOpenAction())
     }

@@ -18,11 +18,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.utils.SettingsUtils
 import app.filemanager.ui.navigation.AppScreenRoute
 import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.utils.SettingsUtils
 
 class OnboardingScreen(
     private val forceView: Boolean = false,
@@ -139,11 +140,13 @@ private fun OnboardingPageContent(
                     page = page,
                     selectedStepIndex = selectedActionIndex,
                     scrollable = true,
+                    contentLayout = contentLayout,
                     showHeader = shouldShowOnboardingActionHeader(contentLayout),
                     modifier = Modifier
                         .weight(1.08f)
                         .fillMaxHeight()
-                        .heightIn(min = 420.dp)
+                        .padding(vertical = 24.dp)
+                        .heightIn(min = onboardingTargetPreviewMinHeight(contentLayout))
                 )
                 OnboardingCopy(
                     page = page,
@@ -162,7 +165,7 @@ private fun OnboardingPageContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = horizontalPadding, vertical = 24.dp),
+                    .padding(horizontal = horizontalPadding),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
                 horizontalAlignment = Alignment.Start
             ) {
@@ -172,16 +175,17 @@ private fun OnboardingPageContent(
                     pageCount = pageCount,
                     selectedStepIndex = selectedActionIndex,
                     onStepSelected = selectStep,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp)
                 )
                 OnboardingTargetPreview(
                     page = page,
                     selectedStepIndex = selectedActionIndex,
                     scrollable = false,
+                    contentLayout = contentLayout,
                     showHeader = shouldShowOnboardingActionHeader(contentLayout),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 360.dp)
+                        .heightIn(min = onboardingTargetPreviewMinHeight(contentLayout))
                 )
             }
         }
@@ -269,11 +273,15 @@ private fun OnboardingActionTextRow(
 ) {
     val shape = RoundedCornerShape(16.dp)
     val containerColor =
-        if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.18f)
+        if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(
+            alpha = 0.18f
+        )
     val titleColor =
         if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     val bodyColor =
-        if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+        if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurfaceVariant.copy(
+            alpha = 0.38f
+        )
 
     Surface(
         modifier = modifier
@@ -326,6 +334,7 @@ private fun OnboardingTargetPreview(
     page: OnboardingPage,
     selectedStepIndex: Int,
     scrollable: Boolean,
+    contentLayout: OnboardingContentLayout,
     showHeader: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -337,7 +346,7 @@ private fun OnboardingTargetPreview(
 
     Column(
         modifier = modifier.then(scrollModifier),
-        verticalArrangement = if (shouldCenterOnboardingTargetPreviewContent()) {
+        verticalArrangement = if (shouldCenterOnboardingTargetPreviewContent(contentLayout)) {
             Arrangement.spacedBy(18.dp, Alignment.CenterVertically)
         } else {
             Arrangement.spacedBy(18.dp)
@@ -360,7 +369,7 @@ private fun OnboardingTargetPreview(
                 OnboardingTargetPreviewContent(
                     page = page,
                     selectedStepIndex = selectedStepIndex,
-                    modifier = Modifier.padding(16.dp)
+                    modifier = Modifier.padding(bottom = 32.dp)
                 )
             }
         } else {
@@ -369,7 +378,7 @@ private fun OnboardingTargetPreview(
                 selectedStepIndex = selectedStepIndex,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(bottom = 32.dp)
             )
         }
     }
@@ -533,13 +542,28 @@ private fun OnboardingPage.targetScreenTitle(): String =
         OnboardingWidgetType.LinkShare -> "分享页面"
         OnboardingWidgetType.DeviceShare,
         OnboardingWidgetType.RemoteFiles -> "设备页面"
+
         OnboardingWidgetType.CloudDrive -> "添加网络位置"
     }
 
 internal fun shouldShowOnboardingActionHeader(contentLayout: OnboardingContentLayout): Boolean =
     contentLayout == OnboardingContentLayout.Column
 
-internal fun shouldCenterOnboardingTargetPreviewContent(): Boolean = true
+internal fun shouldCenterOnboardingTargetPreviewContent(): Boolean =
+    shouldCenterOnboardingTargetPreviewContent(OnboardingContentLayout.Row)
+
+internal fun shouldCenterOnboardingTargetPreviewContent(
+    contentLayout: OnboardingContentLayout,
+): Boolean =
+    contentLayout == OnboardingContentLayout.Row
+
+internal fun onboardingTargetPreviewMinHeight(
+    contentLayout: OnboardingContentLayout,
+): Dp =
+    when (contentLayout) {
+        OnboardingContentLayout.Row -> 420.dp
+        OnboardingContentLayout.Column -> 0.dp
+    }
 
 internal fun shouldAnimateOnboardingTargetPreviewContent(): Boolean = true
 
@@ -581,8 +605,8 @@ internal fun isOnboardingStepClickable(
     stepCount: Int,
 ): Boolean =
     shouldAllowOnboardingStepJump() &&
-        stepIndex in 0 until stepCount &&
-        selectedStepIndex in 0 until stepCount
+            stepIndex in 0 until stepCount &&
+            selectedStepIndex in 0 until stepCount
 
 internal fun isOnboardingPreviewNodeUnlocked(
     nodeIndex: Int,
