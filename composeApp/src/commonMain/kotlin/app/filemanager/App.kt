@@ -15,6 +15,8 @@ import app.filemanager.pro.core.datastore.AuthSessionStore
 import app.filemanager.pro.core.datastore.SessionManager
 import app.filemanager.pro.core.datastore.SettingsAuthSessionStore
 import app.filemanager.pro.di.AppServices
+import app.filemanager.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
+import app.filemanager.pro.presentation.screen.sync.registerProSnapshotChangeSync
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
 import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
@@ -35,7 +37,9 @@ import app.filemanager.ui.state.main.*
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.*
-import app.filemanager.utils.*
+import app.filemanager.utils.LogKit
+import app.filemanager.utils.SettingsUtils
+import app.filemanager.utils.calculateWindowSizeClass
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
 import org.koin.compose.koinInject
@@ -43,7 +47,6 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private const val SYSTEM_SHARE_RESUME_REFRESH_RETRY_INTERVAL_MS = 500L
 private const val SYSTEM_SHARE_RESUME_REFRESH_MAX_ATTEMPTS = 10
-private const val SNAPSHOT_UPLOAD_DEBOUNCE_MS = 300L
 
 @Composable
 fun FileManagerAppTheme(
@@ -137,23 +140,6 @@ internal fun initializeProAuthSession(store: AuthSessionStore) {
     SessionManager.initialize(store)
 }
 
-internal fun registerProDeviceSettingChangeSync(
-    settings: Settings,
-    scope: CoroutineScope,
-    servicesProvider: () -> AppServices = { AppServices(settings) },
-) {
-    SettingsChangeSync.setHandler { key ->
-        val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@setHandler
-        scope.launch {
-            val services = servicesProvider()
-            runCatching {
-                services.deviceSettingsSyncService.uploadSetting(settings, key, token)
-            }
-            services.close()
-        }
-    }
-}
-
 internal suspend fun pullProDeviceSettingsIfLoggedIn(
     settings: Settings,
     servicesProvider: () -> AppServices = { AppServices(settings) },
@@ -166,97 +152,6 @@ internal suspend fun pullProDeviceSettingsIfLoggedIn(
     services.close()
 }
 
-internal fun registerProSnapshotChangeSync(
-    settings: Settings,
-    scope: CoroutineScope,
-    servicesProvider: () -> AppServices = { AppServices(settings) },
-) {
-    var bookmarkUploadJob: Job? = null
-    var favoriteUploadJob: Job? = null
-    var deviceConfigurationUploadJob: Job? = null
-    var roleConfigurationUploadJob: Job? = null
-    var networkConfigurationUploadJob: Job? = null
-    var syncTasksConfigurationUploadJob: Job? = null
-
-    SyncSnapshotChangeNotifier.setBookmarkHandler {
-        bookmarkUploadJob?.cancel()
-        bookmarkUploadJob = scope.launch {
-            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
-            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
-            val services = servicesProvider()
-            runCatching {
-                services.deviceSettingsSyncService.uploadBookmarkSnapshot(settings, token)
-            }
-            services.close()
-        }
-    }
-
-    SyncSnapshotChangeNotifier.setFavoriteHandler {
-        favoriteUploadJob?.cancel()
-        favoriteUploadJob = scope.launch {
-            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
-            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
-            val services = servicesProvider()
-            runCatching {
-                services.deviceSettingsSyncService.uploadFavoriteSnapshot(settings, token)
-            }
-            services.close()
-        }
-    }
-
-    SyncSnapshotChangeNotifier.setDeviceConfigurationHandler {
-        deviceConfigurationUploadJob?.cancel()
-        deviceConfigurationUploadJob = scope.launch {
-            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
-            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
-            val services = servicesProvider()
-            runCatching {
-                services.deviceSettingsSyncService.uploadDeviceConfigurationSnapshot(settings, token)
-            }
-            services.close()
-        }
-    }
-
-    SyncSnapshotChangeNotifier.setRoleConfigurationHandler {
-        roleConfigurationUploadJob?.cancel()
-        roleConfigurationUploadJob = scope.launch {
-            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
-            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
-            val services = servicesProvider()
-            runCatching {
-                services.deviceSettingsSyncService.uploadRoleConfigurationSnapshot(settings, token)
-            }
-            services.close()
-        }
-    }
-
-    SyncSnapshotChangeNotifier.setNetworkConfigurationHandler {
-        networkConfigurationUploadJob?.cancel()
-        networkConfigurationUploadJob = scope.launch {
-            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
-            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
-            val services = servicesProvider()
-            runCatching {
-                services.deviceSettingsSyncService.uploadNetworkConfigurationSnapshot(settings, token)
-            }
-            services.close()
-        }
-    }
-
-    SyncSnapshotChangeNotifier.setSyncTasksConfigurationHandler {
-        syncTasksConfigurationUploadJob?.cancel()
-        syncTasksConfigurationUploadJob = scope.launch {
-            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
-            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
-            val services = servicesProvider()
-            runCatching {
-                services.deviceSettingsSyncService.uploadSyncTasksConfigurationSnapshot(settings, token)
-            }
-            services.close()
-        }
-    }
-}
-
 @Composable
 fun App(
     overlayContent: @Composable () -> Unit = {}
@@ -267,7 +162,7 @@ fun App(
     val notificationState = koinInject<NotificationState>()
     val fileShareState = koinInject<FileShareState>()
     val crashState = koinInject<CrashState>()
-    val settings = createSettings()
+    val settings = koinInject<Settings>()
     val scope = rememberCoroutineScope()
     val loadingDevices by deviceState.loadingDevices.collectAsState()
     val isFileLoading by fileState.isLoading.collectAsState()

@@ -174,6 +174,41 @@ class SettingsState(private val settings: Settings) {
         notifySettingChanged(KEY_DEVICE_NAME)
     }
 
+    fun reloadFromSettings() {
+        _deviceName.value = settings.getString(KEY_DEVICE_NAME, "")
+        _deviceId.value = settings.getString(KEY_DEVICE_ID, "")
+        _fileShareEnabled.value = settings.getBoolean(KEY_FILE_SHARE_ENABLED, true)
+        _fileSharePort.value = settings.getInt(KEY_FILE_SHARE_PORT, 12040)
+        _fileShareAutoAuthorizeDeviceConnect.value =
+            settings.getBoolean(KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, false)
+        _fileShareAutoAuthorizeRoleId.value = settings.getLong(KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
+        _remoteOpenConfirmEnabled.value = settings.getBoolean(KEY_REMOTE_OPEN_CONFIRM, true)
+        _remoteOpenDownloadDirectory.value = settings.getString(KEY_REMOTE_OPEN_DOWNLOAD_DIR, "")
+        _rootStartupRequestEnabled.value = settings.getBoolean(KEY_ROOT_REQUEST_ON_STARTUP, false)
+        _easyFileSharePort.value = settings.getInt(KEY_EASY_FILE_SHARE_PORT, 1204)
+        _easyFileShareAutoStart.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_START, false)
+        _easyFileShareAutoStartOnOpen.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_START_ON_OPEN, false)
+        _easyFileShareSharePaths.value = parseSharePaths(settings.getString(KEY_EASY_FILE_SHARE_SHARE_PATHS, "[]"))
+        _easyFileShareAutoStopOnExit.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_STOP_ON_EXIT, false)
+        _easyFileShareAutoApprove.value = settings.getBoolean(KEY_EASY_FILE_SHARE_AUTO_APPROVE, false)
+        _easyFileSharePasswordAccess.value = settings.getBoolean(KEY_EASY_FILE_SHARE_PASSWORD_ACCESS, false)
+        _easyFileShareEncryption.value = settings.getBoolean(KEY_EASY_FILE_SHARE_ENCRYPTION, false)
+        _easyFileShareHideFile.value = settings.getBoolean(KEY_EASY_FILE_SHARE_HIDE_FILE, false)
+        _easyFileShareTapToSend.value = settings.getBoolean(KEY_EASY_FILE_SHARE_TAP_TO_SEND, true)
+        _easyFileShareDeviceHideFile.value = settings.getBoolean(KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE, false)
+        _easyFileShareAllowDeviceShare.value = settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true)
+        _easyFileShareAllowUpload.value = settings.getBoolean(KEY_EASY_FILE_SHARE_ALLOW_UPLOAD, false)
+        _themeMode.value = settings.getString(KEY_APPEARANCE_THEME_MODE, ThemeMode.System.name).toThemeMode()
+        _dynamicColorEnabled.value = settings.getBoolean(KEY_APPEARANCE_DYNAMIC_COLOR, true)
+        _customColorEnabled.value = settings.getBoolean(KEY_APPEARANCE_CUSTOM_COLOR_ENABLED, false)
+        _customSeedColor.value = settings.getStringOrNull(KEY_APPEARANCE_CUSTOM_PRIMARY) ?: "#6750A4"
+        _cryptoKey.value = settings.getString(KEY_CRYPTO_KEY, "J83YldwkAf924SMxRbqhqBq3jaqwsO9x")
+        _cryptoAlgorithm.value = settings.getString(KEY_CRYPTO_ALGORITHM, "AES/CBC/PKCS5Padding")
+        _cryptoKeyAlgorithm.value = settings.getString(KEY_CRYPTO_KEY_ALGORITHM, "AES")
+        _cryptoKeyDigestAlgorithm.value = settings.getString(KEY_CRYPTO_KEY_DIGEST_ALGORITHM, "SHA-256")
+        _cryptoIvSize.value = settings.getInt(KEY_CRYPTO_IV_SIZE, 16)
+    }
+
     // 保存文件共享开关
     fun setFileShareEnabled(enabled: Boolean) {
         settings.putBoolean(KEY_FILE_SHARE_ENABLED, enabled)

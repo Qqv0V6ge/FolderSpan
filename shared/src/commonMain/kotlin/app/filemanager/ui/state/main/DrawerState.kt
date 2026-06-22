@@ -114,4 +114,18 @@ class DrawerState(private val settings: Settings) : KoinComponent {
         settings.putBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, value)
         SettingsUtils.notifySettingChanged(SettingsUtils.KEY_FILE_VIEW_GRID)
     }
+
+    fun reloadFromSettings() {
+        _isExpandBookmark.value = settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_BOOKMARK, true)
+        _isExpandDevice.value = settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_DEVICE, true)
+        _isExpandWebRtc.value = settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_WEBRTC, true)
+        _isExpandShare.value = settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_SHARE, true)
+        _isExpandNetwork.value = settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_NETWORK, true)
+        _isExpandSync.value = settings.getBoolean(SettingsUtils.KEY_DRAWER_EXPAND_SYNC, true)
+        _isShowDevice.value = settings.getBoolean(SettingsUtils.KEY_DRAWER_SHOW_DEVICE, true)
+        _isShowWebRtc.value = settings.getBoolean(SettingsUtils.KEY_DRAWER_SHOW_WEBRTC, false)
+        _isShowNetwork.value = settings.getBoolean(SettingsUtils.KEY_DRAWER_SHOW_NETWORK, true)
+        _isShowSync.value = settings.getBoolean(SettingsUtils.KEY_DRAWER_SHOW_SYNC, true)
+        _isFileGridView.value = settings.getBoolean(SettingsUtils.KEY_FILE_VIEW_GRID, false)
+    }
 }

@@ -147,6 +147,28 @@ class DeviceSettingsSyncServiceTest {
     }
 
     @Test
+    fun pullMissingRemoteSettingsNotifiesWhenSyncableSettingsAreApplied() = runTest {
+        val settings = MapSettings()
+        settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
+        var refreshCount = 0
+        val repository = RecordingSettingRepository(
+            remoteEntries = listOf(
+                DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_PORT, JsonPrimitive(14000), updatedAt = 8L),
+            ),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+            onSettingsApplied = { refreshCount += 1 },
+        )
+
+        service.pullMissingRemoteSettings(settings, "token-value")
+
+        assertEquals(14000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
+        assertEquals(1, refreshCount)
+    }
+
+    @Test
     fun pullMissingRemoteSettingsUsesStoredTimestamp() = runTest {
         val settings = MapSettings()
         settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 34L)
@@ -578,8 +600,9 @@ class DeviceSettingsSyncServiceTest {
     }
 
     @Test
-    fun manualSyncUsesIndependentTimestampsForSelectedCategories() = runTest {
+    fun manualSyncUsesGlobalTimestampForSelectedCategories() = runTest {
         val settings = MapSettings()
+        settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 150L)
         settings.putString(
             SettingsUtils.KEY_SETTINGS_SYNC_ENTRY_TIMESTAMPS,
             Json.encodeToString(
@@ -605,7 +628,7 @@ class DeviceSettingsSyncServiceTest {
                 DeviceSettingEntry(
                     key = ProConfigurationSnapshotKeys.ROLES,
                     value = JsonObject(mapOf("version" to JsonPrimitive(2))),
-                    updatedAt = 90L,
+                    updatedAt = 190L,
                 ),
                 DeviceSettingEntry(
                     key = SettingsUtils.KEY_FILE_SHARE_PORT,
@@ -626,15 +649,59 @@ class DeviceSettingsSyncServiceTest {
             categories = setOf(ManualSyncCategory.Roles),
         )
 
-        assertEquals(40L, repository.listTimestamp)
+        assertEquals(150L, repository.listTimestamp)
         assertEquals(JsonObject(mapOf("version" to JsonPrimitive(2))), configuration.appliedValue)
         val timestamps = settings.readEntryTimestamps()
         assertEquals(200L, timestamps[SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT])
-        assertEquals(90L, timestamps[ProConfigurationSnapshotKeys.ROLES])
+        assertEquals(190L, timestamps[ProConfigurationSnapshotKeys.ROLES])
         assertEquals(70L, timestamps[SettingsUtils.KEY_FILE_SHARE_PORT])
         assertFalse(settings.hasKey(SettingsUtils.KEY_FILE_SHARE_PORT))
     }
 
+    @Test
+    fun manualSyncKeepsUnreturnedEntryTimestampsWhenGlobalTimestampAdvances() = runTest {
+        val settings = MapSettings()
+        settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 100L)
+        settings.putString(
+            SettingsUtils.KEY_SETTINGS_SYNC_ENTRY_TIMESTAMPS,
+            Json.encodeToString(
+                MapSerializer(String.serializer(), Long.serializer()),
+                mapOf(
+                    SettingsUtils.KEY_FILE_SHARE_ENABLED to 100L,
+                    SettingsUtils.KEY_FILE_SHARE_PORT to 100L,
+                ),
+            ),
+        )
+        val repository = RecordingSettingRepository(
+            remoteEntries = listOf(
+                DeviceSettingEntry(
+                    key = SettingsUtils.KEY_FILE_SHARE_PORT,
+                    value = JsonPrimitive(18000),
+                    updatedAt = 240L,
+                ),
+            ),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+        )
+
+        service.manualSync(
+            settings = settings,
+            token = "token-value",
+            categories = setOf(ManualSyncCategory.Settings),
+        )
+        service.manualSync(
+            settings = settings,
+            token = "token-value",
+            categories = setOf(ManualSyncCategory.Settings),
+        )
+
+        assertEquals(listOf(100L, 240L), repository.listTimestamps)
+        val timestamps = settings.readEntryTimestamps()
+        assertEquals(100L, timestamps[SettingsUtils.KEY_FILE_SHARE_ENABLED])
+        assertEquals(240L, timestamps[SettingsUtils.KEY_FILE_SHARE_PORT])
+    }
 
     @Test
     fun manualSyncWithNoSelectionDoesNothing() = runTest {
@@ -731,6 +798,7 @@ class DeviceSettingsSyncServiceTest {
         val savedEntries = mutableListOf<DeviceSettingEntry>()
         var listTargetId: String? = null
         var listTimestamp: Long? = null
+        val listTimestamps = mutableListOf<Long>()
 
         override suspend fun listDeviceTargets(token: String): JsonResult =
             ApiResult.Success(JsonNull)
@@ -745,6 +813,7 @@ class DeviceSettingsSyncServiceTest {
             calls.add("list")
             listTargetId = targetId
             listTimestamp = timestamp
+            listTimestamps += timestamp
             return ApiResult.Success(remoteEntries)
         }
 
