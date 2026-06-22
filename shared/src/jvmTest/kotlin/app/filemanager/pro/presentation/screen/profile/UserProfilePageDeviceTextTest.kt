@@ -1,9 +1,6 @@
 package app.filemanager.pro.presentation.screen.profile
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
+import kotlin.test.*
 
 class UserProfilePageDeviceTextTest {
     @Test
@@ -55,5 +52,54 @@ class UserProfilePageDeviceTextTest {
         )
 
         assertNull(text)
+    }
+
+    @Test
+    fun personalSettingsTargetMenuLabelsShowUseOnlyWhenTargetIsNotActive() {
+        assertEquals(
+            listOf("使用", "复制", "删除"),
+            personalSettingsTargetMenuLabels(isTargetInUse = false),
+        )
+    }
+
+    @Test
+    fun personalSettingsTargetMenuLabelsShowCancelUseOnlyWhenTargetIsActive() {
+        assertEquals(
+            listOf("取消使用", "复制", "删除"),
+            personalSettingsTargetMenuLabels(isTargetInUse = true),
+        )
+    }
+
+    @Test
+    fun settingTargetInUseFallsBackToTargetIdWhenDeviceKeyMissing() {
+        val target = SettingTargetViewData(
+            id = "target-id",
+            name = "Workstation",
+            deviceKey = null,
+            type = "device",
+            subType = "JVM",
+            description = null,
+        )
+
+        assertTrue(target.isUsingRequestHeader("target-id"))
+        assertFalse(target.isUsingRequestHeader("other-target-id"))
+        assertFalse(target.isUsingRequestHeader(null))
+    }
+
+    @Test
+    fun settingTargetRequestHeaderDeviceKeyPrefersDeviceKeyOverTargetId() {
+        val target = SettingTargetViewData(
+            id = "target-id",
+            name = "Workstation",
+            deviceKey = "device-key",
+            type = "device",
+            subType = "JVM",
+            description = null,
+        )
+
+        assertEquals(
+            "device-key",
+            target.requestHeaderDeviceKey(),
+        )
     }
 }

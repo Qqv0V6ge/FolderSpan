@@ -23,4 +23,12 @@ class AppNavigationPolicyTest {
 
         assertEquals(listOf<ProRoute>(ProMarketplaceRoute), backStack)
     }
+
+    @Test
+    fun proRouteViewModelKey_changesWhenServiceScopeChanges() {
+        val firstKey = proRouteViewModelKey("services-1", ProPersonalSettingsRoute)
+        val secondKey = proRouteViewModelKey("services-2", ProPersonalSettingsRoute)
+
+        assertEquals(false, firstKey == secondKey)
+    }
 }

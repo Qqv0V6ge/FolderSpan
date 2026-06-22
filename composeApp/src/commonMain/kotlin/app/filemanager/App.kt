@@ -35,11 +35,7 @@ import app.filemanager.ui.state.main.*
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.*
-import app.filemanager.utils.LogKit
-import app.filemanager.utils.SettingsChangeSync
-import app.filemanager.utils.SettingsUtils
-import app.filemanager.utils.SyncSnapshotChangeNotifier
-import app.filemanager.utils.calculateWindowSizeClass
+import app.filemanager.utils.*
 import com.russhwolf.settings.Settings
 import kotlinx.coroutines.*
 import org.koin.compose.koinInject
@@ -144,7 +140,7 @@ internal fun initializeProAuthSession(store: AuthSessionStore) {
 internal fun registerProDeviceSettingChangeSync(
     settings: Settings,
     scope: CoroutineScope,
-    servicesProvider: () -> AppServices = { AppServices() },
+    servicesProvider: () -> AppServices = { AppServices(settings) },
 ) {
     SettingsChangeSync.setHandler { key ->
         val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@setHandler
@@ -160,7 +156,7 @@ internal fun registerProDeviceSettingChangeSync(
 
 internal suspend fun pullProDeviceSettingsIfLoggedIn(
     settings: Settings,
-    servicesProvider: () -> AppServices = { AppServices() },
+    servicesProvider: () -> AppServices = { AppServices(settings) },
 ) {
     val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return
     val services = servicesProvider()
@@ -171,8 +167,9 @@ internal suspend fun pullProDeviceSettingsIfLoggedIn(
 }
 
 internal fun registerProSnapshotChangeSync(
+    settings: Settings,
     scope: CoroutineScope,
-    servicesProvider: () -> AppServices = { AppServices() },
+    servicesProvider: () -> AppServices = { AppServices(settings) },
 ) {
     var bookmarkUploadJob: Job? = null
     var favoriteUploadJob: Job? = null
@@ -184,7 +181,7 @@ internal fun registerProSnapshotChangeSync(
             val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
             val services = servicesProvider()
             runCatching {
-                services.deviceSettingsSyncService.uploadBookmarkSnapshot(token)
+                services.deviceSettingsSyncService.uploadBookmarkSnapshot(settings, token)
             }
             services.close()
         }
@@ -197,7 +194,7 @@ internal fun registerProSnapshotChangeSync(
             val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
             val services = servicesProvider()
             runCatching {
-                services.deviceSettingsSyncService.uploadFavoriteSnapshot(token)
+                services.deviceSettingsSyncService.uploadFavoriteSnapshot(settings, token)
             }
             services.close()
         }
@@ -229,7 +226,7 @@ fun App(
     LaunchedEffect(Unit) {
         initializeProAuthSession(settings)
         registerProDeviceSettingChangeSync(settings, scope)
-        registerProSnapshotChangeSync(scope)
+        registerProSnapshotChangeSync(settings, scope)
         pullProDeviceSettingsIfLoggedIn(settings)
         installPlatformCrashHandler { item ->  crashState.recordCrash(item) }
     }

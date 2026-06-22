@@ -5,6 +5,8 @@ import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import kotlinx.coroutines.test.runTest
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
 import kotlin.test.*
 
 class ProNetworkHeadersTest {
@@ -67,6 +69,107 @@ class ProNetworkHeadersTest {
     }
 
     @Test
+    fun commonConfigAppliesAllowedHeaderOverrideValues() = runTest {
+        var headers = io.ktor.http.Headers.Empty
+        val engine = MockEngine { request ->
+            headers = request.headers
+            respondOk()
+        }
+        val client = HttpClient(engine) {
+            installCommonConfig(
+                requestSigningConfig = RequestSigningConfig(
+                    timestampProvider = { "1000" },
+                    nonceProvider = { "nonce" },
+                ),
+                deviceIdentity = DeviceIdentity(
+                    type = "JVM",
+                    key = "device-id",
+                    name = "Workstation",
+                ),
+                headerOverrideProvider = {
+                    ProApiHeaderOverride(
+                        host = "override-host:8888",
+                        deviceType = "Android",
+                        deviceKey = "other-device-key",
+                        deviceName = "Other Phone",
+                    )
+                },
+            )
+        }
+
+        client.get("https://example.test/api/v1/user/ping")
+
+        assertEquals("override-host:8888", headers[HttpHeaders.Host])
+        assertEquals("Android", headers["X-Device-Type"])
+        assertEquals("other-device-key", headers["X-Device-Key"])
+        assertEquals("Other Phone", headers["X-Device-Name"])
+        assertEquals("desktop-app", headers["X-App-Key"])
+        assertEquals("1000", headers["X-Timestamp"])
+        assertEquals("nonce", headers["X-Nonce"])
+        assertFalse(headers["X-Signature"].isNullOrBlank())
+    }
+
+    @Test
+    fun commonConfigDoesNotPrintHttpRequestDump() = runTest {
+        val engine = MockEngine { respondOk() }
+        val client = HttpClient(engine) {
+            installCommonConfig(
+                requestSigningConfig = RequestSigningConfig(
+                    timestampProvider = { "1000" },
+                    nonceProvider = { "nonce" },
+                ),
+                deviceIdentity = DeviceIdentity(
+                    type = "JVM",
+                    key = "device-id",
+                    name = "Workstation",
+                ),
+            )
+        }
+        val originalOut = System.out
+        val buffer = ByteArrayOutputStream()
+        System.setOut(PrintStream(buffer))
+        try {
+            client.get("https://example.test/api/v1/user/ping")
+        } finally {
+            System.setOut(originalOut)
+            client.close()
+        }
+
+        val output = buffer.toString()
+        assertFalse(output.contains("REQUEST:"))
+        assertFalse(output.contains("COMMON HEADERS"))
+        assertFalse(output.contains("BODY START"))
+    }
+
+    @Test
+    fun headerOverrideCodecFiltersDynamicAndUnsafeHeaders() {
+        val override = proApiHeaderOverrideFromHeaders(
+            mapOf(
+                "Host" to "override-host:8888",
+                "X-Device-Type" to "Android",
+                "X-Device-Key" to "other-device-key",
+                "X-Device-Name" to "Other Phone",
+                "Authorization" to "Bearer leaked",
+                "X-Timestamp" to "old",
+                "X-Nonce" to "old-nonce",
+                "X-Signature" to "old-signature",
+                "Content-Type" to "text/plain",
+            ),
+        )
+        val encoded = encodeProApiHeaderOverride(override)
+
+        assertEquals("override-host:8888", override.host)
+        assertEquals("Android", override.deviceType)
+        assertEquals("other-device-key", override.deviceKey)
+        assertEquals("Other Phone", override.deviceName)
+        assertFalse(encoded.contains("Authorization"))
+        assertFalse(encoded.contains("X-Timestamp"))
+        assertFalse(encoded.contains("X-Nonce"))
+        assertFalse(encoded.contains("X-Signature"))
+        assertFalse(encoded.contains("Content-Type"))
+    }
+
+    @Test
     fun gatewayConfigUsesCentralApiRouteDefaults() {
         val config = GatewayConfig(baseUrl = "https://example.test")
         val routes = RouteBuilder(config)
@@ -88,5 +191,15 @@ class ProNetworkHeadersTest {
         if (host.firstOrNull()?.isDigit() == true) {
             assertTrue(host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")))
         }
+    }
+
+    @Test
+    fun defaultHttpProxyUsesRequestedHostAndPort() {
+        val proxy = runtimeHttpProxyConfig()
+
+        assertNotNull(proxy)
+        assertEquals("10.0.0.122", proxy.host)
+        assertEquals(8080, proxy.port)
+        assertEquals("http://10.0.0.122:8080", proxy.url)
     }
 }

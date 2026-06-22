@@ -1,24 +1,17 @@
 package app.filemanager.pro.domain.usecase
 
+import app.filemanager.data.file.FileProtocol
 import app.filemanager.pro.core.common.ApiResult
 import app.filemanager.pro.core.common.JsonResult
 import app.filemanager.pro.core.network.DeviceIdentity
-import app.filemanager.pro.domain.model.DeviceSettingEntry
-import app.filemanager.pro.domain.model.CloneSettingTargetCommand
-import app.filemanager.pro.domain.model.SyncBookmarkSnapshotItem
-import app.filemanager.pro.domain.model.SyncFavoriteSnapshotItem
-import app.filemanager.pro.domain.model.SyncSnapshots
+import app.filemanager.pro.domain.model.*
 import app.filemanager.pro.domain.repository.SettingRepository
-import app.filemanager.data.file.FileProtocol
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
+import com.russhwolf.settings.Settings
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,6 +28,7 @@ class DeviceSettingsSyncServiceTest {
         val service = DeviceSettingsSyncService(
             repository = repository,
             deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+            timestampProvider = { 1234L },
         )
 
         service.uploadSetting(settings, SettingsUtils.KEY_FILE_SHARE_PORT, "token-value")
@@ -43,6 +37,62 @@ class DeviceSettingsSyncServiceTest {
         assertEquals("token-value", repository.savedToken)
         assertEquals(SettingsUtils.KEY_FILE_SHARE_PORT, repository.savedEntry?.key)
         assertEquals(JsonPrimitive(13000), repository.savedEntry?.value)
+        assertEquals(1234L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
+    }
+
+    @Test
+    fun uploadSettingUsesServerUpdatedAtWhenSaveResponseIncludesUpdatedAt() = runTest {
+        val settings = MapSettings()
+        settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
+        val repository = RecordingSettingRepository(
+            saveResult = ApiResult.Success(
+                JsonObject(
+                    mapOf(
+                        "code" to JsonPrimitive(0),
+                        "data" to JsonObject(mapOf("updatedAt" to JsonPrimitive(5678L))),
+                    ),
+                ),
+            ),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+            timestampProvider = { 1234L },
+        )
+
+        service.uploadSetting(settings, SettingsUtils.KEY_FILE_SHARE_PORT, "token-value")
+
+        assertEquals(5678L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
+    }
+
+    @Test
+    fun uploadSettingIgnoresNonUpdatedAtTimestampFieldsFromSaveResponse() = runTest {
+        val settings = MapSettings()
+        settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
+        val repository = RecordingSettingRepository(
+            saveResult = ApiResult.Success(
+                JsonObject(
+                    mapOf(
+                        "code" to JsonPrimitive(0),
+                        "data" to JsonObject(
+                            mapOf(
+                                "updated_at" to JsonPrimitive(5678L),
+                                "timestamp" to JsonPrimitive(6789L),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+            timestampProvider = { 1234L },
+        )
+
+        service.uploadSetting(settings, SettingsUtils.KEY_FILE_SHARE_PORT, "token-value")
+
+        assertEquals(1234L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
     }
 
     @Test
@@ -63,7 +113,7 @@ class DeviceSettingsSyncServiceTest {
     }
 
     @Test
-    fun pullMissingRemoteSettingsKeepsLocalValuesAndFillsMissingKeys() = runTest {
+    fun pullMissingRemoteSettingsOverwritesLocalValuesWithRemoteEntries() = runTest {
         val settings = MapSettings()
         settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false)
         val repository = RecordingSettingRepository(
@@ -85,7 +135,7 @@ class DeviceSettingsSyncServiceTest {
 
         service.pullMissingRemoteSettings(settings, "token-value")
 
-        assertEquals(false, settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, true))
+        assertEquals(true, settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false))
         assertEquals(14000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
         assertEquals("""["/remote"]""", settings.getString(SettingsUtils.KEY_EASY_FILE_SHARE_SHARE_PATHS, ""))
         assertFalse(settings.hasKey(SettingsUtils.KEY_CRYPTO_KEY))
@@ -109,7 +159,60 @@ class DeviceSettingsSyncServiceTest {
     }
 
     @Test
-    fun syncOnlyPullsMissingRemoteSettings() = runTest {
+    fun syncUsesActiveRequestHeaderDeviceKeyAsTargetIdWhenPresent() = runTest {
+        val settings = MapSettings()
+        val repository = RecordingSettingRepository()
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "current-device", name = "Workstation") },
+            requestHeaderDeviceKeyProvider = { "override-device" },
+        )
+
+        service.sync(settings, "token-value")
+
+        assertEquals("override-device", repository.listTargetId)
+    }
+
+    @Test
+    fun pullAllRemoteSettingsForTargetOverwritesLocalValuesAndUpdatesTimestampAfterWrites() = runTest {
+        val settings = RecordingSettings()
+        settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false)
+        settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 99L)
+        val repository = RecordingSettingRepository(
+            remoteEntries = listOf(
+                DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_ENABLED, JsonPrimitive(true), updatedAt = 10L),
+                DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_PORT, JsonPrimitive(16000), updatedAt = 20L),
+            ),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "current-device", name = "Workstation") },
+        )
+        settings.writeOrder.clear()
+
+        service.pullAllRemoteSettingsForTarget(
+            settings = settings,
+            targetId = "source-device",
+            token = "token-value",
+        )
+
+        assertEquals("source-device", repository.listTargetId)
+        assertEquals(1L, repository.listTimestamp)
+        assertEquals(true, settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false))
+        assertEquals(16000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
+        assertEquals(20L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
+        assertEquals(
+            listOf(
+                "putBoolean:${SettingsUtils.KEY_FILE_SHARE_ENABLED}",
+                "putInt:${SettingsUtils.KEY_FILE_SHARE_PORT}",
+                "putLong:${SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP}",
+            ),
+            settings.writeOrder,
+        )
+    }
+
+    @Test
+    fun syncPullsRemoteSettingsForCurrentTarget() = runTest {
         val settings = MapSettings()
         settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false)
         val repository = RecordingSettingRepository(
@@ -235,6 +338,7 @@ class DeviceSettingsSyncServiceTest {
 
     @Test
     fun uploadBookmarkAndFavoriteSnapshotsSaveCurrentLists() = runTest {
+        val settings = MapSettings()
         val snapshots = RecordingSyncSnapshots(
             bookmarks = listOf(
                 SyncBookmarkSnapshotItem(
@@ -265,10 +369,11 @@ class DeviceSettingsSyncServiceTest {
             repository = repository,
             deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
             syncSnapshots = snapshots,
+            timestampProvider = { 4321L },
         )
 
-        service.uploadBookmarkSnapshot("token-value")
-        service.uploadFavoriteSnapshot("token-value")
+        service.uploadBookmarkSnapshot(settings, "token-value")
+        service.uploadFavoriteSnapshot(settings, "token-value")
 
         assertEquals(
             listOf(
@@ -279,16 +384,19 @@ class DeviceSettingsSyncServiceTest {
         )
         assertEquals("device-1", repository.savedTargetId)
         assertEquals("token-value", repository.savedToken)
+        assertEquals(4321L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
     }
 
     private class RecordingSettingRepository(
         private val remoteEntries: List<DeviceSettingEntry> = emptyList(),
+        private val saveResult: JsonResult = ApiResult.Success(JsonNull),
     ) : SettingRepository {
         val calls = mutableListOf<String>()
         var savedTargetId: String? = null
         var savedToken: String? = null
         var savedEntry: DeviceSettingEntry? = null
         val savedEntries = mutableListOf<DeviceSettingEntry>()
+        var listTargetId: String? = null
         var listTimestamp: Long? = null
 
         override suspend fun listDeviceTargets(token: String): JsonResult =
@@ -302,6 +410,7 @@ class DeviceSettingsSyncServiceTest {
 
         override suspend fun listDeviceSettings(targetId: String, timestamp: Long, token: String): ApiResult<List<DeviceSettingEntry>> {
             calls.add("list")
+            listTargetId = targetId
             listTimestamp = timestamp
             return ApiResult.Success(remoteEntries)
         }
@@ -316,7 +425,28 @@ class DeviceSettingsSyncServiceTest {
             savedToken = token
             savedEntry = entry
             savedEntries += entry
-            return ApiResult.Success(JsonNull)
+            return saveResult
+        }
+    }
+
+    private class RecordingSettings(
+        private val delegate: Settings = MapSettings(),
+    ) : Settings by delegate {
+        val writeOrder = mutableListOf<String>()
+
+        override fun putBoolean(key: String, value: Boolean) {
+            writeOrder += "putBoolean:$key"
+            delegate.putBoolean(key, value)
+        }
+
+        override fun putInt(key: String, value: Int) {
+            writeOrder += "putInt:$key"
+            delegate.putInt(key, value)
+        }
+
+        override fun putLong(key: String, value: Long) {
+            writeOrder += "putLong:$key"
+            delegate.putLong(key, value)
         }
     }
 

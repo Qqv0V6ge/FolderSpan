@@ -6,14 +6,19 @@ import app.filemanager.pro.core.datastore.AuthSession
 import app.filemanager.pro.core.datastore.InMemoryAuthSessionStore
 import app.filemanager.pro.core.datastore.SessionManager
 import app.filemanager.pro.core.network.DeviceIdentity
+import app.filemanager.pro.core.network.KEY_PRO_API_HEADER_OVERRIDE
+import app.filemanager.pro.core.network.decodeProApiHeaderOverride
 import app.filemanager.pro.domain.model.CloneSettingTargetCommand
 import app.filemanager.pro.domain.model.DeviceSettingEntry
 import app.filemanager.pro.domain.repository.SettingRepository
 import app.filemanager.pro.domain.repository.UserRepository
+import app.filemanager.utils.SettingsUtils
+import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Rule
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
@@ -77,6 +82,197 @@ class PersonalSettingsViewModelCloneTest {
     }
 
     @Test
+    fun useTargetStoresHeaderOverrideWithoutCloningTarget() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val settings = MapSettings()
+        val settingRepository = RecordingSettingRepository()
+        val viewModel = PersonalSettingsViewModel(
+            repository = settingRepository,
+            userRepository = NoopUserRepository,
+            onUnauthorized = {},
+            deviceIdentityProvider = {
+                DeviceIdentity(
+                    type = "JVM",
+                    key = "current-device-id",
+                    name = "Workstation",
+                )
+            },
+            settings = settings,
+        )
+
+        viewModel.useTarget(
+            SettingTargetViewData(
+                id = "source-target-id",
+                name = "源设备",
+                deviceKey = "source-device-key",
+                type = "device",
+                subType = "Android",
+                description = "源设备描述",
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(null, settingRepository.lastCloneCommand)
+        val override = decodeProApiHeaderOverride(settings.getString(KEY_PRO_API_HEADER_OVERRIDE, ""))
+        assertEquals("Android", override?.deviceType)
+        assertEquals("source-device-key", override?.deviceKey)
+        assertEquals("源设备", override?.deviceName)
+    }
+
+    @Test
+    fun useTargetPullsAllRemoteSettingsBeforeUpdatingTimestamp() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val settings = MapSettings()
+        settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false)
+        settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 90L)
+        val settingRepository = RecordingSettingRepository(
+            remoteEntries = listOf(
+                DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_ENABLED, JsonPrimitive(true), updatedAt = 12L),
+                DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_PORT, JsonPrimitive(17000), updatedAt = 18L),
+            ),
+        )
+        val viewModel = PersonalSettingsViewModel(
+            repository = settingRepository,
+            userRepository = NoopUserRepository,
+            onUnauthorized = {},
+            settings = settings,
+        )
+
+        viewModel.useTarget(
+            SettingTargetViewData(
+                id = "source-target-id",
+                name = "源设备",
+                deviceKey = "source-device-key",
+                type = "device",
+                subType = "Android",
+                description = null,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(null, settingRepository.lastCloneCommand)
+        assertEquals("source-device-key", settingRepository.listTargetId)
+        assertEquals(1L, settingRepository.listTimestamp)
+        assertEquals(true, settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false))
+        assertEquals(17000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
+        assertEquals(18L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
+    }
+
+    @Test
+    fun useTargetRejectsTargetWithoutAnyRequestHeaderKey() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val settings = MapSettings()
+        val settingRepository = RecordingSettingRepository()
+        val viewModel = PersonalSettingsViewModel(
+            repository = settingRepository,
+            userRepository = NoopUserRepository,
+            onUnauthorized = {},
+            deviceIdentityProvider = {
+                DeviceIdentity(
+                    type = "JVM",
+                    key = "current-device-id",
+                    name = "Workstation",
+                )
+            },
+            settings = settings,
+        )
+
+        viewModel.useTarget(
+            SettingTargetViewData(
+                id = "",
+                name = "源设备",
+                deviceKey = null,
+                type = "device",
+                subType = "Android",
+                description = null,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(null, settingRepository.lastCloneCommand)
+        assertEquals(false, settings.hasKey(KEY_PRO_API_HEADER_OVERRIDE))
+        assertEquals("该目标缺少可用的请求配置。", viewModel.state.value.feedback?.text)
+    }
+
+    @Test
+    fun useTargetFallsBackToTargetIdWhenDeviceKeyIsMissing() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val settings = MapSettings()
+        val settingRepository = RecordingSettingRepository()
+        val viewModel = PersonalSettingsViewModel(
+            repository = settingRepository,
+            userRepository = NoopUserRepository,
+            onUnauthorized = {},
+            deviceIdentityProvider = {
+                DeviceIdentity(
+                    type = "JVM",
+                    key = "current-device-id",
+                    name = "Workstation",
+                )
+            },
+            settings = settings,
+        )
+
+        viewModel.useTarget(
+            SettingTargetViewData(
+                id = "source-target-id",
+                name = "源设备",
+                deviceKey = null,
+                type = "device",
+                subType = "Android",
+                description = null,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(null, settingRepository.lastCloneCommand)
+        val override = decodeProApiHeaderOverride(settings.getString(KEY_PRO_API_HEADER_OVERRIDE, ""))
+        assertEquals("source-target-id", override?.deviceKey)
+        assertEquals("source-target-id", viewModel.state.value.activeRequestHeaderDeviceKey)
+    }
+
+    @Test
+    fun cancelUseTargetClearsStoredHeaderOverrideWithoutDeletingRemoteTarget() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val settings = MapSettings()
+        settings.putString(KEY_PRO_API_HEADER_OVERRIDE, """{"deviceKey":"source-device-key"}""")
+        val settingRepository = RecordingSettingRepository()
+        val viewModel = PersonalSettingsViewModel(
+            repository = settingRepository,
+            userRepository = NoopUserRepository,
+            onUnauthorized = {},
+            settings = settings,
+        )
+
+        viewModel.cancelUseTarget()
+
+        assertEquals(false, settings.hasKey(KEY_PRO_API_HEADER_OVERRIDE))
+        assertEquals(null, settingRepository.deletedTargetId)
+        assertEquals(null, viewModel.state.value.activeRequestHeaderDeviceKey)
+        assertEquals("已恢复当前设备请求配置。", viewModel.state.value.feedback?.text)
+    }
+
+    @Test
     fun cloneTargetKeepsMissingRuntimeDeviceIdentityParametersEmpty() = runTest {
         SessionManager.initialize(
             InMemoryAuthSessionStore(
@@ -121,8 +317,13 @@ class PersonalSettingsViewModelCloneTest {
         )
     }
 
-    private class RecordingSettingRepository : SettingRepository {
+    private class RecordingSettingRepository(
+        private val remoteEntries: List<DeviceSettingEntry> = emptyList(),
+    ) : SettingRepository {
         var lastCloneCommand: CloneSettingTargetCommand? = null
+        var deletedTargetId: String? = null
+        var listTargetId: String? = null
+        var listTimestamp: Long? = null
 
         override suspend fun listDeviceTargets(token: String): JsonResult =
             ApiResult.Success(JsonNull)
@@ -131,8 +332,11 @@ class PersonalSettingsViewModelCloneTest {
             targetId: String,
             timestamp: Long,
             token: String,
-        ): ApiResult<List<DeviceSettingEntry>> =
-            ApiResult.Success(emptyList())
+        ): ApiResult<List<DeviceSettingEntry>> {
+            listTargetId = targetId
+            listTimestamp = timestamp
+            return ApiResult.Success(remoteEntries)
+        }
 
         override suspend fun saveDeviceSetting(
             targetId: String,
@@ -146,8 +350,10 @@ class PersonalSettingsViewModelCloneTest {
             return ApiResult.Success(JsonNull)
         }
 
-        override suspend fun deleteTargetSettings(type: String, targetId: String, token: String): JsonResult =
-            ApiResult.Success(JsonNull)
+        override suspend fun deleteTargetSettings(type: String, targetId: String, token: String): JsonResult {
+            deletedTargetId = targetId
+            return ApiResult.Success(JsonNull)
+        }
     }
 }
 
