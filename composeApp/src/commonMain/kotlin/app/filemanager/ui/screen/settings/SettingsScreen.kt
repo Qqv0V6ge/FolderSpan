@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import app.filemanager.permission.PlatformPermissionProvider
+import app.filemanager.pro.presentation.navigation.ProRoutes
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.screen.onboarding.OnboardingScreen
@@ -44,6 +45,11 @@ class SettingsScreen : AppScreenRoute {
                 title = "安全",
                 subtitle = "配置本地敏感数据加密参数",
                 onClick = { navigator.push(SecuritySettingsScreen()) }
+            ),
+            SettingItem(
+                title = "数据同步",
+                subtitle = "手动选择书签、设备、角色、设置等数据进行同步",
+                onClick = { navigator.push(ProRoutes.manualDataSyncScreen()) }
             ),
             SettingItem(
                 title = "文件共享",

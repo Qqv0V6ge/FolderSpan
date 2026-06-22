@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DeviceSettingsSyncServiceTest {
     @Test
@@ -387,9 +388,184 @@ class DeviceSettingsSyncServiceTest {
         assertEquals(4321L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
     }
 
+    @Test
+    fun failedSettingUploadRecordsOnlyChangedKeyAndFlushUploadsOnlyThatKey() = runTest {
+        val settings = MapSettings()
+        settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, false)
+        settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
+        val repository = RecordingSettingRepository(saveResult = ApiResult.Failure("offline"))
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+        )
+
+        service.uploadSetting(settings, SettingsUtils.KEY_FILE_SHARE_PORT, "token-value")
+
+        assertEquals(
+            setOf(SettingsUtils.KEY_FILE_SHARE_PORT),
+            service.pendingUploadKeys(settings).settingKeys,
+        )
+
+        repository.saveResult = ApiResult.Success(JsonObject(mapOf("updatedAt" to JsonPrimitive(88L))))
+        repository.savedEntries.clear()
+        service.flushPendingUploads(settings, "token-value")
+
+        assertEquals(listOf(SettingsUtils.KEY_FILE_SHARE_PORT), repository.savedEntries.map { it.key })
+        assertTrue(service.pendingUploadKeys(settings).settingKeys.isEmpty())
+        assertEquals(88L, settings.getLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 0L))
+    }
+
+    @Test
+    fun failedSnapshotUploadRecordsOnlyThatSnapshotAndFlushUploadsOnlyDirtySnapshot() = runTest {
+        val settings = MapSettings()
+        val snapshots = RecordingSyncSnapshots(
+            bookmarks = listOf(
+                SyncBookmarkSnapshotItem(
+                    name = "图片",
+                    type = DrawerBookmarkType.Image,
+                    path = "/pictures",
+                ),
+            ),
+            favorites = listOf(
+                SyncFavoriteSnapshotItem(
+                    name = "日志",
+                    isDirectory = false,
+                    isFixed = true,
+                    path = "/tmp/log.txt",
+                    mineType = "text/plain",
+                    size = 24L,
+                    createdDate = 10L,
+                    updatedDate = 11L,
+                    protocol = FileProtocol.Local,
+                    protocolId = null,
+                ),
+            ),
+        )
+        val repository = RecordingSettingRepository(saveResult = ApiResult.Failure("offline"))
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+            syncSnapshots = snapshots,
+        )
+
+        service.uploadBookmarkSnapshot(settings, "token-value")
+
+        assertEquals(
+            setOf(SyncSnapshotKey.Bookmarks),
+            service.pendingUploadKeys(settings).snapshotKeys,
+        )
+
+        repository.saveResult = ApiResult.Success(JsonNull)
+        repository.savedEntries.clear()
+        service.flushPendingUploads(settings, "token-value")
+
+        assertEquals(listOf(SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT), repository.savedEntries.map { it.key })
+        assertTrue(service.pendingUploadKeys(settings).snapshotKeys.isEmpty())
+    }
+
+    @Test
+    fun manualSyncUploadsSelectedCategoriesThenPullsRemoteIncrement() = runTest {
+        val settings = MapSettings()
+        settings.putBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, true)
+        val snapshots = RecordingSyncSnapshots(
+            bookmarks = listOf(
+                SyncBookmarkSnapshotItem(
+                    name = "图片",
+                    type = DrawerBookmarkType.Image,
+                    path = "/pictures",
+                ),
+            ),
+        )
+        val configuration = RecordingConfigurationSnapshotProvider(
+            key = ProConfigurationSnapshotKeys.ROLES,
+            value = JsonObject(mapOf("version" to JsonPrimitive(1))),
+        )
+        val repository = RecordingSettingRepository(
+            remoteEntries = listOf(DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_PORT, JsonPrimitive(18000), updatedAt = 90L)),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+            syncSnapshots = snapshots,
+            configurationSnapshots = listOf(configuration),
+        )
+
+        val result = service.manualSync(
+            settings = settings,
+            token = "token-value",
+            categories = setOf(ManualSyncCategory.Bookmarks, ManualSyncCategory.Roles),
+        )
+
+        assertEquals(listOf("save", "save", "list"), repository.calls)
+        assertEquals(
+            listOf(SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT, ProConfigurationSnapshotKeys.ROLES),
+            repository.savedEntries.map { it.key },
+        )
+        assertEquals(18000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
+        assertEquals(
+            setOf(ManualSyncCategory.Bookmarks, ManualSyncCategory.Roles),
+            result.succeeded,
+        )
+        assertTrue(result.failed.isEmpty())
+    }
+
+    @Test
+    fun syncFlushesPendingUploadsBeforePullingRemoteIncrement() = runTest {
+        val settings = MapSettings()
+        settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
+        settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, 50L)
+        settings.putString(
+            SettingsUtils.KEY_SETTINGS_SYNC_PENDING_SETTING_KEYS,
+            Json.encodeToString(listOf(SettingsUtils.KEY_FILE_SHARE_PORT)),
+        )
+        val repository = RecordingSettingRepository(
+            saveResult = ApiResult.Success(JsonObject(mapOf("updatedAt" to JsonPrimitive(120L)))),
+            remoteEntries = listOf(DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_ENABLED, JsonPrimitive(false), updatedAt = 100L)),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+        )
+
+        service.sync(settings, "token-value")
+
+        assertEquals(listOf("save", "list"), repository.calls)
+        assertEquals(listOf(SettingsUtils.KEY_FILE_SHARE_PORT), repository.savedEntries.map { it.key })
+        assertEquals(50L, repository.listTimestamp)
+        assertEquals(false, settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_ENABLED, true))
+        assertTrue(service.pendingUploadKeys(settings).settingKeys.isEmpty())
+    }
+
+    @Test
+    fun syncDoesNotPullRemoteWhenPendingUploadStillFails() = runTest {
+        val settings = MapSettings()
+        settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
+        settings.putString(
+            SettingsUtils.KEY_SETTINGS_SYNC_PENDING_SETTING_KEYS,
+            Json.encodeToString(listOf(SettingsUtils.KEY_FILE_SHARE_PORT)),
+        )
+        val repository = RecordingSettingRepository(
+            saveResult = ApiResult.Failure("offline"),
+            remoteEntries = listOf(DeviceSettingEntry(SettingsUtils.KEY_FILE_SHARE_PORT, JsonPrimitive(12040), updatedAt = 100L)),
+        )
+        val service = DeviceSettingsSyncService(
+            repository = repository,
+            deviceIdentityProvider = { DeviceIdentity(type = "JVM", key = "device-1", name = "Workstation") },
+        )
+
+        service.sync(settings, "token-value")
+
+        assertEquals(listOf("save"), repository.calls)
+        assertEquals(13000, settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 0))
+        assertEquals(
+            setOf(SettingsUtils.KEY_FILE_SHARE_PORT),
+            service.pendingUploadKeys(settings).settingKeys,
+        )
+    }
+
     private class RecordingSettingRepository(
         private val remoteEntries: List<DeviceSettingEntry> = emptyList(),
-        private val saveResult: JsonResult = ApiResult.Success(JsonNull),
+        var saveResult: JsonResult = ApiResult.Success(JsonNull),
     ) : SettingRepository {
         val calls = mutableListOf<String>()
         var savedTargetId: String? = null
@@ -467,6 +643,19 @@ class DeviceSettingsSyncServiceTest {
 
         override suspend fun replaceFavorites(items: List<SyncFavoriteSnapshotItem>) {
             appliedFavorites = items
+        }
+    }
+
+    private class RecordingConfigurationSnapshotProvider(
+        override val key: String,
+        private val value: JsonElement,
+    ) : ConfigurationSnapshotProvider {
+        var appliedValue: JsonElement? = null
+
+        override suspend fun read(): JsonElement = value
+
+        override suspend fun apply(value: JsonElement) {
+            appliedValue = value
         }
     }
 }

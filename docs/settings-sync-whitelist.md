@@ -4,6 +4,8 @@
 
 同步策略：当前设备本机优先。启动或登录后只从服务器补齐本机缺失的白名单 key，不覆盖本机已有值；用户修改某个白名单设置时，仅上传该设置 key，不批量更新整份白名单快照。
 
+失败补推策略：更新什么，下次只补推什么。白名单设置上传失败时记录具体设置 key；下次启动、登录或同步前先补推这些待上传 key，成功后清除对应记录；如果补推仍失败，本轮不从服务器拉取远端值，避免远端旧值覆盖本机新值。
+
 ## 允许同步的设置
 
 | Key | 上传 | 类型 | 默认值 | 页面/功能 | 备注 |
@@ -55,3 +57,5 @@
 | `bookmark.defaultInitialized` | 初始化状态，不属于用户偏好。 |
 | `notification.startupPermissionReminderHandled` | 本机提醒状态。 |
 | `app.onboarding.completed` | 首次引导状态，本机态。 |
+| `settings.sync.lastTimestamp` | 本机同步游标，用于增量拉取，不属于用户偏好。 |
+| `settings.sync.pendingSettingKeys`、`settings.sync.pendingSnapshotKeys` | 本机失败补推队列，不上传到服务器。 |
