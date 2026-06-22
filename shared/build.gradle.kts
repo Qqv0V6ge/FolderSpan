@@ -588,6 +588,7 @@ kotlin {
             implementation(libs.ktor.client.logging)
             implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.multiplatform.settings)
+            implementation(libs.korlibs.crypto)
         }
         nonJvmMain.dependencies {
             implementation(libs.webrtc.kmp)
