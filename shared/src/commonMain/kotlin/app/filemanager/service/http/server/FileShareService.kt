@@ -1,5 +1,6 @@
 package app.filemanager.service.http.server
 
+import app.filemanager.extensions.isSame24Subnet
 import app.filemanager.service.http.getNetworkInterfacesInfo
 
 enum class SocketClientIPEnum {
@@ -52,4 +53,57 @@ fun getLocalIpv4Set(extra: List<String> = emptyList()): Set<String> {
         .map { item ->  item.trim() }
         .filter { item ->  item.isNotEmpty() }
         .toSet()
+}
+
+internal fun selectAdvertisedHttpHost(
+    currentHost: String,
+    targetHost: String? = null,
+    candidateHosts: List<String> = emptyList(),
+): String {
+    val current = currentHost.trim()
+    val target = targetHost?.trim().orEmpty()
+    val reachableCandidates = candidateHosts
+        .map { item -> item.trim() }
+        .filter { item -> item.isNotEmpty() && !item.isLoopbackOrUnspecifiedHttpHost() }
+        .distinct()
+
+    if (target.isNotEmpty() && !target.isLoopbackOrUnspecifiedHttpHost()) {
+        if (!current.isLoopbackOrUnspecifiedHttpHost() && current.isSame24Subnet(target)) {
+            return current
+        }
+        reachableCandidates.firstOrNull { item -> item.isSame24Subnet(target) }?.let { item ->
+            return item
+        }
+    }
+
+    if (!current.isLoopbackOrUnspecifiedHttpHost()) {
+        return current
+    }
+    return reachableCandidates.firstOrNull() ?: current
+}
+
+internal fun resolveDiscoveredHttpDeviceHost(
+    advertisedHost: String,
+    remoteHost: String?,
+): String {
+    val remote = remoteHost?.trim().orEmpty()
+    if (!remote.isLoopbackOrUnspecifiedHttpHost()) return remote
+    val advertised = advertisedHost.trim()
+    return advertised.ifBlank { remote }
+}
+
+private fun String.isLoopbackOrUnspecifiedHttpHost(): Boolean {
+    val normalized = trim()
+        .removePrefix("[")
+        .removeSuffix("]")
+        .lowercase()
+    return normalized.isBlank() ||
+        normalized == "localhost" ||
+        normalized.endsWith(".localhost") ||
+        normalized == "0.0.0.0" ||
+        normalized == "::" ||
+        normalized == "::1" ||
+        normalized == "0:0:0:0:0:0:0:0" ||
+        normalized == "0:0:0:0:0:0:0:1" ||
+        normalized.startsWith("127.")
 }

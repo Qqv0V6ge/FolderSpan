@@ -15,7 +15,6 @@ import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.share.Share
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.getSubnetIps
-import app.filemanager.extensions.isSame24Subnet
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
 import app.filemanager.notification.*
@@ -29,6 +28,7 @@ import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONN
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
+import app.filemanager.service.http.server.selectAdvertisedHttpHost
 import app.filemanager.service.http.tls.DEVICE_CERTIFICATE_FINGERPRINT_MISMATCH_MESSAGE
 import app.filemanager.service.http.tls.containsMessage
 import app.filemanager.service.http.tls.normalizeTlsFingerprintSha256
@@ -662,13 +662,15 @@ class DeviceState : KoinComponent {
 
         // 构造将要发送的本机设备信息：若本机 host 与目标 ip 不在同一网段(/24)，
         // 则选择一个与目标 ip 同网段的本机 IPv4 地址作为 host。
-        val requestDevice = getSocketDevice().apply {
-            if (!host.isSame24Subnet(ip)) {
-                val candidate =
-                    getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { item -> item.isSame24Subnet(ip) }
-                if (candidate != null) host = candidate
-            }
-        }
+        val localAddresses = getAllIPAddresses(SocketClientIPEnum.IPV4_UP)
+        val selfDevice = getSocketDevice()
+        val requestDevice = selfDevice.withCopy(
+            host = selectAdvertisedHttpHost(
+                currentHost = selfDevice.host,
+                targetHost = ip,
+                candidateHosts = localAddresses,
+            )
+        )
         val resolvedLocalIps = localIpSet ?: getLocalIpv4Set(listOf(requestDevice.host))
         if (ip in resolvedLocalIps) {
             // 避免向本机或本地地址发送 Ping。

@@ -56,6 +56,14 @@ SET name = ?,
     type = ?
 WHERE id = ?;
 
+-- 根据ID更新设备网络端点
+updateEndpointById:
+UPDATE Device
+SET host = ?,
+    port = ?,
+    type = ?
+WHERE id = ?;
+
 -- 更新设备的备注状态标志
 updateHasRemarksById:
 UPDATE Device
