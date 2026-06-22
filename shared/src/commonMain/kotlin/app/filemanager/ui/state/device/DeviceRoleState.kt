@@ -5,6 +5,7 @@ import app.filemanager.data.device.DeviceRole
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
+import app.filemanager.utils.SyncSnapshotChangeNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -47,5 +48,6 @@ class DeviceRoleState(private val database: FileManagerDatabase) {
                 roles.removeAt(index)
             }
         }
+        SyncSnapshotChangeNotifier.onRoleConfigurationChanged()
     }
 }

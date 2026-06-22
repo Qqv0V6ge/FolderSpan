@@ -12,6 +12,7 @@ import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.buildProtocolId
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SyncSnapshotChangeNotifier
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.EncodeDefault
@@ -214,6 +215,7 @@ class SyncState(
 
         replaceOrAddTask(saved)
         notifyChanged()
+        SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
         return Result.success(saved)
     }
 
@@ -264,6 +266,7 @@ class SyncState(
         runningOperationTasks.remove(taskId)
         deleteTaskFromStoreAsync(taskId)
         notifyChanged()
+        SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
     }
 
     fun updateEnabled(taskId: Long, enabled: Boolean) {
@@ -279,6 +282,7 @@ class SyncState(
         )
         saveTaskToStoreAsync(tasks[index])
         notifyChanged()
+        SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
     }
 
     fun updateSchedule(
@@ -310,6 +314,7 @@ class SyncState(
         )
         saveTaskToStoreAsync(tasks[index])
         notifyChanged()
+        SyncSnapshotChangeNotifier.onSyncTasksConfigurationChanged()
     }
 
     private fun computeNextRun(task: SyncTask, now: Long = nowMillis()): Long {
@@ -1514,6 +1519,10 @@ class SyncState(
             }
             notifyChanged()
         }
+    }
+
+    suspend fun reloadTasksFromStore() {
+        loadTasks()
     }
 
 }

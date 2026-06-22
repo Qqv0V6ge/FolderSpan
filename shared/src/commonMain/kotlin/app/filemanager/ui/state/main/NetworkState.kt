@@ -40,6 +40,10 @@ class NetworkState(private val database: FileManagerDatabase) {
     suspend fun loadPersisted() {
         if (hasLoaded) return
         hasLoaded = true
+        reloadPersisted()
+    }
+
+    suspend fun reloadPersisted() {
         val saved = try {
             withContext(Dispatchers.Default) {
                 database.networkDriveQueries.selectAll().executeAsListAwait()
@@ -48,6 +52,8 @@ class NetworkState(private val database: FileManagerDatabase) {
             LogKit.w("加载网络磁盘失败: ${e.message}")
             return
         }
+        entries.removeAll { item -> item.isPersisted }
+        connectedEntries.removeAll { item -> item.isPersisted }
         if (saved.isEmpty()) return
         val newItems = saved.map { item ->
             val extras = decodeExtras(item.extras)
@@ -94,6 +100,9 @@ class NetworkState(private val database: FileManagerDatabase) {
             NetworkEntry(id = nextSessionId(), network = network, isPersisted = false)
         }
         entries.add(entry)
+        if (entry.isPersisted) {
+            SyncSnapshotChangeNotifier.onNetworkConfigurationChanged()
+        }
     }
 
     fun connectEntry(entry: NetworkEntry) {
@@ -126,6 +135,7 @@ class NetworkState(private val database: FileManagerDatabase) {
         }
         entries[index] = updated
         updateConnectedEntry(entry, updated)
+        SyncSnapshotChangeNotifier.onNetworkConfigurationChanged()
     }
 
     suspend fun removeEntry(entry: NetworkEntry) {
@@ -134,6 +144,9 @@ class NetworkState(private val database: FileManagerDatabase) {
         }
         entries.remove(entry)
         removeConnectedEntry(entry)
+        if (entry.isPersisted) {
+            SyncSnapshotChangeNotifier.onNetworkConfigurationChanged()
+        }
     }
 
     suspend fun updateEntry(entry: NetworkEntry, network: Network) {
@@ -161,6 +174,9 @@ class NetworkState(private val database: FileManagerDatabase) {
         val updated = entry.copy(network = network)
         entries[index] = updated
         updateConnectedEntry(entry, updated)
+        if (entry.isPersisted) {
+            SyncSnapshotChangeNotifier.onNetworkConfigurationChanged()
+        }
     }
 
     private suspend fun insertNetwork(network: Network): Long? {

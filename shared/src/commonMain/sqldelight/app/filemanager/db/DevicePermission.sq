@@ -33,6 +33,10 @@ insert:
 INSERT INTO DevicePermission (path, comment)
 VALUES (?, ?);
 
+insertWithId:
+INSERT OR REPLACE INTO DevicePermission (id, path, useAll, read, write, remove, rename, sortOrder, comment)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
 select:
 SELECT * FROM DevicePermission;
 
@@ -51,3 +55,6 @@ WHERE id = ?;
 deleteById:
 DELETE FROM DevicePermission
 WHERE id = ?;
+
+deleteAll:
+DELETE FROM DevicePermission;

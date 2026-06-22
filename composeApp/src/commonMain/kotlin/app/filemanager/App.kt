@@ -173,6 +173,10 @@ internal fun registerProSnapshotChangeSync(
 ) {
     var bookmarkUploadJob: Job? = null
     var favoriteUploadJob: Job? = null
+    var deviceConfigurationUploadJob: Job? = null
+    var roleConfigurationUploadJob: Job? = null
+    var networkConfigurationUploadJob: Job? = null
+    var syncTasksConfigurationUploadJob: Job? = null
 
     SyncSnapshotChangeNotifier.setBookmarkHandler {
         bookmarkUploadJob?.cancel()
@@ -195,6 +199,58 @@ internal fun registerProSnapshotChangeSync(
             val services = servicesProvider()
             runCatching {
                 services.deviceSettingsSyncService.uploadFavoriteSnapshot(settings, token)
+            }
+            services.close()
+        }
+    }
+
+    SyncSnapshotChangeNotifier.setDeviceConfigurationHandler {
+        deviceConfigurationUploadJob?.cancel()
+        deviceConfigurationUploadJob = scope.launch {
+            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
+            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
+            val services = servicesProvider()
+            runCatching {
+                services.deviceSettingsSyncService.uploadDeviceConfigurationSnapshot(settings, token)
+            }
+            services.close()
+        }
+    }
+
+    SyncSnapshotChangeNotifier.setRoleConfigurationHandler {
+        roleConfigurationUploadJob?.cancel()
+        roleConfigurationUploadJob = scope.launch {
+            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
+            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
+            val services = servicesProvider()
+            runCatching {
+                services.deviceSettingsSyncService.uploadRoleConfigurationSnapshot(settings, token)
+            }
+            services.close()
+        }
+    }
+
+    SyncSnapshotChangeNotifier.setNetworkConfigurationHandler {
+        networkConfigurationUploadJob?.cancel()
+        networkConfigurationUploadJob = scope.launch {
+            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
+            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
+            val services = servicesProvider()
+            runCatching {
+                services.deviceSettingsSyncService.uploadNetworkConfigurationSnapshot(settings, token)
+            }
+            services.close()
+        }
+    }
+
+    SyncSnapshotChangeNotifier.setSyncTasksConfigurationHandler {
+        syncTasksConfigurationUploadJob?.cancel()
+        syncTasksConfigurationUploadJob = scope.launch {
+            delay(SNAPSHOT_UPLOAD_DEBOUNCE_MS)
+            val token = SessionManager.currentToken()?.takeIf { it.isNotBlank() } ?: return@launch
+            val services = servicesProvider()
+            runCatching {
+                services.deviceSettingsSyncService.uploadSyncTasksConfigurationSnapshot(settings, token)
             }
             services.close()
         }

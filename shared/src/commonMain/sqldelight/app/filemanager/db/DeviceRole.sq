@@ -20,6 +20,9 @@ SELECT last_insert_rowid();
 insert:
 INSERT INTO DeviceRole (name, comment, sortOrder) VALUES (?, ?, ?);
 
+insertWithId:
+INSERT OR REPLACE INTO DeviceRole (id, name, comment, sortOrder) VALUES (?, ?, ?, ?);
+
 -- Read all roles
 selectAll:
 SELECT dr.*,
@@ -43,3 +46,6 @@ UPDATE DeviceRole SET name = ?, comment = ? WHERE id = ?;
 -- Delete a role by id
 deleteRoleById:
 DELETE FROM DeviceRole WHERE id = ?;
+
+deleteAll:
+DELETE FROM DeviceRole;

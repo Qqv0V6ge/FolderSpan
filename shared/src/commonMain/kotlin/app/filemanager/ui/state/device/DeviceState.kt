@@ -9,6 +9,7 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
+import app.filemanager.utils.SyncSnapshotChangeNotifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -177,6 +178,7 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
         if (refreshAfter) {
             refresh()
         }
+        SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
     }
 
     /**
@@ -198,5 +200,6 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
         }
 
         refresh()
+        SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
     }
 }

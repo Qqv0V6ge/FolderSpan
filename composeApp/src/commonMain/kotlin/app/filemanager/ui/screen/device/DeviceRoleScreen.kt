@@ -36,6 +36,7 @@ import app.filemanager.utils.calculateGridColumnCount
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
+import app.filemanager.utils.SyncSnapshotChangeNotifier
 import app.filemanager.ui.navigation.AppScreenRoute
 import app.filemanager.ui.navigation.LocalAppNavigator
 import app.filemanager.ui.navigation.currentOrThrow
@@ -282,18 +283,20 @@ class EditRoleScreen(
                             }
 
                             if (permissionIds != oldPermissionIds) {
-                                val addedPermissions = permissionIds.filterNot { item ->  oldPermissionIds.contains(item) }
-                                val removedPermissions = oldPermissionIds.filterNot { item ->  permissionIds.contains(item) }
+                                val addedPermissions = permissionIds.filterNot { item -> oldPermissionIds.contains(item) }
+                                val removedPermissions = oldPermissionIds.filterNot { item -> permissionIds.contains(item) }
                                 for (permissionId in addedPermissions) {
                                     database.deviceRoleDevicePermissionQueries.insert(id, permissionId)
                                         .awaitDatabaseReady()
                                 }
                                 if (removedPermissions.isNotEmpty()) {
                                     database.deviceRoleDevicePermissionQueries
-                                        .deleteByDevicePermissionIds(removedPermissions)
+                                        .deleteByRoleIdAndDevicePermissionIds(id, removedPermissions)
                                         .awaitDatabaseReady()
                                 }
                             }
+
+                            SyncSnapshotChangeNotifier.onRoleConfigurationChanged()
 
                             database.deviceRoleQueries.selectById(id).executeAsOneOrNullAwait()?.let { item ->
                                 onSave(

@@ -31,6 +31,9 @@ deleteById:
 DELETE FROM NetworkDrive
 WHERE id = ?;
 
+deleteAll:
+DELETE FROM NetworkDrive;
+
 updateById:
 UPDATE NetworkDrive
 SET name = ?,

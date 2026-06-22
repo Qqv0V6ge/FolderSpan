@@ -9,6 +9,7 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsOneOrNullAwait
+import app.filemanager.utils.SyncSnapshotChangeNotifier
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -40,6 +41,7 @@ suspend fun handleDeviceConnectRequest(
                 category = DeviceCategory.SERVER,
                 roleId = -1L
             ).awaitDatabaseReady()
+            SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
             deviceState.updateConnectionRequest(
                 deviceId = socketDevice.id,
                 connectionType = connectionType,
@@ -57,6 +59,7 @@ suspend fun handleDeviceConnectRequest(
             category = DeviceCategory.SERVER,
             roleId = roleId
         ).awaitDatabaseReady()
+        SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
         deviceState.updateConnectionRequest(
             deviceId = socketDevice.id,
             connectionType = connectionType,
@@ -79,6 +82,7 @@ suspend fun handleDeviceConnectRequest(
             socketDevice.id,
             DeviceCategory.SERVER
         ).awaitDatabaseReady()
+        SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
     }
 
     return DeviceConnectActionResult.Completed
@@ -163,6 +167,7 @@ private suspend fun upsertDeviceReceiveShare(
     val existing = database.deviceReceiveShareQueries.selectById(deviceId).executeAsOneOrNullAwait()
     if (existing == null) {
         database.deviceReceiveShareQueries.insert(deviceId, connectionType, path).awaitDatabaseReady()
+        SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
         return
     }
     database.deviceReceiveShareQueries.updateConnectionTypeAndPathById(
@@ -170,4 +175,5 @@ private suspend fun upsertDeviceReceiveShare(
         path = path,
         id = deviceId
     ).awaitDatabaseReady()
+    SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
 }

@@ -3,6 +3,10 @@ package app.filemanager.utils
 object SyncSnapshotChangeNotifier {
     private var bookmarkHandler: (() -> Unit)? = null
     private var favoriteHandler: (() -> Unit)? = null
+    private var deviceConfigurationHandler: (() -> Unit)? = null
+    private var roleConfigurationHandler: (() -> Unit)? = null
+    private var networkConfigurationHandler: (() -> Unit)? = null
+    private var syncTasksConfigurationHandler: (() -> Unit)? = null
 
     fun setBookmarkHandler(handler: (() -> Unit)?) {
         bookmarkHandler = handler
@@ -12,11 +16,43 @@ object SyncSnapshotChangeNotifier {
         favoriteHandler = handler
     }
 
+    fun setDeviceConfigurationHandler(handler: (() -> Unit)?) {
+        deviceConfigurationHandler = handler
+    }
+
+    fun setRoleConfigurationHandler(handler: (() -> Unit)?) {
+        roleConfigurationHandler = handler
+    }
+
+    fun setNetworkConfigurationHandler(handler: (() -> Unit)?) {
+        networkConfigurationHandler = handler
+    }
+
+    fun setSyncTasksConfigurationHandler(handler: (() -> Unit)?) {
+        syncTasksConfigurationHandler = handler
+    }
+
     fun onBookmarksChanged() {
         bookmarkHandler?.invoke()
     }
 
     fun onFavoritesChanged() {
         favoriteHandler?.invoke()
+    }
+
+    fun onDeviceConfigurationChanged() {
+        deviceConfigurationHandler?.invoke()
+    }
+
+    fun onRoleConfigurationChanged() {
+        roleConfigurationHandler?.invoke()
+    }
+
+    fun onNetworkConfigurationChanged() {
+        networkConfigurationHandler?.invoke()
+    }
+
+    fun onSyncTasksConfigurationChanged() {
+        syncTasksConfigurationHandler?.invoke()
     }
 }

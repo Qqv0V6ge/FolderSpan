@@ -35,10 +35,19 @@ deleteById:
 DELETE FROM DeviceRoleDevicePermission
 WHERE id = :id;
 
+deleteAll:
+DELETE FROM DeviceRoleDevicePermission;
+
 -- 按照多个devicePermissionId批量删除记录
 deleteByDevicePermissionIds:
 DELETE FROM DeviceRoleDevicePermission
 WHERE devicePermissionId IN :devicePermissionIds;
+
+-- 按照角色ID和多个devicePermissionId批量删除记录
+deleteByRoleIdAndDevicePermissionIds:
+DELETE FROM DeviceRoleDevicePermission
+WHERE deviceRoleId = :deviceRoleId
+AND devicePermissionId IN :devicePermissionIds;
 
 -- 查询所有记录
 queryAll:

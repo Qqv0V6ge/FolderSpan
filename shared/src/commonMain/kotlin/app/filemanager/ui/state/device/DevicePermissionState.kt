@@ -6,6 +6,7 @@ import app.filemanager.db.FileManagerDatabase
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
+import app.filemanager.utils.SyncSnapshotChangeNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
@@ -17,9 +18,16 @@ class DevicePermissionState(private val database: FileManagerDatabase) {
 
     init {
         scope.launch {
-            val loadedPermissions = withContext(Dispatchers.Default) {
-                database.devicePermissionQueries.select().executeAsListAwait()
-            }
+            refresh()
+        }
+    }
+
+    suspend fun refresh() {
+        val loadedPermissions = withContext(Dispatchers.Default) {
+            database.devicePermissionQueries.select().executeAsListAwait()
+        }
+        withContext(Dispatchers.Main) {
+            permissions.clear()
             permissions.addAll(loadedPermissions)
         }
     }
@@ -33,6 +41,7 @@ class DevicePermissionState(private val database: FileManagerDatabase) {
                 permissions.removeAt(index)
             }
         }
+        SyncSnapshotChangeNotifier.onRoleConfigurationChanged()
     }
 
     suspend fun update(permission: DevicePermission, index: Int) {
@@ -54,6 +63,7 @@ class DevicePermissionState(private val database: FileManagerDatabase) {
                 permissions[index] = permission
             }
         }
+        SyncSnapshotChangeNotifier.onRoleConfigurationChanged()
     }
 
     suspend fun create(path: String, comment: String?) {
@@ -67,6 +77,7 @@ class DevicePermissionState(private val database: FileManagerDatabase) {
             withContext(Dispatchers.Main) {
                 permissions.add(createdPermission)
             }
+            SyncSnapshotChangeNotifier.onRoleConfigurationChanged()
         }
     }
 }

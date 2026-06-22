@@ -714,10 +714,12 @@ class DeviceState : KoinComponent {
                     port = device.httpsPort.toLong(),
                     type = device.type
                 ).awaitDatabaseReady()
+                SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
             } else {
                 if ((deviceData.name != device.name && deviceData.hasRemarks == false) || deviceData.type != device.type) {
                     database.deviceQueries.updateNameAndTypeById(device.name, device.type, device.id)
                         .awaitDatabaseReady()
+                    SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
                 }
             }
 
