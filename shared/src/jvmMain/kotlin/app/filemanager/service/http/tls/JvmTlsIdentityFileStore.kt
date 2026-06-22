@@ -2,10 +2,11 @@ package app.filemanager.service.http.tls
 
 import app.filemanager.createSettings
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.Locale
+import java.util.*
 import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -38,7 +39,7 @@ internal object DeviceTlsIdentityFileStore {
     }
 
     private fun buildStorageKeyMaterial(directory: File): String {
-        val deviceId = createSettings().getString("deviceId", "")
+        val deviceId = createSettings().getString(SettingsUtils.KEY_DEVICE_ID, "")
         return listOf(
             STORAGE_SALT,
             deviceId,

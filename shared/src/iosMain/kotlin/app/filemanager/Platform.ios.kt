@@ -15,12 +15,12 @@ import platform.UIKit.UIDevice
 
 actual fun createSettings(): Settings {
     val settings = NSUserDefaultsSettings.Factory().create("FileManager")
-    if (!settings.hasKey("deviceName")) {
+    if (!settings.hasKey(SettingsUtils.KEY_DEVICE_NAME)) {
         val name = UIDevice.currentDevice.name
-        settings.putString("deviceName", name.ifEmpty { "iOS" })
+        settings.putString(SettingsUtils.KEY_DEVICE_NAME, name.ifEmpty { "iOS" })
     }
-    if (!settings.hasKey("deviceId")) {
-        settings.putString("deviceId", NSUUID().UUIDString)
+    if (!settings.hasKey(SettingsUtils.KEY_DEVICE_ID)) {
+        settings.putString(SettingsUtils.KEY_DEVICE_ID, NSUUID().UUIDString)
     }
     return settings
 }
@@ -31,8 +31,8 @@ actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
     val host = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull() ?: "127.0.0.1"
     return SocketDevice(
-        id = settings.getString("deviceId", ""),
-        name = settings.getString("deviceName", ""),
+        id = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
+        name = settings.getString(SettingsUtils.KEY_DEVICE_NAME, ""),
         pathSeparator = PathUtils.getPathSeparator(),
         host = host,
         port = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),

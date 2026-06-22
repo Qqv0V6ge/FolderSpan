@@ -2,6 +2,7 @@ package app.filemanager.service.http.tls
 
 import app.filemanager.androidContext
 import app.filemanager.createSettings
+import app.filemanager.utils.SettingsUtils
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -27,7 +28,7 @@ internal object DeviceTlsIdentityFileStore {
     }
 
     private fun buildStorageKeyMaterial(directory: File): String {
-        val deviceId = createSettings().getString("deviceId", "")
+        val deviceId = createSettings().getString(SettingsUtils.KEY_DEVICE_ID, "")
         return listOf(
             STORAGE_SALT,
             deviceId,

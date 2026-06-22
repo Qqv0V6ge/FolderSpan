@@ -31,12 +31,12 @@ actual fun createSettings(): Settings {
     encryptor.setPasswordCharArray("your password".toCharArray())
     val preferences = Preferences.userRoot()
 
-    if (preferences.get("deviceName", "").isEmpty()) {
-        preferences.put("deviceName", "${System.getProperty("user.name")}-${System.getProperty("os.name")}")
+    if (preferences.get(SettingsUtils.KEY_DEVICE_NAME, "").isEmpty()) {
+        preferences.put(SettingsUtils.KEY_DEVICE_NAME, "${System.getProperty("user.name")}-${System.getProperty("os.name")}")
     }
-    if (preferences.get("deviceId", "").isEmpty()) {
+    if (preferences.get(SettingsUtils.KEY_DEVICE_ID, "").isEmpty()) {
         val deviceId = encryptor.encrypt(UUID.randomUUID().toString().replace("-", "O"))
-        preferences.put("deviceId", deviceId.replace("+", "Y").replace("/", "L"))
+        preferences.put(SettingsUtils.KEY_DEVICE_ID, deviceId.replace("+", "Y").replace("/", "L"))
     }
     return PreferencesSettings(preferences)
 }
@@ -46,8 +46,8 @@ actual val PlatformType: DeviceType = DeviceType.JVM
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
     return SocketDevice(
-        id = settings.getString("deviceId", ""),
-        name = settings.getString("deviceName", ""),
+        id = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
+        name = settings.getString(SettingsUtils.KEY_DEVICE_NAME, ""),
         pathSeparator = PathUtils.getPathSeparator(),
         host = InetAddress.getLocalHost().hostAddress,
         port = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),

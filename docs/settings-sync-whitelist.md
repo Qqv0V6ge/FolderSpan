@@ -10,52 +10,54 @@
 
 | Key | 上传 | 类型 | 默认值 | 页面/功能 | 备注 |
 |---|---|---|---|---|---|
-| `deviceName` | 是 | string | `""` | 设备信息 | 设备展示名称，不包含设备唯一标识。 |
-| `fileShare.enabled` | 是 | boolean | `true` | 文件共享 | 文件共享开关。 |
-| `fileShare.port` | 是 | int | `12040` | 文件共享 | 文件共享端口。 |
-| `fileShare.autoAuthorizeDeviceConnect` | 是 | boolean | `false` | 文件共享 | 自动授权设备连接请求。 |
-| `fileShare.autoAuthorizeRoleId` | 是 | long | `2` | 文件共享 | 自动授权默认角色。 |
-| `easyFileShare.port` | 是 | int | `1204` | 快捷分享 | 快捷分享端口。 |
-| `easyFileShare.autoStart` | 是 | boolean | `false` | 快捷分享 | 应用启动时自动启动快捷分享。 |
-| `easyFileShare.autoStartOnOpen` | 是 | boolean | `false` | 快捷分享 | 打开页面时自动启动快捷分享。 |
-| `easyFileShare.sharePaths` | 是 | stringList | `[]` | 快捷分享 | 默认分享路径列表。 |
-| `easyFileShare.autoStopOnExit` | 是 | boolean | `false` | 快捷分享 | 离开页面时自动关闭服务。 |
-| `easyFileShare.autoApprove` | 是 | boolean | `false` | 快捷分享 | 自动同意快捷分享请求。 |
-| `easyFileShare.passwordAccess` | 是 | boolean | `false` | 快捷分享 | 链接访问密码开关。 |
-| `easyFileShare.encryption` | 是 | boolean | `false` | 快捷分享 | 链接传输加密开关。 |
-| `easyFileShare.hideFile` | 是 | boolean | `false` | 快捷分享 | 链接分享隐藏文件开关。 |
-| `easyFileShare.tapToSendOnDevice` | 是 | boolean | `true` | 快捷分享 | 点按设备立即发送。 |
-| `easyFileShare.deviceHideFile` | 是 | boolean | `false` | 快捷分享 | 分享到设备时默认隐藏文件。 |
-| `easyFileShare.allowDeviceShare` | 是 | boolean | `true` | 快捷分享 | 允许其他设备分享给我。 |
-| `easyFileShare.allowUpload` | 是 | boolean | `false` | 快捷分享 | 链接分享页面允许上传。 |
-| `file.remoteOpenConfirm` | 是 | boolean | `true` | 安全/远程打开 | 远程打开文件前确认。 |
-| `root.requestOnStartup` | 是 | boolean | `false` | 权限 | 启动时请求 Root 权限。 |
-| `file.filter.showHidden` | 是 | boolean | `false` | 文件 | 显示隐藏文件。 |
-| `file.view.grid` | 是 | boolean | `false` | 页面 | 文件页面网格视图。 |
-| `appearance.themeMode` | 是 | string | `System` | 外观 | 主题模式枚举名。 |
-| `appearance.dynamicColor` | 是 | boolean | `true` | 外观 | Android 动态取色开关。 |
-| `appearance.customColor.enabled` | 是 | boolean | `false` | 外观 | 自定义颜色开关。 |
-| `appearance.customColor.seed` | 是 | string | `#6750A4` | 外观 | Material 3 种子色。 |
-| `network.filter.protocol` | 是 | string | `ALL` | 网络 | 网络协议筛选。 |
-| `drawer.expand.bookmark` | 是 | boolean | `true` | 侧边栏 | 书签分组展开状态。 |
-| `drawer.expand.device` | 是 | boolean | `true` | 侧边栏 | 设备分组展开状态。 |
-| `drawer.expand.share` | 是 | boolean | `true` | 侧边栏 | 分享分组展开状态。 |
-| `drawer.expand.network` | 是 | boolean | `true` | 侧边栏 | 网络分组展开状态。 |
-| `drawer.expand.sync` | 是 | boolean | `true` | 侧边栏 | 同步分组展开状态。 |
-| `drawer.show.device` | 是 | boolean | `true` | 页面 | 显示设备页面入口。 |
-| `drawer.show.network` | 是 | boolean | `true` | 页面 | 显示网络页面入口。 |
-| `drawer.show.sync` | 是 | boolean | `true` | 页面 | 显示同步页面入口。 |
+| `settings.deviceName` | 是 | string | `""` | 设备信息 | 设备展示名称，不包含设备唯一标识。 |
+| `settings.fileShare.enabled` | 是 | boolean | `true` | 文件共享 | 文件共享开关。 |
+| `settings.fileShare.port` | 是 | int | `12040` | 文件共享 | 文件共享端口。 |
+| `settings.fileShare.autoAuthorizeDeviceConnect` | 是 | boolean | `false` | 文件共享 | 自动授权设备连接请求。 |
+| `settings.fileShare.autoAuthorizeRoleId` | 是 | long | `2` | 文件共享 | 自动授权默认角色。 |
+| `settings.easyFileShare.port` | 是 | int | `1204` | 快捷分享 | 快捷分享端口。 |
+| `settings.easyFileShare.autoStart` | 是 | boolean | `false` | 快捷分享 | 应用启动时自动启动快捷分享。 |
+| `settings.easyFileShare.autoStartOnOpen` | 是 | boolean | `false` | 快捷分享 | 打开页面时自动启动快捷分享。 |
+| `settings.easyFileShare.sharePaths` | 是 | stringList | `[]` | 快捷分享 | 默认分享路径列表。 |
+| `settings.easyFileShare.autoStopOnExit` | 是 | boolean | `false` | 快捷分享 | 离开页面时自动关闭服务。 |
+| `settings.easyFileShare.autoApprove` | 是 | boolean | `false` | 快捷分享 | 自动同意快捷分享请求。 |
+| `settings.easyFileShare.passwordAccess` | 是 | boolean | `false` | 快捷分享 | 链接访问密码开关。 |
+| `settings.easyFileShare.encryption` | 是 | boolean | `false` | 快捷分享 | 链接传输加密开关。 |
+| `settings.easyFileShare.hideFile` | 是 | boolean | `false` | 快捷分享 | 链接分享隐藏文件开关。 |
+| `settings.easyFileShare.tapToSendOnDevice` | 是 | boolean | `true` | 快捷分享 | 点按设备立即发送。 |
+| `settings.easyFileShare.deviceHideFile` | 是 | boolean | `false` | 快捷分享 | 分享到设备时默认隐藏文件。 |
+| `settings.easyFileShare.allowDeviceShare` | 是 | boolean | `true` | 快捷分享 | 允许其他设备分享给我。 |
+| `settings.easyFileShare.allowUpload` | 是 | boolean | `false` | 快捷分享 | 链接分享页面允许上传。 |
+| `settings.file.remoteOpenConfirm` | 是 | boolean | `true` | 安全/远程打开 | 远程打开文件前确认。 |
+| `settings.root.requestOnStartup` | 是 | boolean | `false` | 权限 | 启动时请求 Root 权限。 |
+| `settings.file.filter.showHidden` | 是 | boolean | `false` | 文件 | 显示隐藏文件。 |
+| `settings.file.view.grid` | 是 | boolean | `false` | 页面 | 文件页面网格视图。 |
+| `settings.appearance.themeMode` | 是 | string | `System` | 外观 | 主题模式枚举名。 |
+| `settings.appearance.dynamicColor` | 是 | boolean | `true` | 外观 | Android 动态取色开关。 |
+| `settings.appearance.customColor.enabled` | 是 | boolean | `false` | 外观 | 自定义颜色开关。 |
+| `settings.appearance.customColor.seed` | 是 | string | `#6750A4` | 外观 | Material 3 种子色。 |
+| `settings.network.filter.protocol` | 是 | string | `ALL` | 网络 | 网络协议筛选。 |
+| `settings.drawer.expand.bookmark` | 是 | boolean | `true` | 侧边栏 | 书签分组展开状态。 |
+| `settings.drawer.expand.device` | 是 | boolean | `true` | 侧边栏 | 设备分组展开状态。 |
+| `settings.drawer.expand.share` | 是 | boolean | `true` | 侧边栏 | 分享分组展开状态。 |
+| `settings.drawer.expand.network` | 是 | boolean | `true` | 侧边栏 | 网络分组展开状态。 |
+| `settings.drawer.expand.sync` | 是 | boolean | `true` | 侧边栏 | 同步分组展开状态。 |
+| `settings.drawer.show.device` | 是 | boolean | `true` | 页面 | 显示设备页面入口。 |
+| `settings.drawer.show.network` | 是 | boolean | `true` | 页面 | 显示网络页面入口。 |
+| `settings.drawer.show.sync` | 是 | boolean | `true` | 页面 | 显示同步页面入口。 |
 
 ## 不同步的设置
 
 | Key/范围 | 原因 |
 |---|---|
-| `deviceId` | 设备唯一标识，本机态。 |
-| `crypto.*` | 加密密钥和算法配置，包含敏感材料或安全关键参数。 |
-| `app.lastCrash`、`app.lastSessionForeground` | 运行状态和诊断信息，不属于用户偏好。 |
-| `file.remoteOpenDownloadDir` | 本机绝对路径，跨设备不可移植。 |
-| `bookmark.defaultInitialized` | 初始化状态，不属于用户偏好。 |
-| `notification.startupPermissionReminderHandled` | 本机提醒状态。 |
-| `app.onboarding.completed` | 首次引导状态，本机态。 |
-| `settings.sync.lastTimestamp` | 本机同步游标，用于增量拉取，不属于用户偏好。 |
+| `settings.deviceId` | 设备唯一标识，本机态。 |
+| `settings.crypto.*` | 加密密钥和算法配置，包含敏感材料或安全关键参数。 |
+| `settings.app.lastCrash`、`settings.app.lastSessionForeground` | 运行状态和诊断信息，不属于用户偏好。 |
+| `settings.file.remoteOpenDownloadDir` | 本机绝对路径，跨设备不可移植。 |
+| `settings.bookmark.defaultInitialized` | 初始化状态，不属于用户偏好。 |
+| `settings.notification.startupPermissionReminderHandled` | 本机提醒状态。 |
+| `settings.app.onboarding.completed` | 首次引导状态，本机态。 |
+| `settings.sync.lastTimestamp` | 全局同步游标，不属于用户偏好。 |
+| `settings.sync.entryTimestamps` | 按配置/快照条目维护的本机增量游标表；普通设置项直接使用对应设置 key 记录，不上传到服务器。 |
 | `settings.sync.pendingSettingKeys`、`settings.sync.pendingSnapshotKeys` | 本机失败补推队列，不上传到服务器。 |
+| `settings.sync.manualData.selectedCategories` | 手动数据同步页分类开关状态，仅用于本机记住勾选项，不上传到服务器。 |

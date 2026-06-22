@@ -14,6 +14,7 @@ import app.filemanager.service.data.PathExistsRequest
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -28,7 +29,7 @@ class DevicePathService internal constructor(
     constructor(
         deviceCertificateState: DeviceCertificateState,
         localDeviceIdProvider: () -> String = {
-            createSettings().getString("deviceId", "")
+            createSettings().getString(SettingsUtils.KEY_DEVICE_ID, "")
         },
     ) : this(
         deviceCertificateState = deviceCertificateState,

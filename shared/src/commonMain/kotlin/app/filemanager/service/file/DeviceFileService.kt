@@ -13,6 +13,7 @@ import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
+import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -37,7 +38,7 @@ class DeviceFileService(
     private val deviceCertificateState: DeviceCertificateState,
     private val maxByteRangeLength: Int = MAX_LENGTH,
     private val localDeviceIdProvider: () -> String = {
-        createSettings().getString("deviceId", "")
+        createSettings().getString(SettingsUtils.KEY_DEVICE_ID, "")
     },
 ) {
     internal constructor(
@@ -47,7 +48,7 @@ class DeviceFileService(
         folderCreateRuntimeMaxParallelismProvider: () -> Int,
         createFolder: suspend (String) -> Result<Boolean>,
         localDeviceIdProvider: () -> String = {
-            createSettings().getString("deviceId", "")
+            createSettings().getString(SettingsUtils.KEY_DEVICE_ID, "")
         },
     ) : this(
         deviceCertificateState = deviceCertificateState,

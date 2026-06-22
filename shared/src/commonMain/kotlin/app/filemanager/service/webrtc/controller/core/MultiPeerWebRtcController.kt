@@ -20,6 +20,7 @@ import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.SettingsUtils.KEY_DEVICE_ID
+import app.filemanager.utils.SettingsUtils.KEY_DEVICE_NAME
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -1772,7 +1773,7 @@ abstract class MultiPeerWebRtcControllerCore(
                 val settings = runCatching { createSettings() }.getOrNull()
                 SignalingDevice(
                     id = localDeviceId,
-                    name = settings?.getString("deviceName", "")?.ifBlank { null } ?: PlatformType.name,
+                    name = settings?.getString(KEY_DEVICE_NAME, "")?.ifBlank { null } ?: PlatformType.name,
                     pathSeparator = PathUtils.getPathSeparator(),
                     type = PlatformType.name
                 )

@@ -4,31 +4,13 @@ package app.filemanager.service.http.tls
 
 import app.filemanager.createSettings
 import app.filemanager.utils.PathUtils
-import kotlinx.cinterop.BetaInteropApi
-import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.cinterop.UByteVar
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.usePinned
-import kotlinx.cinterop.value
+import app.filemanager.utils.SettingsUtils
+import kotlinx.cinterop.*
 import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.buffer
 import okio.use
-import platform.CoreCrypto.CCOperation
-import platform.CoreCrypto.CC_SHA256
-import platform.CoreCrypto.CCCrypt
-import platform.CoreCrypto.kCCAlgorithmAES
-import platform.CoreCrypto.kCCBlockSizeAES128
-import platform.CoreCrypto.kCCDecrypt
-import platform.CoreCrypto.kCCEncrypt
-import platform.CoreCrypto.kCCOptionPKCS7Padding
-import platform.CoreCrypto.kCCSuccess
+import platform.CoreCrypto.*
 import platform.Foundation.NSError
 import platform.Foundation.NSFileManager
 import platform.posix.arc4random_buf
@@ -55,7 +37,7 @@ internal object DeviceTlsIdentityFileStore {
     }
 
     private fun buildStorageKeyMaterial(directory: String): String {
-        val deviceId = createSettings().getString("deviceId", "")
+        val deviceId = createSettings().getString(SettingsUtils.KEY_DEVICE_ID, "")
         return listOf(
             STORAGE_SALT,
             deviceId,

@@ -167,7 +167,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareStreamFile(request: RawHttp
 internal fun RawHttpApiDispatcher.buildRootShareEntries(files: List<FileSimpleInfo>): DevicePathEntries {
     return buildProtocolPathEntries(
         localProtocol = FileProtocol.Share,
-        localDeviceId = settings.getString("deviceId", ""),
+        localDeviceId = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
         fileSimpleInfos = files,
     ) { fileSimpleInfo ->
         fileSimpleInfo.name
@@ -180,7 +180,7 @@ internal fun RawHttpApiDispatcher.buildChildShareEntries(
 ): DevicePathEntries {
     return buildProtocolPathEntries(
         localProtocol = FileProtocol.Share,
-        localDeviceId = settings.getString("deviceId", ""),
+        localDeviceId = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
         fileSimpleInfos = children,
     ) { fileSimpleInfo ->
         fileSimpleInfo.path.replace(parent.path, "")

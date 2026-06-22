@@ -145,7 +145,6 @@ class SettingsState(private val settings: Settings) {
     val customColorEnabled = _customColorEnabled.asStateFlow()
 
     private val initialSeedColor = settings.getStringOrNull(KEY_APPEARANCE_CUSTOM_PRIMARY)
-        ?: settings.getStringOrNull("appearance.customColor.primary")
         ?: "#6750A4"
 
     private val _customSeedColor = MutableStateFlow(initialSeedColor)
