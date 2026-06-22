@@ -1,5 +1,7 @@
 package app.filemanager.pro.core.network
 
+import app.filemanager.pro.data.remote.api.SettingApiService
+import app.filemanager.pro.data.remote.api.UserApiService
 import io.ktor.client.*
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
@@ -69,11 +71,15 @@ class ProNetworkHeadersTest {
     }
 
     @Test
-    fun commonConfigAppliesAllowedHeaderOverrideValues() = runTest {
-        var headers = io.ktor.http.Headers.Empty
+    fun headerOverrideIsOnlyAppliedBySettingApiService() = runTest {
+        val capturedRequests = mutableListOf<Pair<String, Headers>>()
         val engine = MockEngine { request ->
-            headers = request.headers
-            respondOk()
+            capturedRequests += request.url.encodedPath to request.headers
+            respond(
+                content = """{"code":0}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
         }
         val client = HttpClient(engine) {
             installCommonConfig(
@@ -86,27 +92,39 @@ class ProNetworkHeadersTest {
                     key = "device-id",
                     name = "Workstation",
                 ),
-                headerOverrideProvider = {
-                    ProApiHeaderOverride(
-                        host = "override-host:8888",
-                        deviceType = "Android",
-                        deviceKey = "other-device-key",
-                        deviceName = "Other Phone",
-                    )
-                },
             )
         }
+        val config = GatewayConfig(baseUrl = "https://example.test")
+        val userApiService = UserApiService(client, config)
+        val settingApiService = SettingApiService(
+            client = client,
+            config = config,
+            headerOverrideProvider = {
+                ProApiHeaderOverride(
+                    host = "override-host:8888",
+                    deviceType = "Android",
+                    deviceKey = "other-device-key",
+                    deviceName = "Other Phone",
+                    appKey = "settings-app",
+                )
+            },
+        )
 
-        client.get("https://example.test/api/v1/user/ping")
+        userApiService.ping()
+        settingApiService.ping(token = "access-token")
 
-        assertEquals("override-host:8888", headers[HttpHeaders.Host])
-        assertEquals("Android", headers["X-Device-Type"])
-        assertEquals("other-device-key", headers["X-Device-Key"])
-        assertEquals("Other Phone", headers["X-Device-Name"])
-        assertEquals("desktop-app", headers["X-App-Key"])
-        assertEquals("1000", headers["X-Timestamp"])
-        assertEquals("nonce", headers["X-Nonce"])
-        assertFalse(headers["X-Signature"].isNullOrBlank())
+        val userHeaders = capturedRequests.single { it.first == "/api/v1/user/ping" }.second
+        val settingHeaders = capturedRequests.single { it.first == "/api/v1/settings/ping" }.second
+        assertEquals("127.0.0.1:8888", userHeaders[HttpHeaders.Host])
+        assertEquals("JVM", userHeaders["X-Device-Type"])
+        assertEquals("device-id", userHeaders["X-Device-Key"])
+        assertEquals("Workstation", userHeaders["X-Device-Name"])
+        assertEquals("desktop-app", userHeaders["X-App-Key"])
+        assertEquals("override-host:8888", settingHeaders[HttpHeaders.Host])
+        assertEquals("Android", settingHeaders["X-Device-Type"])
+        assertEquals("other-device-key", settingHeaders["X-Device-Key"])
+        assertEquals("Other Phone", settingHeaders["X-Device-Name"])
+        assertEquals("settings-app", settingHeaders["X-App-Key"])
     }
 
     @Test
