@@ -107,8 +107,7 @@ internal fun parseOperatingSystem(userAgent: String): String {
         }
 
         userAgent.contains("Windows NT", ignoreCase = true) -> {
-            val version = "Windows NT ([\\d.]+)".toRegex().find(userAgent)?.groupValues?.getOrNull(1)
-            when (version) {
+            when (val version = "Windows NT ([\\d.]+)".toRegex().find(userAgent)?.groupValues?.getOrNull(1)) {
                 "10.0" -> "Windows 10/11"
                 "6.3" -> "Windows 8.1"
                 "6.2" -> "Windows 8"

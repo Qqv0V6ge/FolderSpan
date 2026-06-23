@@ -159,7 +159,7 @@ actual object PathUtils {
     private fun getFileSystemAttribute(path: String, key: String?): Long {
         val resolvedKey = key ?: return 0L
         val attributes = fileManager.attributesOfFileSystemForPath(path, error = null) ?: return 0L
-        val value = attributes[resolvedKey] as? platform.Foundation.NSNumber
+        val value = attributes[resolvedKey] as? NSNumber
         return value?.longLongValue ?: 0L
     }
 }

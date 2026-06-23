@@ -3,18 +3,11 @@ package app.filemanager.data.file
 import app.filemanager.extensions.*
 import app.filemanager.service.data.CopyPathProgress
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.operation.TraversalEndpointKind
-import app.filemanager.service.operation.TraversalScanProgress
-import app.filemanager.service.operation.collectDirectoryEntriesAdaptive
-import app.filemanager.service.operation.processItemsAdaptive
-import app.filemanager.service.operation.resolveOperationParallelism
-import app.filemanager.service.operation.resolveOperationRuntimeMaxParallelism
-import app.filemanager.service.operation.resolveTraversalParallelism
-import app.filemanager.service.operation.resolveTraversalRuntimeMaxParallelism
+import app.filemanager.service.operation.*
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.PathUtils
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -492,7 +485,7 @@ data class FileSimpleInfo(
         var successCount = 0
         var failureCount = 0
 
-        fun retryEntry(src: FileSimpleInfo, targetPath: String): app.filemanager.ui.state.main.TaskRetryEntry {
+        fun retryEntry(src: FileSimpleInfo, targetPath: String): TaskRetryEntry {
             return buildCopyRetryEntry(
                 taskType = task.taskType,
                 src = src,

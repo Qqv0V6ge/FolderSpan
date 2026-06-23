@@ -31,7 +31,7 @@ class RawTlsHttpServer {
         maxIdleDataKeepAliveConnections = MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS,
     )
     private var serverFd: Int = INVALID_FD
-    private var acceptJob: kotlinx.coroutines.Job? = null
+    private var acceptJob: Job? = null
     private var serverContext: DeviceTlsIdentity.ServerContext? = null
 
     fun start(port: Int) {

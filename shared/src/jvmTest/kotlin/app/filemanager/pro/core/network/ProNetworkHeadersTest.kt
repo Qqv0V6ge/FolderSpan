@@ -14,7 +14,7 @@ import kotlin.test.*
 class ProNetworkHeadersTest {
     @Test
     fun commonConfigUsesCentralHeaderValuesAndInjectedDeviceIdentity() = runTest {
-        var headers = io.ktor.http.Headers.Empty
+        var headers = Headers.Empty
         val engine = MockEngine { request ->
             headers = request.headers
             respondOk()
@@ -49,7 +49,7 @@ class ProNetworkHeadersTest {
 
     @Test
     fun commonConfigDoesNotUseOldHardcodedDeviceHeaderValues() = runTest {
-        var headers = io.ktor.http.Headers.Empty
+        var headers = Headers.Empty
         val engine = MockEngine { request ->
             headers = request.headers
             respondOk()

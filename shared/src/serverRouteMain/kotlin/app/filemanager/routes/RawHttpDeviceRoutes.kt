@@ -1,55 +1,29 @@
-@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class, kotlin.io.encoding.ExperimentalEncodingApi::class, kotlin.time.ExperimentalTime::class)
+@file:OptIn(ExperimentalSerializationApi::class, ExperimentalEncodingApi::class, ExperimentalTime::class)
 
 package app.filemanager.routes
 
-import app.filemanager.createSettings
-import app.filemanager.data.file.FileInfo
-import app.filemanager.data.file.FileProtocol
-import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType.*
-import app.filemanager.db.FileManagerDatabase
 import app.filemanager.exception.AuthorityException
 import app.filemanager.exception.EmptyDataException
-import app.filemanager.exception.ParameterErrorException
-import app.filemanager.extensions.getFileAndFolder
-import app.filemanager.extensions.parsePath
 import app.filemanager.extensions.randomString
 import app.filemanager.getSocketDevice
-import app.filemanager.notification.DeviceShareRequestAction
-import app.filemanager.service.bookmark.DeviceBookmarkService
 import app.filemanager.service.data.*
+import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.service.http.client.httpsPortOrFallback
 import app.filemanager.service.http.client.normalizedTlsFingerprint
 import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
-import app.filemanager.service.file.DeviceFileCopyService
-import app.filemanager.service.file.DeviceFileService
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.MAX_LENGTH
-import app.filemanager.service.operation.HttpTransferStatusHeaders
-import app.filemanager.service.operation.HttpTransferStatusProvider
-import app.filemanager.service.operation.HttpTransferRuntimeTuning
-import app.filemanager.service.path.DevicePathEntries
-import app.filemanager.service.path.DevicePathService
-import app.filemanager.service.path.buildProtocolPathEntries
-import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
-import app.filemanager.ui.state.file.*
-import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.theme.getDefaultColorScheme
 import app.filemanager.ui.theme.toSerializable
 import app.filemanager.utils.*
 import app.filemanager.utils.serializer.SocketDeviceSerializer
-import kotlinx.coroutines.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
-import org.koin.core.component.KoinComponent
-import org.koin.core.component.inject
-import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
@@ -69,7 +43,7 @@ internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): R
             httpsPort = device.httpsPortOrFallback()
         )
         deviceState.markHttpDeviceSeen(discoveredDevice.id)
-        insertUnknownDeviceIfNeeded(discoveredDevice, app.filemanager.service.data.ConnectType.New)
+        insertUnknownDeviceIfNeeded(discoveredDevice, ConnectType.New)
     }
     return rawBytes(
         ProtoBuf.encodeToByteArray(SocketDeviceSerializer(), selfDevice),
@@ -143,7 +117,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
     if (autoAuthorizeDeviceConnect) {
         val resolvedRoleId = resolveAutoAuthorizeRoleId(autoAuthorizeRoleId)
         if (resolvedRoleId != null) {
-            insertUnknownDeviceIfNeeded(device, app.filemanager.service.data.ConnectType.UnConnect)
+            insertUnknownDeviceIfNeeded(device, ConnectType.UnConnect)
             database.deviceConnectQueries.upsert(
                 id = device.id,
                 connectionType = AUTO_CONNECT,
@@ -155,7 +129,7 @@ internal suspend fun RawHttpApiDispatcher.handleDeviceConnect(request: RawHttpRe
         }
     }
 
-    insertUnknownDeviceIfNeeded(device, app.filemanager.service.data.ConnectType.New)
+    insertUnknownDeviceIfNeeded(device, ConnectType.New)
     return protobuf(waitForFirstDeviceApproval(device, token, requestFingerprint))
 }
 
@@ -214,7 +188,7 @@ internal suspend fun RawHttpApiDispatcher.waitForDeviceApproval(
     )
     withContext(Dispatchers.Main) {
         if (deviceState.socketDevices.none { item -> item.id == device.id }) {
-            deviceState.socketDevices.add(device.withCopy(connectType = app.filemanager.service.data.ConnectType.UnConnect))
+            deviceState.socketDevices.add(device.withCopy(connectType = ConnectType.UnConnect))
         }
     }
     return runCatching {
@@ -274,7 +248,7 @@ internal suspend fun RawHttpApiDispatcher.waitForFirstDeviceApproval(
 
 internal suspend fun RawHttpApiDispatcher.insertUnknownDeviceIfNeeded(
     device: SocketDevice,
-    connectType: app.filemanager.service.data.ConnectType,
+    connectType: ConnectType,
 ) {
     withContext(Dispatchers.Main) {
         if (deviceState.socketDevices.any { item -> item.id == device.id }) return@withContext

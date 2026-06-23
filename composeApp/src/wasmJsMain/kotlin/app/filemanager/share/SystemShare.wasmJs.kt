@@ -1,8 +1,6 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package app.filemanager.share
-
-import kotlin.js.JsAny
 
 actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
     val payload = items.mapNotNull { item ->

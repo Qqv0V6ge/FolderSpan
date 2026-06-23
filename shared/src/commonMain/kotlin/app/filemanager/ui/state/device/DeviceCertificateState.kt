@@ -390,11 +390,7 @@ data class DeviceTokenFingerprint(
 
         val expectedUserAgent = userAgent?.trim()
         val actualUserAgent = other.userAgent?.trim()
-        if (expectedUserAgent.isNullOrBlank() || actualUserAgent.isNullOrBlank() || expectedUserAgent != actualUserAgent) {
-            return false
-        }
-
-        return true
+        return !(expectedUserAgent.isNullOrBlank() || actualUserAgent.isNullOrBlank() || expectedUserAgent != actualUserAgent)
     }
 
     private fun String?.normalizedClientIp(): String? {

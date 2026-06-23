@@ -1,9 +1,8 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package app.filemanager.permission
 
 import kotlinx.browser.window
-import kotlin.js.JsAny
 
 actual object PlatformPermissionProvider {
     actual fun permissions(): List<PlatformPermission> =

@@ -54,45 +54,8 @@ import platform.curl.curl_slist
 import platform.curl.curl_slist_append
 import platform.curl.curl_slist_free_all
 import platform.posix.*
-import kotlin.text.Regex
-import kotlin.text.StringBuilder
-import kotlin.text.any
-import kotlin.text.contains
-import kotlin.text.count
-import kotlin.text.decodeToString
-import kotlin.text.encodeToByteArray
-import kotlin.text.endsWith
 import kotlin.text.equals
-import kotlin.text.first
-import kotlin.text.firstOrNull
-import kotlin.text.forEach
-import kotlin.text.ifBlank
-import kotlin.text.indexOf
-import kotlin.text.isBlank
-import kotlin.text.isEmpty
-import kotlin.text.isNotBlank
-import kotlin.text.isNotEmpty
-import kotlin.text.lines
-import kotlin.text.lowercase
-import kotlin.text.orEmpty
-import kotlin.text.padStart
-import kotlin.text.removeSuffix
-import kotlin.text.replace
-import kotlin.text.split
-import kotlin.text.startsWith
-import kotlin.text.substring
-import kotlin.text.substringAfterLast
-import kotlin.text.substringBefore
-import kotlin.text.take
-import kotlin.text.toInt
-import kotlin.text.toIntOrNull
 import kotlin.text.toLong
-import kotlin.text.toLongOrNull
-import kotlin.text.toString
-import kotlin.text.trim
-import kotlin.text.trimEnd
-import kotlin.text.trimStart
-import kotlin.text.uppercase
 import kotlin.time.Clock
 
 internal class FtpNetworkClient(private val network: Network) : NetworkClient {
@@ -918,8 +881,8 @@ private class CurlBuffer(
     private fun ByteArray.decodeWithEncoding(encoding: ULong): String? {
         if (isEmpty()) return ""
         return usePinned { pinned ->
-            val nsData = NSData.Companion.create(bytes = pinned.addressOf(0), length = size.toULong())
-            NSString.Companion.create(data = nsData, encoding = encoding)?.toString()
+            val nsData = NSData.create(bytes = pinned.addressOf(0), length = size.toULong())
+            NSString.create(data = nsData, encoding = encoding)?.toString()
         }
     }
 

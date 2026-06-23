@@ -14,7 +14,7 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
     override fun isSecureContext(): Boolean =
         isWebRtcBrowserSecureContext()
 
-    override fun createFileWriter(fileName: String, mimeType: String?): IncomingFileChunkWriter? =
+    override fun createFileWriter(fileName: String, mimeType: String?): IncomingFileChunkWriter =
         BrowserFileWriter(fileName, mimeType)
 
     override suspend fun createZipSession(fileName: String, rootName: String, fileCount: Int): WebRtcBrowserZipSession? {

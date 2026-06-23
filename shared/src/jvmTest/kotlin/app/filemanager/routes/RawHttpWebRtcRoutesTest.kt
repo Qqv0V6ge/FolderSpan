@@ -454,9 +454,9 @@ class RawHttpWebRtcRoutesTest {
         return json.decodeFromString(HttpWebRtcJoinResponse.serializer(), bodyText(response))
     }
 
-    private fun decodePoll(response: RawHttpResponse): app.filemanager.service.webrtc.signaling.HttpWebRtcPollResponse {
+    private fun decodePoll(response: RawHttpResponse): HttpWebRtcPollResponse {
         return json.decodeFromString(
-            app.filemanager.service.webrtc.signaling.HttpWebRtcPollResponse.serializer(),
+            HttpWebRtcPollResponse.serializer(),
             bodyText(response)
         )
     }

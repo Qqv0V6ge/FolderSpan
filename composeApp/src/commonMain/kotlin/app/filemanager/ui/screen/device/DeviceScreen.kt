@@ -41,6 +41,9 @@ import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.model.buildDeviceConnectOptionsUiState
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.device.DeviceSettingsState
 import app.filemanager.ui.state.file.FileState
@@ -48,9 +51,6 @@ import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait
 import app.filemanager.utils.executeAsOneOrNullAwait
-import app.filemanager.ui.navigation.AppScreenRoute
-import app.filemanager.ui.navigation.LocalAppNavigator
-import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -912,7 +912,7 @@ private fun DeviceOutgoingConnectionBlock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.End
                 ) {
-                    androidx.compose.material3.TextButton(
+                    TextButton(
                         onClick = onPrimaryAction,
                         enabled = enabled
                     ) {

@@ -28,7 +28,7 @@ interface WebRtcRoomConnectionProbeClient {
     val closedEvents: Flow<Unit>
     val failureEvents: Flow<Throwable>
 
-    fun connect(scope: kotlinx.coroutines.CoroutineScope)
+    fun connect(scope: CoroutineScope)
 
     suspend fun send(message: SignalingMessage)
 

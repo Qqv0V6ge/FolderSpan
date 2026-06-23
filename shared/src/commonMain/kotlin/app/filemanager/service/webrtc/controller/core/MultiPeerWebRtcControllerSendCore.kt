@@ -799,11 +799,11 @@ abstract class MultiPeerWebRtcControllerSendCore(
         return false
     }
 
-    internal override fun resolveControlChannelOptions(config: WebRtcConfig): ChannelOptions {
+    override fun resolveControlChannelOptions(config: WebRtcConfig): ChannelOptions {
         return ChannelOptions(ordered = true, maxRetransmits = null)
     }
 
-    internal override fun resolveStreamDeliveryMode(config: WebRtcConfig?): WebRtcStreamDeliveryMode {
+    override fun resolveStreamDeliveryMode(config: WebRtcConfig?): WebRtcStreamDeliveryMode {
         return if (config?.unreliableMode == true) {
             WebRtcStreamDeliveryMode(
                 ordered = false,
@@ -857,7 +857,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         }.awaitAll().filterNotNull()
     }
 
-    internal override suspend fun awaitChannelOpen(
+    override suspend fun awaitChannelOpen(
         channel: WebRtcDataChannel,
         timeoutMs: Long
     ): Boolean {
@@ -1038,7 +1038,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         )
     }
 
-    internal override fun sendLocalTransportCapabilities(
+    override fun sendLocalTransportCapabilities(
         session: PeerSession,
         channel: WebRtcDataChannel,
         generation: Int
@@ -1241,7 +1241,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         }
     }
 
-    protected override suspend fun sendSignaling(message: SignalingMessage) {
+    override suspend fun sendSignaling(message: SignalingMessage) {
         runCatching {
             val client = signalingClient ?: error("WebRTC信令未连接")
             client.send(message)
@@ -1302,7 +1302,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         }
     }
 
-    protected override suspend fun completePendingPeerAccessTokenRequest(
+    override suspend fun completePendingPeerAccessTokenRequest(
         remoteId: String,
         result: Result<String>
     ): Boolean {
@@ -1313,7 +1313,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         return true
     }
 
-    protected override suspend fun failPendingPeerAccessTokenRequests(reason: String, remoteId: String?) {
+    override suspend fun failPendingPeerAccessTokenRequests(reason: String, remoteId: String?) {
         val waiters = pendingPeerAccessTokenRequestMutex.withLock {
             if (remoteId == null) {
                 pendingPeerAccessTokenRequests.values.toList().also {
@@ -1467,7 +1467,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         }
     }
 
-    protected override fun failPendingDeviceRpcRequests(reason: String) {
+    override fun failPendingDeviceRpcRequests(reason: String) {
         val pending = pendingDeviceRpcRequests.values.toList()
         pendingDeviceRpcRequests.clear()
         pending.forEach { deferred ->
@@ -1475,7 +1475,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
         }
     }
 
-    protected override suspend fun failPendingFileStreamWaiters(reason: String) {
+    override suspend fun failPendingFileStreamWaiters(reason: String) {
         val ready = pendingFileStreamReadyMutex.withLock {
             pendingFileStreamReady.values.toList().also { pendingFileStreamReady.clear() }
         }

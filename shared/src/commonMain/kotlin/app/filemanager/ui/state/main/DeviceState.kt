@@ -1039,7 +1039,7 @@ class DeviceState : KoinComponent {
             WebRtcConnectionStatus.Connecting -> ConnectType.Loading
             WebRtcConnectionStatus.Connected -> ConnectType.Connect
             WebRtcConnectionStatus.Disconnected -> ConnectType.UnConnect
-            WebRtcConnectionStatus.Error -> ConnectType.Fail
+            WebRtcConnectionStatus.Error -> Fail
         }
     }
 

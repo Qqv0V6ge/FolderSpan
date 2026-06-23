@@ -26,7 +26,7 @@ class RawTlsHttpServer {
         maxIdleDataKeepAliveConnections = MAX_IDLE_DATA_KEEP_ALIVE_CONNECTIONS,
     )
     private val schemeSwitchingProxy = app.filemanager.service.http.server.HttpPortSchemeSwitchingProxy()
-    private var plainServerSocket: java.net.ServerSocket? = null
+    private var plainServerSocket: ServerSocket? = null
     private var plainAcceptJob: Job? = null
     private var tlsServerSocket: SSLServerSocket? = null
     private var tlsAcceptJob: Job? = null
@@ -54,7 +54,7 @@ class RawTlsHttpServer {
     }
 
     private fun startPlainHttpServer(port: Int) {
-        val socket = java.net.ServerSocket(port, BACKLOG, java.net.InetAddress.getByName("127.0.0.1"))
+        val socket = ServerSocket(port, BACKLOG, InetAddress.getByName("127.0.0.1"))
         plainServerSocket = socket
         plainAcceptJob = scope.launch {
             try {
@@ -89,7 +89,7 @@ class RawTlsHttpServer {
     private fun startTlsHttpServer(port: Int) {
         val socket = DeviceTlsIdentity.createServerSslContext()
             .serverSocketFactory
-            .createServerSocket(port, BACKLOG, java.net.InetAddress.getByName("127.0.0.1")) as SSLServerSocket
+            .createServerSocket(port, BACKLOG, InetAddress.getByName("127.0.0.1")) as SSLServerSocket
         socket.enabledProtocols = socket.enabledProtocols.filter { item -> item.startsWith("TLS") }.toTypedArray()
         tlsServerSocket = socket
         tlsAcceptJob = scope.launch {

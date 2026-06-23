@@ -1,36 +1,16 @@
 package app.filemanager.ui.state.main
 
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.FileCopy
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotApplyConflictException
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
-import app.filemanager.extensions.formatDuration
-import app.filemanager.extensions.formatSpeed
 import app.filemanager.utils.LogKit
-import kotlinx.coroutines.*
-import kotlinx.serialization.ExperimentalSerializationApi
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.protobuf.ProtoNumber
-import kotlin.math.round
-import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 class TaskState(
     private val failureResultStore: TaskFailureResultStore = TempTaskFailureResultStore(),
@@ -840,7 +820,7 @@ class TaskState(
         notifyChanged()
     }
 
-    private fun normalizeRestoredTask(task: Task): Task? {
+    private fun normalizeRestoredTask(task: Task): Task {
         if (task.status == StatusEnum.SUCCESS) {
             runtimeStore.clearTaskRuntime(task.key)
             return task

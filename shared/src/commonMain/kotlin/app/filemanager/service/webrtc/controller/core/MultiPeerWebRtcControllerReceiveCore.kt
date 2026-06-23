@@ -39,7 +39,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
     themeProvider = themeProvider,
     incomingFileChunkWriterFactory = incomingFileChunkWriterFactory,
 ) {
-    internal override suspend fun handleIncomingData(
+    override suspend fun handleIncomingData(
         session: PeerSession,
         payload: ByteArray,
         role: ChannelRole,
@@ -751,7 +751,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         }
     }
 
-    internal override suspend fun sendFileStreamControlEnvelope(
+    override suspend fun sendFileStreamControlEnvelope(
         session: PeerSession,
         envelope: WebRtcFileStreamControlEnvelope,
     ): Boolean {
@@ -1255,7 +1255,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
     private suspend fun commitIncomingFileTarget(target: IncomingFileTarget): Result<Boolean> =
         target.commit()
 
-    internal override suspend fun handleStreamClosed(
+    override suspend fun handleStreamClosed(
         session: PeerSession,
         label: String,
         isPersistentPayloadChannel: Boolean
@@ -1337,7 +1337,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         }
     }
 
-    internal override fun startKeepAlive(session: PeerSession, channel: WebRtcDataChannel, generation: Int) {
+    override fun startKeepAlive(session: PeerSession, channel: WebRtcDataChannel, generation: Int) {
         stopKeepAlive(session)
         session.keepAliveJob = scope.launch {
             val ping = byteArrayOf(frameKeepAlive)
@@ -1348,19 +1348,19 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         }
     }
 
-    internal override fun stopKeepAlive(session: PeerSession) {
+    override fun stopKeepAlive(session: PeerSession) {
         session.keepAliveJob?.cancel()
         session.keepAliveJob = null
     }
 
-    internal override fun closeSessionResources(session: PeerSession, reason: String) {
+    override fun closeSessionResources(session: PeerSession, reason: String) {
         stopKeepAlive(session)
         session.remoteTransportCapabilities = null
         closeSessionPeerConnection(session)
         clearSessionReceiveState(session, reason)
     }
 
-    internal override fun closeSessionPeerConnection(session: PeerSession) {
+    override fun closeSessionPeerConnection(session: PeerSession) {
         // 先推进代际，再关闭旧连接，避免旧 onClose/onConnectionStateChange 事件污染新会话状态。
         session.generation += 1
         val pc = session.peerConnection
@@ -1405,7 +1405,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         session.receiveOrder.clear()
     }
 
-    internal override fun prepareIncomingFileTarget(
+    override fun prepareIncomingFileTarget(
         finalPath: String,
         totalBytes: Long,
         transferId: String,
@@ -1439,12 +1439,12 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         }
     }
 
-    internal override fun cleanupIncomingFileTarget(target: IncomingFileTarget) {
+    override fun cleanupIncomingFileTarget(target: IncomingFileTarget) {
         target.cleanup()
         runCatching { cleanupPath(target.finalPath) }
     }
 
-    protected override fun failActiveTransfersForPeer(peerId: String, reason: String) {
+    override fun failActiveTransfersForPeer(peerId: String, reason: String) {
         val active = buildMap {
             latestTransfers.values.forEach { progress ->
                 if (progress.peerId == peerId) {

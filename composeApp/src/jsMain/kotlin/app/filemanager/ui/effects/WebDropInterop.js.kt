@@ -1,13 +1,10 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package app.filemanager.ui.effects
 
 import org.w3c.dom.DataTransferItem
 import org.w3c.dom.DataTransferItemList
 import org.w3c.files.File
-import kotlin.js.JsAny
-import kotlin.js.jsTypeOf
-import kotlin.js.unsafeCast
 
 internal fun dataTransferItemAt(items: DataTransferItemList, index: Int): DataTransferItem? {
     val dynamicItems = items.asDynamic()

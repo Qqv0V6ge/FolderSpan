@@ -61,7 +61,7 @@ private data class ArchiveUploadStreamPlan(
 ) {
     fun toOutgoingContent(): OutgoingContent.WriteChannelContent {
         return object : OutgoingContent.WriteChannelContent() {
-            override val contentLength: Long? = this@ArchiveUploadStreamPlan.contentLength
+            override val contentLength: Long = this@ArchiveUploadStreamPlan.contentLength
 
             override suspend fun writeTo(channel: ByteWriteChannel) {
                 channel.writeFully(FileManagerArchiveCodec.MAGIC)
@@ -529,7 +529,7 @@ class FileRouteClient(
                 )
                 val encodedMetadata = Base64.encode(ProtoBufCodec.encode(metadata))
                 val uploadContent = object : OutgoingContent.WriteChannelContent() {
-                    override val contentLength: Long? = expectedBytes
+                    override val contentLength: Long = expectedBytes
 
                     override suspend fun writeTo(channel: ByteWriteChannel) {
                         var writtenBytes = 0L

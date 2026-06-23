@@ -48,7 +48,7 @@ internal object DeviceTlsIdentityFileStore {
     internal fun ensureDirectory(path: String) {
         if (fileManager.fileExistsAtPath(path)) return
         memScoped {
-            val error = alloc<kotlinx.cinterop.ObjCObjectVar<NSError?>>()
+            val error = alloc<ObjCObjectVar<NSError?>>()
             val created = fileManager.createDirectoryAtPath(
                 path,
                 true,

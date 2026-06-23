@@ -398,7 +398,7 @@ class DeviceFileServiceTest {
         val source = directory.resolve("src.txt")
         val dest = directory.resolve("dest.txt")
         Files.writeString(source, "copy-me")
-        val progressEvents = mutableListOf<app.filemanager.service.data.CopyPathProgress>()
+        val progressEvents = mutableListOf<CopyPathProgress>()
 
         val result = service.copyPath(
             authToken = token,
@@ -463,7 +463,7 @@ class DeviceFileServiceTest {
         val dest = directory.resolve("dest-dir")
         Files.createDirectories(nested)
         Files.writeString(nested.resolve("file.txt"), "copy-dir")
-        val progressEvents = mutableListOf<app.filemanager.service.data.CopyPathProgress>()
+        val progressEvents = mutableListOf<CopyPathProgress>()
 
         val result = service.copyPath(
             authToken = token,

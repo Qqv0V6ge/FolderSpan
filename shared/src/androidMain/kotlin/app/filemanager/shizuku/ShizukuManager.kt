@@ -6,18 +6,18 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
-import rikka.shizuku.Shizuku
+import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import rikka.shizuku.Shizuku
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import app.filemanager.utils.LogKit
 
 /**
  * Shizuku 中枢管理器：维护用户态服务连接、权限申请流程，并向上层提供可安全调用的文件服务入口。
@@ -203,7 +203,7 @@ object ShizukuManager {
             return
         }
 
-        val componentName = android.content.ComponentName(
+        val componentName = ComponentName(
             context.packageName,
             ShizukuFileService::class.java.name
         )

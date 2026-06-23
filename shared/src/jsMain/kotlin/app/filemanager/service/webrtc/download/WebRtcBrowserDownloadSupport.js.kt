@@ -327,10 +327,10 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
             """
         ) as Boolean
 
-    override fun createFileWriter(fileName: String, mimeType: String?): IncomingFileChunkWriter? =
+    override fun createFileWriter(fileName: String, mimeType: String?): IncomingFileChunkWriter =
         BrowserFileWriter(fileName, mimeType)
 
-    override suspend fun createZipSession(fileName: String, rootName: String, fileCount: Int): WebRtcBrowserZipSession? {
+    override suspend fun createZipSession(fileName: String, rootName: String, fileCount: Int): WebRtcBrowserZipSession {
         val key = (api.createZipSession(fileName, rootName, fileCount) as Promise<String>).await()
         return BrowserZipSession(key)
     }

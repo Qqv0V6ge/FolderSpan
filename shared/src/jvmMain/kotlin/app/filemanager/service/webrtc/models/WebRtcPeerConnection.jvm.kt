@@ -229,8 +229,8 @@ actual class WebRtcPeerConnection actual constructor(iceServers: List<WebRtcIceS
     }
 }
 
-private fun WebRtcIceServerConfig.toNativeIceServer(): dev.onvoid.webrtc.RTCIceServer {
-    return dev.onvoid.webrtc.RTCIceServer().apply {
+private fun WebRtcIceServerConfig.toNativeIceServer(): RTCIceServer {
+    return RTCIceServer().apply {
         urls.addAll(this@toNativeIceServer.urls)
         if (this@toNativeIceServer.username.isNotBlank()) {
             username = this@toNativeIceServer.username

@@ -541,7 +541,7 @@ function initBatchDownloadModal() {
 
   if (cancelStreamBtn) {
     cancelStreamBtn.addEventListener("click", function() {
-      return;
+
     });
   }
 

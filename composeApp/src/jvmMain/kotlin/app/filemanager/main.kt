@@ -28,7 +28,6 @@ import java.awt.Dimension
 import java.awt.EventQueue
 import java.awt.SystemTray
 import java.awt.Window as AwtWindow
-import kotlin.math.roundToInt
 
 fun main() {
     Napier.base(DebugAntilog())
@@ -53,7 +52,6 @@ fun main() {
                     requestFocus()
                 }
             }
-            Unit
         }
 
         FileManagerTray(

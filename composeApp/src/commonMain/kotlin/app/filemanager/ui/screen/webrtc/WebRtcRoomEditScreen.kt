@@ -23,11 +23,11 @@ import app.filemanager.ui.components.fields.PasswordOutlinedTextField
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.ui.state.main.WebRtcRoomState
-import app.filemanager.utils.calculateGridColumnCount
 import app.filemanager.ui.navigation.AppScreenRoute
 import app.filemanager.ui.navigation.LocalAppNavigator
 import app.filemanager.ui.navigation.currentOrThrow
+import app.filemanager.ui.state.main.WebRtcRoomState
+import app.filemanager.utils.calculateGridColumnCount
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -95,8 +95,7 @@ class WebRtcRoomEditScreen(
             scope.launch {
                 isTestingWebSocket = true
                 try {
-                    val result = connectionTester.testWebSocketConnection(wssUrlToTest)
-                    val message = when (result) {
+                    val message = when (val result = connectionTester.testWebSocketConnection(wssUrlToTest)) {
                         WebRtcRoomConnectionTestResult.Success -> "连接成功"
                         is WebRtcRoomConnectionTestResult.Failure -> {
                             val reason = result.message.ifBlank { "连接失败" }

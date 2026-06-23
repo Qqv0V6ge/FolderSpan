@@ -1,8 +1,6 @@
-@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+@file:OptIn(ExperimentalWasmJsInterop::class)
 
 package app.filemanager.ui.effects
-
-import kotlin.js.JsAny
 
 external interface FileSystemEntry : JsAny {
     val isFile: Boolean?
