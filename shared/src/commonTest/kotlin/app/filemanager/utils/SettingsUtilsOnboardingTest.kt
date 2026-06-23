@@ -16,4 +16,15 @@ class SettingsUtilsOnboardingTest {
 
         assertTrue(SettingsUtils.isOnboardingCompleted())
     }
+
+    @Test
+    fun welcomeAgreementAcceptedDefaultsToFalseAndCanBeUpdated() {
+        SettingsUtils.init(createInMemorySettings())
+
+        assertFalse(SettingsUtils.isWelcomeAgreementAccepted())
+
+        SettingsUtils.setWelcomeAgreementAccepted(true)
+
+        assertTrue(SettingsUtils.isWelcomeAgreementAccepted())
+    }
 }
