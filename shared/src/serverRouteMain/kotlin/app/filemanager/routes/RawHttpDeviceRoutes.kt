@@ -12,6 +12,7 @@ import app.filemanager.service.data.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.CONNECT_TIMEOUT
 import app.filemanager.service.http.client.httpsPortOrFallback
 import app.filemanager.service.http.client.normalizedTlsFingerprint
+import app.filemanager.service.http.server.resolveDiscoveredHttpDeviceHost
 import app.filemanager.service.http.tls.TrustedDeviceCertificateStore
 import app.filemanager.ui.state.device.DeviceTokenFingerprint
 import app.filemanager.ui.theme.getDefaultColorScheme
@@ -37,10 +38,16 @@ internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): R
     val device = ProtoBuf.decodeFromByteArray(SocketDeviceSerializer(), request.body)
     val selfDevice = getSocketDevice()
     if (device.id != selfDevice.id) {
-        LogKit.d("收到设备 HTTPS Ping: id=${device.id}, name=${device.name}, host=${device.host}:${device.httpsPort}")
         val discoveredDevice = device.withCopy(
-            host = request.remoteHost?.takeIf { item -> item.isNotBlank() } ?: device.host,
+            host = resolveDiscoveredHttpDeviceHost(
+                advertisedHost = device.host,
+                remoteHost = request.remoteHost,
+            ),
             httpsPort = device.httpsPortOrFallback()
+        )
+        LogKit.d(
+            "收到设备 HTTPS Ping: id=${device.id}, name=${device.name}, " +
+                "host=${discoveredDevice.host}:${discoveredDevice.httpsPort}"
         )
         deviceState.markHttpDeviceSeen(discoveredDevice.id)
         insertUnknownDeviceIfNeeded(discoveredDevice, ConnectType.New)
@@ -251,8 +258,15 @@ internal suspend fun RawHttpApiDispatcher.insertUnknownDeviceIfNeeded(
     connectType: ConnectType,
 ) {
     withContext(Dispatchers.Main) {
-        if (deviceState.socketDevices.any { item -> item.id == device.id }) return@withContext
-        deviceState.socketDevices.add(device.withCopy(connectType = connectType))
+        val index = deviceState.socketDevices.indexOfFirst { item -> item.id == device.id }
+        if (index == -1) {
+            deviceState.socketDevices.add(device.withCopy(connectType = connectType))
+        } else {
+            val existing = deviceState.socketDevices[index]
+            if (!existing.hasActiveConnection()) {
+                deviceState.socketDevices[index] = device.withCopy(connectType = existing.connectType)
+            }
+        }
     }
     val deviceData = database.deviceQueries.queryById(device.id).executeAsOneOrNullAwait()
     if (deviceData == null) {
@@ -263,6 +277,25 @@ internal suspend fun RawHttpApiDispatcher.insertUnknownDeviceIfNeeded(
             port = device.httpsPort.toLong(),
             type = device.type
         ).awaitDatabaseReady()
+    } else {
+        if (
+            deviceData.host != device.host ||
+            deviceData.port != device.httpsPort.toLong() ||
+            deviceData.type != device.type
+        ) {
+            database.deviceQueries.updateEndpointById(
+                host = device.host,
+                port = device.httpsPort.toLong(),
+                type = device.type,
+                id = device.id,
+            ).awaitDatabaseReady()
+            SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
+        }
+        if (deviceData.name != device.name && deviceData.hasRemarks == false) {
+            database.deviceQueries.updateNameAndTypeById(device.name, device.type, device.id)
+                .awaitDatabaseReady()
+            SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
+        }
     }
 }
 

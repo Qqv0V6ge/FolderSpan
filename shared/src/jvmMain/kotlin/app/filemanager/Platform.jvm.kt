@@ -3,6 +3,9 @@ package app.filemanager
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
+import app.filemanager.service.http.server.SocketClientIPEnum
+import app.filemanager.service.http.server.getAllIPAddresses
+import app.filemanager.service.http.server.selectAdvertisedHttpHost
 import app.filemanager.service.http.tls.currentDeviceTlsFingerprint
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.SettingsUtils
@@ -45,11 +48,15 @@ actual val PlatformType: DeviceType = DeviceType.JVM
 
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
+    val host = selectAdvertisedHttpHost(
+        currentHost = InetAddress.getLocalHost().hostAddress,
+        candidateHosts = getAllIPAddresses(SocketClientIPEnum.IPV4_UP),
+    )
     return SocketDevice(
         id = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
         name = settings.getString(SettingsUtils.KEY_DEVICE_NAME, ""),
         pathSeparator = PathUtils.getPathSeparator(),
-        host = InetAddress.getLocalHost().hostAddress,
+        host = host,
         port = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),
         httpsPort = settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040),
         tlsFingerprintSha256 = currentDeviceTlsFingerprint(),

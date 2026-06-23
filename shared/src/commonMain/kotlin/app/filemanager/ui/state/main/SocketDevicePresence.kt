@@ -1,6 +1,5 @@
 package app.filemanager.ui.state.main
 
-import app.filemanager.extensions.isSame24Subnet
 import app.filemanager.getSocketDevice
 import app.filemanager.service.data.DISCOVERY_PING_HEADER
 import app.filemanager.service.data.SocketDevice
@@ -8,6 +7,7 @@ import app.filemanager.service.http.client.*
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
 import app.filemanager.service.http.server.getLocalIpv4Set
+import app.filemanager.service.http.server.selectAdvertisedHttpHost
 import app.filemanager.utils.serializer.SocketDeviceSerializer
 import io.ktor.client.*
 import io.ktor.client.plugins.*
@@ -38,12 +38,13 @@ internal suspend fun SocketDevice.probeAlive(client: HttpClient): Boolean {
         return false
     }
 
-    val requestDevice = selfDevice.apply {
-        if (!this.host.isSame24Subnet(targetHost)) {
-            val candidate = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull { item ->  item.isSame24Subnet(targetHost) }
-            if (candidate != null) this.host = candidate
-        }
-    }
+    val requestDevice = selfDevice.withCopy(
+        host = selectAdvertisedHttpHost(
+            currentHost = selfDevice.host,
+            targetHost = targetHost,
+            candidateHosts = getAllIPAddresses(SocketClientIPEnum.IPV4_UP),
+        )
+    )
 
     val probeClient = normalizedTlsFingerprint()
         .takeIf { item -> item.isNotBlank() && requestProtocol == URLProtocol.HTTPS }
