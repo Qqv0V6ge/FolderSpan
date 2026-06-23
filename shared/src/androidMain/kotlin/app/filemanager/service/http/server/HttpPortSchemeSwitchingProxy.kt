@@ -8,7 +8,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.net.SocketTimeoutException
-import java.util.Locale
+import java.util.*
 
 internal class HttpPortSchemeSwitchingProxy {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -25,7 +25,13 @@ internal class HttpPortSchemeSwitchingProxy {
                 while (isActive) {
                     val client = withContext(Dispatchers.IO) { socket.accept() }
                     launch {
-                        handleClient(client, internalHttpPort, internalTlsPort)
+                        try {
+                            handleClient(client, internalHttpPort, internalTlsPort)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            runCatching { client.close() }
+                        }
                     }
                 }
             } catch (_: CancellationException) {
