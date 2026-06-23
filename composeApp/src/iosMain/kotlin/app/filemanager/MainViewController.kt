@@ -11,7 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import org.koin.core.context.GlobalContext
+import org.koin.mp.KoinPlatformTools
 
 private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 private var backgroundShareServicesStarted = false
@@ -37,7 +37,7 @@ private fun initLoggingOnce() {
 private fun startBackgroundShareServicesOnce() {
     if (backgroundShareServicesStarted) return
     backgroundShareServicesStarted = true
-    val fileShareState = GlobalContext.get().get<FileShareState>()
+    val fileShareState = KoinPlatformTools.defaultContext().get().get<FileShareState>()
     serviceScope.launch {
         startBackgroundShareServices(fileShareState)
     }
