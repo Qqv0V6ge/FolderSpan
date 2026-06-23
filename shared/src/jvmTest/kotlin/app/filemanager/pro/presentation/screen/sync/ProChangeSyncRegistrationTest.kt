@@ -32,9 +32,18 @@ class ProChangeSyncRegistrationTest {
     }
 
     @Test
-    fun settingChangeUsesManualSettingsSyncCategory() = runTest {
+    fun settingChangeUsesSelectedManualSyncCategories() = runTest {
         val settings = MapSettings()
         settings.putInt(SettingsUtils.KEY_FILE_SHARE_PORT, 13000)
+        settings.putString(
+            SettingsUtils.KEY_MANUAL_DATA_SYNC_SELECTED_CATEGORIES,
+            Json.encodeToString(
+                listOf(
+                    ManualSyncCategory.Bookmarks.name,
+                    ManualSyncCategory.Roles.name,
+                ),
+            ),
+        )
         SessionManager.initialize(InMemoryAuthSessionStore(AuthSession(accessToken = "token-value")))
         val calls = mutableListOf<Set<ManualSyncCategory>>()
 
@@ -45,7 +54,10 @@ class ProChangeSyncRegistrationTest {
         SettingsChangeSync.onSettingChanged(SettingsUtils.KEY_FILE_SHARE_PORT)
         testScheduler.advanceUntilIdle()
 
-        assertEquals(listOf(setOf(ManualSyncCategory.Settings)), calls)
+        assertEquals(
+            listOf(setOf(ManualSyncCategory.Bookmarks, ManualSyncCategory.Roles)),
+            calls,
+        )
         assertEquals(
             listOf(SettingsUtils.KEY_FILE_SHARE_PORT),
             Json.decodeFromString<List<String>>(
@@ -55,8 +67,17 @@ class ProChangeSyncRegistrationTest {
     }
 
     @Test
-    fun snapshotChangesUseMatchingManualSyncCategories() = runTest {
+    fun snapshotChangesUseSelectedManualSyncCategories() = runTest {
         val settings = MapSettings()
+        settings.putString(
+            SettingsUtils.KEY_MANUAL_DATA_SYNC_SELECTED_CATEGORIES,
+            Json.encodeToString(
+                listOf(
+                    ManualSyncCategory.Settings.name,
+                    ManualSyncCategory.Networks.name,
+                ),
+            ),
+        )
         SessionManager.initialize(InMemoryAuthSessionStore(AuthSession(accessToken = "token-value")))
         val calls = mutableListOf<Set<ManualSyncCategory>>()
 
@@ -71,8 +92,8 @@ class ProChangeSyncRegistrationTest {
 
         assertEquals(
             listOf(
-                setOf(SyncSnapshotKey.Bookmarks.category),
-                setOf(SyncSnapshotKey.Roles.category),
+                setOf(ManualSyncCategory.Settings, ManualSyncCategory.Networks),
+                setOf(ManualSyncCategory.Settings, ManualSyncCategory.Networks),
             ),
             calls,
         )
