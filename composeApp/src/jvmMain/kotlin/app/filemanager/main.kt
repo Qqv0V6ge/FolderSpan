@@ -9,8 +9,9 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.filemanager.di.initKoin
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.server.startFileShareService
+import app.filemanager.service.http.server.startBackgroundShareServices
 import app.filemanager.ui.components.drawer.DeviceConnectNewDialog
+import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.HomeState
 import app.filemanager.ui.tray.FileManagerTray
@@ -38,6 +39,7 @@ fun main() {
         initKoin()
 
         val fileState = remember { GlobalContext.get().get<FileState>() }
+        val fileShareState = remember { GlobalContext.get().get<FileShareState>() }
         val homeState = remember { GlobalContext.get().get<HomeState>() }
         var isWindowVisible by remember { mutableStateOf(true) }
         var appWindow: AwtWindow? by remember { mutableStateOf(null) }
@@ -105,7 +107,7 @@ fun main() {
 
         LaunchedEffect(Unit) {
             launch(Dispatchers.IO) {
-                startFileShareService()
+                startBackgroundShareServices(fileShareState)
             }
         }
     }

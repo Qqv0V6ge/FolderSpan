@@ -10,12 +10,14 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
-import app.filemanager.service.http.server.startFileShareService
+import app.filemanager.service.http.server.startBackgroundShareServices
+import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import org.koin.core.context.GlobalContext
 import java.util.concurrent.atomic.AtomicBoolean
 
 @SuppressLint("NewApi")
@@ -37,10 +39,11 @@ class BackgroundService : Service() {
         acquireLocks()
 
         serviceScope.launch {
+            val fileShareState = GlobalContext.get().get<FileShareState>()
             try {
-                startFileShareService()
+                startBackgroundShareServices(fileShareState)
             } finally {
-                stopForegroundService("文件共享服务结束")
+                stopForegroundService("后台分享服务结束")
             }
         }
     }

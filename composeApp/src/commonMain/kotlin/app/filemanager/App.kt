@@ -18,10 +18,8 @@ import app.filemanager.pro.di.AppServices
 import app.filemanager.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import app.filemanager.pro.presentation.screen.sync.registerProSnapshotChangeSync
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.PORT
-import app.filemanager.service.http.server.HttpShareFileServer
 import app.filemanager.service.http.server.SocketClientIPEnum
 import app.filemanager.service.http.server.getAllIPAddresses
-import app.filemanager.service.http.server.toServerStartFailureMessage
 import app.filemanager.ui.components.crash.CrashBoundary
 import app.filemanager.ui.components.dialog.HttpDeviceConnectionFailureDialog
 import app.filemanager.ui.effects.OnAppResumeEffect
@@ -37,7 +35,6 @@ import app.filemanager.ui.state.main.*
 import app.filemanager.ui.state.settings.SettingsState
 import app.filemanager.ui.state.settings.ThemeMode
 import app.filemanager.ui.theme.*
-import app.filemanager.utils.LogKit
 import app.filemanager.utils.SettingsUtils
 import app.filemanager.utils.calculateWindowSizeClass
 import com.russhwolf.settings.Settings
@@ -300,27 +297,6 @@ fun App(
                 getAllIPAddresses(type = SocketClientIPEnum.IPV4_UP),
                 settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, PORT)
             )
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (fileShareState.initializeEasyShareIfNeeded()) {
-            val httpShareFileServer = HttpShareFileServer.getInstance(fileShareState)
-            val port = SettingsUtils.easyFileShare.getPort()
-            runCatching {
-                httpShareFileServer.start(port)
-            }.onFailure { throwable ->
-                val message = throwable.toServerStartFailureMessage(port)
-                LogKit.e("简易分享自动启动失败: $message", throwable)
-                val bundle = RequestNotificationFactory.buildCustomNotification(
-                    kind = "easy_share_start_failed",
-                    title = "简易分享启动失败",
-                    message = message,
-                    type = NotificationType.Error,
-                    category = "分享"
-                )
-                RequestNotificationDispatcher.post(notificationState, bundle)
-            }
         }
     }
 
