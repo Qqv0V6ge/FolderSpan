@@ -131,6 +131,44 @@ class HttpShareFileServerEngineJvmTest {
     }
 
     @Test
+    fun httpPortSchemeSwitchingProxyKeepsRunningWhenInternalHttpPortIsUnavailable() = runBlocking {
+        val publicHttpPort = allocateLocalPort()
+        val internalHttpPort = allocateLocalPort(publicHttpPort)
+        val internalHttpsPort = allocateLocalPort(publicHttpPort, internalHttpPort)
+        val proxy = HttpPortSchemeSwitchingProxy()
+        val internal = healthServer("http")
+
+        try {
+            proxy.start(
+                publicHttpPort = publicHttpPort,
+                internalHttpPort = internalHttpPort,
+                internalTlsPort = internalHttpsPort
+            )
+
+            Socket("127.0.0.1", publicHttpPort).use { client ->
+                client.soTimeout = 1_000
+                client.getOutputStream().write(
+                    "GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".toByteArray()
+                )
+                client.getOutputStream().flush()
+                runCatching { client.getInputStream().read() }
+            }
+            delay(100)
+
+            internal.start(internalHttpPort, host = "127.0.0.1")
+
+            val connection = URI("http://127.0.0.1:$publicHttpPort/health").toURL().openConnection()
+            connection.connectTimeout = 1_000
+            connection.readTimeout = 1_000
+
+            assertEquals("ok:http", connection.getInputStream().bufferedReader().use { reader -> reader.readText() })
+        } finally {
+            proxy.stop()
+            internal.stop()
+        }
+    }
+
+    @Test
     fun httpPortSchemeSwitchingProxyForwardsTlsToInternalHttpsPortOnSamePublicPort() {
         val publicHttpPort = allocateLocalPort()
         val internalHttpPort = allocateLocalPort(publicHttpPort)

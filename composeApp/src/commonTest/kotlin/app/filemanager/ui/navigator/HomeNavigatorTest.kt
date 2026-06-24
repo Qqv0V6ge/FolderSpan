@@ -1,6 +1,7 @@
 package app.filemanager.ui.navigator
 
 import app.filemanager.shouldShowStandaloneOnboarding
+import app.filemanager.shouldShowWelcomeAgreement
 import app.filemanager.shouldRefreshFileScreenOnResume
 import app.filemanager.test.createInMemorySettings
 import app.filemanager.ui.navigation.AppRoute
@@ -52,18 +53,33 @@ class HomeNavigatorTest {
     }
 
     @Test
-    fun appRootShowsStandaloneOnboardingWhenGuideHasNotCompleted() {
+    fun appRootShowsWelcomeAgreementBeforeGuideWhenAgreementHasNotAccepted() {
         SettingsUtils.init(createInMemorySettings())
 
+        assertTrue(shouldShowWelcomeAgreement())
+        assertFalse(shouldShowStandaloneOnboarding())
+    }
+
+    @Test
+    fun appRootShowsStandaloneOnboardingAfterAgreementWhenGuideHasNotCompleted() {
+        SettingsUtils.init(
+            createInMemorySettings(SettingsUtils.KEY_WELCOME_AGREEMENT_ACCEPTED to true)
+        )
+
+        assertFalse(shouldShowWelcomeAgreement())
         assertTrue(shouldShowStandaloneOnboarding())
     }
 
     @Test
     fun appRootDoesNotShowStandaloneOnboardingWhenGuideHasCompleted() {
         SettingsUtils.init(
-            createInMemorySettings(SettingsUtils.KEY_ONBOARDING_COMPLETED to true)
+            createInMemorySettings(
+                SettingsUtils.KEY_WELCOME_AGREEMENT_ACCEPTED to true,
+                SettingsUtils.KEY_ONBOARDING_COMPLETED to true
+            )
         )
 
+        assertFalse(shouldShowWelcomeAgreement())
         assertFalse(shouldShowStandaloneOnboarding())
     }
 }

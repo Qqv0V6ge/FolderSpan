@@ -55,6 +55,7 @@ object SettingsUtils {
     const val KEY_DRAWER_SHOW_SYNC = "settings.drawer.show.sync"
     const val KEY_BOOKMARK_DEFAULT_INITIALIZED = "settings.bookmark.defaultInitialized"
     const val KEY_STARTUP_PERMISSION_REMINDER_HANDLED = "settings.notification.startupPermissionReminderHandled"
+    const val KEY_WELCOME_AGREEMENT_ACCEPTED = "settings.app.welcomeAgreement.accepted"
     const val KEY_ONBOARDING_COMPLETED = "settings.app.onboarding.completed"
     const val KEY_SETTINGS_SYNC_LAST_TIMESTAMP = "settings.sync.lastTimestamp"
     const val KEY_SETTINGS_SYNC_ENTRY_TIMESTAMPS = "settings.sync.entryTimestamps"
@@ -236,6 +237,20 @@ object SettingsUtils {
      */
     fun setStartupPermissionReminderHandled(handled: Boolean) {
         settings.putBoolean(KEY_STARTUP_PERMISSION_REMINDER_HANDLED, handled)
+    }
+
+    /**
+     * 首次欢迎页用户协议与隐私政策是否已同意。
+     */
+    fun isWelcomeAgreementAccepted(): Boolean {
+        return settings.getBoolean(KEY_WELCOME_AGREEMENT_ACCEPTED, false)
+    }
+
+    /**
+     * 更新首次欢迎页协议同意状态。
+     */
+    fun setWelcomeAgreementAccepted(accepted: Boolean) {
+        settings.putBoolean(KEY_WELCOME_AGREEMENT_ACCEPTED, accepted)
     }
 
     /**

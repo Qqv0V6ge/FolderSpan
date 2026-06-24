@@ -25,7 +25,13 @@ internal class HttpPortSchemeSwitchingProxy {
                 while (isActive) {
                     val client = withContext(Dispatchers.IO) { socket.accept() }
                     launch {
-                        handleClient(client, internalHttpPort, internalTlsPort)
+                        try {
+                            handleClient(client, internalHttpPort, internalTlsPort)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            runCatching { client.close() }
+                        }
                     }
                 }
             } catch (_: CancellationException) {
