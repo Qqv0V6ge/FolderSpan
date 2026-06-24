@@ -3,6 +3,7 @@ package app.filemanager.ui.state.main
 import java.nio.file.Files
 import kotlin.io.path.absolutePathString
 import kotlin.io.path.exists
+import kotlin.io.path.readLines
 import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -79,6 +80,21 @@ class SyncTaskFileStoreTest {
         assertEquals(listOf("protobuf"), store.loadTasks().map { task -> task.name })
     }
 
+    @Test
+    fun appendRunKeepsPersistedHistoryWithinLimit() {
+        val root = Files.createTempDirectory("sync-task-store-runs-limit")
+        val store = TempSyncTaskStore(root.absolutePathString())
+        val task = store.saveTask(syncTask(name = "limited-runs", updatedAt = 100))
+
+        repeat(35) { index ->
+            store.appendRun(syncRun(taskId = task.id, runId = index + 1L))
+        }
+
+        val persistedLines = root.resolve("runs/${task.id}.pb64l").readLines()
+        assertEquals(30, persistedLines.size)
+        assertEquals((35L downTo 6L).toList(), store.loadRuns(task.id).map { item -> item.runId })
+    }
+
     private fun syncTask(name: String, updatedAt: Long): SyncTask {
         return SyncTask(
             id = 0,
@@ -94,6 +110,20 @@ class SyncTaskFileStoreTest {
             lastStatus = SyncRunStatus.Idle,
             createdAt = updatedAt,
             updatedAt = updatedAt,
+        )
+    }
+
+    private fun syncRun(taskId: Long, runId: Long): SyncRunRecord {
+        return SyncRunRecord(
+            runId = runId,
+            taskId = taskId,
+            trigger = "manual",
+            startedAt = runId,
+            endedAt = runId,
+            status = SyncRunStatus.Success,
+            totalCount = 1,
+            successCount = 1,
+            failureCount = 0,
         )
     }
 }

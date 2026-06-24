@@ -87,20 +87,12 @@ class TempSyncTaskStore(
         }.onFailure { error ->
             LogKit.e("追加同步运行记录失败: taskId=${record.taskId}", error)
         }
+        trimRunsLocked(record.taskId)
         Unit
     }
 
     override fun loadRuns(taskId: Long): List<SyncRunRecord> = withOperationLock {
-        val path = buildRunFilePath(taskId)
-        if (!PathUtils.exists(path)) return@withOperationLock emptyList()
-        FileUtils.readFileLines(path)
-            .mapNotNull { line ->
-                val trimmed = line.trim()
-                if (trimmed.isEmpty()) return@mapNotNull null
-                runCatching { decodeProtoLine<SyncRunRecord>(trimmed) }
-                    .onFailure { error -> LogKit.e("解析同步运行记录失败: taskId=$taskId", error) }
-                    .getOrNull()
-            }
+        loadRunRecordsLocked(taskId)
             .sortedByDescending { record -> record.startedAt }
             .take(SYNC_TASK_STORE_RUN_HISTORY_LIMIT)
     }
@@ -153,6 +145,36 @@ class TempSyncTaskStore(
 
     private fun deleteRunsLocked(taskId: Long) {
         deleteFileIfExists(buildRunFilePath(taskId), "同步运行记录")
+    }
+
+    private fun loadRunRecordsLocked(taskId: Long): List<SyncRunRecord> {
+        val path = buildRunFilePath(taskId)
+        if (!PathUtils.exists(path)) return emptyList()
+        return FileUtils.readFileLines(path)
+            .mapNotNull { line ->
+                val trimmed = line.trim()
+                if (trimmed.isEmpty()) return@mapNotNull null
+                runCatching { decodeProtoLine<SyncRunRecord>(trimmed) }
+                    .onFailure { error -> LogKit.e("解析同步运行记录失败: taskId=$taskId", error) }
+                    .getOrNull()
+            }
+    }
+
+    private fun trimRunsLocked(taskId: Long) {
+        val latestRecords = loadRunRecordsLocked(taskId)
+            .sortedByDescending { record -> record.startedAt }
+            .take(SYNC_TASK_STORE_RUN_HISTORY_LIMIT)
+            .asReversed()
+        val content = latestRecords.joinToString(separator = "\n") { record ->
+            encodeProtoLine(record)
+        }.let { text ->
+            if (text.isEmpty()) text else "$text\n"
+        }
+        replaceTextFile(
+            path = buildRunFilePath(taskId),
+            content = content,
+            label = "同步运行记录",
+        )
     }
 
     private fun replaceTextFile(path: String, content: String, label: String) {
