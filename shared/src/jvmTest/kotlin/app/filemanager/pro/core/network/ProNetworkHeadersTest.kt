@@ -2,6 +2,7 @@ package app.filemanager.pro.core.network
 
 import app.filemanager.pro.data.remote.api.SettingApiService
 import app.filemanager.pro.data.remote.api.UserApiService
+import app.filemanager.pro.data.remote.dto.SettingCloneTargetRequest
 import io.ktor.client.*
 import io.ktor.client.engine.mock.*
 import io.ktor.client.request.*
@@ -125,6 +126,63 @@ class ProNetworkHeadersTest {
         assertEquals("other-device-key", settingHeaders["X-Device-Key"])
         assertEquals("Other Phone", settingHeaders["X-Device-Name"])
         assertEquals("settings-app", settingHeaders["X-App-Key"])
+    }
+
+    @Test
+    fun cloneTargetSettingsDoesNotApplyHeaderOverride() = runTest {
+        var cloneHeaders = Headers.Empty
+        val engine = MockEngine { request ->
+            if (request.url.encodedPath == "/api/v1/settings/targets/clone") {
+                cloneHeaders = request.headers
+            }
+            respond(
+                content = """{"code":0}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()),
+            )
+        }
+        val client = HttpClient(engine) {
+            installCommonConfig(
+                requestSigningConfig = RequestSigningConfig(
+                    timestampProvider = { "1000" },
+                    nonceProvider = { "nonce" },
+                ),
+                deviceIdentity = DeviceIdentity(
+                    type = "JVM",
+                    key = "device-id",
+                    name = "Workstation",
+                ),
+            )
+        }
+        val settingApiService = SettingApiService(
+            client = client,
+            config = GatewayConfig(baseUrl = "https://example.test"),
+            headerOverrideProvider = {
+                ProApiHeaderOverride(
+                    host = "override-host:8888",
+                    deviceType = "Android",
+                    deviceKey = "other-device-key",
+                    deviceName = "Other Phone",
+                    appKey = "settings-app",
+                )
+            },
+        )
+
+        settingApiService.cloneTargetSettings(
+            request = SettingCloneTargetRequest(
+                type = "personal",
+                sourceTargetId = "source-device",
+                targetId = "target-device",
+                name = "Target Device",
+            ),
+            token = "access-token",
+        )
+
+        assertEquals("127.0.0.1:8888", cloneHeaders[HttpHeaders.Host])
+        assertEquals("JVM", cloneHeaders["X-Device-Type"])
+        assertEquals("device-id", cloneHeaders["X-Device-Key"])
+        assertEquals("Workstation", cloneHeaders["X-Device-Name"])
+        assertEquals("desktop-app", cloneHeaders["X-App-Key"])
     }
 
     @Test
