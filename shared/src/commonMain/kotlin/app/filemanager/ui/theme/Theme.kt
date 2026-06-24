@@ -9,9 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import app.filemanager.service.data.SerializableColorScheme
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 
 private val lightScheme = lightColorScheme(
     primary = primaryLight,
@@ -210,90 +207,3 @@ fun SerializableColorScheme.toColorScheme(): ColorScheme {
 fun getDefaultColorScheme(isDark: Boolean): ColorScheme {
     return if (isDark) darkScheme else lightScheme
 }
-
-@Serializable
-data class WidgetThemeSnapshot(
-    @SerialName("updatedAtEpochMs")
-    val updatedAtEpochMs: Long,
-    @SerialName("themeMode")
-    val themeMode: String,
-    @SerialName("light")
-    val light: SerializableColorScheme,
-    @SerialName("dark")
-    val dark: SerializableColorScheme,
-    @SerialName("typography")
-    val typography: WidgetTypographySnapshot? = null
-)
-
-@Serializable
-data class WidgetTypographySnapshot(
-    @SerialName("labelSmallSp")
-    val labelSmallSp: Float,
-    @SerialName("labelMediumSp")
-    val labelMediumSp: Float,
-    @SerialName("bodySmallSp")
-    val bodySmallSp: Float,
-    @SerialName("bodyMediumSp")
-    val bodyMediumSp: Float
-)
-
-object WidgetThemeRepository {
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
-
-    fun read(): WidgetThemeSnapshot? {
-        val raw = WidgetThemeStorage.readThemeJson() ?: return null
-        return runCatching { json.decodeFromString<WidgetThemeSnapshot>(raw) }.getOrNull()
-    }
-
-    fun write(snapshot: WidgetThemeSnapshot) {
-        val raw = json.encodeToString(snapshot)
-        WidgetThemeStorage.writeThemeJson(raw)
-    }
-
-    fun clear() {
-        WidgetThemeStorage.clear()
-    }
-}
-
-expect object WidgetThemeStorage {
-    fun readThemeJson(): String?
-    fun writeThemeJson(json: String)
-    fun clear()
-}
-
-@Serializable
-data class WidgetSnapshot(
-    @SerialName("updatedAtEpochMs")
-    val updatedAtEpochMs: Long,
-    @SerialName("isScanning")
-    val isScanning: Boolean,
-    @SerialName("devices")
-    val devices: List<WidgetSnapshotDevice>
-)
-
-@Serializable
-data class WidgetSnapshotDevice(
-    @SerialName("id")
-    val id: String,
-    @SerialName("name")
-    val name: String,
-    @SerialName("pathSeparator")
-    val pathSeparator: String,
-    @SerialName("host")
-    val host: String,
-    @SerialName("port")
-    val port: Int,
-    @SerialName("httpsPort")
-    val httpsPort: Int = port,
-    @SerialName("tlsFingerprintSha256")
-    val tlsFingerprintSha256: String = "",
-    @SerialName("type")
-    val type: String,
-    @SerialName("connectType")
-    val connectType: String,
-    @SerialName("transportType")
-    val transportType: String = "Http"
-)

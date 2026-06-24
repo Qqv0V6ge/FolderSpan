@@ -4,7 +4,6 @@ import androidx.compose.ui.window.ComposeUIViewController
 import app.filemanager.di.initKoin
 import app.filemanager.service.http.server.startBackgroundShareServices
 import app.filemanager.ui.state.file.FileShareState
-import app.filemanager.widget.DeviceWidgetSupport
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.CoroutineScope
@@ -21,11 +20,7 @@ fun MainViewController() = run {
     initLoggingOnce()
     initKoin()
     startBackgroundShareServicesOnce()
-    ComposeUIViewController {
-        App {
-            DeviceWidgetSupport()
-        }
-    }
+    ComposeUIViewController { App() }
 }
 
 private fun initLoggingOnce() {

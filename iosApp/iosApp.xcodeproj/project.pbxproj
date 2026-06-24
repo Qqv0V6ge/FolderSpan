@@ -7,28 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		483D7603A31B3440075636CC /* DeviceWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 461DFF3604D2E72B42B24F7C /* DeviceWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D5913594B93B3335B2699EB8 /* Pods_iosApp.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 220D4018A5B47037E7C2AA99 /* Pods_iosApp.framework */; };
 /* End PBXBuildFile section */
-
-/* Begin PBXCopyFilesBuildPhase section */
-		2533E129B32D1DE43EBB0C35 /* Embed App Extensions */ = {
-			isa = PBXCopyFilesBuildPhase;
-			buildActionMask = 2147483647;
-			dstPath = "";
-			dstSubfolderSpec = 13;
-			files = (
-				483D7603A31B3440075636CC /* DeviceWidgetExtension.appex in Embed App Extensions */,
-			);
-			name = "Embed App Extensions";
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		08861047BCC92BFE869F50C9 /* FileManager.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FileManager.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		220D4018A5B47037E7C2AA99 /* Pods_iosApp.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_iosApp.framework; sourceTree = BUILT_PRODUCTS_DIR; };
-		461DFF3604D2E72B42B24F7C /* DeviceWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DeviceWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C0AFCF229B05EF23D29120CC /* Pods-iosApp.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.debug.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.debug.xcconfig"; sourceTree = "<group>"; };
 		CE0AF838DCD7F468735BD1EA /* Pods-iosApp.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-iosApp.release.xcconfig"; path = "Target Support Files/Pods-iosApp/Pods-iosApp.release.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -42,25 +26,9 @@
 			);
 			target = 75ADD0E1F7E7FC233229F983 /* iosApp */;
 		};
-		8935CABCB963EDDA00D8DBE8 /* Exceptions for "widgets/DeviceWidgetExtension" folder in "DeviceWidgetExtension" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				DeviceWidgetExtension.entitlements,
-				Info.plist,
-			);
-			target = 0BEB74BF07FA31907A318D9B /* DeviceWidgetExtension */;
-		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		1D2BCBB5DEEA6E70AAEE0253 /* widgets/DeviceWidgetExtension */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				8935CABCB963EDDA00D8DBE8 /* Exceptions for "widgets/DeviceWidgetExtension" folder in "DeviceWidgetExtension" target */,
-			);
-			path = widgets/DeviceWidgetExtension;
-			sourceTree = "<group>";
-		};
 		A0855094FB12A87F6B8C6B99 /* Configuration */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -79,13 +47,6 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
-		893BC2E229E7EB5A299CB95C /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		B9BEABDD1415DF068E2BC9B6 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -111,7 +72,6 @@
 			isa = PBXGroup;
 			children = (
 				08861047BCC92BFE869F50C9 /* FileManager.app */,
-				461DFF3604D2E72B42B24F7C /* DeviceWidgetExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -121,7 +81,6 @@
 			children = (
 				A0855094FB12A87F6B8C6B99 /* Configuration */,
 				A37A75EC439FEB26F7DDE57A /* iosApp */,
-				1D2BCBB5DEEA6E70AAEE0253 /* widgets/DeviceWidgetExtension */,
 				49B1C8E4624264BE7AD43E2F /* Products */,
 				412AE692AE2C9501E8FF53C6 /* Pods */,
 				C9F37871B51B608F856EE6BF /* Frameworks */,
@@ -139,26 +98,6 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		0BEB74BF07FA31907A318D9B /* DeviceWidgetExtension */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = A92EDB8E82E7239485991D0F /* Build configuration list for PBXNativeTarget "DeviceWidgetExtension" */;
-			buildPhases = (
-				A5F0AFBEC4D6EA26D02910C1 /* Sources */,
-				893BC2E229E7EB5A299CB95C /* Frameworks */,
-				CE461B618A0DA8D9E8469B7A /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			fileSystemSynchronizedGroups = (
-				1D2BCBB5DEEA6E70AAEE0253 /* widgets/DeviceWidgetExtension */,
-			);
-			name = DeviceWidgetExtension;
-			productName = DeviceWidgetExtension;
-			productReference = 461DFF3604D2E72B42B24F7C /* DeviceWidgetExtension.appex */;
-			productType = "com.apple.product-type.app-extension";
-		};
 		75ADD0E1F7E7FC233229F983 /* iosApp */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 274BD8CF6C96A2FCEB564E86 /* Build configuration list for PBXNativeTarget "iosApp" */;
@@ -167,7 +106,6 @@
 				DE0DD26D89847F44BDFADF30 /* Compile Kotlin Framework */,
 				B46369FF0BBE13C795E7EEC0 /* Sources */,
 				B9BEABDD1415DF068E2BC9B6 /* Frameworks */,
-				2533E129B32D1DE43EBB0C35 /* Embed App Extensions */,
 				CEC32647756E5C55CE93803D /* Resources */,
 				7D95D2FEF0744BB94C2D6A9D /* Embed WebRTC Framework */,
 				9222CF297F31489E0B605ED1 /* [CP] Embed Pods Frameworks */,
@@ -194,9 +132,6 @@
 				LastSwiftUpdateCheck = 1620;
 				LastUpgradeCheck = 1620;
 				TargetAttributes = {
-					0BEB74BF07FA31907A318D9B = {
-						CreatedOnToolsVersion = 16.2;
-					};
 					75ADD0E1F7E7FC233229F983 = {
 						CreatedOnToolsVersion = 16.2;
 					};
@@ -216,20 +151,12 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				0BEB74BF07FA31907A318D9B /* DeviceWidgetExtension */,
 				75ADD0E1F7E7FC233229F983 /* iosApp */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-		CE461B618A0DA8D9E8469B7A /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		CEC32647756E5C55CE93803D /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -312,13 +239,6 @@
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		A5F0AFBEC4D6EA26D02910C1 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 		B46369FF0BBE13C795E7EEC0 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -329,30 +249,6 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		0506E5405489FB9329DB194F /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ARCHS = arm64;
-				CODE_SIGN_ENTITLEMENTS = widgets/DeviceWidgetExtension/DeviceWidgetExtension.entitlements;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "${TEAM_ID}";
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = widgets/DeviceWidgetExtension/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = "app.filemanager.FileManager$(TEAM_ID).DeviceWidget";
-				PRODUCT_NAME = DeviceWidgetExtension;
-				SKIP_INSTALL = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Debug;
-		};
 		5998867EA84E071C7BB512B3 /* Release */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = CE0AF838DCD7F468735BD1EA /* Pods-iosApp.release.xcconfig */;
@@ -407,30 +303,6 @@
 					"-lz",
 				);
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
-			};
-			name = Release;
-		};
-		5F7AD8093AE3EC8A50D352BF /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				ARCHS = arm64;
-				CODE_SIGN_ENTITLEMENTS = widgets/DeviceWidgetExtension/DeviceWidgetExtension.entitlements;
-				CODE_SIGN_IDENTITY = "Apple Development";
-				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = "${TEAM_ID}";
-				GENERATE_INFOPLIST_FILE = NO;
-				INFOPLIST_FILE = widgets/DeviceWidgetExtension/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
-				LD_RUNPATH_SEARCH_PATHS = (
-					"$(inherited)",
-					"@executable_path/Frameworks",
-					"@executable_path/../../Frameworks",
-				);
-				PRODUCT_BUNDLE_IDENTIFIER = "app.filemanager.FileManager$(TEAM_ID).DeviceWidget";
-				PRODUCT_NAME = DeviceWidgetExtension;
-				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -635,15 +507,6 @@
 			buildConfigurations = (
 				FE49DF2E980103F1090C3667 /* Debug */,
 				DF6B7D69026C11338F715001 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		A92EDB8E82E7239485991D0F /* Build configuration list for PBXNativeTarget "DeviceWidgetExtension" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				0506E5405489FB9329DB194F /* Debug */,
-				5F7AD8093AE3EC8A50D352BF /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

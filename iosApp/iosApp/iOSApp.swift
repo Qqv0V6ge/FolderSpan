@@ -2,12 +2,6 @@ import SwiftUI
 import UIKit
 import UserNotifications
 import ComposeApp
-import WidgetKit
-
-private let deviceWidgetKind = "DeviceWidget"
-private let deviceWidgetSnapshotKey = "device_widget_snapshot_json"
-private let deviceWidgetThemeKey = "device_widget_theme_json"
-private let deviceWidgetAppGroupId = "group.app.filemanager.FileManager"
 
 @main
 struct iOSApp: App {
@@ -31,7 +25,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
-        DeviceWidgetTimelineReloader.shared.start()
         if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
             pendingShortcutItem = shortcutItem
         }
@@ -85,50 +78,5 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         guard let shortcutItem = pendingShortcutItem else { return }
         pendingShortcutItem = nil
         _ = QuickActionHandlerKt.handleQuickAction(type: shortcutItem.type)
-    }
-
-    func applicationDidEnterBackground(_ application: UIApplication) {
-        WidgetCenter.shared.reloadTimelines(ofKind: deviceWidgetKind)
-    }
-}
-
-final class DeviceWidgetTimelineReloader {
-    static let shared = DeviceWidgetTimelineReloader()
-
-    private let defaults: UserDefaults
-    private var lastSnapshot: String?
-    private var lastTheme: String?
-    private var scheduledReload: DispatchWorkItem?
-
-    private init() {
-        defaults = UserDefaults(suiteName: deviceWidgetAppGroupId) ?? .standard
-        lastSnapshot = defaults.string(forKey: deviceWidgetSnapshotKey)
-        lastTheme = defaults.string(forKey: deviceWidgetThemeKey)
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(onDefaultsChanged),
-            name: UserDefaults.didChangeNotification,
-            object: nil
-        )
-    }
-
-    func start() {}
-
-    @objc private func onDefaultsChanged() {
-        let snapshot = defaults.string(forKey: deviceWidgetSnapshotKey)
-        let theme = defaults.string(forKey: deviceWidgetThemeKey)
-        guard snapshot != lastSnapshot || theme != lastTheme else { return }
-        lastSnapshot = snapshot
-        lastTheme = theme
-        scheduleReload()
-    }
-
-    private func scheduleReload() {
-        scheduledReload?.cancel()
-        let work = DispatchWorkItem {
-            WidgetCenter.shared.reloadTimelines(ofKind: deviceWidgetKind)
-        }
-        scheduledReload = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
     }
 }

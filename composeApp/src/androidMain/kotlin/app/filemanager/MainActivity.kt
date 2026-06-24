@@ -24,13 +24,9 @@ import app.filemanager.shizuku.ShizukuManager
 import app.filemanager.ui.navigation.AppRoute
 import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.MainState
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.SettingsUtils
-import app.filemanager.widget.DeviceWidgetCommandExecutor
-import app.filemanager.widget.device.DeviceWidgetSupport
-import app.filemanager.widget.parseDeviceWidgetCommand
 import io.github.aakira.napier.DebugAntilog
 import io.github.aakira.napier.Napier
 import kotlinx.coroutines.*
@@ -59,14 +55,11 @@ class MainActivity : ComponentActivity() {
         const val ACTION_OPEN_FILE_SHARE = "app.filemanager.action.OPEN_FILE_SHARE"
         const val EXTRA_OPEN_FILE_SHARE = "app.filemanager.extra.OPEN_FILE_SHARE"
         const val SHORTCUT_ID_OPEN_FILE_SHARE = "open_file_share"
-        const val EXTRA_WIDGET_URL = "app.filemanager.extra.WIDGET_URL"
     }
 
     private val mainState: MainState by inject(MainState::class.java)
     private val fileState: FileState by inject(FileState::class.java)
-    private val deviceState: DeviceState by inject(DeviceState::class.java)
     private lateinit var shareIntentHandler: ShareIntentHandler
-    private val widgetActionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
             val navigator = mainState.navigator
@@ -117,11 +110,7 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, backPressedCallback)
         enableEdgeToEdge()
-        setContent {
-            App {
-                DeviceWidgetSupport()
-            }
-        }
+        setContent { App() }
         setupDragAndDrop()
 
         handleEntryIntent(intent)
@@ -138,7 +127,6 @@ class MainActivity : ComponentActivity() {
         if (::shareIntentHandler.isInitialized) {
             shareIntentHandler.releaseDropPermissions()
         }
-        widgetActionScope.cancel()
         super.onDestroy()
     }
 
@@ -161,7 +149,6 @@ class MainActivity : ComponentActivity() {
             return
         }
         handleShortcutIntent(intent)
-        handleWidgetIntent(intent)
     }
 
     private fun handleShortcutIntent(intent: Intent?) {
@@ -174,14 +161,6 @@ class MainActivity : ComponentActivity() {
         }
         if (actionMatches || extraMatches || shortcutIdMatches) {
             mainState.requestOpenScreen(FileShareScreen)
-        }
-    }
-
-    private fun handleWidgetIntent(intent: Intent?) {
-        val url = intent?.getStringExtra(EXTRA_WIDGET_URL) ?: intent?.dataString
-        val command = url?.let(::parseDeviceWidgetCommand) ?: return
-        widgetActionScope.launch {
-            DeviceWidgetCommandExecutor.execute(command, deviceState, fileState)
         }
     }
 
