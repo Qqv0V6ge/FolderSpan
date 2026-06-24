@@ -24,6 +24,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.ExperimentalTime
 
+private const val TARGET_ENDPOINT_CONNECT_WAIT_MS = 5_000L
+
 class SyncState(
     private val taskStore: SyncTaskStore,
 ) : KoinComponent {
@@ -385,21 +387,69 @@ class SyncState(
             return
         }
 
-        val operationTask = createOperationTask(task)
-        runningOperationTasks[task.id] = operationTask
-        taskState.addOrUpdate(operationTask)
+        var operationTask: Task? = null
 
         try {
             val current = getTask(task.id) ?: return
+            val targetMissingError = targetEndpointMissingError(current)
+            if (targetMissingError != null) {
+                val record = skippedRunRecord(
+                    task = current,
+                    trigger = trigger,
+                    message = syncSkippedMessage(targetMissingError),
+                )
+                onTaskFinished(current, record)
+                return
+            }
+
+            val targetConnectError = connectTargetEndpointIfNeeded(current)
+            if (targetConnectError != null) {
+                val record = skippedRunRecord(
+                    task = current,
+                    trigger = trigger,
+                    message = syncSkippedMessage(targetConnectError),
+                )
+                onTaskFinished(current, record)
+                return
+            }
+
+            operationTask = createOperationTask(current)
+            runningOperationTasks[current.id] = operationTask
+            taskState.addOrUpdate(operationTask)
+
             updateTaskStatus(current.id, SyncRunStatus.Running, "同步执行中")
             val record = executeTask(current, trigger, operationTask)
             onTaskFinished(current, record)
             finalizeOperationTask(operationTask, record)
         } finally {
-            runningOperationTasks.remove(task.id)
-            taskState.clearSignals(operationTask.key)
+            operationTask?.let { item ->
+                runningOperationTasks.remove(task.id)
+                taskState.clearSignals(item.key)
+            }
             lock.unlock()
         }
+    }
+
+    @OptIn(ExperimentalTime::class)
+    private fun skippedRunRecord(
+        task: SyncTask,
+        trigger: String,
+        message: String,
+    ): SyncRunRecord {
+        val now = nowMillis()
+        return SyncRunRecord(
+            runId = now,
+            taskId = task.id,
+            trigger = trigger,
+            startedAt = now,
+            endedAt = now,
+            status = SyncRunStatus.Failure,
+            totalCount = 1,
+            successCount = 0,
+            failureCount = 1,
+            message = message,
+            items = listOf(SyncRunItem(path = task.targetPath, success = false, message = message)),
+        )
     }
 
     private fun createOperationTask(task: SyncTask): Task {
@@ -1436,6 +1486,90 @@ class SyncState(
             SyncEndpointType.Device -> deviceState.devices.firstOrNull { item -> item.id == ref }
             SyncEndpointType.Network -> networkState.networks.firstOrNull { item -> item.buildProtocolId() == ref }
         }
+    }
+
+    private fun targetEndpointMissingError(task: SyncTask): String? {
+        return when (task.targetType) {
+            SyncEndpointType.Local -> null
+            SyncEndpointType.Device -> {
+                val exists = deviceState.devices.any { item -> item.id == task.targetRef } ||
+                    deviceState.socketDevices.any { item -> item.id == task.targetRef }
+                syncTargetEndpointMissingError(task.targetType, exists)
+            }
+
+            SyncEndpointType.Network -> {
+                val exists = networkState.entries.any { item -> item.network.buildProtocolId() == task.targetRef }
+                syncTargetEndpointMissingError(task.targetType, exists)
+            }
+        }
+    }
+
+    private suspend fun connectTargetEndpointIfNeeded(task: SyncTask): String? {
+        return when (task.targetType) {
+            SyncEndpointType.Local -> null
+            SyncEndpointType.Device -> connectTargetDeviceIfNeeded(task)
+            SyncEndpointType.Network -> connectTargetNetworkIfNeeded(task)
+        }
+    }
+
+    private suspend fun connectTargetDeviceIfNeeded(task: SyncTask): String? {
+        if (resolveEndpoint(SyncEndpointType.Device, task.targetRef) != null) return null
+        val socketDevice = deviceState.socketDevices.firstOrNull { item -> item.id == task.targetRef }
+            ?: return syncTargetEndpointMissingError(SyncEndpointType.Device, exists = false)
+
+        val connectResult = runCatching {
+            deviceState.connect(socketDevice)
+        }
+        if (connectResult.isFailure) {
+            return syncConnectionFailureMessage(SyncEndpointType.Device, connectResult.exceptionOrNull())
+        }
+
+        val connected = waitForTargetEndpoint(task)
+        return if (connected) null else syncConnectionFailureMessage(SyncEndpointType.Device, null)
+    }
+
+    private suspend fun connectTargetNetworkIfNeeded(task: SyncTask): String? {
+        if (networkState.connectedEntries.any { item -> item.network.buildProtocolId() == task.targetRef }) return null
+        val entry = networkState.entries.firstOrNull { item -> item.network.buildProtocolId() == task.targetRef }
+            ?: return syncTargetEndpointMissingError(SyncEndpointType.Network, exists = false)
+        val rootPath = entry.network.getRootPaths().firstOrNull()?.path ?: entry.network.pathSeparator
+
+        val listResult = try {
+            entry.network.getList(rootPath)
+        } catch (error: Throwable) {
+            return syncConnectionFailureMessage(SyncEndpointType.Network, error)
+        }
+        if (listResult.isFailure) {
+            return syncConnectionFailureMessage(SyncEndpointType.Network, listResult.exceptionOrNull())
+        }
+
+        withContext(Dispatchers.Main) {
+            networkState.connectEntry(entry)
+        }
+        return null
+    }
+
+    private suspend fun waitForTargetEndpoint(task: SyncTask): Boolean {
+        if (resolveEndpoint(task.targetType, task.targetRef) != null) return true
+        return withTimeoutOrNull(TARGET_ENDPOINT_CONNECT_WAIT_MS) {
+            while (resolveEndpoint(task.targetType, task.targetRef) == null) {
+                delay(100.milliseconds)
+            }
+            true
+        } == true
+    }
+
+    private fun syncConnectionFailureMessage(
+        type: SyncEndpointType,
+        error: Throwable?,
+    ): String {
+        val label = when (type) {
+            SyncEndpointType.Local -> "目标端点"
+            SyncEndpointType.Device -> "目标设备"
+            SyncEndpointType.Network -> "目标网络盘"
+        }
+        val detail = sanitizeSyncMessage(error?.message).trim()
+        return if (detail.isBlank()) "${label}连接失败" else "${label}连接失败：$detail"
     }
 
     private fun startScheduler() {

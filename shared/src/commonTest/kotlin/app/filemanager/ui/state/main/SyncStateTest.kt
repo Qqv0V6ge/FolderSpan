@@ -45,6 +45,78 @@ class SyncStateTest {
     }
 
     @Test
+    fun syncTargetEndpointReadinessErrorRequiresRemoteTargetToExistOnlineAndConnect() {
+        assertEquals(
+            null,
+            syncTargetEndpointReadinessError(
+                type = SyncEndpointType.Local,
+                exists = false,
+                online = false,
+                connected = false,
+            )
+        )
+        assertEquals(
+            "目标设备不存在",
+            syncTargetEndpointReadinessError(
+                type = SyncEndpointType.Device,
+                exists = false,
+                online = false,
+                connected = false,
+            )
+        )
+        assertEquals(
+            "目标设备不在线",
+            syncTargetEndpointReadinessError(
+                type = SyncEndpointType.Device,
+                exists = true,
+                online = false,
+                connected = false,
+            )
+        )
+        assertEquals(
+            "目标设备未连接",
+            syncTargetEndpointReadinessError(
+                type = SyncEndpointType.Device,
+                exists = true,
+                online = true,
+                connected = false,
+            )
+        )
+        assertEquals(
+            "目标网络盘不存在",
+            syncTargetEndpointReadinessError(
+                type = SyncEndpointType.Network,
+                exists = false,
+                online = false,
+                connected = false,
+            )
+        )
+        assertEquals(
+            "目标网络盘未连接",
+            syncTargetEndpointReadinessError(
+                type = SyncEndpointType.Network,
+                exists = true,
+                online = true,
+                connected = false,
+            )
+        )
+    }
+
+    @Test
+    fun syncTargetEndpointMissingErrorOnlyRejectsDeletedOrMissingTargets() {
+        assertEquals(null, syncTargetEndpointMissingError(SyncEndpointType.Local, exists = false))
+        assertEquals(null, syncTargetEndpointMissingError(SyncEndpointType.Device, exists = true))
+        assertEquals(null, syncTargetEndpointMissingError(SyncEndpointType.Network, exists = true))
+        assertEquals("目标设备不存在", syncTargetEndpointMissingError(SyncEndpointType.Device, exists = false))
+        assertEquals("目标网络盘不存在", syncTargetEndpointMissingError(SyncEndpointType.Network, exists = false))
+    }
+
+    @Test
+    fun syncSkippedMessageWrapsEndpointReadinessReason() {
+        assertEquals("已跳过：目标设备未连接", syncSkippedMessage("目标设备未连接"))
+    }
+
+    @Test
     fun syncFilterMatchesSupportsNameAndRelativePath() {
         val patterns = listOf("*.tmp", "cache/*")
 

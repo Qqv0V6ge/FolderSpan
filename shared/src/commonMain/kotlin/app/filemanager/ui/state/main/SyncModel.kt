@@ -266,6 +266,42 @@ internal fun isNotFoundMessage(message: String?): Boolean {
             text.contains("404")
 }
 
+internal fun syncTargetEndpointReadinessError(
+    type: SyncEndpointType,
+    exists: Boolean,
+    online: Boolean,
+    connected: Boolean,
+): String? {
+    if (type == SyncEndpointType.Local) return null
+
+    val label = when (type) {
+        SyncEndpointType.Local -> return null
+        SyncEndpointType.Device -> "设备"
+        SyncEndpointType.Network -> "网络盘"
+    }
+
+    if (!exists) return "目标${label}不存在"
+    if (!online) return "目标${label}不在线"
+    if (!connected) return "目标${label}未连接"
+    return null
+}
+
+internal fun syncTargetEndpointMissingError(
+    type: SyncEndpointType,
+    exists: Boolean,
+): String? {
+    return when (type) {
+        SyncEndpointType.Local -> null
+        SyncEndpointType.Device -> if (exists) null else "目标设备不存在"
+        SyncEndpointType.Network -> if (exists) null else "目标网络盘不存在"
+    }
+}
+
+internal fun syncSkippedMessage(reason: String): String {
+    val normalized = reason.trim()
+    return if (normalized.isBlank()) "已跳过" else "已跳过：$normalized"
+}
+
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class SyncTask(
