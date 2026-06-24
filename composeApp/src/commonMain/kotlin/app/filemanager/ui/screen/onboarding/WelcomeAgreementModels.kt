@@ -30,6 +30,11 @@ enum class WelcomeAgreementContentLayout {
     Column,
 }
 
+enum class WelcomeAgreementContentPlacement {
+    Center,
+    Top,
+}
+
 fun welcomeAgreementTitle(): String = "欢迎使用 File Manager"
 
 fun welcomeAgreementSubtitle(): String =
@@ -90,6 +95,12 @@ fun welcomeAgreementContentMaxWidth(layout: WelcomeAgreementContentLayout): Dp =
     when (layout) {
         WelcomeAgreementContentLayout.Row -> 1120.dp
         WelcomeAgreementContentLayout.Column -> 720.dp
+    }
+
+fun welcomeAgreementContentPlacement(layout: WelcomeAgreementContentLayout): WelcomeAgreementContentPlacement =
+    when (layout) {
+        WelcomeAgreementContentLayout.Row -> WelcomeAgreementContentPlacement.Center
+        WelcomeAgreementContentLayout.Column -> WelcomeAgreementContentPlacement.Top
     }
 
 fun shouldScrollWelcomeAgreementContent(): Boolean = true

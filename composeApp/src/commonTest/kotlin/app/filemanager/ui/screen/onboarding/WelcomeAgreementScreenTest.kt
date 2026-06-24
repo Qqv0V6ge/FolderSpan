@@ -50,6 +50,14 @@ class WelcomeAgreementScreenTest {
         )
         assertEquals(1120.dp, welcomeAgreementContentMaxWidth(WelcomeAgreementContentLayout.Row))
         assertEquals(720.dp, welcomeAgreementContentMaxWidth(WelcomeAgreementContentLayout.Column))
+        assertEquals(
+            WelcomeAgreementContentPlacement.Center,
+            welcomeAgreementContentPlacement(WelcomeAgreementContentLayout.Row)
+        )
+        assertEquals(
+            WelcomeAgreementContentPlacement.Top,
+            welcomeAgreementContentPlacement(WelcomeAgreementContentLayout.Column)
+        )
     }
 
     @Test
