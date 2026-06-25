@@ -6,7 +6,7 @@ xcuserdata
 !src/**/build/
 local.properties
 keystore.properties
-composeApp/signing/release.keystore
+app/androidApp/signing/release.keystore
 .idea
 .DS_Store
 captures
@@ -19,7 +19,7 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
-iosApp/DerivedData/
-iosApp/Pods/
+app/iosApp/DerivedData/
+app/iosApp/Pods/
 server/keystore.p12
-shared/src/pro/
+core/src/pro/

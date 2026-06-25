@@ -21,10 +21,10 @@
 
 ## 新增权限流程（Checklist）
 1. **定义 ID**
-   - 在 `shared/src/commonMain/kotlin/app/filemanager/permission/PlatformPermissionProvider.kt`
+   - 在 `core/src/commonMain/kotlin/app/filemanager/permission/PlatformPermissionProvider.kt`
      的 `PermissionIds` 中新增常量（kebab 风格的字符串）。
 2. **补齐展示文案**
-   - 在 `composeApp/src/commonMain/kotlin/app/filemanager/ui/screen/settings/PermissionSettingsScreen.kt`
+   - 在 `app/shared/src/commonMain/kotlin/app/filemanager/ui/screen/settings/PermissionSettingsScreen.kt`
      的 `permissionDisplay()` 中添加标题与描述。
 3. **平台列表入口**
    - 在各平台 `PlatformPermissionProvider.*.kt` 的 `permissions()` 中按平台与版本条件加入。

@@ -272,10 +272,10 @@
 - `{eta}`：预计剩余时间，例如 `04:12`
 
 ## 当前主要来源代码
-- `shared/src/commonMain/kotlin/app/filemanager/data/file/FileInfo.kt`
-- `shared/src/commonMain/kotlin/app/filemanager/ui/state/file/FileState.kt`
-- `shared/src/commonMain/kotlin/app/filemanager/ui/state/main/TaskProgressSupport.kt`
-- `shared/src/commonMain/kotlin/app/filemanager/service/http/client/PathRouteClient.kt`
-- `shared/src/commonMain/kotlin/app/filemanager/data/main/network/Network.kt`
-- `shared/src/commonMain/kotlin/app/filemanager/service/http/client/HttpShareRouteClientManager.kt`
-- `shared/src/commonMain/kotlin/app/filemanager/service/http/client/ShareNetworkRouteClient.kt`
+- `core/src/commonMain/kotlin/app/filemanager/data/file/FileInfo.kt`
+- `core/src/commonMain/kotlin/app/filemanager/ui/state/file/FileState.kt`
+- `core/src/commonMain/kotlin/app/filemanager/ui/state/main/TaskProgressSupport.kt`
+- `core/src/commonMain/kotlin/app/filemanager/service/http/client/PathRouteClient.kt`
+- `core/src/commonMain/kotlin/app/filemanager/data/main/network/Network.kt`
+- `core/src/commonMain/kotlin/app/filemanager/service/http/client/HttpShareRouteClientManager.kt`
+- `core/src/commonMain/kotlin/app/filemanager/service/http/client/ShareNetworkRouteClient.kt`

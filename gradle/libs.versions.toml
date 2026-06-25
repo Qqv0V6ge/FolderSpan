@@ -1,13 +1,13 @@
 [versions]
 # Android 平台
-agp = "9.0.1"
-android-compileSdk = "36"
+agp = "9.2.1"
+android-compileSdk = "37"
 android-minSdk = "26"
-android-targetSdk = "36"
+android-targetSdk = "37"
 android-material3 = "1.14.0"
 androidx-activity = "1.13.0"
 androidx-appcompat = "1.7.1"
-androidx-core = "1.18.0"
+androidx-core = "1.19.0"
 androidx-espresso = "3.7.0"
 androidx-lifecycle = "2.10.0"
 androidx-paging = "3.5.0"
@@ -20,7 +20,7 @@ libsu = "6.0.0"
 # Kotlin 基础
 kotlin = "2.4.0"
 kotlinx-coroutines = "1.11.0"
-kotlinx-datetime = "0.7.1"
+kotlinx-datetime = "0.8.0"
 kotlinx-html = "0.12.0"
 kotlinx-serialization = "1.11.0"
 
@@ -28,10 +28,10 @@ kotlinx-serialization = "1.11.0"
 composeMultiplatform = "1.11.1"
 composeHotReload = "1.1.1"
 compose-material-icons-extended = "1.7.3"
-compose-ui-tooling = "1.11.2"
+compose-ui-tooling = "1.11.3"
 compose-image-loader = "1.10.0"
 compose-settings = "3.1.0"
-compose-native-tray = "1.3.1"
+compose-native-tray = "1.3.3"
 material3 = "1.10.0-alpha05"
 material-kolor = "4.1.1"
 reorderable = "3.1.0"
@@ -45,15 +45,15 @@ androidx-navigationevent = "1.1.0"
 ktor = "3.5.0"
 
 # 依赖注入 (Koin)
-koin = "4.2.1"
-koin-compose = "4.2.1"
+koin = "4.2.2"
+koin-compose = "4.2.2"
 
 # 数据库 (SQLDelight)
 sqldelight = "2.3.2"
 
 # 加密 / 安全
 jasypt = "1.9.3"
-tink = "1.21.0"
+tink = "1.22.0"
 bcprov = "1.84"
 
 # 远程协议
@@ -71,7 +71,7 @@ napier = "2.7.1"
 # 存储 / IO
 okio = "3.17.0"
 korlibs = "6.0.2"
-korlibsCrypto = "6.0.0"
+korlibsCrypto = "6.0.1"
 multiplatform-settings = "1.3.0"
 
 # 工具库
@@ -209,8 +209,10 @@ knotify = { module = "io.github.kdroidfilter:knotify", version.ref = "knotify" }
 # Android 平台
 androidLibrary = { id = "com.android.library", version.ref = "agp" }
 androidApplication = { id = "com.android.application", version.ref = "agp" }
+androidMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 
 # Kotlin
+kotlinAndroid = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-native-cocoapods = { id = "org.jetbrains.kotlin.native.cocoapods", version.ref = "kotlin" }
 kotlinJvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

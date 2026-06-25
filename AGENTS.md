@@ -2,23 +2,26 @@
 # 仓库指南
 
 ## 项目结构与模块组织
-- `composeApp/`：Compose Multiplatform UI。共享 UI 位于 `composeApp/src/commonMain/kotlin`；平台特定代码放在 `composeApp/src/<target>Main/kotlin`。
-- `shared/`：共享领域/数据逻辑。核心代码在 `shared/src/commonMain/kotlin`，SQLDelight schema 在 `shared/src/commonMain/sqldelight`，资源在 `shared/src/commonMain/composeResources`。
+- `app/shared/`：Compose Multiplatform 共享 UI。共享 UI 位于 `app/shared/src/commonMain/kotlin`；与共享 UI 的 `expect` 配套的平台 `actual` 放在 `app/shared/src/<target>Main/kotlin`。
+- `app/androidApp/`：Android 应用入口模块，包含 `MainActivity`、Manifest、Android 资源、签名与打包配置。
+- `app/desktopApp/`：Desktop (JVM) 应用入口模块，包含桌面 `main()`、托盘集成与原生分发配置。
+- `app/webApp/`：Web (JS/Wasm) 应用入口模块，包含浏览器 `main()` 与 Web 资源。
+- `app/iosApp/iosApp`：iOS 入口工程（用 Xcode 管理）。
+- `core/`：共享领域/数据逻辑。核心代码在 `core/src/commonMain/kotlin`，SQLDelight schema 在 `core/src/commonMain/sqldelight`，资源在 `core/src/commonMain/composeResources`。
 - `server/`：保留的服务端模块骨架，包含相关文档与配置；当前不包含源码实现。
-- `iosApp/iosApp`：iOS 入口工程（用 Xcode 管理）。
-- 构建产物位于 `build/` 和 `kotlin-js-store/`（自动生成）。
+- 构建产物位于 `build/`、各模块 `build/` 和 `kotlin-js-store/`（自动生成）。
 
 ## 构建、测试与开发命令
 使用 Gradle Wrapper（macOS/Linux 为 `./gradlew`，Windows 为 `gradlew.bat`）。
 ```bash
-./gradlew :composeApp:assembleDebug                # Android debug APK
-./gradlew :composeApp:run                          # Desktop (JVM) app
-./gradlew :composeApp:wasmJsBrowserDevelopmentRun  # Web (Wasm)
-./gradlew :composeApp:jsBrowserDevelopmentRun      # Web (JS)
-./gradlew :shared:jvmTest                           # Shared JVM tests
-./gradlew :composeApp:jvmTest                       # Compose JVM tests
+./gradlew :app:androidApp:assembleDebug                # Android debug APK
+./gradlew :app:desktopApp:run                          # Desktop (JVM) app
+./gradlew :app:webApp:wasmJsBrowserDevelopmentRun      # Web (Wasm)
+./gradlew :app:webApp:jsBrowserDevelopmentRun          # Web (JS)
+./gradlew :core:jvmTest                                # Core JVM tests
+./gradlew :app:shared:jvmTest                          # Shared UI JVM tests
 ```
-iOS 通过 Xcode 打开 `iosApp/` 并运行。
+iOS 通过 Xcode 打开 `app/iosApp/` 并运行。
 
 ## 编码风格与命名规范
 - 遵循 Kotlin 标准风格：4 空格缩进，整洁的 import 顺序，表达式保持简洁。
@@ -27,11 +30,11 @@ iOS 通过 Xcode 打开 `iosApp/` 并运行。
 - 避免“冗余限定符名称”（如 `app.filemanager.xxx` 或不必要的全限定名）；优先使用合适的 import。
 
 ## 测试指南
-- 公共测试位于 `composeApp/src/commonTest` 与 `shared/src/commonTest`，使用 `kotlin.test`。
+- 公共测试位于 `app/shared/src/commonTest` 与 `core/src/commonTest`，使用 `kotlin.test`。
 - 测试命名以 `*Test` 结尾；跨平台逻辑优先放在 `commonTest`。
 
 ## 提交与 Pull Request 规范
-- 提交信息采用 Conventional Commits，例如 `feat(ui): add multi-platform font support`、`fix(build): align composeApp with shared`。
+- 提交信息采用 Conventional Commits，例如 `feat(ui): add multi-platform font support`、`fix(build): align app modules with shared core`。
 - PR 需包含清晰摘要、影响的平台、已运行的测试命令；UI/UX 变更请附截图或短视频。
 
 ## 配置提示

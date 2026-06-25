@@ -1,0 +1,202 @@
+package app.filemanager.pro.presentation.screen.profile
+
+import app.filemanager.pro.core.ui.components.AuthStatusTone
+import app.filemanager.pro.domain.repository.UserRepository
+import app.filemanager.pro.domain.usecase.AuthorizedUserRequestExecutor
+import app.filemanager.pro.core.common.normalizedAccessTokenOrNull
+import app.filemanager.pro.data.mapper.displaySuccessMessageOrNull
+import app.filemanager.pro.data.mapper.toUserDevicesPayload
+import app.filemanager.pro.data.mapper.toUserProfileViewData
+import app.filemanager.pro.presentation.screen.profile.ProfileEffect
+import app.filemanager.pro.presentation.screen.profile.SectionFeedback
+import app.filemanager.pro.presentation.screen.profile.UserProfileUiState
+import app.filemanager.pro.core.common.ApiResult
+import app.filemanager.pro.core.datastore.AuthSession
+import app.filemanager.pro.core.datastore.SessionManager
+import app.filemanager.pro.core.common.isUnauthorized
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class UserProfileViewModel(
+    private val repository: UserRepository,
+) : ViewModel() {
+    private val executor = AuthorizedUserRequestExecutor(repository::refreshToken)
+    private val _state = MutableStateFlow(UserProfileUiState())
+    val state: StateFlow<UserProfileUiState> = _state
+    private val effects = Channel<ProfileEffect>(capacity = Channel.BUFFERED)
+    val effect = effects.receiveAsFlow()
+    private var session: AuthSession? = null
+    private var loadedAccessToken: String? = null
+
+    fun onSessionChanged(session: AuthSession?) {
+        this.session = session
+        if (shouldLoadForAccessToken(session?.accessToken)) {
+            refresh(forceRefresh = false)
+        }
+    }
+
+    fun refresh(forceRefresh: Boolean = true) {
+        val activeSession = SessionManager.currentSession() ?: session
+        if (_state.value.isRefreshingPage) return
+        if (!forceRefresh && !shouldLoadForAccessToken(activeSession?.accessToken)) return
+
+        viewModelScope.launch {
+            _state.update { it.copy(isRefreshingPage = true, pageErrorMessage = null) }
+            var didLoadDevices = false
+
+            when (
+                val profileResult = executor.execute(
+                    session = activeSession,
+                    actionLabel = "获取我的资料",
+                    onUnauthorized = ::emitLoggedOut,
+                ) { token ->
+                    repository.me(token)
+                }
+            ) {
+                is ApiResult.Success -> {
+                    val parsedProfile = profileResult.data.toUserProfileViewData()
+                    if (parsedProfile == null) {
+                        _state.update {
+                            it.copy(
+                                profile = null,
+                                pageErrorMessage = "资料接口返回的数据格式不正确。",
+                            )
+                        }
+                    } else {
+                        _state.update { it.copy(profile = parsedProfile) }
+                    }
+                }
+
+                is ApiResult.Failure -> {
+                    if (!profileResult.isUnauthorized()) {
+                        _state.update { it.copy(pageErrorMessage = profileResult.message) }
+                    }
+                    _state.update { it.copy(isRefreshingPage = false) }
+                    return@launch
+                }
+            }
+
+            val refreshedSession = SessionManager.currentSession() ?: activeSession
+            when (
+                val devicesResult = executor.execute(
+                    session = refreshedSession,
+                    actionLabel = "获取登录设备",
+                    onUnauthorized = ::emitLoggedOut,
+                ) { token ->
+                    repository.listDevices(token)
+                }
+            ) {
+                is ApiResult.Success -> {
+                    val payload = devicesResult.data.toUserDevicesPayload()
+                    if (payload == null) {
+                        _state.update {
+                            it.copy(
+                                devices = emptyList(),
+                                deviceTotal = 0,
+                                pageErrorMessage = "设备接口返回的数据格式不正确。",
+                            )
+                        }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                devices = payload.devices,
+                                deviceTotal = payload.total,
+                            )
+                        }
+                        didLoadDevices = true
+                    }
+                }
+
+                is ApiResult.Failure -> {
+                    if (!devicesResult.isUnauthorized()) {
+                        _state.update {
+                            it.copy(
+                                devices = emptyList(),
+                                deviceTotal = 0,
+                                pageErrorMessage = devicesResult.message,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (didLoadDevices && _state.value.profile != null) {
+                loadedAccessToken = (SessionManager.currentSession() ?: refreshedSession)?.accessToken
+                    .normalizedAccessTokenOrNull()
+            }
+            _state.update { it.copy(isRefreshingPage = false) }
+        }
+    }
+
+    fun removeDevice(deviceId: Long, isCurrentDevice: Boolean = false) {
+        if (deviceId in _state.value.removingDeviceIds) return
+
+        viewModelScope.launch {
+            _state.update {
+                it.copy(
+                    removingDeviceIds = it.removingDeviceIds + deviceId,
+                    devicesFeedback = null,
+                )
+            }
+            val activeSession = SessionManager.currentSession() ?: session
+            when (
+                val result = executor.execute(
+                    session = activeSession,
+                    actionLabel = "删除设备#$deviceId",
+                    onUnauthorized = ::emitLoggedOut,
+                ) { token ->
+                    repository.deleteDevice(deviceId, token)
+                }
+            ) {
+                is ApiResult.Success -> {
+                    _state.update {
+                        val devices = it.devices.filterNot { device -> device.id == deviceId }
+                        it.copy(
+                            devices = devices,
+                            deviceTotal = (it.deviceTotal - 1).coerceAtLeast(devices.size),
+                            devicesFeedback = SectionFeedback(
+                                tone = AuthStatusTone.Success,
+                                text = result.data.displaySuccessMessageOrNull() ?: "设备已移除。",
+                            ),
+                        )
+                    }
+                    if (isCurrentDevice) {
+                        SessionManager.clear()
+                        emitLoggedOut()
+                    }
+                }
+
+                is ApiResult.Failure -> {
+                    if (!result.isUnauthorized()) {
+                        _state.update {
+                            it.copy(
+                                devicesFeedback = SectionFeedback(
+                                    tone = AuthStatusTone.Error,
+                                    text = result.message,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            _state.update { it.copy(removingDeviceIds = it.removingDeviceIds - deviceId) }
+        }
+    }
+
+    private fun shouldLoadForAccessToken(accessToken: String?): Boolean {
+        val normalizedAccessToken = accessToken.normalizedAccessTokenOrNull() ?: return false
+        return loadedAccessToken != normalizedAccessToken || _state.value.profile == null
+    }
+
+    private fun emitLoggedOut() {
+        viewModelScope.launch {
+            effects.send(ProfileEffect.LoggedOut)
+        }
+    }
+}
