@@ -73,10 +73,6 @@ class SyncEditScreen(
         var intervalMinutesText by rememberSaveable(taskId) {
             mutableStateOf(template.intervalMinutes.takeIf { item -> item > 0 }?.toString() ?: "15")
         }
-        var retryLimitText by rememberSaveable(taskId) { mutableStateOf(template.retryLimit.toString()) }
-        var timeoutText by rememberSaveable(taskId) { mutableStateOf(template.timeoutSeconds.toString()) }
-        var concurrencyText by rememberSaveable(taskId) { mutableStateOf(template.concurrency.toString()) }
-        var cron by rememberSaveable(taskId) { mutableStateOf(template.cron) }
         var showSourcePathSelector by rememberSaveable(taskId) { mutableStateOf(false) }
         var selectedSourcePath by rememberSaveable(taskId) { mutableStateOf(sourcePath) }
         var showTargetPathSelector by rememberSaveable(taskId) { mutableStateOf(false) }
@@ -289,9 +285,6 @@ class SyncEditScreen(
                             return@ExtendedFloatingActionButton
                         }
                         coroutineScope.launch {
-                            val retryLimit = retryLimitText.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                            val timeout = timeoutText.toIntOrNull()?.coerceAtLeast(1) ?: 600
-                            val concurrency = concurrencyText.toIntOrNull()?.coerceAtLeast(1) ?: 1
                             val interval = intervalMinutesText.toLongOrNull()?.coerceAtLeast(1L) ?: 15L
 
                             val task = SyncTask(
@@ -308,12 +301,8 @@ class SyncEditScreen(
                                 includeEmptyDirectories = includeEmptyDirectories,
                                 filterRaw = filterRaw.trim(),
                                 conflictPolicy = conflictPolicy,
-                                retryLimit = retryLimit,
-                                timeoutSeconds = timeout,
-                                concurrency = concurrency,
                                 scheduleType = scheduleType,
                                 intervalMinutes = interval,
-                                cron = cron.trim(),
                                 createdAt = template.createdAt,
                             )
                             val result = syncState.createOrUpdateTask(task)
@@ -598,42 +587,6 @@ class SyncEditScreen(
                             singleLine = true,
                         )
                     }
-                    item {
-                        OutlinedTextField(
-                            value = cron,
-                            onValueChange = { item -> cron = item },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Cron(预留)") },
-                            singleLine = true,
-                        )
-                    }
-                }
-                item {
-                    OutlinedTextField(
-                        value = retryLimitText,
-                        onValueChange = { item -> retryLimitText = item },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("重试次数") },
-                        singleLine = true,
-                    )
-                }
-                item {
-                    OutlinedTextField(
-                        value = timeoutText,
-                        onValueChange = { item -> timeoutText = item },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("超时(秒)") },
-                        singleLine = true,
-                    )
-                }
-                item {
-                    OutlinedTextField(
-                        value = concurrencyText,
-                        onValueChange = { item -> concurrencyText = item },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("并发") },
-                        singleLine = true,
-                    )
                 }
             }
         }
