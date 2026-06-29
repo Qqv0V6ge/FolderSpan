@@ -19,7 +19,8 @@
 安装并启动到指定 Android 设备：
 
 ```shell
-ANDROID_SERIAL=1a094bab ./gradlew :app:androidApp:installDebug && adb -s 1a094bab shell monkey -p app.filemanager 1
+DEVICE=emulator-5554
+ANDROID_SERIAL=$DEVICE ./gradlew :app:androidApp:installDebug && adb -s $DEVICE shell monkey -p app.filemanager 1
 ```
 
 ## 构建和运行桌面应用
