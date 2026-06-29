@@ -33,6 +33,7 @@ class DeviceSettingsSyncService(
         val pullTimestamp = currentSyncTimestamp(settings)
         val pendingResult = flushPendingUploads(settings, token)
         if (pendingResult.failed.isNotEmpty()) return
+        if (pendingResult.hasUploadedChanges) return
         pullMissingRemoteSettings(settings, token, timestampOverride = pullTimestamp)
     }
 
@@ -49,11 +50,13 @@ class DeviceSettingsSyncService(
         val succeeded = mutableSetOf<ManualSyncCategory>()
         val failed = mutableMapOf<ManualSyncCategory, String>()
         val pending = pendingUploadKeys(settings)
+        var hasUploadedChanges = false
         if (ManualSyncCategory.Settings in categories) {
             pending.settingKeys.forEach { key ->
                 val result = uploadSettingInternal(settings, key, token)
                 if (result is ApiResult.Success) {
                     succeeded += ManualSyncCategory.Settings
+                    hasUploadedChanges = true
                 } else if (result is ApiResult.Failure) {
                     failed[ManualSyncCategory.Settings] = result.message
                 }
@@ -65,11 +68,12 @@ class DeviceSettingsSyncService(
                 val result = uploadSnapshot(settings, token, key)
                 if (result is ApiResult.Success) {
                     succeeded += key.category
+                    hasUploadedChanges = true
                 } else if (result is ApiResult.Failure) {
                     failed[key.category] = result.message
                 }
             }
-        if (failed.isEmpty()) {
+        if (failed.isEmpty() && !hasUploadedChanges) {
             pullMissingRemoteSettings(
                 settings = settings,
                 token = token,
@@ -77,7 +81,7 @@ class DeviceSettingsSyncService(
                 categories = categories,
             )
         }
-        return ManualSyncResult(succeeded = succeeded, failed = failed)
+        return ManualSyncResult(succeeded = succeeded, failed = failed, hasUploadedChanges = hasUploadedChanges)
     }
 
     suspend fun flushPendingUploads(settings: Settings, token: String): ManualSyncResult {
@@ -342,9 +346,14 @@ class DeviceSettingsSyncService(
 
     private fun updateLocalSyncTimestamp(settings: Settings, response: JsonElement, remoteKey: String) {
         val timestamp = response.syncUpdatedAtOrNull() ?: timestampProvider()
-        settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, timestamp)
+        val currentGlobalTimestamp = currentSyncTimestamp(settings)
+        val nextGlobalTimestamp = maxOf(currentGlobalTimestamp, timestamp)
+        settings.putLong(SettingsUtils.KEY_SETTINGS_SYNC_LAST_TIMESTAMP, nextGlobalTimestamp)
+        val entryTimestamps = settings.readEntryTimestamps()
+        val currentEntryTimestamp = entryTimestamps[remoteKey.syncTimestampKey()] ?: InitialSettingsSyncTimestamp
+        val nextEntryTimestamp = maxOf(currentEntryTimestamp, timestamp)
         settings.writeEntryTimestamps(
-            settings.readEntryTimestamps() + (remoteKey.syncTimestampKey() to timestamp),
+            entryTimestamps + (remoteKey.syncTimestampKey() to nextEntryTimestamp),
         )
     }
 
@@ -476,6 +485,7 @@ data class PendingUploadKeys(
 data class ManualSyncResult(
     val succeeded: Set<ManualSyncCategory> = emptySet(),
     val failed: Map<ManualSyncCategory, String> = emptyMap(),
+    internal val hasUploadedChanges: Boolean = succeeded.isNotEmpty(),
 )
 
 private fun String.isSnapshotKey(): Boolean =
