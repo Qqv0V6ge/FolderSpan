@@ -291,7 +291,6 @@ class SyncState(
         taskId: Long,
         scheduleType: SyncScheduleType,
         intervalMinutes: Long,
-        cron: String,
     ) {
         val index = tasks.indexOfFirst { item -> item.id == taskId }
         if (index < 0) return
@@ -302,13 +301,11 @@ class SyncState(
         tasks[index] = current.copy(
             scheduleType = scheduleType,
             intervalMinutes = interval,
-            cron = cron,
             updatedAt = now,
             nextRunAt = computeNextRun(
                 current.copy(
                     scheduleType = scheduleType,
                     intervalMinutes = interval,
-                    cron = cron,
                     updatedAt = now,
                 ),
                 now
@@ -532,7 +529,7 @@ class SyncState(
         )
     }
 
-    private suspend fun copyWithRetries(
+    private suspend fun copyOnce(
         task: SyncTask,
         operationTask: Task,
         sourceDesk: DiskBase,
@@ -540,9 +537,6 @@ class SyncState(
         sourceFile: FileSimpleInfo,
         destinationPath: String,
     ): Result<Boolean> {
-        val attempts = task.retryLimit.coerceAtLeast(0) + 1
-        var lastError: Throwable? = null
-
         val source = sourceFile.withCopy(
             protocol = toProtocol(task.sourceType),
             protocolId = task.sourceRef,
@@ -554,44 +548,26 @@ class SyncState(
         )
         taskState.putTransientResult(operationTask, destinationPath, "开始同步")
 
-        repeat(attempts) { index ->
-            ensureOperationRunning(operationTask.key)
+        ensureOperationRunning(operationTask.key)
+        val result = fileState.runCopyAcrossEndpoints(
+            task = operationTask,
+            src = source,
+            dest = destination,
+            sourceDesk = sourceDesk,
+            targetDesk = targetDesk,
+        )
 
-            if (index > 0) {
-                taskState.putTransientResult(operationTask, destinationPath, "重试中(${index + 1}/$attempts)")
-            }
-
-            val result = try {
-                withTimeout((task.timeoutSeconds.coerceAtLeast(1) * 1000).milliseconds) {
-                    fileState.runCopyAcrossEndpoints(
-                        task = operationTask,
-                        src = source,
-                        dest = destination,
-                        sourceDesk = sourceDesk,
-                        targetDesk = targetDesk,
-                    )
-                }
-            } catch (_: TimeoutCancellationException) {
-                Result.failure(IllegalStateException("同步超时(${task.timeoutSeconds}s)"))
-            }
-
-            if (result.isSuccess && result.getOrDefault(false)) {
-                taskState.putTransientResult(operationTask, destinationPath, "同步完成")
-                return Result.success(true)
-            }
-
-            val error = result.exceptionOrNull()
-            if (error is CancellationException && taskState.isTaskCancelled(operationTask.key)) {
-                return Result.failure(error)
-            }
-
-            lastError = error ?: IllegalStateException("复制失败")
-            if (index < attempts - 1) {
-                delay(200.milliseconds)
-            }
+        if (result.isSuccess && result.getOrDefault(false)) {
+            taskState.putTransientResult(operationTask, destinationPath, "同步完成")
+            return Result.success(true)
         }
 
-        return Result.failure(lastError ?: IllegalStateException("复制失败"))
+        val error = result.exceptionOrNull()
+        if (error is CancellationException && taskState.isTaskCancelled(operationTask.key)) {
+            return Result.failure(error)
+        }
+
+        return Result.failure(error ?: IllegalStateException("复制失败"))
     }
 
     private suspend fun collectSourceSnapshot(
@@ -992,7 +968,7 @@ class SyncState(
                 }
 
                 taskState.putValue(operationTask, "path", finalTargetPath)
-                val copyResult = copyWithRetries(
+                val copyResult = copyOnce(
                     task = task,
                     operationTask = operationTask,
                     sourceDesk = sourceDesk,
@@ -1206,7 +1182,7 @@ class SyncState(
         }
 
         taskState.putValue(operationTask, "path", finalTargetPath)
-        val copyResult = copyWithRetries(
+        val copyResult = copyOnce(
             task = task,
             operationTask = operationTask,
             sourceDesk = sourceDesk,

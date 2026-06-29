@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.StatusEnum
+import app.filemanager.data.file.FileFilterSort
 import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.share.Share
 import app.filemanager.extensions.fileOperationKey
@@ -166,7 +167,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 
     FileFilterButtons(
         fileListUiState = FileListUiState(displayEntries),
-        sortFilledResetKey = path,
         onHideFileToggle = {
             userOverrideHideFile = true
             autoShowHiddenApplied = false
@@ -331,7 +331,6 @@ fun FileScreen(snackbarHostState: SnackbarHostState) {
 @Composable
 fun FileFilterButtons(
     fileListUiState: FileListUiState,
-    sortFilledResetKey: String = "",
     onHideFileToggle: (Boolean) -> Unit = {}
 ) {
     val fileFilterState = koinInject<FileFilterState>()
@@ -343,7 +342,6 @@ fun FileFilterButtons(
 
     var showSearchDialog by remember { mutableStateOf(false) }
     var searchDraft by remember { mutableStateOf("") }
-    var isSortModified by remember(sortFilledResetKey) { mutableStateOf(false) }
     val fileAndFolder = fileListUiState.files
     val filterFileTypes = fileFilterState.filterFileTypes.toList()
     val selectedFilterTypes = fileFilterState.filterFileExtensions.toList()
@@ -381,7 +379,11 @@ fun FileFilterButtons(
 
         Row(Modifier.padding(end = 6.dp)) {
             val isSearchChecked = isSearchActive && searchText.isNotEmpty()
-            val isSortButtonActive = isSortModified || isHideFile || ignoreFileMenuItems.any { item -> item.enabled }
+            val isSortButtonActive = isFileSortButtonActive(
+                sortType = fileFilterSortType,
+                isHideFile = isHideFile,
+                hasActiveIgnoreFile = ignoreFileMenuItems.any { item -> item.enabled },
+            )
 
             if (isSearchChecked) {
                 FilledIconButton(onClick = {
@@ -408,9 +410,6 @@ fun FileFilterButtons(
             SortButton(
                 sortType = fileFilterSortType,
                 onUpdateSort = { nextSort ->
-                    if (nextSort != fileFilterSortType) {
-                        isSortModified = true
-                    }
                     fileFilterState.updateSortType(nextSort)
                 },
                 isFilled = isSortButtonActive,
@@ -452,4 +451,12 @@ fun FileFilterButtons(
             onClear = { searchDraft = "" }
         )
     }
+}
+
+internal fun isFileSortButtonActive(
+    sortType: FileFilterSort,
+    isHideFile: Boolean,
+    hasActiveIgnoreFile: Boolean,
+): Boolean {
+    return sortType != FileFilterSort.NameAsc || isHideFile || hasActiveIgnoreFile
 }
