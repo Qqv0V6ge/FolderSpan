@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.PlatformType
+import app.filemanager.crash.exitApp
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.pro.core.datastore.AuthSession
 import app.filemanager.pro.core.datastore.SessionManager
@@ -358,7 +360,7 @@ private fun MoreOptionsDropdown(
         var showDropdownMenu by remember { mutableStateOf(false) }
 
         IconButton(onClick = { showDropdownMenu = true }) {
-            Icon(Icons.Default.Settings, contentDescription = "更多选项")
+            Icon(Icons.Default.MoreVert, contentDescription = "更多选项")
         }
 
         DropdownMenu(
@@ -403,6 +405,15 @@ private fun MoreOptionsDropdown(
                 onClick = {
                     mainState.pushScreen(SettingsScreen())
                     showDropdownMenu = false
+                }
+            )
+            HorizontalDivider()
+            DropdownMenuItem(
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, null) },
+                text = { Text("退出软件") },
+                onClick = {
+                    showDropdownMenu = false
+                    exitApp()
                 }
             )
         }
