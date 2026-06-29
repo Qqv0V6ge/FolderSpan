@@ -9,48 +9,16 @@ import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
-import app.filemanager.data.main.network.NetworkDriveExtras
-import app.filemanager.data.main.network.SftpDriveExtras
-import app.filemanager.db.Device
-import app.filemanager.db.DeviceConnect
-import app.filemanager.db.DeviceReceiveShare
-import app.filemanager.db.FileBookmark
-import app.filemanager.db.FileFavorite
-import app.filemanager.db.FileFilter
-import app.filemanager.db.FileManagerDatabase
-import app.filemanager.db.FilePathPreference
-import app.filemanager.db.FileRecent
-import app.filemanager.pro.domain.model.DeviceConfigurationSnapshot
-import app.filemanager.pro.domain.model.DeviceConnectionSnapshotItem
-import app.filemanager.pro.domain.model.DevicePermissionSnapshotItem
-import app.filemanager.pro.domain.model.DeviceReceiveShareSnapshotItem
-import app.filemanager.pro.domain.model.DeviceSnapshotItem
-import app.filemanager.pro.domain.model.NetworkConfigurationSnapshot
-import app.filemanager.pro.domain.model.RoleConfigurationSnapshot
-import app.filemanager.pro.domain.model.RolePermissionLinkSnapshotItem
-import app.filemanager.pro.domain.model.RoleSnapshotItem
-import app.filemanager.pro.domain.model.SyncTasksConfigurationSnapshot
+import app.filemanager.db.*
+import app.filemanager.pro.domain.model.*
 import app.filemanager.ui.state.file.DrawerBookmarkType
-import app.filemanager.ui.state.file.FileShareStatus
-import app.filemanager.ui.state.main.SyncConflictPolicy
-import app.filemanager.ui.state.main.SyncEndpointType
-import app.filemanager.ui.state.main.SyncRunRecord
-import app.filemanager.ui.state.main.SyncRunStatus
-import app.filemanager.ui.state.main.SyncScheduleType
-import app.filemanager.ui.state.main.SyncTask
-import app.filemanager.ui.state.main.TempSyncTaskStore
-import app.filemanager.utils.DatabaseReady
-import app.filemanager.utils.SettingsUtils
-import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.executeAsListAwait
-import app.filemanager.utils.executeAsOneOrNullAwait
+import app.filemanager.ui.state.main.*
+import app.filemanager.utils.*
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.protobuf.ProtoBuf
 import java.nio.file.Files
 import kotlin.io.path.absolutePathString
 import kotlin.test.Test
@@ -180,6 +148,43 @@ class DefaultConfigurationSnapshotsTest {
         val encrypted = NetworkConfigurationSnapshotCodec(json).decode(snapshot).single()
         assertEquals(encryptedPassword, encrypted.encryptedPassword)
         assertEquals(encryptedExtras.toList(), encrypted.encryptedExtras.toList())
+    }
+
+    @Test
+    fun webRtcProviderPreservesEncryptedTurnPasswordWithoutSyncLayerCrypto() = runBlocking {
+        val database = createInMemoryDatabase()
+        val provider = WebRtcRoomsConfigurationSnapshotProvider(database, json)
+        val encryptedTurnPassword = "encrypted-turn-password-from-local-store"
+
+        provider.apply(
+            json.encodeToJsonElement(
+                WebRtcRoomConfigurationSnapshot(
+                    rooms = listOf(
+                        app.filemanager.pro.domain.model.WebRtcRoomSnapshotItem(
+                            name = "Office",
+                            wssUrl = "wss://signal.example/ws",
+                            roomId = "office-room",
+                            stunUrl = "stun:signal.example:3478",
+                            turnUrl = "turn:signal.example:3478",
+                            turnUsername = "alice",
+                            encryptedTurnPassword = encryptedTurnPassword,
+                            pinned = true,
+                            sortOrder = 4L,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        val stored = database.webRtcRoomQueries.selectAll().executeAsListAwait().single()
+        assertEquals(encryptedTurnPassword, stored.turnPassword)
+        assertEquals(1L, stored.pinned)
+        assertEquals(4L, stored.sortOrder)
+
+        val snapshot = json.decodeFromJsonElement<WebRtcRoomConfigurationSnapshot>(provider.read())
+        assertEquals(encryptedTurnPassword, snapshot.rooms.single().encryptedTurnPassword)
+        assertTrue(json.encodeToString(snapshot).contains(encryptedTurnPassword))
+        assertTrue(!json.encodeToString(snapshot).contains("plain-turn-password"))
     }
 
     @Test

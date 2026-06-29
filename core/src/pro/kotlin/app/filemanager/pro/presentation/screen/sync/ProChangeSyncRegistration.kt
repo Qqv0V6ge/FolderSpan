@@ -66,6 +66,7 @@ internal fun registerProSnapshotChangeSync(
     var deviceConfigurationUploadJob: Job? = null
     var roleConfigurationUploadJob: Job? = null
     var networkConfigurationUploadJob: Job? = null
+    var webRtcConfigurationUploadJob: Job? = null
     var syncTasksConfigurationUploadJob: Job? = null
 
     SyncSnapshotChangeNotifier.setBookmarkHandler {
@@ -91,6 +92,11 @@ internal fun registerProSnapshotChangeSync(
     SyncSnapshotChangeNotifier.setNetworkConfigurationHandler {
         networkConfigurationUploadJob?.cancel()
         networkConfigurationUploadJob = launchProSnapshotManualSync(settings, scope, SyncSnapshotKey.Networks, manualSync)
+    }
+
+    SyncSnapshotChangeNotifier.setWebRtcConfigurationHandler {
+        webRtcConfigurationUploadJob?.cancel()
+        webRtcConfigurationUploadJob = launchProSnapshotManualSync(settings, scope, SyncSnapshotKey.WebRtc, manualSync)
     }
 
     SyncSnapshotChangeNotifier.setSyncTasksConfigurationHandler {

@@ -26,6 +26,8 @@ class WebRtcRoomStateTest {
         val settings = createIsolatedSettings()
         val database = createInMemoryDatabase(settings)
         val state = WebRtcRoomState(database)
+        val changes = mutableListOf<String>()
+        SyncSnapshotChangeNotifier.setWebRtcConfigurationHandler { changes += "webrtc" }
 
         val initialRoom = WebRtcRoomInput(
             name = "测试房间",
@@ -60,6 +62,8 @@ class WebRtcRoomStateTest {
         assertTrue(state.deleteRoom(roomId))
         assertEquals(0, state.rooms.size)
         assertEquals(0, database.webRtcRoomQueries.countAll().executeAsOneAwait())
+        assertEquals(listOf("webrtc", "webrtc", "webrtc"), changes)
+        SyncSnapshotChangeNotifier.setWebRtcConfigurationHandler(null)
     }
 
     @Test

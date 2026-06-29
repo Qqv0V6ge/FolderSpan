@@ -508,6 +508,7 @@ class DeviceSettingsSyncServiceTest {
                     SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT,
                     ProConfigurationSnapshotKeys.ROLES,
                     ProConfigurationSnapshotKeys.NETWORKS,
+                    ProConfigurationSnapshotKeys.WEB_RTC_ROOMS,
                 ),
             ),
         )
@@ -530,6 +531,7 @@ class DeviceSettingsSyncServiceTest {
                 DeviceSettingEntry(SettingsUtils.KEY_BOOKMARKS_SYNC_SNAPSHOT, Json.encodeToJsonElement(emptyList<SyncBookmarkSnapshotItem>()), updatedAt = 91L),
                 DeviceSettingEntry(ProConfigurationSnapshotKeys.ROLES, JsonObject(mapOf("version" to JsonPrimitive(2))), updatedAt = 92L),
                 DeviceSettingEntry(ProConfigurationSnapshotKeys.NETWORKS, JsonObject(mapOf("version" to JsonPrimitive(3))), updatedAt = 93L),
+                DeviceSettingEntry(ProConfigurationSnapshotKeys.WEB_RTC_ROOMS, JsonObject(mapOf("version" to JsonPrimitive(4))), updatedAt = 94L),
             ),
         )
         val service = DeviceSettingsSyncService(
@@ -562,7 +564,7 @@ class DeviceSettingsSyncServiceTest {
             service.pendingUploadKeys(settings).settingKeys,
         )
         assertEquals(
-            setOf(SyncSnapshotKey.Networks),
+            setOf(SyncSnapshotKey.Networks, SyncSnapshotKey.WebRtc),
             service.pendingUploadKeys(settings).snapshotKeys,
         )
     }

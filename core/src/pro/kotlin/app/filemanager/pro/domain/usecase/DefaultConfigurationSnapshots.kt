@@ -1,27 +1,14 @@
 package app.filemanager.pro.domain.usecase
 
-import app.filemanager.data.main.device.DeviceCategory
-import app.filemanager.data.main.device.DeviceConnectType
-import app.filemanager.data.main.device.DeviceType
 import app.filemanager.db.FileManagerDatabase
-import app.filemanager.pro.domain.model.DeviceConfigurationSnapshot
-import app.filemanager.pro.domain.model.DeviceConnectionSnapshotItem
-import app.filemanager.pro.domain.model.DevicePermissionSnapshotItem
-import app.filemanager.pro.domain.model.DeviceReceiveShareSnapshotItem
-import app.filemanager.pro.domain.model.DeviceSnapshotItem
-import app.filemanager.pro.domain.model.NetworkConfigurationSnapshot
-import app.filemanager.pro.domain.model.ProConfigurationSnapshotKeys
-import app.filemanager.pro.domain.model.RoleConfigurationSnapshot
-import app.filemanager.pro.domain.model.RolePermissionLinkSnapshotItem
-import app.filemanager.pro.domain.model.RoleSnapshotItem
-import app.filemanager.pro.domain.model.SyncTasksConfigurationSnapshot
+import app.filemanager.pro.domain.model.*
 import app.filemanager.ui.state.device.DevicePermissionState
 import app.filemanager.ui.state.device.DeviceRoleState
 import app.filemanager.ui.state.device.DeviceSettingsState
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.ui.state.main.SyncState
 import app.filemanager.ui.state.main.SyncTaskStore
-import app.filemanager.utils.awaitDatabaseReady
+import app.filemanager.ui.state.main.WebRtcRoomState
 import app.filemanager.utils.executeAsListAwait
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,6 +34,7 @@ class DefaultConfigurationSnapshots(
             DeviceConfigurationSnapshotProvider(database, json),
             RoleConfigurationSnapshotProvider(database, json),
             NetworkDrivesConfigurationSnapshotProvider(database, json),
+            WebRtcRoomsConfigurationSnapshotProvider(database, json),
             SyncTasksConfigurationSnapshotProvider(syncTaskStore, json),
         )
     }
@@ -266,6 +254,62 @@ class NetworkDrivesConfigurationSnapshotProvider(
             }
         }
         optionalKoin<NetworkState>()?.reloadPersisted()
+    }
+}
+
+class WebRtcRoomsConfigurationSnapshotProvider(
+    private val database: FileManagerDatabase,
+    private val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false },
+) : ConfigurationSnapshotProvider, KoinComponent {
+    override val key: String = ProConfigurationSnapshotKeys.WEB_RTC_ROOMS
+
+    override suspend fun read(): JsonElement = withContext(Dispatchers.Default) {
+        json.encodeToJsonElement(
+            WebRtcRoomConfigurationSnapshot(
+                rooms = database.webRtcRoomQueries.selectAll().executeAsListAwait().map { item ->
+                    WebRtcRoomSnapshotItem(
+                        name = item.name,
+                        wssUrl = item.wssUrl,
+                        roomId = item.roomId,
+                        stunUrl = item.stunUrl,
+                        turnUrl = item.turnUrl,
+                        turnUsername = item.turnUsername,
+                        encryptedTurnPassword = item.turnPassword,
+                        pinned = item.pinned != 0L,
+                        sortOrder = item.sortOrder,
+                        createdAt = item.createdAt,
+                        updatedAt = item.updatedAt,
+                    )
+                },
+            ),
+        )
+    }
+
+    override suspend fun apply(value: JsonElement) {
+        val snapshot = runCatching { json.decodeFromJsonElement<WebRtcRoomConfigurationSnapshot>(value) }.getOrNull() ?: return
+        withContext(Dispatchers.Default) {
+            database.transaction {
+                database.webRtcRoomQueries.selectAll().executeAsList().forEach { item ->
+                    database.webRtcRoomQueries.deleteById(item.id)
+                }
+                snapshot.rooms.forEachIndexed { index, item ->
+                    database.webRtcRoomQueries.insert(
+                        name = item.name,
+                        wssUrl = item.wssUrl,
+                        roomId = item.roomId,
+                        stunUrl = item.stunUrl,
+                        turnUrl = item.turnUrl,
+                        turnUsername = item.turnUsername,
+                        turnPassword = item.encryptedTurnPassword,
+                        pinned = if (item.pinned) 1L else 0L,
+                        sortOrder = item.sortOrder.takeIf { it > 0L } ?: index.toLong(),
+                        createdAt = item.createdAt,
+                        updatedAt = item.updatedAt,
+                    )
+                }
+            }
+        }
+        optionalKoin<WebRtcRoomState>()?.refreshRooms()
     }
 }
 

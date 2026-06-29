@@ -7,11 +7,7 @@ import app.filemanager.data.main.webrtc.WebRtcRoomInput
 import app.filemanager.data.main.webrtc.WebRtcRoomProfile
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.db.WebRtcRoom
-import app.filemanager.utils.LogKit
-import app.filemanager.utils.SymmetricCrypto
-import app.filemanager.utils.awaitDatabaseReady
-import app.filemanager.utils.executeAsListAwait
-import app.filemanager.utils.executeAsOneAwait
+import app.filemanager.utils.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
@@ -62,6 +58,7 @@ class WebRtcRoomState(
             updatedAt = timestamp
         ) ?: return null
         refreshRooms()
+        SyncSnapshotChangeNotifier.onWebRtcConfigurationChanged()
         return insertedId
     }
 
@@ -85,6 +82,7 @@ class WebRtcRoomState(
                 ).awaitDatabaseReady()
             }
             refreshRooms()
+            SyncSnapshotChangeNotifier.onWebRtcConfigurationChanged()
             true
         } catch (e: Exception) {
             LogKit.w("更新 WebRTC 房间失败: ${e.message}")
@@ -126,6 +124,7 @@ class WebRtcRoomState(
                 }
             }
             refreshRooms()
+            SyncSnapshotChangeNotifier.onWebRtcConfigurationChanged()
             targetRooms.size
         } catch (e: Exception) {
             LogKit.w("批量更新 WebRTC 房间置顶状态失败: ${e.message}")
@@ -151,6 +150,7 @@ class WebRtcRoomState(
                 }
             }
             rooms.removeAll { item -> item.id in targetIds }
+            SyncSnapshotChangeNotifier.onWebRtcConfigurationChanged()
             existingIds.size
         } catch (e: Exception) {
             LogKit.w("批量删除 WebRTC 房间失败: ${e.message}")

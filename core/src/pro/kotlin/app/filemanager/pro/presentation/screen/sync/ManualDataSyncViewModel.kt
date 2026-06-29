@@ -120,6 +120,7 @@ data class ManualDataSyncCategoryItem(
             ManualDataSyncCategoryItem(ManualSyncCategory.Roles, "角色", "同步设备访问角色与权限。"),
             ManualDataSyncCategoryItem(ManualSyncCategory.Settings, "设置", "同步可跨设备共享的应用设置。"),
             ManualDataSyncCategoryItem(ManualSyncCategory.Networks, "网络盘", "同步网络存储配置。"),
+            ManualDataSyncCategoryItem(ManualSyncCategory.WebRtc, "WebRTC", "同步 WebRTC 房间配置。"),
             ManualDataSyncCategoryItem(ManualSyncCategory.SyncTasks, "同步任务", "同步自动同步任务配置。"),
         )
     }
@@ -133,5 +134,6 @@ val ManualSyncCategory.label: String
         ManualSyncCategory.Devices -> "设备"
         ManualSyncCategory.Roles -> "角色"
         ManualSyncCategory.Networks -> "网络盘"
+        ManualSyncCategory.WebRtc -> "WebRTC"
         ManualSyncCategory.SyncTasks -> "同步任务"
     }

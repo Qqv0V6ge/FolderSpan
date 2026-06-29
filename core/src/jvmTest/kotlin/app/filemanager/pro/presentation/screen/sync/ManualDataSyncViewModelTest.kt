@@ -46,6 +46,7 @@ class ManualDataSyncViewModelTest {
                 ManualSyncCategory.Roles,
                 ManualSyncCategory.Settings,
                 ManualSyncCategory.Networks,
+                ManualSyncCategory.WebRtc,
                 ManualSyncCategory.SyncTasks,
             ),
             items.map { it.category },

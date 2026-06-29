@@ -37,6 +37,7 @@ object ProConfigurationSnapshotKeys {
     const val DEVICES = "app.devices.snapshot"
     const val ROLES = "app.roles.snapshot"
     const val NETWORKS = "app.networks.snapshot"
+    const val WEB_RTC_ROOMS = "app.webRtcRooms.snapshot"
     const val SYNC_TASKS = "app.syncTasks.snapshot"
 }
 
@@ -126,6 +127,27 @@ data class NetworkSnapshotItem(
     val pathSeparator: String = "/",
     val pinned: Boolean = false,
     val encryptedExtras: String = "",
+)
+
+@Serializable
+data class WebRtcRoomConfigurationSnapshot(
+    val version: Int = 1,
+    val rooms: List<WebRtcRoomSnapshotItem> = emptyList(),
+)
+
+@Serializable
+data class WebRtcRoomSnapshotItem(
+    val name: String,
+    val wssUrl: String,
+    val roomId: String,
+    val stunUrl: String = "",
+    val turnUrl: String = "",
+    val turnUsername: String = "",
+    val encryptedTurnPassword: String = "",
+    val pinned: Boolean = false,
+    val sortOrder: Long = 0L,
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L,
 )
 
 @Serializable

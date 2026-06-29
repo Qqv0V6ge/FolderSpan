@@ -121,6 +121,7 @@ class DeviceSettingsSyncService(
         uploadDeviceConfigurationSnapshot(settings, token)
         uploadRoleConfigurationSnapshot(settings, token)
         uploadNetworkConfigurationSnapshot(settings, token)
+        uploadWebRtcRoomsConfigurationSnapshot(settings, token)
         uploadSyncTasksConfigurationSnapshot(settings, token)
     }
 
@@ -134,6 +135,10 @@ class DeviceSettingsSyncService(
 
     suspend fun uploadNetworkConfigurationSnapshot(settings: Settings, token: String) {
         uploadConfigurationSnapshot(settings, token, ProConfigurationSnapshotKeys.NETWORKS)
+    }
+
+    suspend fun uploadWebRtcRoomsConfigurationSnapshot(settings: Settings, token: String) {
+        uploadConfigurationSnapshot(settings, token, ProConfigurationSnapshotKeys.WEB_RTC_ROOMS)
     }
 
     suspend fun uploadSyncTasksConfigurationSnapshot(settings: Settings, token: String) {
@@ -441,6 +446,7 @@ enum class ManualSyncCategory {
     Devices,
     Roles,
     Networks,
+    WebRtc,
     SyncTasks,
 }
 
@@ -453,6 +459,7 @@ enum class SyncSnapshotKey(
     Devices(ProConfigurationSnapshotKeys.DEVICES, ManualSyncCategory.Devices),
     Roles(ProConfigurationSnapshotKeys.ROLES, ManualSyncCategory.Roles),
     Networks(ProConfigurationSnapshotKeys.NETWORKS, ManualSyncCategory.Networks),
+    WebRtc(ProConfigurationSnapshotKeys.WEB_RTC_ROOMS, ManualSyncCategory.WebRtc),
     SyncTasks(ProConfigurationSnapshotKeys.SYNC_TASKS, ManualSyncCategory.SyncTasks);
 
     companion object {
@@ -479,6 +486,7 @@ private fun String.isConfigurationSnapshotKey(): Boolean =
     this == ProConfigurationSnapshotKeys.DEVICES ||
         this == ProConfigurationSnapshotKeys.ROLES ||
         this == ProConfigurationSnapshotKeys.NETWORKS ||
+        this == ProConfigurationSnapshotKeys.WEB_RTC_ROOMS ||
         this == ProConfigurationSnapshotKeys.SYNC_TASKS
 
 private fun DeviceSettingEntry.syncCategoryOrNull(): ManualSyncCategory? =

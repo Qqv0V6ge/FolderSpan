@@ -4,22 +4,9 @@ import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.pro.core.common.ApiResult
-import app.filemanager.pro.domain.model.DeviceConfigurationSnapshot
-import app.filemanager.pro.domain.model.DeviceConnectionSnapshotItem
-import app.filemanager.pro.domain.model.DeviceSnapshotItem
-import app.filemanager.pro.domain.model.NetworkConfigurationSnapshot
-import app.filemanager.pro.domain.model.NetworkSnapshotItem
-import app.filemanager.pro.domain.model.ProConfigurationSnapshotKeys
-import app.filemanager.pro.domain.model.RoleConfigurationSnapshot
-import app.filemanager.pro.domain.model.RolePermissionLinkSnapshotItem
-import app.filemanager.pro.domain.model.RoleSnapshotItem
-import app.filemanager.pro.domain.model.SyncTasksConfigurationSnapshot
+import app.filemanager.pro.domain.model.*
 import app.filemanager.pro.domain.repository.SettingRepository
-import app.filemanager.ui.state.main.SyncConflictPolicy
-import app.filemanager.ui.state.main.SyncEndpointType
-import app.filemanager.ui.state.main.SyncRunStatus
-import app.filemanager.ui.state.main.SyncScheduleType
-import app.filemanager.ui.state.main.SyncTask
+import app.filemanager.ui.state.main.*
 import app.filemanager.utils.SettingsUtils
 import com.russhwolf.settings.MapSettings
 import kotlinx.coroutines.test.runTest
@@ -81,6 +68,21 @@ class ConfigurationSnapshotsTest {
                 ),
             ),
         )
+        val webRtcSnapshot = WebRtcRoomConfigurationSnapshot(
+            rooms = listOf(
+                WebRtcRoomSnapshotItem(
+                    name = "Office",
+                    wssUrl = "wss://signal.example/ws",
+                    roomId = "office-room",
+                    stunUrl = "stun:signal.example:3478",
+                    turnUrl = "turn:signal.example:3478",
+                    turnUsername = "alice",
+                    encryptedTurnPassword = "encrypted-turn-password",
+                    pinned = true,
+                    sortOrder = 3L,
+                ),
+            ),
+        )
         val syncSnapshot = SyncTasksConfigurationSnapshot(
             tasks = listOf(
                 SyncTask(
@@ -102,6 +104,7 @@ class ConfigurationSnapshotsTest {
         assertEquals(deviceSnapshot, json.decodeFromString<DeviceConfigurationSnapshot>(json.encodeToString(deviceSnapshot)))
         assertEquals(roleSnapshot, json.decodeFromString<RoleConfigurationSnapshot>(json.encodeToString(roleSnapshot)))
         assertEquals(networkSnapshot, json.decodeFromString<NetworkConfigurationSnapshot>(json.encodeToString(networkSnapshot)))
+        assertEquals(webRtcSnapshot, json.decodeFromString<WebRtcRoomConfigurationSnapshot>(json.encodeToString(webRtcSnapshot)))
         assertEquals(syncSnapshot, json.decodeFromString<SyncTasksConfigurationSnapshot>(json.encodeToString(syncSnapshot)))
 
         val decodedUnknown = json.decodeFromString<NetworkConfigurationSnapshot>(
@@ -243,6 +246,10 @@ class ConfigurationSnapshotsTest {
                     payload = json.encodeToJsonElement(NetworkConfigurationSnapshot()),
                 ),
                 RecordingConfigurationSnapshotProvider(
+                    key = ProConfigurationSnapshotKeys.WEB_RTC_ROOMS,
+                    payload = json.encodeToJsonElement(WebRtcRoomConfigurationSnapshot()),
+                ),
+                RecordingConfigurationSnapshotProvider(
                     key = ProConfigurationSnapshotKeys.SYNC_TASKS,
                     payload = json.encodeToJsonElement(SyncTasksConfigurationSnapshot()),
                 ),
@@ -253,6 +260,7 @@ class ConfigurationSnapshotsTest {
         service.uploadDeviceConfigurationSnapshot(settings, "token-value")
         service.uploadRoleConfigurationSnapshot(settings, "token-value")
         service.uploadNetworkConfigurationSnapshot(settings, "token-value")
+        service.uploadWebRtcRoomsConfigurationSnapshot(settings, "token-value")
         service.uploadSyncTasksConfigurationSnapshot(settings, "token-value")
 
         assertEquals(
@@ -260,11 +268,12 @@ class ConfigurationSnapshotsTest {
                 ProConfigurationSnapshotKeys.DEVICES,
                 ProConfigurationSnapshotKeys.ROLES,
                 ProConfigurationSnapshotKeys.NETWORKS,
+                ProConfigurationSnapshotKeys.WEB_RTC_ROOMS,
                 ProConfigurationSnapshotKeys.SYNC_TASKS,
             ),
             repository.savedEntries.map { item -> item.key },
         )
-        assertEquals(4, repository.saveSettingCalls)
+        assertEquals(5, repository.saveSettingCalls)
         assertEquals(0, repository.batchSaveSettingCalls)
     }
 
