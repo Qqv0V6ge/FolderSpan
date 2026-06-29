@@ -24,6 +24,7 @@ fun RegistrationPage(
     modifier: Modifier = Modifier,
     state: RegistrationUiState,
     onEvent: (RegistrationEvent) -> Unit,
+    onNavigateBack: () -> Unit = {},
     onNavigateToLogin: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -43,6 +44,12 @@ fun RegistrationPage(
         FeatureFormScaffold(
             modifier = Modifier.fillMaxSize(),
             scrollThreshold = 800.dp,
+            navigationIcon = {
+                FeatureFormBackButton(
+                    onClick = onNavigateBack,
+                    enabled = !state.isSubmitting,
+                )
+            },
         ) { contentModifier ->
             RegistrationFormSection(
                 modifier = contentModifier,

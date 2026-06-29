@@ -92,6 +92,7 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
             viewModelKey = proRouteViewModelKey(serviceScopeKey, ProLoginRoute),
             repository = services.authRepository,
             onAuthorized = { backStack.replaceWith(ProUserProfileRoute) },
+            onNavigateBack = ::pop,
             onNavigateToRegistration = { push(ProRegistrationRoute) },
             onNavigateToRecovery = { push(ProRecoveryRoute) },
             onSessionAuthorized = { token ->
@@ -103,6 +104,7 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
             viewModelKey = proRouteViewModelKey(serviceScopeKey, ProRegistrationRoute),
             repository = services.authRepository,
             onAuthorized = { backStack.replaceWith(ProMarketplaceRoute) },
+            onNavigateBack = ::pop,
             onNavigateToLogin = { backStack.replaceWith(ProLoginRoute) },
             onSessionAuthorized = { token ->
                 services.deviceSettingsSyncService.sync(settings, token)
@@ -112,6 +114,7 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
         ProRecoveryRoute -> RecoveryScreenRoute(
             viewModelKey = proRouteViewModelKey(serviceScopeKey, ProRecoveryRoute),
             repository = services.authRepository,
+            onNavigateBack = ::pop,
             onNavigateToLogin = { backStack.replaceWith(ProLoginRoute) },
         )
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
@@ -23,68 +24,108 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FeatureFormScaffold(
     modifier: Modifier = Modifier,
     scrollThreshold: Dp,
+    navigationIcon: (@Composable () -> Unit)? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
-    BoxWithConstraints(modifier = modifier) {
-        val isCompact = maxWidth < 720.dp
-        val pageContentModifier = if (isCompact) {
-            Modifier.fillMaxWidth()
-        } else {
-            Modifier
-                .widthIn(max = 768.dp)
-                .fillMaxWidth()
-        }
-        val pageHorizontalPadding = when {
-            maxWidth >= 1100.dp -> 56.dp
-            maxWidth >= 720.dp -> 32.dp
-            else -> 20.dp
-        }
-        val pageVerticalPadding = when {
-            maxWidth >= 1100.dp -> 48.dp
-            maxWidth >= 720.dp -> 32.dp
-            else -> 24.dp
-        }
-        val needsScroll = isCompact || maxHeight < scrollThreshold
-        val pageContent: @Composable () -> Unit = {
-            Box(modifier = pageContentModifier) {
-                content(
-                    Modifier
-                        .padding(
-                            horizontal = pageHorizontalPadding,
-                            vertical = pageVerticalPadding,
-                        )
-                        .fillMaxWidth(),
-                )
-            }
-        }
-
-        Box(
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.surface,
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    navigationIcon?.invoke()
+                },
+                title = {},
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+            )
+        },
+    ) { innerPadding ->
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface),
+                .padding(innerPadding),
         ) {
-            if (needsScroll) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    pageContent()
-                }
+            val isCompact = maxWidth < 720.dp
+            val pageContentModifier = if (isCompact) {
+                Modifier.fillMaxWidth()
             } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    pageContent()
+                Modifier
+                    .widthIn(max = 768.dp)
+                    .fillMaxWidth()
+            }
+            val pageHorizontalPadding = when {
+                maxWidth >= 1100.dp -> 56.dp
+                maxWidth >= 720.dp -> 32.dp
+                else -> 20.dp
+            }
+            val pageVerticalPadding = when {
+                maxWidth >= 1100.dp -> 48.dp
+                maxWidth >= 720.dp -> 32.dp
+                else -> 24.dp
+            }
+            val needsScroll = isCompact || maxHeight < scrollThreshold
+            val pageContent: @Composable () -> Unit = {
+                Box(modifier = pageContentModifier) {
+                    content(
+                        Modifier
+                            .padding(
+                                horizontal = pageHorizontalPadding,
+                                vertical = pageVerticalPadding,
+                            )
+                            .fillMaxWidth(),
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface),
+            ) {
+                if (needsScroll) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        pageContent()
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        pageContent()
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun FeatureFormBackButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = "返回",
+        )
     }
 }
 

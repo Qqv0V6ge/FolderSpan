@@ -12,6 +12,7 @@ fun LoginRoute(
     viewModelKey: String? = null,
     repository: AuthRepository,
     onAuthorized: () -> Unit,
+    onNavigateBack: () -> Unit,
     onNavigateToRegistration: () -> Unit,
     onNavigateToRecovery: () -> Unit,
     onSessionAuthorized: suspend (String) -> Unit = {},
@@ -30,6 +31,7 @@ fun LoginRoute(
     LoginPage(
         state = state,
         onEvent = viewModel::onEvent,
+        onNavigateBack = onNavigateBack,
         onNavigateToRegistration = onNavigateToRegistration,
         onNavigateToRecovery = onNavigateToRecovery,
     )
@@ -40,6 +42,7 @@ fun RegistrationRoute(
     viewModelKey: String? = null,
     repository: AuthRepository,
     onAuthorized: () -> Unit,
+    onNavigateBack: () -> Unit,
     onNavigateToLogin: () -> Unit,
     onSessionAuthorized: suspend (String) -> Unit = {},
 ) {
@@ -57,6 +60,7 @@ fun RegistrationRoute(
     RegistrationPage(
         state = state,
         onEvent = viewModel::onEvent,
+        onNavigateBack = onNavigateBack,
         onNavigateToLogin = onNavigateToLogin,
     )
 }
@@ -65,6 +69,7 @@ fun RegistrationRoute(
 fun RecoveryRoute(
     viewModelKey: String? = null,
     repository: AuthRepository,
+    onNavigateBack: () -> Unit,
     onNavigateToLogin: () -> Unit,
 ) {
     val viewModel = viewModel(key = viewModelKey) { RecoveryViewModel(repository) }
@@ -73,6 +78,7 @@ fun RecoveryRoute(
     RecoveryPage(
         state = state,
         onEvent = viewModel::onEvent,
+        onNavigateBack = onNavigateBack,
         onNavigateToLogin = onNavigateToLogin,
     )
 }

@@ -25,6 +25,7 @@ fun RecoveryPage(
     modifier: Modifier = Modifier,
     state: RecoveryUiState,
     onEvent: (RecoveryEvent) -> Unit,
+    onNavigateBack: () -> Unit = {},
     onNavigateToLogin: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -47,6 +48,13 @@ fun RecoveryPage(
         FeatureFormScaffold(
             modifier = Modifier.fillMaxSize(),
             scrollThreshold = 860.dp,
+            navigationIcon = {
+                val formEnabled = !state.isSendingCode && !state.isResettingPassword
+                FeatureFormBackButton(
+                    onClick = onNavigateBack,
+                    enabled = formEnabled,
+                )
+            },
         ) { contentModifier ->
             RecoveryFormSection(
                 modifier = contentModifier,

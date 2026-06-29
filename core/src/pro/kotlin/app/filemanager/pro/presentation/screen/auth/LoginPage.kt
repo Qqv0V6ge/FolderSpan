@@ -24,6 +24,7 @@ fun LoginPage(
     modifier: Modifier = Modifier,
     state: LoginUiState,
     onEvent: (LoginEvent) -> Unit,
+    onNavigateBack: () -> Unit = {},
     onNavigateToRegistration: () -> Unit = {},
     onNavigateToRecovery: () -> Unit = {},
 ) {
@@ -44,6 +45,12 @@ fun LoginPage(
         FeatureFormScaffold(
             modifier = Modifier.fillMaxSize(),
             scrollThreshold = 760.dp,
+            navigationIcon = {
+                FeatureFormBackButton(
+                    onClick = onNavigateBack,
+                    enabled = !state.isSubmitting,
+                )
+            },
         ) { contentModifier ->
             LoginFormSection(
                 modifier = contentModifier,
