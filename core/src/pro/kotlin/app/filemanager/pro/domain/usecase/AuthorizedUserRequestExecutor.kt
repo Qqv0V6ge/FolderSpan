@@ -1,15 +1,15 @@
 package app.filemanager.pro.domain.usecase
 
 import app.filemanager.pro.core.common.ApiResult
-import app.filemanager.pro.core.datastore.AuthSession
 import app.filemanager.pro.core.common.JsonResult
-import app.filemanager.pro.core.datastore.SessionManager
 import app.filemanager.pro.core.common.isUnauthorized
 import app.filemanager.pro.core.common.normalizedAccessTokenOrNull
+import app.filemanager.pro.core.datastore.AuthSession
+import app.filemanager.pro.core.datastore.SessionManager
 import app.filemanager.pro.core.datastore.parseAuthSession
 import app.filemanager.pro.core.datastore.shouldRefreshAccessToken
-import kotlin.time.Clock
 import kotlinx.serialization.json.JsonElement
+import kotlin.time.Clock
 
 class AuthorizedUserRequestExecutor(
     private val refreshToken: suspend (String) -> JsonResult,
@@ -22,7 +22,7 @@ class AuthorizedUserRequestExecutor(
         request: suspend (String) -> ApiResult<JsonElement>,
     ): ApiResult<JsonElement> {
         val currentSession = session ?: SessionManager.currentSession()
-            ?: return ApiResult.Failure("当前没有可用登录态。")
+            ?: return ApiResult.Failure("请先登录后再继续。")
 
         val readySession = if (currentSession.shouldRefreshAccessToken(currentEpochSeconds())) {
             when (val refreshResult = refreshSession(currentSession, onUnauthorized)) {
@@ -34,7 +34,7 @@ class AuthorizedUserRequestExecutor(
         }
 
         val accessToken = readySession.accessToken.normalizedAccessTokenOrNull()
-            ?: return ApiResult.Failure("当前没有可用登录态。")
+            ?: return ApiResult.Failure("请先登录后再继续。")
 
         val firstResult = request(accessToken)
         if (firstResult !is ApiResult.Failure || !firstResult.isUnauthorized()) {
@@ -69,7 +69,7 @@ class AuthorizedUserRequestExecutor(
                 if (refreshedSession == null) {
                     SessionManager.clear()
                     onUnauthorized()
-                    ApiResult.Failure("刷新登录态失败，响应里没有 token。")
+                    ApiResult.Failure("登录信息已过期，请重新登录。")
                 } else {
                     SessionManager.update(refreshedSession)
                     ApiResult.Success(refreshedSession)

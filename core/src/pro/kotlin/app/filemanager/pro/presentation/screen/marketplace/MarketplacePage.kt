@@ -1,71 +1,17 @@
 package app.filemanager.pro.presentation.screen.marketplace
 
-import app.filemanager.pro.presentation.screen.marketplace.MarketplaceLayoutMode
-import app.filemanager.pro.presentation.screen.marketplace.resolveBannerWidth
-import app.filemanager.pro.presentation.screen.marketplace.resolveMarketplaceLayoutMode
-import app.filemanager.pro.presentation.screen.marketplace.resolveMarketplaceSectionColumns
-import app.filemanager.pro.presentation.screen.marketplace.HeroBanner
-import app.filemanager.pro.presentation.screen.marketplace.MarketplaceStaticCardUi
-import app.filemanager.pro.presentation.screen.marketplace.MarketplaceVisualTone
-import app.filemanager.pro.domain.model.PluginCardUi
-import app.filemanager.pro.presentation.screen.marketplace.marketplaceFeaturedCards
-import app.filemanager.pro.presentation.screen.marketplace.marketplaceFreeCards
-import app.filemanager.pro.presentation.screen.marketplace.marketplaceHeroBanners
-import app.filemanager.pro.presentation.screen.marketplace.marketplaceNewCards
-import app.filemanager.pro.presentation.screen.marketplace.marketplaceTrendCards
-import app.filemanager.pro.presentation.screen.marketplace.MarketplaceEvent
-import app.filemanager.pro.presentation.screen.marketplace.MarketplaceUiState
-
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.paging.LoadState
-import androidx.paging.compose.LazyPagingItems
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -76,6 +22,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import app.filemanager.pro.domain.model.PluginCardUi
 import kotlin.math.max
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -212,25 +161,25 @@ private fun MarketplaceContent(
 
         MarketplaceSection(
             title = "编辑精选",
-            actionLabel = "查看全部 >",
+            actionLabel = "查看全部",
             cards = featuredCards,
             layoutMode = layoutMode
         )
         MarketplaceSection(
             title = "新品速递",
-            actionLabel = "查看全部 >",
+            actionLabel = "查看全部",
             cards = newCards,
             layoutMode = layoutMode
         )
         MarketplaceSection(
             title = "趋势增长",
-            actionLabel = "查看全部 >",
+            actionLabel = "查看全部",
             cards = trendCards,
             layoutMode = layoutMode
         )
         MarketplaceSection(
             title = "免费必备",
-            actionLabel = "查看全部 >",
+            actionLabel = "查看全部",
             cards = freeCards,
             layoutMode = layoutMode
         )
@@ -500,12 +449,12 @@ private fun MarketplaceSectionIntro(layoutMode: MarketplaceLayoutMode) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = "插件市场",
+            text = "发现适合你的工具",
             style = titleStyle,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "发现优质插件，按场景筛选、对比评分与下载量，再决定是否安装。",
+            text = "按用途筛选、对比评分与下载量，再决定是否安装。",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -715,18 +664,7 @@ private fun MarketplacePluginCard(
                     MarketplaceTextMeta(text = card.version)
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "pluginId: ${card.pluginId}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                    Text(
-                        text = "authorId: ${card.authorId}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
+                MarketplaceTextMeta(text = marketplacePublisherText(card.category))
 
                 Text(
                     text = card.summary,
@@ -894,6 +832,15 @@ private fun MarketplaceDynamicPluginCard(
         iconTone = MarketplaceVisualTone.Secondary
     )
     MarketplacePluginCard(card = staticCard, modifier = modifier)
+}
+
+private fun marketplacePublisherText(category: String): String {
+    val publisher = category.substringBefore(" · ").trim()
+    return if (publisher.isEmpty()) {
+        "来自插件作者"
+    } else {
+        "来自 $publisher"
+    }
 }
 
 @Composable

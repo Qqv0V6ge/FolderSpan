@@ -95,7 +95,7 @@ fun UserProfilePage(
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "用户详情",
+                            text = "我的账号",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -195,7 +195,7 @@ fun LoginDevicesPage(
     ) ?: state.devicesFeedback.toProSnackbarPrompt()
         ?: if (state.isRefreshingPage && state.devices.isNotEmpty()) {
             proSnackbarPrompt(
-                message = "正在同步最新登录设备...",
+                message = "正在更新登录设备...",
                 tone = AuthStatusTone.Info,
             )
         } else {
@@ -210,8 +210,8 @@ fun LoginDevicesPage(
     Box(modifier = modifier.fillMaxSize()) {
         AccountEditorScaffold(
             modifier = Modifier.fillMaxSize(),
-            title = "登录设备",
-            subtitle = "查看并管理当前账户的登录设备。",
+            title = "设备管理",
+            subtitle = "查看哪些设备正在使用你的账号。",
             showRefresh = true,
             isRefreshing = state.isRefreshingPage,
             onRefresh = onRefresh,
@@ -235,7 +235,7 @@ fun LoginDevicesPage(
                         UserProfileLoadingCard(
                             title = "正在读取登录设备",
                             subtitle = "正在同步账户登录设备，请稍候。",
-                            loadingText = "登录设备请求中..."
+                            loadingText = "正在读取设备..."
                         )
                     }
 
@@ -417,7 +417,7 @@ internal fun EditorPageContent(
                 UserProfileLoadingCard(
                     title = loadingTitle,
                     subtitle = loadingSubtitle,
-                    loadingText = "页面初始化中..."
+                    loadingText = "页面正在准备..."
                 )
             }
 
@@ -461,15 +461,15 @@ private fun UserProfileContent(
             UserProfileContentMode.Requesting -> {
                 UserProfileLoadingCard(
                     title = "正在读取资料",
-                    subtitle = "正在同步账户资料，请稍候。",
-                    loadingText = "资料请求中..."
+                    subtitle = "正在读取你的账号资料，请稍候。",
+                    loadingText = "正在读取资料..."
                 )
             }
 
             UserProfileContentMode.Fallback -> {
                 UserProfileFallbackCard(
                     title = "暂时无法读取资料",
-                    description = "接口已经接通，但当前没有拿到可渲染的用户详情数据。",
+                    description = "当前没有可显示的资料，请稍后重试。",
                     primaryLabel = "重新加载",
                     onPrimary = onRefreshAll,
                     secondaryLabel = "退出登录",
@@ -637,8 +637,8 @@ internal fun ProfileEditorCard(
 ) {
     SettingsSectionCard(
         modifier = modifier,
-        title = "修改资料",
-        subtitle = "支持更新昵称、头像地址和个性签名。"
+        title = "个人资料",
+        subtitle = "可以更新昵称、头像图片链接和个性签名。"
     ) {
         SettingsTextField(
             label = "昵称",
@@ -706,8 +706,8 @@ internal fun PasswordEditorCard(
 ) {
     SettingsSectionCard(
         modifier = modifier,
-        title = "修改密码",
-        subtitle = "提交旧密码并设置新的登录密码。"
+        title = "设置新密码",
+        subtitle = "输入当前密码后，就可以换成新的登录密码。"
     ) {
         SettingsPasswordField(
             label = "旧密码",
@@ -764,7 +764,7 @@ private fun DeviceListCard(
     onRemoveDeviceRequest: (UserDeviceViewData) -> Unit,
 ) {
     SettingsSectionCard(
-        title = "登录设备",
+        title = "已登录的设备",
         subtitle = "当前共 $total 台设备，移除前会要求确认以避免误操作。",
         contentSlotHorizontalPadding = 0.dp
     ) {
@@ -888,7 +888,7 @@ private fun UserProfileActionCard(
 ) {
     SettingsSectionCard(
         title = "快捷操作",
-        subtitle = "用于处理账户安全、个性化配置和会话退出。",
+        subtitle = "用于处理账号安全、个性化设置和退出登录。",
         contentSlotHorizontalPadding = 0.dp
     ) {
         QuickActionListItem(
@@ -900,22 +900,22 @@ private fun UserProfileActionCard(
         )
         QuickActionListItem(
             icon = Icons.Filled.Lock,
-            title = "修改密码",
+            title = "密码管理",
             subtitle = "进入独立页面更新登录密码。",
             contentDescription = "进入修改密码页",
             onClick = onNavigateToChangePassword
         )
         QuickActionListItem(
             icon = Icons.Filled.Settings,
-            title = "个性化设置",
-            subtitle = "查看当前设备可用的个性化配置目标。",
+            title = "偏好设置",
+            subtitle = "把其他设备上的偏好设置复制到这台设备。",
             contentDescription = "进入个性化设置页",
             onClick = onNavigateToPersonalSettings
         )
         QuickActionListItem(
             icon = Icons.AutoMirrored.Filled.Logout,
             title = "退出登录",
-            subtitle = "清除当前会话并返回登录流程。",
+            subtitle = "退出后需要重新登录。",
             contentDescription = "退出登录",
             onClick = onLogout
         )
@@ -982,8 +982,8 @@ internal fun PersonalSettingsTargetListCard(
     onDeleteTargetRequest: (SettingTargetViewData) -> Unit = {},
 ) {
     SettingsSectionCard(
-        title = "设备目标",
-        subtitle = "当前共 $total 个目标，可用于后续个性化配置。",
+        title = "可用设置",
+        subtitle = "当前共 $total 份设置，可选择复制到这台设备。",
         contentSlotHorizontalPadding = 0.dp
     ) {
         if (targets.isEmpty()) {
@@ -998,7 +998,7 @@ internal fun PersonalSettingsTargetListCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "暂无可用设备目标。",
+                    text = "暂无可复制的设置。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1536,7 +1536,7 @@ internal fun loginDeviceSupportingText(device: UserDeviceViewData): String =
     "登录时间：${formatDeviceLoginAt(device.createdAt)}"
 
 internal fun settingTargetSupportingText(target: SettingTargetViewData): String? =
-    target.deviceKey?.let { "标识：$it" }
+    target.deviceKey?.let { "可复制到这台设备" }
 
 internal fun personalSettingsTargetMenuLabels(isTargetInUse: Boolean): List<String> =
     listOf(
@@ -1555,10 +1555,10 @@ private fun String?.toSettingTargetDeviceType(): DeviceType =
         ?.let { value -> runCatching { DeviceType.valueOf(value) }.getOrNull() }
         ?: PlatformType
 
-private const val PersonalSettingsTargetMenuLabelUse = "使用"
-private const val PersonalSettingsTargetMenuLabelCancelUse = "取消使用"
-private const val PersonalSettingsTargetMenuLabelCopy = "复制"
-private const val PersonalSettingsTargetMenuLabelDelete = "删除"
+private const val PersonalSettingsTargetMenuLabelUse = "使用这份设置"
+private const val PersonalSettingsTargetMenuLabelCancelUse = "恢复这台设备的设置"
+private const val PersonalSettingsTargetMenuLabelCopy = "复制到这台设备"
+private const val PersonalSettingsTargetMenuLabelDelete = "删除这份设置"
 
 @Suppress("DEPRECATION")
 private fun formatDeviceLoginAt(createdAt: Long): String {

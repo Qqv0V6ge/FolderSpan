@@ -109,7 +109,7 @@ class UserProfileViewModelRemoveDeviceTest {
         val state = viewModel.state.value
         assertEquals("Cached", state.profile?.name)
         assertEquals("cached@example.test", state.profile?.email)
-        assertEquals("资料接口返回的数据格式不正确。", state.pageErrorMessage)
+        assertEquals("暂时无法显示资料，请稍后重试。", state.pageErrorMessage)
         assertEquals(false, state.isRefreshingPage)
     }
 

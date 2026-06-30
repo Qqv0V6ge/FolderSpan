@@ -40,7 +40,7 @@ private fun JsonElement.toSettingTargetViewData(): SettingTargetViewData? {
             ?: obj.stringValue("device_name")
             ?: obj.stringValue("title")
             ?: obj.stringValue("label")
-            ?: "未命名设备目标",
+            ?: "未命名设置",
         deviceKey = obj.stringValue("deviceKey") ?: obj.stringValue("device_key"),
         type = obj.stringValue("type")
             ?: obj.stringValue("deviceType")

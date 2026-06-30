@@ -59,7 +59,7 @@ class ManualDataSyncViewModel(
                 it.copy(
                     feedback = SectionFeedback(
                         tone = AuthStatusTone.Error,
-                        text = "当前没有可用登录态。",
+                        text = "请先登录后再同步。",
                     ),
                 )
             }
@@ -91,7 +91,7 @@ class ManualDataSyncViewModel(
                         onFailure = { throwable ->
                             SectionFeedback(
                                 tone = AuthStatusTone.Error,
-                                text = throwable.message ?: "同步失败。",
+                                text = "同步失败，请稍后重试。",
                             )
                         },
                     ),
@@ -120,7 +120,7 @@ data class ManualDataSyncCategoryItem(
             ManualDataSyncCategoryItem(ManualSyncCategory.Roles, "角色", "同步设备访问角色与权限。"),
             ManualDataSyncCategoryItem(ManualSyncCategory.Settings, "设置", "同步可跨设备共享的应用设置。"),
             ManualDataSyncCategoryItem(ManualSyncCategory.Networks, "网络盘", "同步网络存储配置。"),
-            ManualDataSyncCategoryItem(ManualSyncCategory.WebRtc, "WebRTC", "同步 WebRTC 房间配置。"),
+            ManualDataSyncCategoryItem(ManualSyncCategory.WebRtc, "远程连接", "同步远程连接的房间配置。"),
             ManualDataSyncCategoryItem(ManualSyncCategory.SyncTasks, "同步任务", "同步自动同步任务配置。"),
         )
     }
@@ -134,6 +134,6 @@ val ManualSyncCategory.label: String
         ManualSyncCategory.Devices -> "设备"
         ManualSyncCategory.Roles -> "角色"
         ManualSyncCategory.Networks -> "网络盘"
-        ManualSyncCategory.WebRtc -> "WebRTC"
+        ManualSyncCategory.WebRtc -> "远程连接"
         ManualSyncCategory.SyncTasks -> "同步任务"
     }

@@ -1,20 +1,17 @@
 package app.filemanager.pro.presentation.screen.profile
 
-import app.filemanager.pro.core.ui.components.AuthStatusTone
-import app.filemanager.pro.core.common.sanitizeUserInput
-import app.filemanager.pro.domain.repository.UserRepository
-import app.filemanager.pro.domain.usecase.AuthorizedUserRequestExecutor
-import app.filemanager.pro.data.mapper.displaySuccessMessageOrNull
-import app.filemanager.pro.presentation.screen.profile.ChangePasswordUiState
-import app.filemanager.pro.presentation.screen.profile.ProfileEffect
-import app.filemanager.pro.presentation.screen.profile.SectionFeedback
-import app.filemanager.pro.core.common.ApiResult
-import app.filemanager.pro.core.datastore.AuthSession
-import app.filemanager.pro.core.datastore.SessionManager
-import app.filemanager.pro.core.common.isUnauthorized
-import app.filemanager.pro.domain.model.ChangePasswordCommand
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.filemanager.pro.core.common.ApiResult
+import app.filemanager.pro.core.common.isUnauthorized
+import app.filemanager.pro.core.common.sanitizeUserInput
+import app.filemanager.pro.core.datastore.AuthSession
+import app.filemanager.pro.core.datastore.SessionManager
+import app.filemanager.pro.core.ui.components.AuthStatusTone
+import app.filemanager.pro.data.mapper.displaySuccessMessageOrNull
+import app.filemanager.pro.domain.model.ChangePasswordCommand
+import app.filemanager.pro.domain.repository.UserRepository
+import app.filemanager.pro.domain.usecase.AuthorizedUserRequestExecutor
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -106,7 +103,7 @@ class ChangePasswordViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = "修改密码",
+                    actionLabel = "更新密码",
                     onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.changePassword(

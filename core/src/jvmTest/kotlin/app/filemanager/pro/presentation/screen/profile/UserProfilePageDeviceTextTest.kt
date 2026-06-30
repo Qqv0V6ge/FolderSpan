@@ -78,8 +78,10 @@ class UserProfilePageDeviceTextTest {
             ),
         )
 
-        assertEquals("标识：device-key", text)
+        assertEquals("可复制到这台设备", text)
         assertFalse(text.orEmpty().contains("类型"))
+        assertFalse(text.orEmpty().contains("标识"))
+        assertFalse(text.orEmpty().contains("device-key"))
     }
 
     @Test
@@ -101,7 +103,7 @@ class UserProfilePageDeviceTextTest {
     @Test
     fun personalSettingsTargetMenuLabelsShowUseOnlyWhenTargetIsNotActive() {
         assertEquals(
-            listOf("使用", "复制", "删除"),
+            listOf("使用这份设置", "复制到这台设备", "删除这份设置"),
             personalSettingsTargetMenuLabels(isTargetInUse = false),
         )
     }
@@ -109,7 +111,7 @@ class UserProfilePageDeviceTextTest {
     @Test
     fun personalSettingsTargetMenuLabelsShowCancelUseOnlyWhenTargetIsActive() {
         assertEquals(
-            listOf("取消使用", "复制", "删除"),
+            listOf("恢复这台设备的设置", "复制到这台设备", "删除这份设置"),
             personalSettingsTargetMenuLabels(isTargetInUse = true),
         )
     }

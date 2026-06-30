@@ -41,7 +41,7 @@ fun EditProfilePage(
         AccountEditorScaffold(
             modifier = Modifier.fillMaxSize(),
             title = "修改资料",
-            subtitle = "单独的资料编辑页，专注处理昵称、头像和签名。",
+            subtitle = "更新昵称、头像图片链接和签名。",
             showRefresh = true,
             isRefreshing = state.isLoading,
             onRefresh = onRefresh,
@@ -53,7 +53,7 @@ fun EditProfilePage(
                 isLoading = state.isLoading,
                 hasContent = state.profile != null,
                 loadingTitle = "正在加载资料",
-                loadingSubtitle = "会先同步当前账户资料。",
+                loadingSubtitle = "会先读取当前账号资料。",
                 fallbackTitle = "暂时无法读取资料",
                 fallbackDescription = "当前无法进入资料编辑，请先重新加载。",
                 onRetry = onRefresh,

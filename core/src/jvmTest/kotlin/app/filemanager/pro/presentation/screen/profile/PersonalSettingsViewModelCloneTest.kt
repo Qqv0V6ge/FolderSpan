@@ -203,7 +203,7 @@ class PersonalSettingsViewModelCloneTest {
 
         assertEquals(null, settingRepository.lastCloneCommand)
         assertEquals(false, settings.hasKey(KEY_PRO_API_HEADER_OVERRIDE))
-        assertEquals("该目标缺少可用的请求配置。", viewModel.state.value.feedback?.text)
+        assertEquals("这份设置暂时不能使用，请换一份设置再试。", viewModel.state.value.feedback?.text)
     }
 
     @Test
@@ -269,7 +269,7 @@ class PersonalSettingsViewModelCloneTest {
         assertEquals(false, settings.hasKey(KEY_PRO_API_HEADER_OVERRIDE))
         assertEquals(null, settingRepository.deletedTargetId)
         assertEquals(null, viewModel.state.value.activeRequestHeaderDeviceKey)
-        assertEquals("已恢复当前设备请求配置。", viewModel.state.value.feedback?.text)
+        assertEquals("已恢复这台设备原来的设置。", viewModel.state.value.feedback?.text)
     }
 
     @Test

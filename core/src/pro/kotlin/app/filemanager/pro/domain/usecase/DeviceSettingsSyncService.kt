@@ -245,7 +245,7 @@ class DeviceSettingsSyncService(
         token: String,
     ): JsonResult {
         val normalizedTargetId = targetId.trim().takeIf { it.isNotEmpty() }
-            ?: return ApiResult.Failure("该目标缺少可用的请求配置。")
+            ?: return ApiResult.Failure("这份设置暂时不能使用，请换一份设置再试。")
         return when (
             val result = repository.listDeviceSettings(
                 targetId = normalizedTargetId,

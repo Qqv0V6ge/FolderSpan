@@ -66,7 +66,7 @@ class UserProfileViewModel(
                     if (parsedProfile == null) {
                         _state.update {
                             it.copy(
-                                pageErrorMessage = "资料接口返回的数据格式不正确。",
+                                pageErrorMessage = "暂时无法显示资料，请稍后重试。",
                             )
                         }
                     } else {
@@ -115,7 +115,7 @@ class UserProfileViewModel(
                     if (payload == null) {
                         _state.update {
                             it.copy(
-                                pageErrorMessage = "设备接口返回的数据格式不正确。",
+                                pageErrorMessage = "暂时无法显示登录设备，请稍后重试。",
                             )
                         }
                     } else {
@@ -162,7 +162,7 @@ class UserProfileViewModel(
             when (
                 val result = executor.execute(
                     session = activeSession,
-                    actionLabel = "删除设备#$deviceId",
+                    actionLabel = "移除设备",
                     onUnauthorized = ::emitLoggedOut,
                 ) { token ->
                     repository.deleteDevice(deviceId, token)

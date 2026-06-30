@@ -124,7 +124,7 @@ private suspend fun parseJsonResponse(response: HttpResponse): JsonElement {
         throw ApiHttpStatusException(
             statusCode = response.status.value,
             message = parseApiMessage(response.bodyAsText())
-                ?: "Request failed (${response.status.value})",
+                ?: "操作失败，请稍后重试。",
         )
     }
     val payload = response.body<JsonElement>()
@@ -132,7 +132,7 @@ private suspend fun parseJsonResponse(response: HttpResponse): JsonElement {
     if (code != null && code != 0) {
         throw ApiBusinessException(
             apiCode = code,
-            message = payload.apiMessage() ?: "Request failed",
+            message = payload.apiMessage() ?: "操作失败，请稍后重试。",
         )
     }
     return payload
@@ -140,16 +140,16 @@ private suspend fun parseJsonResponse(response: HttpResponse): JsonElement {
 
 private suspend fun resolveFailureMessage(throwable: Throwable): String =
     when (throwable) {
-        is ApiBusinessException -> throwable.message ?: "Request failed"
-        is ApiHttpStatusException -> throwable.message ?: "Request failed (${throwable.statusCode})"
+        is ApiBusinessException -> throwable.message ?: "操作失败，请稍后重试。"
+        is ApiHttpStatusException -> throwable.message ?: "操作失败，请稍后重试。"
         is ResponseException -> {
             parseApiMessage(throwable.response.bodyAsText())
                 ?: throwable.message
-                ?: "Request failed (${throwable.response.status.value})"
+                ?: "操作失败，请稍后重试。"
         }
 
         is IOException -> "网络连接失败，请检查网络后重试。"
-        else -> throwable.message ?: "Unknown error"
+        else -> throwable.message ?: "操作失败，请稍后重试。"
     }
 
 private class ApiBusinessException(

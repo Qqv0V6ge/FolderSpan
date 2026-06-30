@@ -69,7 +69,7 @@ class PersonalSettingsViewModel(
                             it.copy(
                                 targets = emptyList(),
                                 targetTotal = 0,
-                                pageErrorMessage = "个性化设置返回的数据格式不正确。",
+                                pageErrorMessage = "暂时无法显示个性化设置，请稍后重试。",
                             )
                         }
                     } else {
@@ -168,7 +168,7 @@ class PersonalSettingsViewModel(
                 it.copy(
                     feedback = SectionFeedback(
                         tone = AuthStatusTone.Error,
-                        text = "该目标缺少可用的请求配置。",
+                        text = "这份设置暂时不能使用，请换一份设置再试。",
                     ),
                 )
             }
@@ -209,7 +209,7 @@ class PersonalSettingsViewModel(
                         it.copy(
                             feedback = SectionFeedback(
                                 tone = AuthStatusTone.Success,
-                                text = "已使用“${source.name}”的请求配置。",
+                                text = "已切换为“${source.name}”的设置。",
                             ),
                         )
                     }
@@ -239,7 +239,7 @@ class PersonalSettingsViewModel(
             it.copy(
                 feedback = SectionFeedback(
                     tone = AuthStatusTone.Success,
-                    text = "已恢复当前设备请求配置。",
+                    text = "已恢复这台设备原来的设置。",
                 ),
             )
         }

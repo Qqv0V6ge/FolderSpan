@@ -1,21 +1,18 @@
 package app.filemanager.pro.presentation.screen.profile
 
-import app.filemanager.pro.core.ui.components.AuthStatusTone
-import app.filemanager.pro.core.common.sanitizeUserInput
-import app.filemanager.pro.domain.repository.UserRepository
-import app.filemanager.pro.domain.usecase.AuthorizedUserRequestExecutor
-import app.filemanager.pro.data.mapper.displaySuccessMessageOrNull
-import app.filemanager.pro.data.mapper.toUserProfileViewData
-import app.filemanager.pro.presentation.screen.profile.EditProfileUiState
-import app.filemanager.pro.presentation.screen.profile.ProfileEffect
-import app.filemanager.pro.presentation.screen.profile.SectionFeedback
-import app.filemanager.pro.core.common.ApiResult
-import app.filemanager.pro.core.datastore.AuthSession
-import app.filemanager.pro.core.datastore.SessionManager
-import app.filemanager.pro.core.common.isUnauthorized
-import app.filemanager.pro.domain.model.UpdateProfileCommand
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.filemanager.pro.core.common.ApiResult
+import app.filemanager.pro.core.common.isUnauthorized
+import app.filemanager.pro.core.common.sanitizeUserInput
+import app.filemanager.pro.core.datastore.AuthSession
+import app.filemanager.pro.core.datastore.SessionManager
+import app.filemanager.pro.core.ui.components.AuthStatusTone
+import app.filemanager.pro.data.mapper.displaySuccessMessageOrNull
+import app.filemanager.pro.data.mapper.toUserProfileViewData
+import app.filemanager.pro.domain.model.UpdateProfileCommand
+import app.filemanager.pro.domain.repository.UserRepository
+import app.filemanager.pro.domain.usecase.AuthorizedUserRequestExecutor
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -54,7 +51,7 @@ class EditProfileViewModel(
                 is ApiResult.Success -> {
                     val parsedProfile = result.data.toUserProfileViewData()
                     if (parsedProfile == null) {
-                        _state.update { it.copy(pageErrorMessage = "资料接口返回的数据格式不正确。") }
+                        _state.update { it.copy(pageErrorMessage = "暂时无法显示资料，请稍后重试。") }
                     } else {
                         _state.update {
                             it.copy(

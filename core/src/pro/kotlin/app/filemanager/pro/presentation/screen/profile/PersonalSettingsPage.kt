@@ -33,7 +33,7 @@ fun PersonalSettingsPage(
         tone = state.feedback?.tone ?: AuthStatusTone.Info,
     ) ?: if (state.isLoading && state.targets.isNotEmpty()) {
         proSnackbarPrompt(
-            message = "正在同步最新设备目标...",
+            message = "正在更新可用设置...",
             tone = AuthStatusTone.Info,
         )
     } else {
@@ -48,7 +48,7 @@ fun PersonalSettingsPage(
     Box(modifier = modifier.fillMaxSize()) {
         AccountEditorScaffold(
             title = "个性化设置",
-            subtitle = "查看当前设备可用的个性化配置目标。",
+            subtitle = "把其他设备上的偏好设置复制到这台设备。",
             showRefresh = true,
             isRefreshing = state.isLoading,
             onRefresh = onRefresh,
@@ -64,16 +64,16 @@ fun PersonalSettingsPage(
                 when {
                     state.isLoading && state.targets.isEmpty() -> {
                         UserProfileLoadingCard(
-                            title = "正在加载个性化设置",
-                            subtitle = "会先读取当前设备可用的配置目标。",
-                            loadingText = "设备目标加载中..."
+                            title = "正在查找可用设置",
+                            subtitle = "会先读取可以复制到这台设备的设置。",
+                            loadingText = "可用设置加载中..."
                         )
                     }
 
                     state.pageErrorMessage != null -> {
                         UserProfileFallbackCard(
                             title = "暂时无法读取个性化设置",
-                            description = "当前没有拿到可展示的设备目标，请稍后重试。",
+                            description = "当前没有可显示的设置，请稍后重试。",
                             primaryLabel = "重试",
                             onPrimary = onRefresh,
                             secondaryLabel = "退出登录",
@@ -92,7 +92,7 @@ fun PersonalSettingsPage(
                             onCopyTargetRequest = { target ->
                                 scope.launch {
                                     val result = snackbarHostState.showProSnackbar(
-                                        message = "复制“${target.name}”到当前设备？",
+                                        message = "把“${target.name}”复制到这台设备？",
                                         tone = AuthStatusTone.Info,
                                         actionLabel = "确认",
                                         withDismissAction = true,

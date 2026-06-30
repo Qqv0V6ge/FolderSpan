@@ -1,17 +1,13 @@
 package app.filemanager.pro.presentation.screen.auth
 
-import app.filemanager.pro.core.common.sanitizeUserInput
-import app.filemanager.pro.domain.repository.AuthRepository
-import app.filemanager.pro.data.mapper.displaySuccessMessageOrNull
-import app.filemanager.pro.presentation.screen.auth.AuthEffect
-import app.filemanager.pro.presentation.screen.auth.LoginEvent
-import app.filemanager.pro.presentation.screen.auth.LoginUiState
-import app.filemanager.pro.presentation.screen.auth.validateLogin
-import app.filemanager.pro.core.common.ApiResult
-import app.filemanager.pro.core.datastore.SessionManager
-import app.filemanager.pro.core.datastore.parseAuthSession
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.filemanager.pro.core.common.ApiResult
+import app.filemanager.pro.core.common.sanitizeUserInput
+import app.filemanager.pro.core.datastore.SessionManager
+import app.filemanager.pro.core.datastore.parseAuthSession
+import app.filemanager.pro.data.mapper.displaySuccessMessageOrNull
+import app.filemanager.pro.domain.repository.AuthRepository
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,7 +54,7 @@ class LoginViewModel(
                             it.copy(
                                 isSubmitting = false,
                                 errorMessage = result.data.displaySuccessMessageOrNull()
-                                    ?: "登录成功，但响应里没有 token。",
+                                    ?: "登录成功，但还没拿到完整登录信息，请稍后重试。",
                             )
                         }
                     } else {

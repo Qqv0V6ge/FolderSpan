@@ -1,12 +1,9 @@
 package app.filemanager.pro.data.mapper
 
-import app.filemanager.pro.data.mapper.intValue
-import app.filemanager.pro.data.mapper.longValue
-import app.filemanager.pro.data.mapper.stringValue
+import app.filemanager.pro.core.common.apiDataOrSelf
 import app.filemanager.pro.presentation.screen.profile.UserDeviceViewData
 import app.filemanager.pro.presentation.screen.profile.UserDevicesPayload
 import app.filemanager.pro.presentation.screen.profile.UserProfileViewData
-import app.filemanager.pro.core.common.apiDataOrSelf
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -15,7 +12,7 @@ fun JsonElement.toUserProfileViewData(): UserProfileViewData? {
     val data = apiDataOrSelf() as? JsonObject ?: return null
     val name = data.stringValue("name").orEmpty().ifBlank { "未命名用户" }
     val email = data.stringValue("email").orEmpty().ifBlank { "未提供邮箱" }
-    val uuid = data.stringValue("uuid").orEmpty().ifBlank { "未提供 UUID" }
+    val uuid = data.stringValue("uuid").orEmpty().ifBlank { "未提供账号编号" }
 
     return UserProfileViewData(
         uuid = uuid,

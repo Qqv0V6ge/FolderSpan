@@ -43,7 +43,7 @@ fun ChangePasswordPage(
         AccountEditorScaffold(
             modifier = Modifier.fillMaxSize(),
             title = "修改密码",
-            subtitle = "单独的密码页面，避免和资料编辑混在同一屏。",
+            subtitle = "换一个新的登录密码。",
             showRefresh = false,
             isRefreshing = false,
             onRefresh = {},
