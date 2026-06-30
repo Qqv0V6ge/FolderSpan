@@ -4,6 +4,50 @@ import kotlin.test.*
 
 class UserProfilePageDeviceTextTest {
     @Test
+    fun profileContentModeTreatsMissingProfileDuringRefreshAsRequesting() {
+        val mode = resolveUserProfileContentMode(
+            hasProfile = false,
+            hasCheckedProfileCache = true,
+            isRefreshingPage = true,
+        )
+
+        assertEquals(UserProfileContentMode.Requesting, mode)
+    }
+
+    @Test
+    fun profileContentModeOnlyFallsBackAfterRefreshFinished() {
+        val mode = resolveUserProfileContentMode(
+            hasProfile = false,
+            hasCheckedProfileCache = true,
+            isRefreshingPage = false,
+        )
+
+        assertEquals(UserProfileContentMode.Fallback, mode)
+    }
+
+    @Test
+    fun loginDevicesContentModeShowsLoadingWhenEmptyDevicesAreRefreshing() {
+        val mode = resolveLoginDevicesContentMode(
+            hasDevices = false,
+            isRefreshingPage = true,
+            hasPageError = false,
+        )
+
+        assertEquals(LoginDevicesContentMode.Loading, mode)
+    }
+
+    @Test
+    fun loginDevicesContentModeOnlyFallsBackWhenEmptyDevicesFailedAfterRefresh() {
+        val mode = resolveLoginDevicesContentMode(
+            hasDevices = false,
+            isRefreshingPage = false,
+            hasPageError = true,
+        )
+
+        assertEquals(LoginDevicesContentMode.Fallback, mode)
+    }
+
+    @Test
     fun loginDeviceSupportingTextOnlyShowsLoginTime() {
         val text = loginDeviceSupportingText(
             UserDeviceViewData(

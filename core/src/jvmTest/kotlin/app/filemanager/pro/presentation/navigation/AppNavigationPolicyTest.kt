@@ -25,6 +25,15 @@ class AppNavigationPolicyTest {
     }
 
     @Test
+    fun reconcileBackStackWithSession_movesLoginDevicesRouteToLoginWhenSignedOut() {
+        val backStack = mutableListOf<ProRoute>(ProLoginDevicesRoute)
+
+        reconcileBackStackWithSession(backStack, session = null)
+
+        assertEquals(listOf<ProRoute>(ProLoginRoute), backStack)
+    }
+
+    @Test
     fun proRouteViewModelKey_changesWhenServiceScopeChanges() {
         val firstKey = proRouteViewModelKey("services-1", ProPersonalSettingsRoute)
         val secondKey = proRouteViewModelKey("services-2", ProPersonalSettingsRoute)

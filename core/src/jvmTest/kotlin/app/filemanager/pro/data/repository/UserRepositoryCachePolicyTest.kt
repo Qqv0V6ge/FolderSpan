@@ -6,15 +6,11 @@ import app.filemanager.pro.core.network.cache.ApiCacheKey
 import app.filemanager.pro.core.network.cache.ApiCachePolicy
 import app.filemanager.pro.core.network.cache.ApiResponseCacheStore
 import app.filemanager.pro.data.remote.api.UserApiService
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.mock.MockEngine
-import io.ktor.client.engine.mock.respond
-import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.http.ContentType
-import io.ktor.http.HttpHeaders
-import io.ktor.http.HttpStatusCode
-import io.ktor.http.headersOf
-import io.ktor.serialization.kotlinx.json.json
+import io.ktor.client.*
+import io.ktor.client.engine.mock.*
+import io.ktor.client.plugins.contentnegotiation.*
+import io.ktor.http.*
+import io.ktor.serialization.kotlinx.json.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import kotlin.test.Test
@@ -36,6 +32,24 @@ class UserRepositoryCachePolicyTest {
         )
 
         val result = repository.me("token-value")
+
+        assertIs<ApiResult.Success<JsonElement>>(result)
+        val policy = assertNotNull(cacheStore.lastPolicy)
+        assertEquals(30.days, policy.ttl)
+    }
+
+    @Test
+    fun listDevicesCachesDevicesForThirtyDays() = runTest {
+        val cacheStore = RecordingCacheStore()
+        val repository = DefaultUserRepository(
+            UserApiService(
+                client = clientResponding("""{"code":0,"data":{"devices":[],"total":0}}"""),
+                config = GatewayConfig(baseUrl = "https://example.test"),
+                cacheStore = cacheStore,
+            ),
+        )
+
+        val result = repository.listDevices("token-value")
 
         assertIs<ApiResult.Success<JsonElement>>(result)
         val policy = assertNotNull(cacheStore.lastPolicy)

@@ -1,0 +1,60 @@
+package app.filemanager.ui
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AppDrawerStructureTest {
+
+    @Test
+    fun drawerMoreOptionsUsesDedicatedMenuIconInsteadOfSettingsIcon() {
+        val source = readProjectFile("app/shared/src/commonMain/kotlin/app/filemanager/ui/components/drawer/AppDrawer.kt")
+
+        assertTrue(
+            source.contains("Icon(Icons.Default.MoreVert, contentDescription = \"更多选项\")"),
+            "More options should use a dedicated more-options icon"
+        )
+        assertFalse(
+            source.contains("Icon(Icons.Default.Settings, contentDescription = \"更多选项\")"),
+            "More options should not look like the settings shortcut"
+        )
+    }
+
+    @Test
+    fun moreOptionsDropdownContainsBottomExitItemThatExitsApp() {
+        val source = readProjectFile("app/shared/src/commonMain/kotlin/app/filemanager/ui/components/drawer/AppDrawer.kt")
+        val dropdownSource = source.substringAfter("private fun MoreOptionsDropdown")
+        val settingsLabelIndex = dropdownSource.indexOf("Text(\"设置\")")
+        val exitLabelIndex = dropdownSource.indexOf("Text(\"退出软件\")")
+        val exitCallIndex = dropdownSource.indexOf("exitApp()", startIndex = exitLabelIndex.coerceAtLeast(0))
+
+        assertTrue(source.contains("import app.filemanager.crash.exitApp"), "AppDrawer should import exitApp")
+        assertTrue(
+            source.contains("Icons.AutoMirrored.Filled.ExitToApp"),
+            "Exit item should use the non-deprecated auto-mirrored exit icon"
+        )
+        assertTrue(
+            dropdownSource.contains("leadingIcon = { Icon(Icons.AutoMirrored.Filled.ExitToApp, null) }"),
+            "Exit item should be part of MoreOptionsDropdown"
+        )
+        assertTrue(exitLabelIndex > settingsLabelIndex, "Exit item should be the bottom item in MoreOptionsDropdown")
+        assertTrue(exitCallIndex > exitLabelIndex, "Exit item should call exitApp()")
+    }
+
+    private fun readProjectFile(relativePath: String): String {
+        return Files.readString(projectRoot().resolve(relativePath))
+    }
+
+    private fun projectRoot(): Path {
+        var current: Path? = Path.of("").toAbsolutePath()
+        while (current != null) {
+            if (Files.exists(current.resolve("settings.gradle.kts"))) {
+                return current
+            }
+            current = current.parent
+        }
+        error("Could not locate project root")
+    }
+}

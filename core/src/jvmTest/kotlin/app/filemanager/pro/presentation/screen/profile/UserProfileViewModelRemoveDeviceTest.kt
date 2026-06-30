@@ -10,10 +10,13 @@ import app.filemanager.pro.domain.model.UpdateProfileCommand
 import app.filemanager.pro.domain.repository.UserRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.test.*
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import org.junit.Rule
 import org.junit.rules.TestWatcher
@@ -64,9 +67,185 @@ class UserProfileViewModelRemoveDeviceTest {
         assertEquals(null, withTimeoutOrNull(100.milliseconds) { viewModel.effect.firstOrNull() })
     }
 
-    private class RecordingUserRepository : UserRepository {
-        override suspend fun me(token: String): JsonResult = ApiResult.Success(JsonNull)
-        override suspend fun listDevices(token: String): JsonResult = ApiResult.Success(JsonNull)
+    @Test
+    fun refreshProfileDoesNotRequestDevices() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val repository = RecordingUserRepository(
+            profileResult = ApiResult.Success(profileJson("Cached", "cached@example.test")),
+            devicesResult = ApiResult.Failure("不应该请求设备列表。"),
+        )
+        val viewModel = UserProfileViewModel(repository)
+
+        viewModel.refreshProfile()
+        advanceUntilIdle()
+
+        assertEquals("Cached", viewModel.state.value.profile?.name)
+        assertEquals(0, repository.listDevicesCallCount)
+    }
+
+    @Test
+    fun refreshProfileKeepsCachedProfileWhenResponseCannotRender() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val repository = RecordingUserRepository(
+            profileResult = ApiResult.Success(profileJson("Cached", "cached@example.test")),
+        )
+        val viewModel = UserProfileViewModel(repository)
+
+        viewModel.refreshProfile()
+        advanceUntilIdle()
+
+        repository.profileResult = ApiResult.Success(JsonNull)
+        viewModel.refreshProfile()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals("Cached", state.profile?.name)
+        assertEquals("cached@example.test", state.profile?.email)
+        assertEquals("资料接口返回的数据格式不正确。", state.pageErrorMessage)
+        assertEquals(false, state.isRefreshingPage)
+    }
+
+    @Test
+    fun refreshProfileShowsCachedProfileBeforeNetworkRefreshFinishes() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val repository = RecordingUserRepository(
+            cachedProfileResult = ApiResult.Success(profileJson("Cached", "cached@example.test")),
+            profileResult = ApiResult.Success(profileJson("Network", "network@example.test")),
+            profileDelayMillis = 1_000,
+        )
+        val viewModel = UserProfileViewModel(repository)
+
+        viewModel.refreshProfile()
+        runCurrent()
+
+        val cachedState = viewModel.state.value
+        assertEquals("Cached", cachedState.profile?.name)
+        assertEquals("cached@example.test", cachedState.profile?.email)
+        assertEquals(true, cachedState.hasCheckedProfileCache)
+        assertEquals(true, cachedState.isRefreshingPage)
+        assertEquals(1, repository.cachedMeCallCount)
+
+        advanceTimeBy(1_000)
+        advanceUntilIdle()
+
+        val refreshedState = viewModel.state.value
+        assertEquals("Network", refreshedState.profile?.name)
+        assertEquals("network@example.test", refreshedState.profile?.email)
+        assertEquals(false, refreshedState.isRefreshingPage)
+    }
+
+    @Test
+    fun onSessionChangedCanSkipProfileRefreshForDevicePage() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val repository = RecordingUserRepository(
+            profileResult = ApiResult.Failure("不应该请求资料。"),
+        )
+        val viewModel = UserProfileViewModel(repository)
+
+        viewModel.onSessionChanged(
+            session = AuthSession(accessToken = "access-token"),
+            loadProfile = false,
+        )
+        advanceUntilIdle()
+
+        assertEquals(0, repository.meCallCount)
+        assertEquals(null, viewModel.state.value.pageErrorMessage)
+    }
+
+    @Test
+    fun refreshDevicesKeepsCachedDevicesWhenDeviceRefreshFails() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val repository = RecordingUserRepository(
+            profileResult = ApiResult.Success(profileJson("Cached", "cached@example.test")),
+            devicesResult = ApiResult.Success(devicesJson("Cached Phone")),
+        )
+        val viewModel = UserProfileViewModel(repository)
+
+        viewModel.refreshDevices()
+        advanceUntilIdle()
+
+        repository.profileResult = ApiResult.Success(profileJson("Network", "network@example.test"))
+        repository.devicesResult = ApiResult.Failure("设备列表暂时无法同步。")
+        viewModel.refreshDevices()
+        advanceUntilIdle()
+
+        val state = viewModel.state.value
+        assertEquals(listOf("Cached Phone"), state.devices.map { it.deviceName })
+        assertEquals(1, state.deviceTotal)
+        assertEquals("设备列表暂时无法同步。", state.pageErrorMessage)
+        assertEquals(false, state.isRefreshingPage)
+    }
+
+    @Test
+    fun refreshDevicesMarksEmptyDeviceListAsLoaded() = runTest {
+        SessionManager.initialize(
+            InMemoryAuthSessionStore(
+                AuthSession(accessToken = "access-token"),
+            ),
+        )
+        val repository = RecordingUserRepository(
+            devicesResult = ApiResult.Success(emptyDevicesJson()),
+        )
+        val viewModel = UserProfileViewModel(repository)
+
+        viewModel.refreshDevices(forceRefresh = false)
+        advanceUntilIdle()
+        viewModel.refreshDevices(forceRefresh = false)
+        advanceUntilIdle()
+
+        assertEquals(1, repository.listDevicesCallCount)
+        assertEquals(emptyList(), viewModel.state.value.devices)
+        assertEquals(0, viewModel.state.value.deviceTotal)
+    }
+
+    private class RecordingUserRepository(
+        var profileResult: JsonResult = ApiResult.Success(JsonNull),
+        var cachedProfileResult: JsonResult? = null,
+        var devicesResult: JsonResult = ApiResult.Success(JsonNull),
+        var profileDelayMillis: Long = 0,
+    ) : UserRepository {
+        var listDevicesCallCount = 0
+        var meCallCount = 0
+        var cachedMeCallCount = 0
+
+        override suspend fun me(token: String): JsonResult {
+            meCallCount += 1
+            if (profileDelayMillis > 0) {
+                delay(profileDelayMillis)
+            }
+            return profileResult
+        }
+
+        override suspend fun cachedMe(token: String): JsonResult? {
+            cachedMeCallCount += 1
+            return cachedProfileResult
+        }
+
+        override suspend fun listDevices(token: String): JsonResult {
+            listDevicesCallCount += 1
+            return devicesResult
+        }
+
         override suspend fun deleteDevice(id: Long, token: String): JsonResult = ApiResult.Success(JsonNull)
         override suspend fun updateProfile(command: UpdateProfileCommand, token: String): JsonResult =
             ApiResult.Success(JsonNull)
@@ -77,6 +256,54 @@ class UserProfileViewModelRemoveDeviceTest {
         override suspend fun refreshToken(refreshToken: String): JsonResult =
             ApiResult.Failure("refresh is not used in this test")
     }
+
+    private fun profileJson(name: String, email: String): JsonElement =
+        Json.parseToJsonElement(
+            """
+            {
+              "code": 0,
+              "data": {
+                "uuid": "user-id",
+                "name": "$name",
+                "email": "$email"
+              }
+            }
+            """.trimIndent(),
+        )
+
+    private fun devicesJson(deviceName: String): JsonElement =
+        Json.parseToJsonElement(
+            """
+            {
+              "code": 0,
+              "data": {
+                "devices": [
+                  {
+                    "id": 7,
+                    "device_type": "Android",
+                    "device_name": "$deviceName",
+                    "device_key": "device-key",
+                    "created_at": 0
+                  }
+                ],
+                "total": 1
+              }
+            }
+            """.trimIndent(),
+        )
+
+    private fun emptyDevicesJson(): JsonElement =
+        Json.parseToJsonElement(
+            """
+            {
+              "code": 0,
+              "data": {
+                "devices": [],
+                "total": 0
+              }
+            }
+            """.trimIndent(),
+        )
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
