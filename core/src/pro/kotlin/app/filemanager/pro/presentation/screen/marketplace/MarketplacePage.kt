@@ -5,10 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -754,14 +751,21 @@ private fun MarketplacePagingSection(
             )
 
             when (val refresh = pagingItems.loadState.refresh) {
-                is LoadState.Loading -> MarketplacePagingMessage("正在加载插件...")
+                is LoadState.Loading -> MarketplacePagingMessage(
+                    text = "正在加载插件...",
+                    icon = Icons.Filled.Download,
+                    isLoading = true,
+                )
                 is LoadState.Error -> MarketplacePagingRetry(
                     message = refresh.error.message ?: "插件加载失败。",
                     onRetry = pagingItems::retry
                 )
                 is LoadState.NotLoading -> {
                     if (cards.isEmpty()) {
-                        MarketplacePagingMessage("暂无插件。")
+                        MarketplacePagingMessage(
+                            text = "暂无插件。",
+                            icon = Icons.Filled.Info,
+                        )
                     } else if (columns <= 1) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             cards.forEach { card ->
@@ -775,7 +779,11 @@ private fun MarketplacePagingSection(
             }
 
             when (val append = pagingItems.loadState.append) {
-                is LoadState.Loading -> MarketplacePagingMessage("正在加载更多...")
+                is LoadState.Loading -> MarketplacePagingMessage(
+                    text = "正在加载更多...",
+                    icon = Icons.Filled.Download,
+                    isLoading = true,
+                )
                 is LoadState.Error -> MarketplacePagingRetry(
                     message = append.error.message ?: "加载更多失败。",
                     onRetry = pagingItems::retry
@@ -844,13 +852,30 @@ private fun marketplacePublisherText(category: String): String {
 }
 
 @Composable
-private fun MarketplacePagingMessage(text: String) {
-    Text(
-        text = text,
-        modifier = Modifier.fillMaxWidth(),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
+private fun MarketplacePagingMessage(
+    text: String,
+    icon: ImageVector,
+    isLoading: Boolean = false,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MarketplaceStateIcon(
+            icon = icon,
+            contentDescription = null,
+            isLoading = isLoading,
+        )
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -859,18 +884,52 @@ private fun MarketplacePagingRetry(
     onRetry: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        MarketplaceStateIcon(
+            icon = Icons.Filled.ErrorOutline,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.error,
+        )
         Text(
             text = message,
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error
+            color = MaterialTheme.colorScheme.error,
         )
         TextButton(onClick = onRetry) {
             Text("重试")
+        }
+    }
+}
+
+@Composable
+private fun MarketplaceStateIcon(
+    icon: ImageVector,
+    contentDescription: String?,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    isLoading: Boolean = false,
+) {
+    Box(
+        modifier = Modifier.size(30.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

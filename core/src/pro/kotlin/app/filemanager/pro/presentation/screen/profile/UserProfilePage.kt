@@ -33,6 +33,9 @@ import app.filemanager.pro.core.ui.components.AuthStatusTone
 import app.filemanager.pro.core.ui.components.ProSnackbarEffect
 import app.filemanager.pro.core.ui.components.ProSnackbarHost
 import app.filemanager.pro.core.ui.components.proSnackbarPrompt
+import app.filemanager.pro.presentation.component.FeatureContentState
+import app.filemanager.pro.presentation.component.FeatureStateContent
+import app.filemanager.pro.presentation.component.FeatureStateVisual
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
@@ -212,9 +215,6 @@ fun LoginDevicesPage(
             modifier = Modifier.fillMaxSize(),
             title = "设备管理",
             subtitle = "查看哪些设备正在使用你的账号。",
-            showRefresh = true,
-            isRefreshing = state.isRefreshingPage,
-            onRefresh = onRefresh,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
         ) { _, maxContentWidth, requestLogout ->
@@ -232,15 +232,14 @@ fun LoginDevicesPage(
                     )
                 ) {
                     LoginDevicesContentMode.Loading -> {
-                        UserProfileLoadingCard(
+                        UserProfileLoadingState(
                             title = "正在读取登录设备",
-                            subtitle = "正在同步账户登录设备，请稍候。",
-                            loadingText = "正在读取设备..."
+                            description = "正在同步账户登录设备，请稍候。",
                         )
                     }
 
                     LoginDevicesContentMode.Fallback -> {
-                        UserProfileFallbackCard(
+                        UserProfileFallbackState(
                             title = "暂时无法读取登录设备",
                             description = "当前没有拿到可展示的设备记录，请稍后重试。",
                             primaryLabel = "重新加载",
@@ -287,9 +286,6 @@ internal fun AccountEditorScaffold(
     modifier: Modifier = Modifier,
     title: String,
     subtitle: String,
-    showRefresh: Boolean,
-    isRefreshing: Boolean,
-    onRefresh: () -> Unit,
     onNavigateBack: () -> Unit,
     onLogout: () -> Unit,
     content: @Composable (UserProfileLayoutMode, Dp, () -> Unit) -> Unit,
@@ -329,14 +325,6 @@ internal fun AccountEditorScaffold(
                     }
                 },
                 actions = {
-                    if (showRefresh) {
-                        IconButton(onClick = onRefresh, enabled = !isRefreshing) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = "刷新"
-                            )
-                        }
-                    }
                     IconButton(onClick = requestLogout) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
@@ -414,15 +402,14 @@ internal fun EditorPageContent(
     ) {
         when {
             isLoading && !hasContent -> {
-                UserProfileLoadingCard(
+                UserProfileLoadingState(
                     title = loadingTitle,
-                    subtitle = loadingSubtitle,
-                    loadingText = "页面正在准备..."
+                    description = loadingSubtitle,
                 )
             }
 
             !hasContent -> {
-                UserProfileFallbackCard(
+                UserProfileFallbackState(
                     title = fallbackTitle,
                     description = fallbackDescription,
                     primaryLabel = "重新加载",
@@ -459,15 +446,14 @@ private fun UserProfileContent(
             UserProfileContentMode.WaitingForCache -> Unit
 
             UserProfileContentMode.Requesting -> {
-                UserProfileLoadingCard(
+                UserProfileLoadingState(
                     title = "正在读取资料",
-                    subtitle = "正在读取你的账号资料，请稍候。",
-                    loadingText = "正在读取资料..."
+                    description = "正在读取你的账号资料，请稍候。",
                 )
             }
 
             UserProfileContentMode.Fallback -> {
-                UserProfileFallbackCard(
+                UserProfileFallbackState(
                     title = "暂时无法读取资料",
                     description = "当前没有可显示的资料，请稍后重试。",
                     primaryLabel = "重新加载",
@@ -769,22 +755,10 @@ private fun DeviceListCard(
         contentSlotHorizontalPadding = 0.dp
     ) {
         if (devices.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.extraLarge
-                    )
-                    .padding(18.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "当前没有可展示的设备记录。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            ProfileInlineEmptyState(
+                text = "当前没有可展示的设备记录。",
+                icon = Icons.Filled.Devices,
+            )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 devices.forEach { device ->
@@ -987,22 +961,10 @@ internal fun PersonalSettingsTargetListCard(
         contentSlotHorizontalPadding = 0.dp
     ) {
         if (targets.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = MaterialTheme.shapes.extraLarge
-                    )
-                    .padding(18.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "暂无可复制的设置。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            ProfileInlineEmptyState(
+                text = "暂无可复制的设置。",
+                icon = Icons.Filled.Settings,
+            )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 targets.forEach { target ->
@@ -1290,36 +1252,23 @@ private fun ProfileListTrailingAction(
 }
 
 @Composable
-internal fun UserProfileLoadingCard(
+internal fun UserProfileLoadingState(
     title: String = "正在拉取档案",
-    subtitle: String = "第一次进入时会同步资料和设备列表。",
-    loadingText: String = "账户数据同步中...",
+    description: String = "第一次进入时会同步资料和设备列表。",
 ) {
-    SettingsSectionCard(
-        title = title,
-        subtitle = subtitle
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(180.dp)
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.extraLarge
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = loadingText,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
+    FeatureStateContent(
+        state = FeatureContentState.Loading(
+            message = title,
+            description = description.takeIf { it.isNotBlank() },
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 160.dp),
+    ) {}
 }
 
 @Composable
-internal fun UserProfileFallbackCard(
+internal fun UserProfileFallbackState(
     title: String,
     description: String,
     primaryLabel: String,
@@ -1327,19 +1276,25 @@ internal fun UserProfileFallbackCard(
     secondaryLabel: String,
     onSecondary: () -> Unit,
 ) {
-    SettingsSectionCard(
-        title = title,
-        subtitle = description
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Button(
-            onClick = onPrimary,
+        FeatureStateContent(
+            state = FeatureContentState.Failure(
+                title = title,
+                message = description,
+                actionLabel = primaryLabel,
+                visual = FeatureStateVisual.Icon(
+                    imageVector = Icons.Filled.ErrorOutline,
+                    contentDescription = "加载失败",
+                ),
+            ),
+            onActionClick = onPrimary,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 54.dp),
-            shape = MaterialTheme.shapes.extraLarge
-        ) {
-            Text(primaryLabel)
-        }
+                .heightIn(min = 180.dp),
+        ) {}
         OutlinedButton(
             onClick = onSecondary,
             modifier = Modifier
@@ -1349,6 +1304,39 @@ internal fun UserProfileFallbackCard(
         ) {
             Text(secondaryLabel)
         }
+    }
+}
+
+@Composable
+private fun ProfileInlineEmptyState(
+    text: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.size(28.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

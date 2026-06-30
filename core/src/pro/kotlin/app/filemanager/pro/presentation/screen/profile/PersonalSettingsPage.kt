@@ -49,9 +49,6 @@ fun PersonalSettingsPage(
         AccountEditorScaffold(
             title = "个性化设置",
             subtitle = "把其他设备上的偏好设置复制到这台设备。",
-            showRefresh = true,
-            isRefreshing = state.isLoading,
-            onRefresh = onRefresh,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
         ) { _, maxContentWidth, requestLogout ->
@@ -63,15 +60,14 @@ fun PersonalSettingsPage(
             ) {
                 when {
                     state.isLoading && state.targets.isEmpty() -> {
-                        UserProfileLoadingCard(
+                        UserProfileLoadingState(
                             title = "正在查找可用设置",
-                            subtitle = "会先读取可以复制到这台设备的设置。",
-                            loadingText = "可用设置加载中..."
+                            description = "会先读取可以复制到这台设备的设置。",
                         )
                     }
 
                     state.pageErrorMessage != null -> {
-                        UserProfileFallbackCard(
+                        UserProfileFallbackState(
                             title = "暂时无法读取个性化设置",
                             description = "当前没有可显示的设置，请稍后重试。",
                             primaryLabel = "重试",

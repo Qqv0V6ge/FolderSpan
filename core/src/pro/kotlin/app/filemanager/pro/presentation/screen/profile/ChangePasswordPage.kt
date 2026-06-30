@@ -44,9 +44,6 @@ fun ChangePasswordPage(
             modifier = Modifier.fillMaxSize(),
             title = "修改密码",
             subtitle = "换一个新的登录密码。",
-            showRefresh = false,
-            isRefreshing = false,
-            onRefresh = {},
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
         ) { _, maxContentWidth, requestLogout ->

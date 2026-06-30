@@ -42,9 +42,6 @@ fun EditProfilePage(
             modifier = Modifier.fillMaxSize(),
             title = "修改资料",
             subtitle = "更新昵称、头像图片链接和签名。",
-            showRefresh = true,
-            isRefreshing = state.isLoading,
-            onRefresh = onRefresh,
             onNavigateBack = onNavigateBack,
             onLogout = onLogout
         ) { layoutMode, maxContentWidth, requestLogout ->
