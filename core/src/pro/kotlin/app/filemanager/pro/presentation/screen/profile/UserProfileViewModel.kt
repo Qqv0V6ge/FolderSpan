@@ -1,21 +1,18 @@
 package app.filemanager.pro.presentation.screen.profile
 
-import app.filemanager.pro.core.ui.components.AuthStatusTone
-import app.filemanager.pro.domain.repository.UserRepository
-import app.filemanager.pro.domain.usecase.AuthorizedUserRequestExecutor
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.filemanager.pro.core.common.ApiResult
+import app.filemanager.pro.core.common.isUnauthorized
 import app.filemanager.pro.core.common.normalizedAccessTokenOrNull
+import app.filemanager.pro.core.datastore.AuthSession
+import app.filemanager.pro.core.datastore.SessionManager
+import app.filemanager.pro.core.ui.components.AuthStatusTone
 import app.filemanager.pro.data.mapper.displaySuccessMessageOrNull
 import app.filemanager.pro.data.mapper.toUserDevicesPayload
 import app.filemanager.pro.data.mapper.toUserProfileViewData
-import app.filemanager.pro.presentation.screen.profile.ProfileEffect
-import app.filemanager.pro.presentation.screen.profile.SectionFeedback
-import app.filemanager.pro.presentation.screen.profile.UserProfileUiState
-import app.filemanager.pro.core.common.ApiResult
-import app.filemanager.pro.core.datastore.AuthSession
-import app.filemanager.pro.core.datastore.SessionManager
-import app.filemanager.pro.core.common.isUnauthorized
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import app.filemanager.pro.domain.repository.UserRepository
+import app.filemanager.pro.domain.usecase.AuthorizedUserRequestExecutor
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,23 +29,28 @@ class UserProfileViewModel(
     private val effects = Channel<ProfileEffect>(capacity = Channel.BUFFERED)
     val effect = effects.receiveAsFlow()
     private var session: AuthSession? = null
-    private var loadedAccessToken: String? = null
+    private var loadedProfileAccessToken: String? = null
+    private var loadedDevicesAccessToken: String? = null
 
-    fun onSessionChanged(session: AuthSession?) {
+    fun onSessionChanged(
+        session: AuthSession?,
+        loadProfile: Boolean = true,
+    ) {
         this.session = session
-        if (shouldLoadForAccessToken(session?.accessToken)) {
-            refresh(forceRefresh = false)
+        if (loadProfile && shouldLoadProfileForAccessToken(session?.accessToken)) {
+            refreshProfile(forceRefresh = false)
         }
     }
 
-    fun refresh(forceRefresh: Boolean = true) {
+    fun refreshProfile(forceRefresh: Boolean = true) {
         val activeSession = SessionManager.currentSession() ?: session
         if (_state.value.isRefreshingPage) return
-        if (!forceRefresh && !shouldLoadForAccessToken(activeSession?.accessToken)) return
+        if (!forceRefresh && !shouldLoadProfileForAccessToken(activeSession?.accessToken)) return
 
         viewModelScope.launch {
             _state.update { it.copy(isRefreshingPage = true, pageErrorMessage = null) }
-            var didLoadDevices = false
+            loadCachedProfile(activeSession)
+            var profileRefreshSucceeded = false
 
             when (
                 val profileResult = executor.execute(
@@ -64,12 +66,12 @@ class UserProfileViewModel(
                     if (parsedProfile == null) {
                         _state.update {
                             it.copy(
-                                profile = null,
                                 pageErrorMessage = "资料接口返回的数据格式不正确。",
                             )
                         }
                     } else {
                         _state.update { it.copy(profile = parsedProfile) }
+                        profileRefreshSucceeded = true
                     }
                 }
 
@@ -82,10 +84,26 @@ class UserProfileViewModel(
                 }
             }
 
-            val refreshedSession = SessionManager.currentSession() ?: activeSession
+            if (profileRefreshSucceeded) {
+                loadedProfileAccessToken = (SessionManager.currentSession() ?: activeSession)?.accessToken
+                    .normalizedAccessTokenOrNull()
+            }
+            _state.update { it.copy(isRefreshingPage = false) }
+        }
+    }
+
+    fun refreshDevices(forceRefresh: Boolean = true) {
+        val activeSession = SessionManager.currentSession() ?: session
+        if (_state.value.isRefreshingPage) return
+        if (!forceRefresh && !shouldLoadDevicesForAccessToken(activeSession?.accessToken)) return
+
+        viewModelScope.launch {
+            _state.update { it.copy(isRefreshingPage = true, pageErrorMessage = null) }
+            var devicesRefreshSucceeded = false
+
             when (
                 val devicesResult = executor.execute(
-                    session = refreshedSession,
+                    session = activeSession,
                     actionLabel = "获取登录设备",
                     onUnauthorized = ::emitLoggedOut,
                 ) { token ->
@@ -97,8 +115,6 @@ class UserProfileViewModel(
                     if (payload == null) {
                         _state.update {
                             it.copy(
-                                devices = emptyList(),
-                                deviceTotal = 0,
                                 pageErrorMessage = "设备接口返回的数据格式不正确。",
                             )
                         }
@@ -109,7 +125,7 @@ class UserProfileViewModel(
                                 deviceTotal = payload.total,
                             )
                         }
-                        didLoadDevices = true
+                        devicesRefreshSucceeded = true
                     }
                 }
 
@@ -117,8 +133,6 @@ class UserProfileViewModel(
                     if (!devicesResult.isUnauthorized()) {
                         _state.update {
                             it.copy(
-                                devices = emptyList(),
-                                deviceTotal = 0,
                                 pageErrorMessage = devicesResult.message,
                             )
                         }
@@ -126,8 +140,8 @@ class UserProfileViewModel(
                 }
             }
 
-            if (didLoadDevices && _state.value.profile != null) {
-                loadedAccessToken = (SessionManager.currentSession() ?: refreshedSession)?.accessToken
+            if (devicesRefreshSucceeded) {
+                loadedDevicesAccessToken = (SessionManager.currentSession() ?: activeSession)?.accessToken
                     .normalizedAccessTokenOrNull()
             }
             _state.update { it.copy(isRefreshingPage = false) }
@@ -189,9 +203,37 @@ class UserProfileViewModel(
         }
     }
 
-    private fun shouldLoadForAccessToken(accessToken: String?): Boolean {
+    private fun shouldLoadProfileForAccessToken(accessToken: String?): Boolean {
         val normalizedAccessToken = accessToken.normalizedAccessTokenOrNull() ?: return false
-        return loadedAccessToken != normalizedAccessToken || _state.value.profile == null
+        return loadedProfileAccessToken != normalizedAccessToken || _state.value.profile == null
+    }
+
+    private fun shouldLoadDevicesForAccessToken(accessToken: String?): Boolean {
+        val normalizedAccessToken = accessToken.normalizedAccessTokenOrNull() ?: return false
+        return loadedDevicesAccessToken != normalizedAccessToken
+    }
+
+    private suspend fun loadCachedProfile(activeSession: AuthSession?) {
+        val token = activeSession?.accessToken
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+
+        if (token == null) {
+            _state.update { it.copy(hasCheckedProfileCache = true) }
+            return
+        }
+
+        val cachedProfile = when (val cachedResult = repository.cachedMe(token)) {
+            is ApiResult.Success -> cachedResult.data.toUserProfileViewData()
+            is ApiResult.Failure, null -> null
+        }
+
+        _state.update { current ->
+            current.copy(
+                profile = current.profile ?: cachedProfile,
+                hasCheckedProfileCache = true,
+            )
+        }
     }
 
     private fun emitLoggedOut() {

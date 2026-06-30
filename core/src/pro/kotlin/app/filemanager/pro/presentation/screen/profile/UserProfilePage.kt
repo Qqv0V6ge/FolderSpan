@@ -50,30 +50,20 @@ private fun SectionFeedback?.toProSnackbarPrompt() =
 fun UserProfilePage(
     modifier: Modifier = Modifier,
     state: UserProfileUiState,
-    currentDeviceKey: String,
     onNavigateBack: () -> Unit = {},
+    onNavigateToLoginDevices: () -> Unit = {},
     onNavigateToEditProfile: () -> Unit = {},
     onNavigateToChangePassword: () -> Unit = {},
     onNavigateToPersonalSettings: () -> Unit = {},
     onRefreshAll: () -> Unit = {},
-    onRemoveDevice: (Long, Boolean) -> Unit = { _, _ -> },
     onLogout: () -> Unit = {},
 ) {
-    var devicePendingRemoval by remember { mutableStateOf<UserDeviceViewData?>(null) }
     var isLogoutConfirmationVisible by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarPrompt = proSnackbarPrompt(
         message = state.pageErrorMessage,
         tone = AuthStatusTone.Error,
-    ) ?: state.devicesFeedback.toProSnackbarPrompt()
-        ?: if (state.isRefreshingPage && state.profile != null) {
-            proSnackbarPrompt(
-                message = "正在同步最新资料与设备列表...",
-                tone = AuthStatusTone.Info,
-            )
-        } else {
-            null
-        }
+    )
 
     val requestLogout = { isLogoutConfirmationVisible = true }
     val confirmLogout: () -> Unit = {
@@ -166,28 +156,14 @@ fun UserProfilePage(
                         .widthIn(max = maxContentWidth),
                     layoutMode = layoutMode,
                     profile = state.profile,
-                    devices = state.devices,
-                    deviceTotal = state.deviceTotal,
-                    currentDeviceKey = currentDeviceKey,
+                    hasCheckedProfileCache = state.hasCheckedProfileCache,
                     isRefreshingPage = state.isRefreshingPage,
-                    removingDeviceIds = state.removingDeviceIds,
                     onRefreshAll = onRefreshAll,
-                    onRemoveDeviceRequest = { devicePendingRemoval = it },
+                    onNavigateToLoginDevices = onNavigateToLoginDevices,
                     onNavigateToEditProfile = onNavigateToEditProfile,
                     onNavigateToChangePassword = onNavigateToChangePassword,
                     onNavigateToPersonalSettings = onNavigateToPersonalSettings,
                     onLogout = requestLogout
-                )
-            }
-
-            devicePendingRemoval?.let { device ->
-                RemoveDeviceConfirmationDialog(
-                    device = device,
-                    onDismiss = { devicePendingRemoval = null },
-                    onConfirm = {
-                        devicePendingRemoval = null
-                        onRemoveDevice(device.id, device.deviceKey == currentDeviceKey)
-                    }
                 )
             }
 
@@ -198,6 +174,110 @@ fun UserProfilePage(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun LoginDevicesPage(
+    modifier: Modifier = Modifier,
+    state: UserProfileUiState,
+    currentDeviceKey: String,
+    onNavigateBack: () -> Unit = {},
+    onRefresh: () -> Unit = {},
+    onRemoveDevice: (Long, Boolean) -> Unit = { _, _ -> },
+    onLogout: () -> Unit = {},
+) {
+    var devicePendingRemoval by remember { mutableStateOf<UserDeviceViewData?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarPrompt = proSnackbarPrompt(
+        message = state.pageErrorMessage,
+        tone = AuthStatusTone.Error,
+    ) ?: state.devicesFeedback.toProSnackbarPrompt()
+        ?: if (state.isRefreshingPage && state.devices.isNotEmpty()) {
+            proSnackbarPrompt(
+                message = "正在同步最新登录设备...",
+                tone = AuthStatusTone.Info,
+            )
+        } else {
+            null
+        }
+
+    ProSnackbarEffect(
+        hostState = snackbarHostState,
+        prompt = snackbarPrompt,
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
+        AccountEditorScaffold(
+            modifier = Modifier.fillMaxSize(),
+            title = "登录设备",
+            subtitle = "查看并管理当前账户的登录设备。",
+            showRefresh = true,
+            isRefreshing = state.isRefreshingPage,
+            onRefresh = onRefresh,
+            onNavigateBack = onNavigateBack,
+            onLogout = onLogout
+        ) { _, maxContentWidth, requestLogout ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = maxContentWidth),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
+            ) {
+                when (
+                    resolveLoginDevicesContentMode(
+                        hasDevices = state.devices.isNotEmpty(),
+                        isRefreshingPage = state.isRefreshingPage,
+                        hasPageError = state.pageErrorMessage != null,
+                    )
+                ) {
+                    LoginDevicesContentMode.Loading -> {
+                        UserProfileLoadingCard(
+                            title = "正在读取登录设备",
+                            subtitle = "正在同步账户登录设备，请稍候。",
+                            loadingText = "登录设备请求中..."
+                        )
+                    }
+
+                    LoginDevicesContentMode.Fallback -> {
+                        UserProfileFallbackCard(
+                            title = "暂时无法读取登录设备",
+                            description = "当前没有拿到可展示的设备记录，请稍后重试。",
+                            primaryLabel = "重新加载",
+                            onPrimary = onRefresh,
+                            secondaryLabel = "退出登录",
+                            onSecondary = requestLogout
+                        )
+                    }
+
+                    LoginDevicesContentMode.Content -> {
+                        DeviceListCard(
+                            devices = state.devices,
+                            total = state.deviceTotal,
+                            currentDeviceKey = currentDeviceKey,
+                            removingDeviceIds = state.removingDeviceIds,
+                            onRemoveDeviceRequest = { devicePendingRemoval = it }
+                        )
+                    }
+                }
+            }
+        }
+
+        ProSnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    devicePendingRemoval?.let { device ->
+        RemoveDeviceConfirmationDialog(
+            device = device,
+            onDismiss = { devicePendingRemoval = null },
+            onConfirm = {
+                devicePendingRemoval = null
+                onRemoveDevice(device.id, device.deviceKey == currentDeviceKey)
+            }
+        )
     }
 }
 
@@ -362,13 +442,10 @@ private fun UserProfileContent(
     modifier: Modifier,
     layoutMode: UserProfileLayoutMode,
     profile: UserProfileViewData?,
-    devices: List<UserDeviceViewData>,
-    deviceTotal: Int,
-    currentDeviceKey: String,
+    hasCheckedProfileCache: Boolean,
     isRefreshingPage: Boolean,
-    removingDeviceIds: Set<Long>,
     onRefreshAll: () -> Unit,
-    onRemoveDeviceRequest: (UserDeviceViewData) -> Unit,
+    onNavigateToLoginDevices: () -> Unit,
     onNavigateToEditProfile: () -> Unit,
     onNavigateToChangePassword: () -> Unit,
     onNavigateToPersonalSettings: () -> Unit,
@@ -378,12 +455,18 @@ private fun UserProfileContent(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        when {
-            isRefreshingPage && profile == null -> {
-                UserProfileLoadingCard()
+        when (resolveUserProfileContentMode(profile != null, hasCheckedProfileCache, isRefreshingPage)) {
+            UserProfileContentMode.WaitingForCache -> Unit
+
+            UserProfileContentMode.Requesting -> {
+                UserProfileLoadingCard(
+                    title = "正在读取资料",
+                    subtitle = "正在同步账户资料，请稍候。",
+                    loadingText = "资料请求中..."
+                )
             }
 
-            profile == null -> {
+            UserProfileContentMode.Fallback -> {
                 UserProfileFallbackCard(
                     title = "暂时无法读取资料",
                     description = "接口已经接通，但当前没有拿到可渲染的用户详情数据。",
@@ -394,26 +477,21 @@ private fun UserProfileContent(
                 )
             }
 
-            else -> {
-                UserProfileHeroCard(
-                    profile = profile,
-                    layoutMode = layoutMode,
-                    onNavigateToEditProfile = onNavigateToEditProfile
-                )
+            UserProfileContentMode.Content -> {
+                profile?.let { currentProfile ->
+                    UserProfileHeroCard(
+                        profile = currentProfile,
+                        layoutMode = layoutMode,
+                        onNavigateToEditProfile = onNavigateToEditProfile
+                    )
 
-                DeviceListCard(
-                    devices = devices,
-                    total = deviceTotal,
-                    currentDeviceKey = currentDeviceKey,
-                    removingDeviceIds = removingDeviceIds,
-                    onRemoveDeviceRequest = onRemoveDeviceRequest
-                )
-
-                UserProfileActionCard(
-                    onNavigateToChangePassword = onNavigateToChangePassword,
-                    onNavigateToPersonalSettings = onNavigateToPersonalSettings,
-                    onLogout = onLogout
-                )
+                    UserProfileActionCard(
+                        onNavigateToLoginDevices = onNavigateToLoginDevices,
+                        onNavigateToChangePassword = onNavigateToChangePassword,
+                        onNavigateToPersonalSettings = onNavigateToPersonalSettings,
+                        onLogout = onLogout
+                    )
+                }
             }
         }
     }
@@ -803,6 +881,7 @@ private fun DeviceRowCard(
 
 @Composable
 private fun UserProfileActionCard(
+    onNavigateToLoginDevices: () -> Unit,
     onNavigateToChangePassword: () -> Unit,
     onNavigateToPersonalSettings: () -> Unit,
     onLogout: () -> Unit,
@@ -812,6 +891,13 @@ private fun UserProfileActionCard(
         subtitle = "用于处理账户安全、个性化配置和会话退出。",
         contentSlotHorizontalPadding = 0.dp
     ) {
+        QuickActionListItem(
+            icon = Icons.Filled.Devices,
+            title = "登录设备",
+            subtitle = "查看并管理当前账户已登录的设备。",
+            contentDescription = "进入登录设备页",
+            onClick = onNavigateToLoginDevices
+        )
         QuickActionListItem(
             icon = Icons.Filled.Lock,
             title = "修改密码",
@@ -1123,6 +1209,43 @@ internal fun DeleteTargetSettingsDialog(
         }
     )
 }
+
+internal enum class UserProfileContentMode {
+    WaitingForCache,
+    Requesting,
+    Fallback,
+    Content,
+}
+
+internal fun resolveUserProfileContentMode(
+    hasProfile: Boolean,
+    hasCheckedProfileCache: Boolean,
+    isRefreshingPage: Boolean,
+): UserProfileContentMode =
+    when {
+        hasProfile -> UserProfileContentMode.Content
+        !hasCheckedProfileCache -> UserProfileContentMode.WaitingForCache
+        isRefreshingPage -> UserProfileContentMode.Requesting
+        else -> UserProfileContentMode.Fallback
+    }
+
+internal enum class LoginDevicesContentMode {
+    Loading,
+    Fallback,
+    Content,
+}
+
+internal fun resolveLoginDevicesContentMode(
+    hasDevices: Boolean,
+    isRefreshingPage: Boolean,
+    hasPageError: Boolean,
+): LoginDevicesContentMode =
+    when {
+        hasDevices -> LoginDevicesContentMode.Content
+        isRefreshingPage -> LoginDevicesContentMode.Loading
+        hasPageError -> LoginDevicesContentMode.Fallback
+        else -> LoginDevicesContentMode.Content
+    }
 
 @Composable
 private fun ProfileListLeadingSlot(

@@ -13,13 +13,23 @@ import kotlin.time.Duration.Companion.days
 class DefaultUserRepository(
     private val userApiService: UserApiService,
 ) : UserRepository {
+    override suspend fun cachedMe(token: String): JsonResult? =
+        userApiService.cachedMe(
+            token = token,
+            cachePolicy = UserProfileCachePolicy,
+        )
+
     override suspend fun me(token: String): JsonResult =
         userApiService.me(
             token = token,
-            cachePolicy = ApiCachePolicy(ttl = 30.days),
+            cachePolicy = UserProfileCachePolicy,
         )
 
-    override suspend fun listDevices(token: String): JsonResult = userApiService.listDevices(token)
+    override suspend fun listDevices(token: String): JsonResult =
+        userApiService.listDevices(
+            token = token,
+            cachePolicy = UserDevicesCachePolicy,
+        )
 
     override suspend fun deleteDevice(id: Long, token: String): JsonResult =
         userApiService.deleteDevice(id, token)
@@ -46,3 +56,6 @@ class DefaultUserRepository(
     override suspend fun refreshToken(refreshToken: String): JsonResult =
         userApiService.refreshToken(refreshToken)
 }
+
+private val UserProfileCachePolicy = ApiCachePolicy(ttl = 30.days)
+private val UserDevicesCachePolicy = ApiCachePolicy(ttl = 30.days)

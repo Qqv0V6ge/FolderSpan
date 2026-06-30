@@ -33,6 +33,7 @@ private fun ProRoute?.isAuthenticatedRoute(): Boolean =
     when (this) {
         ProMarketplaceRoute,
         ProUserProfileRoute,
+        ProLoginDevicesRoute,
         ProEditProfileRoute,
         ProChangePasswordRoute,
         ProPersonalSettingsRoute,
@@ -55,6 +56,7 @@ private fun ProRoute?.isUnauthenticatedRoute(): Boolean =
 
         ProMarketplaceRoute,
         ProUserProfileRoute,
+        ProLoginDevicesRoute,
         ProEditProfileRoute,
         ProChangePasswordRoute,
         ProPersonalSettingsRoute,

@@ -78,6 +78,14 @@ abstract class BaseApiService(
         }
     }
 
+    protected suspend fun cachedJsonPayload(
+        cachePolicy: ApiCachePolicy,
+        cacheKey: ApiCacheKey,
+    ): JsonElement? =
+        runCatching { cacheStore.read(cacheKey, cachePolicy.namespace) }
+            .getOrNull()
+            ?.takeIf { it.isSuccessfulApiPayload() }
+
     protected fun HttpRequestBuilder.auth(token: String) {
         val normalizedToken = normalizeAccessToken(token) ?: token.trim()
         header(HttpHeaders.Authorization, "Bearer $normalizedToken")

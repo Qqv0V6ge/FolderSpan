@@ -12,6 +12,7 @@ import app.filemanager.pro.presentation.screen.auth.RegistrationRoute as Registr
 import app.filemanager.pro.presentation.screen.marketplace.MarketplaceRoute as MarketplaceScreenRoute
 import app.filemanager.pro.presentation.screen.profile.ChangePasswordRoute as ChangePasswordScreenRoute
 import app.filemanager.pro.presentation.screen.profile.EditProfileRoute as EditProfileScreenRoute
+import app.filemanager.pro.presentation.screen.profile.LoginDevicesRoute as LoginDevicesScreenRoute
 import app.filemanager.pro.presentation.screen.profile.PersonalSettingsRoute as PersonalSettingsScreenRoute
 import app.filemanager.pro.presentation.screen.profile.UserProfileRoute as UserProfileScreenRoute
 import app.filemanager.pro.presentation.screen.sync.ManualDataSyncRoute as ManualDataSyncScreenRoute
@@ -23,6 +24,7 @@ object ProRoutes {
         ProRecoveryRoute,
         ProMarketplaceRoute,
         ProUserProfileRoute,
+        ProLoginDevicesRoute,
         ProEditProfileRoute,
         ProChangePasswordRoute,
         ProPersonalSettingsRoute,
@@ -34,6 +36,7 @@ object ProRoutes {
     fun recoveryScreen(): AppScreenRoute = screen(ProRecoveryRoute)
     fun marketplaceScreen(): AppScreenRoute = screen(ProMarketplaceRoute)
     fun userProfileScreen(): AppScreenRoute = screen(ProUserProfileRoute)
+    fun loginDevicesScreen(): AppScreenRoute = screen(ProLoginDevicesRoute)
     fun editProfileScreen(): AppScreenRoute = screen(ProEditProfileRoute)
     fun changePasswordScreen(): AppScreenRoute = screen(ProChangePasswordRoute)
     fun personalSettingsScreen(): AppScreenRoute = screen(ProPersonalSettingsRoute)
@@ -128,9 +131,17 @@ private fun ProRoutesContent(initialRoute: ProRoute) {
             viewModelKey = proRouteViewModelKey(serviceScopeKey, ProUserProfileRoute),
             repository = services.userRepository,
             onNavigateBack = ::pop,
+            onNavigateToLoginDevices = { push(ProLoginDevicesRoute) },
             onNavigateToEditProfile = { push(ProEditProfileRoute) },
             onNavigateToChangePassword = { push(ProChangePasswordRoute) },
             onNavigateToPersonalSettings = { push(ProPersonalSettingsRoute) },
+            onLogout = ::logout,
+        )
+
+        ProLoginDevicesRoute -> LoginDevicesScreenRoute(
+            viewModelKey = proRouteViewModelKey(serviceScopeKey, ProUserProfileRoute),
+            repository = services.userRepository,
+            onNavigateBack = ::pop,
             onLogout = ::logout,
         )
 

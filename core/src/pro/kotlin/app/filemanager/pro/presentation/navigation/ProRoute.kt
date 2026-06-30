@@ -28,6 +28,10 @@ data object ProMarketplaceRoute : ProRoute
 data object ProUserProfileRoute : ProRoute
 
 @Serializable
+@SerialName("login_devices")
+data object ProLoginDevicesRoute : ProRoute
+
+@Serializable
 @SerialName("edit_profile")
 data object ProEditProfileRoute : ProRoute
 

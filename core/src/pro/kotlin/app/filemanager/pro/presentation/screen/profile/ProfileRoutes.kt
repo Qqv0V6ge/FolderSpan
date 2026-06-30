@@ -14,6 +14,7 @@ fun UserProfileRoute(
     viewModelKey: String? = null,
     repository: UserRepository,
     onNavigateBack: () -> Unit,
+    onNavigateToLoginDevices: () -> Unit,
     onNavigateToEditProfile: () -> Unit,
     onNavigateToChangePassword: () -> Unit,
     onNavigateToPersonalSettings: () -> Unit,
@@ -22,7 +23,6 @@ fun UserProfileRoute(
     val viewModel = viewModel(key = viewModelKey) { UserProfileViewModel(repository) }
     val state by viewModel.state.collectAsState()
     val session by SessionManager.session.collectAsState()
-    val currentDeviceKey = remember { runtimeDeviceIdentity().key }
     val logout = {
         SessionManager.clear()
         onLogout()
@@ -42,12 +42,56 @@ fun UserProfileRoute(
 
     UserProfilePage(
         state = state,
-        currentDeviceKey = currentDeviceKey,
         onNavigateBack = onNavigateBack,
+        onNavigateToLoginDevices = onNavigateToLoginDevices,
         onNavigateToEditProfile = onNavigateToEditProfile,
         onNavigateToChangePassword = onNavigateToChangePassword,
         onNavigateToPersonalSettings = onNavigateToPersonalSettings,
-        onRefreshAll = { viewModel.refresh() },
+        onRefreshAll = { viewModel.refreshProfile() },
+        onLogout = logout,
+    )
+}
+
+@Composable
+fun LoginDevicesRoute(
+    viewModelKey: String? = null,
+    repository: UserRepository,
+    onNavigateBack: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    val viewModel = viewModel(key = viewModelKey) { UserProfileViewModel(repository) }
+    val state by viewModel.state.collectAsState()
+    val session by SessionManager.session.collectAsState()
+    val currentDeviceKey = remember { runtimeDeviceIdentity().key }
+    val logout = {
+        SessionManager.clear()
+        onLogout()
+    }
+
+    LaunchedEffect(session?.accessToken) {
+        viewModel.onSessionChanged(
+            session = session,
+            loadProfile = false,
+        )
+    }
+
+    LaunchedEffect(viewModel, session?.accessToken) {
+        viewModel.refreshDevices(forceRefresh = false)
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.effect.collect { effect ->
+            when (effect) {
+                ProfileEffect.LoggedOut -> logout()
+            }
+        }
+    }
+
+    LoginDevicesPage(
+        state = state,
+        currentDeviceKey = currentDeviceKey,
+        onNavigateBack = onNavigateBack,
+        onRefresh = { viewModel.refreshDevices() },
         onRemoveDevice = viewModel::removeDevice,
         onLogout = logout,
     )

@@ -6,19 +6,9 @@ import app.filemanager.pro.core.network.GatewayConfig
 import app.filemanager.pro.core.network.cache.ApiCachePolicy
 import app.filemanager.pro.core.network.cache.ApiResponseCacheStore
 import app.filemanager.pro.core.network.cache.FileApiResponseCacheStore
-import app.filemanager.pro.data.remote.dto.ChangePasswordRequest
-import app.filemanager.pro.data.remote.dto.ForgotPasswordRequest
-import app.filemanager.pro.data.remote.dto.LoginRequest
-import app.filemanager.pro.data.remote.dto.RefreshTokenRequest
-import app.filemanager.pro.data.remote.dto.RegisterRequest
-import app.filemanager.pro.data.remote.dto.ResetPasswordRequest
-import app.filemanager.pro.data.remote.dto.UpdateProfileRequest
-import io.ktor.client.HttpClient
-import io.ktor.client.request.delete
-import io.ktor.client.request.get
-import io.ktor.client.request.post
-import io.ktor.client.request.put
-import io.ktor.client.request.setBody
+import app.filemanager.pro.data.remote.dto.*
+import io.ktor.client.*
+import io.ktor.client.request.*
 
 /**
  * user-api wrapper for requests defined under http/user-api.
@@ -111,6 +101,22 @@ class UserApiService(
                 auth(token)
             }
         }
+    }
+
+    suspend fun cachedMe(
+        token: String,
+        cachePolicy: ApiCachePolicy,
+    ): JsonResult? {
+        val url = routes.user("/profile")
+        val payload = cachedJsonPayload(
+            cachePolicy = cachePolicy,
+            cacheKey = cacheKey(
+                method = "GET",
+                url = url,
+                userScope = token,
+            ),
+        ) ?: return null
+        return ApiResult.Success(payload)
     }
 
     suspend fun profile(

@@ -63,6 +63,7 @@ data class UserProfileUiState(
     val devices: List<UserDeviceViewData> = emptyList(),
     val deviceTotal: Int = 0,
     val isRefreshingPage: Boolean = false,
+    val hasCheckedProfileCache: Boolean = false,
     val removingDeviceIds: Set<Long> = emptySet(),
     val pageErrorMessage: String? = null,
     val devicesFeedback: SectionFeedback? = null,

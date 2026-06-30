@@ -5,6 +5,7 @@ import app.filemanager.pro.domain.model.ChangePasswordCommand
 import app.filemanager.pro.domain.model.UpdateProfileCommand
 
 interface UserRepository {
+    suspend fun cachedMe(token: String): JsonResult? = null
     suspend fun me(token: String): JsonResult
     suspend fun listDevices(token: String): JsonResult
     suspend fun deleteDevice(id: Long, token: String): JsonResult

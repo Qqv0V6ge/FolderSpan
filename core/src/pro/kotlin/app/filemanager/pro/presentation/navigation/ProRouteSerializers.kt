@@ -4,7 +4,6 @@ import androidx.navigation3.runtime.NavKey
 import androidx.savedstate.serialization.SavedStateConfiguration
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
-import kotlinx.serialization.modules.subclass
 
 val proNavKeySerializersModule = SerializersModule {
     polymorphic(NavKey::class) {
@@ -13,6 +12,7 @@ val proNavKeySerializersModule = SerializersModule {
         subclass(ProRecoveryRoute::class, ProRecoveryRoute.serializer())
         subclass(ProMarketplaceRoute::class, ProMarketplaceRoute.serializer())
         subclass(ProUserProfileRoute::class, ProUserProfileRoute.serializer())
+        subclass(ProLoginDevicesRoute::class, ProLoginDevicesRoute.serializer())
         subclass(ProEditProfileRoute::class, ProEditProfileRoute.serializer())
         subclass(ProChangePasswordRoute::class, ProChangePasswordRoute.serializer())
         subclass(ProPersonalSettingsRoute::class, ProPersonalSettingsRoute.serializer())
