@@ -1,6 +1,7 @@
 package app.filemanager.ui.screen.webrtc
 
 import app.filemanager.data.main.webrtc.WebRtcRoomSource
+import app.filemanager.service.webrtc.WebRtcRoomConnectionTestResult
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -42,5 +43,23 @@ class WebRtcRoomEditScreenTest {
     fun connectionFieldsAreHiddenForOfficialRooms() {
         assertTrue(webRtcRoomShowsConnectionFields(WebRtcRoomSource.Other))
         assertFalse(webRtcRoomShowsConnectionFields(WebRtcRoomSource.Official))
+    }
+
+    @Test
+    fun connectionTestMessageMapsSuccess() {
+        assertEquals(
+            "连接成功",
+            webRtcRoomConnectionTestMessage(WebRtcRoomConnectionTestResult.Success)
+        )
+    }
+
+    @Test
+    fun connectionTestMessageMapsFetchFailureToBrowserHint() {
+        assertEquals(
+            "连接失败：浏览器无法访问目标服务（请检查 endpoint / CORS / HTTPS 证书）",
+            webRtcRoomConnectionTestMessage(
+                WebRtcRoomConnectionTestResult.Failure("Failed to fetch")
+            )
+        )
     }
 }

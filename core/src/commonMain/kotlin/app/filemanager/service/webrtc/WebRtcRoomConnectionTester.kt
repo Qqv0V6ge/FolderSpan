@@ -58,27 +58,27 @@ class WebRtcRoomConnectionTester(
 
         return withContext(Dispatchers.Default) {
             val client = clientFactory.create(normalizedUrl, headers)
+            val probeJob = SupervisorJob(coroutineContext[Job])
+            val probeScope = CoroutineScope(coroutineContext + probeJob)
             try {
-                coroutineScope {
-                    client.connect(this)
+                client.connect(probeScope)
 
-                    withTimeout(timeoutMs.milliseconds) {
-                        merge(
-                            client.openedEvents.map {
-                                WebRtcRoomConnectionTestResult.Success
-                            },
-                            client.failureEvents.map { error ->
-                                WebRtcRoomConnectionTestResult.Failure(
-                                    message = normalizeTransportErrorMessage(error)
-                                )
-                            },
-                            client.closedEvents.map {
-                                WebRtcRoomConnectionTestResult.Failure(
-                                    message = "WebSocket 连接已关闭，请重试。"
-                                )
-                            }
-                        ).first()
-                    }
+                withTimeout(timeoutMs.milliseconds) {
+                    merge(
+                        client.openedEvents.map {
+                            WebRtcRoomConnectionTestResult.Success
+                        },
+                        client.failureEvents.map { error ->
+                            WebRtcRoomConnectionTestResult.Failure(
+                                message = normalizeTransportErrorMessage(error)
+                            )
+                        },
+                        client.closedEvents.map {
+                            WebRtcRoomConnectionTestResult.Failure(
+                                message = "WebSocket 连接已关闭，请重试。"
+                            )
+                        }
+                    ).first()
                 }
             } catch (_: TimeoutCancellationException) {
                 WebRtcRoomConnectionTestResult.Failure(
@@ -90,6 +90,7 @@ class WebRtcRoomConnectionTester(
                 )
             } finally {
                 runCatching { client.close() }
+                probeJob.cancelAndJoin()
             }
         }
     }

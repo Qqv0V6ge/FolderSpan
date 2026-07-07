@@ -1,9 +1,11 @@
 package app.filemanager.ui.screen.network
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,9 +14,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.network.*
+import app.filemanager.ui.components.buttons.TestConnectionButton
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
+import app.filemanager.ui.navigation.AppScreenRoute
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import app.filemanager.ui.screen.network.form.*
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.NetworkState
@@ -22,9 +28,6 @@ import app.filemanager.utils.parseNetworkAddress
 import app.filemanager.utils.parseShareNetworkLink
 import app.filemanager.utils.parseSmbAddress
 import app.filemanager.utils.parseWebDavBaseUrl
-import app.filemanager.ui.navigation.AppScreenRoute
-import app.filemanager.ui.navigation.LocalAppNavigator
-import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -413,21 +416,9 @@ class NetworkEditScreen(
                         },
 
                     )
-                    ExtendedFloatingActionButton(
+                    TestConnectionButton(
+                        isTesting = isTesting,
                         onClick = handleTestClick,
-                        containerColor = MaterialTheme.colorScheme.tertiary,
-                        contentColor = MaterialTheme.colorScheme.onTertiary,
-                        icon = {
-                            if (isTesting) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.padding(2.dp).size(18.dp),
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(Icons.Default.Link, contentDescription = null)
-                            }
-                        },
-                        text = { Text(if (isTesting) "测试中…" else "测试连接") },
                     )
                 }
             }

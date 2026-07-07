@@ -3,9 +3,11 @@ package app.filemanager.service.webrtc
 import app.filemanager.service.webrtc.signaling.SignalingMessage
 import app.filemanager.test.runSuspendTest
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlin.test.*
 
 class WebRtcRoomConnectionTesterTest {
@@ -41,6 +43,26 @@ class WebRtcRoomConnectionTesterTest {
 
         assertEquals(WebRtcRoomConnectionTestResult.Success, result)
         assertTrue(client.sentMessages.isEmpty())
+        assertEquals(1, client.closeCalls)
+    }
+
+    @Test
+    fun successfulSocketOpenReturnsBeforeLongLivedConnectionJobEnds() = runSuspendTest {
+        val client = FakeProbeClient(
+            onConnect = { fake ->
+                fake.emitOpened()
+                awaitCancellation()
+            }
+        )
+        val tester = WebRtcRoomConnectionTester(
+            clientFactory = WebRtcRoomConnectionProbeClientFactory { _, _ -> client }
+        )
+
+        val result = withTimeout(200L) {
+            tester.testWebSocketConnection("wss://example.com/ws")
+        }
+
+        assertEquals(WebRtcRoomConnectionTestResult.Success, result)
         assertEquals(1, client.closeCalls)
     }
 

@@ -6,7 +6,10 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,6 +22,7 @@ import app.filemanager.service.webrtc.WebRtcRoomConnectionTestResult
 import app.filemanager.service.webrtc.WebRtcRoomConnectionTester
 import app.filemanager.service.webrtc.signaling.generateRoomId
 import app.filemanager.service.webrtc.signaling.isValidRoomId
+import app.filemanager.ui.components.buttons.TestConnectionButton
 import app.filemanager.ui.components.fields.PasswordOutlinedTextField
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListFabPadding
@@ -140,35 +144,24 @@ class WebRtcRoomEditScreen(
             if (!canTest || isTestingWebSocket) return@test
             scope.launch {
                 isTestingWebSocket = true
-                try {
-                    val config = normalizedInput.toWebRtcConfigResult().getOrElse { error ->
-                        snackbarHostState.showSnackbar(error.message ?: "WebRTC 连接参数不可用")
-                        return@launch
-                    }
-                    val message = when (
-                        val result = connectionTester.testWebSocketConnection(
-                            wssUrl = config.wssUrl,
-                            headers = config.headers,
-                        )
-                    ) {
-                        WebRtcRoomConnectionTestResult.Success -> "连接成功"
-                        is WebRtcRoomConnectionTestResult.Failure -> {
-                            val reason = result.message.ifBlank { "连接失败" }
-                            when {
-                                reason.contains("Fail to fetch", ignoreCase = true) ||
-                                    reason.contains("Failed to fetch", ignoreCase = true) -> {
-                                    "连接失败：浏览器无法访问目标服务（请检查 endpoint / CORS / HTTPS 证书）"
-                                }
-
-                                reason == "连接失败" -> reason
-                                else -> "连接失败：$reason"
-                            }
+                val message = try {
+                    normalizedInput.toWebRtcConfigResult().fold(
+                        onSuccess = { config ->
+                            webRtcRoomConnectionTestMessage(
+                                connectionTester.testWebSocketConnection(
+                                    wssUrl = config.wssUrl,
+                                    headers = config.headers,
+                                )
+                            )
+                        },
+                        onFailure = { error ->
+                            error.message ?: "WebRTC 连接参数不可用"
                         }
-                    }
-                    snackbarHostState.showSnackbar(message)
+                    )
                 } finally {
                     isTestingWebSocket = false
                 }
+                snackbarHostState.showSnackbar(message)
             }
         }
 
@@ -195,39 +188,10 @@ class WebRtcRoomEditScreen(
                             Icon(Icons.Default.Save, contentDescription = null)
                         }
                     )
-                    if (isEdit) {
-                        ExtendedFloatingActionButton(
-                            onClick = handleTestClick,
-                            icon = {
-                                if (isTestingWebSocket) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.padding(2.dp).size(18.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(Icons.Default.Link, contentDescription = null)
-                                }
-                            },
-                            text = { Text(if (isTestingWebSocket) "测试中…" else "测试连接") }
-                        )
-                    } else {
-                        ExtendedFloatingActionButton(
-                            onClick = handleTestClick,
-                            containerColor = MaterialTheme.colorScheme.tertiary,
-                            contentColor = MaterialTheme.colorScheme.onTertiary,
-                            icon = {
-                                if (isTestingWebSocket) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.padding(2.dp).size(18.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                } else {
-                                    Icon(Icons.Default.Link, contentDescription = null)
-                                }
-                            },
-                            text = { Text(if (isTestingWebSocket) "测试中…" else "测试连接") }
-                        )
-                    }
+                    TestConnectionButton(
+                        isTesting = isTestingWebSocket,
+                        onClick = handleTestClick,
+                    )
                 }
             },
         ) { padding ->
@@ -476,6 +440,24 @@ internal fun webRtcRoomDisplayedConnectionFields(
             roomId = otherRoomId
         )
     }
+
+internal fun webRtcRoomConnectionTestMessage(result: WebRtcRoomConnectionTestResult): String {
+    return when (result) {
+        WebRtcRoomConnectionTestResult.Success -> "连接成功"
+        is WebRtcRoomConnectionTestResult.Failure -> {
+            val reason = result.message.ifBlank { "连接失败" }
+            when {
+                reason.contains("Fail to fetch", ignoreCase = true) ||
+                    reason.contains("Failed to fetch", ignoreCase = true) -> {
+                    "连接失败：浏览器无法访问目标服务（请检查 endpoint / CORS / HTTPS 证书）"
+                }
+
+                reason == "连接失败" -> reason
+                else -> "连接失败：$reason"
+            }
+        }
+    }
+}
 
 @Composable
 private fun WebRtcIceTurnFields(
