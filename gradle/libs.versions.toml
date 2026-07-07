@@ -28,7 +28,7 @@ kotlinx-serialization = "1.11.0"
 composeMultiplatform = "1.11.1"
 composeHotReload = "1.1.1"
 compose-material-icons-extended = "1.7.3"
-compose-ui-tooling = "1.11.3"
+compose-ui-tooling = "1.11.4"
 compose-image-loader = "1.10.0"
 compose-settings = "3.1.0"
 compose-native-tray = "1.3.3"
@@ -42,7 +42,7 @@ androidx-navigation3 = "1.1.1"
 androidx-navigationevent = "1.1.0"
 
 # 网络 (Ktor)
-ktor = "3.5.0"
+ktor = "3.5.1"
 
 # 依赖注入 (Koin)
 koin = "4.2.2"
