@@ -168,6 +168,7 @@ class DefaultConfigurationSnapshotsTest {
                             turnUrl = "turn:signal.example:3478",
                             turnUsername = "alice",
                             encryptedTurnPassword = encryptedTurnPassword,
+                            source = app.filemanager.data.main.webrtc.WebRtcRoomSource.Official,
                             pinned = true,
                             sortOrder = 4L,
                         ),
@@ -178,11 +179,13 @@ class DefaultConfigurationSnapshotsTest {
 
         val stored = database.webRtcRoomQueries.selectAll().executeAsListAwait().single()
         assertEquals(encryptedTurnPassword, stored.turnPassword)
+        assertEquals(app.filemanager.data.main.webrtc.WebRtcRoomSource.Official.name, stored.source)
         assertEquals(1L, stored.pinned)
         assertEquals(4L, stored.sortOrder)
 
         val snapshot = json.decodeFromJsonElement<WebRtcRoomConfigurationSnapshot>(provider.read())
         assertEquals(encryptedTurnPassword, snapshot.rooms.single().encryptedTurnPassword)
+        assertEquals(app.filemanager.data.main.webrtc.WebRtcRoomSource.Official, snapshot.rooms.single().source)
         assertTrue(json.encodeToString(snapshot).contains(encryptedTurnPassword))
         assertTrue(!json.encodeToString(snapshot).contains("plain-turn-password"))
     }

@@ -4,7 +4,8 @@ data class WebRtcConfig(
     val wssUrl: String,
     val roomId: String,
     val iceServers: List<WebRtcIceServerConfig>,
-    val unreliableMode: Boolean
+    val unreliableMode: Boolean,
+    val headers: Map<String, String> = emptyMap()
 )
 
 enum class WebRtcConnectionStatus {

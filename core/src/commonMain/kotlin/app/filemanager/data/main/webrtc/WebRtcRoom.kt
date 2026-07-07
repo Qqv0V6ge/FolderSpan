@@ -5,6 +5,30 @@ import app.filemanager.service.webrtc.models.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.models.buildWebRtcIceServers
 import app.filemanager.service.webrtc.signaling.isValidRoomId
 
+enum class WebRtcRoomSource(val label: String) {
+    Other("其他"),
+    Official("官方")
+}
+
+interface WebRtcOfficialGatewayProvider {
+    fun websocketUrl(): String
+
+    fun websocketHeaders(): Result<Map<String, String>>
+}
+
+object WebRtcOfficialGateway {
+    var provider: WebRtcOfficialGatewayProvider = object : WebRtcOfficialGatewayProvider {
+        override fun websocketUrl(): String = ""
+
+        override fun websocketHeaders(): Result<Map<String, String>> =
+            Result.failure(IllegalStateException("官方 WebRTC 网关未初始化。"))
+    }
+
+    fun websocketUrl(): String = provider.websocketUrl().trim()
+
+    fun websocketHeaders(): Result<Map<String, String>> = provider.websocketHeaders()
+}
+
 data class WebRtcRoomInput(
     val name: String,
     val wssUrl: String,
@@ -12,7 +36,8 @@ data class WebRtcRoomInput(
     val stunUrl: String,
     val turnUrl: String,
     val turnUsername: String,
-    val turnPassword: String
+    val turnPassword: String,
+    val source: WebRtcRoomSource
 ) {
     fun normalized(): WebRtcRoomInput {
         return copy(
@@ -44,6 +69,7 @@ data class WebRtcRoomProfile(
     val turnUrl: String,
     val turnUsername: String,
     val turnPassword: String,
+    val source: WebRtcRoomSource,
     val pinned: Boolean,
     val sortOrder: Long,
     val createdAt: Long,
@@ -60,7 +86,8 @@ data class WebRtcRoomProfile(
             stunUrl = stunUrl,
             turnUrl = turnUrl,
             turnUsername = turnUsername,
-            turnPassword = turnPassword
+            turnPassword = turnPassword,
+            source = source
         )
     }
 }
@@ -80,12 +107,37 @@ fun WebRtcRoomInput.toWebRtcConfig(): WebRtcConfig {
     )
 }
 
+fun WebRtcRoomInput.toWebRtcConfigResult(): Result<WebRtcConfig> {
+    val normalized = normalized()
+    if (normalized.source != WebRtcRoomSource.Official) {
+        return Result.success(normalized.toWebRtcConfig())
+    }
+
+    val officialUrl = WebRtcOfficialGateway.websocketUrl()
+    if (officialUrl.isBlank()) {
+        return Result.failure(IllegalStateException("官方 WebRTC 网关地址不可用。"))
+    }
+
+    return WebRtcOfficialGateway.websocketHeaders().map { headers ->
+        normalized.copy(wssUrl = officialUrl).toWebRtcConfig().copy(headers = headers)
+    }
+}
+
 fun WebRtcRoomProfile.toWebRtcConfig(): WebRtcConfig {
     return toInput().toWebRtcConfig()
 }
 
+fun WebRtcRoomProfile.toWebRtcConfigResult(): Result<WebRtcConfig> {
+    return toInput().toWebRtcConfigResult()
+}
+
 fun WebRtcRoomProfile.matchesActiveConfig(config: WebRtcConfig?): Boolean {
-    return config != null && toWebRtcConfig() == config
+    val roomConfig = toWebRtcConfig()
+    return config != null &&
+        roomConfig.wssUrl == config.wssUrl &&
+        roomConfig.roomId == config.roomId &&
+        roomConfig.iceServers == config.iceServers &&
+        roomConfig.unreliableMode == config.unreliableMode
 }
 
 fun WebRtcConnectionStatus.isBusy(): Boolean {

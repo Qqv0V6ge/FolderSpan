@@ -13,7 +13,7 @@ class WebRtcRoomConnectionTesterTest {
     fun blankWebSocketUrlFailsWithoutCreatingClient() = runSuspendTest {
         var factoryCalls = 0
         val tester = WebRtcRoomConnectionTester(
-            clientFactory = WebRtcRoomConnectionProbeClientFactory {
+            clientFactory = WebRtcRoomConnectionProbeClientFactory { _, _ ->
                 factoryCalls += 1
                 FakeProbeClient()
             }
@@ -34,7 +34,7 @@ class WebRtcRoomConnectionTesterTest {
             }
         )
         val tester = WebRtcRoomConnectionTester(
-            clientFactory = WebRtcRoomConnectionProbeClientFactory { client }
+            clientFactory = WebRtcRoomConnectionProbeClientFactory { _, _ -> client }
         )
 
         val result = tester.testWebSocketConnection("wss://example.com/ws")
@@ -52,7 +52,7 @@ class WebRtcRoomConnectionTesterTest {
             }
         )
         val tester = WebRtcRoomConnectionTester(
-            clientFactory = WebRtcRoomConnectionProbeClientFactory { client }
+            clientFactory = WebRtcRoomConnectionProbeClientFactory { _, _ -> client }
         )
 
         val result = tester.testWebSocketConnection("wss://example.com/ws")
@@ -66,7 +66,7 @@ class WebRtcRoomConnectionTesterTest {
     fun timeoutReturnsFailure() = runSuspendTest {
         val client = FakeProbeClient()
         val tester = WebRtcRoomConnectionTester(
-            clientFactory = WebRtcRoomConnectionProbeClientFactory { client }
+            clientFactory = WebRtcRoomConnectionProbeClientFactory { _, _ -> client }
         )
 
         val result = tester.testWebSocketConnection(
@@ -77,6 +77,33 @@ class WebRtcRoomConnectionTesterTest {
         val failure = assertIs<WebRtcRoomConnectionTestResult.Failure>(result)
         assertTrue(failure.message.contains("超时"))
         assertFalse(client.connectCalls == 0)
+    }
+
+    @Test
+    fun testConnectionPassesHeadersToProbeClientFactory() = runSuspendTest {
+        val client = FakeProbeClient(
+            onConnect = { fake ->
+                fake.emitOpened()
+            }
+        )
+        var capturedUrl = ""
+        var capturedHeaders = emptyMap<String, String>()
+        val tester = WebRtcRoomConnectionTester(
+            clientFactory = WebRtcRoomConnectionProbeClientFactory { url, headers ->
+                capturedUrl = url
+                capturedHeaders = headers
+                client
+            }
+        )
+
+        val result = tester.testWebSocketConnection(
+            wssUrl = " wss://example.com/ws ",
+            headers = mapOf("Authorization" to "Bearer token-value"),
+        )
+
+        assertEquals(WebRtcRoomConnectionTestResult.Success, result)
+        assertEquals("wss://example.com/ws", capturedUrl)
+        assertEquals(mapOf("Authorization" to "Bearer token-value"), capturedHeaders)
     }
 }
 

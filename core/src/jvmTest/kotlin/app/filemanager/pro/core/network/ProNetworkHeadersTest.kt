@@ -270,6 +270,62 @@ class ProNetworkHeadersTest {
     }
 
     @Test
+    fun officialWebRtcWebSocketUrlConvertsGatewayHttpSchemeToWebSocketScheme() {
+        assertEquals(
+            "ws://gateway.example/api/v1/webrtc/ws",
+            officialWebRtcWebSocketUrl("http://gateway.example/"),
+        )
+        assertEquals(
+            "wss://gateway.example/api/v1/webrtc/ws",
+            officialWebRtcWebSocketUrl("https://gateway.example"),
+        )
+    }
+
+    @Test
+    fun officialWebRtcWebSocketHeadersUseBearerDeviceIdAndRequestSignature() {
+        val headers = officialWebRtcWebSocketHeaders(
+            token = "access-token",
+            deviceId = "device-a",
+            requestSigningConfig = RequestSigningConfig(
+                timestampProvider = { "1764144000" },
+                nonceProvider = { "nonce-001" },
+            ),
+        ).getOrThrow()
+        val expectedSignature = RequestSigner.sign(
+            method = "GET",
+            path = "/api/v1/webrtc/ws",
+            query = emptyList(),
+            body = ByteArray(0),
+            timestamp = "1764144000",
+            nonce = "nonce-001",
+            secret = PRO_API_SIGNING_SECRET,
+        ).signature
+
+        assertEquals("Bearer access-token", headers[HttpHeaders.Authorization])
+        assertEquals("device-a", headers["X-Device-ID"])
+        assertEquals("desktop-app", headers["X-App-Key"])
+        assertEquals("1764144000", headers["X-Timestamp"])
+        assertEquals("nonce-001", headers["X-Nonce"])
+        assertEquals(expectedSignature, headers["X-Signature"])
+    }
+
+    @Test
+    fun officialWebRtcWebSocketHeadersRequireLoginTokenAndDeviceId() {
+        assertTrue(
+            officialWebRtcWebSocketHeaders(
+                token = "",
+                deviceId = "device-a",
+            ).isFailure,
+        )
+        assertTrue(
+            officialWebRtcWebSocketHeaders(
+                token = "access-token",
+                deviceId = "",
+            ).isFailure,
+        )
+    }
+
+    @Test
     fun defaultHttpProxyUsesRequestedHostAndPort() {
         val proxy = runtimeHttpProxyConfig()
 

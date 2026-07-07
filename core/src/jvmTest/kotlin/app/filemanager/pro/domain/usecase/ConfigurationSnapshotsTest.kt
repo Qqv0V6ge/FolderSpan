@@ -3,6 +3,7 @@ package app.filemanager.pro.domain.usecase
 import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
+import app.filemanager.data.main.webrtc.WebRtcRoomSource
 import app.filemanager.pro.core.common.ApiResult
 import app.filemanager.pro.domain.model.*
 import app.filemanager.pro.domain.repository.SettingRepository
@@ -78,6 +79,7 @@ class ConfigurationSnapshotsTest {
                     turnUrl = "turn:signal.example:3478",
                     turnUsername = "alice",
                     encryptedTurnPassword = "encrypted-turn-password",
+                    source = WebRtcRoomSource.Official,
                     pinned = true,
                     sortOrder = 3L,
                 ),

@@ -13,6 +13,8 @@ import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.share.Share
+import app.filemanager.data.main.webrtc.WebRtcRoomProfile
+import app.filemanager.data.main.webrtc.toWebRtcConfigResult
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.extensions.getSubnetIps
 import app.filemanager.extensions.randomString
@@ -515,6 +517,14 @@ class DeviceState : KoinComponent {
 
     fun connectWebRtcRoom(config: WebRtcConfig) {
         webRtcController.connect(config)
+    }
+
+    fun connectWebRtcRoom(room: WebRtcRoomProfile) {
+        val config = room.toWebRtcConfigResult().getOrElse { error ->
+            webRtcController.setConnectionError(error.message ?: "WebRTC 房间连接参数不可用")
+            return
+        }
+        connectWebRtcRoom(config)
     }
 
     fun disconnectWebRtcRoom() {

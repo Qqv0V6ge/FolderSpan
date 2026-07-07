@@ -5,6 +5,7 @@ package app.filemanager.ui.state.main
 import androidx.compose.runtime.mutableStateListOf
 import app.filemanager.data.main.webrtc.WebRtcRoomInput
 import app.filemanager.data.main.webrtc.WebRtcRoomProfile
+import app.filemanager.data.main.webrtc.WebRtcRoomSource
 import app.filemanager.db.FileManagerDatabase
 import app.filemanager.db.WebRtcRoom
 import app.filemanager.utils.*
@@ -77,6 +78,7 @@ class WebRtcRoomState(
                     turnUrl = normalized.turnUrl,
                     turnUsername = normalized.turnUsername,
                     turnPassword = encodePassword(normalized.turnPassword),
+                    source = normalized.source.name,
                     updatedAt = Clock.System.now().toEpochMilliseconds(),
                     id = id
                 ).awaitDatabaseReady()
@@ -185,6 +187,7 @@ class WebRtcRoomState(
                     turnUrl = input.turnUrl,
                     turnUsername = input.turnUsername,
                     turnPassword = encodePassword(input.turnPassword),
+                    source = input.source.name,
                     pinned = 0L,
                     sortOrder = sortOrder,
                     createdAt = createdAt,
@@ -208,6 +211,7 @@ class WebRtcRoomState(
             turnUrl = turnUrl,
             turnUsername = turnUsername,
             turnPassword = decodePassword(turnPassword),
+            source = WebRtcRoomSource.valueOf(source),
             pinned = pinned != 0L,
             sortOrder = sortOrder,
             createdAt = createdAt,

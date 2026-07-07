@@ -7,6 +7,7 @@ CREATE TABLE WebRtcRoom (
     turnUrl         TEXT    NOT NULL,
     turnUsername    TEXT    NOT NULL,
     turnPassword    TEXT    NOT NULL,
+    source          TEXT    NOT NULL,
     pinned          INTEGER NOT NULL DEFAULT 0,
     sortOrder       INTEGER NOT NULL DEFAULT 0,
     createdAt       INTEGER NOT NULL,
@@ -22,12 +23,13 @@ INSERT INTO WebRtcRoom (
     turnUrl,
     turnUsername,
     turnPassword,
+    source,
     pinned,
     sortOrder,
     createdAt,
     updatedAt
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 selectAll:
 SELECT *
@@ -59,6 +61,7 @@ SET name = ?,
     turnUrl = ?,
     turnUsername = ?,
     turnPassword = ?,
+    source = ?,
     updatedAt = ?
 WHERE id = ?;
 

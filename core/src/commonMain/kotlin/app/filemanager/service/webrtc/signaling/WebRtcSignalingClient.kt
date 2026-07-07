@@ -4,6 +4,7 @@ import app.filemanager.service.http.client.createNoProxyHttpClient
 import app.filemanager.service.webrtc.WebRtcRoomConnectionProbeClient
 import app.filemanager.utils.LogKit
 import io.ktor.client.plugins.websocket.*
+import io.ktor.client.request.*
 import io.ktor.websocket.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -16,7 +17,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
-class WebRtcSignalingClient(private val wssUrl: String) : WebRtcRoomConnectionProbeClient {
+class WebRtcSignalingClient(
+    private val wssUrl: String,
+    private val headers: Map<String, String> = emptyMap()
+) : WebRtcRoomConnectionProbeClient {
     private val json = Json { ignoreUnknownKeys = true }
     private val client = createNoProxyHttpClient { install(WebSockets) }
     private val outgoing = Channel<String>(Channel.BUFFERED)
@@ -37,7 +41,14 @@ class WebRtcSignalingClient(private val wssUrl: String) : WebRtcRoomConnectionPr
         LogKit.i("WebRTC信令连接中: $wssUrl")
         job = scope.launch {
             try {
-                client.webSocket(urlString = wssUrl) {
+                client.webSocket(
+                    request = {
+                        url(wssUrl)
+                        this@WebRtcSignalingClient.headers.forEach { (name, value) ->
+                            header(name, value)
+                        }
+                    }
+                ) {
                     LogKit.i("WebRTC信令已连接: $wssUrl")
                     _openedEvents.tryEmit(Unit)
                     val sender = launch {

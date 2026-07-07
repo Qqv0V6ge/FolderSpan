@@ -28,11 +28,12 @@ fun isWebRtcConfigRoomIdValidForTransport(url: String, roomId: String): Boolean 
 
 fun createWebRtcSignalingClient(
     url: String,
+    headers: Map<String, String> = emptyMap(),
     httpRole: HttpWebRtcSignalingRole = HttpWebRtcSignalingRole.Browser
 ): WebRtcRoomConnectionProbeClient {
     return when (resolveWebRtcSignalingTransport(url)) {
         WebRtcSignalingTransport.Http -> HttpWebRtcSignalingClient(url, role = httpRole)
-        WebRtcSignalingTransport.WebSocket -> WebRtcSignalingClient(url)
+        WebRtcSignalingTransport.WebSocket -> WebRtcSignalingClient(url, headers)
     }
 }
 

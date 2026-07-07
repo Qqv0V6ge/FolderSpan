@@ -10,10 +10,13 @@ import app.filemanager.crash.installPlatformCrashHandler
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.share.Share
 import app.filemanager.data.main.share.ShareProtocol
-import app.filemanager.notification.*
+import app.filemanager.notification.NotificationDeepLinkHandler
+import app.filemanager.notification.StartupPermissionReminderCoordinator
+import app.filemanager.notification.initializeNotifications
 import app.filemanager.pro.core.datastore.AuthSessionStore
 import app.filemanager.pro.core.datastore.SessionManager
 import app.filemanager.pro.core.datastore.SettingsAuthSessionStore
+import app.filemanager.pro.core.network.installProWebRtcOfficialGatewayProvider
 import app.filemanager.pro.di.AppServices
 import app.filemanager.pro.presentation.screen.sync.registerProDeviceSettingChangeSync
 import app.filemanager.pro.presentation.screen.sync.registerProSnapshotChangeSync
@@ -177,6 +180,7 @@ fun App(
     var showStandaloneOnboarding by remember { mutableStateOf(shouldShowStandaloneOnboarding()) }
 
     LaunchedEffect(Unit) {
+        installProWebRtcOfficialGatewayProvider()
         initializeProAuthSession(settings)
         registerProDeviceSettingChangeSync(settings, scope)
         registerProSnapshotChangeSync(settings, scope)

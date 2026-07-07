@@ -144,6 +144,7 @@ data class WebRtcRoomSnapshotItem(
     val turnUrl: String = "",
     val turnUsername: String = "",
     val encryptedTurnPassword: String = "",
+    val source: app.filemanager.data.main.webrtc.WebRtcRoomSource,
     val pinned: Boolean = false,
     val sortOrder: Long = 0L,
     val createdAt: Long = 0L,

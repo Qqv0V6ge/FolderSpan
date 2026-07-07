@@ -36,17 +36,18 @@ interface WebRtcRoomConnectionProbeClient {
 }
 
 fun interface WebRtcRoomConnectionProbeClientFactory {
-    fun create(wssUrl: String): WebRtcRoomConnectionProbeClient
+    fun create(wssUrl: String, headers: Map<String, String>): WebRtcRoomConnectionProbeClient
 }
 
 class WebRtcRoomConnectionTester(
-    private val clientFactory: WebRtcRoomConnectionProbeClientFactory = WebRtcRoomConnectionProbeClientFactory { wssUrl ->
-        WebRtcSignalingClient(wssUrl)
+    private val clientFactory: WebRtcRoomConnectionProbeClientFactory = WebRtcRoomConnectionProbeClientFactory { wssUrl, headers ->
+        WebRtcSignalingClient(wssUrl, headers)
     },
     private val defaultTimeoutMs: Long = DEFAULT_WEBRTC_ROOM_CONNECTION_TEST_TIMEOUT_MS
 ) {
     suspend fun testWebSocketConnection(
         wssUrl: String,
+        headers: Map<String, String> = emptyMap(),
         timeoutMs: Long = defaultTimeoutMs
     ): WebRtcRoomConnectionTestResult {
         val normalizedUrl = wssUrl.trim()
@@ -56,7 +57,7 @@ class WebRtcRoomConnectionTester(
         }
 
         return withContext(Dispatchers.Default) {
-            val client = clientFactory.create(normalizedUrl)
+            val client = clientFactory.create(normalizedUrl, headers)
             try {
                 coroutineScope {
                     client.connect(this)

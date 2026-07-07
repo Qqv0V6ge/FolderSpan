@@ -501,7 +501,7 @@ abstract class MultiPeerWebRtcControllerCore(
 
     protected fun connectSignaling(config: WebRtcConfig) {
         closeCurrentSignalingConnection()
-        val signaling = WebRtcSignalingClient(config.wssUrl)
+        val signaling = WebRtcSignalingClient(config.wssUrl, config.headers)
         signalingClient = signaling
         signaling.connect(scope)
         signalingJob = signaling.messages.onEach { message ->

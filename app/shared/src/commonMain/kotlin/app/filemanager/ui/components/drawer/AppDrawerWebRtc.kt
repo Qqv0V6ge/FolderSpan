@@ -15,12 +15,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.webrtc.matchesActiveConfig
-import app.filemanager.data.main.webrtc.toWebRtcConfig
 import app.filemanager.service.webrtc.models.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.models.toRoomChineseLabel
 import app.filemanager.ui.screen.webrtc.WebRtcRoomDevicesScreen
 import app.filemanager.ui.screen.webrtc.WebRtcRoomEditScreen
 import app.filemanager.ui.screen.webrtc.WebRtcRoomManageScreen
+import app.filemanager.ui.screen.webrtc.WebRtcRoomSourceBadge
 import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.state.main.DrawerState
 import app.filemanager.ui.state.main.MainState
@@ -99,7 +99,8 @@ fun AppDrawerWebRtc() {
                 label = {
                     WebRtcDrawerLabel(
                         title = roomName,
-                        subtitle = roomSummary
+                        subtitle = roomSummary,
+                        source = activeRoom?.source
                     )
                 },
                 selected = false,
@@ -136,12 +137,13 @@ fun AppDrawerWebRtc() {
                     label = {
                         WebRtcDrawerLabel(
                             title = room.name,
-                            subtitle = room.wssUrl
+                            subtitle = room.wssUrl,
+                            source = room.source
                         )
                     },
                     badge = { Badge { Text("未连接") } },
                     selected = false,
-                    onClick = { deviceState.connectWebRtcRoom(room.toWebRtcConfig()) },
+                    onClick = { deviceState.connectWebRtcRoom(room) },
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
             }
@@ -150,13 +152,21 @@ fun AppDrawerWebRtc() {
 }
 
 @Composable
-private fun WebRtcDrawerLabel(title: String, subtitle: String) {
+private fun WebRtcDrawerLabel(
+    title: String,
+    subtitle: String,
+    source: app.filemanager.data.main.webrtc.WebRtcRoomSource? = null
+) {
     Column {
-        Text(
-            text = title,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            source?.let { WebRtcRoomSourceBadge(it) }
+        }
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodySmall,

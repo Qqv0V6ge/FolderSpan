@@ -9,6 +9,7 @@ import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.data.main.webrtc.WebRtcRoomInput
+import app.filemanager.data.main.webrtc.WebRtcRoomSource
 import app.filemanager.db.*
 import app.filemanager.service.webrtc.signaling.generateRoomId
 import app.filemanager.ui.state.file.DrawerBookmarkType
@@ -36,7 +37,8 @@ class WebRtcRoomStateTest {
             stunUrl = "stun:example.com:3478",
             turnUrl = "turn:example.com:3478",
             turnUsername = "user-a",
-            turnPassword = "secret-a"
+            turnPassword = "secret-a",
+            source = WebRtcRoomSource.Other,
         )
 
         val roomId = assertNotNull(state.addRoom(initialRoom))
@@ -44,18 +46,22 @@ class WebRtcRoomStateTest {
 
         val savedRoom = database.webRtcRoomQueries.selectAll().executeAsListAwait().single()
         assertEquals("测试房间", savedRoom.name)
+        assertEquals(WebRtcRoomSource.Other.name, savedRoom.source)
         assertEquals(0L, savedRoom.pinned)
         assertNotEquals("secret-a", savedRoom.turnPassword)
 
         val updatedRoom = initialRoom.copy(
             name = "更新后房间",
             roomId = generateRoomId(),
-            turnPassword = "secret-b"
+            turnPassword = "secret-b",
+            source = WebRtcRoomSource.Official,
         )
         assertTrue(state.updateRoom(roomId, updatedRoom))
 
         val updatedRow = database.webRtcRoomQueries.selectById(roomId).executeAsOneAwait()
         assertEquals("更新后房间", updatedRow.name)
+        assertEquals(WebRtcRoomSource.Official.name, updatedRow.source)
+        assertEquals(WebRtcRoomSource.Official, state.rooms.single().source)
         assertTrue(state.rooms.single().roomIdValid)
         assertEquals("secret-b", state.rooms.single().turnPassword)
 
@@ -79,6 +85,7 @@ class WebRtcRoomStateTest {
             turnUrl = "turn:persisted.example:3478",
             turnUsername = "persisted-user",
             turnPassword = existingPassword,
+            source = WebRtcRoomSource.Official.name,
             pinned = 0L,
             sortOrder = 0L,
             createdAt = 1L,
@@ -90,6 +97,7 @@ class WebRtcRoomStateTest {
 
         assertEquals(1, state.rooms.size)
         assertEquals("已存在房间", state.rooms.single().name)
+        assertEquals(WebRtcRoomSource.Official, state.rooms.single().source)
         assertEquals("persisted-secret", state.rooms.single().turnPassword)
         assertEquals(false, state.rooms.single().pinned)
     }
@@ -108,7 +116,8 @@ class WebRtcRoomStateTest {
                 stunUrl = "",
                 turnUrl = "",
                 turnUsername = "",
-                turnPassword = ""
+                turnPassword = "",
+                source = WebRtcRoomSource.Other,
             )
         )
 
@@ -130,7 +139,8 @@ class WebRtcRoomStateTest {
                 stunUrl = "",
                 turnUrl = "",
                 turnUsername = "",
-                turnPassword = ""
+                turnPassword = "",
+                source = WebRtcRoomSource.Other,
             )
         )
 
@@ -153,7 +163,8 @@ class WebRtcRoomStateTest {
                     stunUrl = "",
                     turnUrl = "",
                     turnUsername = "",
-                    turnPassword = ""
+                    turnPassword = "",
+                    source = WebRtcRoomSource.Other,
                 )
             )
         )
@@ -166,7 +177,8 @@ class WebRtcRoomStateTest {
                     stunUrl = "",
                     turnUrl = "",
                     turnUsername = "",
-                    turnPassword = ""
+                    turnPassword = "",
+                    source = WebRtcRoomSource.Other,
                 )
             )
         )
@@ -197,7 +209,8 @@ class WebRtcRoomStateTest {
                     stunUrl = "",
                     turnUrl = "",
                     turnUsername = "",
-                    turnPassword = ""
+                    turnPassword = "",
+                    source = WebRtcRoomSource.Other,
                 )
             )
         )
@@ -210,7 +223,8 @@ class WebRtcRoomStateTest {
                     stunUrl = "",
                     turnUrl = "",
                     turnUsername = "",
-                    turnPassword = ""
+                    turnPassword = "",
+                    source = WebRtcRoomSource.Other,
                 )
             )
         )
@@ -223,7 +237,8 @@ class WebRtcRoomStateTest {
                     stunUrl = "",
                     turnUrl = "",
                     turnUsername = "",
-                    turnPassword = ""
+                    turnPassword = "",
+                    source = WebRtcRoomSource.Other,
                 )
             )
         )

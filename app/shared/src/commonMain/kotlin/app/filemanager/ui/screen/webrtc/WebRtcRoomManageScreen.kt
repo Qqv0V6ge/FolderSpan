@@ -15,9 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.filemanager.data.main.webrtc.WebRtcRoomProfile
+import app.filemanager.data.main.webrtc.WebRtcRoomSource
 import app.filemanager.data.main.webrtc.isBusy
 import app.filemanager.data.main.webrtc.matchesActiveConfig
-import app.filemanager.data.main.webrtc.toWebRtcConfig
 import app.filemanager.service.webrtc.models.WebRtcConfig
 import app.filemanager.service.webrtc.models.WebRtcConnectionStatus
 import app.filemanager.service.webrtc.models.toRoomChineseLabel
@@ -28,11 +28,11 @@ import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListErrorState
 import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.scaffold.AppScaffold
-import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.WebRtcRoomState
 import app.filemanager.ui.navigation.AppScreenRoute
 import app.filemanager.ui.navigation.LocalAppNavigator
 import app.filemanager.ui.navigation.currentOrThrow
+import app.filemanager.ui.state.main.DeviceState
+import app.filemanager.ui.state.main.WebRtcRoomState
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -67,6 +67,8 @@ class WebRtcRoomManageScreen : AppScreenRoute {
         var connectionFilterDraft by rememberSaveable { mutableStateOf(WebRtcRoomConnectionFilter.All) }
         var pinFilter by rememberSaveable { mutableStateOf(WebRtcRoomPinFilter.All) }
         var pinFilterDraft by rememberSaveable { mutableStateOf(WebRtcRoomPinFilter.All) }
+        var sourceFilter by rememberSaveable { mutableStateOf(WebRtcRoomSourceFilter.All) }
+        var sourceFilterDraft by rememberSaveable { mutableStateOf(WebRtcRoomSourceFilter.All) }
         var selectionMode by rememberSaveable { mutableStateOf(false) }
         var selectedRoomIds by rememberSaveable(stateSaver = WebRtcRoomIdSetSaver) {
             mutableStateOf(emptySet())
@@ -76,15 +78,17 @@ class WebRtcRoomManageScreen : AppScreenRoute {
         val activeFilterCount =
             (if (searchQuery.isNotBlank()) 1 else 0) +
                 (if (connectionFilter != WebRtcRoomConnectionFilter.All) 1 else 0) +
-                (if (pinFilter != WebRtcRoomPinFilter.All) 1 else 0)
+                (if (pinFilter != WebRtcRoomPinFilter.All) 1 else 0) +
+                (if (sourceFilter != WebRtcRoomSourceFilter.All) 1 else 0)
         val hasActiveFilter = activeFilterCount > 0
         val filteredRooms = roomState.rooms.filter { room ->
-            val matchesSearch = if (keyword.isBlank()) {
-                true
-            } else {
-                room.name.contains(keyword, ignoreCase = true) ||
-                    room.wssUrl.contains(keyword, ignoreCase = true)
-            }
+            val matchesSearch = webRtcRoomMatchesSearch(
+                name = room.name,
+                wssUrl = room.wssUrl,
+                roomId = room.roomId,
+                source = room.source,
+                keyword = keyword
+            )
             val isConnectedRoom = room.matchesConnectedState(activeConfig, connectionStatus)
             val matchesConnection = when (connectionFilter) {
                 WebRtcRoomConnectionFilter.All -> true
@@ -96,7 +100,8 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                 WebRtcRoomPinFilter.Pinned -> room.pinned
                 WebRtcRoomPinFilter.Unpinned -> !room.pinned
             }
-            matchesSearch && matchesConnection && matchesPin
+            val matchesSource = sourceFilter.matches(room.source)
+            matchesSearch && matchesConnection && matchesPin && matchesSource
         }
         val filteredRoomIds = filteredRooms.map { room -> room.id }.toSet()
         val selectedRooms = filteredRooms.filter { room -> room.id in selectedRoomIds }
@@ -106,6 +111,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
             searchDraft = searchQuery
             connectionFilterDraft = connectionFilter
             pinFilterDraft = pinFilter
+            sourceFilterDraft = sourceFilter
             showFilterSheet = true
         }
 
@@ -130,6 +136,8 @@ class WebRtcRoomManageScreen : AppScreenRoute {
             connectionFilterDraft = WebRtcRoomConnectionFilter.All
             pinFilter = WebRtcRoomPinFilter.All
             pinFilterDraft = WebRtcRoomPinFilter.All
+            sourceFilter = WebRtcRoomSourceFilter.All
+            sourceFilterDraft = WebRtcRoomSourceFilter.All
         }
 
         suspend fun performBatchPinned(pinned: Boolean) {
@@ -321,11 +329,14 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                 onConnectionFilterChange = { connectionFilterDraft = it },
                 pinFilter = pinFilterDraft,
                 onPinFilterChange = { pinFilterDraft = it },
+                sourceFilter = sourceFilterDraft,
+                onSourceFilterChange = { sourceFilterDraft = it },
                 activeFilterCount = activeFilterCount,
                 onApply = {
                     searchQuery = searchDraft.trim()
                     connectionFilter = connectionFilterDraft
                     pinFilter = pinFilterDraft
+                    sourceFilter = sourceFilterDraft
                     showFilterSheet = false
                 },
                 onDismissRequest = { showFilterSheet = false },
@@ -350,6 +361,9 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                             append('\n')
                             append("Room ID：")
                             append(room.roomId)
+                            append('\n')
+                            append("来源：")
+                            append(room.source.label)
                         }
                     )
                 },
@@ -361,7 +375,7 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                             if (shouldClearSelection) {
                                 clearSelection()
                             }
-                            deviceState.connectWebRtcRoom(room.toWebRtcConfig())
+                            deviceState.connectWebRtcRoom(room)
                         }
                     ) {
                         Text("连接")
@@ -534,6 +548,7 @@ private fun WebRtcRoomListContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(connectionLabel)
+                WebRtcRoomSourceBadge(room.source)
                 if (selectionMode && room.pinned) {
                     Icon(
                         imageVector = Icons.Default.PushPin,
@@ -727,6 +742,8 @@ private fun WebRtcRoomFilterSheet(
     onConnectionFilterChange: (WebRtcRoomConnectionFilter) -> Unit,
     pinFilter: WebRtcRoomPinFilter,
     onPinFilterChange: (WebRtcRoomPinFilter) -> Unit,
+    sourceFilter: WebRtcRoomSourceFilter,
+    onSourceFilterChange: (WebRtcRoomSourceFilter) -> Unit,
     activeFilterCount: Int,
     onApply: () -> Unit,
     onDismissRequest: () -> Unit,
@@ -740,10 +757,25 @@ private fun WebRtcRoomFilterSheet(
             activeFilterCount = activeFilterCount,
             searchQuery = searchQuery,
             onSearchQueryChange = onSearchQueryChange,
-            searchPlaceholder = "搜索房间名或 WebSocket 地址",
+            searchPlaceholder = "搜索房间名、WebSocket 地址、Room ID 或来源",
             onReset = onReset,
             onApply = onApply
         ) {
+            FilterSectionCard(
+                title = "来源",
+                icon = Icons.Default.Info
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WebRtcRoomSourceFilter.entries.forEach { option ->
+                        FilterOptionChip(
+                            selected = sourceFilter == option,
+                            label = option.label,
+                            onClick = { onSourceFilterChange(option) }
+                        )
+                    }
+                }
+            }
+
             FilterSectionCard(
                 title = "连接状态",
                 icon = Icons.Default.Link
@@ -787,6 +819,35 @@ private enum class WebRtcRoomPinFilter(val label: String) {
     All("全部"),
     Pinned("已置顶"),
     Unpinned("未置顶")
+}
+
+internal enum class WebRtcRoomSourceFilter(val label: String) {
+    All("全部"),
+    Other(WebRtcRoomSource.Other.label),
+    Official(WebRtcRoomSource.Official.label);
+
+    fun matches(source: WebRtcRoomSource): Boolean = when (this) {
+        All -> true
+        Other -> source == WebRtcRoomSource.Other
+        Official -> source == WebRtcRoomSource.Official
+    }
+}
+
+internal fun webRtcRoomMatchesSearch(
+    name: String,
+    wssUrl: String,
+    roomId: String,
+    source: WebRtcRoomSource,
+    keyword: String
+): Boolean {
+    val normalizedKeyword = keyword.trim()
+    if (normalizedKeyword.isBlank()) return true
+
+    return name.contains(normalizedKeyword, ignoreCase = true) ||
+        wssUrl.contains(normalizedKeyword, ignoreCase = true) ||
+        roomId.contains(normalizedKeyword, ignoreCase = true) ||
+        source.label.contains(normalizedKeyword, ignoreCase = true) ||
+        source.name.contains(normalizedKeyword, ignoreCase = true)
 }
 
 private fun WebRtcRoomProfile.matchesConnectedState(
