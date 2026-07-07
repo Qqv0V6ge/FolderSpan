@@ -1,7 +1,6 @@
 package app.filemanager.ui.screen.webrtc
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.items
@@ -11,11 +10,11 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.filemanager.data.file.FileProtocol
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.extensions.DeviceIcon
 import app.filemanager.service.webrtc.controller.core.WebRtcPeerSessionSummary
@@ -28,19 +27,34 @@ import app.filemanager.ui.navigation.AppScreenRoute
 import app.filemanager.ui.navigation.LocalAppNavigator
 import app.filemanager.ui.navigation.currentOrThrow
 import app.filemanager.ui.screen.device.DeviceListScaffold
-import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
 import org.koin.compose.koinInject
 
 internal val WebRtcRoomDeviceActionSlotSize = 48.dp
+internal const val WebRtcRoomPeerDisconnectContentDescription = "断开连接"
 private val WebRtcRoomDeviceProgressIndicatorSize = 24.dp
+
+internal enum class WebRtcRoomPeerItemClickAction {
+    Connect,
+    Disconnect
+}
+
+internal fun resolveWebRtcRoomPeerItemClickAction(
+    status: WebRtcConnectionStatus,
+    displayStatus: WebRtcPeerSessionDisplayStatus
+): WebRtcRoomPeerItemClickAction {
+    return if (status == WebRtcConnectionStatus.Connected || displayStatus in busyPeerStatuses) {
+        WebRtcRoomPeerItemClickAction.Disconnect
+    } else {
+        WebRtcRoomPeerItemClickAction.Connect
+    }
+}
 
 class WebRtcRoomDevicesScreen : AppScreenRoute {
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
         val deviceState = koinInject<DeviceState>()
-        val fileState = koinInject<FileState>()
 
         val peerSessionStates by deviceState.webRtcPeerSessionStates.collectAsState()
 
@@ -80,15 +94,8 @@ class WebRtcRoomDevicesScreen : AppScreenRoute {
             }
         ) {
             items(filteredPeerSessionStates, key = { item -> item.peer.id }) { peerState ->
-                val connectedDevice = deviceState.devices.firstOrNull { item -> item.id == peerState.peer.id }
                 RoomPeerCard(
                     peerState = peerState,
-                    onClick = {
-                        if (connectedDevice != null) {
-                            fileState.updateDesk(FileProtocol.Device, connectedDevice)
-                            navigator.pop()
-                        }
-                    },
                     onConnect = { deviceState.connectWebRtcPeer(peerState.peer.id) },
                     onDisconnect = { deviceState.disconnectWebRtcPeer(peerState.peer.id) }
                 )
@@ -100,43 +107,43 @@ class WebRtcRoomDevicesScreen : AppScreenRoute {
 @Composable
 private fun RoomPeerCard(
     peerState: WebRtcPeerSessionSummary,
-    onClick: () -> Unit,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit
 ) {
-    val canOpenDevice = peerState.status == WebRtcConnectionStatus.Connected
+    val isConnectedPeer = peerState.status == WebRtcConnectionStatus.Connected
     val isBusyPeer = peerState.displayStatus in busyPeerStatuses
-    val canClickItem = canOpenDevice || !isBusyPeer
+    val itemClickAction = resolveWebRtcRoomPeerItemClickAction(
+        status = peerState.status,
+        displayStatus = peerState.displayStatus
+    )
     ListItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(
-                enabled = canClickItem,
                 onClick = {
-                    if (canOpenDevice) {
-                        onClick()
-                    } else {
-                        onConnect()
+                    when (itemClickAction) {
+                        WebRtcRoomPeerItemClickAction.Connect -> onConnect()
+                        WebRtcRoomPeerItemClickAction.Disconnect -> onDisconnect()
                     }
                 }
-            ),
+        ),
         colors = ListItemDefaults.colors(
-            containerColor = if (canOpenDevice) {
+            containerColor = if (isConnectedPeer) {
                 MaterialTheme.colorScheme.secondaryContainer
             } else {
                 MaterialTheme.colorScheme.surface
             },
-            headlineColor = if (canOpenDevice) {
+            headlineColor = if (isConnectedPeer) {
                 MaterialTheme.colorScheme.onSecondaryContainer
             } else {
                 MaterialTheme.colorScheme.onSurface
             },
-            supportingColor = if (canOpenDevice) {
+            supportingColor = if (isConnectedPeer) {
                 MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f)
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            overlineColor = if (canOpenDevice) {
+            overlineColor = if (isConnectedPeer) {
                 MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f)
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
@@ -160,16 +167,20 @@ private fun RoomPeerCard(
         },
         trailingContent = {
             when {
-                canOpenDevice -> {
+                isConnectedPeer -> {
                     IconButton(onClick = onDisconnect) {
-                        Icon(Icons.Default.Close, contentDescription = "断开设备")
+                        Icon(Icons.Default.Close, contentDescription = WebRtcRoomPeerDisconnectContentDescription)
                     }
                 }
 
                 isBusyPeer -> {
-                    Box(
-                        modifier = Modifier.size(WebRtcRoomDeviceActionSlotSize),
-                        contentAlignment = Alignment.Center
+                    IconButton(
+                        onClick = onDisconnect,
+                        modifier = Modifier
+                            .size(WebRtcRoomDeviceActionSlotSize)
+                            .semantics {
+                                contentDescription = WebRtcRoomPeerDisconnectContentDescription
+                            }
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(WebRtcRoomDeviceProgressIndicatorSize),
