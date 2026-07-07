@@ -2,6 +2,7 @@ package app.filemanager.ui.screen.webrtc
 
 import app.filemanager.data.main.webrtc.WebRtcRoomSource
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -27,5 +28,12 @@ class WebRtcRoomManageScreenTest {
 
         assertTrue(WebRtcRoomSourceFilter.Official.matches(WebRtcRoomSource.Official))
         assertFalse(WebRtcRoomSourceFilter.Official.matches(WebRtcRoomSource.Other))
+    }
+
+    @Test
+    fun deleteConfirmationUsesSnackbarActionCopy() {
+        assertEquals("删除", WebRtcRoomDeleteActionLabel)
+        assertEquals("确认删除“Office”吗？", webRtcRoomDeleteConfirmMessage("Office"))
+        assertEquals("确认删除已选 3 个房间吗？", webRtcRoomBatchDeleteConfirmMessage(3))
     }
 }

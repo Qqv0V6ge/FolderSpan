@@ -41,6 +41,12 @@ private val WebRtcRoomIdSetSaver = listSaver<Set<Long>, Long>(
     restore = { values -> values.toSet() }
 )
 
+internal const val WebRtcRoomDeleteActionLabel = "删除"
+
+internal fun webRtcRoomDeleteConfirmMessage(name: String): String = "确认删除“$name”吗？"
+
+internal fun webRtcRoomBatchDeleteConfirmMessage(count: Int): String = "确认删除已选 $count 个房间吗？"
+
 class WebRtcRoomManageScreen : AppScreenRoute {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -58,8 +64,6 @@ class WebRtcRoomManageScreen : AppScreenRoute {
         val lastError by deviceState.webRtcLastError.collectAsState()
 
         var pendingConnectRoom by remember { mutableStateOf<WebRtcRoomProfile?>(null) }
-        var pendingDeleteRoom by remember { mutableStateOf<WebRtcRoomProfile?>(null) }
-        var pendingBatchDelete by rememberSaveable { mutableStateOf(false) }
         var showFilterSheet by rememberSaveable { mutableStateOf(false) }
         var searchQuery by rememberSaveable { mutableStateOf("") }
         var searchDraft by rememberSaveable { mutableStateOf("") }
@@ -151,6 +155,32 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                     else -> "所选房间已全部取消置顶"
                 }
             )
+        }
+
+        suspend fun deleteRooms(roomsToDelete: List<WebRtcRoomProfile>) {
+            if (
+                roomsToDelete.any { room -> room.matchesActiveConfig(activeConfig) } &&
+                    connectionStatus.isBusy()
+            ) {
+                deviceState.disconnectWebRtcRoom()
+            }
+            val deleted = roomState.deleteRooms(roomsToDelete.map { room -> room.id })
+            clearSelection()
+            snackbarHostState.showSnackbar(
+                if (deleted > 0) {
+                    "已删除 $deleted 项"
+                } else {
+                    "未删除任何房间"
+                }
+            )
+        }
+
+        suspend fun deleteRoom(room: WebRtcRoomProfile) {
+            if (room.matchesActiveConfig(activeConfig) && connectionStatus.isBusy()) {
+                deviceState.disconnectWebRtcRoom()
+            }
+            roomState.deleteRoom(room.id)
+            snackbarHostState.showSnackbar("已删除 \"${room.name}\"")
         }
 
         LaunchedEffect(Unit) {
@@ -252,7 +282,21 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                                 performBatchPinned(false)
                             }
                         },
-                        onDelete = { pendingBatchDelete = true }
+                        onDelete = {
+                            val roomsToDelete = selectedRooms.toList()
+                            if (roomsToDelete.isNotEmpty()) {
+                                scope.launch {
+                                    val snackbarResult = snackbarHostState.showSnackbar(
+                                        message = webRtcRoomBatchDeleteConfirmMessage(roomsToDelete.size),
+                                        actionLabel = WebRtcRoomDeleteActionLabel,
+                                        withDismissAction = true,
+                                    )
+                                    if (snackbarResult == SnackbarResult.ActionPerformed) {
+                                        deleteRooms(roomsToDelete)
+                                    }
+                                }
+                            }
+                        }
                     )
                 }
             },
@@ -296,7 +340,18 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                         lastError = if (isActiveRoom) lastError else null,
                         onSelectionToggle = { toggleSelection(room.id) },
                         onEdit = { navigator.push(WebRtcRoomEditScreen(room)) },
-                        onDelete = { pendingDeleteRoom = room },
+                        onDelete = {
+                            scope.launch {
+                                val snackbarResult = snackbarHostState.showSnackbar(
+                                    message = webRtcRoomDeleteConfirmMessage(room.name),
+                                    actionLabel = WebRtcRoomDeleteActionLabel,
+                                    withDismissAction = true,
+                                )
+                                if (snackbarResult == SnackbarResult.ActionPerformed) {
+                                    deleteRoom(room)
+                                }
+                            }
+                        },
                         onTogglePinned = {
                             scope.launch {
                                 roomState.togglePinned(room.id)
@@ -383,75 +438,6 @@ class WebRtcRoomManageScreen : AppScreenRoute {
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingConnectRoom = null }) {
-                        Text("取消")
-                    }
-                }
-            )
-        }
-
-        if (pendingBatchDelete) {
-            AlertDialog(
-                onDismissRequest = { pendingBatchDelete = false },
-                title = { Text("批量删除房间") },
-                text = { Text("确认删除已选 ${selectedRooms.size} 个房间吗？") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            val roomsToDelete = selectedRooms.toList()
-                            pendingBatchDelete = false
-                            scope.launch {
-                                if (
-                                    roomsToDelete.any { room -> room.matchesActiveConfig(activeConfig) } &&
-                                        connectionStatus.isBusy()
-                                ) {
-                                    deviceState.disconnectWebRtcRoom()
-                                }
-                                val deleted = roomState.deleteRooms(roomsToDelete.map { room -> room.id })
-                                clearSelection()
-                                snackbarHostState.showSnackbar(
-                                    if (deleted > 0) {
-                                        "已删除 $deleted 项"
-                                    } else {
-                                        "未删除任何房间"
-                                    }
-                                )
-                            }
-                        }
-                    ) {
-                        Text("删除")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingBatchDelete = false }) {
-                        Text("取消")
-                    }
-                }
-            )
-        }
-
-        pendingDeleteRoom?.let { room ->
-            AlertDialog(
-                onDismissRequest = { pendingDeleteRoom = null },
-                title = { Text("删除房间") },
-                text = { Text("确认删除“${room.name}”吗？") },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            pendingDeleteRoom = null
-                            scope.launch {
-                                if (room.matchesActiveConfig(activeConfig) && connectionStatus.isBusy()) {
-                                    deviceState.disconnectWebRtcRoom()
-                                }
-                                roomState.deleteRoom(room.id)
-                                snackbarHostState.showSnackbar("已删除 \"${room.name}\"")
-                            }
-                        }
-                    ) {
-                        Text("删除")
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingDeleteRoom = null }) {
                         Text("取消")
                     }
                 }
