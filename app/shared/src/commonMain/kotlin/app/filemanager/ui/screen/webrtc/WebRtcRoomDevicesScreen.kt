@@ -1,8 +1,9 @@
 package app.filemanager.ui.screen.webrtc
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -10,6 +11,7 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -22,13 +24,16 @@ import app.filemanager.service.webrtc.models.WebRtcPeerSessionDisplayStatus
 import app.filemanager.service.webrtc.models.toChineseLabel
 import app.filemanager.service.webrtc.signaling.SignalingDevice
 import app.filemanager.ui.components.grid.GridListErrorState
-import app.filemanager.ui.screen.device.DeviceListScaffold
-import app.filemanager.ui.state.file.FileState
-import app.filemanager.ui.state.main.DeviceState
 import app.filemanager.ui.navigation.AppScreenRoute
 import app.filemanager.ui.navigation.LocalAppNavigator
 import app.filemanager.ui.navigation.currentOrThrow
+import app.filemanager.ui.screen.device.DeviceListScaffold
+import app.filemanager.ui.state.file.FileState
+import app.filemanager.ui.state.main.DeviceState
 import org.koin.compose.koinInject
+
+internal val WebRtcRoomDeviceActionSlotSize = 48.dp
+private val WebRtcRoomDeviceProgressIndicatorSize = 24.dp
 
 class WebRtcRoomDevicesScreen : AppScreenRoute {
     @Composable
@@ -162,10 +167,15 @@ private fun RoomPeerCard(
                 }
 
                 isBusyPeer -> {
-                    CircularProgressIndicator(
-                        modifier = Modifier.padding(12.dp),
-                        strokeWidth = 3.dp
-                    )
+                    Box(
+                        modifier = Modifier.size(WebRtcRoomDeviceActionSlotSize),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(WebRtcRoomDeviceProgressIndicatorSize),
+                            strokeWidth = 3.dp
+                        )
+                    }
                 }
 
                 else -> {
