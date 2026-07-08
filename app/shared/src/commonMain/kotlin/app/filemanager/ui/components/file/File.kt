@@ -29,14 +29,14 @@ import app.filemanager.extensions.formatFileSize
 import app.filemanager.extensions.getFilterByExtension
 import app.filemanager.extensions.timestampToSyncDate
 import app.filemanager.ui.components.combinedClickableWithContextClick
+import app.filemanager.ui.navigation.LocalAppNavigator
+import app.filemanager.ui.navigation.currentOrThrow
 import app.filemanager.ui.screen.file.share.FileShareScreen
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileFilterState
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.HomeState
-import app.filemanager.ui.navigation.LocalAppNavigator
-import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -180,7 +180,10 @@ fun FileCard(
             FileCardMenu(
                 file = file,
                 onRemove = onRemove,
-                showTrigger = !isSelectionMode,
+                showTrigger = shouldShowFileCardMenuTrigger(
+                    isSelectionMode = isSelectionMode,
+                    isSelected = isSelected
+                ),
                 expanded = isMenuExpanded,
                 onExpandedChange = { expanded -> isMenuExpanded = expanded }
             )
@@ -483,29 +486,20 @@ fun FileCardMenu(
     val fileFavoriteState = koinInject<FileFavoriteState>()
     val fileShareState = koinInject<FileShareState>()
     val deskType by fileState.deskType.collectAsState()
-
-    val isFileChecked = homeState.checkedFileSimpleInfo.contains(file)
+    val selectedFiles = homeState.checkedFileSimpleInfo
 
     // 从缓存中获取收藏状态,避免每次渲染都查询数据库
     val currentFavorites by fileFavoriteState.currentFavorites.collectAsState()
     val isFavorite = currentFavorites.contains(file.path)
 
     val basePermission = deskType.menuPermission ?: DiskMenuPermission()
-    val applyPasteState = file.protocol != FileProtocol.Share
-    val menuPermission = DiskMenuPermission(
-        paste = basePermission.paste && applyPasteState && (isPasteCopyFile || isPasteMoveFile) && !isFileChecked,
-        copy = basePermission.copy &&
-                (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
-                !isFileChecked,
-        move = basePermission.move &&
-                (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
-                !isFileChecked,
-        delete = basePermission.delete,
-        rename = basePermission.rename,
-        setting = basePermission.setting,
-        favorite = basePermission.favorite,
-        share = basePermission.share && navigator != null,
-        info = basePermission.info,
+    val menuPermission = resolveFileCardMenuPermission(
+        basePermission = basePermission,
+        file = file,
+        selectedFiles = selectedFiles,
+        isPasteCopyFile = isPasteCopyFile,
+        isPasteMoveFile = isPasteMoveFile,
+        hasNavigator = navigator != null
     )
     if (!menuPermission.hasAnyPermission()) return
 
@@ -564,6 +558,45 @@ fun FileCardMenu(
 }
 
 internal fun shouldRequireNavigatorForFileCardMenuComposition(): Boolean = false
+
+internal fun shouldShowFileCardMenuTrigger(
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+): Boolean = true
+
+internal fun resolveFileCardMenuPermission(
+    basePermission: DiskMenuPermission,
+    file: FileSimpleInfo,
+    selectedFiles: Collection<FileSimpleInfo>,
+    isPasteCopyFile: Boolean,
+    isPasteMoveFile: Boolean,
+    hasNavigator: Boolean,
+): DiskMenuPermission {
+    val isFileChecked = selectedFiles.contains(file)
+    val applyPasteState = file.protocol != FileProtocol.Share
+    val currentSelectionDisallowsPaste =
+        selectedFiles.size > 1 || selectedFiles.any { item -> item.isDirectory }
+
+    return DiskMenuPermission(
+        paste = basePermission.paste &&
+                applyPasteState &&
+                (isPasteCopyFile || isPasteMoveFile) &&
+                !isFileChecked &&
+                !currentSelectionDisallowsPaste,
+        copy = basePermission.copy &&
+                (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
+                !isFileChecked,
+        move = basePermission.move &&
+                (!applyPasteState || (!isPasteCopyFile && !isPasteMoveFile)) &&
+                !isFileChecked,
+        delete = basePermission.delete,
+        rename = basePermission.rename,
+        setting = basePermission.setting,
+        favorite = basePermission.favorite,
+        share = basePermission.share && hasNavigator,
+        info = basePermission.info,
+    )
+}
 
 @Composable
 fun FileBottomAppMenu(
