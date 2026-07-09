@@ -1,6 +1,6 @@
 [versions]
 # Android 平台
-agp = "9.2.1"
+agp = "9.1.1"
 android-compileSdk = "37"
 android-minSdk = "26"
 android-targetSdk = "37"
@@ -53,12 +53,12 @@ sqldelight = "2.3.2"
 
 # 加密 / 安全
 jasypt = "1.9.3"
-tink = "1.22.0"
+tink = "1.23.0"
 bcprov = "1.84"
 
 # 远程协议
 commons-net = "3.13.0"
-sshd = "2.18.0"
+sshd = "2.19.0"
 smbj = "0.14.0"
 
 # 实时通信 (WebRTC)

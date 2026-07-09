@@ -467,7 +467,11 @@ kotlin {
         }
     }
 
-    jvm()
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_11)
+        }
+    }
 
     js {
         browser()
@@ -544,7 +548,6 @@ kotlin {
             implementation(libs.kotlinx.html)
             implementation(libs.multiplatform.settings)
             implementation(libs.koin.core)
-            implementation(libs.koin.test)
             implementation(libs.koin.compose)
             implementation(libs.sqldelight.driver.adapters)
 
