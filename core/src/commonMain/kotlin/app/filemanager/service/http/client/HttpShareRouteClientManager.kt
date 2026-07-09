@@ -51,6 +51,20 @@ private const val SHARE_COPY_PROGRESS_BYTES = 1024 * 1024
 
 private fun shareArchiveRelativePath(path: String): String = path.trimStart('/', '\\')
 
+internal fun tagRemoteShareEntries(
+    parentPath: String,
+    shareId: String,
+    entries: List<FileSimpleInfo>,
+): List<FileSimpleInfo> {
+    return entries.map { entry ->
+        entry.withCopy(
+            path = parentPath + entry.path,
+            protocol = FileProtocol.Share,
+            protocolId = shareId,
+        )
+    }
+}
+
 private class ShareCopyProgressState {
     var processed: Int = 0
     var plannedEntries: Int = 0
@@ -104,6 +118,7 @@ class HttpShareRouteClientManager : KoinComponent {
     private lateinit var httpClient: HttpClient
     var token: String = ""
     private var encryptedHttpTransport: Boolean = false
+    private var currentShareId: String = ""
 
     private fun ensureShareSessionActive(shareId: String) {
         if (shareId.isBlank()) return
@@ -231,6 +246,7 @@ class HttpShareRouteClientManager : KoinComponent {
 
             // 第二步：如果获批，则用 token 创建带鉴权客户端
             httpClient = createHttpClient(baseUrl, tlsFingerprint, token)
+            currentShareId = connectDevice.id
             LogKit.i("共享连接建立成功: shareId=${connectDevice.id}")
 
             val share = connectDevice.toShare(this)
@@ -579,14 +595,14 @@ class HttpShareRouteClientManager : KoinComponent {
                 }
 
                 val fileSimpleInfos = mutableListOf<FileSimpleInfo>()
-                result.getOrDefault(mapOf()).forEach { (protocol, fileInfos) ->
-                    for (info in fileInfos) {
-                        fileSimpleInfos.add(info.apply {
-                            this.protocol = protocol.first
-                            this.protocolId = protocol.second
-                            this.path = path + this.path
-                        })
-                    }
+                result.getOrDefault(mapOf()).forEach { (_, fileInfos) ->
+                    fileSimpleInfos.addAll(
+                        tagRemoteShareEntries(
+                            parentPath = path,
+                            shareId = currentShareId,
+                            entries = fileInfos,
+                        )
+                    )
                 }
                 LogKit.d("共享列表成功: count=${fileSimpleInfos.size}")
                 Result.success(fileSimpleInfos)
@@ -645,7 +661,10 @@ class HttpShareRouteClientManager : KoinComponent {
                 try {
                     LogKit.i("共享遍历请求（客户端）: path=$path")
                     collectDirectoryEntriesAdaptive(
-                        root = FileSimpleInfo.pathFileSimpleInfo(rootPath).withCopy(protocol = FileProtocol.Share),
+                        root = FileSimpleInfo.pathFileSimpleInfo(rootPath).withCopy(
+                            protocol = FileProtocol.Share,
+                            protocolId = currentShareId,
+                        ),
                         config = resolveTraversalParallelism(TraversalEndpointKind.Share),
                         pathSeparator = "/",
                         ensureRunning = {
