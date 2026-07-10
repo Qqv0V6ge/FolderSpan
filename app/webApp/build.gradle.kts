@@ -21,16 +21,13 @@ kotlin {
         }
     }
 
+    applyDefaultHierarchyTemplate()
+
     sourceSets {
         val commonMain = getByName("commonMain")
-        val jsMain = getByName("jsMain")
-        val wasmJsMain = getByName("wasmJsMain")
-        val webMain = maybeCreate("webMain")
+        val webMain = getByName("webMain")
 
-        webMain.dependsOn(commonMain)
         webMain.resources.srcDir(rootProject.file("core/src/commonMain/composeResources/files/share-file"))
-        jsMain.dependsOn(webMain)
-        wasmJsMain.dependsOn(webMain)
 
         commonMain.dependencies {
             implementation(projects.app.shared)

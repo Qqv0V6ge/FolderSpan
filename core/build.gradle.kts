@@ -310,7 +310,7 @@ configurations.all {
 }
 
 kotlin {
-    androidLibrary {
+    android {
         namespace = "app.filemanager.core"
         compileSdk = libs.versions.android.compileSdk.get().toInt()
         minSdk = libs.versions.android.minSdk.get().toInt()
@@ -485,16 +485,15 @@ kotlin {
         }
     }
 
+    applyDefaultHierarchyTemplate()
+
     sourceSets {
         val commonMain = getByName("commonMain")
         val androidMain = getByName("androidMain")
         val jvmMain = getByName("jvmMain")
         val jsMain = getByName("jsMain")
         val wasmJsMain = getByName("wasmJsMain")
-        val iosMain = maybeCreate("iosMain")
-//        val iosX64Main = getByName("iosX64Main")
-        val iosArm64Main = getByName("iosArm64Main")
-        val iosSimulatorArm64Main = getByName("iosSimulatorArm64Main")
+        val iosMain = getByName("iosMain")
 
         val serverRouteMain = maybeCreate("serverRouteMain").apply {
             dependsOn(commonMain)
@@ -519,9 +518,6 @@ kotlin {
         jsMain.dependsOn(proMain)
         wasmJsMain.dependsOn(nonJvmMain)
         wasmJsMain.dependsOn(proMain)
-//        iosX64Main.dependsOn(iosMain)
-        iosArm64Main.dependsOn(iosMain)
-        iosSimulatorArm64Main.dependsOn(iosMain)
 
         commonMain.dependencies {
             // put your Multiplatform dependencies here
