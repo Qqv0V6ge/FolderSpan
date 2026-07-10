@@ -454,16 +454,12 @@ fun FileSelector(
 
         // 检查文件是否符合选择过滤条件的辅助函数
         fun canSelectFile(file: FileSimpleInfo): Boolean {
-            return if (selectionFilterTypes.isEmpty()) {
-                true
-            } else {
-                selectionFilterTypes.any { type ->
-                    when (type) {
-                        FileFilterType.Folder -> file.isDirectory
-                        FileFilterType.File -> !file.isDirectory
-                        FileFilterType.Hidden -> file.isHidden
-                        else -> fileFilterState.filterFileTypes.getExtensions(type).contains(file.mineType)
-                    }
+            return selectionFilterTypes.isEmpty() || selectionFilterTypes.any { type ->
+                when (type) {
+                    FileFilterType.Folder -> file.isDirectory
+                    FileFilterType.File -> !file.isDirectory
+                    FileFilterType.Hidden -> file.isHidden
+                    else -> fileFilterState.filterFileTypes.getExtensions(type).contains(file.mineType)
                 }
             }
         }

@@ -610,7 +610,7 @@ fun FileRenameDialog(
         confirmButton = {
             TextButton(
                 { onCancel(text) },
-                enabled = if (text.isEmpty()) false else !verify.first
+                enabled = text.isNotEmpty() && !verify.first
             ) {
                 Text("确认")
             }
@@ -683,7 +683,7 @@ fun TextFieldDialog(
         confirmButton = {
             TextButton(
                 { onCancel(textFieldValue.text) },
-                enabled = if (textFieldValue.text.isEmpty()) false else !verify.first
+                enabled = textFieldValue.text.isNotEmpty() && !verify.first
             ) {
                 Text("确认")
             }

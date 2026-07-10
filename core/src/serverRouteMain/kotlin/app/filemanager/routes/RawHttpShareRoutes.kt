@@ -54,7 +54,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareList(request: RawHttpReques
         validateShareAndGetFiles(token, body.path, request.buildShareTokenFingerprint())
     }.getOrElse { return shareFailure(it.asException()) }
     val fileSimpleInfoList = validation.second
-        .filter { file -> if (validation.first) true else !file.isHidden }
+        .filter { file -> validation.first || !file.isHidden }
     if (body.path == "/") {
         val entries = buildRootShareEntries(fileSimpleInfoList)
         return protobuf(Result.success(entries).toSerializableResult())
@@ -70,7 +70,7 @@ internal suspend fun RawHttpApiDispatcher.handleShareList(request: RawHttpReques
         parent.path.getFileAndFolder()
     }.getOrElse { error ->
         return shareFailure((error as? Exception) ?: EmptyDataException())
-    }.filter { file -> if (validation.first) true else !file.isHidden }
+    }.filter { file -> validation.first || !file.isHidden }
     return protobuf(Result.success(buildChildShareEntries(parent, children)).toSerializableResult())
 }
 
@@ -252,7 +252,7 @@ internal suspend fun RawHttpApiDispatcher.resolveSharedFileInfo(
     fingerprint: ShareTokenFingerprint,
 ): FileSimpleInfo {
     val validationResult = validateShareAndGetFiles(token, requestPath, fingerprint)
-    val fileSimpleInfoList = validationResult.second.filter { file -> if (validationResult.first) true else !file.isHidden }
+    val fileSimpleInfoList = validationResult.second.filter { file -> validationResult.first || !file.isHidden }
     val rootFileSimpleInfo = fileSimpleInfoList.find { item -> requestPath.matchesShareRoot(item.name) }
         ?: throw EmptyDataException()
     return validatePathAndCheckHiddenFileAccess(requestPath, rootFileSimpleInfo, validationResult)

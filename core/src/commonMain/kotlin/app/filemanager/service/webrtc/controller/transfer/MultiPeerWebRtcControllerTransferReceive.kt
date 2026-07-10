@@ -187,18 +187,14 @@ abstract class MultiPeerWebRtcControllerTransferReceive(
         val deferred = registerPendingFileStreamControlResult(transferId, resultType)
         val session = peerSessions[controlState.remoteId]
         return try {
-            val sent = if (session != null && session.isConnected()) {
-                sendFileStreamControlEnvelope(
-                    session,
-                    WebRtcFileStreamControlEnvelope(
-                        type = action.toControlType(),
-                        transferId = transferId,
-                        errorMessage = if (action == WebRtcFileStreamTransferControlAction.Cancel) cancelReason else ""
-                    )
+            val sent = session != null && session.isConnected() && sendFileStreamControlEnvelope(
+                session,
+                WebRtcFileStreamControlEnvelope(
+                    type = action.toControlType(),
+                    transferId = transferId,
+                    errorMessage = if (action == WebRtcFileStreamTransferControlAction.Cancel) cancelReason else ""
                 )
-            } else {
-                false
-            }
+            )
             if (!sent) {
                 if (!controlState.localSendsPayload && action != WebRtcFileStreamTransferControlAction.Cancel) {
                     setFileStreamTransferPaused(transferId, previousPaused)

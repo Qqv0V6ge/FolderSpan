@@ -88,7 +88,6 @@ class TempSyncTaskStore(
             LogKit.e("追加同步运行记录失败: taskId=${record.taskId}", error)
         }
         trimRunsLocked(record.taskId)
-        Unit
     }
 
     override fun loadRuns(taskId: Long): List<SyncRunRecord> = withOperationLock {

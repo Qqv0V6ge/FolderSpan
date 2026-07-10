@@ -145,12 +145,8 @@ class RecentScreen : AppScreenRoute {
             .filter(::matchesEntryType)
             .filter { recent -> matchesTimeFilter(recent, nowMs) }
             .filter { recent ->
-                if (query.isEmpty()) {
-                    true
-                } else {
-                    recent.name.contains(query, ignoreCase = true) ||
-                            recent.path.contains(query, ignoreCase = true)
-                }
+                query.isEmpty() || recent.name.contains(query, ignoreCase = true) ||
+                        recent.path.contains(query, ignoreCase = true)
             }
             .toList()
         val activeFilterCount =

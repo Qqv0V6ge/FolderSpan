@@ -61,7 +61,7 @@ class RecoveryViewModel(
                 errorMessage = null,
                 successMessage = null,
                 emailFieldError = null,
-                hasRequestedCode = if (previousEmail != sanitizedValue) false else it.hasRequestedCode,
+                hasRequestedCode = previousEmail == sanitizedValue && it.hasRequestedCode,
                 infoMessage = if (previousEmail != sanitizedValue) null else it.infoMessage,
             )
         }

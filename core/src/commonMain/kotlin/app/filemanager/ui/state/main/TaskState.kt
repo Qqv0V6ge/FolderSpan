@@ -160,11 +160,7 @@ class TaskState(
     fun update(task: Task): Boolean {
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)
-            if (index >= 0) {
-                replaceTask(index, task)
-            } else {
-                false
-            }
+            index >= 0 && replaceTask(index, task)
         }
     }
 
@@ -378,11 +374,7 @@ class TaskState(
                     ?.toLongOrNull()
                     ?.coerceAtLeast(0L)
                     ?: 0L
-                if (currentTotal <= 0L && normalizedTotal > 0L && !byteMetricTrackers.containsKey(task.key)) {
-                    beginRuntimeByteMetrics(task, normalizedTotal)
-                } else {
-                    false
-                }
+                currentTotal <= 0L && normalizedTotal > 0L && !byteMetricTrackers.containsKey(task.key) && beginRuntimeByteMetrics(task, normalizedTotal)
             }
 
             TASK_RUNTIME_METRIC_KIND_ITEMS -> false
@@ -903,22 +895,14 @@ class TaskState(
     fun updateProtocol(task: Task, protocol: FileProtocol): Boolean {
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)
-            if (index >= 0) {
-                replaceTask(index, tasks[index].withProtocol(protocol))
-            } else {
-                false
-            }
+            index >= 0 && replaceTask(index, tasks[index].withProtocol(protocol))
         }
     }
 
     fun updateProtocolId(task: Task, protocolId: String): Boolean {
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)
-            if (index >= 0) {
-                replaceTask(index, tasks[index].withProtocolId(protocolId))
-            } else {
-                false
-            }
+            index >= 0 && replaceTask(index, tasks[index].withProtocolId(protocolId))
         }
     }
 
@@ -932,11 +916,7 @@ class TaskState(
     fun putValues(task: Task, entries: Iterable<Pair<String, String>>): Boolean {
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)
-            if (index >= 0) {
-                replaceTask(index, tasks[index].withValues(entries))
-            } else {
-                false
-            }
+            index >= 0 && replaceTask(index, tasks[index].withValues(entries))
         }
     }
 
@@ -972,11 +952,7 @@ class TaskState(
             val index = findIndexByKey(task.key)
             if (index >= 0) {
                 val target = tasks[index]
-                if (keys.none { key -> target.values.containsKey(key) }) {
-                    false
-                } else {
-                    replaceTask(index, target.withoutValues(keys))
-                }
+                !keys.none { key -> target.values.containsKey(key) } && replaceTask(index, target.withoutValues(keys))
             } else {
                 false
             }
@@ -1014,11 +990,7 @@ class TaskState(
     fun putTransientResult(task: Task, key: String, value: String): Boolean {
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)
-            if (index >= 0) {
-                replaceTask(index, tasks[index].withTransientResult(key, value))
-            } else {
-                false
-            }
+            index >= 0 && replaceTask(index, tasks[index].withTransientResult(key, value))
         }
     }
 
@@ -1121,33 +1093,21 @@ class TaskState(
     fun replaceRetryEntries(task: Task, entries: List<TaskRetryEntry>): Boolean {
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)
-            if (index >= 0) {
-                replaceTask(index, tasks[index].withRetryEntries(entries))
-            } else {
-                false
-            }
+            index >= 0 && replaceTask(index, tasks[index].withRetryEntries(entries))
         }
     }
 
     fun upsertRetryEntry(task: Task, entry: TaskRetryEntry): Boolean {
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)
-            if (index >= 0) {
-                replaceTask(index, tasks[index].withRetryEntry(entry))
-            } else {
-                false
-            }
+            index >= 0 && replaceTask(index, tasks[index].withRetryEntry(entry))
         }
     }
 
     fun updateRetryEntryState(task: Task, entryKey: String, state: TaskRetryState): Boolean {
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)
-            if (index >= 0) {
-                replaceTask(index, tasks[index].updateRetryEntryState(entryKey, state))
-            } else {
-                false
-            }
+            index >= 0 && replaceTask(index, tasks[index].updateRetryEntryState(entryKey, state))
         }
     }
 

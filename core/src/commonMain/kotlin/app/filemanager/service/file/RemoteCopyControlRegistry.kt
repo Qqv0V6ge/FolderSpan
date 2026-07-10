@@ -23,8 +23,7 @@ object RemoteCopyControlRegistry {
     }
 
     suspend fun update(requestId: String, status: RemoteCopyStatus): Boolean {
-        if (requestId.isBlank()) return false
-        return mutex.withLock {
+        return requestId.isNotBlank() && mutex.withLock {
             if (!statuses.containsKey(requestId)) {
                 false
             } else {

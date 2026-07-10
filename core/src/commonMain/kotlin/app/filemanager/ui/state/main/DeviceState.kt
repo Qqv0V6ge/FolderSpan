@@ -1656,10 +1656,7 @@ data class DeviceShareConnectionGrant(
         if (device.id != deviceId || nowMillis > expiresAtMillis) return false
         val expectedFingerprint = normalizeTlsFingerprintSha256(tlsFingerprintSha256)
         val actualFingerprint = device.normalizedTlsFingerprint()
-        if (expectedFingerprint.isBlank() || actualFingerprint.isBlank() || expectedFingerprint != actualFingerprint) {
-            return false
-        }
-        return nonce.constantTimeEquals(requestNonce)
+        return !(expectedFingerprint.isBlank() || actualFingerprint.isBlank() || expectedFingerprint != actualFingerprint) && nonce.constantTimeEquals(requestNonce)
     }
 }
 

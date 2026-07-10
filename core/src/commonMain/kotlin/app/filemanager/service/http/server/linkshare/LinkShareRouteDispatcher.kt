@@ -316,7 +316,7 @@ class LinkShareRouteDispatcher(
         val search = request.query("search")
         val visibleFiles = files.filter { file ->
             val searchMatch = file.name.contains(search.orEmpty())
-            val visibilityMatch = if (sharedFileInfo?.allowHidden == true) true else !file.isHidden
+            val visibilityMatch = sharedFileInfo?.allowHidden == true || !file.isHidden
             searchMatch && visibilityMatch
         }
         if (!request.isApiRequest() && search.isNullOrEmpty() && visibleFiles.size == 1) {
@@ -428,7 +428,7 @@ class LinkShareRouteDispatcher(
             .getOrDefault(listOf())
             .filter { file ->
                 val searchMatch = file.name.contains(search.orEmpty())
-                val visibilityMatch = if (authorizedFiles.allowHidden) true else !file.isHidden
+                val visibilityMatch = authorizedFiles.allowHidden || !file.isHidden
                 searchMatch && visibilityMatch
             }
             .map { file -> file.withCopy(path = "$urlPath/${file.name}".urlPath()) }

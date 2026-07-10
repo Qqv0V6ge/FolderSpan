@@ -160,7 +160,7 @@ class DefaultConfigurationSnapshotsTest {
             json.encodeToJsonElement(
                 WebRtcRoomConfigurationSnapshot(
                     rooms = listOf(
-                        app.filemanager.pro.domain.model.WebRtcRoomSnapshotItem(
+                        WebRtcRoomSnapshotItem(
                             name = "Office",
                             wssUrl = "wss://signal.example/ws",
                             roomId = "office-room",

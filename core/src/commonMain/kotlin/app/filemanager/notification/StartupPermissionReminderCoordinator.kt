@@ -48,8 +48,7 @@ object StartupPermissionReminderCoordinator {
     }
 
     internal fun shouldPostReminder(previousSignature: String?, currentSignature: String): Boolean {
-        if (currentSignature.isBlank()) return false
-        return previousSignature != currentSignature
+        return currentSignature.isNotBlank() && previousSignature != currentSignature
     }
 
     internal fun missingPermissionSignature(permissionIds: List<String>): String {

@@ -6,7 +6,7 @@ import app.filemanager.db.FileFilter
 object VerificationUtils {
     fun folder(text: String, fileInfos: List<FileSimpleInfo>, ignoreName: List<String> = emptyList()): Pair<Boolean, String> {
         val nameRegex = "[\\\\/:*?\"<>|]".toRegex()
-        val filter = fileInfos.filter { item ->  if (ignoreName.contains(item.name)) false else item.name == text }
+        val filter = fileInfos.filter { item -> !ignoreName.contains(item.name) && item.name == text }
         return if (filter.isNotEmpty()) {
             Pair(true, "“$text”，已存在了。换个名称试试吧！")
         } else if (nameRegex.find(text) != null) {
@@ -18,7 +18,7 @@ object VerificationUtils {
 
     fun file(text: String, fileInfos: List<FileSimpleInfo>, ignoreName: List<String> = emptyList()): Pair<Boolean, String> {
         val nameRegex = "[\\\\/:*?\"<>|]".toRegex()
-        val filter = fileInfos.filter { item ->  if (ignoreName.contains(item.name)) false else item.name == text }
+        val filter = fileInfos.filter { item -> !ignoreName.contains(item.name) && item.name == text }
         return if (text.isEmpty()) {
             Pair(true, "名称不能为空")
         } else if (filter.isNotEmpty()) {

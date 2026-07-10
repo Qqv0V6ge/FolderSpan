@@ -98,12 +98,11 @@ internal fun TaskState.resolveTaskFailureMessage(
 
 fun shouldHideTaskResultPath(message: String): Boolean {
     val normalized = message.trim()
-    if (normalized.isEmpty()) return false
-    return normalized == "设备离线" ||
-        normalized == "任务已取消" ||
-        normalized.startsWith("请求超时") ||
-        normalized.endsWith("已断开连接") ||
-        normalized.endsWith("共享会话已失效")
+    return normalized.isNotEmpty() && (normalized == "设备离线" ||
+            normalized == "任务已取消" ||
+            normalized.startsWith("请求超时") ||
+            normalized.endsWith("已断开连接") ||
+            normalized.endsWith("共享会话已失效"))
 }
 
 fun normalizeTaskResultDisplay(path: String, message: String): Pair<String, String> {

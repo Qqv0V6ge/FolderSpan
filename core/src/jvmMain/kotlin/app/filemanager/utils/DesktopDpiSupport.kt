@@ -128,8 +128,7 @@ object DesktopDpiSupport {
     }
 
     internal fun shouldOverrideScale(currentScale: Float, targetScale: Float): Boolean {
-        if (!currentScale.isFinite() || !targetScale.isFinite()) return false
-        return abs(targetScale - 1f) > SCALE_EPSILON && abs(targetScale - currentScale) > SCALE_EPSILON
+        return !(!currentScale.isFinite() || !targetScale.isFinite()) && abs(targetScale - 1f) > SCALE_EPSILON && abs(targetScale - currentScale) > SCALE_EPSILON
     }
 
     internal fun formatScale(scale: Float): String {

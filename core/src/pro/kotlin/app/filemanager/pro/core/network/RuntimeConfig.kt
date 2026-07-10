@@ -21,7 +21,7 @@ internal fun runtimeGatewayBaseUrl(): String =
 
 internal fun runtimeHttpProxyConfig(): HttpProxyConfig? =
     platformHttpProxyUrl()
-        ?.trim()
+        .trim()
         ?.takeIf { it.isNotEmpty() }
         ?.let(::parseHttpProxyConfig)
 

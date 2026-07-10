@@ -247,11 +247,10 @@ fun iosNativeXcframeworksEnvFor(targetName: String): String? = when (targetName)
 fun taskNamesLowercase(): List<String> = gradle.startParameter.taskNames.map { it.lowercase() }
 
 fun shouldValidateIosNativeDeps(taskNames: List<String>): Boolean {
-    if (taskNames.isEmpty()) return false
-    return taskNames.any { taskName ->
+    return taskNames.isNotEmpty() && taskNames.any { taskName ->
         taskName.contains("ios") ||
-            taskName.contains("xcode") ||
-            taskName.contains("appleframework")
+                taskName.contains("xcode") ||
+                taskName.contains("appleframework")
     }
 }
 

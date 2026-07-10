@@ -53,8 +53,7 @@ internal fun isAllowedWebRtcBrowserDownloadContext(
 ): Boolean {
     if (!isSecureContext) return false
     val normalizedProtocol = protocol.trim().lowercase()
-    if (normalizedProtocol == "https:") return true
-    return normalizedProtocol == "http:" && hostname.isLocalBrowserDownloadHost()
+    return normalizedProtocol == "https:" || normalizedProtocol == "http:" && hostname.isLocalBrowserDownloadHost()
 }
 
 private fun String.isLocalBrowserDownloadHost(): Boolean {

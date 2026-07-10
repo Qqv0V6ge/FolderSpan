@@ -87,8 +87,7 @@ class LinkShareHttpRouter private constructor(
         val handler: LinkShareHttpHandler,
     ) {
         fun matches(request: LinkShareHttpRequest): Boolean {
-            if (!request.method.equals(method, ignoreCase = true)) return false
-            return matcher.matches(request.path)
+            return request.method.equals(method, ignoreCase = true) && matcher.matches(request.path)
         }
     }
 

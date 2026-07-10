@@ -124,8 +124,7 @@ private class LoopbackDataChannel(
     override val onMessage: Flow<ByteArray> = messageFlow
 
     override fun send(data: ByteArray): Boolean {
-        if (state != WebRtcDataChannelState.Open) return false
-        return messageFlow.tryEmit(data.copyOf())
+        return state == WebRtcDataChannelState.Open && messageFlow.tryEmit(data.copyOf())
     }
 
     override fun close() {

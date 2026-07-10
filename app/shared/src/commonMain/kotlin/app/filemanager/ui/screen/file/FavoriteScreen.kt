@@ -110,12 +110,8 @@ class FavoriteScreen : AppScreenRoute {
             .filter(::matchesEntryType)
             .filter(::matchesPin)
             .filter { favorite ->
-                if (query.isEmpty()) {
-                    true
-                } else {
-                    favorite.name.contains(query, ignoreCase = true) ||
-                            favorite.path.contains(query, ignoreCase = true)
-                }
+                query.isEmpty() || favorite.name.contains(query, ignoreCase = true) ||
+                        favorite.path.contains(query, ignoreCase = true)
             }
             .sortedWith(
                 compareByDescending<FileFavorite> { item -> item.isFixed }

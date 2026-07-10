@@ -122,8 +122,7 @@ internal fun shouldRefreshFileScreenOnResume(
     currentRoute: AppRoute?,
     isFileLoading: Boolean
 ): Boolean {
-    if (ignoreFirstResume || isFileLoading) return false
-    return currentRoute == AppRoute.Home || currentRoute.matchesScreen(HomeScreen)
+    return !(ignoreFirstResume || isFileLoading) && (currentRoute == AppRoute.Home || currentRoute.matchesScreen(HomeScreen))
 }
 
 internal fun shouldRetrySystemShareResumeRefresh(previousPaths: Set<String>, currentPaths: Set<String>): Boolean {

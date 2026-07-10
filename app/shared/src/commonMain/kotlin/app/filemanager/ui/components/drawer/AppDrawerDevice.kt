@@ -337,9 +337,7 @@ private fun isSelectedDevice(
     device: SocketDevice
 ): Boolean {
     val currentDevice = currentDesk as? Device ?: return false
-    if (currentDevice.id != device.id) return false
-
-    return when (device.transportType) {
+    return currentDevice.id == device.id && when (device.transportType) {
         DeviceTransportType.Http -> currentDevice.host.isNotEmpty()
         DeviceTransportType.WebRtc -> currentDevice.host.isEmpty()
     }

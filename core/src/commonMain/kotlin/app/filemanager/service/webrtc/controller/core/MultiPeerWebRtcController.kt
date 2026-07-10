@@ -1402,8 +1402,7 @@ abstract class MultiPeerWebRtcControllerCore(
     internal suspend fun isFileStreamTransferPaused(
         control: FileStreamTransferControlState?,
     ): Boolean {
-        if (control == null) return false
-        return control.mutex.withLock { control.paused && !control.cancelled }
+        return control != null && control.mutex.withLock { control.paused && !control.cancelled }
     }
 
     internal suspend fun throwIfFileStreamTransferCancelled(

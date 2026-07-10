@@ -101,11 +101,7 @@ internal fun syncFileChanged(source: FileSimpleInfo, target: FileSimpleInfo): Bo
 
     val sourceUpdated = source.updatedDate
     val targetUpdated = target.updatedDate
-    if (sourceUpdated > 0L && targetUpdated > 0L) {
-        return sourceUpdated > targetUpdated
-    }
-
-    return false
+    return sourceUpdated > 0L && targetUpdated > 0L && sourceUpdated > targetUpdated
 }
 
 internal fun splitFileNameAndExt(fileName: String): Pair<String, String> {

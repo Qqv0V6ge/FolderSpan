@@ -271,8 +271,7 @@ private class AndroidPermissionRequester(private val activity: ComponentActivity
 
     private fun shouldOpenAppSettings(permissions: Map<String, Boolean>): Boolean {
         val denied = permissions.filterValues { item ->  !item }
-        if (denied.isEmpty()) return false
-        return denied.keys.any { item ->  !activity.shouldShowRequestPermissionRationale(item) }
+        return denied.isNotEmpty() && denied.keys.any { item ->  !activity.shouldShowRequestPermissionRationale(item) }
     }
 
     private fun openAppDetailsSettings() {

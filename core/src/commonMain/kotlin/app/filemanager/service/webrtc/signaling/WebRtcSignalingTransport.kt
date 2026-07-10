@@ -56,9 +56,8 @@ fun isAllowedBrowserWebRtcSignalingBaseUrl(baseUrl: String): Boolean {
     val normalized = baseUrl.trim()
     if (normalized.isBlank()) return false
     val schemeSeparator = normalized.indexOf("://")
-    if (schemeSeparator <= 0) return false
-    return normalized.substring(0, schemeSeparator).equals("http", ignoreCase = true) &&
-        normalized.length > schemeSeparator + 3
+    return schemeSeparator > 0 && normalized.substring(0, schemeSeparator).equals("http", ignoreCase = true) &&
+            normalized.length > schemeSeparator + 3
 }
 
 fun canEnableBrowserWebRtcSignaling(baseUrl: String, browserSecureContext: Boolean): Boolean =

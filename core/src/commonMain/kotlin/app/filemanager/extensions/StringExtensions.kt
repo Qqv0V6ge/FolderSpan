@@ -118,8 +118,7 @@ fun String.getSubnetIps(): List<String> {
 fun String.isSame24Subnet(other: String): Boolean {
     val a = this.split('.')
     val b = other.split('.')
-    if (a.size != 4 || b.size != 4) return false
-    return a[0] == b[0] && a[1] == b[1] && a[2] == b[2]
+    return !(a.size != 4 || b.size != 4) && a[0] == b[0] && a[1] == b[1] && a[2] == b[2]
 }
 
 expect fun String.parsePath(): List<String>

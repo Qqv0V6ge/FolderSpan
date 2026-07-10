@@ -1526,8 +1526,7 @@ class SyncState(
     }
 
     private suspend fun waitForTargetEndpoint(task: SyncTask): Boolean {
-        if (resolveEndpoint(task.targetType, task.targetRef) != null) return true
-        return withTimeoutOrNull(TARGET_ENDPOINT_CONNECT_WAIT_MS) {
+        return resolveEndpoint(task.targetType, task.targetRef) != null || withTimeoutOrNull(TARGET_ENDPOINT_CONNECT_WAIT_MS) {
             while (resolveEndpoint(task.targetType, task.targetRef) == null) {
                 delay(100.milliseconds)
             }

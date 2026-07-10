@@ -68,8 +68,7 @@ private fun normalizeEntry(entry: String): String {
 private fun isFileUrl(value: String): Boolean = value.startsWith("file://", ignoreCase = true)
 
 private fun looksLikeUrl(value: String): Boolean {
-    if (windowsPathRegex.matches(value)) return false
-    return schemeRegex.matches(value)
+    return !windowsPathRegex.matches(value) && schemeRegex.matches(value)
 }
 
 private fun fileUrlToPath(value: String): String {

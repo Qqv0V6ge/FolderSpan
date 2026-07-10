@@ -15,8 +15,7 @@ object TrustedDeviceCertificateStore {
 
     fun verify(deviceId: String, fingerprint: String): Boolean {
         val expected = expectedFingerprint(deviceId)
-        if (expected.isBlank()) return false
-        return expected == normalizeTlsFingerprintSha256(fingerprint)
+        return expected.isNotBlank() && expected == normalizeTlsFingerprintSha256(fingerprint)
     }
 
     fun has(deviceId: String): Boolean {

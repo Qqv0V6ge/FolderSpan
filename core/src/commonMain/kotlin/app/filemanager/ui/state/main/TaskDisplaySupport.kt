@@ -51,8 +51,7 @@ internal fun TaskRuntimeQueueEntry.queueActionText(category: TaskRuntimeQueueCat
 
 internal fun String.isMeaningfulTaskResult(): Boolean {
     val message = trim()
-    if (message.isEmpty()) return false
-    return !message.isTransientTaskResultMessage()
+    return message.isNotEmpty() && !message.isTransientTaskResultMessage()
 }
 
 internal fun String.isTaskLevelRuntimeStatusMessage(): Boolean {

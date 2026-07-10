@@ -66,9 +66,7 @@ class WebRtcRoomState(
     suspend fun updateRoom(id: Long, input: WebRtcRoomInput): Boolean {
         ensureLoaded()
         val normalized = input.normalized()
-        if (!normalized.canSave()) return false
-
-        return try {
+        return normalized.canSave() && try {
             withContext(Dispatchers.Default) {
                 database.webRtcRoomQueries.updateById(
                     name = normalized.name,

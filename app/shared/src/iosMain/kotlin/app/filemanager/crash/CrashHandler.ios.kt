@@ -32,8 +32,7 @@ actual fun exitApp() {
 }
 
 private fun shouldReportUnexpectedTermination(settings: Settings): Boolean {
-    if (settings.getStringOrNull(SettingsUtils.KEY_LAST_CRASH) != null) return false
-    return settings.getBoolean(SettingsUtils.KEY_LAST_SESSION_FOREGROUND, false)
+    return settings.getStringOrNull(SettingsUtils.KEY_LAST_CRASH) == null && settings.getBoolean(SettingsUtils.KEY_LAST_SESSION_FOREGROUND, false)
 }
 
 private fun observeAppLifecycle(settings: Settings) {

@@ -66,11 +66,7 @@ internal fun RawHttpRequest.shouldKeepAliveConnection(
         ?.map { item -> item.trim().lowercase() }
         .orEmpty()
     if ("close" in connectionTokens) return false
-    return if (protocolVersion.equals("HTTP/1.1", ignoreCase = true)) {
-        true
-    } else {
-        "keep-alive" in connectionTokens
-    }
+    return protocolVersion.equals("HTTP/1.1", ignoreCase = true) || "keep-alive" in connectionTokens
 }
 
 internal class RawHttpRouteCapacity(

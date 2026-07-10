@@ -228,7 +228,7 @@ class NetworkManageScreen : AppScreenRoute {
                                         onClick = {
                                             val isCurrent = sortOption == NetworkSortOption.Name
                                             sortOption = NetworkSortOption.Name
-                                            sortAscending = if (isCurrent) !sortAscending else true
+                                            sortAscending = !isCurrent || !sortAscending
                                         },
                                         trailingIcon = {
                                             if (sortOption == NetworkSortOption.Name) {
@@ -243,7 +243,7 @@ class NetworkManageScreen : AppScreenRoute {
                                         onClick = {
                                             val isCurrent = sortOption == NetworkSortOption.Host
                                             sortOption = NetworkSortOption.Host
-                                            sortAscending = if (isCurrent) !sortAscending else true
+                                            sortAscending = !isCurrent || !sortAscending
                                         },
                                         trailingIcon = {
                                             if (sortOption == NetworkSortOption.Host) {
@@ -258,7 +258,7 @@ class NetworkManageScreen : AppScreenRoute {
                                         onClick = {
                                             val isCurrent = sortOption == NetworkSortOption.Protocol
                                             sortOption = NetworkSortOption.Protocol
-                                            sortAscending = if (isCurrent) !sortAscending else true
+                                            sortAscending = !isCurrent || !sortAscending
                                         },
                                         trailingIcon = {
                                             if (sortOption == NetworkSortOption.Protocol) {
