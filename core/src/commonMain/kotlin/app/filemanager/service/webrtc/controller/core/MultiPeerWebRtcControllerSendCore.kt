@@ -228,7 +228,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 val receiverResult = awaitReceiverTransferResult(
                     session = session,
                     transferId = transferId,
-                    progressId = progressId,
                     fileSize = file.size,
                     tracker = tracker,
                     awaitReceiverResult = awaitReceiverResult,
@@ -344,7 +343,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
             val receiverResult = awaitReceiverTransferResult(
                 session = session,
                 transferId = transferId,
-                progressId = progressId,
                 fileSize = file.size,
                 tracker = tracker,
                 awaitReceiverResult = awaitReceiverResult,
@@ -761,7 +759,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 nextStream = (index + 1) % queues.size
             }
             queues.forEach { it.close() }
-            workers.forEach { it.join() }
+            workers.joinAll()
         } finally {
             queues.forEach { it.close() }
             progressDeltas.close()
@@ -819,44 +817,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
         }
     }
 
-    private fun createStreamChannels(
-        session: PeerSession,
-        pc: WebRtcPeerConnection,
-        transferId: String,
-        streamCount: Int,
-        ordered: Boolean,
-        maxRetransmits: Int?,
-        generation: Int
-    ): List<WebRtcDataChannel> {
-        val channels = mutableListOf<WebRtcDataChannel>()
-        repeat(streamCount) { index ->
-            val label = "$streamLabelPrefix$transferId:$index"
-            val channel = pc.createDataChannel(
-                label = label,
-                ordered = ordered,
-                maxRetransmits = maxRetransmits
-            )
-            if (channel != null) {
-                attachDataChannel(session, channel, generation, ChannelOrigin.Local)
-                channels.add(channel)
-            } else {
-                LogKit.w("Create stream channel failed: remote=${session.remoteId} label=$label")
-            }
-        }
-        return channels
-    }
-
-    private suspend fun awaitChannelsOpen(
-        channels: List<WebRtcDataChannel>,
-        timeoutMs: Long
-    ): List<WebRtcDataChannel> = coroutineScope {
-        channels.map { channel ->
-            async {
-                if (awaitChannelOpen(channel, timeoutMs)) channel else null
-            }
-        }.awaitAll().filterNotNull()
-    }
-
     override suspend fun awaitChannelOpen(
         channel: WebRtcDataChannel,
         timeoutMs: Long
@@ -874,17 +834,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
             if (channel.state == WebRtcDataChannelState.Closed) return false
         }
         return channel.state == WebRtcDataChannelState.Open
-    }
-
-    private suspend fun closeChannels(channels: List<WebRtcDataChannel>) {
-        channels.forEach { channel ->
-            runCatching { channel.close() }
-        }
-        val deadline = nowMs() + 2000L
-        while (nowMs() < deadline) {
-            if (channels.all { it.state == WebRtcDataChannelState.Closed }) return
-            delay(20.milliseconds)
-        }
     }
 
     private suspend fun awaitStreamChannelsDrained(
@@ -959,28 +908,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
     ): WebRtcTransportCapabilities {
         return resolveLocalWebRtcDataChannelProfile(PlatformType.name, isRelay = isRelay)
             .toTransportCapabilities(PlatformType.name)
-    }
-
-    private fun resolveImmediateTransferPlan(
-        session: PeerSession,
-        deliveryMode: WebRtcStreamDeliveryMode = resolveStreamDeliveryMode()
-    ): WebRtcNegotiatedTransferPlan {
-        val localCapabilities = resolveLocalTransportCapabilities(isRelay = session.isRelayConnection)
-        val remoteCapabilities = session.remoteTransportCapabilities
-        return if (remoteCapabilities != null) {
-            buildNegotiatedWebRtcTransferPlan(
-                localCapabilities = localCapabilities,
-                remoteCapabilities = remoteCapabilities,
-                deliveryMode = deliveryMode,
-                source = "capability"
-            )
-        } else {
-            buildFallbackWebRtcTransferPlan(
-                localType = PlatformType.name,
-                remoteType = resolveRemoteType(session),
-                deliveryMode = deliveryMode
-            )
-        }
     }
 
     private suspend fun awaitRemoteTransportCapabilities(
@@ -1212,7 +1139,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             require(endIndexExclusive <= buffer.size) { "endIndexExclusive out of range" }
             var index = startIndex
             while (index + 8 <= endIndexExclusive) {
-                var bits = nextLong()
+                val bits = nextLong()
                 buffer[index++] = bits.toByte()
                 buffer[index++] = (bits ushr 8).toByte()
                 buffer[index++] = (bits ushr 16).toByte()
@@ -1289,7 +1216,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             withTimeout(accessTokenRequestTimeoutMs.milliseconds) {
                 waiter.await()
             }
-        } catch (error: TimeoutCancellationException) {
+        } catch (_: TimeoutCancellationException) {
             Result.failure(IllegalStateException("等待远端访问授权超时"))
         } finally {
             if (created) {
@@ -1337,7 +1264,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             if (envelope.errorMessage.isNotBlank()) {
                 Result.failure(IllegalStateException(envelope.errorMessage))
             } else {
-                ProtoBuf.decodeFromByteArray<SerializableResult<Boolean>>(envelope.payload).toResult()
+                ProtoBuf.decodeFromByteArray<SerializableResult>(envelope.payload).toResult()
             }
         }
     }
@@ -1352,7 +1279,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
                 Result.failure(IllegalStateException(envelope.errorMessage))
             } else {
                 Result.success(
-                    ProtoBuf.decodeFromByteArray<List<SerializableResult<Boolean>>>(envelope.payload)
+                    ProtoBuf.decodeFromByteArray<List<SerializableResult>>(envelope.payload)
                         .map { item -> item.toResult() }
                 )
             }
@@ -1505,7 +1432,6 @@ abstract class MultiPeerWebRtcControllerSendCore(
     private suspend fun awaitReceiverTransferResult(
         session: PeerSession,
         transferId: String,
-        progressId: String,
         fileSize: Long,
         tracker: SpeedTracker,
         awaitReceiverResult: Channel<WebRtcFileStreamControlEnvelope>,

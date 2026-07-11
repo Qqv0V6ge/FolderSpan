@@ -53,7 +53,7 @@ class HttpClientExceptionMapperTest {
     @Test
     fun protobufFailureBodyRestoresAuthorityException() {
         val body = ProtoBufCodec.encode(
-            SerializableResult.failure<Unit>(AuthorityException("没有权限访问该路径"))
+            SerializableResult.failure(AuthorityException("没有权限访问该路径"))
         )
 
         val exception = httpExceptionFromBody(HttpStatusCode.Forbidden, body)
@@ -65,7 +65,7 @@ class HttpClientExceptionMapperTest {
     @Test
     fun protobufFailureBodyRestoresEmptyDataException() {
         val body = ProtoBufCodec.encode(
-            SerializableResult.failure<Unit>(EmptyDataException("文件不存在"))
+            SerializableResult.failure(EmptyDataException("文件不存在"))
         )
 
         val exception = httpExceptionFromBody(HttpStatusCode.NotFound, body)
@@ -77,7 +77,7 @@ class HttpClientExceptionMapperTest {
     @Test
     fun protobufFailureBodyRestoresParameterErrorException() {
         val body = ProtoBufCodec.encode(
-            SerializableResult.failure<Unit>(ParameterErrorException("读取参数无效"))
+            SerializableResult.failure(ParameterErrorException("读取参数无效"))
         )
 
         val exception = httpExceptionFromBody(HttpStatusCode.BadRequest, body)
@@ -121,9 +121,9 @@ class HttpClientExceptionMapperTest {
     fun decodeHttpResultBodyKeepsLegacyDirectListCompatibility() {
         val body = ProtoBufCodec.encode(listOf(SerializableResult.success(true)))
 
-        val result = decodeHttpResultBody<List<SerializableResult<Boolean>>>(body)
+        val result = decodeHttpResultBody<List<SerializableResult>>(body)
 
         assertTrue(result.isSuccess)
-        assertEquals(true, result.getOrThrow().single().toResult().getOrThrow())
+        assertEquals(true, result.getOrThrow().single().toResult<Boolean>().getOrThrow())
     }
 }

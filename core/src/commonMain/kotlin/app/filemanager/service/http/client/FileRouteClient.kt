@@ -8,7 +8,6 @@ import app.filemanager.service.http.archive.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_BUFFER_BYTES
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_STREAM_RANGE_BYTES
-import app.filemanager.service.http.client.HttpRouteClientManager.Companion.RAW_BYTE_READ_BUFFER_BYTES
 import app.filemanager.service.operation.HttpTransferStatus
 import app.filemanager.service.operation.HttpTransferStatusCache
 import app.filemanager.service.operation.HttpTransferStatusHeaders
@@ -29,7 +28,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.io.EOFException
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val DEVICE_COPY_LONG_STREAM_TIMEOUT_MS = 120_000L
 private const val DEVICE_COPY_STREAM_TIMEOUT_MS = 30_000L
@@ -126,7 +125,6 @@ private data class ArchiveUploadStreamPlan(
     }
 }
 
-@OptIn(ExperimentalEncodingApi::class)
 class FileRouteClient(
     private val httpClient: HttpClient,
     private val manager: HttpRouteClientManager
@@ -205,8 +203,8 @@ class FileRouteClient(
             }
 
             val bytes = response.fileManagerBodyBytes()
-            val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
-                .map { result -> result.toResult() }
+            val list = decodeHttpSuccessBody<List<SerializableResult>>(bytes)
+                .map { result -> result.toResult<Boolean>() }
             LogKit.d("重命名响应: count=${list.size}")
             Result.success(list)
             } catch (e: Exception) {
@@ -239,8 +237,8 @@ class FileRouteClient(
             }
 
             val bytes = response.fileManagerBodyBytes()
-            val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
-                .map { result -> result.toResult() }
+            val list = decodeHttpSuccessBody<List<SerializableResult>>(bytes)
+                .map { result -> result.toResult<Boolean>() }
             Result.success(list)
             } catch (e: Exception) {
             LogKit.e("创建文件夹异常: ${e.message}", e)
@@ -287,7 +285,7 @@ class FileRouteClient(
                     while (true) {
                         val size = try {
                             channel.readInt()
-                        } catch (e: EOFException) {
+                        } catch (_: EOFException) {
                             break
                         } catch (e: Throwable) {
                             if (channel.isClosedForRead) break else throw e
@@ -369,8 +367,8 @@ class FileRouteClient(
             }
 
             val bytes = response.fileManagerBodyBytes()
-            val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
-                .map { result -> result.toResult() }
+            val list = decodeHttpSuccessBody<List<SerializableResult>>(bytes)
+                .map { result -> result.toResult<Boolean>() }
             LogKit.d("删除响应: count=${list.size}")
             Result.success(list)
             } catch (e: Exception) {
@@ -468,7 +466,7 @@ class FileRouteClient(
                                     "offset=$startOffset, attempt=$attempt/$DEVICE_COPY_WRITE_BLOCK_MAX_ATTEMPTS, " +
                                     "error=${e.message}"
                             )
-                            delay(DEVICE_COPY_WRITE_BLOCK_RETRY_DELAY_MS * attempt)
+                            delay((DEVICE_COPY_WRITE_BLOCK_RETRY_DELAY_MS * attempt).milliseconds)
                             continue
                         }
                         throw e
@@ -656,70 +654,6 @@ class FileRouteClient(
             } catch (e: Exception) {
                 recordTransferFailure(e)
                 LogKit.e("读取范围异常: ${e.message}", e)
-                Result.failure(e)
-            }
-
-        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
-            return execute()
-        }
-        return manager.requestRegistry.trackResult(requestId, batchId) {
-            execute()
-        }
-    }
-
-    suspend fun readBytesRangeChunks(
-        path: String,
-        startOffset: Long,
-        endOffset: Long,
-        requestId: String? = null,
-        batchId: String? = null,
-        onChunk: suspend (offset: Long, data: ByteArray) -> Unit,
-    ): Result<Boolean> {
-        suspend fun execute(): Result<Boolean> =
-            try {
-                val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
-                if (expectedSize > DEVICE_DIRECT_MAX_LENGTH.toLong()) {
-                    throw Exception("读取范围超过设备直连单块限制: $DEVICE_DIRECT_MAX_LENGTH")
-                }
-                val plan = currentTransferPlan()
-                val startedAt = getTimeMillis()
-                val response = httpClient.post("/api/files/read-bytes") {
-                    timeout {
-                        requestTimeoutMillis = plan.requestTimeoutMillis
-                        connectTimeoutMillis = plan.requestTimeoutMillis
-                        socketTimeoutMillis = plan.requestTimeoutMillis
-                    }
-                    accept(ContentType.Application.OctetStream)
-                    setFileManagerRequestBody(
-                        ProtoBufCodec.encode(ReadBytesRequest(path, startOffset, endOffset)),
-                        manager.encryptedHttpTransport
-                    )
-                }
-
-                if (!response.status.isSuccess()) {
-                    updateTransferStatus(response)
-                    val error = readHttpResponseException(response)
-                    LogKit.w("读取范围流失败: HTTP ${response.status.value} ${error.message}")
-                    throw error
-                }
-
-                updateTransferStatus(response)
-                verifyPlainByteStream(response, expectedSize)
-                var offset = startOffset
-                val channel = response.bodyAsChannel()
-                channel.readHttpRawByteRange(
-                    expectedLength = expectedSize,
-                    bufferBytes = RAW_BYTE_READ_BUFFER_BYTES,
-                    endOfStreamMessage = "文件字节流提前结束",
-                ) { chunk ->
-                    onChunk(offset, chunk)
-                    offset += chunk.size
-                }
-                recordTransferSuccess(expectedSize, getTimeMillis() - startedAt)
-                Result.success(true)
-            } catch (e: Exception) {
-                recordTransferFailure(e)
-                LogKit.e("读取范围流异常: ${e.message}", e)
                 Result.failure(e)
             }
 
@@ -1191,8 +1125,8 @@ class FileRouteClient(
             }
 
             val bytes = response.fileManagerBodyBytes()
-            val list = decodeHttpSuccessBody<List<SerializableResult<Boolean>>>(bytes)
-                .map { result -> result.toResult() }
+            val list = decodeHttpSuccessBody<List<SerializableResult>>(bytes)
+                .map { result -> result.toResult<Boolean>() }
             LogKit.d("创建文件响应: count=${list.size}")
             Result.success(list)
             } catch (e: Exception) {

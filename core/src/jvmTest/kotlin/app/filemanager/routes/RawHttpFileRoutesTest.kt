@@ -12,13 +12,13 @@ class RawHttpFileRoutesTest {
     @Test
     fun fileFailureMapsMissingFileMessagesToNotFound() {
         listOf("找不到文件", "文件不存在").forEach { message ->
-            val response = RawHttpApiDispatcher().fileFailure(
+            val response = fileFailure(
                 Result.failure<Unit>(Exception(message))
             )
 
             assertEquals(404, response.statusCode, "message=$message")
             val body = response.body as RawHttpBody.Bytes
-            val error = ProtoBufCodec.decode<SerializableResult<Unit>>(body.bytes)
+            val error = ProtoBufCodec.decode<SerializableResult>(body.bytes)
                 .toResult<Unit>()
                 .exceptionOrNull()
 
