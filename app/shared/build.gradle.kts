@@ -253,6 +253,7 @@ val iosSimulatorWebRtcFramework = composeIosNativeFrameworks("iosSimulatorArm64"
     .firstOrNull { it.name == "WebRTC.framework" }
 
 val copyIosSimulatorWebRtcFrameworkForTests by tasks.registering(Sync::class) {
+    description = "Copies the WebRTC framework into the iOS simulator test bundle."
     onlyIf { iosSimulatorWebRtcFramework != null }
     iosSimulatorWebRtcFramework?.let { framework ->
         from(framework)

@@ -43,16 +43,19 @@ val linkShareStaticResourcesDir = rootProject.file("core/src/commonMain/composeR
 val sqlJsRuntimeFiles = listOf("sql-wasm.js", "sql-wasm.wasm")
 
 tasks.register<Copy>("copyLinkShareStaticToJsResources") {
+    description = "Copies link-sharing static resources into the JS processed resources."
     from(linkShareStaticResourcesDir)
     into(layout.buildDirectory.dir("processedResources/js/main/static"))
 }
 
 tasks.register<Copy>("copyLinkShareStaticToWasmJsResources") {
+    description = "Copies link-sharing static resources into the WasmJS processed resources."
     from(linkShareStaticResourcesDir)
     into(layout.buildDirectory.dir("processedResources/wasmJs/main/static"))
 }
 
 tasks.register<Copy>("copySqlJsWorkerToJsResources") {
+    description = "Copies the SQL.js worker into the JS processed resources."
     from(rootProject.file("app/shared/src/jsMain/resources")) {
         include("sqljs.worker.js")
     }
@@ -60,6 +63,7 @@ tasks.register<Copy>("copySqlJsWorkerToJsResources") {
 }
 
 tasks.register<Copy>("copySqlJsWorkerToWasmJsResources") {
+    description = "Copies the SQL.js worker into the WasmJS processed resources."
     from(rootProject.file("app/shared/src/wasmJsMain/resources")) {
         include("sqljs.worker.js")
     }
@@ -67,6 +71,7 @@ tasks.register<Copy>("copySqlJsWorkerToWasmJsResources") {
 }
 
 tasks.register<Copy>("copySqlJsRuntimeToJsResources") {
+    description = "Copies the SQL.js runtime into the JS processed resources."
     dependsOn(":kotlinNpmInstall")
     from(rootProject.layout.buildDirectory.dir("js/node_modules/sql.js/dist")) {
         include(sqlJsRuntimeFiles)
@@ -75,6 +80,7 @@ tasks.register<Copy>("copySqlJsRuntimeToJsResources") {
 }
 
 tasks.register<Copy>("copySqlJsRuntimeToWasmJsResources") {
+    description = "Copies the SQL.js runtime into the WasmJS processed resources."
     dependsOn(":kotlinWasmNpmInstall")
     from(rootProject.layout.buildDirectory.dir("wasm/node_modules/sql.js/dist")) {
         include(sqlJsRuntimeFiles)

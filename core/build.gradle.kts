@@ -32,7 +32,7 @@ val iosHeaderRequirements = listOf(
     NativeHeaderRequirement("openssl", listOf("openssl/ssl.h", "openssl/x509.h"))
 )
 
-val iosNativeLibsRootDefault = (findProperty("iosNativeLibsRoot") as String?)
+val iosNativeLibsRootDefault: String? = (findProperty("iosNativeLibsRoot") as String?)
     ?: System.getenv("IOS_NATIVE_LIBS_ROOT")
 
 val iosNativeXcframeworksRootDefault = (findProperty("iosNativeXcframeworksRoot") as String?)
@@ -202,11 +202,9 @@ fun resolveMacSdkIncludeDir(): File? {
                 ?.asSequence()
                 ?.filter { it.isDirectory && it.name.startsWith("MacOSX") && it.name.endsWith(".sdk") }
                 ?: emptySequence()
-        }
-        .mapNotNull { sdkDir ->
+        }.firstNotNullOfOrNull { sdkDir ->
             sdkDir.resolve("usr/include").takeIf { it.exists() }
         }
-        .firstOrNull()
 }
 
 fun fallbackIosInteropIncludeDirs(): List<File> {
@@ -677,6 +675,7 @@ val iosSimulatorWebRtcFramework = iosNativeFrameworksFor("iosSimulatorArm64")
     .firstOrNull { it.name == "WebRTC.framework" }
 
 val copyIosSimulatorWebRtcFrameworkForTests by tasks.registering(Sync::class) {
+    description = "Copies the WebRTC framework into the iOS simulator test bundle."
     onlyIf { iosSimulatorWebRtcFramework != null }
     iosSimulatorWebRtcFramework?.let { framework ->
         from(framework)
