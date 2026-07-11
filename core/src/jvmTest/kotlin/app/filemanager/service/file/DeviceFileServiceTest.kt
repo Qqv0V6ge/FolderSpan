@@ -367,6 +367,36 @@ class DeviceFileServiceTest {
     }
 
     @Test
+    fun readLinesReturnsFailureForMissingFile() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+        val missingPath = Files.createTempDirectory("device-file-lines-missing")
+            .resolve("missing.txt")
+            .absolutePathString()
+
+        val result = service.readFileLines(token, ReadFileLinesRequest(missingPath))
+
+        assertTrue(result.isFailure)
+    }
+
+    @Test
+    fun readLinesReturnsFailureForDirectory() = runBlocking {
+        val database = createInMemoryDatabase()
+        val certificateState = DeviceCertificateState(database)
+        val service = DeviceFileService(certificateState)
+        val token = "file-admin"
+        certificateState.setTokenPermission(token, 1L)
+        val directory = Files.createTempDirectory("device-file-lines-directory")
+
+        val result = service.readFileLines(token, ReadFileLinesRequest(directory.absolutePathString()))
+
+        assertTrue(result.isFailure)
+    }
+
+    @Test
     fun guestTokenCannotWriteFile() = runBlocking {
         val database = createInMemoryDatabase()
         val certificateState = DeviceCertificateState(database)
