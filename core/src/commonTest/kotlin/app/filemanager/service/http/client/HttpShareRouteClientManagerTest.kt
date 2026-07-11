@@ -5,6 +5,8 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class HttpShareRouteClientManagerTest {
 
@@ -33,5 +35,65 @@ class HttpShareRouteClientManagerTest {
         assertEquals(FileProtocol.Share, entry.protocol)
         assertEquals("remote-share-id", entry.protocolId)
         assertEquals("/background gif.zip", entry.path)
+    }
+
+    @Test
+    fun remoteDevicePointingToLocalIpv4IsRejected() {
+        val error = assertFailsWith<IllegalStateException> {
+            validateRemoteShareEndpoint(
+                connectDeviceId = "remote-device",
+                localDeviceId = "local-device",
+                endpointHost = "10.0.2.15",
+                localHosts = setOf("10.0.2.15", "10.0.2.17"),
+            )
+        }
+
+        assertTrue(error.message.orEmpty().contains(SHARE_ENDPOINT_POINTS_TO_LOCAL_ERROR))
+    }
+
+    @Test
+    fun sameDeviceIdMayUseLocalEndpoint() {
+        validateRemoteShareEndpoint(
+            connectDeviceId = "local-device",
+            localDeviceId = "local-device",
+            endpointHost = "10.0.2.15",
+            localHosts = setOf("10.0.2.15"),
+        )
+    }
+
+    @Test
+    fun genuinelyRemoteEndpointIsAllowed() {
+        validateRemoteShareEndpoint(
+            connectDeviceId = "remote-device",
+            localDeviceId = "local-device",
+            endpointHost = "192.168.50.12",
+            localHosts = setOf("10.0.2.15", "10.0.2.17"),
+        )
+    }
+
+    @Test
+    fun bracketedLocalIpv6EndpointIsRejected() {
+        assertFailsWith<IllegalStateException> {
+            validateRemoteShareEndpoint(
+                connectDeviceId = "remote-device",
+                localDeviceId = "local-device",
+                endpointHost = "[2001:db8::15]",
+                localHosts = setOf("2001:db8::15"),
+            )
+        }
+    }
+
+    @Test
+    fun bracketedIpv6LoopbackAndUnspecifiedEndpointsAreRejected() {
+        listOf("[::1]", "[::]").forEach { host ->
+            assertFailsWith<IllegalStateException>(message = host) {
+                validateRemoteShareEndpoint(
+                    connectDeviceId = "remote-device",
+                    localDeviceId = "local-device",
+                    endpointHost = host,
+                    localHosts = emptySet(),
+                )
+            }
+        }
     }
 }

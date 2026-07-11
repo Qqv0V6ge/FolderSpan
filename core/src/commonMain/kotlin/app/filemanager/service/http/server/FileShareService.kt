@@ -20,10 +20,13 @@ expect suspend fun startFileShareService()
  * @return 本机 IP 地址字符串列表（IPv6 会包裹在 [] 中）
  */
 fun getAllIPAddresses(type: SocketClientIPEnum): List<String> {
-    val addresses = mutableListOf<String>()
     val interfaces = getNetworkInterfacesInfo()
+    if (type == SocketClientIPEnum.IPV4_UP) {
+        return rankedAdvertisableIpv4Hosts(interfaces)
+    }
+
+    val addresses = mutableListOf<String>()
     interfaces.forEach { nif ->
-        if (type == SocketClientIPEnum.IPV4_UP && (!nif.isUp || nif.isLoopback)) return@forEach
         nif.addresses.forEach { ip ->
             when {
                 !ip.isIPv6 -> addresses.add(ip.address)

@@ -3,8 +3,8 @@ package app.filemanager
 import app.filemanager.data.main.device.DeviceType
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.SocketDevice
-import app.filemanager.service.http.server.SocketClientIPEnum
-import app.filemanager.service.http.server.getAllIPAddresses
+import app.filemanager.service.http.getNetworkInterfacesInfo
+import app.filemanager.service.http.server.selectPreferredAdvertisedIpv4Host
 import app.filemanager.service.http.tls.currentDeviceTlsFingerprint
 import app.filemanager.utils.PathUtils
 import app.filemanager.utils.SettingsUtils
@@ -29,7 +29,10 @@ actual val PlatformType: DeviceType = DeviceType.IOS
 
 actual fun getSocketDevice(): SocketDevice {
     val settings = createSettings()
-    val host = getAllIPAddresses(SocketClientIPEnum.IPV4_UP).firstOrNull() ?: "127.0.0.1"
+    val host = selectPreferredAdvertisedIpv4Host(
+        currentHost = "127.0.0.1",
+        interfaces = runCatching { getNetworkInterfacesInfo() }.getOrDefault(emptyList()),
+    )
     return SocketDevice(
         id = settings.getString(SettingsUtils.KEY_DEVICE_ID, ""),
         name = settings.getString(SettingsUtils.KEY_DEVICE_NAME, ""),

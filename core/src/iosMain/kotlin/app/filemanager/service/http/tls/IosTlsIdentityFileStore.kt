@@ -13,8 +13,14 @@ import okio.use
 import platform.CoreCrypto.*
 import platform.Foundation.NSError
 import platform.Foundation.NSFileManager
+import platform.posix.O_RDONLY
 import platform.posix.arc4random_buf
+import platform.posix.close
+import platform.posix.errno
+import platform.posix.fsync
+import platform.posix.open
 import platform.posix.size_tVar
+import platform.posix.strerror
 
 internal object DeviceTlsIdentityFileStore {
     private val fileSystem = FileSystem.SYSTEM
@@ -46,7 +52,12 @@ internal object DeviceTlsIdentityFileStore {
     }
 
     internal fun ensureDirectory(path: String) {
-        if (fileManager.fileExistsAtPath(path)) return
+        if (fileManager.fileExistsAtPath(path)) {
+            if (!fileSystem.metadata(path.toPath()).isDirectory) {
+                error("iOS TLS 身份存储路径不是目录: $path")
+            }
+            return
+        }
         memScoped {
             val error = alloc<ObjCObjectVar<NSError?>>()
             val created = fileManager.createDirectoryAtPath(
@@ -59,6 +70,13 @@ internal object DeviceTlsIdentityFileStore {
                 error("创建 TLS 身份目录失败: ${error.value?.localizedDescription}")
             }
         }
+        if (fileSystem.metadataOrNull(path.toPath())?.isDirectory != true) {
+            error("创建 iOS TLS 身份存储目录后校验失败: $path")
+        }
+    }
+
+    internal fun fileExists(path: String): Boolean {
+        return fileManager.fileExistsAtPath(path)
     }
 
     internal fun readFile(path: String): ByteArray {
@@ -67,35 +85,122 @@ internal object DeviceTlsIdentityFileStore {
         }
     }
 
-    internal fun writeFile(path: String, bytes: ByteArray) {
-        fileSystem.sink(path.toPath()).buffer().use { sink ->
-            sink.write(bytes)
+    internal fun writeNewFile(path: String, bytes: ByteArray) {
+        fileSystem.openReadWrite(
+            file = path.toPath(),
+            mustCreate = true,
+            mustExist = false,
+        ).use { handle ->
+            handle.write(
+                fileOffset = 0L,
+                array = bytes,
+                arrayOffset = 0,
+                byteCount = bytes.size,
+            )
+            handle.flush()
         }
+    }
+
+    internal fun replaceFileAtomically(source: String, destination: String) {
+        fileSystem.atomicMove(source.toPath(), destination.toPath())
+    }
+
+    internal fun syncFile(path: String) {
+        val descriptor = open(path, O_RDONLY)
+        if (descriptor < 0) {
+            val errorCode = errno
+            error("打开 iOS TLS 身份临时文件以同步失败: ${posixErrorMessage(errorCode)}")
+        }
+        val syncResult = fsync(descriptor)
+        val syncErrorCode = if (syncResult == 0) 0 else errno
+        val closeResult = close(descriptor)
+        val closeErrorCode = if (closeResult == 0) 0 else errno
+        if (syncResult != 0) {
+            val closeFailure = if (closeResult == 0) {
+                ""
+            } else {
+                "；关闭文件描述符也失败: ${posixErrorMessage(closeErrorCode)}"
+            }
+            error("同步 iOS TLS 身份临时文件失败: ${posixErrorMessage(syncErrorCode)}$closeFailure")
+        }
+        if (closeResult != 0) {
+            error("关闭 iOS TLS 身份临时文件描述符失败: ${posixErrorMessage(closeErrorCode)}")
+        }
+    }
+
+    internal fun deleteFileIfExists(path: String) {
+        fileSystem.delete(path.toPath(), mustExist = false)
+    }
+
+    private fun posixErrorMessage(errorCode: Int): String {
+        return strerror(errorCode)?.toKString() ?: "errno=$errorCode"
+    }
+}
+
+internal interface IosTlsIdentityFileOperations {
+    fun ensureDirectory(path: String)
+    fun fileExists(path: String): Boolean
+    fun readFile(path: String): ByteArray
+    fun writeNewFile(path: String, bytes: ByteArray)
+    fun syncFile(path: String)
+    fun replaceFileAtomically(source: String, destination: String)
+    fun deleteFileIfExists(path: String)
+}
+
+private object SystemIosTlsIdentityFileOperations : IosTlsIdentityFileOperations {
+    override fun ensureDirectory(path: String) = DeviceTlsIdentityFileStore.ensureDirectory(path)
+
+    override fun fileExists(path: String): Boolean = DeviceTlsIdentityFileStore.fileExists(path)
+
+    override fun readFile(path: String): ByteArray = DeviceTlsIdentityFileStore.readFile(path)
+
+    override fun writeNewFile(path: String, bytes: ByteArray) {
+        DeviceTlsIdentityFileStore.writeNewFile(path, bytes)
+    }
+
+    override fun syncFile(path: String) {
+        DeviceTlsIdentityFileStore.syncFile(path)
+    }
+
+    override fun replaceFileAtomically(source: String, destination: String) {
+        DeviceTlsIdentityFileStore.replaceFileAtomically(source, destination)
+    }
+
+    override fun deleteFileIfExists(path: String) {
+        DeviceTlsIdentityFileStore.deleteFileIfExists(path)
     }
 }
 
 internal class IosTlsIdentityFileStore(
     private val directory: String,
     keyMaterial: String,
-    private val random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom()
+    private val random: TlsIdentityStorageRandom = SecureTlsIdentityStorageRandom(),
+    private val fileOperations: IosTlsIdentityFileOperations = SystemIosTlsIdentityFileOperations,
 ) {
     private val cipher = AesCbcTlsIdentitySegmentCipher(keyMaterial.encodeToByteArray())
 
     fun readIdentityPayload(): ByteArray? {
         val path = identityFilePath()
-        if (!NSFileManager.defaultManager.fileExistsAtPath(path)) return null
-        return runCatching {
-            SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(
-                DeviceTlsIdentityFileStore.readFile(path),
-                cipher
-            )
-        }.getOrNull()
+        if (!fileOperations.fileExists(path)) return null
+        return SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(
+            fileOperations.readFile(path),
+            cipher
+        ) ?: throw IllegalStateException("iOS TLS 身份文件无效或已损坏")
     }
 
     fun writeIdentityPayload(payload: ByteArray) {
-        DeviceTlsIdentityFileStore.ensureDirectory(directory)
+        fileOperations.ensureDirectory(directory)
         val encoded = SegmentedTlsIdentityContainer.encodeIdentityPayload(payload, cipher, random)
-        DeviceTlsIdentityFileStore.writeFile(identityFilePath(), encoded)
+        val destinationPath = identityFilePath()
+        val temporaryPath = temporaryIdentityFilePath()
+        try {
+            fileOperations.writeNewFile(temporaryPath, encoded)
+            fileOperations.syncFile(temporaryPath)
+            verifyTemporaryPayload(temporaryPath, payload)
+            fileOperations.replaceFileAtomically(temporaryPath, destinationPath)
+        } catch (error: Throwable) {
+            rethrowAfterTemporaryFileCleanup(temporaryPath, error)
+        }
     }
 
     internal fun identityFileName(): String {
@@ -105,6 +210,33 @@ internal class IosTlsIdentityFileStore(
 
     private fun identityFilePath(): String {
         return directory.trimEnd('/') + "/" + identityFileName()
+    }
+
+    private fun temporaryIdentityFilePath(): String {
+        val randomSuffix = random.nextBytes(TEMPORARY_FILE_RANDOM_BYTES).toHex()
+        return directory.trimEnd('/') + "/." + identityFileName() + ".$randomSuffix.tmp"
+    }
+
+    private fun verifyTemporaryPayload(path: String, expectedPayload: ByteArray) {
+        val actualPayload = SegmentedTlsIdentityContainer.decodeIdentityPayloadOrNull(
+            fileOperations.readFile(path),
+            cipher,
+        ) ?: throw IllegalStateException("写入后的 iOS TLS 身份文件校验失败")
+        if (!expectedPayload.contentEquals(actualPayload)) {
+            throw IllegalStateException("写入后的 iOS TLS 身份内容不一致")
+        }
+    }
+
+    private fun rethrowAfterTemporaryFileCleanup(path: String, writeError: Throwable): Nothing {
+        try {
+            fileOperations.deleteFileIfExists(path)
+        } catch (cleanupError: Throwable) {
+            throw IllegalStateException(
+                "iOS TLS 身份写入失败，且无法清理临时文件: ${cleanupError.message}",
+                writeError,
+            )
+        }
+        throw writeError
     }
 }
 
@@ -202,3 +334,4 @@ private fun ByteArray.toHex(): String {
 
 private const val STORAGE_SALT = "FileManager.DeviceTlsIdentity.FileStore.v1"
 private const val FILE_NAME_PLAINTEXT = "FileManager.DeviceTlsIdentity.ActiveIdentityFile.v1"
+private const val TEMPORARY_FILE_RANDOM_BYTES = 16
