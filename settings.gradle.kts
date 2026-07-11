@@ -5,9 +5,9 @@ pluginManagement {
     repositories {
         google {
             mavenContent {
-                includeGroupAndSubgroups("androidx")
-                includeGroupAndSubgroups("com.android")
-                includeGroupAndSubgroups("com.google")
+                includeGroupByRegex("androidx(?:\\..*)?")
+                includeGroupByRegex("com\\.android(?:\\..*)?")
+                includeGroupByRegex("com\\.google(?:\\..*)?")
             }
         }
         mavenCentral()
@@ -16,12 +16,14 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
+    // Centralized dependency repositories remain incubating in Gradle 9.6.1.
+    @Suppress("UnstableApiUsage")
     repositories {
         google {
             mavenContent {
-                includeGroupAndSubgroups("androidx")
-                includeGroupAndSubgroups("com.android")
-                includeGroupAndSubgroups("com.google")
+                includeGroupByRegex("androidx(?:\\..*)?")
+                includeGroupByRegex("com\\.android(?:\\..*)?")
+                includeGroupByRegex("com\\.google(?:\\..*)?")
             }
         }
         mavenCentral()

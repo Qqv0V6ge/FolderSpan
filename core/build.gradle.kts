@@ -431,33 +431,33 @@ kotlin {
         }
         iosTarget.compilations.getByName("main").cinterops {
             val base = project.file("src/iosMain/cinterop")
-            val libcurl by creating {
+            create("libcurl") {
                 defFile(base.resolve("libcurl.def"))
                 if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
                 if (fallbackCompilerOpts.isNotEmpty()) compilerOpts(*fallbackCompilerOpts.toTypedArray())
                 if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
             }
-            val libssh2 by creating {
+            create("libssh2") {
                 defFile(base.resolve("libssh2.def"))
                 if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
                 if (fallbackCompilerOpts.isNotEmpty()) compilerOpts(*fallbackCompilerOpts.toTypedArray())
                 if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
             }
-            val libsmb2 by creating {
+            create("libsmb2") {
                 defFile(base.resolve("libsmb2.def"))
                 compilerOpts("-I${base.absolutePath}")
                 if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
                 if (fallbackCompilerOpts.isNotEmpty()) compilerOpts(*fallbackCompilerOpts.toTypedArray())
                 if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
             }
-            val openssl by creating {
+            create("openssl") {
                 defFile(base.resolve("openssl.def"))
                 compilerOpts("-I${base.absolutePath}")
                 if (nativeCompilerOpts.isNotEmpty()) compilerOpts(*nativeCompilerOpts.toTypedArray())
                 if (fallbackCompilerOpts.isNotEmpty()) compilerOpts(*fallbackCompilerOpts.toTypedArray())
                 if (nativeLinkerOpts.isNotEmpty()) linkerOpts(*nativeLinkerOpts.toTypedArray())
             }
-            val foundationtls by creating {
+            create("foundationtls") {
                 defFile(base.resolve("foundationtls.def"))
                 compilerOpts("-I${base.absolutePath}")
             }
@@ -674,15 +674,16 @@ kotlin {
 val iosSimulatorWebRtcFramework = iosNativeFrameworksFor("iosSimulatorArm64")
     .firstOrNull { it.name == "WebRTC.framework" }
 
-val copyIosSimulatorWebRtcFrameworkForTests by tasks.registering(Sync::class) {
-    description = "Copies the WebRTC framework into the iOS simulator test bundle."
-    onlyIf { iosSimulatorWebRtcFramework != null }
-    iosSimulatorWebRtcFramework?.let { framework ->
-        from(framework)
-        into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/Frameworks/WebRTC.framework"))
+val copyIosSimulatorWebRtcFrameworkForTests =
+    tasks.register<Sync>("copyIosSimulatorWebRtcFrameworkForTests") {
+        description = "Copies the WebRTC framework into the iOS simulator test bundle."
+        onlyIf { iosSimulatorWebRtcFramework != null }
+        iosSimulatorWebRtcFramework?.let { framework ->
+            from(framework)
+            into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/Frameworks/WebRTC.framework"))
+        }
+        dependsOn("linkDebugTestIosSimulatorArm64")
     }
-    dependsOn("linkDebugTestIosSimulatorArm64")
-}
 
 tasks.matching { it.name == "iosSimulatorArm64Test" }.configureEach {
     dependsOn(copyIosSimulatorWebRtcFrameworkForTests)
