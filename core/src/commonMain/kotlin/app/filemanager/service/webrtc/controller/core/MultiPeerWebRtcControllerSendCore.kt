@@ -90,7 +90,7 @@ abstract class MultiPeerWebRtcControllerSendCore(
             return
         }
 
-        val activeTransferCount = beginOutgoingTransfer(session)
+        beginOutgoingTransfer(session)
         try {
             sendPreparedFile(
                 session = session,
