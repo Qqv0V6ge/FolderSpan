@@ -235,11 +235,11 @@ class RawTlsHttpServer {
         } else {
             bufferedRequestBodyLimitBytes()
         }
-        if (contentLength < 0L || contentLength > maxRequestBodyBytes) {
+        if (contentLength !in 0L..maxRequestBodyBytes) {
             throw IllegalArgumentException("请求体过大")
         }
         val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
-        val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked = false, isEncryptedPayload)) {
+        val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked = false)) {
             InputStreamRawHttpRequestBodyReader(input, contentLength)
         } else {
             null
@@ -269,8 +269,10 @@ class RawTlsHttpServer {
             is RawHttpBody.Bytes -> {
                 headers["Content-Length"] = body.bytes.size.toString()
                 output.writeStatusAndHeaders(response, headers)
-                output.write(body.bytes)
-                output.flush()
+                withContext(Dispatchers.IO) {
+                    output.write(body.bytes)
+                    output.flush()
+                }
             }
 
             is RawHttpBody.Stream -> {
@@ -286,7 +288,9 @@ class RawTlsHttpServer {
                 }
                 body.writer.invoke(writer)
                 if (writer is ChunkedOutputWriter) writer.finish()
-                output.flush()
+                withContext(Dispatchers.IO) {
+                    output.flush()
+                }
             }
         }
     }
@@ -299,11 +303,15 @@ class RawTlsHttpServer {
 
     private class FixedOutputWriter(private val output: OutputStream) : RawHttpResponseBodyWriter {
         override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
-            output.write(bytes, offset, length)
+            withContext(Dispatchers.IO) {
+                output.write(bytes, offset, length)
+            }
         }
 
         override suspend fun flush() {
-            output.flush()
+            withContext(Dispatchers.IO) {
+                output.flush()
+            }
         }
     }
 
@@ -318,7 +326,9 @@ class RawTlsHttpServer {
             if (length <= 0) return 0
             if (remainingBytes <= 0L) return -1
             val readLength = minOf(length.toLong(), remainingBytes).toInt()
-            val read = input.read(buffer, offset, readLength)
+            val read = withContext(Dispatchers.IO) {
+                input.read(buffer, offset, readLength)
+            }
             if (read > 0) remainingBytes -= read.toLong()
             return read
         }
@@ -340,14 +350,18 @@ class RawTlsHttpServer {
     private class ChunkedOutputWriter(private val output: OutputStream) : RawHttpResponseBodyWriter {
         override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
             if (length <= 0) return
-            output.write(length.toString(16).encodeToByteArray())
-            output.write("\r\n".encodeToByteArray())
-            output.write(bytes, offset, length)
-            output.write("\r\n".encodeToByteArray())
+            withContext(Dispatchers.IO) {
+                output.write(length.toString(16).encodeToByteArray())
+                output.write("\r\n".encodeToByteArray())
+                output.write(bytes, offset, length)
+                output.write("\r\n".encodeToByteArray())
+            }
         }
 
         override suspend fun flush() {
-            output.flush()
+            withContext(Dispatchers.IO) {
+                output.flush()
+            }
         }
 
         fun finish() {

@@ -4,7 +4,9 @@ import app.filemanager.data.file.FileSimpleInfo
 import app.filemanager.ui.state.file.FileShareState
 import app.filemanager.ui.state.file.ShareTokenFingerprint
 import app.filemanager.ui.state.main.NotificationState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -18,7 +20,7 @@ import kotlin.test.assertTrue
 
 class LinkShareRouteDispatcherJvmTest {
     @Test
-    fun browserHiddenFileAccessRedirectsToRoot() = runBlocking {
+    fun browserHiddenFileAccessRedirectsToRoot() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withHiddenSharedFile { root, state, sessionToken ->
                 val dispatcher = dispatcher(state)
@@ -31,7 +33,7 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
-    fun apiHiddenFileAccessRemainsForbidden() = runBlocking {
+    fun apiHiddenFileAccessRemainsForbidden() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withHiddenSharedFile { root, state, sessionToken ->
                 val dispatcher = dispatcher(state)
@@ -44,7 +46,7 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
-    fun directHttpsCounterpartDoesNotRedirectBackToHttp() = runBlocking {
+    fun directHttpsCounterpartDoesNotRedirectBackToHttp() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             val state = FileShareState()
             val dispatcher = dispatcher(state).apply { configurePorts(httpPort = 1204, httpsPort = 1204) }
@@ -66,7 +68,7 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
-    fun autoApprovedRequestIsRecordedAsAuthorizedDeviceAndCanBeRejected() = runBlocking {
+    fun autoApprovedRequestIsRecordedAsAuthorizedDeviceAndCanBeRejected() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withSharedDirectory { root, state ->
                 state.files.add(root)
@@ -79,7 +81,7 @@ class LinkShareRouteDispatcherJvmTest {
                 assertEquals(302, response.statusCode, response.bodyText())
                 assertTrue(state.pendingLinkShareDevices.isEmpty())
                 assertTrue(state.authorizedLinkShareDevices.keys.any { device -> device.id == CLIENT_ID })
-                assertTrue(state.getAuthorizedLinkShareDevice(CLIENT_ID)?.allowUpload == true)
+                assertEquals(true, state.getAuthorizedLinkShareDevice(CLIENT_ID)?.allowUpload)
 
                 val authorizedDevice = state.authorizedLinkShareDevices.keys.first { device -> device.id == CLIENT_ID }
                 assertTrue(state.rejectAuthorizedLinkShareDevice(authorizedDevice))
@@ -93,7 +95,7 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
-    fun passwordAuthorizedRequestIsRecordedAsAuthorizedDevice() = runBlocking {
+    fun passwordAuthorizedRequestIsRecordedAsAuthorizedDevice() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withSharedDirectory { root, state ->
                 state.files.add(root)
@@ -112,7 +114,7 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
-    fun uploadCheckRequiresDeviceUploadPermissionAndAllowsOverride() = runBlocking {
+    fun uploadCheckRequiresDeviceUploadPermissionAndAllowsOverride() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withSharedDirectory { root, state ->
                 val session = state.issueLinkShareSession(
@@ -139,7 +141,7 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
-    fun uploadPermissionRequestDeduplicatesAndRespectsRejection() = runBlocking {
+    fun uploadPermissionRequestDeduplicatesAndRespectsRejection() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withSharedDirectory { root, state ->
                 val session = state.issueLinkShareSession(
@@ -170,7 +172,7 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
-    fun chunkedUploadWritesFileRanges() = runBlocking {
+    fun chunkedUploadWritesFileRanges() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withUploadSharedDirectory { root, state, sessionToken ->
                 val dispatcher = dispatcher(state)
@@ -210,7 +212,7 @@ class LinkShareRouteDispatcherJvmTest {
     }
 
     @Test
-    fun uploadCancelOnlyRemovesTrackedPartialUpload() = runBlocking {
+    fun uploadCancelOnlyRemovesTrackedPartialUpload() = runBlocking(Dispatchers.IO) {
         withTestKoin {
             withUploadSharedDirectory { root, state, sessionToken ->
                 val dispatcher = dispatcher(state)
@@ -274,7 +276,7 @@ class LinkShareRouteDispatcherJvmTest {
 
     private suspend fun withSharedDirectory(
         block: suspend (root: FileSimpleInfo, state: FileShareState) -> Unit,
-    ) {
+    ) = withContext(Dispatchers.IO) {
         val tempRoot = Files.createTempDirectory("link-share-root").toFile()
         try {
             val root = FileSimpleInfo(
@@ -295,7 +297,7 @@ class LinkShareRouteDispatcherJvmTest {
 
     private suspend fun withHiddenSharedFile(
         block: suspend (root: FileSimpleInfo, state: FileShareState, sessionToken: String) -> Unit,
-    ) {
+    ) = withContext(Dispatchers.IO) {
         val tempRoot = Files.createTempDirectory("link-share-hidden-root").toFile()
         try {
             tempRoot.resolve(HIDDEN_FILE_NAME).writeText("secret")
@@ -324,7 +326,7 @@ class LinkShareRouteDispatcherJvmTest {
 
     private suspend fun withUploadSharedDirectory(
         block: suspend (root: FileSimpleInfo, state: FileShareState, sessionToken: String) -> Unit,
-    ) {
+    ) = withContext(Dispatchers.IO) {
         val tempRoot = Files.createTempDirectory("link-share-upload-root").toFile()
         try {
             val root = FileSimpleInfo(

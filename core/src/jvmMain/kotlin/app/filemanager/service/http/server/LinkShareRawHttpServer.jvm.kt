@@ -10,8 +10,8 @@ import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -81,13 +81,23 @@ internal class LinkShareRawHttpServer(
     }
 
     suspend fun stop() {
-        val socket = serverSocket
-        serverSocket = null
-        runCatching { socket?.close() }
-        closeActiveClients()
-        acceptJob?.cancelAndJoin()
-        acceptJob = null
-        closeActiveClients()
+        val job = withContext(NonCancellable + Dispatchers.IO) {
+            val socket = serverSocket
+            serverSocket = null
+            runCatching { socket?.close() }
+            closeActiveClients()
+            acceptJob.also { activeJob ->
+                acceptJob = null
+                activeJob?.cancel()
+            }
+        }
+        try {
+            job?.join()
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) {
+                closeActiveClients()
+            }
+        }
     }
 
     fun isRunning(): Boolean = serverSocket != null && acceptJob?.isActive == true
@@ -131,38 +141,40 @@ internal class LinkShareRawHttpServer(
 
     private suspend fun handleClient(socket: Socket) {
         socket.use { client ->
-            try {
-                client.soTimeout = SOCKET_TIMEOUT_MS
-                if (client is SSLSocket) client.startHandshake()
-                val output = client.getOutputStream()
-                while (currentCoroutineContext().isActive) {
-                    val request = try {
-                        parseRequest(client)
-                    } catch (_: EOFException) {
-                        break
+            withContext(Dispatchers.IO) {
+                try {
+                    client.soTimeout = SOCKET_TIMEOUT_MS
+                    if (client is SSLSocket) client.startHandshake()
+                    val output = client.getOutputStream()
+                    while (currentCoroutineContext().isActive) {
+                        val request = try {
+                            parseRequest(client)
+                        } catch (_: EOFException) {
+                            break
+                        }
+                        var keepAlive = request.shouldKeepAliveConnection()
+                        val response = handler(request)
+                        if (keepAlive) {
+                            keepAlive = runCatching {
+                                request.body.discard()
+                                true
+                            }.getOrDefault(false)
+                        }
+                        writeResponse(output, response, keepAlive)
+                        if (!keepAlive) break
                     }
-                    var keepAlive = request.shouldKeepAliveConnection()
-                    val response = handler(request)
-                    if (keepAlive) {
-                        keepAlive = runCatching {
-                            request.body.discard()
-                            true
-                        }.getOrDefault(false)
+                } catch (_: EOFException) {
+                    // 客户端提前断开，忽略。
+                } catch (error: Throwable) {
+                    if (error.isExpectedLinkShareClientDisconnect()) return@withContext
+                    LogKit.e("LinkShareRawHttpServer($scheme) 请求处理异常: ${error.message}", error)
+                    runCatching {
+                        writeResponse(
+                            client.getOutputStream(),
+                            LinkShareHttpResponse.bytes(500),
+                            keepAlive = false
+                        )
                     }
-                    writeResponse(output, response, keepAlive)
-                    if (!keepAlive) break
-                }
-            } catch (_: EOFException) {
-                // 客户端提前断开，忽略。
-            } catch (error: Throwable) {
-                if (error.isExpectedLinkShareClientDisconnect()) return
-                LogKit.e("LinkShareRawHttpServer($scheme) 请求处理异常: ${error.message}", error)
-                runCatching {
-                    writeResponse(
-                        client.getOutputStream(),
-                        LinkShareHttpResponse.bytes(500),
-                        keepAlive = false
-                    )
                 }
             }
         }
@@ -200,7 +212,7 @@ internal class LinkShareRawHttpServer(
             ?.map { item -> item.trim().lowercase() }
             .orEmpty()
         val maxBodyBytes = MAX_REQUEST_BODY_BYTES
-        if (contentLength < 0L || contentLength > maxBodyBytes) throw IllegalArgumentException("请求体过大")
+        if (contentLength !in 0L..maxBodyBytes) throw IllegalArgumentException("请求体过大")
         val body = when {
             "chunked" in transferEncodings -> LinkShareHttpRequestBody.Bytes(input.readChunkedBody(maxBodyBytes))
             contentLength <= 0L -> LinkShareHttpRequestBody.Empty
@@ -220,7 +232,11 @@ internal class LinkShareRawHttpServer(
         )
     }
 
-    private suspend fun writeResponse(output: OutputStream, response: LinkShareHttpResponse, keepAlive: Boolean) {
+    private suspend fun writeResponse(
+        output: OutputStream,
+        response: LinkShareHttpResponse,
+        keepAlive: Boolean,
+    ) = withContext(Dispatchers.IO) {
         val headers = response.headers.toMutableList()
         if (headers.none { item -> item.name.equals("Connection", ignoreCase = true) }) {
             headers += app.filemanager.service.http.server.linkshare.LinkShareHttpHeader(
@@ -277,25 +293,25 @@ internal class LinkShareRawHttpServer(
     }
 
     private class FixedOutputWriter(private val output: OutputStream) : LinkShareHttpResponseBodyWriter {
-        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
+        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) = withContext(Dispatchers.IO) {
             output.write(bytes, offset, length)
         }
 
-        override suspend fun flush() {
+        override suspend fun flush() = withContext(Dispatchers.IO) {
             output.flush()
         }
     }
 
     private class ChunkedOutputWriter(private val output: OutputStream) : LinkShareHttpResponseBodyWriter {
-        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
-            if (length <= 0) return
+        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) = withContext(Dispatchers.IO) {
+            if (length <= 0) return@withContext
             output.write(length.toString(16).encodeToByteArray())
             output.write("\r\n".encodeToByteArray())
             output.write(bytes, offset, length)
             output.write("\r\n".encodeToByteArray())
         }
 
-        override suspend fun flush() {
+        override suspend fun flush() = withContext(Dispatchers.IO) {
             output.flush()
         }
 
@@ -311,13 +327,13 @@ internal class LinkShareRawHttpServer(
         override var remainingBytes: Long = contentLength
             private set
 
-        override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-            if (length <= 0) return 0
-            if (remainingBytes <= 0L) return -1
+        override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int = withContext(Dispatchers.IO) {
+            if (length <= 0) return@withContext 0
+            if (remainingBytes <= 0L) return@withContext -1
             val readLength = minOf(length.toLong(), remainingBytes).toInt()
             val read = input.read(buffer, offset, readLength)
             if (read > 0) remainingBytes -= read.toLong()
-            return read
+            read
         }
 
         override suspend fun discard() {
@@ -364,7 +380,9 @@ internal class LinkShareRawHttpServer(
                 ?: throw IllegalArgumentException("无效的 chunked 请求体")
             if (chunkSize < 0L) throw IllegalArgumentException("无效的 chunked 请求体")
             if (chunkSize == 0L) {
-                while (readHttpLine().isNotEmpty()) Unit
+                while (true) {
+                    if (readHttpLine().isEmpty()) break
+                }
                 break
             }
             totalBytes += chunkSize

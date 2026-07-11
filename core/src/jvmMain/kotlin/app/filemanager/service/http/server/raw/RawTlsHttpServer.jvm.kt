@@ -31,24 +31,30 @@ class RawTlsHttpServer {
     private var tlsServerSocket: SSLServerSocket? = null
     private var tlsAcceptJob: Job? = null
 
-    fun start(port: Int) {
-        if (isRunning()) {
-            LogKit.i("Raw TLS 文件共享服务已在运行，跳过重复启动")
-            return
-        }
+    suspend fun start(port: Int) {
+        var shouldCleanupOnFailure = false
         try {
-            val internalHttpPort = allocateInternalRawHttpServerPort(port)
-            val internalTlsPort = allocateInternalRawHttpServerPort(port, internalHttpPort)
-            schemeSwitchingProxy.start(
-                publicHttpPort = port,
-                internalHttpPort = internalHttpPort,
-                internalTlsPort = internalTlsPort
-            )
-            startPlainHttpServer(internalHttpPort)
-            startTlsHttpServer(internalTlsPort)
-            LogKit.i("Raw TLS/HTTP 文件共享服务开始监听: $port")
+            withContext(Dispatchers.IO) {
+                if (isRunning()) {
+                    LogKit.i("Raw TLS 文件共享服务已在运行，跳过重复启动")
+                    return@withContext
+                }
+                shouldCleanupOnFailure = true
+                val internalHttpPort = allocateInternalRawHttpServerPort(port)
+                val internalTlsPort = allocateInternalRawHttpServerPort(port, internalHttpPort)
+                schemeSwitchingProxy.start(
+                    publicHttpPort = port,
+                    internalHttpPort = internalHttpPort,
+                    internalTlsPort = internalTlsPort
+                )
+                startPlainHttpServer(internalHttpPort)
+                startTlsHttpServer(internalTlsPort)
+                LogKit.i("Raw TLS/HTTP 文件共享服务开始监听: $port")
+            }
         } catch (error: Throwable) {
-            runBlocking { stop() }
+            if (shouldCleanupOnFailure) {
+                withContext(NonCancellable) { stop() }
+            }
             throw error
         }
     }
@@ -123,17 +129,21 @@ class RawTlsHttpServer {
     }
 
     suspend fun stop() {
-        runCatching { schemeSwitchingProxy.stop() }
-        val plainSocket = plainServerSocket
-        plainServerSocket = null
-        runCatching { plainSocket?.close() }
-        val tlsSocket = tlsServerSocket
-        tlsServerSocket = null
-        runCatching { tlsSocket?.close() }
-        plainAcceptJob?.cancelAndJoin()
-        plainAcceptJob = null
-        tlsAcceptJob?.cancelAndJoin()
-        tlsAcceptJob = null
+        val jobs = withContext(NonCancellable + Dispatchers.IO) {
+            runCatching { schemeSwitchingProxy.stop() }
+            val plainSocket = plainServerSocket
+            plainServerSocket = null
+            runCatching { plainSocket?.close() }
+            val tlsSocket = tlsServerSocket
+            tlsServerSocket = null
+            runCatching { tlsSocket?.close() }
+            listOfNotNull(plainAcceptJob, tlsAcceptJob).also { activeJobs ->
+                plainAcceptJob = null
+                tlsAcceptJob = null
+                activeJobs.forEach { job -> job.cancel() }
+            }
+        }
+        jobs.joinAll()
     }
 
     fun isRunning(): Boolean =
@@ -142,61 +152,63 @@ class RawTlsHttpServer {
 
     private suspend fun handleClient(socket: Socket) {
         socket.use { client ->
-            var idleDataKeepAlivePermit: RawHttpCapacityPermit? = null
-            try {
-                client.soTimeout = SOCKET_TIMEOUT_MS
-                if (client is SSLSocket) {
-                    client.startHandshake()
-                }
-                val output = client.getOutputStream()
-                while (currentCoroutineContext().isActive) {
-                    val request = try {
-                        parseRequest(client)
-                    } catch (_: EOFException) {
-                        break
+            withContext(Dispatchers.IO) {
+                var idleDataKeepAlivePermit: RawHttpCapacityPermit? = null
+                try {
+                    client.soTimeout = SOCKET_TIMEOUT_MS
+                    if (client is SSLSocket) {
+                        client.startHandshake()
                     }
-                    idleDataKeepAlivePermit?.release()
-                    idleDataKeepAlivePermit = null
-                    var keepAlive = request.shouldKeepAliveConnection()
-                    val routeClass = request.routeClass()
-                    val admitted = routeCapacity.withAdmittedRequestOrNull(routeClass) {
-                        val response = dispatcher.dispatch(request)
-                        if (keepAlive) {
-                            keepAlive = request.discardUnreadBody()
+                    val output = client.getOutputStream()
+                    while (currentCoroutineContext().isActive) {
+                        val request = try {
+                            parseRequest(client)
+                        } catch (_: EOFException) {
+                            break
                         }
-                        if (keepAlive && routeClass == RawHttpRouteClass.Data) {
-                            val permit = routeCapacity.tryAcquireIdleDataKeepAlive()
-                            if (permit == null) {
-                                keepAlive = false
-                            } else {
-                                idleDataKeepAlivePermit = permit
+                        idleDataKeepAlivePermit?.release()
+                        idleDataKeepAlivePermit = null
+                        var keepAlive = request.shouldKeepAliveConnection()
+                        val routeClass = request.routeClass()
+                        val admitted = routeCapacity.withAdmittedRequestOrNull(routeClass) {
+                            val response = dispatcher.dispatch(request)
+                            if (keepAlive) {
+                                keepAlive = request.discardUnreadBody()
                             }
+                            if (keepAlive && routeClass == RawHttpRouteClass.Data) {
+                                val permit = routeCapacity.tryAcquireIdleDataKeepAlive()
+                                if (permit == null) {
+                                    keepAlive = false
+                                } else {
+                                    idleDataKeepAlivePermit = permit
+                                }
+                            }
+                            writeResponse(output, response, keepAlive)
+                            true
+                        } ?: false
+                        if (!admitted) {
+                            keepAlive = false
+                            writeResponse(output, RawHttpResponse.bytes(503, body = byteArrayOf()), keepAlive = false)
                         }
-                        writeResponse(output, response, keepAlive)
-                        true
-                    } ?: false
-                    if (!admitted) {
-                        keepAlive = false
-                        writeResponse(output, RawHttpResponse.bytes(503, body = byteArrayOf()), keepAlive = false)
+                        if (!keepAlive) break
                     }
-                    if (!keepAlive) break
+                } catch (_: EOFException) {
+                    // 客户端提前断开，忽略。
+                } catch (error: Throwable) {
+                    if (error.isExpectedClientDisconnect()) {
+                        return@withContext
+                    }
+                    LogKit.e("Raw TLS HTTP 请求处理异常: ${error.message}", error)
+                    runCatching {
+                        writeResponse(
+                            client.getOutputStream(),
+                            RawHttpResponse.bytes(500, body = byteArrayOf()),
+                            keepAlive = false,
+                        )
+                    }
+                } finally {
+                    idleDataKeepAlivePermit?.release()
                 }
-            } catch (_: EOFException) {
-                // 客户端提前断开，忽略。
-            } catch (error: Throwable) {
-                if (error.isExpectedClientDisconnect()) {
-                    return
-                }
-                LogKit.e("Raw TLS HTTP 请求处理异常: ${error.message}", error)
-                runCatching {
-                    writeResponse(
-                        client.getOutputStream(),
-                        RawHttpResponse.bytes(500, body = byteArrayOf()),
-                        keepAlive = false,
-                    )
-                }
-            } finally {
-                idleDataKeepAlivePermit?.release()
             }
         }
     }
@@ -235,11 +247,11 @@ class RawTlsHttpServer {
         } else {
             bufferedRequestBodyLimitBytes()
         }
-        if (contentLength < 0L || contentLength > maxRequestBodyBytes) {
+        if (contentLength !in 0L..maxRequestBodyBytes) {
             throw IllegalArgumentException("请求体过大")
         }
         val isEncryptedPayload = headers[HTTP_ENCRYPTED_PAYLOAD_HEADER.lowercase()] == HTTP_ENCRYPTED_PAYLOAD_VERSION
-        val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked = false, isEncryptedPayload)) {
+        val bodyReader = if (shouldStreamRawHttpRequestBody(path, contentLength, isChunked = false)) {
             InputStreamRawHttpRequestBodyReader(input, contentLength)
         } else {
             null
@@ -261,7 +273,11 @@ class RawTlsHttpServer {
         )
     }
 
-    private suspend fun writeResponse(output: OutputStream, response: RawHttpResponse, keepAlive: Boolean) {
+    private suspend fun writeResponse(
+        output: OutputStream,
+        response: RawHttpResponse,
+        keepAlive: Boolean,
+    ) = withContext(Dispatchers.IO) {
         val headers = linkedMapOf<String, String>()
         headers.putAll(response.headers)
         headers.putIfAbsent("Connection", if (keepAlive) "keep-alive" else "close")
@@ -303,11 +319,11 @@ class RawTlsHttpServer {
     }
 
     private class FixedOutputWriter(private val output: OutputStream) : RawHttpResponseBodyWriter {
-        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
+        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) = withContext(Dispatchers.IO) {
             output.write(bytes, offset, length)
         }
 
-        override suspend fun flush() {
+        override suspend fun flush() = withContext(Dispatchers.IO) {
             output.flush()
         }
     }
@@ -319,13 +335,13 @@ class RawTlsHttpServer {
         override var remainingBytes: Long = contentLength
             private set
 
-        override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-            if (length <= 0) return 0
-            if (remainingBytes <= 0L) return -1
+        override suspend fun read(buffer: ByteArray, offset: Int, length: Int): Int = withContext(Dispatchers.IO) {
+            if (length <= 0) return@withContext 0
+            if (remainingBytes <= 0L) return@withContext -1
             val readLength = minOf(length.toLong(), remainingBytes).toInt()
             val read = input.read(buffer, offset, readLength)
             if (read > 0) remainingBytes -= read.toLong()
-            return read
+            read
         }
 
         override suspend fun discard() {
@@ -343,15 +359,15 @@ class RawTlsHttpServer {
     }
 
     private class ChunkedOutputWriter(private val output: OutputStream) : RawHttpResponseBodyWriter {
-        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) {
-            if (length <= 0) return
+        override suspend fun write(bytes: ByteArray, offset: Int, length: Int) = withContext(Dispatchers.IO) {
+            if (length <= 0) return@withContext
             output.write(length.toString(16).encodeToByteArray())
             output.write("\r\n".encodeToByteArray())
             output.write(bytes, offset, length)
             output.write("\r\n".encodeToByteArray())
         }
 
-        override suspend fun flush() {
+        override suspend fun flush() = withContext(Dispatchers.IO) {
             output.flush()
         }
 

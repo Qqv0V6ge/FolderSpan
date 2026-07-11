@@ -50,7 +50,6 @@ internal fun shouldStreamRawHttpRequestBody(
     path: String,
     contentLength: Long,
     isChunked: Boolean,
-    isEncryptedPayload: Boolean,
 ): Boolean {
     return path in STREAMING_REQUEST_BODY_ROUTES &&
         contentLength > 0L &&
@@ -65,8 +64,7 @@ internal fun RawHttpRequest.shouldKeepAliveConnection(
         ?.split(",")
         ?.map { item -> item.trim().lowercase() }
         .orEmpty()
-    if ("close" in connectionTokens) return false
-    return protocolVersion.equals("HTTP/1.1", ignoreCase = true) || "keep-alive" in connectionTokens
+    return "close" !in connectionTokens && (protocolVersion.equals("HTTP/1.1", ignoreCase = true) || "keep-alive" in connectionTokens)
 }
 
 internal class RawHttpRouteCapacity(
@@ -78,13 +76,6 @@ internal class RawHttpRouteCapacity(
     private val dataSemaphore = Semaphore(maxDataRequests.coerceAtLeast(1))
     private val maxIdleDataKeepAliveConnections = maxIdleDataKeepAliveConnections.coerceAtLeast(0)
     private val idleDataKeepAliveSemaphore = Semaphore(this.maxIdleDataKeepAliveConnections.coerceAtLeast(1))
-
-    suspend fun <T> withRequestPermit(routeClass: RawHttpRouteClass, block: suspend () -> T): T {
-        return when (routeClass) {
-            RawHttpRouteClass.Control -> controlSemaphore.withPermit { block() }
-            RawHttpRouteClass.Data -> dataSemaphore.withPermit { block() }
-        }
-    }
 
     suspend fun <T> withAdmittedRequestOrNull(routeClass: RawHttpRouteClass, block: suspend () -> T): T? {
         if (routeClass == RawHttpRouteClass.Control) {
