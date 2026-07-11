@@ -4,14 +4,14 @@ import app.filemanager.ui.state.main.CrashInfo
 import kotlinx.browser.window
 
 actual fun installPlatformCrashHandler(onCrash: (CrashInfo) -> Unit) {
-    window.addEventListener("error", {
+    window.addEventListener("error") {
         onCrash(CrashInfo.fromDetails("Error", null, null))
         scheduleReload()
-    })
-    window.addEventListener("unhandledrejection", {
+    }
+    window.addEventListener("unhandledrejection") {
         onCrash(CrashInfo.fromDetails("UnhandledRejection", null, null))
         scheduleReload()
-    })
+    }
 }
 
 actual fun exitApp() {

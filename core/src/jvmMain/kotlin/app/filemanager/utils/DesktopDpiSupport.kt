@@ -65,10 +65,6 @@ object DesktopDpiSupport {
         return systemScale
     }
 
-    fun readSystemScaleOrDefault(): Float {
-        return readSystemScale() ?: 1f
-    }
-
     fun readScreenDpi(): Int? {
         return runCatching { Toolkit.getDefaultToolkit().screenResolution }
             .getOrNull()
@@ -117,7 +113,7 @@ object DesktopDpiSupport {
 
     internal fun scaleFromRawDpi(screenDpi: Float): Float? {
         if (!screenDpi.isFinite()) return null
-        if (screenDpi < MIN_REASONABLE_DPI || screenDpi > MAX_REASONABLE_DPI) return null
+        if (screenDpi !in 72.0..768.0) return null
         return sanitizeScale(screenDpi / BASELINE_DPI)
     }
 

@@ -46,7 +46,6 @@ interface TaskFailureResultStore {
     fun deleteTask(taskKey: Long)
 }
 
-@OptIn(ExperimentalTime::class, ExperimentalEncodingApi::class)
 class TempTaskFailureResultStore : TaskFailureResultStore {
     private companion object {
         val operationLock = TaskRuntimeStoreLock()

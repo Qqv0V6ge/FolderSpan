@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class FileTaskDirectoryQueueExecutorTest {
     @Test
@@ -40,7 +41,7 @@ class FileTaskDirectoryQueueExecutorTest {
                     activeCreates++
                     maxActiveCreates = maxOf(maxActiveCreates, activeCreates)
                 }
-                delay(100)
+                delay(100.milliseconds)
                 stateMutex.withLock {
                     activeCreates--
                 }
@@ -89,7 +90,7 @@ class FileTaskDirectoryQueueExecutorTest {
             ),
             dynamicMaxParallelismProvider = { 3 },
             createDirectory = {
-                delay(100)
+                delay(100.milliseconds)
                 Result.success(true)
             },
             onActiveParallelismChanged = { activeCount ->
@@ -129,7 +130,7 @@ class FileTaskDirectoryQueueExecutorTest {
             createDirectory = { entry ->
                 val path = entry.dest.path
                 if (path == "/target/.codex") {
-                    delay(100)
+                    delay(100.milliseconds)
                 }
                 val parent = path.substringBeforeLast("/")
                 stateMutex.withLock {

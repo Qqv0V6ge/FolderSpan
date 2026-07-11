@@ -41,10 +41,10 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.math.max
 
-private val SHARE_COPY_STREAM_BUFFER_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_BUFFER_BYTES
-private val SHARE_COPY_STREAM_RANGE_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong()
-private val SHARE_COPY_STREAM_TARGET_RANGE_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_TARGET_RANGE_BYTES
-private val SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS = HttpRouteClientManager.DEVICE_DIRECT_STREAM_PARALLEL_REQUESTS
+private const val SHARE_COPY_STREAM_BUFFER_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_BUFFER_BYTES
+private const val SHARE_COPY_STREAM_RANGE_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_RANGE_BYTES.toLong()
+private const val SHARE_COPY_STREAM_TARGET_RANGE_BYTES = HttpRouteClientManager.DEVICE_DIRECT_STREAM_TARGET_RANGE_BYTES
+private const val SHARE_COPY_STREAM_MAX_PARALLEL_REQUESTS = HttpRouteClientManager.DEVICE_DIRECT_STREAM_PARALLEL_REQUESTS
 private const val SHARE_COPY_STREAM_TIMEOUT_MS = 120_000L
 private const val SHARE_COPY_BLOCK_TIMEOUT_MS = 20_000L
 private const val SHARE_COPY_PROGRESS_BYTES = 1024 * 1024
@@ -154,7 +154,6 @@ class HttpShareRouteClientManager : KoinComponent {
      * @param savePath 保存路径，仅在保存模式下使用
      * @throws Exception 当连接失败、认证失败或传输失败时抛出异常
      */
-    @OptIn(ExperimentalSerializationApi::class)
     suspend fun share(
         connectDevice: SocketDevice,
         requestId: String? = null,
@@ -507,17 +506,6 @@ class HttpShareRouteClientManager : KoinComponent {
     }
 
     /**
-     * 取消指定的请求
-     *
-     * @param requestId 要取消的请求 ID
-     * @param reason 取消原因，默认为"取消请求"
-     * @return 是否成功取消该请求
-     */
-    suspend fun cancelRequest(requestId: String, reason: String = "取消请求"): Boolean {
-        return requestRegistry.cancelRequest(requestId, reason)
-    }
-
-    /**
      * 取消指定批次的所有请求
      *
      * @param batchId 批次 ID
@@ -526,16 +514,6 @@ class HttpShareRouteClientManager : KoinComponent {
      */
     suspend fun cancelBatch(batchId: String, reason: String = "取消请求批次"): Int {
         return requestRegistry.cancelBatch(batchId, reason)
-    }
-
-    /**
-     * 取消所有正在进行的请求
-     *
-     * @param reason 取消原因，默认为"取消所有请求"
-     * @return 成功取消的请求总数
-     */
-    suspend fun cancelAllRequests(reason: String = "取消所有请求"): Int {
-        return requestRegistry.cancelAll(reason)
     }
 
     // ------------ 共享列表 / 遍历 API ------------
@@ -548,7 +526,6 @@ class HttpShareRouteClientManager : KoinComponent {
      * @param batchId 可选的批次 ID，用于批量操作追踪
      * @param replyCallback 回调函数，接收文件列表结果
      */
-    @OptIn(ExperimentalSerializationApi::class)
     suspend fun getList(
         path: String,
         requestId: String? = null,
@@ -721,7 +698,6 @@ class HttpShareRouteClientManager : KoinComponent {
      * @param batchId 可选的批次 ID，用于批量操作追踪
      * @return Result<ByteArray> 包含读取到的字节数据
      */
-    @OptIn(ExperimentalSerializationApi::class)
     suspend fun readBytes(
         path: String,
         startOffset: Long,
@@ -764,59 +740,6 @@ class HttpShareRouteClientManager : KoinComponent {
                 Result.success(data)
             } catch (e: Exception) {
                 LogKit.e("共享读取范围异常: ${e.message}", e)
-                Result.failure(e)
-            }
-
-        if (requestId.isNullOrBlank() && batchId.isNullOrBlank()) {
-            return execute()
-        }
-        return requestRegistry.trackResult(requestId, batchId) {
-            execute()
-        }
-    }
-
-    @OptIn(ExperimentalSerializationApi::class)
-    private suspend fun readBytesRangeChunks(
-        path: String,
-        startOffset: Long,
-        endOffset: Long,
-        requestId: String? = null,
-        batchId: String? = null,
-        onChunk: suspend (offset: Long, data: ByteArray) -> Unit,
-    ): Result<Boolean> {
-        suspend fun execute(): Result<Boolean> =
-            try {
-                val expectedSize = (endOffset - startOffset).coerceAtLeast(0L)
-                val response = httpClient.post("/api/share/read-bytes") {
-                    accept(ContentType.Application.OctetStream)
-                    setFileManagerRequestBody(
-                        ProtoBufCodec.encode(ReadBytesRequest(path, startOffset, endOffset)),
-                        encryptedHttpTransport
-                    )
-                }
-                if (!response.status.isSuccess()) {
-                    updateTransferStatus(response)
-                    val error = readHttpResponseException(response)
-                    LogKit.w("共享读取流失败: HTTP ${response.status.value} ${error.message}")
-                    throw error
-                }
-                updateTransferStatus(response)
-                verifyPlainByteStream(response, expectedSize)
-                var offset = startOffset
-                val channel = response.bodyAsChannel()
-                channel.readHttpRawByteRange(
-                    expectedLength = expectedSize,
-                    bufferBytes = HttpRouteClientManager.RAW_BYTE_READ_BUFFER_BYTES,
-                    endOfStreamMessage = "共享字节流提前结束",
-                ) { chunk ->
-                    onChunk(offset, chunk)
-                    offset += chunk.size
-                }
-                Result.success(true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                LogKit.e("共享读取流异常: ${e.message}", e)
                 Result.failure(e)
             }
 

@@ -1,5 +1,3 @@
-@file:OptIn(kotlin.time.ExperimentalTime::class)
-
 package app.filemanager.data.file
 
 import app.filemanager.data.main.device.DeviceType
@@ -11,7 +9,6 @@ import app.filemanager.utils.PathUtils
 import app.filemanager.utils.ProtoBufCodec
 import kotlinx.serialization.Serializable
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Clock
 
 private const val SHARE_HISTORY_STORE_DIR_NAME = "share-history"
@@ -100,7 +97,6 @@ private data class ShareHistoryRecord(
     }
 }
 
-@OptIn(ExperimentalEncodingApi::class)
 class TempShareHistoryStore(
     private val baseDir: String = buildDefaultShareHistoryStoreDir(),
 ) : ShareHistoryStore {

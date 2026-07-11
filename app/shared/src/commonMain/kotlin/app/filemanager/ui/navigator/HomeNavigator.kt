@@ -20,7 +20,7 @@ internal fun resolveHomeInitialRoute(): AppRoute = AppRoute.Home
 @Composable
 fun HomeNavigator() {
     val mainState = koinInject<MainState>()
-    val backStack = remember { NavBackStack<AppRoute>(resolveHomeInitialRoute()) }
+    val backStack = remember { NavBackStack(resolveHomeInitialRoute()) }
     val appNavigator = remember(backStack) { BackStackAppNavigator(backStack) }
 
     DisposableEffect(appNavigator) {

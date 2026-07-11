@@ -1,6 +1,5 @@
 package app.filemanager.ui.screen.task
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.items
@@ -314,7 +313,6 @@ object TaskListScreen : AppScreenRoute {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TaskListItem(
     task: Task,

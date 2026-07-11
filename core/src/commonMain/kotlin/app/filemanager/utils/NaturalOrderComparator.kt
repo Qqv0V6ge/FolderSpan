@@ -25,10 +25,10 @@ abstract class BaseNaturalOrderComparator<T> : Comparator<T> {
         for (index in 0 until size) {
             val leftToken = leftTokens[index]
             val rightToken = rightTokens[index]
-            val result = when {
-                leftToken is Token.Number && rightToken is Token.Number -> compareNumberTokens(leftToken, rightToken)
-                leftToken is Token.Text && rightToken is Token.Text -> LocaleStringComparator.compare(leftToken.value, rightToken.value)
-                leftToken is Token.Number -> -1
+            val result = when (leftToken) {
+                is Token.Number if rightToken is Token.Number -> compareNumberTokens(leftToken, rightToken)
+                is Token.Text if rightToken is Token.Text -> LocaleStringComparator.compare(leftToken.value, rightToken.value)
+                is Token.Number -> -1
                 else -> 1
             }
             if (result != 0) {
@@ -135,21 +135,5 @@ class NaturalOrderComparator : BaseNaturalOrderComparator<FileSimpleInfo>() {
      */
     override fun extractComparableString(obj: FileSimpleInfo): String {
         return obj.name
-    }
-}
-
-/**
- * 根据自然顺序比较字符串的比较器。
- */
-class NaturalOrderStringComparator : BaseNaturalOrderComparator<String>() {
-
-    /**
-     * 从String对象中提取可比较的字符串。
-     *
-     * @param obj 要从中提取可比较字符串的String对象。
-     * @return 字符串本身作为可比较字符串。
-     */
-    override fun extractComparableString(obj: String): String {
-        return obj
     }
 }

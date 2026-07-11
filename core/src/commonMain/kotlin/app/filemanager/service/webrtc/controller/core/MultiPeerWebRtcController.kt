@@ -27,12 +27,10 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.ExperimentalTime
 
 data class WebRtcPeerSessionSummary(
     val peer: SignalingDevice,
@@ -69,10 +67,10 @@ internal fun chooseTransferTargetPeerId(
     return when {
         !selectedPeerId.isNullOrBlank() && selectedPeerId in connectedPeerIds -> selectedPeerId
         !preferredPeerId.isNullOrBlank() && preferredPeerId in connectedPeerIds -> preferredPeerId
-        connectedPeerIds.isNotEmpty() -> connectedPeerIds.sorted().first()
+        connectedPeerIds.isNotEmpty() -> connectedPeerIds.minOf { it }
         !selectedPeerId.isNullOrBlank() && selectedPeerId in availablePeerIds -> selectedPeerId
         !preferredPeerId.isNullOrBlank() && preferredPeerId in availablePeerIds -> preferredPeerId
-        availablePeerIds.isNotEmpty() -> availablePeerIds.sorted().first()
+        availablePeerIds.isNotEmpty() -> availablePeerIds.minOf { it }
         else -> null
     }
 }
@@ -146,7 +144,6 @@ object FileSystemIncomingFileChunkWriter : IncomingFileChunkWriter {
     )
 }
 
-@OptIn(ExperimentalSerializationApi::class)
 abstract class MultiPeerWebRtcControllerCore(
     protected val scope: CoroutineScope,
     protected val pathService: DevicePathService? = null,
@@ -239,14 +236,11 @@ abstract class MultiPeerWebRtcControllerCore(
 
     internal class FileStreamTransferControlState(
         val transferId: String,
-        remoteId: String,
-        direction: TransferDirection,
-        localSendsPayload: Boolean,
+        var remoteId: String,
+        var direction: TransferDirection,
+        var localSendsPayload: Boolean,
     ) {
         val mutex = Mutex()
-        var remoteId: String = remoteId
-        var direction: TransferDirection = direction
-        var localSendsPayload: Boolean = localSendsPayload
         var paused: Boolean = false
         var cancelled: Boolean = false
         var cancelReason: String = "任务已取消"
@@ -399,7 +393,6 @@ abstract class MultiPeerWebRtcControllerCore(
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     protected val _availablePeers = MutableStateFlow<List<SignalingDevice>>(emptyList())
-    val availablePeers: StateFlow<List<SignalingDevice>> = _availablePeers.asStateFlow()
 
     protected val _suggestedRemoteId = MutableStateFlow<String?>(null)
     val suggestedRemoteId: StateFlow<String?> = _suggestedRemoteId.asStateFlow()
@@ -1098,7 +1091,7 @@ abstract class MultiPeerWebRtcControllerCore(
             "DataChannel attached: remote=${session.remoteId} label=$channelLabel role=$role origin=$origin state=${channel.state}"
         )
 
-        suspend fun handleOpenEvent() {
+        fun handleOpenEvent() {
             if (generation != session.generation) return
             if (role == ChannelRole.Control || (role == ChannelRole.Legacy && session.controlChannel == null)) {
                 session.status = WebRtcConnectionStatus.Connected
@@ -1792,6 +1785,5 @@ abstract class MultiPeerWebRtcControllerCore(
         }
     }
 
-    @OptIn(ExperimentalTime::class)
     protected fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
 }

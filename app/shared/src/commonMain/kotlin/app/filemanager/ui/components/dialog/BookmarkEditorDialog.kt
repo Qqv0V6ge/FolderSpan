@@ -20,6 +20,7 @@ import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.ui.state.file.DrawerBookmarkType
 import app.filemanager.ui.state.file.displayName
 import app.filemanager.utils.PathUtils
+import kotlin.enums.enumEntries
 
 // 书签编辑弹窗（支持选择路径与类型）
 @Composable
@@ -40,7 +41,7 @@ fun BookmarkEditorDialog(
     var pathError by remember { mutableStateOf(false) }
     var showFileSelector by remember { mutableStateOf(false) }
 
-    val types = remember { enumValues<DrawerBookmarkType>().toList() }
+    val types = remember { enumEntries<DrawerBookmarkType>() }
     val typeLabels = remember { types.associateWith { item ->  item.displayName() } }
 
     AlertDialog(

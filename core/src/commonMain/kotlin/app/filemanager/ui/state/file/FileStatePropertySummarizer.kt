@@ -104,7 +104,7 @@ internal class FileStatePropertySummarizer(
                 }
             }
 
-            firstError?.let { error -> Result.failure<FilePropertySummary>(error) }
+            firstError?.let { error -> Result.failure(error) }
                 ?: Result.success(summary)
         } catch (cancel: CancellationException) {
             throw cancel

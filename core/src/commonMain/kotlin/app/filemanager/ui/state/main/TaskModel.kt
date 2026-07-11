@@ -13,8 +13,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.runtime.snapshots.SnapshotApplyConflictException
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -22,19 +20,11 @@ import app.filemanager.data.StatusEnum
 import app.filemanager.data.file.FileProtocol
 import app.filemanager.extensions.formatDuration
 import app.filemanager.extensions.formatSpeed
-import app.filemanager.utils.LogKit
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
-import kotlin.math.round
 import kotlin.random.Random
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 internal const val MAX_TASK_VALUE_ENTRIES = 100
 internal const val MAX_TASK_RESULT_ENTRIES = 100
@@ -110,7 +100,7 @@ enum class TaskType {
 }
 
 
-@OptIn(ExperimentalTime::class, ExperimentalSerializationApi::class)
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Task(
     @ProtoNumber(1) val taskType: TaskType,
@@ -134,36 +124,6 @@ data class Task(
     }
 
     fun runtimePhaseText(): String? = activeRuntimePhaseText()
-
-    fun runtimeStageText(): String? {
-        return when (values[TASK_RUNTIME_STAGE_VALUE_KEY]) {
-            TaskRuntimeStage.COPY.name -> "复制"
-            TaskRuntimeStage.DELETE_SOURCE.name -> "删除源"
-            TaskRuntimeStage.DELETE.name -> "删除"
-            else -> null
-        }
-    }
-
-    fun runtimeQueueCategoryText(): String? {
-        return when (values[TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY]) {
-            TaskRuntimeQueueCategory.DIRECTORIES.name -> "目录"
-            TaskRuntimeQueueCategory.EMPTY_FILES.name -> "空文件"
-            TaskRuntimeQueueCategory.FILES.name -> "文件"
-            else -> null
-        }
-    }
-
-    fun runtimeQueueFile(): String? {
-        return values[TASK_RUNTIME_QUEUE_FILE_VALUE_KEY]?.takeIf { item -> item.isNotBlank() }
-    }
-
-    fun runtimeRemainingEntries(): Int? {
-        return values[TASK_RUNTIME_REMAINING_VALUE_KEY]?.toIntOrNull()
-    }
-
-    fun resumedFromRecovery(): Boolean {
-        return values[TASK_RUNTIME_RESUMED_VALUE_KEY] == "true"
-    }
 
     fun runtimeMetricSpeedText(): String? {
         val speed = values[TASK_RUNTIME_METRIC_SPEED_VALUE_KEY]?.toDoubleOrNull()
@@ -270,12 +230,6 @@ data class Task(
 
     fun withStatus(newStatus: StatusEnum): Task =
         if (status == newStatus) this else copy(status = newStatus)
-
-    fun withProtocol(newProtocol: FileProtocol): Task =
-        if (protocol == newProtocol) this else copy(protocol = newProtocol)
-
-    fun withProtocolId(newProtocolId: String): Task =
-        if (protocolId == newProtocolId) this else copy(protocolId = newProtocolId)
 
     /**
      * 写入单个临时 value；若超过 `MAX_TASK_VALUE_ENTRIES` 会移除最早插入的条目。
@@ -518,8 +472,6 @@ data class Task(
         return copy(result = newResult)
     }
 
-    fun clearResult(): Task = if (result.isEmpty()) this else copy(result = emptyMap())
-
     fun clearActiveResults(): Task = if (activeResults.isEmpty()) this else copy(activeResults = emptyMap())
 
     fun clearTransientResult(): Task {
@@ -534,27 +486,6 @@ data class Task(
     fun withRetryEntries(entries: List<TaskRetryEntry>): Task {
         if (retryEntries == entries) return this
         return copy(retryEntries = entries)
-    }
-
-    fun withRetryEntry(entry: TaskRetryEntry): Task {
-        val index = retryEntries.indexOfFirst { item -> item.entryKey == entry.entryKey }
-        if (index < 0) {
-            return copy(retryEntries = retryEntries + entry)
-        }
-        if (retryEntries[index] == entry) return this
-        val newEntries = retryEntries.toMutableList()
-        newEntries[index] = entry
-        return copy(retryEntries = newEntries)
-    }
-
-    fun updateRetryEntryState(entryKey: String, state: TaskRetryState): Task {
-        val index = retryEntries.indexOfFirst { item -> item.entryKey == entryKey }
-        if (index < 0) return this
-        val entry = retryEntries[index]
-        if (entry.state == state) return this
-        val newEntries = retryEntries.toMutableList()
-        newEntries[index] = entry.withState(state)
-        return copy(retryEntries = newEntries)
     }
 
     fun failedRetryEntries(): List<TaskRetryEntry> {

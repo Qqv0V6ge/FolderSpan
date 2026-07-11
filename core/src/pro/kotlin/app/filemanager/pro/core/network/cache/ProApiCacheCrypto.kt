@@ -3,13 +3,12 @@ package app.filemanager.pro.core.network.cache
 import app.filemanager.utils.secureRandomBytes
 import korlibs.crypto.AES
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.math.min
 
 class ProApiCacheCrypto internal constructor(
     private val keyProvider: ProApiCacheKeyProvider = EmbeddedProApiCacheKeyProvider,
 ) {
-    suspend fun encrypt(
+    fun encrypt(
         plainText: ByteArray,
         namespace: String,
         key: ApiCacheKey,
@@ -101,7 +100,7 @@ internal object EmbeddedProApiCacheKeyProvider : ProApiCacheKeyProvider {
 }
 
 internal object ProApiCacheAesGcm {
-    suspend fun encrypt(
+    fun encrypt(
         plainText: ByteArray,
         key: ByteArray,
         nonce: ByteArray,
@@ -116,7 +115,7 @@ internal object ProApiCacheAesGcm {
         )
     }
 
-    suspend fun decrypt(
+    fun decrypt(
         cipherText: ByteArray,
         tag: ByteArray,
         key: ByteArray,
@@ -272,8 +271,6 @@ internal class ProApiCacheAesGcmPayload(
     val tag: ByteArray,
 )
 
-@OptIn(ExperimentalEncodingApi::class)
 private fun ByteArray.base64(): String = Base64.encode(this)
 
-@OptIn(ExperimentalEncodingApi::class)
 private fun String.base64Bytes(): ByteArray = Base64.decode(this)

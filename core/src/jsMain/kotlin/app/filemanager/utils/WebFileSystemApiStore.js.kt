@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalEncodingApi::class)
-
 package app.filemanager.utils
 
 import kotlinx.coroutines.MainScope
@@ -7,7 +5,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.await
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.js.Promise
 import kotlin.js.unsafeCast
 

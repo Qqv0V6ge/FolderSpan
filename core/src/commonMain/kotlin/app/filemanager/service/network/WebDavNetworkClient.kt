@@ -23,7 +23,7 @@ private const val WEBDAV_CHUNK_SIZE = 1024L * 1024L
 
 internal class WebDavNetworkClient(
     private val network: Network,
-    private val overrideClient: HttpClient? = null,
+    overrideClient: HttpClient? = null,
 ) : NetworkClient, ChunkReadableNetworkClient {
     private val extras = network.extras.webdav
     private val hasCustomAuthorization = extras.headers.keys.any { key ->

@@ -149,7 +149,7 @@ private fun buildDestinationPath(basePath: String, separator: String, name: Stri
     }
 }
 
-private suspend fun enqueueDropImport(
+private fun enqueueDropImport(
     fileState: FileState,
     sourceFile: FileSimpleInfo,
     target: DropImportTarget,

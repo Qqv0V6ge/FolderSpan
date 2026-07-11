@@ -16,7 +16,6 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
-import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
@@ -30,6 +29,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -197,7 +197,7 @@ internal class LinkShareRawHttpServer(
             }
             val activeConnection = if (ssl != null) SslLinkShareConnection(ssl) else FdLinkShareConnection(clientFd)
             connection = activeConnection
-            while (coroutineContext.isActive) {
+            while (currentCoroutineContext().isActive) {
                 val request = try {
                     parseRequest(activeConnection, remoteHost, requestScheme)
                 } catch (_: LinkShareRawEofException) {
@@ -260,7 +260,7 @@ internal class LinkShareRawHttpServer(
             ?.map { item -> item.trim().lowercase() }
             .orEmpty()
         val isChunked = "chunked" in transferEncodings
-        if (contentLength < 0L || contentLength > MAX_REQUEST_BODY_BYTES) throw IllegalArgumentException("请求体过大")
+        if (contentLength !in 0L..MAX_REQUEST_BODY_BYTES) throw IllegalArgumentException("请求体过大")
         val body = when {
             isChunked -> LinkShareHttpRequestBody.Bytes(readChunkedBody(connection, MAX_REQUEST_BODY_BYTES))
             contentLength <= 0L -> LinkShareHttpRequestBody.Empty
@@ -413,7 +413,7 @@ internal class LinkShareRawHttpServer(
             address.sin_family = AF_INET.convert()
             address.sin_port = port.toNetworkOrderPort()
             address.sin_addr.s_addr = 0u
-            if (bind(fd, address.ptr.reinterpret<sockaddr>(), sizeOf<sockaddr_in>().convert()) != 0) {
+            if (bind(fd, address.ptr.reinterpret(), sizeOf<sockaddr_in>().convert()) != 0) {
                 throw posixException("绑定端口 $port 失败")
             }
             if (listen(fd, BACKLOG) != 0) throw posixException("监听端口 $port 失败")
@@ -429,7 +429,7 @@ internal class LinkShareRawHttpServer(
         val addressLength = alloc<socklen_tVar>()
         addressLength.value = sizeOf<sockaddr_in6>().convert()
         memset(address.ptr, 0, sizeOf<sockaddr_in6>().convert())
-        val fd = accept(serverFd, address.ptr.reinterpret<sockaddr>(), addressLength.ptr)
+        val fd = accept(serverFd, address.ptr.reinterpret(), addressLength.ptr)
         if (fd < 0) return@memScoped AcceptedClient(fd, null)
         configureClientSocket(fd)
         AcceptedClient(fd, numericHost(address.ptr.reinterpret(), addressLength.value))

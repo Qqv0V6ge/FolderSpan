@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalTime::class)
-
 package app.filemanager.utils
 
 import android.annotation.SuppressLint
@@ -23,7 +21,6 @@ import kotlinx.coroutines.flow.FlowCollector
 import java.io.File
 import java.util.*
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 const val SYSTEM_ROOT_PATH = "/"
 
@@ -140,23 +137,21 @@ fun localGetRootPaths(): Result<List<PathInfo>> = try {
         }
     }
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        val storageManager = ctx.getSystemService(StorageManager::class.java)
-        storageManager?.storageVolumes
-            ?.filter { item -> item.isMounted() }
-            ?.forEach { volume ->
-                val rootPath = volume.resolveDirectoryPath()
-                if (!rootPath.isNullOrEmpty()) {
-                    @Suppress("DEPRECATION")
-                    val statSource = if (volume.isPrimary) {
-                        Environment.getExternalStorageDirectory().absolutePath
-                    } else {
-                        rootPath
-                    }
-                    tryAddRoot(rootPath, statSource)
+    val storageManager = ctx.getSystemService(StorageManager::class.java)
+    storageManager?.storageVolumes
+        ?.filter { item -> item.isMounted() }
+        ?.forEach { volume ->
+            val rootPath = volume.resolveDirectoryPath()
+            if (!rootPath.isNullOrEmpty()) {
+                @Suppress("DEPRECATION")
+                val statSource = if (volume.isPrimary) {
+                    Environment.getExternalStorageDirectory().absolutePath
+                } else {
+                    rootPath
                 }
+                tryAddRoot(rootPath, statSource)
             }
-    }
+        }
 
     ctx.getExternalFilesDirs(null)?.forEach { dir ->
         dir?.let { item ->
@@ -176,7 +171,7 @@ fun localGetRootPaths(): Result<List<PathInfo>> = try {
     }
 
     Result.success(discovered.values.toList())
-} catch (e: SecurityException) {
+} catch (_: SecurityException) {
     Result.failure(AuthorityException("没有权限访问目录"))
 } catch (e: Exception) {
     Result.failure(Exception(e.message))

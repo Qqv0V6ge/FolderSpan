@@ -42,7 +42,6 @@ import app.filemanager.ui.navigation.currentOrThrow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 // 通知详情页面
 data class NotificationDetailScreen(
@@ -362,7 +361,6 @@ data class NotificationDetailScreen(
     }
 }
 
-@OptIn(ExperimentalTime::class)
 private fun buildNotificationMessage(
     notification: Notification,
     requestInfo: RequestNotificationInfo?,

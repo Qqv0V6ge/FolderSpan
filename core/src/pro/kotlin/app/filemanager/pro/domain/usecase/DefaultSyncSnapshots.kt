@@ -7,7 +7,6 @@ import app.filemanager.pro.domain.model.SyncBookmarkSnapshotItem
 import app.filemanager.pro.domain.model.SyncFavoriteSnapshotItem
 import app.filemanager.pro.domain.model.SyncSnapshots
 import app.filemanager.ui.state.file.DrawerBookmark
-import app.filemanager.ui.state.file.toDrawerBookmark
 import app.filemanager.utils.BookmarkManager
 import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsListAwait

@@ -36,7 +36,6 @@ private data class SyncTaskStoreMeta(
     val nextTaskId: Long = 1L,
 )
 
-@OptIn(ExperimentalEncodingApi::class)
 class TempSyncTaskStore(
     private val baseDir: String = buildDefaultSyncTaskStoreDir(),
 ) : SyncTaskStore {

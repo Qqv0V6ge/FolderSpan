@@ -176,7 +176,7 @@ actual object FileUtils {
             val normalizedPath = path.trim()
             IosSecurityScopeStore.withSecurityScopeIfNeeded(normalizedPath) {
                 if (!fileManager.fileExistsAtPath(normalizedPath)) return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
-                if (start < 0 || end < start) return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
+                if (start !in 0..end) return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
                 val fileSize = existingFileSize(normalizedPath)
                     ?: return@withSecurityScopeIfNeeded Result.failure(Exception("File not found"))
                 if (end > fileSize) return@withSecurityScopeIfNeeded Result.failure(Exception("Invalid range"))
@@ -445,7 +445,7 @@ actual object FileUtils {
                 throw mapFileError(error)
             }
         }
-        Unit
+        return Unit
     }
 
     private fun BufferedSource.readChunkOrNull(chunkSize: Int): ByteArray? {
@@ -462,41 +462,6 @@ actual object FileUtils {
             totalRead == chunkSize -> buffer
             else -> buffer.copyOf(totalRead)
         }
-    }
-
-    private fun BufferedSource.skipUpTo(byteCount: Long): Long {
-        var remaining = byteCount.coerceAtLeast(0L)
-        if (remaining == 0L) return 0L
-        val scratch = ByteArray(minOf(remaining, 8_192L).toInt())
-        var skipped = 0L
-        while (remaining > 0) {
-            val bytesRead = read(scratch, 0, minOf(remaining, scratch.size.toLong()).toInt())
-            if (bytesRead <= 0) break
-            skipped += bytesRead
-            remaining -= bytesRead
-        }
-        return skipped
-    }
-
-    private fun BufferedSource.readRangeBytes(start: Long, end: Long): ByteArray {
-        val safeStart = start.coerceAtLeast(0L)
-        val rangeSize = (end - safeStart).coerceAtLeast(0L)
-        if (rangeSize == 0L) return byteArrayOf()
-
-        val skipped = skipUpTo(safeStart)
-        if (skipped < safeStart) {
-            return byteArrayOf()
-        }
-
-        val expectedSize = rangeSize.toInt()
-        val buffer = ByteArray(expectedSize)
-        var totalRead = 0
-        while (totalRead < expectedSize) {
-            val bytesRead = read(buffer, totalRead, expectedSize - totalRead)
-            if (bytesRead <= 0) break
-            totalRead += bytesRead
-        }
-        return if (totalRead == expectedSize) buffer else buffer.copyOf(totalRead)
     }
 
     private fun BufferedSource.readAllLines(): List<String> {

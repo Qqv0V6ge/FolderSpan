@@ -372,7 +372,6 @@ private fun LazyGridScope.WebRtcRoomForm(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WebRtcRoomSourceSelector(
     source: WebRtcRoomSource,

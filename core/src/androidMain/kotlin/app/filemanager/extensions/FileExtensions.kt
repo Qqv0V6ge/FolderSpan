@@ -35,21 +35,11 @@ fun File.toFileSimpleInfo(): Result<FileSimpleInfo> {
 }
 
 fun File.getFileAttributesCompat(): Map<String, Long> {
-    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        // 在 API 26+ 使用 NIO
-        val path = Paths.get(absolutePath)
-        val attrs = Files.readAttributes(path, BasicFileAttributes::class.java)
-        mapOf(
-            "creationTime" to attrs.creationTime().toMillis(),
-            "lastModifiedTime" to attrs.lastModifiedTime().toMillis()
-        )
-    } else {
-        // 在更低版本使用 File 的方法作为替代
-        val lastModified = lastModified()
-        // 无法直接获取创建时间，若需精确保存创建时间，可自行维护
-        mapOf(
-            "creationTime" to 0L,
-            "lastModifiedTime" to lastModified
-        )
-    }
+    // 在 API 26+ 使用 NIO
+    val path = Paths.get(absolutePath)
+    val attrs = Files.readAttributes(path, BasicFileAttributes::class.java)
+    return mapOf(
+        "creationTime" to attrs.creationTime().toMillis(),
+        "lastModifiedTime" to attrs.lastModifiedTime().toMillis()
+    )
 }

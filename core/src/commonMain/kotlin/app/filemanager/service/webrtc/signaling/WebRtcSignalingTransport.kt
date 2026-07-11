@@ -1,6 +1,5 @@
 package app.filemanager.service.webrtc.signaling
 
-import app.filemanager.service.webrtc.WebRtcRoomConnectionProbeClient
 import app.filemanager.service.webrtc.models.WebRtcConfig
 import app.filemanager.service.webrtc.models.buildWebRtcIceServers
 
@@ -17,24 +16,9 @@ fun resolveWebRtcSignalingTransport(url: String): WebRtcSignalingTransport {
     }
 }
 
-fun isWebRtcHttpSignalingUrl(url: String): Boolean {
-    return resolveWebRtcSignalingTransport(url) == WebRtcSignalingTransport.Http
-}
-
-fun isWebRtcConfigRoomIdValidForTransport(url: String, roomId: String): Boolean {
+fun isWebRtcConfigRoomIdValidForTransport(roomId: String): Boolean {
     val normalizedRoomId = roomId.trim()
     return normalizedRoomId.isNotBlank() && isValidRoomId(normalizedRoomId)
-}
-
-fun createWebRtcSignalingClient(
-    url: String,
-    headers: Map<String, String> = emptyMap(),
-    httpRole: HttpWebRtcSignalingRole = HttpWebRtcSignalingRole.Browser
-): WebRtcRoomConnectionProbeClient {
-    return when (resolveWebRtcSignalingTransport(url)) {
-        WebRtcSignalingTransport.Http -> HttpWebRtcSignalingClient(url, role = httpRole)
-        WebRtcSignalingTransport.WebSocket -> WebRtcSignalingClient(url, headers)
-    }
 }
 
 fun buildBrowserWebRtcConfig(baseUrl: String): WebRtcConfig {

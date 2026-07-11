@@ -66,9 +66,9 @@ class ProNetworkHeadersTest {
 
         client.get("https://example.test/api/v1/user/ping")
 
-        assertFalse(headers["X-Device-Type"] == "desktop")
-        assertFalse(headers["X-Device-Key"] == "dev-machine-001")
-        assertFalse(headers["X-Device-Name"] == "device_local")
+        assertNotEquals("desktop", headers["X-Device-Type"])
+        assertNotEquals("dev-machine-001", headers["X-Device-Key"])
+        assertNotEquals("device_local", headers["X-Device-Name"])
     }
 
     @Test

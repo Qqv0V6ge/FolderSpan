@@ -98,9 +98,6 @@ class LocalIgnoreFileFilter(
         }
     }
 
-    suspend fun isIgnored(path: String, isDirectory: Boolean): Boolean {
-        return loadFor(path)?.matches(path, isDirectory) == true
-    }
 }
 
 suspend fun loadOperationIgnoreMatcher(
@@ -282,10 +279,10 @@ private fun isOperationAncestor(parentPath: String, childPath: String, separator
 private fun normalizeOperationPath(path: String, separator: String): String {
     val normalizedSeparator = separator.ifBlank { "/" }
     var normalized = path.trim()
-    if (normalizedSeparator == "/") {
-        normalized = normalized.replace('\\', '/')
+    normalized = if (normalizedSeparator == "/") {
+        normalized.replace('\\', '/')
     } else {
-        normalized = normalized.replace("/", normalizedSeparator)
+        normalized.replace("/", normalizedSeparator)
     }
     while (normalized.length > normalizedSeparator.length && normalized.endsWith(normalizedSeparator)) {
         normalized = normalized.dropLast(normalizedSeparator.length)
@@ -330,10 +327,10 @@ fun relativePathUnder(basePath: String, targetPath: String, separator: String): 
 private fun normalizeAbsolutePath(path: String, separator: String): String {
     val normalizedSeparator = separator.ifBlank { "/" }
     var normalized = path.trim()
-    if (normalizedSeparator == "/") {
-        normalized = normalized.replace('\\', '/')
+    normalized = if (normalizedSeparator == "/") {
+        normalized.replace('\\', '/')
     } else {
-        normalized = normalized.replace("/", normalizedSeparator)
+        normalized.replace("/", normalizedSeparator)
     }
     while (normalized.length > normalizedSeparator.length && normalized.endsWith(normalizedSeparator)) {
         normalized = normalized.dropLast(normalizedSeparator.length)

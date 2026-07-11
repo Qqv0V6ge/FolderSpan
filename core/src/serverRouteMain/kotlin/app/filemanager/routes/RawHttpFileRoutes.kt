@@ -1,5 +1,3 @@
-@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class, kotlin.io.encoding.ExperimentalEncodingApi::class, kotlin.time.ExperimentalTime::class)
-
 package app.filemanager.routes
 
 import app.filemanager.data.file.FileInfo
@@ -43,10 +41,22 @@ internal suspend fun RawHttpApiDispatcher.handleFile(request: RawHttpRequest): R
         "/api/files/stream-upload" -> handleDeviceStreamUpload(request, token)
         "/api/files/archive-download" -> handleDeviceArchiveDownload(request, token)
         "/api/files/archive-upload" -> handleDeviceArchiveUpload(request, token)
-        "/api/files/get-file-by-path" -> fileSimple(fileService.getFileByPath(token, request.decodeProtobuf()), "文件不存在")
-        "/api/files/get-file-info-by-path" -> fileInfo(fileService.getFileInfoByPath(token, request.decodeProtobuf()), "文件不存在")
-        "/api/files/get-file-by-path-and-name" -> fileSimple(fileService.getFileByPathAndName(token, request.decodeProtobuf()), "文件不存在")
-        "/api/files/get-file-info-by-path-and-name" -> fileInfo(fileService.getFileInfoByPathAndName(token, request.decodeProtobuf()), "文件不存在")
+        "/api/files/get-file-by-path" -> fileSimple(
+            fileService.getFileByPath(token, request.decodeProtobuf()),
+            "文件不存在"
+        )
+        "/api/files/get-file-info-by-path" -> fileInfo(
+            fileService.getFileInfoByPath(token, request.decodeProtobuf()),
+            "文件不存在"
+        )
+        "/api/files/get-file-by-path-and-name" -> fileSimple(
+            fileService.getFileByPathAndName(token, request.decodeProtobuf()),
+            "文件不存在"
+        )
+        "/api/files/get-file-info-by-path-and-name" -> fileInfo(
+            fileService.getFileInfoByPathAndName(token, request.decodeProtobuf()),
+            "文件不存在"
+        )
         "/api/files/read-lines" -> {
             val result = fileService.readFileLines(token, request.decodeProtobuf<ReadFileLinesRequest>())
             if (result.isSuccess) protobuf(result.toSerializableResult()) else fileFailure(result)
@@ -247,7 +257,7 @@ internal fun RawHttpApiDispatcher.fileBatch(
     }
 }
 
-internal fun RawHttpApiDispatcher.fileSimple(result: Result<FileSimpleInfo>, notFoundMessage: String): RawHttpResponse {
+internal fun fileSimple(result: Result<FileSimpleInfo>, notFoundMessage: String): RawHttpResponse {
     return if (result.isSuccess) protobuf(result.toSerializableResult()) else when (val error = result.exceptionOrNull()) {
         is AuthorityException -> protobufFailure(403, error)
         is IllegalArgumentException -> protobufFailure(400, error)
@@ -255,7 +265,7 @@ internal fun RawHttpApiDispatcher.fileSimple(result: Result<FileSimpleInfo>, not
     }
 }
 
-internal fun RawHttpApiDispatcher.fileInfo(result: Result<FileInfo>, notFoundMessage: String): RawHttpResponse {
+internal fun fileInfo(result: Result<FileInfo>, notFoundMessage: String): RawHttpResponse {
     return if (result.isSuccess) protobuf(result.toSerializableResult()) else when (val error = result.exceptionOrNull()) {
         is AuthorityException -> protobufFailure(403, error)
         is IllegalArgumentException -> protobufFailure(400, error)
@@ -263,7 +273,7 @@ internal fun RawHttpApiDispatcher.fileInfo(result: Result<FileInfo>, notFoundMes
     }
 }
 
-internal fun RawHttpApiDispatcher.fileFailure(
+internal fun fileFailure(
     result: Result<*>,
     extraHeaders: Map<String, String> = emptyMap(),
 ): RawHttpResponse {

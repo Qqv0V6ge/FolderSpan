@@ -1,10 +1,8 @@
 package app.filemanager.service.operation
 
 import app.filemanager.data.file.FileSimpleInfo
-import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -12,11 +10,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.channelFlow
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val LOCAL_TRAVERSAL_INITIAL_PARALLELISM = 8
 private const val DEVICE_TRAVERSAL_INITIAL_PARALLELISM = 4
@@ -288,44 +284,6 @@ internal suspend fun collectDirectoryEntriesAdaptive(
 }
 
 /**
- * 以 Flow 形式输出遍历批次。
- *
- * 内部仍使用 collectDirectoryEntriesAdaptive，并在发现条目时立即发送批次，适合 Device traverse 等流式调用点。
- */
-internal fun traverseDirectoryEntriesAdaptive(
-    root: FileSimpleInfo,
-    config: TraversalParallelismConfig,
-    pathSeparator: String,
-    ensureRunning: suspend () -> Unit = {},
-    onCancel: suspend () -> Unit = {},
-    onScanProgress: suspend (TraversalScanProgress) -> Unit = {},
-    dynamicMaxParallelismProvider: (() -> Int)? = null,
-    listChildren: suspend (FileSimpleInfo) -> Result<List<FileSimpleInfo>>,
-): Flow<Result<List<FileSimpleInfo>>> = channelFlow {
-    try {
-        collectDirectoryEntriesAdaptive(
-            root = root,
-            config = config,
-            pathSeparator = pathSeparator,
-            ensureRunning = ensureRunning,
-            onCancel = onCancel,
-            onScanProgress = onScanProgress,
-            onEntriesDiscovered = { entries ->
-                if (entries.isNotEmpty()) {
-                    send(Result.success(entries))
-                }
-            },
-            dynamicMaxParallelismProvider = dynamicMaxParallelismProvider,
-            listChildren = listChildren,
-        )
-    } catch (failure: Throwable) {
-        withContext(NonCancellable) {
-            runCatching { send(Result.failure(failure)) }
-        }
-    }
-}
-
-/**
  * 等待一个 worker 返回结果，同时周期性调用 ensureRunning，避免暂停/取消时被长时间挂在 receive 上。
  */
 private suspend fun receiveWorkerResult(
@@ -335,7 +293,7 @@ private suspend fun receiveWorkerResult(
     while (true) {
         currentCoroutineContext().ensureActive()
         ensureRunning()
-        withTimeoutOrNull(TRAVERSAL_CANCEL_POLL_INTERVAL_MS) {
+        withTimeoutOrNull(TRAVERSAL_CANCEL_POLL_INTERVAL_MS.milliseconds) {
             resultQueue.receive()
         }?.let { result -> return result }
     }
@@ -440,10 +398,10 @@ private fun TraversalEndpointKind.maxParallelism(): Int {
 private fun normalizeTraversalPath(path: String, separator: String): String {
     val normalizedSeparator = separator.ifBlank { "/" }
     var normalized = path.trim()
-    if (normalizedSeparator == "/") {
-        normalized = normalized.replace('\\', '/')
+    normalized = if (normalizedSeparator == "/") {
+        normalized.replace('\\', '/')
     } else {
-        normalized = normalized.replace("/", normalizedSeparator)
+        normalized.replace("/", normalizedSeparator)
     }
     while (normalized.length > normalizedSeparator.length && normalized.endsWith(normalizedSeparator)) {
         normalized = normalized.dropLast(normalizedSeparator.length)

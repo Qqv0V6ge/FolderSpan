@@ -71,7 +71,6 @@ object RootManager {
     }
 
     val permissionState: StateFlow<RootPermissionState> = permissionStateInternal.asStateFlow()
-    val serviceState: StateFlow<RootServiceState> = serviceStateInternal.asStateFlow()
 
     fun initialize(context: Context) {
         if (!initialized.compareAndSet(false, true)) return
@@ -141,15 +140,6 @@ object RootManager {
         } catch (t: Throwable) {
             Result.failure(t)
         }
-    }
-
-    fun unbindIfNeeded() {
-        runOnMainThread {
-            runCatching { RootService.unbind(serviceConnection) }
-        }
-        serviceClient = null
-        serviceStateInternal.value = RootServiceState.Disconnected
-        finishPendingBind()
     }
 
     private fun updatePassivePermissionState() {

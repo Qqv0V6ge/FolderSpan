@@ -55,9 +55,6 @@ data class SocketDevice(
     @Transient
     var httpClient: HttpRouteClientManager? = null
 
-    val stableKey: String
-        get() = "$id:${transportType.name}"
-
     fun matchesRecord(other: SocketDevice): Boolean {
         return id == other.id && transportType == other.transportType
     }

@@ -5,9 +5,6 @@ import app.filemanager.pro.core.network.RequestSigner
 class ApiCacheKey private constructor(
     val method: String,
     val url: String,
-    val canonicalQuery: String,
-    val bodyHash: String?,
-    val userScopeHash: String?,
     val storageKey: String,
 ) {
     companion object {
@@ -38,9 +35,6 @@ class ApiCacheKey private constructor(
             return ApiCacheKey(
                 method = normalizedMethod,
                 url = normalizedUrl,
-                canonicalQuery = canonicalQuery,
-                bodyHash = bodyHash,
-                userScopeHash = userScopeHash,
                 storageKey = RequestSigner.sha256Hex(source.encodeToByteArray()),
             )
         }

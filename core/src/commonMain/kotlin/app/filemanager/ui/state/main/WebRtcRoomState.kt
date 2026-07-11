@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalTime::class)
-
 package app.filemanager.ui.state.main
 
 import androidx.compose.runtime.mutableStateListOf
@@ -12,7 +10,6 @@ import app.filemanager.utils.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 class WebRtcRoomState(
     private val database: FileManagerDatabase

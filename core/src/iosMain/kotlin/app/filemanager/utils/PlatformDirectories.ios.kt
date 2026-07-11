@@ -1,5 +1,3 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
-
 package app.filemanager.utils
 
 import platform.Foundation.NSApplicationSupportDirectory

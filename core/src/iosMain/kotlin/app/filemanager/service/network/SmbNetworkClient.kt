@@ -217,7 +217,7 @@ internal class SmbNetworkClient(private val network: Network) : NetworkClient {
             val host = resolved.host
             val port = resolved.port ?: 445
             val smbExtras = network.extras.smb
-            val sharePreview = if (smbExtras.share.isBlank()) "<empty>" else smbExtras.share
+            val sharePreview = smbExtras.share.ifBlank { "<empty>" }
             val domainPreview = smbExtras.domain.ifBlank { "default" }
             LogKit.i("SMB 连接: $host:$port share=$sharePreview domain=$domainPreview user=${network.username}")
             smb2_set_user(ctx, network.username)

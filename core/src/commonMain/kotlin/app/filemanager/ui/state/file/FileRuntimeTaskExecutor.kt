@@ -9,28 +9,19 @@ import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.Network
 import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.data.main.share.SYSTEM_SHARE_DESK_ID
-import app.filemanager.exception.NetworkUnsupportedException
 import app.filemanager.extensions.*
 import app.filemanager.service.file.*
 import app.filemanager.service.http.client.*
 import app.filemanager.service.http.client.HttpRouteClientManager.Companion.DEVICE_DIRECT_MAX_LENGTH
 import app.filemanager.service.operation.*
-import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
 import app.filemanager.utils.PathUtils
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.time.Clock
-import kotlin.time.Duration.Companion.milliseconds
 
 internal class FileRuntimeTaskExecutor(
     private val taskState: TaskState,
@@ -83,7 +74,7 @@ internal class FileRuntimeTaskExecutor(
                         error = result.exceptionOrNull(),
                         fallback = fallback,
                     )
-                    taskState.putResult(currentTask, preferredPath.orEmpty(), message)
+                    taskState.putResult(currentTask, preferredPath, message)
                     taskState.updateStatus(currentTask, StatusEnum.FAILURE)
                 }
             } finally {
@@ -1039,8 +1030,7 @@ internal class FileRuntimeTaskExecutor(
             .filter { protocolId -> protocolId.isNotBlank() }
             .distinct()
             .mapNotNull { protocolId -> currentDeviceFileTransferStatus(protocolId) }
-            .map { status -> status.recommendedParallelRequests }
-            .minOrNull()
+            .minOfOrNull { status -> status.recommendedParallelRequests }
     }
 
     private fun resolveCopyQueueRemoteBusy(entries: List<TaskRuntimeQueueEntry>): Boolean {
@@ -1184,15 +1174,15 @@ internal class FileRuntimeTaskExecutor(
             },
         ) { batch ->
             ensureRunning()
-            val result = when {
-                sourceProtocol == FileProtocol.Device && destinationProtocol == FileProtocol.Local ->
+            val result = when (sourceProtocol) {
+                FileProtocol.Device if destinationProtocol == FileProtocol.Local ->
                     fileClient.downloadArchiveToLocal(
                         requestEntries = batch.requestEntries,
                         destinationRootPath = destinationRootPath,
                         batchId = "runtime-copy-archive-download:${task.key}",
                     )
 
-                sourceProtocol == FileProtocol.Local && destinationProtocol == FileProtocol.Device ->
+                FileProtocol.Local if destinationProtocol == FileProtocol.Device ->
                     fileClient.uploadArchiveFromLocal(
                         destinationRootPath = destinationRootPath,
                         requestEntries = batch.requestEntries,
@@ -1242,8 +1232,7 @@ internal class FileRuntimeTaskExecutor(
             .filter { protocolId -> protocolId.isNotBlank() }
             .distinct()
             .mapNotNull { protocolId -> currentDeviceFileTransferStatus(protocolId) }
-            .map { status -> status.recommendedParallelRequests }
-            .minOrNull()
+            .minOfOrNull { status -> status.recommendedParallelRequests }
     }
 
     private fun resolveDeleteQueueRemoteBusy(entries: List<TaskRuntimeQueueEntry>): Boolean {

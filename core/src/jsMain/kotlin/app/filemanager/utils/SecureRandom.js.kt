@@ -9,7 +9,7 @@ actual fun secureRandomBytes(size: Int): ByteArray {
 
     val hasGlobal = js("typeof globalThis !== 'undefined'") as Boolean
     val crypto: dynamic = if (hasGlobal) js("globalThis.crypto") else null
-    if (crypto == null || crypto.getRandomValues == null) {
+    if (crypto?.getRandomValues == null) {
         throw IllegalStateException("Secure random source is unavailable")
     }
 

@@ -32,7 +32,6 @@ import app.filemanager.service.path.DevicePathClient
 import app.filemanager.service.webrtc.client.WebRtcDeviceFileClient
 import app.filemanager.ui.state.file.DrawerBookmark
 import app.filemanager.ui.state.file.DrawerBookmarkType
-import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.*
 import app.filemanager.utils.FileUtils
 import app.filemanager.utils.LogKit
@@ -146,7 +145,6 @@ data class Device(
         info = true,
     )
 
-    private val fileState: FileState by inject()
     private val deviceState: DeviceState by inject()
     private val taskState: TaskState by inject()
 
@@ -542,7 +540,7 @@ data class Device(
                                 completed = transferredBytes,
                                 total = totalBytes,
                                 now = now,
-                                force = totalBytes > 0L && transferredBytes >= totalBytes,
+                                force = totalBytes in 1..transferredBytes,
                             )
                             val chunkCount = calculateDeviceTransportChunkCount(totalBytes, resolveWebRtcRpcCopyChunkSize())
                             val completedChunks = if (transferredBytes <= 0L) 0 else
@@ -625,7 +623,7 @@ data class Device(
                                 completed = transferredBytes,
                                 total = totalBytes,
                                 now = now,
-                                force = totalBytes > 0L && transferredBytes >= totalBytes,
+                                force = totalBytes in 1..transferredBytes,
                             )
                             val chunkCount = calculateDeviceTransportChunkCount(totalBytes, resolveWebRtcRpcCopyChunkSize())
                             val completedChunks = if (transferredBytes <= 0L) 0 else
@@ -658,7 +656,7 @@ data class Device(
             return runDeviceTransportPipeline(
                 totalBytes = file.size,
                 config = pipelineConfig,
-                readChunk = { index, startOffset, endOffset ->
+                readChunk = { _, startOffset, endOffset ->
                     ensureRunning()
                     when {
                         sourceDevice != null -> {
@@ -952,9 +950,8 @@ data class Device(
                     ?.takeIf { status -> status.sampledAtMillis > 0L },
             )
 
-            fun currentOperationRemoteRecommended() = currentOperationTransferStatuses()
-                .map { status -> status.recommendedParallelRequests }
-                .minOrNull()
+            fun currentOperationRemoteRecommended() =
+                currentOperationTransferStatuses().minOfOrNull { status -> status.recommendedParallelRequests }
 
             fun currentOperationRemoteBusy() = currentOperationTransferStatuses().any { status ->
                 status.busy || (status.maxParallelRequests > 0 && status.activeRequests >= status.maxParallelRequests)
@@ -1214,13 +1211,5 @@ data class Device(
             }
         }
 
-        suspend fun appendContent(path: String, content: String): Result<Boolean> {
-            return try {
-                getFileClient().appendToFile(path, content)
-            } catch (e: Exception) {
-                LogKit.e("设备追加文件内容失败: ${e.message}", e)
-                Result.failure(e)
-            }
-        }
     }
 }

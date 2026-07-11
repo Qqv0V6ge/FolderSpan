@@ -22,7 +22,6 @@ enum class TransferDirection {
 }
 
 enum class TransferStatus {
-    Pending,
     InProgress,
     Completed,
     Failed

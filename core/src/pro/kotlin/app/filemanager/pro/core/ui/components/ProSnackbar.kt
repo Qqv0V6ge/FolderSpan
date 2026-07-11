@@ -65,7 +65,6 @@ internal suspend fun SnackbarHostState.showProSnackbar(
     return showProSnackbar(prompt)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProSnackbarHost(
     hostState: SnackbarHostState,

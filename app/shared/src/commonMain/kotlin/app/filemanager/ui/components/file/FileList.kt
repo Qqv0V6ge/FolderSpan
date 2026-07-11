@@ -69,10 +69,7 @@ private fun findMatchedRootPath(path: String, rootFileInfos: List<PathInfo>): Pa
  *
  * @param deskType 磁盘类型，可以是本地磁盘(Local)、设备磁盘(Device)或网络磁盘(Network)
  * @param openPath 初始打开的路径
- * @param defaultCheckedFiles 默认选中的文件列表
  * @param onFilesSelected 文件选择回调函数，返回当前选中的文件列表
- * @param fileFilterTypes 可选的文件过滤类型数组，用于只显示特定类型的文件
- * @param selectionFilterTypes 可选的选择过滤类型数组，用于控制哪些文件类型可以被选择
  *   - 为空数组时：所有文件类型都可以被选择
  *   - 包含FileFilterType.Folder时：只能选择文件夹
  *   - 包含FileFilterType.File时：只能选择文件
@@ -330,12 +327,12 @@ fun FileSelector(
                         expanded = expanded,
                         onDismissRequest = { expanded = false },
                     ) {
-                        for (fileInfo in rootFileInfos) {
+                        for ((rootFileInfoPath) in rootFileInfos) {
                             DropdownMenuItem(
-                                text = { Text(fileInfo.path) },
+                                text = { Text(rootFileInfoPath) },
                                 onClick = {
-                                    path = fileInfo.path
-                                    rootPath = fileInfo.path
+                                    path = rootFileInfoPath
+                                    rootPath = rootFileInfoPath
                                     expanded = false
                                 })
                         }

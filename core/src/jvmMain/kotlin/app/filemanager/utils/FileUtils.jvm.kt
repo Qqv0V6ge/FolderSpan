@@ -116,7 +116,7 @@ actual object FileUtils {
         if (file.exists()) return Result.success(true)
         return try {
             Result.success(file.mkdir())
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             Result.failure(AuthorityException("没有权限"))
         } catch (e: Exception) {
             Result.failure(AuthorityException(e.message))
@@ -136,7 +136,7 @@ actual object FileUtils {
             } else {
                 Result.failure(Exception("重命名失败"))
             }
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             Result.failure(AuthorityException("没有权限"))
         } catch (e: Exception) {
             Result.failure(Exception(e.message))
@@ -155,7 +155,7 @@ actual object FileUtils {
             } else {
                 Result.success(fileSystem.source(path.toOkioPath()).buffer().use { source -> source.readByteArray() })
             }
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             Result.failure(AuthorityException("没有权限"))
         } catch (e: Exception) {
             Result.failure(Exception(e.message))
@@ -182,7 +182,7 @@ actual object FileUtils {
                     // 范围读取必须是定点随机访问；共享传输会并发请求不同 offset。
                     file.readRangeBytesDirect(start, end)
                 )
-            } catch (e: SecurityException) {
+            } catch (_: SecurityException) {
                 Result.failure(AuthorityException("没有权限"))
             } catch (e: Exception) {
                 Result.failure(Exception(e.message))
@@ -301,7 +301,7 @@ actual object FileUtils {
 
                 Result.success(true)
             }
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             Result.failure(AuthorityException("没有权限写入文件"))
         } catch (e: Exception) {
             Result.failure(Exception(e.messageWithType(), e))
@@ -344,7 +344,7 @@ actual object FileUtils {
                 }
             }
             Result.success(true)
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             Result.failure(AuthorityException("没有权限写入文件"))
         } catch (e: Exception) {
             Result.failure(Exception(e.messageWithType(), e))
@@ -400,7 +400,7 @@ actual object FileUtils {
                 }
             }
             Result.success(true)
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             Result.failure(AuthorityException("没有权限写入文件"))
         } catch (e: Exception) {
             Result.failure(Exception(e.messageWithType(), e))
@@ -431,7 +431,7 @@ actual object FileUtils {
         fileSystem.appendingSink(path.toOkioPath()).buffer().use { sink ->
             sink.writeUtf8(content)
         }
-        Unit
+        return
     }
 
     private fun BufferedSource.readChunkOrNull(chunkSize: Int): ByteArray? {
@@ -448,41 +448,6 @@ actual object FileUtils {
             totalRead == chunkSize -> buffer
             else -> buffer.copyOf(totalRead)
         }
-    }
-
-    private fun BufferedSource.skipUpTo(byteCount: Long): Long {
-        var remaining = byteCount.coerceAtLeast(0L)
-        if (remaining == 0L) return 0L
-        val scratch = ByteArray(minOf(remaining, 8_192L).toInt())
-        var skipped = 0L
-        while (remaining > 0) {
-            val bytesRead = read(scratch, 0, minOf(remaining, scratch.size.toLong()).toInt())
-            if (bytesRead <= 0) break
-            skipped += bytesRead
-            remaining -= bytesRead
-        }
-        return skipped
-    }
-
-    private fun BufferedSource.readRangeBytes(start: Long, end: Long): ByteArray {
-        val safeStart = start.coerceAtLeast(0L)
-        val rangeSize = (end - safeStart).coerceAtLeast(0L)
-        if (rangeSize == 0L) return byteArrayOf()
-
-        val skipped = skipUpTo(safeStart)
-        if (skipped < safeStart) {
-            return byteArrayOf()
-        }
-
-        val expectedSize = rangeSize.toInt()
-        val buffer = ByteArray(expectedSize)
-        var totalRead = 0
-        while (totalRead < expectedSize) {
-            val bytesRead = read(buffer, totalRead, expectedSize - totalRead)
-            if (bytesRead <= 0) break
-            totalRead += bytesRead
-        }
-        return if (totalRead == expectedSize) buffer else buffer.copyOf(totalRead)
     }
 
     private fun File.readRangeBytesDirect(start: Long, end: Long): ByteArray {

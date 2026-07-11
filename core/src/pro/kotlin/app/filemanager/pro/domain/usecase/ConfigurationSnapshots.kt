@@ -2,10 +2,8 @@ package app.filemanager.pro.domain.usecase
 
 import app.filemanager.pro.domain.model.NetworkConfigurationSnapshot
 import app.filemanager.pro.domain.model.NetworkSnapshotItem
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 
 interface ConfigurationSnapshotProvider {
     val key: String
@@ -25,10 +23,6 @@ data class EncryptedNetworkSnapshotItem(
 )
 
 class NetworkConfigurationSnapshotCodec(
-    private val json: Json = Json {
-        ignoreUnknownKeys = true
-        explicitNulls = false
-    },
 ) {
     fun encode(networks: List<EncryptedNetworkSnapshotItem>): NetworkConfigurationSnapshot =
         NetworkConfigurationSnapshot(
@@ -62,11 +56,9 @@ class NetworkConfigurationSnapshotCodec(
             }.getOrNull()
         }
 
-    @OptIn(ExperimentalEncodingApi::class)
     private fun encodeExtras(value: ByteArray): String =
         if (value.isEmpty()) "" else Base64.encode(value)
 
-    @OptIn(ExperimentalEncodingApi::class)
     private fun decodeExtras(value: String): ByteArray =
         if (value.isBlank()) ByteArray(0) else Base64.decode(value)
 }

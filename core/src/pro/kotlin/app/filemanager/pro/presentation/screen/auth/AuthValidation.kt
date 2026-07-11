@@ -33,20 +33,6 @@ fun validateEmail(email: String): String? =
         else -> null
     }
 
-fun validateRecovery(
-    email: String,
-    code: String,
-    newPassword: String,
-    confirmPassword: String,
-): String? =
-    when {
-        validateEmail(email) != null -> validateEmail(email)
-        code.isBlank() -> "请输入验证码。"
-        newPassword.length < 6 -> "新密码至少需要 6 位。"
-        newPassword != confirmPassword -> "两次输入的密码不一致。"
-        else -> null
-    }
-
 data class RecoveryFieldErrors(
     val email: String? = null,
     val verificationCode: String? = null,

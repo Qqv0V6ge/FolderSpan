@@ -139,7 +139,6 @@ class ShareIntentHandler(
     }
 
     private fun requestDropPermissions(event: DragEvent): DragAndDropPermissions? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return null
         return runCatching { activity.requestDragAndDropPermissions(event) }.getOrNull()
     }
 

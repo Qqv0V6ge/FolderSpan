@@ -31,7 +31,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import qrcode.QRCode
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FileShareLinkCard(
     fileShareState: FileShareState,
@@ -67,7 +66,7 @@ fun FileShareLinkCard(
     // 添加一个状态来跟踪是否正在关闭中
     var isClosing by remember { mutableStateOf(false) }
 
-    suspend fun startServerWithFeedback() {
+    fun startServerWithFeedback() {
         val port = SettingsUtils.easyFileShare.getPort()
         runCatching {
             httpShareFileServer.start(port)

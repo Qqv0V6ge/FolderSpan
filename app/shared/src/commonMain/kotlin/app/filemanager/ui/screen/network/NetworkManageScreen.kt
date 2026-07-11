@@ -48,7 +48,7 @@ private val NetworkEntryIdSetSaver = listSaver<Set<Long>, Long>(
 )
 
 class NetworkManageScreen : AppScreenRoute {
-    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow

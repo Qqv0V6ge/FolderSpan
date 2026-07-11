@@ -1,5 +1,3 @@
-@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class, kotlin.io.encoding.ExperimentalEncodingApi::class, kotlin.time.ExperimentalTime::class)
-
 package app.filemanager.routes
 
 import app.filemanager.data.file.FileProtocol
@@ -137,8 +135,14 @@ internal suspend fun RawHttpApiDispatcher.handleShareStreamFile(request: RawHttp
         val fileInfo = runCatching {
             resolveSharedFileInfo(token, body.path, request.buildShareTokenFingerprint())
         }.getOrElse { return@withTransferStatus shareFailure(it.asException(), transferStatusHeaders()) }
-        if (fileInfo.isDirectory) return@withTransferStatus shareFailure(ParameterErrorException("不支持读取目录"), transferStatusHeaders())
-        if (body.endOffset > fileInfo.size) return@withTransferStatus shareFailure(ParameterErrorException("读取范围超过文件大小"), transferStatusHeaders())
+        if (fileInfo.isDirectory) return@withTransferStatus shareFailure(
+            ParameterErrorException("不支持读取目录"),
+            transferStatusHeaders()
+        )
+        if (body.endOffset > fileInfo.size) return@withTransferStatus shareFailure(
+            ParameterErrorException("读取范围超过文件大小"),
+            transferStatusHeaders()
+        )
         val headers = commonHeaders() + transferStatusHeaders() + mapOf(
             "Content-Type" to OCTET_STREAM_CONTENT_TYPE,
             "Cache-Control" to "no-cache"
@@ -264,7 +268,7 @@ private fun String.matchesShareRoot(rootName: String): Boolean {
     return normalized == rootPath || normalized.startsWith("$rootPath/")
 }
 
-internal fun RawHttpApiDispatcher.resolveSafeShareRelativeSegments(
+internal fun resolveSafeShareRelativeSegments(
     requestPath: String,
     rootName: String,
 ): List<String> {
@@ -279,7 +283,7 @@ internal fun RawHttpApiDispatcher.resolveSafeShareRelativeSegments(
     return relativeSegments
 }
 
-internal fun RawHttpApiDispatcher.buildSafeSharePath(
+internal fun buildSafeSharePath(
     rootPath: String,
     relativeSegments: List<String>,
 ): String {
@@ -301,7 +305,7 @@ private fun List<String>.isSafeShareRelativeSegments(): Boolean {
     }
 }
 
-internal suspend fun RawHttpApiDispatcher.handleShareDisconnect(request: RawHttpRequest): RawHttpResponse {
+internal fun RawHttpApiDispatcher.handleShareDisconnect(request: RawHttpRequest): RawHttpResponse {
     request.decodeProtobuf<EmptyRequest>()
     val token = request.authToken() ?: return shareFailure(AuthorityException("没有权限访问该路径"))
     val deviceToken = fileShareState.deviceToken[token]
@@ -374,7 +378,7 @@ internal fun RawHttpApiDispatcher.handleShareConnect(request: RawHttpRequest): R
     }
 }
 
-internal fun RawHttpApiDispatcher.shareFailure(
+internal fun shareFailure(
     error: Exception,
     extraHeaders: Map<String, String> = emptyMap(),
 ): RawHttpResponse {

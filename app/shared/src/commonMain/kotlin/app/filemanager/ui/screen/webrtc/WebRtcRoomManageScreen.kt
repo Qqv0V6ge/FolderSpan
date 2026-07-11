@@ -544,7 +544,7 @@ private fun WebRtcRoomListContent(
                     )
                 }
                 if (isActiveRoom) {
-                    Text("在线 ${deviceCount} 台")
+                    Text("在线 $deviceCount 台")
                 }
             }
         },

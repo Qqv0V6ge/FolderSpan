@@ -17,7 +17,6 @@ import app.filemanager.data.main.device.DeviceCategory
 import app.filemanager.data.main.device.DeviceConnectType
 import app.filemanager.data.main.device.DeviceConnectType.*
 import app.filemanager.ui.components.menu.EditableExposedDropdownMenu
-import app.filemanager.ui.components.model.DeviceConnectOptionsUiState
 import app.filemanager.ui.components.model.StringListUiState
 import app.filemanager.ui.components.model.buildDeviceConnectOptionsUiState
 import app.filemanager.ui.components.model.buildDeviceRoleOptionsUiState
@@ -61,94 +60,6 @@ private fun resolveCombinedConnectionLabel(device: DeviceJoinDeviceRole): String
             }
         }
     }.orEmpty()
-}
-
-@Composable
-fun EditDeviceDialog(
-    device: DeviceJoinDeviceRole,
-    connectionOptions: DeviceConnectOptionsUiState,
-    onDismissRequest: () -> Unit,
-    onSaveChange: (updatedDevice: DeviceJoinDeviceRole) -> Unit
-) {
-    val roleState = koinInject<DeviceRoleState>()
-    LaunchedEffect(roleState) {
-        roleState.refresh()
-    }
-    val roleOptions = buildDeviceRoleOptionsUiState(roleState.roles)
-    val deviceKey = device.id
-
-    var deviceName by rememberSaveable(deviceKey) { mutableStateOf(device.name) }
-    var deviceConnectType by rememberSaveable(deviceKey) {
-        mutableStateOf(
-            connectionOptions.labelFor(device.connectionType) ?: connectionOptions.labels.last()
-        )
-    }
-    var deviceRole by rememberSaveable(deviceKey) { mutableStateOf(device.roleName) }
-
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        confirmButton = {
-            TextButton(
-                enabled = deviceName.isNotEmpty() && deviceConnectType.isNotEmpty(),
-                onClick = {
-                    val correspondingKey = connectionOptions.typeFor(deviceConnectType)
-                        ?: return@TextButton
-
-                    onSaveChange(
-                        device.copy(
-                            name = deviceName,
-                            connectionType = correspondingKey,
-                            roleId = if (device.category == DeviceCategory.SERVER) {
-                                roleOptions.idForName(deviceRole) ?: -1L
-                            } else {
-                                -1L
-                            },
-                        )
-                    )
-                    onDismissRequest()
-                }
-            ) {
-                Text("保存")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text("取消")
-            }
-        },
-        title = { Text(text = "编辑设备") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextField(
-                    value = deviceName,
-                    onValueChange = { value -> deviceName = value },
-                    label = { Text("设备名称") },
-                    isError = deviceName.isEmpty(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                EditableExposedDropdownMenu(
-                    optionsUiState = StringListUiState(connectionOptions.labels),
-                    value = deviceConnectType,
-                    isError = deviceConnectType.isEmpty(),
-                    onValueChange = { value -> deviceConnectType = value },
-                    label = { Text("连接状态") },
-                    readOnly = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (device.category == DeviceCategory.SERVER) {
-                    EditableExposedDropdownMenu(
-                        optionsUiState = StringListUiState(roleOptions.names),
-                        value = deviceRole,
-                        onValueChange = { value -> deviceRole = value },
-                        label = { Text("角色") },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        }
-    )
 }
 
 @Composable

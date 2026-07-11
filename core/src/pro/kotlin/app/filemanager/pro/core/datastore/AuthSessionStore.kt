@@ -108,8 +108,3 @@ class InMemoryAuthSessionStore(
 
     override fun loadRememberedEmail(): String? = rememberedEmail
 }
-
-fun Settings.Factory.createAuthSessionStore(): AuthSessionStore =
-    SettingsAuthSessionStore(create(AUTH_SESSION_SETTINGS_NAME))
-
-private const val AUTH_SESSION_SETTINGS_NAME = "file_manager_auth_session"

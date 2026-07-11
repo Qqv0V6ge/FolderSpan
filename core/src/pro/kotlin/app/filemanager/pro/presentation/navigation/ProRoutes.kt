@@ -18,28 +18,8 @@ import app.filemanager.pro.presentation.screen.profile.UserProfileRoute as UserP
 import app.filemanager.pro.presentation.screen.sync.ManualDataSyncRoute as ManualDataSyncScreenRoute
 
 object ProRoutes {
-    val allRoutes: List<ProRoute> = listOf(
-        ProLoginRoute,
-        ProRegistrationRoute,
-        ProRecoveryRoute,
-        ProMarketplaceRoute,
-        ProUserProfileRoute,
-        ProLoginDevicesRoute,
-        ProEditProfileRoute,
-        ProChangePasswordRoute,
-        ProPersonalSettingsRoute,
-        ProManualDataSyncRoute,
-    )
 
-    fun loginScreen(): AppScreenRoute = screen(ProLoginRoute)
-    fun registrationScreen(): AppScreenRoute = screen(ProRegistrationRoute)
-    fun recoveryScreen(): AppScreenRoute = screen(ProRecoveryRoute)
-    fun marketplaceScreen(): AppScreenRoute = screen(ProMarketplaceRoute)
     fun userProfileScreen(): AppScreenRoute = screen(ProUserProfileRoute)
-    fun loginDevicesScreen(): AppScreenRoute = screen(ProLoginDevicesRoute)
-    fun editProfileScreen(): AppScreenRoute = screen(ProEditProfileRoute)
-    fun changePasswordScreen(): AppScreenRoute = screen(ProChangePasswordRoute)
-    fun personalSettingsScreen(): AppScreenRoute = screen(ProPersonalSettingsRoute)
     fun manualDataSyncScreen(): AppScreenRoute = screen(ProManualDataSyncRoute)
 
     fun screen(initialRoute: ProRoute): AppScreenRoute = ProScreen(initialRoute)

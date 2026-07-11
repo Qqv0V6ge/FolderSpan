@@ -69,7 +69,7 @@ class NetworkAddEntryScreen : AppScreenRoute {
         var webDavTokenHeaderName by rememberSaveable { mutableStateOf("Authorization") }
         var webDavTokenPrefix by rememberSaveable { mutableStateOf("Bearer") }
         var webDavHeaders by rememberSaveable(stateSaver = WebDavHeaderEntryListSaver) {
-            mutableStateOf(emptyList<WebDavHeaderEntry>())
+            mutableStateOf(emptyList())
         }
 
         var s3Bucket by rememberSaveable { mutableStateOf("") }
@@ -687,15 +687,14 @@ class NetworkAddEntryScreen : AppScreenRoute {
 
 private enum class NetworkAddProtocol(
     val label: String,
-    val protocol: NetworkProtocol?,
     val port: Int?,
 ) {
-    FTP("FTP", NetworkProtocol.FTP, 21),
-    SFTP("SFTP", NetworkProtocol.SFTP, 22),
-    SMB("SMB", NetworkProtocol.SMB, 445),
-    S3("S3", NetworkProtocol.S3, null),
-    WebDav("WebDav", NetworkProtocol.WebDav, 80),
-    Share("链接分享", null, 1204);
+    FTP("FTP", 21),
+    SFTP("SFTP", 22),
+    SMB("SMB", 445),
+    S3("S3", null),
+    WebDav("WebDav", 80),
+    Share("链接分享", 1204);
 
     companion object {
         fun fromLabel(label: String): NetworkAddProtocol {
@@ -706,10 +705,10 @@ private enum class NetworkAddProtocol(
 
 private fun List<WebDavHeaderEntry>.toHeaderMap(): Map<String, String> {
     val result = LinkedHashMap<String, String>()
-    for (entry in this) {
-        val key = entry.key.trim()
+    for ((key1, value) in this) {
+        val key = key1.trim()
         if (key.isNotEmpty()) {
-            result[key] = entry.value
+            result[key] = value
         }
     }
     return result

@@ -174,17 +174,6 @@ fun FileBookmark.toDrawerBookmark(): DrawerBookmark {
     )
 }
 
-fun DrawerBookmark.toFileBookmark(id: Long = 0L, sort: Long = 0L): FileBookmark {
-    return FileBookmark(
-        id = if (this.id != 0L) this.id else id,
-        name = this.name,
-        type = this.type,
-        path = this.path,
-        icon = this.icon,
-        sort = if (this.sort != 0L) this.sort else sort
-    )
-}
-
 
 fun DrawerBookmarkType.displayName(): String = when (this) {
     DrawerBookmarkType.Home -> "主目录"

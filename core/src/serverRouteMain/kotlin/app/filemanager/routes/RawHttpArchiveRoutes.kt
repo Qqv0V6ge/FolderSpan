@@ -1,5 +1,3 @@
-@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class, kotlin.io.encoding.ExperimentalEncodingApi::class)
-
 package app.filemanager.routes
 
 import app.filemanager.exception.AuthorityException
@@ -163,7 +161,7 @@ private suspend fun RawHttpApiDispatcher.extractArchiveUpload(
     while (true) {
         val headerSize = FileManagerArchiveCodec.readHeaderLength(reader.readExactBytes(4))
         if (headerSize == 0) return
-        if (headerSize < 0 || headerSize > FILE_MANAGER_ARCHIVE_BUFFER_BYTES) {
+        if (headerSize !in 0..FILE_MANAGER_ARCHIVE_BUFFER_BYTES) {
             throw IllegalArgumentException("归档头长度无效")
         }
         entries++

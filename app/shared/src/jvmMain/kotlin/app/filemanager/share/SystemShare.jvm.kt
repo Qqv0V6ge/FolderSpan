@@ -10,8 +10,8 @@ actual fun shareSystemItems(items: List<SystemShareItem>): Boolean {
     if (!desktop.isSupported(Desktop.Action.OPEN)) return false
 
     var opened = false
-    for (item in items) {
-        val path = item.path.trim()
+    for ((path1) in items) {
+        val path = path1.trim()
         if (path.isBlank()) continue
         val file = File(path)
         if (!file.exists()) continue

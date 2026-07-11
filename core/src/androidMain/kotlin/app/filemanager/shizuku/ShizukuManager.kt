@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.IBinder
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CancellationException
@@ -70,15 +69,9 @@ object ShizukuManager {
     private var serviceClient: ShizukuFileServiceClient? = null
 
     val permissionState: StateFlow<ShizukuPermissionState> = permissionStateInternal.asStateFlow()
-    val serviceState: StateFlow<ShizukuServiceState> = serviceStateInternal.asStateFlow()
 
     fun initialize(context: Context) {
         if (!initialized.compareAndSet(false, true)) return
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            permissionStateInternal.value = ShizukuPermissionState.Unsupported
-            return
-        }
 
         contextRef.set(context.applicationContext)
         permissionStateInternal.value = ShizukuPermissionState.ServiceMissing
@@ -94,13 +87,7 @@ object ShizukuManager {
     fun hasPermission(): Boolean =
         permissionStateInternal.value == ShizukuPermissionState.Granted
 
-    fun shouldShowPermissionRationale(): Boolean =
-        runCatching { Shizuku.shouldShowRequestPermissionRationale() }.getOrDefault(false)
-
     suspend fun requestPermission(): ShizukuPermissionResult {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            return ShizukuPermissionResult.ServiceMissing
-        }
         if (!Shizuku.pingBinder()) {
             permissionStateInternal.value = ShizukuPermissionState.ServiceMissing
             return ShizukuPermissionResult.ServiceMissing
@@ -152,10 +139,7 @@ object ShizukuManager {
         }
     }
 
-    fun isReady(): Boolean = hasPermission() && serviceClient != null
-
     fun ensureClient(): ShizukuFileServiceClient? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
         if (!Shizuku.pingBinder()) {
             permissionStateInternal.value = ShizukuPermissionState.ServiceMissing
             serviceClient = null
@@ -237,13 +221,4 @@ object ShizukuManager {
         }
     }
 
-    fun unbindIfNeeded() {
-        val args = serviceArgs ?: return
-        runCatching {
-            Shizuku.unbindUserService(args, serviceConnection, true)
-        }
-        serviceArgs = null
-        serviceClient = null
-        serviceStateInternal.value = ShizukuServiceState.Disconnected
-    }
 }

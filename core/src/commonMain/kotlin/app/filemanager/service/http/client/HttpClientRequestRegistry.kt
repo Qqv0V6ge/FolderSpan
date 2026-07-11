@@ -13,11 +13,6 @@ import kotlinx.coroutines.sync.withLock
 typealias HttpClientRequestId = String
 typealias HttpClientBatchId = String
 
-data class HttpClientRequestHandle(
-    val requestId: HttpClientRequestId,
-    val batchId: HttpClientBatchId? = null,
-)
-
 class HttpClientRequestCancelledException(
     val requestId: HttpClientRequestId,
     val batchId: HttpClientBatchId?,
@@ -130,8 +125,6 @@ internal class HttpClientRequestRegistry {
         return jobsToCancel.size
     }
 
-    suspend fun inFlightRequestIds(): Set<HttpClientRequestId> = mutex.withLock { requestsById.keys.toSet() }
-
     private suspend fun register(
         job: Deferred<*>,
         requestId: HttpClientRequestId?,
@@ -139,7 +132,7 @@ internal class HttpClientRequestRegistry {
     ): RegisterResult {
         val trimmedRequestId = requestId?.trim().orEmpty()
         return mutex.withLock {
-            val idToUse = if (trimmedRequestId.isNotEmpty()) trimmedRequestId else nextAutoRequestId()
+            val idToUse = trimmedRequestId.ifEmpty { nextAutoRequestId() }
             val token = ++nextToken
 
             val existing = requestsById.remove(idToUse)

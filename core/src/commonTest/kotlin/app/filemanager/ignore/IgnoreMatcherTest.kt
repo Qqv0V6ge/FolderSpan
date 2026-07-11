@@ -1,6 +1,7 @@
 package app.filemanager.ignore
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -36,14 +37,14 @@ class IgnoreMatcherTest {
 
     @Test
     fun buildsPathPreferenceCandidatesFromCurrentPathToRoot() {
-        assertTrue(
-            buildPathPreferenceCandidates("/a/b/c/tmp", "/") == listOf(
+        assertEquals(
+            listOf(
                 "/a/b/c/tmp",
                 "/a/b/c",
                 "/a/b",
                 "/a",
                 "/",
-            )
+            ), buildPathPreferenceCandidates("/a/b/c/tmp", "/")
         )
     }
 }

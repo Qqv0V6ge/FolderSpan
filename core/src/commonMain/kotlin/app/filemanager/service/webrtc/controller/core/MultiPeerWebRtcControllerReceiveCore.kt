@@ -365,7 +365,7 @@ abstract class MultiPeerWebRtcControllerReceiveCore(
         )
     }
 
-    private suspend fun handleTransportFrame(
+    private fun handleTransportFrame(
         session: PeerSession,
         payload: ByteArray,
         role: ChannelRole,

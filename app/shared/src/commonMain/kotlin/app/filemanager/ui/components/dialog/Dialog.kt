@@ -704,7 +704,6 @@ enum class FileType {
     FILE, FOLDER
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 // 文本输入 + 类型选择弹窗
 @Composable
 fun TextFieldWithTypeDialog(
@@ -829,7 +828,6 @@ fun TextFieldWithTypeDialog(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 // 文件冲突处理弹窗
 @Composable
 fun FileWarningOperationDialog() {

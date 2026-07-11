@@ -91,56 +91,6 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
         }
     }
 
-    /**
-     * 更新设备的连接类型和分类
-     * @param connectionType 新的连接类型
-     * @param deviceId 要更新的设备ID
-     * @param category 设备分类
-     */
-    suspend fun updateDeviceCategory(connectionType: DeviceConnectType, deviceId: String, category: DeviceCategory) {
-        database.deviceConnectQueries.updateConnectionTypeByIdAndCategory(
-            connectionType,
-            deviceId,
-            category
-        ).awaitDatabaseReady()
-        // TODO 更新设备
-        refresh()
-    }
-
-    /**
-     * 批量更新设备连接类型
-     * @param devices 需要更新的设备列表
-     * @param connectionType 新的连接类型
-     */
-    suspend fun updateDevicesConnectionType(
-        devices: Collection<DeviceJoinDeviceRole>,
-        connectionType: DeviceConnectType
-    ) {
-        devices.forEach { device ->
-            database.deviceConnectQueries.updateConnectionTypeByIdAndCategory(
-                connectionType,
-                device.id,
-                device.category
-            ).awaitDatabaseReady()
-        }
-        refresh()
-    }
-
-    /**
-     * 更新设备信息
-     * @param device 包含更新后信息的设备对象
-     */
-    suspend fun updateDevice(device: DeviceJoinDeviceRole) {
-        upsertDeviceAccess(
-            deviceId = device.id,
-            deviceName = device.name,
-            category = device.category,
-            connectionType = device.connectionType,
-            roleId = device.roleId.takeIf { roleId -> device.category == DeviceCategory.SERVER && roleId != -1L },
-            refreshAfter = true
-        )
-    }
-
     suspend fun upsertDeviceAccess(
         deviceId: String,
         deviceName: String,
@@ -181,25 +131,4 @@ class DeviceSettingsState(private val database: FileManagerDatabase) {
         SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
     }
 
-    /**
-     * 批量更新设备角色
-     * @param devices 需要更新的设备列表
-     * @param roleId 新的角色ID
-     */
-    suspend fun updateDevicesRole(
-        devices: Collection<DeviceJoinDeviceRole>,
-        roleId: Long
-    ) {
-        devices.forEach { device ->
-            database.deviceConnectQueries.updateNameConnectTypeRoleIdByIdAndCategory(
-                device.connectionType,
-                roleId,
-                device.id,
-                device.category
-            ).awaitDatabaseReady()
-        }
-
-        refresh()
-        SyncSnapshotChangeNotifier.onDeviceConfigurationChanged()
-    }
 }

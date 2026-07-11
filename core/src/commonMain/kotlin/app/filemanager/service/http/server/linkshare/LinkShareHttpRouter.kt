@@ -72,10 +72,6 @@ class LinkShareHttpRouter private constructor(
             )
         }
 
-        fun notFound(handler: LinkShareHttpHandler) {
-            notFoundHandler = handler
-        }
-
         fun build(): LinkShareHttpRouter {
             return LinkShareHttpRouter(routes.toList(), notFoundHandler)
         }

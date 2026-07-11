@@ -1,5 +1,3 @@
-@file:OptIn(kotlin.time.ExperimentalTime::class)
-
 package app.filemanager.ui.screen.device
 
 import androidx.compose.foundation.clickable
@@ -18,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.filemanager.db.DevicePermission
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.ui.components.dialog.DevicePermissionEditDialog
 import app.filemanager.ui.components.grid.GridList
 import app.filemanager.ui.components.grid.GridListErrorState
@@ -26,7 +23,6 @@ import app.filemanager.ui.components.grid.GridListFabPadding
 import app.filemanager.ui.components.dialog.SearchDialog
 import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.device.DevicePermissionState
-import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.navigation.AppScreenRoute
 import app.filemanager.ui.navigation.LocalAppNavigator
 import app.filemanager.ui.navigation.currentOrThrow
@@ -41,7 +37,6 @@ class DevicePermissionScreen : AppScreenRoute {
         val navigator = LocalAppNavigator.currentOrThrow
         val state = koinInject<DevicePermissionState>()
 
-        val mainState = koinInject<MainState>()
         val scope = rememberCoroutineScope()
         var devicePermission by remember { mutableStateOf<DevicePermission?>(null) }
         var openDialog by rememberSaveable { mutableStateOf(false) }
@@ -186,7 +181,6 @@ class DevicePermissionScreen : AppScreenRoute {
         }
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     fun PermissionItem(
         permission: DevicePermission,

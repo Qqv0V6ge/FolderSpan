@@ -382,7 +382,6 @@ class HttpWebRtcSignalingHub {
         }
     }
 
-    @OptIn(ExperimentalTime::class)
     private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
 
     private data class Peer(

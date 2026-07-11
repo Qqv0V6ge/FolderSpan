@@ -160,7 +160,7 @@ private fun topViewController(): UIViewController? {
         .flatMap { scene -> scene.windows.filterIsInstance<UIWindow>() }
     val appWindows = application.windows.filterIsInstance<UIWindow>()
     val windows = sceneWindows + appWindows
-    val keyWindow = activeScenes.mapNotNull { item ->  item.keyWindow }.firstOrNull()
+    val keyWindow = activeScenes.firstNotNullOfOrNull { item -> item.keyWindow }
         ?: application.keyWindow
         ?: windows.firstOrNull { item ->  item.isKeyWindow() }
         ?: windows.firstOrNull()

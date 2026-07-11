@@ -3,10 +3,6 @@ package app.filemanager.pro.presentation.screen.auth
 import app.filemanager.pro.core.common.sanitizeUserInput
 import app.filemanager.pro.domain.repository.AuthRepository
 import app.filemanager.pro.data.mapper.displaySuccessMessageOrNull
-import app.filemanager.pro.presentation.screen.auth.RecoveryEvent
-import app.filemanager.pro.presentation.screen.auth.RecoveryUiState
-import app.filemanager.pro.presentation.screen.auth.validateEmail
-import app.filemanager.pro.presentation.screen.auth.validateRecoveryFields
 import app.filemanager.pro.core.common.ApiResult
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

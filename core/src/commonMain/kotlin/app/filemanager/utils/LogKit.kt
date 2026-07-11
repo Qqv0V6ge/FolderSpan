@@ -4,7 +4,6 @@ import io.github.aakira.napier.Napier
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 /**
  * Simple Napier wrapper with unified log template:
@@ -44,16 +43,6 @@ object LogKit {
         }
     }
 
-    fun wtf(message: String, throwable: Throwable? = null) {
-        val callerLocation = callerLocation()
-        if (throwable != null) {
-            Napier.wtf(throwable) { "[${ts()}] [ASSERT] [$callerLocation] $message" }
-        } else {
-            Napier.wtf { "[${ts()}] [ASSERT] [$callerLocation] $message" }
-        }
-    }
-
-    @OptIn(ExperimentalTime::class)
     private fun ts(): String {
         val ldt = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
         val y = ldt.year.toString().padStart(4, '0')

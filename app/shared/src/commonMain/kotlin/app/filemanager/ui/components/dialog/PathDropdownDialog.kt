@@ -225,11 +225,10 @@ private fun buildPathDropdownLookup(
         return PathDropdownLookup(fallbackPath, lookupText)
     }
 
-    val parentPath = when {
-        separator == "/" && separatorIndex == 0 -> separator
-        separator == "\\" && separatorIndex == 2 && lookupText.getOrNull(1) == ':' ->
+    val parentPath = when (separator) {
+        "/" if separatorIndex == 0 -> separator
+        "\\" if separatorIndex == 2 && lookupText.getOrNull(1) == ':' ->
             lookupText.substring(0, separatorIndex + separator.length)
-
         else -> lookupText.substring(0, separatorIndex).ifBlank { separator }
     }
     val nameFilter = lookupText.substring(separatorIndex + separator.length)

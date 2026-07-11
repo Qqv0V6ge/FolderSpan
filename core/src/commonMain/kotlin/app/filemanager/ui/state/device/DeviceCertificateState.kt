@@ -105,39 +105,6 @@ class DeviceCertificateState(private val database: FileManagerDatabase) {
     }
 
     /**
-     * 设置设备token
-     * @param deviceId 设备ID
-     * @param token 连接token
-     */
-    fun setDeviceToken(
-        deviceId: String,
-        token: String,
-        fingerprint: DeviceTokenFingerprint? = null
-    ) {
-        authState.update { state ->
-            var nextState = state
-            val previousToken = state.deviceTokens[deviceId]
-            if (previousToken != null && previousToken != token) {
-                nextState = removeTokenFromState(nextState, previousToken)
-            }
-            if (nextState.tokenDeviceIds.containsKey(token)) {
-                nextState = removeTokenFromState(nextState, token)
-            }
-
-            nextState.copy(
-                deviceTokens = nextState.deviceTokens + (deviceId to token),
-                tokenDeviceIds = nextState.tokenDeviceIds + (token to deviceId),
-                tokenFingerprints = updatedFingerprintMap(
-                    currentFingerprints = nextState.tokenFingerprints,
-                    token = token,
-                    deviceId = deviceId,
-                    fingerprint = fingerprint
-                )
-            )
-        }
-    }
-
-    /**
      * 移除设备token
      * @param deviceId 设备ID
      */

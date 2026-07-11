@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalSerializationApi::class, ExperimentalEncodingApi::class, ExperimentalTime::class)
+@file:OptIn(ExperimentalSerializationApi::class)
 
 package app.filemanager.routes
 
@@ -25,10 +25,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.protobuf.ProtoBuf
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.ExperimentalTime
 
 internal suspend fun RawHttpApiDispatcher.handlePing(request: RawHttpRequest): RawHttpResponse {
     requireProtobuf(request)?.let { return it }
@@ -175,7 +173,7 @@ internal fun RawHttpApiDispatcher.issueDeviceToken(
     deviceState.remoteDeviceConnections[device.id] = Clock.System.now().toEpochMilliseconds()
 }
 
-internal fun RawHttpApiDispatcher.trustDeviceTlsFingerprint(device: SocketDevice) {
+internal fun trustDeviceTlsFingerprint(device: SocketDevice) {
     val tlsFingerprint = device.normalizedTlsFingerprint()
     if (tlsFingerprint.isBlank()) return
     TrustedDeviceCertificateStore.save(device.id, tlsFingerprint)

@@ -1,10 +1,7 @@
-@file:OptIn(ExperimentalWasmJsInterop::class)
-
 package app.filemanager.ui.effects
 
 import org.w3c.dom.DataTransferItem
 import org.w3c.dom.DataTransferItemList
-import org.w3c.files.File
 
 internal fun dataTransferItemAt(items: DataTransferItemList, index: Int): DataTransferItem? {
     val dynamicItems = items.asDynamic()
@@ -20,15 +17,6 @@ internal fun dataTransferItemAt(items: DataTransferItemList, index: Int): DataTr
 internal fun webkitGetAsEntry(item: DataTransferItem): FileSystemEntry? {
     val dynamicItem = item.asDynamic()
     if (jsTypeOf(dynamicItem.webkitGetAsEntry) != "function") return null
-    val entry = dynamicItem.webkitGetAsEntry()
-    if (entry == null) return null
+    val entry = dynamicItem.webkitGetAsEntry() ?: return null
     return entry.unsafeCast<FileSystemEntry>()
 }
-
-internal fun webkitRelativePath(file: File): String {
-    val dynamicFile = file.asDynamic()
-    return (dynamicFile.webkitRelativePath as? String) ?: ""
-}
-
-internal fun fileSystemEntriesFromJs(value: JsAny?): Array<FileSystemEntry> =
-    value?.unsafeCast<Array<FileSystemEntry>>() ?: emptyArray()

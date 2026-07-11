@@ -29,7 +29,7 @@ private const val S3_EMPTY_PAYLOAD_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427a
 
 internal class KtorS3NetworkClient(
     private val network: Network,
-    private val overrideClient: HttpClient? = null,
+    overrideClient: HttpClient? = null,
 ) : NetworkClient, ChunkReadableNetworkClient {
     private val extras = network.extras.s3
     private val bucketName = extras.bucket.trim()
@@ -1108,7 +1108,7 @@ internal class KtorS3NetworkClient(
                 query = query
             )
             if (!response.status.isSuccess()) {
-                return failureWithResponse<List<String>>("S3 列表失败", response)
+                return failureWithResponse("S3 列表失败", response)
             }
             val page = parseListObjectsPage(response.bodyAsText())
             page.contents.forEach { item ->
@@ -1294,7 +1294,7 @@ internal class KtorS3NetworkClient(
         for (index in 0..maxIndex) {
             if (builder.isNotEmpty()) builder.append('/')
             builder.append(segments[index])
-            keys += builder.toString() + "/"
+            keys += "$builder/"
         }
         return keys
     }

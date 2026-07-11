@@ -69,8 +69,7 @@ fun AppDrawerNetwork() {
         }
     ) {
         if (!isExpandNetwork) return@AppDrawerItem
-        for (entry in networkState.connectedEntries) {
-            val network = entry.network
+        for ((id, network) in networkState.connectedEntries) {
             val protocolLabel = formatProtocolLabel(network)
             val isConnecting = currentDesk is Network && currentDesk == network && isLoading
             NavigationDrawerItem(
@@ -96,7 +95,7 @@ fun AppDrawerNetwork() {
                                 .clip(RoundedCornerShape(25.dp))
                                 .clickable {
                                     network.disconnect()
-                                    networkState.connectedEntries.removeAll { item -> item.id == entry.id }
+                                    networkState.connectedEntries.removeAll { item -> item.id == id }
                                     if (currentDesk is Network && currentDesk == network) {
                                         fileState.updateDesk(FileProtocol.Local, Local())
                                     }

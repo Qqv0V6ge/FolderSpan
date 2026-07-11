@@ -263,7 +263,7 @@ private suspend fun normalizeTransferCheckpoint(
     }
     val currentTargetSize = targetSize() ?: return null
     val completedBytes = completedChunksToBytes(completedChunks, fileSize, chunkSize)
-    if (currentTargetSize < completedBytes || currentTargetSize > fileSize) {
+    if (currentTargetSize !in completedBytes..fileSize) {
         return null
     }
     return checkpoint.copy(completedChunks = completedChunks)

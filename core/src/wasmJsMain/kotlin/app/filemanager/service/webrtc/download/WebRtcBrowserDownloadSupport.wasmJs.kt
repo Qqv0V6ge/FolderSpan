@@ -19,7 +19,7 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
 
     override suspend fun createZipSession(fileName: String, rootName: String, fileCount: Int): WebRtcBrowserZipSession? {
         ensureWebRtcBrowserDownloadApi()
-        val key = webRtcBrowserCreateZipSession(fileName, rootName, fileCount).await<JsAny?>()?.toString()
+        val key = webRtcBrowserCreateZipSession(fileName, rootName, fileCount).await()?.toString()
             ?: return null
         return BrowserZipSession(key)
     }
@@ -40,21 +40,21 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
                     fileSize = fileSize,
                     offset = offset,
                     bytes = data.toJsByteArray(),
-                ).await<JsAny?>()
+                ).await()
                 true
             }
 
         override suspend fun prepare(path: String, fileSize: Long): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                webRtcBrowserPrepareFile(key, fileName, mimeType ?: "").await<JsAny?>()
+                webRtcBrowserPrepareFile(key, fileName, mimeType ?: "").await()
                 true
             }
 
         override suspend fun commit(path: String, fileSize: Long): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                webRtcBrowserCloseFile(key).await<JsAny?>()
+                webRtcBrowserCloseFile(key).await()
                 true
             }
 
@@ -68,28 +68,28 @@ object WebRtcBrowserDownloadSupport : WebRtcBrowserDownloadProvider {
         override suspend fun registerDirectory(relativePath: String): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                webRtcBrowserRegisterZipDirectory(key, relativePath).await<JsAny?>()
+                webRtcBrowserRegisterZipDirectory(key, relativePath).await()
                 true
             }
 
         override suspend fun beginFile(relativePath: String): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                webRtcBrowserBeginZipFile(key, relativePath).await<JsAny?>()
+                webRtcBrowserBeginZipFile(key, relativePath).await()
                 true
             }
 
         override suspend fun writeFileChunk(fileKey: String, bytes: ByteArray, isLast: Boolean): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                webRtcBrowserWriteZipFileChunk(key, fileKey, bytes.toJsByteArray(), isLast).await<JsAny?>()
+                webRtcBrowserWriteZipFileChunk(key, fileKey, bytes.toJsByteArray(), isLast).await()
                 true
             }
 
         override suspend fun finalize(): Result<Boolean> =
             runCatching {
                 ensureWebRtcBrowserDownloadApi()
-                webRtcBrowserFinalizeZip(key).await<JsAny?>()
+                webRtcBrowserFinalizeZip(key).await()
                 true
             }
 

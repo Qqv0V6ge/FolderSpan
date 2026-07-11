@@ -1,6 +1,5 @@
 package app.filemanager.ui.components
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -9,7 +8,6 @@ import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 
-@OptIn(ExperimentalFoundationApi::class)
 fun Modifier.combinedClickableWithContextClick(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
@@ -24,10 +22,10 @@ fun Modifier.combinedClickableWithContextClick(
                         val event = awaitPointerEvent()
                         val isSecondaryMousePress =
                             event.type == PointerEventType.Press &&
-                                event.buttons.isSecondaryPressed &&
-                                event.changes.any { change ->
-                                    change.type == PointerType.Mouse && change.changedToDownIgnoreConsumed()
-                                }
+                                    event.buttons.isSecondaryPressed &&
+                                    event.changes.any { change ->
+                                        change.type == PointerType.Mouse && change.changedToDownIgnoreConsumed()
+                                    }
 
                         if (isSecondaryMousePress) {
                             event.changes.forEach { change -> change.consume() }

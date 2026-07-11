@@ -229,7 +229,7 @@ object WebInMemoryFileStore {
     }
 
     fun readFileRange(path: String, start: Long, end: Long): Result<ByteArray> {
-        if (start < 0 || end < start) return Result.failure(Exception("无效的范围"))
+        if (start !in 0..end) return Result.failure(Exception("无效的范围"))
         val normalized = normalizePath(path)
         val fileNode = getFileNode(normalized)
             ?: return Result.failure(Exception("文件不存在"))
@@ -415,7 +415,7 @@ object WebInMemoryFileStore {
     }
 
     suspend fun readExternalFileRange(path: String, start: Long, endExclusive: Long): Result<ByteArray> {
-        if (start < 0 || endExclusive < start) return Result.failure(Exception("无效的范围"))
+        if (start !in 0..endExclusive) return Result.failure(Exception("无效的范围"))
         val normalized = normalizePath(path)
         val fileNode = getFileNode(normalized)
             ?: return Result.failure(Exception("文件不存在"))

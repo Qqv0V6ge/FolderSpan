@@ -334,7 +334,7 @@ private fun FeatureStateActionButton(
 }
 
 @Composable
-private fun RowScope.FeatureStateButtonText(text: String) {
+private fun FeatureStateButtonText(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,

@@ -16,9 +16,7 @@ import app.filemanager.notification.RequestNotificationFactory
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
-import kotlin.random.Random
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -37,7 +35,7 @@ enum class NotificationType {
     Promotion
 }
 
-@OptIn(ExperimentalSerializationApi::class, ExperimentalTime::class)
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class Notification(
     @ProtoNumber(1) val id: Long,

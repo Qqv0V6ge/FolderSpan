@@ -59,7 +59,7 @@ internal fun Throwable?.toTaskFailureMessage(fallback: String): String {
         is DeviceEndpointUnavailableException -> "设备离线"
         is TaskEndpointUnavailableException -> message?.takeIf { it.isNotBlank() } ?: defaultMessage
         is HttpRequestTimeoutException -> "请求超时，请检查连接状态"
-        is TimeoutException -> message.takeIf { !it.isNullOrBlank() } ?: "请求超时，请检查连接状态"
+        is TimeoutException -> message.takeIf { it.isNotBlank() } ?: "请求超时，请检查连接状态"
         is AuthorityException -> (message?.takeIf { it.isNotBlank() } ?: "没有权限")
             .toExplicitPermissionFailureMessage()
         else -> (this?.message?.takeIf { it.isNotBlank() } ?: defaultMessage)
@@ -107,7 +107,7 @@ fun shouldHideTaskResultPath(message: String): Boolean {
 
 fun normalizeTaskResultDisplay(path: String, message: String): Pair<String, String> {
     val normalizedPath = path.trim()
-    val normalizedMessage = normalizeRepeatedTaskResultMessage(normalizedPath, message.trim())
+    val normalizedMessage = normalizeRepeatedTaskResultMessage(message.trim())
     return if (normalizedPath.isNotEmpty() && shouldHideTaskResultPath(normalizedMessage)) {
         "" to normalizedMessage
     } else {
@@ -115,7 +115,7 @@ fun normalizeTaskResultDisplay(path: String, message: String): Pair<String, Stri
     }
 }
 
-private fun normalizeRepeatedTaskResultMessage(path: String, message: String): String {
+private fun normalizeRepeatedTaskResultMessage(message: String): String {
     val packingPrefix = "正在打包"
     if (!message.startsWith(packingPrefix)) return message
     val packedPath = message.removePrefix(packingPrefix).trim()

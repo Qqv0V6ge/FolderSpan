@@ -147,7 +147,7 @@ class DeviceTransportPipelineTest {
         )
 
         assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull()?.message?.contains("长度") == true)
+        assertEquals(true, result.exceptionOrNull()?.message?.contains("长度"))
     }
 
     @Test
@@ -157,7 +157,7 @@ class DeviceTransportPipelineTest {
         var activeReads = 0
         var activeWrites = 0
 
-        val result = withTimeout(1_000L) {
+        val result = withTimeout(1_000L.milliseconds) {
             runDeviceTransportPipeline(
                 totalBytes = (chunkSize * 8).toLong(),
                 config = DeviceTransportPipelineConfig(
@@ -188,7 +188,7 @@ class DeviceTransportPipelineTest {
                     try {
                         delay(10.milliseconds)
                         if (chunk.index == 2) {
-                            Result.failure<Boolean>(IllegalStateException("forced write failure"))
+                            Result.failure(IllegalStateException("forced write failure"))
                         } else {
                             Result.success(true)
                         }
@@ -204,7 +204,7 @@ class DeviceTransportPipelineTest {
         }
 
         assertTrue(result.isFailure)
-        assertTrue(result.exceptionOrNull()?.message?.contains("forced write failure") == true)
+        assertEquals(true, result.exceptionOrNull()?.message?.contains("forced write failure"))
         concurrencyMutex.withLock {
             assertEquals(0, activeReads)
             assertEquals(0, activeWrites)

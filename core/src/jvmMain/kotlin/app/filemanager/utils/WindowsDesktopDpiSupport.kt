@@ -47,13 +47,11 @@ internal object WindowsDesktopDpiSupport {
     }
 
     internal fun parseRegistryDpiScale(output: String): Float? {
-        val valueText = output.lineSequence()
-            .mapNotNull { line ->
-                registryDwordRegex.find(line)
-                    ?.groupValues
-                    ?.getOrNull(1)
-            }
-            .firstOrNull()
+        val valueText = output.lineSequence().firstNotNullOfOrNull { line ->
+            registryDwordRegex.find(line)
+                ?.groupValues
+                ?.getOrNull(1)
+        }
             ?: return null
 
         val dpi = parseRegistryDword(valueText) ?: return null

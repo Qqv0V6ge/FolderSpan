@@ -5,9 +5,9 @@ import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalPathApi::class)
 class JvmTlsIdentityFileStoreTest {
@@ -27,7 +27,7 @@ class JvmTlsIdentityFileStoreTest {
             store.writeIdentityPayload(payload)
 
             val files = directory.toFile().listFiles().orEmpty()
-            assertTrue(files.size == 1)
+            assertEquals(1, files.size)
             assertFalse(files.single().name.contains("identity", ignoreCase = true))
             assertFalse(files.single().name.contains("tls", ignoreCase = true))
             assertContentEquals(payload, store.readIdentityPayload())

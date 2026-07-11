@@ -73,19 +73,17 @@ class BackgroundService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                "文件管理器后台服务",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "保持文件管理器在后台运行"
-                setShowBadge(false)
-            }
-
-            val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.createNotificationChannel(channel)
+        val channel = NotificationChannel(
+            channelId,
+            "文件管理器后台服务",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "保持文件管理器在后台运行"
+            setShowBadge(false)
         }
+
+        val notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        notificationManager.createNotificationChannel(channel)
     }
 
     private fun startForegroundServiceCompat(): Boolean {
@@ -224,33 +222,19 @@ class BackgroundService : Service() {
         fun start(context: Context) {
             val intent = Intent(context, BackgroundService::class.java)
 
-            when {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
-                    // Android 8.0+ (API 26+) - 必须使用 startForegroundService
-                    try {
-                        context.startForegroundService(intent)
-                    } catch (_: Exception) {
-                        // 如果启动前台服务失败，尝试启动普通服务
-                        try {
-                            context.startService(intent)
-                        } catch (_: Exception) {
-                            // 忽略启动失败
-                        }
-                    }
-                }
-
-                else -> {
-                    // Android 7.1 及以下 - 使用普通服务启动
-                    try {
-                        context.startService(intent)
-                    } catch (_: Exception) {
-                        // 忽略启动失败
-                    }
+            // Android 8.0+ (API 26+) - 必须使用 startForegroundService
+            try {
+                context.startForegroundService(intent)
+            } catch (_: Exception) {
+                // 如果启动前台服务失败，尝试启动普通服务
+                try {
+                    context.startService(intent)
+                } catch (_: Exception) {
+                    // 忽略启动失败
                 }
             }
         }
 
-        @Suppress("unused")
         fun stop(context: Context) {
             val intent = Intent(context, BackgroundService::class.java)
             context.stopService(intent)

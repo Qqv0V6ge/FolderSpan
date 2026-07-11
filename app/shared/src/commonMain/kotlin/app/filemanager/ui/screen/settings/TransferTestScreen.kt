@@ -445,17 +445,17 @@ private suspend fun copyLocalFilesToDevices(
                 joinTransferTestPath(targetDirectory, entry.relativePath, device.pathSeparator)
             }
         )
-        for (entry in fileEntries) {
-            val targetPath = joinTransferTestPath(targetDirectory, entry.relativePath, device.pathSeparator)
-            val destination = entry.source.withCopy(
-                name = entry.source.name,
-                isDirectory = entry.source.isDirectory,
-                size = entry.source.size,
+        for ((source, relativePath) in fileEntries) {
+            val targetPath = joinTransferTestPath(targetDirectory, relativePath, device.pathSeparator)
+            val destination = source.withCopy(
+                name = source.name,
+                isDirectory = source.isDirectory,
+                size = source.size,
                 path = targetPath,
                 protocol = FileProtocol.Device,
                 protocolId = device.id,
             )
-            fileState.enqueueCopyFile(copyTask(entry.source), entry.source, destination)
+            fileState.enqueueCopyFile(copyTask(source), source, destination)
             count++
         }
     }
@@ -494,14 +494,14 @@ private suspend fun copyDeviceFilesToLocal(
                 PathUtils.createDirectoryIfNotExists(joinTransferTestPath(deviceDirectory, entry.relativePath, localSeparator))
             }
         }
-        for (entry in fileEntries) {
-            val targetPath = joinTransferTestPath(deviceDirectory, entry.relativePath, localSeparator)
-            val destination = entry.source.withCopy(
+        for ((source, relativePath) in fileEntries) {
+            val targetPath = joinTransferTestPath(deviceDirectory, relativePath, localSeparator)
+            val destination = source.withCopy(
                 path = targetPath,
                 protocol = FileProtocol.Local,
                 protocolId = "",
             )
-            operations.add(entry.source to destination)
+            operations.add(source to destination)
         }
     }
 
@@ -554,8 +554,8 @@ private suspend fun deleteLocalTargets(
         )
         val remoteEntries = resolveDeviceSources(device, remotePaths, includeNonEmptyDirectories = true)
         withContext(Dispatchers.Default) {
-            for (entry in remoteEntries) {
-                val localPath = joinTransferTestPath(deviceDirectory, entry.relativePath, localSeparator)
+            for ((_, relativePath) in remoteEntries) {
+                val localPath = joinTransferTestPath(deviceDirectory, relativePath, localSeparator)
                 FileUtils.getFile(localPath).getOrNull()?.let { file ->
                     targets.add(file.withCopy(protocol = FileProtocol.Local, protocolId = ""))
                 }

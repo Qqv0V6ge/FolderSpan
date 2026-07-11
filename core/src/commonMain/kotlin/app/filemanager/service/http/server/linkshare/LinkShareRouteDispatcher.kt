@@ -438,7 +438,7 @@ class LinkShareRouteDispatcher(
         return respondByRequestType(exchange, search, fileSimpleInfos)
     }
 
-    private suspend fun handleFavicon(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
+    private fun handleFavicon(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
         val favicon = buildFaviconResource()
         val incomingEtag = exchange.request.header("If-None-Match")
         if (incomingEtag != null && incomingEtag == favicon.etag) {
@@ -536,7 +536,7 @@ class LinkShareRouteDispatcher(
         )
     }
 
-    private suspend fun handleShareUploadPermissionRequest(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
+    private fun handleShareUploadPermissionRequest(exchange: LinkShareHttpExchange): LinkShareHttpResponse {
         val request = exchange.request
         ensureShareUploadApiRequest(request)?.let { response -> return response }
         val device = exchange.getOrNull(LINK_SHARE_DEVICE_KEY) ?: request.getClientDeviceInfo()
@@ -681,8 +681,7 @@ class LinkShareRouteDispatcher(
             return null
         }
 
-        val target = resolveShareUploadTarget(exchange)
-        if (target == null) return null
+        val target = resolveShareUploadTarget(exchange) ?: return null
 
         val item = resolveShareUploadItem(request)
         if (item == null) {
@@ -1148,7 +1147,7 @@ class LinkShareRouteDispatcher(
         val start = byteRange[0].toLongOrNull() ?: return null
         val endInclusive = byteRange[1].toLongOrNull() ?: return null
         val totalSize = rangeAndTotal[1].toLongOrNull() ?: return null
-        if (start < 0L || endInclusive < start || totalSize <= 0L || endInclusive >= totalSize) return null
+        if (start !in 0L..endInclusive || totalSize <= 0L || endInclusive >= totalSize) return null
         return ShareUploadContentRange(start, endInclusive, totalSize)
     }
 
@@ -1407,7 +1406,7 @@ class LinkShareRouteDispatcher(
         }
     }
 
-    private suspend fun htmlResponse(
+    private fun htmlResponse(
         statusCode: Int = 200,
         headers: List<LinkShareHttpHeader> = emptyList(),
         body: HTML.() -> Unit,
@@ -1430,7 +1429,6 @@ class LinkShareRouteDispatcher(
         }
     }
 
-    @OptIn(ExperimentalResourceApi::class)
     private suspend fun loadStaticResource(staticPath: String): StaticResource? {
         val bytes = readLinkShareResourceBytes(
             resourcePath = "files/share-file/static/$staticPath",
@@ -1445,7 +1443,6 @@ class LinkShareRouteDispatcher(
         )
     }
 
-    @OptIn(ExperimentalResourceApi::class)
     private suspend fun loadShellTemplate(path: String): String? {
         return readLinkShareResourceBytes(
             resourcePath = path,
@@ -1454,7 +1451,6 @@ class LinkShareRouteDispatcher(
         )?.decodeToString()
     }
 
-    @OptIn(ExperimentalResourceApi::class)
     private suspend fun readLinkShareResourceBytes(
         resourcePath: String,
         logName: String,

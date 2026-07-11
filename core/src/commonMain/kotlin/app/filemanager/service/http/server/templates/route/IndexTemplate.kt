@@ -182,9 +182,9 @@ class IndexTemplate : BaseTemplate() {
         val directoryCount = files.count { item -> item.isDirectory }
         val fileCount = files.size - directoryCount
         return when {
-            directoryCount > 0 && fileCount > 0 -> "${directoryCount} 个文件夹 · ${fileCount} 个文件"
-            directoryCount > 0 -> "${directoryCount} 个文件夹"
-            fileCount > 0 -> "${fileCount} 个文件"
+            directoryCount > 0 && fileCount > 0 -> "$directoryCount 个文件夹 · $fileCount 个文件"
+            directoryCount > 0 -> "$directoryCount 个文件夹"
+            fileCount > 0 -> "$fileCount 个文件"
             else -> "没有可显示的项目"
         }
     }

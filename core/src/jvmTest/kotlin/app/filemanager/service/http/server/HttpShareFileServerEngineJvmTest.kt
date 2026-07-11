@@ -17,6 +17,7 @@ import javax.net.ssl.X509TrustManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class HttpShareFileServerEngineJvmTest {
     @Test
@@ -55,9 +56,9 @@ class HttpShareFileServerEngineJvmTest {
         try {
             server.start(port)
             client.connect(java.net.InetSocketAddress("127.0.0.1", port))
-            delay(100)
+            delay(100.milliseconds)
 
-            withTimeout(1_000) {
+            withTimeout(1_000.milliseconds) {
                 server.stop()
             }
         } finally {
@@ -94,9 +95,9 @@ class HttpShareFileServerEngineJvmTest {
                 internalTlsPort = internalHttpsPort
             )
             client.connect(java.net.InetSocketAddress("127.0.0.1", publicHttpPort))
-            delay(100)
+            delay(100.milliseconds)
 
-            withTimeout(1_000) {
+            withTimeout(1_000.milliseconds) {
                 proxy.stop()
             }
         } finally {
@@ -153,7 +154,7 @@ class HttpShareFileServerEngineJvmTest {
                 client.getOutputStream().flush()
                 runCatching { client.getInputStream().read() }
             }
-            delay(100)
+            delay(100.milliseconds)
 
             internal.start(internalHttpPort, host = "127.0.0.1")
 

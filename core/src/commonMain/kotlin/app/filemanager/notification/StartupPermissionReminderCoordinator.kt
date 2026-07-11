@@ -53,6 +53,7 @@ object StartupPermissionReminderCoordinator {
 
     internal fun missingPermissionSignature(permissionIds: List<String>): String {
         return permissionIds
+            .asSequence()
             .map { item -> item.trim() }
             .filter { item -> item.isNotEmpty() }
             .distinct()

@@ -15,7 +15,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -116,9 +115,8 @@ class ConfigurationSnapshotsTest {
     }
 
     @Test
-    @OptIn(ExperimentalEncodingApi::class)
     fun networkSnapshotPreservesLocalEncryptedCredentialsAndExcludesPlaintext() = runTest {
-        val codec = NetworkConfigurationSnapshotCodec(json)
+        val codec = NetworkConfigurationSnapshotCodec()
         val encryptedPassword = "encrypted-password-from-local-store"
         val encryptedExtras = "encrypted-extras-from-local-store".encodeToByteArray()
         val encodedExtras = Base64.encode(encryptedExtras)
@@ -153,7 +151,7 @@ class ConfigurationSnapshotsTest {
 
     @Test
     fun networkSnapshotKeepsOpaqueEncryptedCredentialValues() = runTest {
-        val codec = NetworkConfigurationSnapshotCodec(json)
+        val codec = NetworkConfigurationSnapshotCodec()
         val encryptedExtras = "not-valid-extras-ciphertext".encodeToByteArray()
         val valid = codec.encode(
             listOf(

@@ -155,20 +155,6 @@ object SettingsUtils {
     }
 
     /**
-     * 获取设备名称
-     */
-    fun getDeviceName(): String? {
-        return settings.getStringOrNull(KEY_DEVICE_NAME)
-    }
-
-    /**
-     * 获取设备ID
-     */
-    fun getDeviceId(): String? {
-        return settings.getStringOrNull(KEY_DEVICE_ID)
-    }
-
-    /**
      * 获取字符串设置
      */
     fun getString(key: String, defaultValue: String? = null): String? {
@@ -194,20 +180,6 @@ object SettingsUtils {
      */
     fun getLong(key: String, defaultValue: Long = 0L): Long {
         return settings.getLong(key, defaultValue)
-    }
-
-    /**
-     * 获取浮点数设置
-     */
-    fun getFloat(key: String, defaultValue: Float = 0f): Float {
-        return settings.getFloat(key, defaultValue)
-    }
-
-    /**
-     * 获取双精度浮点数设置
-     */
-    fun getDouble(key: String, defaultValue: Double = 0.0): Double {
-        return settings.getDouble(key, defaultValue)
     }
 
     /**
@@ -296,19 +268,6 @@ object FileShareSettings {
         return settings.getInt(SettingsUtils.KEY_FILE_SHARE_PORT, 12040)
     }
 
-    /**
-     * 是否自动授权设备连接请求
-     */
-    fun getAutoAuthorizeDeviceConnect(): Boolean {
-        return settings.getBoolean(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_DEVICE_CONNECT, false)
-    }
-
-    /**
-     * 自动授权时使用的默认角色ID（默认游客）
-     */
-    fun getAutoAuthorizeRoleId(): Long {
-        return settings.getLong(SettingsUtils.KEY_FILE_SHARE_AUTO_AUTHORIZE_ROLE_ID, 2L)
-    }
 }
 
 /**
@@ -379,13 +338,6 @@ object EasyFileShareSettings {
     }
 
     /**
-     * 获取加密设置
-     */
-    fun getEncryption(): Boolean {
-        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_ENCRYPTION, false)
-    }
-
-    /**
      * 获取隐藏文件设置
      */
     fun getHideFile(): Boolean {
@@ -404,13 +356,6 @@ object EasyFileShareSettings {
      */
     fun getDeviceHideFile(): Boolean {
         return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_DEVICE_HIDE_FILE, false)
-    }
-
-    /**
-     * 获取是否允许其他设备分享给我
-     */
-    fun getAllowDeviceShare(): Boolean {
-        return settings.getBoolean(SettingsUtils.KEY_EASY_FILE_SHARE_ALLOW_DEVICE_SHARE, true)
     }
 
     /**

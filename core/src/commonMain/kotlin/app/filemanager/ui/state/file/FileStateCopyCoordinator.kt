@@ -766,7 +766,7 @@ internal class FileStateCopyCoordinator(
                             completed = transferredBytes,
                             total = totalBytes,
                             now = now,
-                            force = totalBytes > 0L && transferredBytes >= totalBytes,
+                            force = totalBytes in 1..transferredBytes,
                         )
                         val totalBlocks = totalRelayBlocks(totalBytes, resolveWebRtcRpcCopyPipelineConfig().chunkSize)
                         val doneBlocks = if (transferredBytes <= 0L) 0 else

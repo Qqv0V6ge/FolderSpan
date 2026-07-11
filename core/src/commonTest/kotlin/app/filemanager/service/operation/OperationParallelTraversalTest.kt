@@ -16,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 class OperationParallelTraversalTest {
 
@@ -47,7 +48,7 @@ class OperationParallelTraversalTest {
                     listedPaths += directory.path
                 }
                 if (directory.path != "/root") {
-                    delay(50)
+                    delay(50.milliseconds)
                 }
                 activeMutex.withLock { activeRequests-- }
                 Result.success(tree[directory.path.trimEnd('/')] ?: emptyList())
@@ -124,7 +125,7 @@ class OperationParallelTraversalTest {
                         } else {
                             childRequestStarted.complete(Unit)
                             try {
-                                delay(Long.MAX_VALUE)
+                                delay(Long.MAX_VALUE.milliseconds)
                                 Result.success(emptyList())
                             } finally {
                                 childRequestCancelled.complete(Unit)
@@ -138,14 +139,15 @@ class OperationParallelTraversalTest {
             canceled = true
 
             val thrown = assertFailsWith<CancellationException> {
-                withTimeout(2_000) {
+                withTimeout(2_000.milliseconds)
+                {
                     traversal.await()
                 }
             }
 
             assertEquals("任务已取消", thrown.message)
             assertEquals(1, cancelCallbacks)
-            withTimeout(2_000) {
+            withTimeout(2_000.milliseconds) {
                 childRequestCancelled.await()
             }
         }
@@ -218,7 +220,7 @@ class OperationParallelTraversalTest {
                     maxActiveRequests = maxOf(maxActiveRequests, activeRequests)
                 }
                 if (directory.path != "/root") {
-                    delay(40)
+                    delay(40.milliseconds)
                 }
                 activeMutex.withLock { activeRequests-- }
                 Result.success(tree[directory.path] ?: emptyList())
@@ -260,7 +262,7 @@ class OperationParallelTraversalTest {
                         activeChildRequests++
                         maxActiveChildRequests = maxOf(maxActiveChildRequests, activeChildRequests)
                     }
-                    delay(20)
+                    delay(20.milliseconds)
                     activeMutex.withLock { activeChildRequests-- }
                 }
                 Result.success(tree[directory.path] ?: emptyList())
@@ -467,7 +469,7 @@ class OperationParallelTraversalTest {
                 }
             },
         ) {
-            delay(100)
+            delay(100.milliseconds)
         }
 
         assertTrue(activeParallelism.any { count -> count > 1 }, "expected active operation parallelism to be reported")

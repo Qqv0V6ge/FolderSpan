@@ -183,10 +183,8 @@ class FileFilterState(private val settings: Settings) : KoinComponent {
     }
 
     private val _currentPathIgnoreFiles: MutableStateFlow<List<String>> = MutableStateFlow(emptyList())
-    val currentPathIgnoreFiles: StateFlow<List<String>> = _currentPathIgnoreFiles
 
     private val _activeIgnoreFiles: MutableStateFlow<List<String>> = MutableStateFlow(emptyList())
-    val activeIgnoreFiles: StateFlow<List<String>> = _activeIgnoreFiles
 
     private val _ignoreFileMenuItems: MutableStateFlow<List<IgnoreFileMenuItem>> = MutableStateFlow(emptyList())
     val ignoreFileMenuItems: StateFlow<List<IgnoreFileMenuItem>> = _ignoreFileMenuItems

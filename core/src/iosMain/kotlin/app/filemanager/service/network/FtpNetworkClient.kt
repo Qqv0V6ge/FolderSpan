@@ -55,7 +55,6 @@ import platform.curl.curl_slist_append
 import platform.curl.curl_slist_free_all
 import platform.posix.*
 import kotlin.text.equals
-import kotlin.text.toLong
 import kotlin.time.Clock
 
 internal class FtpNetworkClient(private val network: Network) : NetworkClient {
@@ -67,7 +66,7 @@ internal class FtpNetworkClient(private val network: Network) : NetworkClient {
         val normalized = normalizePath(path)
         val mlsdResult = fetchListing(normalized, useMlsd = true)
         val parsed = mlsdResult.getOrNull()?.let { parseListing(it, path) }
-        if (parsed != null && parsed.isNotEmpty()) {
+        if (!parsed.isNullOrEmpty()) {
             LogKit.i("FTP 列表: $normalized count=${parsed.size}")
             return Result.success(parsed)
         }

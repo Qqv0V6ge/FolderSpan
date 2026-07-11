@@ -201,7 +201,6 @@ fun FileCard(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FileGridCard(
     file: FileSimpleInfo,

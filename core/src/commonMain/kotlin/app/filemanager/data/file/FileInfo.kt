@@ -204,7 +204,7 @@ data class FileSimpleInfo(
                     completed = normalizedDoneBytes,
                     total = totalBytes,
                     now = now,
-                    force = totalBytes > 0L && normalizedDoneBytes >= totalBytes,
+                    force = totalBytes in 1..normalizedDoneBytes,
                 )
 
                 return "$prefix ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedCurrent/$total), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
@@ -430,20 +430,6 @@ data class FileSimpleInfo(
         return if (size <= 0) 0 else ceil(size / chunkSize.toFloat()).toInt()
     }
 
-    /**
-     * 计算指定分片索引的偏移量范围
-     * Calculate the offset range for a specific chunk index
-     *
-     * @param chunkIndex 分片索引（从0开始）
-     * @param chunkSize 分片大小，默认使用 MAX_LENGTH
-     * @return Pair(startOffset, endOffset) - 起始偏移量和结束偏移量
-     */
-    fun getChunkOffsets(chunkIndex: Int, chunkSize: Int = MAX_LENGTH): Pair<Long, Long> {
-        val startOffset = chunkIndex * chunkSize.toLong()
-        val endOffset = minOf((chunkIndex + 1) * chunkSize.toLong(), size)
-        return Pair(startOffset, endOffset)
-    }
-
     suspend fun copyTo(
         task: Task,
         destPath: String,
@@ -530,7 +516,7 @@ data class FileSimpleInfo(
                     completed = normalizedDoneBytes,
                     total = totalBytes,
                     now = now,
-                    force = totalBytes > 0L && normalizedDoneBytes >= totalBytes,
+                    force = totalBytes in 1..normalizedDoneBytes,
                 )
                 val normalizedBlocks = doneBlocks.coerceAtMost(totalBlocks)
                 return "传输进度 ${normalizedDoneBytes.formatPercent(totalBytes)} ($normalizedBlocks/$totalBlocks), 速度 ${rateSample.speedPerSecond.formatSpeed()}, 剩余 ${rateSample.etaMs.formatDuration()}"
@@ -813,21 +799,6 @@ data class FileSimpleInfo(
         }
     }
 
-    /**
-     * 计算文件复制时的目标路径（不包含文件名）
-     * Calculate the destination directory path for file copying (excluding filename)
-     *
-     * @param srcBasePath 源文件的基础路径
-     * @param destBasePath 目标文件的基础路径
-     * @return 目标目录路径，末尾不包含文件名
-     */
-    fun getDestinationDirectoryPath(
-        srcBasePath: String,
-        destBasePath: String
-    ): String {
-        return path.replaceFirst(srcBasePath, destBasePath)
-            .replaceLast(name, "")
-    }
 }
 
 @OptIn(ExperimentalSerializationApi::class)
@@ -849,20 +820,6 @@ data class FileInfo(
     @ProtoNumber(14) var protocolId: String = "",
 ) {
     companion object {
-        fun nullFileInfo() = FileInfo(
-            name = "",
-            description = "",
-            isDirectory = false,
-            isHidden = false,
-            path = "",
-            mineType = "",
-            size = 0,
-            permissions = 0,
-            user = "",
-            userGroup = "",
-            createdDate = 0,
-            updatedDate = 0
-        )
 
         fun pathFileInfo(path: String) = FileInfo(
             name = path,
@@ -880,13 +837,3 @@ data class FileInfo(
         )
     }
 }
-
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-data class FileSizeInfo(
-    @ProtoNumber(1) val fileSize: Long = 0,
-    @ProtoNumber(2) val fileCount: Long = 0,
-    @ProtoNumber(3) val folderCount: Long = 0,
-    @ProtoNumber(4) val totalSpace: Long = 0,
-    @ProtoNumber(5) val freeSpace: Long = 0,
-)

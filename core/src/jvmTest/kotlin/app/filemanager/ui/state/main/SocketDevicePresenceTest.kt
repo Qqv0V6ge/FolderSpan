@@ -45,12 +45,10 @@ class SocketDevicePresenceTest {
             }
             val client = HttpClient(engine)
 
-            try {
+            client.use { client ->
                 val alive = remoteDevice.probeAlive(client)
                 assertNotNull(captured, "probeAlive should use the provided HttpClient")
                 assertTrue(alive)
-            } finally {
-                client.close()
             }
         }
     }

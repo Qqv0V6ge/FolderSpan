@@ -237,9 +237,6 @@ internal fun remoteFilesPreviewLocalFolder(): FileSimpleInfo =
 internal fun remoteFilesPreviewSocketDevice(): SocketDevice =
     deviceSharePreviewSocketDevice().withCopy(connectType = ConnectType.Connect)
 
-internal fun remoteFilesPreviewCopyMenuPermission(): DiskMenuPermission =
-    remoteFilesPreviewDeviceMenuPermission()
-
 internal fun remoteFilesPreviewDeviceMenuPermission(): DiskMenuPermission {
     val devicePermission = remoteFilesPreviewSocketDevice().toDevice(includeHost = false).menuPermission
 

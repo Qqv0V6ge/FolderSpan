@@ -7,7 +7,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotApplyConflictException
 import app.filemanager.data.StatusEnum
-import app.filemanager.data.file.FileProtocol
 import app.filemanager.utils.LogKit
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Clock
@@ -248,10 +247,6 @@ class TaskState(
 
     fun saveRuntimeRunState(runState: TaskRuntimeRunState) {
         runtimeStore.saveRunState(runState)
-    }
-
-    fun deleteRuntimeRunState(taskKey: Long) {
-        runtimeStore.deleteRunState(taskKey)
     }
 
     fun appendRuntimeQueueEntries(
@@ -648,7 +643,7 @@ class TaskState(
                 completed = normalizedCompleted,
                 total = normalizedTotal,
                 now = now,
-                force = normalizedTotal > 0L && normalizedCompleted >= normalizedTotal,
+                force = normalizedTotal in 1..normalizedCompleted,
             )
         }
         return putRuntimeMetricValues(
@@ -786,27 +781,13 @@ class TaskState(
         return putValues(task, values)
     }
 
-    fun clearRuntimeStatus(task: Task): Boolean {
-        return removeValues(
-            task,
-            listOf(
-                TASK_RUNTIME_PHASE_VALUE_KEY,
-                TASK_RUNTIME_STAGE_VALUE_KEY,
-                TASK_RUNTIME_QUEUE_CATEGORY_VALUE_KEY,
-                TASK_RUNTIME_QUEUE_FILE_VALUE_KEY,
-                TASK_RUNTIME_REMAINING_VALUE_KEY,
-                TASK_RUNTIME_RESUMED_VALUE_KEY,
-            ),
-        )
-    }
-
     fun canContinueTask(task: Task): Boolean {
         return task.status != StatusEnum.SUCCESS && runtimeStore.hasPendingEntries(task.key)
     }
 
     private fun restorePersistedTasks() {
         val restored = runtimeStore.loadTaskSnapshots()
-            .mapNotNull(::normalizeRestoredTask)
+            .map(::normalizeRestoredTask)
         if (restored.isEmpty()) return
         tasks.addAll(restored)
         notifyChanged()
@@ -892,20 +873,6 @@ class TaskState(
         )
     }
 
-    fun updateProtocol(task: Task, protocol: FileProtocol): Boolean {
-        return withMutableTaskSnapshot {
-            val index = findIndexByKey(task.key)
-            index >= 0 && replaceTask(index, tasks[index].withProtocol(protocol))
-        }
-    }
-
-    fun updateProtocolId(task: Task, protocolId: String): Boolean {
-        return withMutableTaskSnapshot {
-            val index = findIndexByKey(task.key)
-            index >= 0 && replaceTask(index, tasks[index].withProtocolId(protocolId))
-        }
-    }
-
     /**
      * 为任务写入进度或附加信息的键值对。
      */
@@ -926,16 +893,6 @@ class TaskState(
             listOf(
                 TASK_OVERALL_PROGRESS_CUR_VALUE_KEY to current.coerceAtLeast(0).toString(),
                 TASK_OVERALL_PROGRESS_MAX_VALUE_KEY to total.coerceAtLeast(0).toString(),
-            )
-        )
-    }
-
-    fun clearOverallProgress(task: Task): Boolean {
-        return removeValues(
-            task,
-            listOf(
-                TASK_OVERALL_PROGRESS_CUR_VALUE_KEY,
-                TASK_OVERALL_PROGRESS_MAX_VALUE_KEY,
             )
         )
     }
@@ -1074,13 +1031,12 @@ class TaskState(
     }
 
     fun getFailureSummarySnapshot(task: Task): Pair<String, String>? {
-        val currentTask = task
-        val storedFailure = failureResultStore.loadFailures(currentTask.key).entries
+        val storedFailure = failureResultStore.loadFailures(task.key).entries
             .firstOrNull { item -> item.failureMessage.isNotBlank() }
-        val path = currentTask.firstFailurePath()?.takeIf { item -> item.isNotBlank() }
+        val path = task.firstFailurePath()?.takeIf { item -> item.isNotBlank() }
             ?: storedFailure?.resultPath?.takeIf { item -> item.isNotBlank() }
             ?: return null
-        val message = currentTask.firstFailureMessage()?.takeIf { item -> item.isNotBlank() }
+        val message = task.firstFailureMessage()?.takeIf { item -> item.isNotBlank() }
             ?: storedFailure?.failureMessage?.takeIf { item -> item.isNotBlank() }
             ?: return null
         return normalizeTaskResultDisplay(path, message)
@@ -1094,20 +1050,6 @@ class TaskState(
         return withMutableTaskSnapshot {
             val index = findIndexByKey(task.key)
             index >= 0 && replaceTask(index, tasks[index].withRetryEntries(entries))
-        }
-    }
-
-    fun upsertRetryEntry(task: Task, entry: TaskRetryEntry): Boolean {
-        return withMutableTaskSnapshot {
-            val index = findIndexByKey(task.key)
-            index >= 0 && replaceTask(index, tasks[index].withRetryEntry(entry))
-        }
-    }
-
-    fun updateRetryEntryState(task: Task, entryKey: String, state: TaskRetryState): Boolean {
-        return withMutableTaskSnapshot {
-            val index = findIndexByKey(task.key)
-            index >= 0 && replaceTask(index, tasks[index].updateRetryEntryState(entryKey, state))
         }
     }
 
@@ -1137,11 +1079,10 @@ class TaskState(
     }
 
     fun loadFailureDisplayResultsSnapshot(task: Task): List<Pair<String, String>> {
-        val currentTask = task
-        val loadedFailures = failureResultStore.loadFailures(currentTask.key)
+        val loadedFailures = failureResultStore.loadFailures(task.key)
         val failedEntries = when {
             loadedFailures.entries.isNotEmpty() -> loadedFailures.entries
-            else -> currentTask.failedRetryEntries()
+            else -> task.failedRetryEntries()
         }
         val failedResults = failedEntries.mapNotNull { entry ->
             entry.failureMessage.takeIf { item -> item.isNotBlank() }?.let { message ->
@@ -1149,12 +1090,12 @@ class TaskState(
             }
         }
         val summaryFallback = if (failedResults.isEmpty()) {
-            getFailureSummarySnapshot(currentTask)?.let { listOf(it) }.orEmpty()
+            getFailureSummarySnapshot(task)?.let { listOf(it) }.orEmpty()
         } else {
             emptyList()
         }
         val failedPaths = failedEntries.map { item -> item.resultPath }.toSet()
-        return (failedResults + summaryFallback) + currentTask.result.entries
+        return (failedResults + summaryFallback) + task.result.entries
             .filterNot { entry -> entry.key in failedPaths }
             .map { entry -> normalizeTaskResultDisplay(entry.key, entry.value) }
     }
@@ -1195,11 +1136,6 @@ class TaskState(
         return results
     }
 
-    fun loadActiveDisplayResults(task: Task): List<Pair<String, String>> {
-        val currentTask = getTask(task.key) ?: task
-        return loadActiveDisplayResultsSnapshot(currentTask)
-    }
-
     fun loadActiveDisplayResultsSnapshot(task: Task): List<Pair<String, String>> {
         return task.activeResults.entries
             .filter { (_, value) -> value.isNotBlank() && !value.isTaskLevelRuntimeStatusMessage() }
@@ -1212,28 +1148,15 @@ class TaskState(
     }
 
     fun loadTaskDisplayResultsSnapshot(task: Task): List<Pair<String, String>> {
-        val currentTask = task
-        return when (currentTask.status) {
+        return when (task.status) {
             StatusEnum.LOADING,
             StatusEnum.PAUSE -> {
-                loadActiveDisplayResultsSnapshot(currentTask)
+                loadActiveDisplayResultsSnapshot(task)
                     .takeLast(1)
-                    .ifEmpty { loadTaskQueueDisplayResults(currentTask, limit = 1) }
+                    .ifEmpty { loadTaskQueueDisplayResults(task, limit = 1) }
             }
 
-            else -> loadFailureDisplayResultsSnapshot(currentTask)
-        }
-    }
-
-    fun replaceFailureEntries(task: Task, entries: List<TaskRetryEntry>): Boolean {
-        failureResultStore.replaceFailures(task.key, entries)
-        return withMutableTaskSnapshot {
-            val index = findIndexByKey(task.key)
-            if (index < 0) return@withMutableTaskSnapshot false
-            val updated = tasks[index]
-                .withFailureSummary(entries)
-                .withRetryEntries(emptyList())
-            replaceTask(index, updated)
+            else -> loadFailureDisplayResultsSnapshot(task)
         }
     }
 

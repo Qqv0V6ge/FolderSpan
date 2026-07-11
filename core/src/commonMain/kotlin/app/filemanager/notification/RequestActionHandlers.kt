@@ -11,14 +11,12 @@ import app.filemanager.utils.awaitDatabaseReady
 import app.filemanager.utils.executeAsOneOrNullAwait
 import app.filemanager.utils.SyncSnapshotChangeNotifier
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 sealed class DeviceConnectActionResult {
     object Completed : DeviceConnectActionResult()
     data class RequiresRoleSelection(val pendingType: DeviceConnectType) : DeviceConnectActionResult()
 }
 
-@OptIn(ExperimentalTime::class)
 suspend fun handleDeviceConnectRequest(
     socketDevice: SocketDevice,
     connectionType: DeviceConnectType,
@@ -155,7 +153,7 @@ private suspend fun resolveShareSavePath(
         .executeAsOneOrNullAwait()
         ?.path
         .orEmpty()
-    return if (cachedPath.isNotBlank()) cachedPath else PathUtils.getHomePath()
+    return cachedPath.ifBlank { PathUtils.getHomePath() }
 }
 
 private suspend fun upsertDeviceReceiveShare(

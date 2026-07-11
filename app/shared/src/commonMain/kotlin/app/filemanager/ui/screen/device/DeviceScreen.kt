@@ -61,6 +61,18 @@ import org.koin.compose.koinInject
 import kotlin.time.Instant
 import app.filemanager.db.Device as DbDevice
 
+internal val serverConnectTypeNameMap = mapOf(
+    AUTO_CONNECT to "自动同意",
+    PERMANENTLY_BANNED to "始终拒绝",
+    APPROVED to "等待授权",
+)
+
+internal val clientConnectTypeNameMap = mapOf(
+    AUTO_CONNECT to "自动连接",
+    APPROVED to "询问后连接",
+)
+
+
 private data class AccessStatusUi(
     val icon: ImageVector,
     val label: String,
@@ -141,7 +153,6 @@ class DeviceScreen : AppScreenRoute {
         val selectedDisplayItems = displayItems.filter { item ->
             item.isManageable && item.id in selectedDeviceIds
         }
-        val selectedConnectionTargetItems = selectedDisplayItems
         val hasAllVisibleSelected = hasAllVisibleDevicesSelected(selectableDeviceIds, selectedDeviceIds)
         val showBatchActions = selectionMode && selectedDeviceIds.isNotEmpty()
 
@@ -185,7 +196,7 @@ class DeviceScreen : AppScreenRoute {
             }
         }
 
-        suspend fun syncEditedDeviceName(deviceId: String, updatedName: String) {
+        fun syncEditedDeviceName(deviceId: String, updatedName: String) {
             val indexSocket = deviceState.socketDevices.indexOfFirst { item -> item.id == deviceId }
             if (indexSocket != -1) {
                 deviceState.socketDevices[indexSocket] =
@@ -428,12 +439,12 @@ class DeviceScreen : AppScreenRoute {
         if (showBatchServerAccessDialog) {
             DeviceBatchServerAccessDialog(
                 count = selectedDeviceIds.size,
-                eligibleCount = selectedConnectionTargetItems.size,
+                eligibleCount = selectedDisplayItems.size,
                 connectionOptions = buildDeviceConnectOptionsUiState(serverConnectTypeNameMap),
                 onDismissRequest = { showBatchServerAccessDialog = false },
                 onConfirm = { result ->
                     scope.launch {
-                        selectedConnectionTargetItems.forEach { item ->
+                        selectedDisplayItems.forEach { item ->
                             deviceSettingsState.upsertDeviceAccess(
                                 deviceId = item.id,
                                 deviceName = item.name,
@@ -460,12 +471,12 @@ class DeviceScreen : AppScreenRoute {
         if (showBatchClientAccessDialog) {
             DeviceBatchClientAccessDialog(
                 count = selectedDeviceIds.size,
-                eligibleCount = selectedConnectionTargetItems.size,
+                eligibleCount = selectedDisplayItems.size,
                 connectionOptions = buildDeviceConnectOptionsUiState(clientConnectTypeNameMap),
                 onDismissRequest = { showBatchClientAccessDialog = false },
                 onConfirm = { connectionType ->
                     scope.launch {
-                        selectedConnectionTargetItems.forEach { item ->
+                        selectedDisplayItems.forEach { item ->
                             deviceSettingsState.upsertDeviceAccess(
                                 deviceId = item.id,
                                 deviceName = item.name,
@@ -920,29 +931,6 @@ private fun DeviceOutgoingConnectionBlock(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun DeviceIncomingConnectionBlock(
-    enabled: Boolean,
-    onDisconnect: () -> Unit
-) {
-    val status = AccessStatusUi(Icons.Default.CheckCircle, "已连接", colorScheme.primary)
-
-    Surface(
-        color = colorScheme.surfaceVariant.copy(alpha = 0.28f),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End
-        ) {
-            ConnectionStatusIndicator(status)
         }
     }
 }

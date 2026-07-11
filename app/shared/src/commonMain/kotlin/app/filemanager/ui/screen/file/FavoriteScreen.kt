@@ -1,7 +1,6 @@
 package app.filemanager.ui.screen.file
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
@@ -19,7 +18,6 @@ import app.filemanager.data.main.Local
 import app.filemanager.data.main.device.Device
 import app.filemanager.data.main.network.NetworkAccess
 import app.filemanager.db.FileFavorite
-import app.filemanager.exception.EmptyDataException
 import app.filemanager.extensions.replaceLast
 import app.filemanager.service.data.ConnectType
 import app.filemanager.service.data.DeviceTransportType
@@ -35,7 +33,6 @@ import app.filemanager.ui.components.scaffold.AppScaffold
 import app.filemanager.ui.state.file.FileFavoriteState
 import app.filemanager.ui.state.file.FileState
 import app.filemanager.ui.state.main.DeviceState
-import app.filemanager.ui.state.main.MainState
 import app.filemanager.ui.state.main.NetworkState
 import app.filemanager.utils.FileUtils
 import app.filemanager.ui.navigation.AppScreenRoute
@@ -47,14 +44,13 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 class FavoriteScreen : AppScreenRoute {
-    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalAppNavigator.currentOrThrow
 
         val scope = rememberCoroutineScope()
 
-        val mainState = koinInject<MainState>()
         val fileFavoriteState = koinInject<FileFavoriteState>()
         LaunchedEffect(Unit) {
             fileFavoriteState.sync()
@@ -146,11 +142,10 @@ class FavoriteScreen : AppScreenRoute {
         }
 
         fun isSameDesk(target: DiskBase): Boolean {
-            val desk = fileState.deskType.value
-            return when {
-                desk is Local && target is Local -> true
-                desk is Device && target is Device -> desk.id == target.id
-                desk is NetworkAccess && target is NetworkAccess -> desk.protocolId == target.protocolId
+            return when (val desk = fileState.deskType.value) {
+                is Local if target is Local -> true
+                is Device if target is Device -> desk.id == target.id
+                is NetworkAccess if target is NetworkAccess -> desk.protocolId == target.protocolId
                 else -> desk == target
             }
         }

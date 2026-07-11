@@ -26,7 +26,6 @@ import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import kotlin.time.Clock
-import kotlin.time.ExperimentalTime
 
 class FileShareState : KoinComponent {
     private val notificationState by inject<NotificationState>()
@@ -117,7 +116,6 @@ class FileShareState : KoinComponent {
             ?.value
     }
 
-    @OptIn(ExperimentalTime::class)
     fun issueLinkShareSession(
         clientId: String,
         fingerprint: ShareTokenFingerprint,
@@ -143,7 +141,6 @@ class FileShareState : KoinComponent {
         return session
     }
 
-    @OptIn(ExperimentalTime::class)
     fun resolveLinkShareSession(
         token: String?,
         clientId: String?,
@@ -159,7 +156,6 @@ class FileShareState : KoinComponent {
         return session
     }
 
-    @OptIn(ExperimentalTime::class)
     fun issueLinkShareTicket(
         allowHidden: Boolean,
         allowUpload: Boolean = _allowUpload.value,
@@ -181,7 +177,6 @@ class FileShareState : KoinComponent {
         return ticket
     }
 
-    @OptIn(ExperimentalTime::class)
     fun consumeLinkShareTicket(
         token: String?,
         nowMillis: Long = Clock.System.now().toEpochMilliseconds(),
@@ -329,7 +324,6 @@ class FileShareState : KoinComponent {
     // 被拒绝通过链接访问文件的设备
     val rejectedLinkShareDevices = mutableStateListOf<Device>()
 
-    @OptIn(ExperimentalTime::class)
     fun addPendingLinkShareDevice(
         device: Device,
         config: NotificationFactoryConfig = notificationConfig
@@ -363,15 +357,6 @@ class FileShareState : KoinComponent {
             addRejectedLinkShareDevice(device)
         }
         clearLinkShareRequestNotification(deviceId)
-    }
-
-    fun removePendingLinkShareDevices(devices: Collection<Device>) {
-        devices.forEach { item -> removePendingLinkShareDevice(item.id) }
-    }
-
-    fun removePendingLinkShareDevices(predicate: (Device) -> Boolean) {
-        val toRemove = pendingLinkShareDevices.filter(predicate)
-        removePendingLinkShareDevices(toRemove)
     }
 
     fun removePendingLinkShareDevice(deviceId: String) {
@@ -571,7 +556,6 @@ data class LinkShareSession(
     val access: LinkShareDeviceAccess,
     val expiresAtMillis: Long,
 ) {
-    val allowHidden: Boolean get() = access.allowHidden
     val allowUpload: Boolean get() = access.allowUpload
     val files: List<FileSimpleInfo> get() = access.files
 

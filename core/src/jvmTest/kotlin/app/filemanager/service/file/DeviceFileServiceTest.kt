@@ -16,10 +16,6 @@ import app.filemanager.service.http.client.HttpRouteClientManager
 import app.filemanager.service.operation.OperationParallelismConfig
 import app.filemanager.ui.state.device.DeviceCertificateState
 import app.filemanager.ui.state.file.DrawerBookmarkType
-import app.filemanager.ui.state.file.FileShareStatus
-import app.filemanager.ui.state.main.SyncConflictPolicy
-import app.filemanager.ui.state.main.SyncRunStatus
-import app.filemanager.ui.state.main.SyncScheduleType
 import app.filemanager.utils.DatabaseReady
 import app.filemanager.utils.SettingsUtils
 import kotlinx.coroutines.delay
@@ -31,6 +27,7 @@ import java.util.*
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.io.path.absolutePathString
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 class DeviceFileServiceTest {
     @Test
@@ -59,7 +56,7 @@ class DeviceFileServiceTest {
             createFolder = { path ->
                 val active = activeCreates.incrementAndGet()
                 maxActiveCreates.updateAndGet { current -> maxOf(current, active) }
-                delay(100)
+                delay(100.milliseconds)
                 activeCreates.decrementAndGet()
                 Result.success(path.endsWith("a") || path.endsWith("b") || path.endsWith("c") || path.endsWith("d"))
             },
@@ -487,10 +484,8 @@ class DeviceFileServiceTest {
 
 private fun listFileNames(directory: Path): List<String> {
     val stream = Files.list(directory)
-    return try {
+    return stream.use { stream ->
         stream.map { it.fileName.toString() }.toList()
-    } finally {
-        stream.close()
     }
 }
 
@@ -587,26 +582,6 @@ private val listOfStringsAdapter = object : ColumnAdapter<List<String>, String> 
         databaseValue.split(",").map { item -> item.trim() }.filter { item -> item.isNotEmpty() }
 
     override fun encode(value: List<String>): String = value.joinToString(",")
-}
-
-private val fileShareStatusAdapter = object : ColumnAdapter<FileShareStatus, String> {
-    override fun decode(databaseValue: String): FileShareStatus = FileShareStatus.valueOf(databaseValue)
-    override fun encode(value: FileShareStatus): String = value.name
-}
-
-private val syncConflictPolicyAdapter = object : ColumnAdapter<SyncConflictPolicy, String> {
-    override fun decode(databaseValue: String): SyncConflictPolicy = SyncConflictPolicy.valueOf(databaseValue)
-    override fun encode(value: SyncConflictPolicy): String = value.name
-}
-
-private val syncScheduleTypeAdapter = object : ColumnAdapter<SyncScheduleType, String> {
-    override fun decode(databaseValue: String): SyncScheduleType = SyncScheduleType.valueOf(databaseValue)
-    override fun encode(value: SyncScheduleType): String = value.name
-}
-
-private val syncRunStatusAdapter = object : ColumnAdapter<SyncRunStatus, String> {
-    override fun decode(databaseValue: String): SyncRunStatus = SyncRunStatus.valueOf(databaseValue)
-    override fun encode(value: SyncRunStatus): String = value.name
 }
 
 private val fileFilterSortAdapter = object : ColumnAdapter<FileFilterSort, String> {

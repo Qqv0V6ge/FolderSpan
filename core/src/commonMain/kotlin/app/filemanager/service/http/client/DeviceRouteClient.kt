@@ -11,10 +11,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.ExperimentalTime
 
 private const val DEVICE_HEARTBEAT_INITIAL_MAX_RETRIES = 20
 private const val DEVICE_HEARTBEAT_INITIAL_STALE_DISCONNECT_MS = 120_000L
@@ -28,7 +26,6 @@ class DeviceRouteClient(
     private val manager: HttpRouteClientManager
 ) {
 
-    @OptIn(ExperimentalSerializationApi::class)
     suspend fun connectDevice(
         request: DeviceConnectRequest,
         requestId: String? = null,
@@ -58,7 +55,6 @@ class DeviceRouteClient(
         }
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     suspend fun getDeviceTheme(
         isDark: Boolean,
         requestId: String? = null,
@@ -87,7 +83,6 @@ class DeviceRouteClient(
         }
     }
 
-    @OptIn(ExperimentalTime::class, ExperimentalSerializationApi::class)
     suspend fun heartbeat() {
         val start = Clock.System.now().toEpochMilliseconds()
         var connectedOnce = false

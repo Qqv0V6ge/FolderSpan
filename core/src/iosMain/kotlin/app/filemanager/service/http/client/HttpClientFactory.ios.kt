@@ -24,7 +24,6 @@ import platform.Security.SecCertificateRef
 import platform.Security.SecTrustGetCertificateAtIndex
 import platform.foundationtls.fm_credential_for_trust
 import kotlin.text.padStart
-import kotlin.text.toInt
 import kotlin.text.toString
 import kotlin.text.uppercase
 

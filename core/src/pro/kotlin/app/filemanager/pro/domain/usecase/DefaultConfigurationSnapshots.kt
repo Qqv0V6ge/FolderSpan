@@ -211,7 +211,7 @@ class RoleConfigurationSnapshotProvider(
 class NetworkDrivesConfigurationSnapshotProvider(
     private val database: FileManagerDatabase,
     private val json: Json = Json { ignoreUnknownKeys = true; explicitNulls = false },
-    private val codec: NetworkConfigurationSnapshotCodec = NetworkConfigurationSnapshotCodec(json),
+    private val codec: NetworkConfigurationSnapshotCodec = NetworkConfigurationSnapshotCodec(),
 ) : ConfigurationSnapshotProvider, KoinComponent {
     override val key: String = ProConfigurationSnapshotKeys.NETWORKS
 
